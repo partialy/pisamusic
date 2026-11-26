@@ -6,6 +6,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.download.task.DownloadEnqueueSummary
 import cn.partialy.pm.download.task.DownloadQueueCoordinator
 import cn.partialy.pm.model.DownloadQualityChoice
@@ -13,6 +14,8 @@ import cn.partialy.pm.model.DownloadQualityResolution
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.network.kw.KwRepository
@@ -42,6 +45,7 @@ abstract class BaseDownloadActivity : BaseActivity() {
     @Inject lateinit var kwRepository: KwRepository
     @Inject lateinit var cloudMusicRepository: CloudMusicRepository
     @Inject lateinit var downloadQueueCoordinator: DownloadQueueCoordinator
+    @Inject lateinit var downloadConfigManager: ConfigManager
     private var downloadFlowActive = false
     private var groupedDownloadJob: Job? = null
 
@@ -67,12 +71,30 @@ abstract class BaseDownloadActivity : BaseActivity() {
             var stoppedByUser = false
             val plan = planPlaylistBatchDownload(songs) { type -> MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD) }
             try {
+                val session = AccountSessionStore.read(this@BaseDownloadActivity)
+                val maxBatchCount = downloadConfigManager.getBatchDownloadPolicy().resolveMaxCount(
+                    loggedIn = session.loggedIn,
+                    vipActive = session.vipActive,
+                    vipLevel = session.user.vipLevel,
+                )
+                if (maxBatchCount == null) {
+                    PmMessage.warning(this@BaseDownloadActivity, R.string.batch_download_login_required)
+                    LoginActivity.start(this@BaseDownloadActivity)
+                    return@launch
+                }
                 if (plan.validCount == 0) {
                     if (plan.localSkipped > 0 && plan.unavailableSkipped == 0) {
                         PmMessage.warning(this@BaseDownloadActivity, R.string.local_song_no_online_download)
                     } else {
                         PmMessage.warning(this@BaseDownloadActivity, R.string.playlist_batch_nothing_downloadable)
                     }
+                    return@launch
+                }
+                if (plan.validCount > maxBatchCount) {
+                    PmMessage.warning(
+                        this@BaseDownloadActivity,
+                        getString(R.string.batch_download_limit_exceeded, maxBatchCount),
+                    )
                     return@launch
                 }
                 if (plan.validCount > 100 && !confirmPlaylistBatchSize(plan.validCount)) return@launch

@@ -2,6 +2,7 @@ package cn.partialy.pm.network.config
 
 import android.content.Context
 import android.content.SharedPreferences
+import cn.partialy.pm.model.BootstrapBatchDownloadConfig
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
@@ -58,6 +59,25 @@ class BootstrapRuntimePrefs private constructor(
                 secret = signObj?.optString("secret").orEmpty().ifBlank { DEFAULT_SECRET },
                 `as` = signObj?.optString("as").orEmpty().ifBlank { DEFAULT_AS },
             )
+            val batchDownloadObj = root.optJSONObject("batchDownload")
+            val batchDownload = batchDownloadObj?.let { obj ->
+                val standardMax = if (obj.has("standardMax") && !obj.isNull("standardMax")) obj.optInt("standardMax") else null
+                val vipLevelObj = obj.optJSONObject("vipLevelMax")
+                val vipLevelMax = vipLevelObj?.let { levels ->
+                    buildMap {
+                        val keys = levels.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val value = levels.optInt(key, -1)
+                            if (value > 0) put(key, value)
+                        }
+                    }
+                }
+                BootstrapBatchDownloadConfig(
+                    standardMax = standardMax,
+                    vipLevelMax = vipLevelMax,
+                )
+            }
             BootstrapConfigData(
                 version = root.optString("version").takeIf { it.isNotBlank() },
                 updatedAt = if (root.has("updatedAt") && !root.isNull("updatedAt")) root.optLong("updatedAt") else null,
@@ -69,6 +89,7 @@ class BootstrapRuntimePrefs private constructor(
                 musicSources = root.optJSONObject("musicSources")?.let {
                     Gson().fromJson(it.toString(), BootstrapMusicSources::class.java)
                 },
+                batchDownload = batchDownload,
             )
         }.getOrNull()
     }
@@ -95,6 +116,22 @@ class BootstrapRuntimePrefs private constructor(
                 put("musicService", JSONObject().put("enabledSources", JSONArray(it.enabledSources.orEmpty())))
             }
             data.musicSources?.let { put("musicSources", JSONObject(Gson().toJson(it))) }
+            data.batchDownload?.let { batch ->
+                put(
+                    "batchDownload",
+                    JSONObject().apply {
+                        batch.standardMax?.let { put("standardMax", it) }
+                        batch.vipLevelMax?.let { map ->
+                            put(
+                                "vipLevelMax",
+                                JSONObject().apply {
+                                    map.forEach { (k, v) -> put(k, v) }
+                                },
+                            )
+                        }
+                    },
+                )
+            }
             put(
                 "gatewaySign",
                 JSONObject().apply {

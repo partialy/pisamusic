@@ -21,6 +21,7 @@ import cn.partialy.pm.model.AgreementInfo
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AndroidStartupResponse
+import cn.partialy.pm.model.BatchDownloadPolicy
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.DeviceReportRequest
@@ -114,6 +115,7 @@ class ConfigManager @Inject constructor(
         val gatewayEndpointPrefixes: Set<String>,
         val musicServiceSources: Set<String> = emptySet(),
         val musicSources: BootstrapMusicSources? = null,
+        val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
     )
 
     internal data class RuntimeUrlTarget(
@@ -156,6 +158,7 @@ class ConfigManager @Inject constructor(
         return current
     }
     internal fun getRuntimeBootstrapState(): RuntimeBootstrapState = captureRuntimeState()
+    fun getBatchDownloadPolicy(): BatchDownloadPolicy = captureRuntimeState().batchDownloadPolicy
     fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
     fun hasFreshBootstrapInProcess(): Boolean = processFreshBootstrapCompleted
 
@@ -463,6 +466,7 @@ class ConfigManager @Inject constructor(
                 musicService?.enabledSources.orEmpty().toSet().intersect(
                     MusicServiceSource.entries.map { it.platform }.toSet(),
                 ),
+            batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
         )
     }
 

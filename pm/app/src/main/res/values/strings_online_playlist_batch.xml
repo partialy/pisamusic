@@ -17,4 +17,6 @@
     <string name="playlist_batch_nothing_downloadable">没有可下载的歌曲</string>
     <string name="playlist_batch_download_summary">入队 %1$d 首，已存在 %2$d 首，失败 %3$d 首，跳过本地 %4$d 首，不可用 %5$d 首</string>
     <string name="playlist_batch_download_canceled">；已取消后续 %1$d 首</string>
+    <string name="batch_download_login_required">该功能需登录使用</string>
+    <string name="batch_download_limit_exceeded">为防止触发接口限流，单次下载最多%1$d首！</string>
 </resources>

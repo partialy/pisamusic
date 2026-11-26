@@ -35,7 +35,7 @@ object DownloadTaskActionMenu {
             }
         }
         items += ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.download_details_title), onClick = onDetails)
-        items += ActionMenuItem(R.drawable.ic_delete_24, activity.getString(R.string.delete), R.color.pm_dialog_danger, onDelete)
+        items += ActionMenuItem(R.drawable.ic_delete_24, activity.getString(R.string.delete), R.color.pm_dialog_danger, onClick = onDelete)
         return ActionMenuBottomSheet.show(activity, items, bindHeader = { root ->
             SongInfoHeaderBinder.bind(root, if (file.readable) file.song else SongInfo(
                 task.songId, task.source, task.title, task.artist, task.coverUrl, album = task.album,

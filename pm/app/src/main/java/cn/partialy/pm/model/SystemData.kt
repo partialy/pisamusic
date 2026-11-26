@@ -22,6 +22,12 @@ data class BootstrapConfigData(
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
     val musicService: BootstrapMusicService? = null,
     val musicSources: BootstrapMusicSources? = null,
+    val batchDownload: BootstrapBatchDownloadConfig? = null,
+)
+
+data class BootstrapBatchDownloadConfig(
+    val standardMax: Int? = null,
+    val vipLevelMax: Map<String, Int>? = null,
 )
 
 data class BootstrapEndpoints(

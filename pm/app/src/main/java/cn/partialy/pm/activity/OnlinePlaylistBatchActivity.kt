@@ -158,7 +158,11 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         if (songs.isEmpty()) return
         val actions = buildList {
             if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }) {
-                add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_download_24, getString(R.string.online_batch_download)) { downloadSelected() })
+                add(
+                    cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.createBatchDownloadMenuItem(
+                        this@OnlinePlaylistBatchActivity,
+                    ) { downloadSelected() },
+                )
             }
             if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.FAVORITE) }) {
                 add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_love_24, getString(R.string.online_batch_favorite)) { favoriteSelected() })
