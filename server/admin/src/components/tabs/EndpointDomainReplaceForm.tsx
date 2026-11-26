@@ -11,6 +11,7 @@ import { SwapOutlined } from "@ant-design/icons";
 type Props = {
   endpoints: Record<string, string>;
   themeColor: string;
+  saveLabel?: string;
   onReplace: (endpoints: Record<string, string>) => void;
 };
 
@@ -54,7 +55,7 @@ function replaceEndpointHostnames(endpoints: Record<string, string>, hostname: s
 }
 
 /** 批量替换 API 端点域名，只改 hostname，保留各地址的协议、端口和路径。 */
-export default function EndpointDomainReplaceForm({ endpoints, onReplace }: Props) {
+export default function EndpointDomainReplaceForm({ endpoints, onReplace, saveLabel = "保存端点" }: Props) {
   const [domain, setDomain] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const endpointCount = Object.entries(endpoints).filter(([key, value]) => key !== "msBaseUrl" || value.trim()).length;
@@ -67,7 +68,7 @@ export default function EndpointDomainReplaceForm({ endpoints, onReplace }: Prop
       setDomain(hostname);
       setFeedback({
         type: "success",
-        message: `已替换全部 ${endpointCount} 个端点的域名，请点击“保存端点”提交。`,
+        message: `已替换全部 ${endpointCount} 个端点的域名，请点击“${saveLabel}”提交。`,
       });
     } catch (error) {
       setFeedback({

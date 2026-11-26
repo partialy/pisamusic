@@ -154,6 +154,7 @@ export default function AdminLayout() {
         label: "曲库与资源",
         children: [
           { key: "cloudMusic", icon: <CustomerServiceOutlined />, label: "网盘音乐" },
+          { key: "musicSources", icon: <CustomerServiceOutlined />, label: "音源配置" },
           { key: "songDownloads", icon: <DownloadOutlined />, label: "歌曲下载" },
           { key: "shares", icon: <ShareAltOutlined />, label: "分享管理" },
           { key: "listenTogether", icon: <TeamOutlined />, label: "一起听管理" },

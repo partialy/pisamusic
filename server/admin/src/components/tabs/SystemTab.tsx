@@ -18,19 +18,12 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import type { AppConfigJson, GatewaySignConfig, MusicServiceSource } from "../../types/config";
+import type { AppConfigJson, GatewaySignConfig } from "../../types/config";
 import { EmailProviderEditor } from "./EmailProviderEditor";
 import EndpointDomainReplaceForm from "./EndpointDomainReplaceForm";
 import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 
 const { Text } = Typography;
-const MUSIC_SERVICE_OPTIONS = [
-  { source: "kw", label: "酷我试运行" },
-  { source: "qq", label: "QQ 音乐试运行" },
-  { source: "soda", label: "汽水音乐试运行" },
-  { source: "migu", label: "咪咕音乐试运行" },
-] as const;
-
 type Props = {
   config: AppConfigJson;
   themeColor: string;
@@ -101,15 +94,6 @@ export default function SystemTab({
     updateSection("email", "serviceUrl", next.serviceUrl);
     updateSection("email", "provider", next.provider);
     updateSection("email", "providers", next.providers);
-  };
-
-  const enabledSources = config.bootstrap.musicService?.enabledSources ?? [];
-  const updateMusicServiceSource = (source: MusicServiceSource, enabled: boolean) => {
-    updateSection("bootstrap", "musicService", {
-      enabledSources: MUSIC_SERVICE_OPTIONS.map((option) => option.source).filter((item) =>
-        item === source ? enabled : enabledSources.includes(item),
-      ),
-    });
   };
 
   return (
@@ -446,36 +430,7 @@ export default function SystemTab({
             />
 
             <div className="space-y-3">
-              <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <div>
-                  <label htmlFor="music-service-base-url" className="block text-xs font-semibold text-slate-700 mb-1">
-                    music-service 地址（msBaseUrl）
-                  </label>
-                  <Input
-                    id="music-service-base-url"
-                    value={config.bootstrap.endpoints.msBaseUrl ?? ""}
-                    placeholder="https://gateway.partialy.cn/music-service/"
-                    maxLength={1000}
-                    onChange={(e) => updateEndpoint("msBaseUrl", e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                  <Text type="secondary" className="text-xs">启用任一音源前须填写 HTTPS 地址，可包含路径前缀。</Text>
-                </div>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  {MUSIC_SERVICE_OPTIONS.map(({ source, label }) => (
-                    <label key={source} className="flex items-center gap-2 text-sm">
-                      <Switch
-                        size="small"
-                        aria-label={label}
-                        checked={enabledSources.includes(source)}
-                        onChange={(checked) => updateMusicServiceSource(source, checked)}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              {Object.entries(config.bootstrap.endpoints).filter(([key]) => key !== "msBaseUrl").map(([key, value]) => (
+              {Object.entries(config.bootstrap.endpoints).map(([key, value]) => (
                 <div key={key}>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     {key}

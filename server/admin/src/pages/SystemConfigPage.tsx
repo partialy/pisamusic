@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { generalEndpoints } from "../types/musicSources";
 import type { GatewaySignConfig } from "../types/config";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
@@ -40,12 +41,8 @@ export default function SystemConfigPage() {
     [appConfig, appConfigServer],
   );
 
-  const endpointsDirty = useMemo(
-    () => JSON.stringify(appConfig.bootstrap.endpoints) !== JSON.stringify(appConfigServer.bootstrap.endpoints),
-    [appConfig.bootstrap.endpoints, appConfigServer.bootstrap.endpoints],
-  );
-  const musicServiceDirty = JSON.stringify(appConfig.bootstrap.musicService?.enabledSources ?? []) !==
-    JSON.stringify(appConfigServer.bootstrap.musicService?.enabledSources ?? []);
+  const endpoints = generalEndpoints(appConfig.bootstrap.endpoints);
+  const endpointsDirty = JSON.stringify(endpoints) !== JSON.stringify(generalEndpoints(appConfigServer.bootstrap.endpoints));
 
   const gatewaySignDirty = useMemo(
     () =>
@@ -79,8 +76,7 @@ export default function SystemConfigPage() {
     await saveConfigSections(
       {
         bootstrap: {
-          ...(endpointsDirty && { endpoints: appConfig.bootstrap.endpoints }),
-          ...(musicServiceDirty && { musicService: appConfig.bootstrap.musicService }),
+          endpoints,
         },
       },
       setEndpointsSaving,
@@ -120,11 +116,11 @@ export default function SystemConfigPage() {
 
   return (
     <SystemTab
-      config={appConfig}
+      config={{ ...appConfig, bootstrap: { ...appConfig.bootstrap, endpoints } }}
       themeColor={themeColor}
       systemDirty={systemDirty}
       systemSaving={systemSaving}
-      endpointsDirty={endpointsDirty || musicServiceDirty}
+      endpointsDirty={endpointsDirty}
       endpointsSaving={endpointsSaving}
       gatewaySignDirty={gatewaySignDirty}
       gatewaySignSaving={gatewaySignSaving}
