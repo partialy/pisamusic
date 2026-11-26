@@ -1,4 +1,4 @@
-const MUSIC_SERVICE_SOURCES = ["kw", "qq"] as const;
+export const MUSIC_SERVICE_SOURCES = ["kw", "qq", "soda", "migu"] as const;
 
 export type MusicServiceConfig = {
   enabledSources: (typeof MUSIC_SERVICE_SOURCES)[number][];
@@ -7,7 +7,7 @@ export type MusicServiceConfig = {
 export class MusicServiceConfigError extends Error {}
 
 export function parseMusicServiceEnabledSources(value: unknown): MusicServiceConfig["enabledSources"] | undefined {
-  if (!Array.isArray(value) || value.some((source) => source !== "kw" && source !== "qq")) return undefined;
+  if (!Array.isArray(value) || value.some((source) => !MUSIC_SERVICE_SOURCES.some((supported) => supported === source))) return undefined;
   return MUSIC_SERVICE_SOURCES.filter((source) => value.includes(source));
 }
 

@@ -36,7 +36,7 @@
 
 ## 发布、更新与云盘
 
-- PM 启动配置以 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources` 控制 music-service 试运行。地址保留 HTTPS 路径前缀，音源 `kw`、`qq` 分别控制。旧响应缺字段时按空地址与空数组处理。`POST /api/config/startup` 与 `GET /api/config/bootstrap` 共用配置，见[启动配置协议](../server/apidoc/config/getBootstrap.md)。
+- PM 启动配置以 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources` 控制 music-service 试运行。地址保留 HTTPS 路径前缀，音源 `kw`、`qq`、`soda`、`migu` 分别控制。旧响应缺字段时按空地址与空数组处理。`POST /api/config/startup` 与 `GET /api/config/bootstrap` 共用配置，见[启动配置协议](../server/apidoc/config/getBootstrap.md)。
 - 官网发布信息支持 Android / PC 双端配置，推荐接口为 `GET /api/config/releases`；旧 `GET /api/config/check-update` 必须保持 Android 更新信息兼容，不要改成多端结构。
 - PC 自动升级使用 `electron-updater` 的 generic feed，服务端公开 `/api/config/desktop-updates/win32/x64/latest.yml` 和同目录文件下载入口；自动更新资源统一存储在 `file_records` 表，由后台上传 `latest.yml`、安装包 EXE 和可选 blockmap 后启用，不要手写 `latest.yml`。
 - Android 首页第二个 Tab 固定为“云盘”，PC 桌面端左侧导航在“收藏”与“我的”之间固定为“云盘”Tab；双端均通过外层 `server` 的 `/api/cloud-music/*` 浏览、搜索和播放独立 `cloud` 音源；列表分页固定每页 20 条，音质只有 `cloud:default`。`active` 可播放，`disabled` 只允许搜索和查看；客户端实际播放、切歌和下载前即时获取签名 URL，不把临时 URL 写入收藏、歌单、分享、播放状态或持久缓存。云盘歌曲支持一起听，使用 `source=cloud` 与稳定 UUID 作为歌曲身份，各设备独立签发播放地址，房间歌曲及队列不得携带临时播放 URL 或本地路径；LOCAL 音源仍禁止一起听。

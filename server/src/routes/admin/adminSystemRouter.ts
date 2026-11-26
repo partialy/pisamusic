@@ -21,7 +21,7 @@ import {
   upsertAdminUser,
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
-import { MusicServiceConfigError, parseMusicServiceEnabledSources } from "../../config/musicServiceConfig";
+import { MUSIC_SERVICE_SOURCES, MusicServiceConfigError, parseMusicServiceEnabledSources } from "../../config/musicServiceConfig";
 import { getPlaintextPaths, setPlaintextPaths } from "../../middleware/encryption";
 import { getAdminJwtSecret } from "../../middleware/requireAdminJwt";
 import { fail, ok } from "../../types/response";
@@ -236,7 +236,7 @@ function normalizeBootstrap(input: unknown): { ok: true; value: Partial<Bootstra
   }
   if ("musicService" in input) {
     const enabledSources = parseMusicServiceEnabledSources(isRecord(input.musicService) ? input.musicService.enabledSources : undefined);
-    if (!enabledSources) return { ok: false, msg: "bootstrap.musicService.enabledSources 必须是数组，且只允许 kw、qq" };
+    if (!enabledSources) return { ok: false, msg: `bootstrap.musicService.enabledSources 必须是数组，且只允许 ${MUSIC_SERVICE_SOURCES.join("、")}` };
     bootstrap.musicService = { enabledSources };
   }
   if ("gatewaySign" in input) {

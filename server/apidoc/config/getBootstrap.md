@@ -53,7 +53,7 @@
 | `updatedAt` | `number` | 配置更新时间戳 |
 | `endpoints` | `Record<string, string>` | 音乐源与网关路由端点映射字典 |
 | `endpoints.msBaseUrl` | `string`（可选） | PM music-service 的 HTTPS 基地址，可包含路径前缀。未配置时缺省或为空字符串 |
-| `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅含 `kw`（酷我）和 `qq`（QQ 音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
+| `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅支持 `kw`（酷我）、`qq`（QQ 音乐）、`soda`（汽水音乐）、`migu`（咪咕音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
 | `gatewaySign.secret` | `string` | 客户端请求网关时的签名私钥 |
 | `gatewaySign.as` | `string` | 客户端请求网关时的签名 Header / Query 名称 |
 | `updater.desktop.enabled` | `boolean` | 是否开启 PC 自动更新 |
