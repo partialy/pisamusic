@@ -64,6 +64,24 @@ export async function seedDefaultVipTier(client: DbClient): Promise<void> {
   await client.execute(sql, []);
 }
 
+function parseLedgerObjects(raw: string | null | undefined): string[] | null {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function isClaimedInAppliedV6Ledger(client: DbClient, tableName: string): Promise<boolean> {
+  const v6Ledger = await client.queryOne<{ status: string; created_objects_json: string }>(
+    "SELECT status, created_objects_json FROM schema_migrations WHERE version=6",
+  );
+  if (v6Ledger?.status !== "applied") return false;
+  const v6Created = parseLedgerObjects(v6Ledger.created_objects_json);
+  return Boolean(v6Created?.includes(tableName));
+}
+
 /** MySQL v9 -> v10：扩展 VIP 等级、额外次数与兑换码表结构并登记账本，支持幂等续迁。 */
 export async function upgradeMysqlQuotaVipV10(
   client: DbClient,
@@ -89,7 +107,7 @@ export async function upgradeMysqlQuotaVipV10(
     throw new DatabaseError("DB_SCHEMA_NOT_READY", "v10 账本不属于可续迁配额与兑换码任务");
   }
 
-  const created: string[] = ledger ? JSON.parse(ledger.created_objects_json) : [];
+  const created = parseLedgerObjects(ledger?.created_objects_json);
   const newTables = songDownloadTables.filter((t) =>
     (NEW_TABLE_NAMES as readonly string[]).includes(t.name),
   );
@@ -100,7 +118,7 @@ export async function upgradeMysqlQuotaVipV10(
       ...t.foreignSql.map((sql) => /CONSTRAINT `([^`]+)`/.exec(sql)![1]!),
     ]),
   ];
-  if (!Array.isArray(created) || created.some((n) => !allowed.includes(n))) {
+  if (!created || created.some((n) => !allowed.includes(n))) {
     throw new DatabaseError("DB_SCHEMA_CONFLICT", "v10 账本对象无效");
   }
 
@@ -123,23 +141,13 @@ export async function upgradeMysqlQuotaVipV10(
   };
 
   try {
-    for (const item of COLUMN_UPGRADES) {
-      await record(`${item.table}.${item.column}`);
-      const col = await client.queryOne<{ name: string }>(
-        "SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?",
-        [item.table, item.column],
-      );
-      if (!col) {
-        await client.execute(`ALTER TABLE \`${item.table}\` ADD COLUMN \`${item.column}\` ${item.mysql}`);
-      }
-    }
-
+    // 先创建 v10 新增表再执行字段补齐，避免对尚未建出的 redemption_codes 等表执行 ALTER TABLE。
     for (const table of newTables) {
       const exists = await client.queryOne(
         "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
         [table.name],
       );
-      if (exists && !created.includes(table.name)) {
+      if (exists && !created.includes(table.name) && !(await isClaimedInAppliedV6Ledger(client, table.name))) {
         throw new DatabaseError("DB_SCHEMA_CONFLICT", `配额与兑换码表 ${table.name} 未登记在本任务`);
       }
       await record(table.name);
@@ -165,6 +173,22 @@ export async function upgradeMysqlQuotaVipV10(
         ) {
           throw new DatabaseError("DB_SCHEMA_CONFLICT", `配额与兑换码外键 ${fkName} 不匹配`);
         }
+      }
+    }
+
+    for (const item of COLUMN_UPGRADES) {
+      const tableExists = await client.queryOne(
+        "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+        [item.table],
+      );
+      if (!tableExists) continue;
+      await record(`${item.table}.${item.column}`);
+      const col = await client.queryOne<{ name: string }>(
+        "SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?",
+        [item.table, item.column],
+      );
+      if (!col) {
+        await client.execute(`ALTER TABLE \`${item.table}\` ADD COLUMN \`${item.column}\` ${item.mysql}`);
       }
     }
 
