@@ -14,6 +14,7 @@
 - [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、七牛图标上传与删除保护。
 - [用户歌单封面资源](./playlistCovers/overview.md)：用户JWT上传凭证/完成/资源查询，同步事务引用、七天延迟回收与Schema v5。
 - [App 推广追踪](./appShare/tracking.md)：公开短码校验与访问上报、7天下载归因、管理员分享记录/详情/失效/CSV导出，Android/PC来源筛选与独立下载平台统计。
+- [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、HMAC 预览授权签发/核验与旧业务域名批量替换。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)
@@ -75,6 +76,7 @@
 | 官网安装包下载重定向与统计 | `GET` | `/api/config/download/:platform` | 无 (明文重定向) | [./config/downloadPlatformRelease.md](./config/downloadPlatformRelease.md) |
 | 获取发现页配置 | `GET` | `/api/config/discover` | 无 (明文) | [./config/getDiscover.md](./config/getDiscover.md) |
 | 获取侧栏动态菜单配置 | `GET` | `/api/config/sidebar-menu` | 无 (加密) | [./config/getSidebarMenu.md](./config/getSidebarMenu.md) |
+| 校验后台 H5 预览令牌 | `GET` | `/api/config/h5-preview/verify` | 无 (明文) | [./businessPages/overview.md](./businessPages/overview.md) |
 | 获取单条动态配置 | `GET` | `/api/config/get` | 无 (明文) | [./config/getDynamicConfig.md](./config/getDynamicConfig.md) |
 | 获取用户服务协议 | `GET` | `/api/config/agreement` | 无 (明文) | [./config/getAgreement.md](./config/getAgreement.md) |
 | 获取隐私政策 | `GET` | `/api/config/privacy-policy` | 无 (明文) | [./config/getPrivacyPolicy.md](./config/getPrivacyPolicy.md) |
@@ -404,6 +406,15 @@
 | 批量启用或停用兑换码 | `POST` | `/api/admin/redemption-codes/batch-status` | [./redemption/overview.md](./redemption/overview.md) |
 | 批量删除未使用的兑换码 | `POST` | `/api/admin/redemption-codes/batch-delete` | [./redemption/overview.md](./redemption/overview.md) |
 | 分页查询兑换核销流水 | `GET` | `/api/admin/redemption-codes/logs` | [./redemption/overview.md](./redemption/overview.md) |
+
+### 13.19 业务页面管理
+| 接口名称 | Method | 请求路径 | 接口文档链接 |
+| :--- | :--- | :--- | :--- |
+| 读取/保存 H5 业务域名配置 | `GET/PUT` | `/api/admin/business-pages/config` | [./businessPages/overview.md](./businessPages/overview.md) |
+| 拉取 H5 页面清单（远程/本地回落） | `GET` | `/api/admin/business-pages/manifest` | [./businessPages/overview.md](./businessPages/overview.md) |
+| 签发后台 iframe 预览 HMAC 令牌 | `POST` | `/api/admin/business-pages/preview-token` | [./businessPages/overview.md](./businessPages/overview.md) |
+| 预览批量替换旧业务域名影响范围 | `POST` | `/api/admin/business-pages/replace-domain/preview` | [./businessPages/overview.md](./businessPages/overview.md) |
+| 执行批量替换旧业务域名 | `POST` | `/api/admin/business-pages/replace-domain/apply` | [./businessPages/overview.md](./businessPages/overview.md) |
 
 ---
 
