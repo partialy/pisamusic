@@ -24,8 +24,10 @@
       "kw_search": "https://gateway.partialy.cn/kw/search",
       "kg_search": "https://gateway.partialy.cn/kg/search",
       "wy_search": "https://gateway.partialy.cn/wy/search",
-      "tx_search": "https://gateway.partialy.cn/tx/search"
+      "tx_search": "https://gateway.partialy.cn/tx/search",
+      "msBaseUrl": "https://gateway.partialy.cn/music-service/"
     },
+    "musicService": { "enabledSources": [] },
     "gatewaySign": {
       "secret": "gateway_sign_secret_key",
       "as": "pmsign"
@@ -50,6 +52,8 @@
 | `version` | `string` | 启动配置版本号 |
 | `updatedAt` | `number` | 配置更新时间戳 |
 | `endpoints` | `Record<string, string>` | 音乐源与网关路由端点映射字典 |
+| `endpoints.msBaseUrl` | `string`（可选） | PM music-service 的 HTTPS 基地址，可包含路径前缀。未配置时缺省或为空字符串 |
+| `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅含 `kw`（酷我）和 `qq`（QQ 音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
 | `gatewaySign.secret` | `string` | 客户端请求网关时的签名私钥 |
 | `gatewaySign.as` | `string` | 客户端请求网关时的签名 Header / Query 名称 |
 | `updater.desktop.enabled` | `boolean` | 是否开启 PC 自动更新 |

@@ -49,6 +49,8 @@
 
 ## 响应数据
 
+`data.bootstrap` 与 [GET /api/config/bootstrap](./getBootstrap.md) 的 `data` 使用同一配置，包含 PM 的 music-service 地址与试运行音源。
+
 ### 成功响应
 
 ```json
@@ -59,7 +61,8 @@
     "bootstrap": {
       "version": "1.0.0",
       "updatedAt": 1700000000000,
-      "endpoints": {},
+      "endpoints": { "msBaseUrl": "https://gateway.partialy.cn/music-service/" },
+      "musicService": { "enabledSources": [] },
       "gatewaySign": { "secret": "...", "as": "..." }
     },
     "update": {
