@@ -20,6 +20,7 @@ data class BootstrapConfigData(
     val updatedAt: Long? = null,
     val endpoints: BootstrapEndpoints,
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
+    val musicService: BootstrapMusicService? = null,
 )
 
 data class BootstrapEndpoints(
@@ -30,7 +31,10 @@ data class BootstrapEndpoints(
     val kgSongUrl: String,
     val wySongUrl: String,
     val wySongUrlV1: String,
+    val msBaseUrl: String? = null,
 )
+
+data class BootstrapMusicService(val enabledSources: List<String>? = null)
 
 data class GatewaySignConfig(
     val secret: String = "partialypartialypartialypartialy",

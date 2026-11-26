@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
+import cn.partialy.pm.model.BootstrapMusicService
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -46,6 +48,7 @@ class BootstrapRuntimePrefs private constructor(
                 kgSongUrl = endpointsObj.optString("kgSongUrl").trim(),
                 wySongUrl = endpointsObj.optString("wySongUrl").trim(),
                 wySongUrlV1 = endpointsObj.optString("wySongUrlV1").trim(),
+                msBaseUrl = endpointsObj.optString("msBaseUrl").trim().takeIf(String::isNotEmpty),
             )
             if (!endpoints.hasAllHttpUrls()) return@synchronized null
             val signObj = root.optJSONObject("gatewaySign")
@@ -58,6 +61,9 @@ class BootstrapRuntimePrefs private constructor(
                 updatedAt = if (root.has("updatedAt") && !root.isNull("updatedAt")) root.optLong("updatedAt") else null,
                 endpoints = endpoints,
                 gatewaySign = sign,
+                musicService = root.optJSONObject("musicService")?.optJSONArray("enabledSources")?.let { sources ->
+                    BootstrapMusicService((0 until sources.length()).mapNotNull { sources.opt(it) as? String })
+                },
             )
         }.getOrNull()
     }
@@ -77,8 +83,12 @@ class BootstrapRuntimePrefs private constructor(
                     put("kgSongUrl", data.endpoints.kgSongUrl.trim())
                     put("wySongUrl", data.endpoints.wySongUrl.trim())
                     put("wySongUrlV1", data.endpoints.wySongUrlV1.trim())
+                    data.endpoints.msBaseUrl?.let { put("msBaseUrl", it.trim()) }
                 },
             )
+            data.musicService?.let {
+                put("musicService", JSONObject().put("enabledSources", JSONArray(it.enabledSources.orEmpty())))
+            }
             put(
                 "gatewaySign",
                 JSONObject().apply {
