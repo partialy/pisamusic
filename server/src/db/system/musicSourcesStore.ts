@@ -1,0 +1,39 @@
+import { createHash } from "node:crypto";
+import type { DbTransaction } from "../core/types";
+import {
+  effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, type MusicSourcesConfig,
+} from "../../config/musicSources";
+
+const KEY = "bootstrap.musicSources";
+
+export async function readStoredMusicSources(db: DbTransaction): Promise<MusicSourcesConfig | undefined> {
+  const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [KEY]);
+  return row ? JSON.parse(row.value_json) as MusicSourcesConfig : undefined;
+}
+
+export async function writeMusicSources(db: DbTransaction, config: MusicSourcesConfig): Promise<void> {
+  await db.execute(
+    db.dialect === "mysql"
+      ? "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_at = VALUES(updated_at)"
+      : "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+    [KEY, "音源配置", JSON.stringify(config), Date.now()],
+  );
+}
+
+export function describeMusicSources(config: MusicSourcesConfig) {
+  const revision = createHash("sha256").update(JSON.stringify(config)).digest("hex");
+  return { config, revision, supported: MUSIC_SOURCE_CAPABILITIES, effective: effectiveMusicSources(config) };
+}
+
+export class MusicSourcesConflictError extends Error {}
+
+export async function saveMusicSources(
+  db: DbTransaction, input: unknown, revision: unknown, previous: MusicSourcesConfig, trustedEndpoints: string[],
+) {
+  if (revision !== describeMusicSources(previous).revision) {
+    throw new MusicSourcesConflictError("音源配置已更新，请重新加载");
+  }
+  const config = normalizeMusicSources(input, previous, trustedEndpoints);
+  await writeMusicSources(db, config);
+  return describeMusicSources(config);
+}

@@ -3,6 +3,11 @@ import { getAppDb } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
 import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
+import {
+  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, projectLegacyMusicConfig,
+  projectMusicEndpoints, validateMusicSourceRoutes, type PublicMusicSources,
+} from "../../config/musicSources";
+import { readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
 
 export type AppUpdate = {
   latestVersion: string;
@@ -56,6 +61,7 @@ export type BootstrapConfig = {
   updatedAt: number;
   endpoints: Record<string, string>;
   musicService: MusicServiceConfig;
+  musicSources?: PublicMusicSources;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -669,7 +675,8 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     [],
   )) as { key: string; value: string }[];
   const endpoints = Object.fromEntries(endpointRows.map((row) => [row.key, row.value]));
-  const musicService = await readMusicServiceConfig(db, endpoints.msBaseUrl);
+  const legacyMusicService = await readMusicServiceConfig(db, endpoints.msBaseUrl);
+  const managedSources = await readStoredMusicSources(db) ?? migrateMusicSources(endpoints, legacyMusicService);
   const pages = (await db.query("SELECT code, title, content, version FROM content_pages", [])) as {
     code: string;
     title: string;
@@ -757,8 +764,9 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     bootstrap: {
       version: settings?.bootstrap_version ?? DEFAULT_APP_CONFIG.bootstrap.version,
       updatedAt: settings?.bootstrap_updated_at ?? DEFAULT_APP_CONFIG.bootstrap.updatedAt,
-      endpoints,
-      musicService,
+      endpoints: projectMusicEndpoints(managedSources, endpoints),
+      musicService: projectLegacyMusicConfig(managedSources),
+      musicSources: effectiveMusicSources(managedSources),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
         as: settings?.gateway_as ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.as ?? "",
@@ -851,7 +859,15 @@ export async function saveAppConfigSectionsWithDb(
     discover: sections.discover ?? current.discover,
   };
   if (sections.bootstrap?.endpoints || sections.bootstrap?.musicService) {
-    validateMusicServiceConfig(next.bootstrap.endpoints.msBaseUrl, next.bootstrap.musicService);
+    const previous = await readStoredMusicSources(db) ?? migrateMusicSources(current.bootstrap.endpoints, current.bootstrap.musicService);
+    const music = applyLegacyMusicChanges(previous, sections.bootstrap.endpoints, sections.bootstrap.musicService);
+    if (sections.bootstrap.musicService || sections.bootstrap.endpoints?.msBaseUrl !== undefined) {
+      validateMusicServiceConfig(music.serviceBaseUrl, { enabledSources: sections.bootstrap.musicService?.enabledSources ?? [] });
+    }
+    validateMusicSourceRoutes(music);
+    await writeMusicSources(db, music);
+    next.bootstrap.endpoints = projectMusicEndpoints(music, endpoints);
+    next.bootstrap.musicService = projectLegacyMusicConfig(music);
   }
   await replaceAppConfigWithDb(db, next);
   return await readAppConfigWithDb(db);

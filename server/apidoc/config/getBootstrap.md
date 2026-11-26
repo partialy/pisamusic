@@ -54,6 +54,11 @@
 | `endpoints` | `Record<string, string>` | 音乐源与网关路由端点映射字典 |
 | `endpoints.msBaseUrl` | `string`（可选） | PM music-service 的 HTTPS 基地址，可包含路径前缀。未配置时缺省或为空字符串 |
 | `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅支持 `kw`（酷我）、`qq`（QQ 音乐）、`soda`（汽水音乐）、`migu`（咪咕音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
+| `musicSources` | `object`（可选） | 生效的音源配置。旧客户端继续使用 `endpoints` 和 `musicService` |
+
+`musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。
+
+`musicSources.kuwo` 分别下发 `legacySearch`、`musicServiceSearch` 和 `playbackRoute`。取链路由支持 `legacy`、`prefer-music-service`、`music-service`。W 和 WN 的歌曲身份均为 `kw`。
 | `gatewaySign.secret` | `string` | 客户端请求网关时的签名私钥 |
 | `gatewaySign.as` | `string` | 客户端请求网关时的签名 Header / Query 名称 |
 | `updater.desktop.enabled` | `boolean` | 是否开启 PC 自动更新 |

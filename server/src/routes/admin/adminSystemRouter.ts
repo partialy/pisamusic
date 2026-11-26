@@ -22,6 +22,7 @@ import {
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
 import { MUSIC_SERVICE_SOURCES, MusicServiceConfigError, parseMusicServiceEnabledSources } from "../../config/musicServiceConfig";
+import { MusicSourcesValidationError } from "../../config/musicSources";
 import { getPlaintextPaths, setPlaintextPaths } from "../../middleware/encryption";
 import { getAdminJwtSecret } from "../../middleware/requireAdminJwt";
 import { fail, ok } from "../../types/response";
@@ -433,7 +434,7 @@ adminSystemRouter.post("/app-config-sections", async (req, res) => {
     if (!result.ok) return res.status(400).json(fail(result.msg, 400));
     return res.json(ok(await saveAppConfigSections(result.value), "配置已保存"));
   } catch (e) {
-    if (e instanceof MusicServiceConfigError) return res.status(400).json(fail(e.message, 400));
+    if (e instanceof MusicServiceConfigError || e instanceof MusicSourcesValidationError) return res.status(400).json(fail(e.message, 400));
     const message = e instanceof Error ? e.message : "保存配置失败";
     return res.status(500).json(fail(message, 500));
   }
