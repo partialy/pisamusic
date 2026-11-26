@@ -4,8 +4,8 @@ import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
 import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
-  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, projectLegacyMusicConfig,
-  projectMusicEndpoints, validateMusicSourceRoutes, type PublicMusicSources,
+  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, musicSourceTrustedEndpoints,
+  normalizeMusicSources, projectLegacyMusicConfig, projectMusicEndpoints, type PublicMusicSources,
 } from "../../config/musicSources";
 import { readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
 
@@ -860,11 +860,11 @@ export async function saveAppConfigSectionsWithDb(
   };
   if (sections.bootstrap?.endpoints || sections.bootstrap?.musicService) {
     const previous = await readStoredMusicSources(db) ?? migrateMusicSources(current.bootstrap.endpoints, current.bootstrap.musicService);
-    const music = applyLegacyMusicChanges(previous, sections.bootstrap.endpoints, sections.bootstrap.musicService);
+    const requested = applyLegacyMusicChanges(previous, sections.bootstrap.endpoints, sections.bootstrap.musicService);
+    const music = normalizeMusicSources(requested, previous, musicSourceTrustedEndpoints(current.bootstrap.endpoints));
     if (sections.bootstrap.musicService || sections.bootstrap.endpoints?.msBaseUrl !== undefined) {
       validateMusicServiceConfig(music.serviceBaseUrl, { enabledSources: sections.bootstrap.musicService?.enabledSources ?? [] });
     }
-    validateMusicSourceRoutes(music);
     await writeMusicSources(db, music);
     next.bootstrap.endpoints = projectMusicEndpoints(music, endpoints);
     next.bootstrap.musicService = projectLegacyMusicConfig(music);

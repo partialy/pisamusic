@@ -1,4 +1,4 @@
-import { migrateMusicSources } from "../config/musicSources";
+import { migrateMusicSources, musicSourceTrustedEndpoints } from "../config/musicSources";
 import { getAppDb } from "../db/appDb";
 import type { DbTransaction } from "../db/core/types";
 import { describeMusicSources, readStoredMusicSources, saveMusicSources } from "../db/system/musicSourcesStore";
@@ -8,7 +8,7 @@ async function load(db: DbTransaction) {
   const { bootstrap } = await readAppConfigWithDb(db);
   const config = await readStoredMusicSources(db) ?? migrateMusicSources(bootstrap.endpoints, bootstrap.musicService);
   // 仅既有通用网关配置及显式信任列表可授权新增签名目标。
-  const trustedEndpoints = ["auth", "music", "stream", "account"].map(key => bootstrap.endpoints[key] ?? "");
+  const trustedEndpoints = musicSourceTrustedEndpoints(bootstrap.endpoints);
   return { config, trustedEndpoints };
 }
 

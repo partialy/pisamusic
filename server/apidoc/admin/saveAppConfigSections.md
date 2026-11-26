@@ -32,7 +32,7 @@
 | `about` | `object` | 否 | 关于软件信息 |
 | `discover` | `object` | 否 | 发现页配置 `{ url, updatedAt }` |
 
-`bootstrap.musicService.enabledSources` 接收音源数组，可独立提交，`kw` 为酷我，`qq` 为 QQ 音乐，`soda` 为汽水音乐，`migu` 为咪咕音乐，`[]` 关闭全部。启用任一音源时，最终保存的 `bootstrap.endpoints.msBaseUrl` 必须为有效 HTTPS URL，允许路径前缀，禁止认证信息、查询串及片段。地址与开关可在同一请求中提交，校验失败返回 HTTP 400。
+`bootstrap.musicService.enabledSources` 是旧后台兼容字段，接受 `kw`、`qq`、`soda`、`migu`。旧端点和开关更新仍经过音源配置校验，逐源覆盖和能力配置由[音源配置接口](./musicSources.md)维护。
 
 `bootstrap.endpoints` 仍按整组提交，修改地址时需一并保留其他端点。省略 `msBaseUrl` 时保留原值，提交空字符串可清除地址，且须确保两种音源均关闭。
 

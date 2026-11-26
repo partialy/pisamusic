@@ -238,6 +238,8 @@
 | 管理员修改密码 | `POST` | `/api/admin/change-password` | [./admin/changePassword.md](./admin/changePassword.md) |
 | 读取系统完整配置 | `GET` | `/api/admin/app-config` | [./admin/getAppConfig.md](./admin/getAppConfig.md) |
 | 保存系统配置片段 | `POST` | `/api/admin/app-config-sections` | [./admin/saveAppConfigSections.md](./admin/saveAppConfigSections.md) |
+| 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
+| 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 获取加密白名单配置 | `GET` | `/api/admin/encryption-config` | [./admin/getEncryptionConfig.md](./admin/getEncryptionConfig.md) |
 | 更新加密白名单配置 | `POST` | `/api/admin/encryption-config` | [./admin/saveEncryptionConfig.md](./admin/saveEncryptionConfig.md) |
 

@@ -20,6 +20,15 @@ export const MUSIC_LEGACY_ENDPOINTS = [
   "kgProxyUrl", "wyProxyUrl", "kwProxyUrl",
 ] as const;
 export const MUSIC_ENDPOINT_KEYS: ReadonlySet<string> = new Set([...MUSIC_LEGACY_ENDPOINTS, "msBaseUrl"]);
+const defaultLegacyEndpoints: Record<string, string> = {
+  kgBaseUrl: "https://gateway.partialy.cn/kg-service/",
+  wyBaseUrl: "https://gateway.partialy.cn/wy-service/",
+  proxyBaseUrl: "https://gateway.partialy.cn/proxy-service/",
+  kwBaseUrl: "https://gateway.partialy.cn/proxy-service/proxy/kw/",
+  kgSongUrl: "https://gateway.partialy.cn/proxy-service/proxy/kg/song/url",
+  wySongUrl: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url",
+  wySongUrlV1: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url/v1",
+};
 
 const KUWO_ROUTES = ["legacy", "prefer-music-service", "music-service"] as const;
 type KuwoRoute = typeof KUWO_ROUTES[number];
@@ -53,13 +62,17 @@ export function isMusicSourceId(id: string): id is MusicSourceId {
   return MUSIC_SOURCE_IDS.some(source => source === id);
 }
 
+export function musicSourceTrustedEndpoints(endpoints: Record<string, string>): string[] {
+  return ["auth", "music", "stream", "account"].map(key => endpoints[key] ?? "");
+}
+
 export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
   const enabled = new Set<string>(legacy.enabledSources);
   const hasKuwoService = enabled.has("kw");
   return {
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
-    legacyEndpoints: Object.fromEntries(Object.entries(endpoints).filter(([key]) =>
-      key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key))),
+    legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
+      key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key) && value.trim())) },
     sources: sourceMap(id => ({
       enabled: id === "kg" || id === "wy" || id === "kw" || enabled.has(id),
       trial: id === "qq" || id === "soda" || id === "migu",
@@ -98,7 +111,8 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
 export function projectMusicEndpoints(config: MusicSourcesConfig, endpoints: Record<string, string>): Record<string, string> {
   return {
     ...Object.fromEntries(Object.entries(endpoints).filter(([key]) => !MUSIC_ENDPOINT_KEYS.has(key))),
-    ...config.legacyEndpoints,
+    ...defaultLegacyEndpoints,
+    ...Object.fromEntries(Object.entries(config.legacyEndpoints).filter(([, url]) => url.trim())),
     msBaseUrl: config.serviceBaseUrl,
   };
 }
@@ -179,10 +193,10 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   }
   const config: MusicSourcesConfig = {
     serviceBaseUrl: address(body.serviceBaseUrl, "公共 music-service", previous.serviceBaseUrl),
-    legacyEndpoints: Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
+    legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
       const url = address(value, key, previous.legacyEndpoints[key]);
       return url ? [[key, url]] : [];
-    })),
+    })) },
     sources: sourceMap(id => {
       const source = record(sources[id]);
       const disabled = source.disabledCapabilities;
