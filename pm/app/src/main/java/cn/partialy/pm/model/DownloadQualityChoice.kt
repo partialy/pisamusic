@@ -68,7 +68,7 @@ fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> = wh
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
-    SongType.LOCAL -> emptyList()
+    SongType.LOCAL, SongType.QQ -> emptyList()
 }
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */

@@ -41,7 +41,7 @@ fun KwSearchItem.toSearchTrackRow(): SearchTrackRow? {
         stableId = "kw_$id",
         title = name,
         artist = artist,
-        coverUrl = "",
+        coverUrl = cover.orEmpty(),
         durationSec = duration.takeIf { it > 0 },
         source = SongType.KW,
         playRef = id.toString(),

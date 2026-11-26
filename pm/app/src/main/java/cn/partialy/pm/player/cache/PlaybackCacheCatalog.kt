@@ -89,7 +89,7 @@ class PlaybackCacheCatalog @Inject constructor(
         require(identity.source == song.type.name.lowercase(Locale.ROOT)) {
             "cache identity source does not match song type"
         }
-        require(identity.songId == song.id.trim().lowercase(Locale.ROOT)) {
+        require(identity.songId == CacheIdentity.normalizeSongId(identity.source, song.id)) {
             "cache identity song id does not match song"
         }
 

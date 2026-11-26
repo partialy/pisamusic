@@ -2,6 +2,9 @@ package cn.partialy.pm.network.kw
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.cache.Cache
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
+import cn.partialy.pm.network.musicservice.MusicServiceSource
+import cn.partialy.pm.network.musicservice.canFallbackFromMusicService
 import javax.inject.Inject
 import javax.inject.Singleton
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
@@ -10,6 +13,7 @@ import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 class KwRepository @Inject constructor(
     private val searchApi: KwSearchApiService,
     private val urlProxyApi: KwUrlProxyApiService,
+    private val musicServiceRepository: MusicServiceRepository,
 ) {
     private val cache = Cache(timeout = 2 * 60 * 1000)
 
@@ -42,16 +46,33 @@ class KwRepository @Inject constructor(
         }
     }
 
+    /** W 和 WN 共用酷我歌曲 ID，启用 WN 时优先走 music-service 取链。 */
+    suspend fun getTrackUrl(
+        id: String,
+        quality: String,
+        diagnostic: PlaybackDiagnosticRequest? = null,
+    ): KwUrlResponse {
+        val source = MusicServiceSource.KUWO
+        val runtime = musicServiceRepository.runtimeFor(source)
+        if (runtime != null) {
+            try {
+                val url = musicServiceRepository.getUrl(source, id, quality, runtime, diagnostic)
+                return KwUrlResponse(quality = quality, url = url)
+            } catch (error: Exception) {
+                if (!error.canFallbackFromMusicService()) throw error
+            }
+        }
+        val legacyId = id.toLongOrNull() ?: return KwUrlResponse()
+        return getPlayUrl(legacyId, quality, diagnostic).getOrThrow()
+    }
+
     suspend fun getDownloadUrl(
         songInfo: SongInfo,
         quality: String,
         diagnostic: PlaybackDiagnosticRequest? = null,
     ): Map<String, String> {
         return try {
-            val id = songInfo.id.toLongOrNull()
-                ?: return mapOf("url" to "error", "songName" to "error")
-            val res = getPlayUrl(id, quality, diagnostic).getOrNull()
-                ?: return mapOf("url" to "error", "songName" to "error")
+            val res = getTrackUrl(songInfo.id, quality, diagnostic)
             val url = res.pickUrl().orEmpty()
             if (!url.startsWith("http")) return mapOf("url" to "error", "songName" to "error")
             val ext = if (quality.equals("lossless", ignoreCase = true)) "flac" else "mp3"

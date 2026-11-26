@@ -17,6 +17,9 @@ class ShareRepository @Inject constructor(
     private val systemApiService: SystemApiService,
 ) {
     suspend fun createSongShare(token: String, song: CanonicalSong): ShareCreateData {
+        if (song.source.equals("qq", ignoreCase = true)) {
+            throw ShareApiException(-1, context.getString(R.string.qq_trial_playback_only))
+        }
         val fallback = context.getString(R.string.share_song_create_failed)
         val response = apiCall(fallback) {
             systemApiService.createShare("Bearer $token", song.toShareCreateRequest())

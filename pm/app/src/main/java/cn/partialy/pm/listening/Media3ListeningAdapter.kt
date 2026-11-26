@@ -2,6 +2,7 @@ package cn.partialy.pm.listening
 
 import androidx.media3.common.Player
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.MusicController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -25,12 +26,13 @@ class Media3ListeningAdapter @Inject constructor(
         musicController.isPlaying,
         musicController.playbackState,
     ) { song, playing, state ->
-        PlaybackObservation(song?.toListeningTrack(), playing, if (state == Player.STATE_ENDED) "natural_end" else null)
+        val track = song?.takeUnless { it.type == SongType.QQ }?.toListeningTrack()
+        PlaybackObservation(track, playing, if (state == Player.STATE_ENDED) "natural_end" else null)
     }.distinctUntilChanged()
 
     private fun SongInfo.toListeningTrack(): ListeningTrack = ListeningTrack(
         source = type.name.lowercase(),
-        songId = if (type == cn.partialy.pm.model.SongType.LOCAL) opaqueLocalId(id) else id,
+        songId = if (type == SongType.LOCAL) opaqueLocalId(id) else id,
         title = name,
         artist = artist,
         album = album,

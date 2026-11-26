@@ -38,6 +38,18 @@ object SongCoverUrl {
         return host == "kugou.com" || host.endsWith(".kugou.com") || host == "kgimg.com" || host.endsWith(".kgimg.com")
     }
 
+    private val kuwoCoverPath = Regex("^(https?://[^/?#]+/wmvpic/)\\d+(/)", RegexOption.IGNORE_CASE)
+
+    private fun getKuwoCoverUrl(url: String?, size: Int, fallback: String): String {
+        val target = normalizeSize(size)
+        val raw = getRawRemoteCover(url).ifBlank { return fallback }.replace("{size}", target.toString())
+        val host = java.net.URI(raw).host.lowercase()
+        if (host != "kuwo.cn" && !host.endsWith(".kuwo.cn")) return raw
+        return kuwoCoverPath.replace(raw) { match ->
+            "${match.groupValues[1]}$target${match.groupValues[2]}"
+        }
+    }
+
     fun getSongCover(song: SongInfo, size: Int = SIZE_SMALL, fallback: String = ""): String =
         getSongCover(song.type, song.coverUrl, size, fallback)
 
@@ -46,7 +58,8 @@ object SongCoverUrl {
             SongType.LOCAL -> fallback
             SongType.KG -> getKgImageUrl(coverUrl, size, fallback)
             SongType.WY -> getWyCoverSizeUrl(coverUrl, wySizeOf(size), fallback)
-            SongType.KW -> coverUrl?.trim().orEmpty().ifBlank { fallback }
+            SongType.KW -> getKuwoCoverUrl(coverUrl, size, fallback)
+            SongType.QQ -> coverUrl?.trim().orEmpty().ifBlank { fallback }
             SongType.CLOUD -> coverUrl?.trim().orEmpty().ifBlank { fallback }
         }
 
@@ -56,7 +69,7 @@ object SongCoverUrl {
         return when (source.trim().lowercase()) {
             "kg" -> getKgImageUrl(raw, size, fallback)
             "wy" -> getWyCoverSizeUrl(raw, wySizeOf(size), fallback)
-            "kw" -> raw
+            "kw", "kuwo" -> getKuwoCoverUrl(raw, size, fallback)
             "local" -> fallback
             else -> if (source.isBlank() && isKgCdn(raw)) getKgImageUrl(raw, size, fallback) else raw
         }.ifBlank { fallback }

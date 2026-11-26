@@ -99,7 +99,7 @@ class DownloadQueueCoordinator @Inject constructor(
 
                 for (song in songs.distinctBy { "${it.type}:${it.id}" }) {
                     val key = "${song.type}:${song.id}"
-                    if (song.id.isBlank() || !song.playable || song.type == SongType.LOCAL ||
+                    if (song.id.isBlank() || !song.playable || song.type == SongType.LOCAL || song.type == SongType.QQ ||
                         !MusicQualityAccessPolicy.isChoiceAllowed(song.type, choice, access)
                     ) {
                         failed += key

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 
@@ -17,6 +18,7 @@ data class SongListItemOptions(
     val showDownload: Boolean = true,
     val showMore: Boolean = true,
     val enabled: Boolean = true,
+    val showKuwoMusicServiceLabel: Boolean = false,
 )
 
 /** 歌曲行的操作回调；未提供的回调会移除对应 View 的旧监听。 */
@@ -64,11 +66,17 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
     ) = with(binding) {
         val isCurrent = playbackState.isCurrent(song)
         val context = root.context
+        val showLove = options.showLove && song.type != SongType.QQ
+        val showDownload = options.showDownload && song.type != SongType.QQ
 
         songNameTextView.text = displayTitle ?: song.name
-        singerTextView.text = if (song.type == cn.partialy.pm.model.SongType.LOCAL && !song.playable) "当前设备无文件" else displayArtist ?: song.artist
+        singerTextView.text = if (song.type == SongType.LOCAL && !song.playable) "当前设备无文件" else displayArtist ?: song.artist
         applyTextColors(isCurrent)
-        SongSourceTagBinder.bind(songSourceTagTextView, song.type)
+        SongSourceTagBinder.bind(
+            songSourceTagTextView,
+            song.type,
+            showKuwoMusicServiceLabel = options.showKuwoMusicServiceLabel,
+        )
         coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
             crossfade(true)
             placeholder(R.drawable.default_music_cover)
@@ -79,8 +87,8 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         currentSongCoverMask.visibility = if (isCurrent) View.VISIBLE else View.GONE
         playingSpectrumView.setPlaybackState(isCurrent, playbackState.isPlaying)
 
-        btnLove.visibility = if (options.showLove) View.VISIBLE else View.GONE
-        btnDownload.visibility = if (options.showDownload) View.VISIBLE else View.GONE
+        btnLove.visibility = if (showLove) View.VISIBLE else View.GONE
+        btnDownload.visibility = if (showDownload) View.VISIBLE else View.GONE
         btnMore.visibility = if (options.showMore) View.VISIBLE else View.GONE
         val normalActionTint = ContextCompat.getColorStateList(context, R.color.home_tab_unselected)
         btnLove.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
@@ -101,8 +109,8 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
                 true
             }
         } else null)
-        bindAction(btnLove, song, options.enabled && options.showLove, actions.onLoveClick)
-        bindAction(btnDownload, song, options.enabled && options.showDownload, actions.onDownloadClick)
+        bindAction(btnLove, song, options.enabled && showLove, actions.onLoveClick)
+        bindAction(btnDownload, song, options.enabled && showDownload, actions.onDownloadClick)
         bindAction(btnMore, song, options.enabled && options.showMore, actions.onMoreClick)
     }
 
