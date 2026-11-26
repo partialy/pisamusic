@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
 import QualityGuidePage from "./pages/QualityGuidePage";
@@ -9,14 +9,77 @@ import {
   QuotaQueryPage,
   ServiceHomePage,
 } from "./pages/PlaceholderPages";
-import { useAppTheme } from "./utils/appTheme";
+import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
 import { verifyEmbeddedHostAccess } from "./utils/hostBridge";
+import {
+  applyParentPreviewMessage,
+  markAdminPreviewAuthorized,
+  parseAdminPreviewRequest,
+  PREVIEW_MESSAGE_TYPE,
+  verifyAdminPreviewToken,
+} from "./utils/previewBridge";
 
 export default function App() {
   useAppTheme();
 
-  const hostCheck = useMemo(() => verifyEmbeddedHostAccess(), []);
-  if (!hostCheck.allowed) {
+  const [nativeHostAllowed] = useState(() => verifyEmbeddedHostAccess().allowed);
+  const [adminPreviewReq] = useState(() => parseAdminPreviewRequest());
+  const [previewVerifyStatus, setPreviewVerifyStatus] = useState<"idle" | "verifying" | "authorized" | "denied">(() =>
+    nativeHostAllowed || !adminPreviewReq.isAdminPreview ? "idle" : "verifying",
+  );
+
+  useEffect(() => {
+    if (nativeHostAllowed || !adminPreviewReq.isAdminPreview) return;
+    const controller = new AbortController();
+    setPreviewVerifyStatus("verifying");
+
+    verifyAdminPreviewToken(adminPreviewReq.token, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.valid) {
+          markAdminPreviewAuthorized(true, adminPreviewReq.initialPreset);
+          applyDocumentTheme(resolveAppDarkMode());
+          setPreviewVerifyStatus("authorized");
+        } else {
+          markAdminPreviewAuthorized(false);
+          setPreviewVerifyStatus("denied");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          markAdminPreviewAuthorized(false);
+          setPreviewVerifyStatus("denied");
+        }
+      });
+
+    return () => controller.abort();
+  }, [nativeHostAllowed, adminPreviewReq]);
+
+  useEffect(() => {
+    if (previewVerifyStatus !== "authorized") return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      if (!event.data || typeof event.data !== "object") return;
+      if ((event.data as { type?: unknown }).type !== PREVIEW_MESSAGE_TYPE) return;
+      applyParentPreviewMessage(event.data);
+      applyDocumentTheme(resolveAppDarkMode());
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [previewVerifyStatus]);
+
+  if (!nativeHostAllowed && adminPreviewReq.isAdminPreview) {
+    if (previewVerifyStatus === "verifying") {
+      return (
+        <div className="flex min-h-dvh w-full items-center justify-center bg-background text-sm text-muted">
+          正在校验后台预览授权…
+        </div>
+      );
+    }
+    if (previewVerifyStatus !== "authorized") {
+      return <HostBlockedScreen />;
+    }
+  } else if (!nativeHostAllowed) {
     return <HostBlockedScreen />;
   }
 
