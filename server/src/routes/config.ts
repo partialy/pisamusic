@@ -31,6 +31,7 @@ import {
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
+import { verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
 export const configRouter = Router();
@@ -252,6 +253,17 @@ configRouter.get("/sidebar-menu", async (req, res) => {
     res.json(ok(await readPublicSidebarMenu((url) => toAbsoluteUrl(url, req), schemaVersion)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取侧栏菜单配置失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
+configRouter.get("/h5-preview/verify", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const result = await verifyH5PreviewToken(req.query.type, req.query.token);
+    res.json(ok(result));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "预览校验失败";
     res.status(500).json(fail(message, 500));
   }
 });
