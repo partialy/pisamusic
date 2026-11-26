@@ -79,7 +79,8 @@
 | 云盘数据概览与功能专区 | 首页云盘 Hero 指标卡片、三入口卡片与最近更新预览 | `fragment_cloud_music.xml`、`bg_cloud_music_entry_card.xml`、`bg_cloud_music_summary.xml`、`bg_cloud_music_icon_history.xml` | `CloudMusicFragment` | 包含共享音乐空间 Hero 卡片（3指标：歌曲总数、我的贡献、最近更新）、功能专区（搜索云盘、我要投稿双列卡片 + 投稿记录全宽卡片）、最近更新预览（前 3 首）。 |
 | 云盘独立搜索页 | 云盘全局检索与全量分页浏览 | `CloudMusicSearchActivity`、`activity_loved_songs_search.xml` | `CloudMusicSearchActivity`、`CloudMusicListAdapter` | 复用收藏搜索同款布局，默认展示全部云盘歌曲支持滑动分页加载，输入关键词实时防抖检索。 |
 | 搜索建议 / 热搜项 | 搜索页建议和热搜 | `item_search_suggestion.xml`、`item_hot_search.xml`、`item_search_recommend.xml` | `SuggestionsAdapter`、`HotSearchAdapter`、`SearchViewModel.suggestionJob` | 提示词随输入立即请求，新输入必须取消旧 Retrofit 请求并清空旧提示；热搜继续复用现有列表项。 |
-| 搜索音源选择器 | 搜索页当前音源与下拉选项 | `activity_search.xml`、`layout_search_source_dropdown.xml`、`item_search_source_option.xml` | `SearchActivity`、`SongSourceTagBinder` | 当前项和弹出选项只显示 K / Y / W 方块标签，当前弹出项右侧显示勾选；不展示“小蓝 / 小红 / 小黄”平台别名。 |
+| 搜索音源选择器 | 搜索页当前音源与下拉选项 | `activity_search.xml`、`layout_search_source_dropdown.xml`、`item_search_source_option.xml` | `SearchActivity`、`SongSourceTagBinder` | 当前项和弹出选项显示 K / Y / W 标签，酷我和 QQ 试运行分别追加 WN 和 Q 标签，当前弹出项右侧显示勾选；不展示“小蓝 / 小红 / 小黄”平台别名。 |
+| 搜索结果分页 | 搜索页单曲及歌单结果列表 | `item_search_load_more.xml`、`SearchLoadMoreAdapter` | `SearchActivity`、`SearchViewModel` | 列表尾部药丸显示加载更多、加载中或重试。点击与滚动共用对应列表的分页状态。 |
 | 封面缩略图 | 封面选择、歌单封面列表 | `item_dialog_local_cover_thumb.xml` | `CreateLocalPlaylistCoverPickerAdapter` | 封面选择网格参考。 |
 | 我的页面入口行 | 我的页收藏、本地、下载管理、设置和自建歌单入口 | `item_mine_favorites_row.xml`、`item_mine_local_music_row.xml`、`item_mine_cover_title_row.xml`、`item_mine_local_playlist_section_header.xml`、`item_mine_playlist_empty.xml` | `MineMyOverviewAdapter`、`MineMyTabFragment` | “下载管理”固定放在“我的音乐”下方、“设置”上方；固定入口和分组头由 Overview Adapter 承载；本地歌单分组头左侧为批量管理入口（`ic_list_check_24`，进入 `LocalPlaylistManagementActivity`），右侧保留新建入口；自建歌单行通过 ConcatAdapter 接在后面；页面级 RecyclerView 保持回收，Mine 根层固定 Header Overlay，AppBar 只负责头像折叠与 Tab 吸顶。 |
 | 下载管理页 | 查看、搜索和批量删除下载任务 | `activity_download_management.xml`、`item_download_task.xml` | `DownloadManagementActivity`、`DownloadTaskAdapter` | 复用本地音乐的双文本 Tab 和本地歌单管理页的搜索/多选/底部操作栏；分为“下载中 / 已完成”，删除确认复用 `dialog_local_music_delete_confirm.xml`，可选择一并删除已记录的音频与歌词文件。 |
@@ -115,7 +116,7 @@
 | 歌词行 | 普通歌词 RecyclerView 行 | `pm/app/src/main/res/layout/item_lyric_line.xml` | `LyricsAdapter` | 非卡拉 OK View 的普通歌词行。 |
 | Accompanist-Lyric | 类 Apple Music 的整页同步歌词与逐字渲染 | `player_page_lyrics.xml`、`include_lyric_settings_preview.xml` | `AccompanistLyricsHost`、`LyricSettingsSheet` | 通过 ComposeView 复用上游逐字绘制，PM 管理横向左/中/右与当前行上/中/下的布局，沿用 PM 歌词数据和播放时间轴。完整歌词页支持点行跳转，两级 Sheet 预览使用现有无声样本。“样式参数”复用独立参数 Sheet、色板和恢复默认按钮。 |
 | 卡拉 OK 歌词 View | 逐字歌词渲染 | `pm/app/src/main/java/cn/partialy/pm/ui/player/KaraokeLyricsView.kt` | `LyricDisplayStyle` | 自绘歌词，不要用普通 TextView 代替。 |
-| 歌源标签 | KG/WY/KW/CLOUD/LOCAL 标签 | `pm/app/src/main/java/cn/partialy/pm/ui/widget/SongSourceTagBinder.kt` | `song_tag_*` 颜色资源 | 歌源标识统一从这里绑定；KG/WY/KW/CLOUD 必须分别显示同规格的 16dp 圆角描边方块 `K` / `Y` / `W` / `C`（无额外 padding、居中），KW 使用橙色，Cloud 使用青绿色。LOCAL 保留自适应矩形，禁止调用方单独设置来源文案、背景或 padding。 |
+| 歌源标签 | KG/WY/KW/QQ/CLOUD/LOCAL 标签 | `pm/app/src/main/java/cn/partialy/pm/ui/widget/SongSourceTagBinder.kt` | `song_tag_*` 颜色资源 | 歌源标识统一从这里绑定；KG/WY/QQ/CLOUD 显示 16dp 圆角描边方块 `K` / `Y` / `Q` / `C`，QQ 使用淡绿色。酷我 `W` 和 `WN` 共用橙色，`WN` 按字宽自适应并保持至少 16dp 高。Cloud 使用青绿色。LOCAL 保留自适应矩形，禁止调用方单独设置来源文案、背景或 padding。 |
 
 ## 状态、错误与 WebView
 

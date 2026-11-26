@@ -24,6 +24,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -39,6 +40,9 @@ import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.search.SearchLoadMoreAdapter
+import cn.partialy.pm.ui.search.SearchPageFooterState
+import cn.partialy.pm.ui.search.SearchSource
 import cn.partialy.pm.ui.search.SearchViewModel
 import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
@@ -72,6 +76,8 @@ class SearchActivity : BaseDownloadActivity() {
     private lateinit var suggestionsAdapter: SuggestionsAdapter
     private lateinit var searchRecommendAdapter: SearchRecommendAdapter
     private lateinit var searchPlaylistAdapter: SearchPlaylistAdapter
+    private val songLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMoreResults(fromButton = true) }
+    private val playlistLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMorePlaylistResults(fromButton = true) }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var sourcePopup: PopupWindow? = null
     private var errorWebController: LocalGenericErrorWebViewController? = null
@@ -113,6 +119,11 @@ class SearchActivity : BaseDownloadActivity() {
             setupClicks()
             startObserving(this@SearchActivity)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshSearchSources()
     }
 
     override fun onEnterAnimationComplete() {
@@ -208,9 +219,10 @@ class SearchActivity : BaseDownloadActivity() {
         sourcePopup?.dismiss()
         val content = LayoutInflater.from(this).inflate(R.layout.layout_search_source_dropdown, null, false)
         val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-        val options = listOf(SongType.KG, SongType.WY, SongType.KW)
-        val current = viewModel.searchSource.value ?: SongType.KG
-        options.forEach { type ->
+        viewModel.refreshSearchSources()
+        val options = viewModel.availableSearchSources()
+        val current = viewModel.searchSource.value ?: SearchSource.KG
+        options.forEach { source ->
             val row = LayoutInflater.from(this).inflate(
                 R.layout.item_search_source_option,
                 container,
@@ -218,12 +230,18 @@ class SearchActivity : BaseDownloadActivity() {
             )
             val tag = row.findViewById<TextView>(R.id.sourceOptionTag)
             val check = row.findViewById<ImageView>(R.id.sourceOptionCheck)
-            SongSourceTagBinder.bind(tag, type)
-            check.visibility = if (type == current) View.VISIBLE else View.INVISIBLE
-            row.contentDescription = getString(R.string.search_source_option_cd, type.name)
+            bindSearchSourceTag(tag, source)
+            check.visibility = if (source == current) View.VISIBLE else View.INVISIBLE
+            val sourceName = when (source) {
+                SearchSource.KW -> getString(R.string.search_source_kw_name)
+                SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
+                SearchSource.QQ -> getString(R.string.search_source_qq_name)
+                SearchSource.KG, SearchSource.WY -> source.name
+            }
+            row.contentDescription = getString(R.string.search_source_option_cd, sourceName)
             row.setOnClickListener {
                 sourcePopup?.dismiss()
-                viewModel.setSearchSource(type)
+                viewModel.setSearchSource(source)
             }
             container.addView(row)
         }
@@ -239,6 +257,14 @@ class SearchActivity : BaseDownloadActivity() {
             elevation = resources.displayMetrics.density * 8f
         }
         sourcePopup?.showAsDropDown(binding.searchSourceCard, 0, (resources.displayMetrics.density * 6).toInt(), Gravity.END)
+    }
+
+    private fun bindSearchSourceTag(tag: TextView, source: SearchSource) {
+        SongSourceTagBinder.bind(
+            tag,
+            source.songType,
+            showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+        )
     }
 
     private fun setupRecyclerViews() {
@@ -265,26 +291,16 @@ class SearchActivity : BaseDownloadActivity() {
 
         binding.searchResultsRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@SearchActivity)
-            adapter = searchResultsAdapter
+            adapter = ConcatAdapter(searchResultsAdapter, songLoadMoreAdapter)
         }
-        binding.searchResultsRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                if (searchResultCategory != 0) return
-
-                val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                val visibleItemCount = layoutManager.childCount
-                val totalItemCount = layoutManager.itemCount
-                val firstVisibleItemPosition = layoutManager.findFirstVisibleItemPosition()
-
-                if (!viewModel.isLoading.value!! &&
-                    (visibleItemCount + firstVisibleItemPosition) >= totalItemCount &&
-                    firstVisibleItemPosition >= 0
-                ) {
-                    viewModel.loadMoreResults()
-                }
-            }
-        })
+        addScrollPagination(
+            binding.searchResultsRecyclerView,
+            category = 0,
+            dataCount = { searchResultsAdapter.itemCount },
+            footerState = viewModel::songPageFooterState,
+            pageKey = viewModel::songPageRequestKey,
+            loadMore = { viewModel.loadMoreResults() },
+        )
 
         searchPlaylistAdapter = SearchPlaylistAdapter { item ->
             when (item.source) {
@@ -315,25 +331,16 @@ class SearchActivity : BaseDownloadActivity() {
         }
         binding.searchPlaylistRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@SearchActivity)
-            adapter = searchPlaylistAdapter
+            adapter = ConcatAdapter(searchPlaylistAdapter, playlistLoadMoreAdapter)
         }
-        binding.searchPlaylistRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                if (searchResultCategory != 1) return
-
-                val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                val visibleItemCount = layoutManager.childCount
-                val totalItemCount = layoutManager.itemCount
-                val firstVisibleItemPosition = layoutManager.findFirstVisibleItemPosition()
-
-                if ((visibleItemCount + firstVisibleItemPosition) >= totalItemCount &&
-                    firstVisibleItemPosition >= 0
-                ) {
-                    viewModel.loadMorePlaylistResults()
-                }
-            }
-        })
+        addScrollPagination(
+            binding.searchPlaylistRecyclerView,
+            category = 1,
+            dataCount = { searchPlaylistAdapter.itemCount },
+            footerState = viewModel::playlistPageFooterState,
+            pageKey = viewModel::playlistPageRequestKey,
+            loadMore = { viewModel.loadMorePlaylistResults() },
+        )
 
         suggestionsAdapter = SuggestionsAdapter { suggestion ->
             binding.searchEditText.setText(suggestion)
@@ -352,6 +359,41 @@ class SearchActivity : BaseDownloadActivity() {
             layoutManager = GridLayoutManager(this@SearchActivity, 2)
             adapter = searchRecommendAdapter
         }
+    }
+
+    private fun addScrollPagination(
+        recyclerView: RecyclerView,
+        category: Int,
+        dataCount: () -> Int,
+        footerState: () -> SearchPageFooterState,
+        pageKey: () -> Pair<Int, Int>,
+        loadMore: () -> Unit,
+    ) {
+        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            private var pending = false
+
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0 || pending || searchResultCategory != category ||
+                    searchScreenMode != SearchScreenMode.RESULTS || footerState() != SearchPageFooterState.READY
+                ) return
+
+                val layoutManager = view.layoutManager as LinearLayoutManager
+                val count = dataCount()
+                if (count == 0 || layoutManager.findLastVisibleItemPosition() < count - 1) return
+
+                val scheduledPage = pageKey()
+                pending = true
+                view.post {
+                    pending = false
+                    if (searchResultCategory == category && searchScreenMode == SearchScreenMode.RESULTS &&
+                        scheduledPage == pageKey() &&
+                        count == dataCount() && footerState() == SearchPageFooterState.READY
+                    ) {
+                        loadMore()
+                    }
+                }
+            }
+        })
     }
 
     private fun setupSearchEditText() {
@@ -407,13 +449,17 @@ class SearchActivity : BaseDownloadActivity() {
             }
         }
 
-        viewModel.searchSource.observe(this) { src ->
-            SongSourceTagBinder.bind(binding.searchSourceLabel, src)
+        viewModel.searchSource.observe(this) { source ->
+            bindSearchSourceTag(binding.searchSourceLabel, source)
             if (searchResultCategory == 1) {
-                val kw = viewModel.currentSearchKeyword().ifBlank {
-                    binding.searchEditText.text.toString().trim()
+                binding.root.post {
+                    if (searchResultCategory == 1 && viewModel.searchSource.value == source) {
+                        val keyword = viewModel.currentSearchKeyword().ifBlank {
+                            binding.searchEditText.text.toString().trim()
+                        }
+                        viewModel.searchPlaylist(keyword, isNewSearch = true)
+                    }
                 }
-                viewModel.searchPlaylist(kw, isNewSearch = true)
             }
             renderSearchScreen()
         }
@@ -552,6 +598,10 @@ class SearchActivity : BaseDownloadActivity() {
         } else {
             viewModel.searchFailed.value == true && searchResultsAdapter.currentList.isEmpty()
         }
+        val source = viewModel.searchSource.value
+        val trackEmpty = inResults && !isPlaylist && !initialLoading &&
+            !fatalError && viewModel.isLoadingMore.value != true && viewModel.searchFailed.value != true &&
+            searchResultsAdapter.currentList.isEmpty()
         val playlistEmpty = inResults &&
             isPlaylist &&
             !initialLoading &&
@@ -568,12 +618,20 @@ class SearchActivity : BaseDownloadActivity() {
         binding.searchPlaylistRecyclerView.visibility =
             if (inResults && isPlaylist && !initialLoading && !fatalError && !playlistEmpty) View.VISIBLE else View.GONE
         binding.searchPlaylistEmptyView.visibility = if (playlistEmpty) View.VISIBLE else View.GONE
+        binding.searchTrackEmptyView.visibility = if (trackEmpty) View.VISIBLE else View.GONE
         binding.searchInitialProgressBar.visibility = if (initialLoading) View.VISIBLE else View.GONE
         binding.searchErrorWebView.visibility = if (fatalError) View.VISIBLE else View.GONE
-        binding.loadMoreProgressBar.visibility = if (shouldShowLoadMoreProgress(inResults)) View.VISIBLE else View.GONE
+        songLoadMoreAdapter.submitState(
+            if (inResults && !isPlaylist && !initialLoading && !fatalError && searchResultsAdapter.itemCount > 0)
+                viewModel.songPageFooterState() else SearchPageFooterState.HIDDEN,
+        )
+        playlistLoadMoreAdapter.submitState(
+            if (inResults && isPlaylist && !initialLoading && !fatalError && searchPlaylistAdapter.itemCount > 0)
+                viewModel.playlistPageFooterState() else SearchPageFooterState.HIDDEN,
+        )
 
         if (playlistEmpty) {
-            val unsupported = viewModel.searchSource.value == SongType.KW
+            val unsupported = source?.supportsPlaylistSearch == false
             binding.searchPlaylistEmptyView.setText(
                 if (unsupported) R.string.search_playlist_unsupported_other_source
                 else R.string.search_playlist_empty,
@@ -582,14 +640,6 @@ class SearchActivity : BaseDownloadActivity() {
 
         if (initialLoading || fatalError) {
             errorWebController?.resetRetryUi()
-        }
-    }
-
-    private fun shouldShowLoadMoreProgress(inResults: Boolean): Boolean {
-        if (!inResults) return false
-        return when (searchResultCategory) {
-            0 -> viewModel.isLoadingMore.value == true
-            else -> viewModel.isPlaylistLoadingMore.value == true
         }
     }
 
@@ -604,9 +654,9 @@ class SearchActivity : BaseDownloadActivity() {
         }
         searchScreenMode = SearchScreenMode.RESULTS
         if (searchResultCategory == 1) {
-            viewModel.searchPlaylist(keyword, isNewSearch = true)
+            viewModel.loadMorePlaylistResults(fromButton = true)
         } else {
-            viewModel.search(keyword, isNewSearch = true, recordHistory = false)
+            viewModel.loadMoreResults(fromButton = true)
         }
         renderSearchScreen()
     }

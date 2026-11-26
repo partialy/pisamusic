@@ -36,7 +36,10 @@ class SearchResultsAdapter(
         fun bind(row: SearchTrackRow) {
             itemBinder.bind(
                 song = row.toSongInfo(),
-                options = SongListItemOptions(showLove = false),
+                options = SongListItemOptions(
+                    showLove = false,
+                    showKuwoMusicServiceLabel = row.showKuwoMusicServiceLabel,
+                ),
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { onItemClick(row) },

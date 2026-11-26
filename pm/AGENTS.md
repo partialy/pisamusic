@@ -187,6 +187,8 @@
 - 首页推荐顶部三张功能卡固定为云盘共享音乐空间、每日推荐、雷达歌单；第一张点击后切换到首页第二个“云盘”Tab，三张卡片使用无内嵌文字的简约底图并由布局统一叠字。卡片固定为 `128dp × 170dp`，横向间距 `10dp`，横向列表约露出半张第三卡；卡片 elevation 固定 `1dp`，底部使用 `80dp`、顶部全透明的渐变羽化层承载标题/描述，避免恢复为大面积硬黑遮罩；“今日推荐”左上使用动态 `M-d 周X` 日期标签，不得恢复为纯图片或静态日期。云盘 Hero 副标题统一为“宝藏歌曲&珍藏歌曲共享”。
 - 一起听支持 `CLOUD`（`source=cloud`、`id/urlParam=UUID`）创建房间、共享队列、切歌、播放/暂停、进度同步与结束续播；仅拒绝 LOCAL。房间及队列只传稳定元数据、空 `url`，接收设备通过 `MusicController.playLatest` → `MediaItemFactory` → `CloudMusicRepository` 临播放签发自己的 URL，不共享或持久化签名地址。非房间播放拖动进度直接 Seek，不经过一起听协议检查。
 - KG / WY 已登录且本地存在对应 Cookie 时，非播放 URL 的数据接口（搜索、推荐、歌单、歌词等）必须优先走 `KugouCookieRepository` / `WyCookieRepository` 的 Cookie 请求，失败后回退匿名 Retrofit；唯一例外是 KG `search/suggest` 搜索提示词，为保证输入变化时能取消底层 OkHttp Call，固定使用匿名 Retrofit `suspend` 接口。播放和下载 URL 仍只走现有 `KgUrlProxyApiService` / `WyUrlProxyApiService` 代理链路，不带 Cookie。
+- music-service 试运行以 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources` 为准。缺省关闭，地址和开关随启动快照缓存，主动本地模式停用新路径。PM 复用现有网关签名和 `res-dec=1`，地址改写保留服务路径前缀。
+- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器保留 W（旧搜索），启用酷我试运行时增加 WN（music-service 搜索）。两入口的曲目都优先用 WN 取播放及下载地址，关闭试运行或发生允许回退的网络错误时使用旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行只开放单曲搜索、分页、普通档播放与本机播放队列。下载、歌词、收藏、歌单、分享、一起听和听歌上报暂不接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
 
@@ -209,7 +211,8 @@
 - 中文注释保持可读性，避免无意义注释。
 - 单文件尽量不超过 1000 行；大型 Activity、Fragment、Adapter、工具类要拆分。
 - 新增音乐源时，需要同时包含模型、API、Repository、搜索映射、播放地址解析和 UI 来源标识。
-- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W 方块标签，不展示“小蓝 / 小红 / 小黄”。
+- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q 标签，不展示“小蓝 / 小红 / 小黄”。
+- 搜索的单曲和歌单结果复用尾部药丸分页项。滚动到尾部与点按加载更多共用 ViewModel 的在途请求门闩，成功后推进页码，失败保留已见结果并由尾部按钮重试。实际向下滚动才触发自动分页，首屏内容不足时也可手动加载。
 - 保持系统后端 Retrofit client 与第三方音乐源 client 分离，不要把系统 AES-GCM 拦截器混入 KG / WY / KW。
 
 ## 验证要求

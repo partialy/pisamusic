@@ -125,7 +125,7 @@ class PlaylistCollectionManager @Inject constructor(
             if (localDb.playlistExists(playlist.id, anyScope = true)) continue
             localDb.mergeLegacyPlaylist(
                 playlist = playlist,
-                songs = readLocalSongsFromDisk(playlist.id).map { it.forPersistence() },
+                songs = readLocalSongsFromDisk(playlist.id).filter { it.type != SongType.QQ }.map { it.forPersistence() },
             )
         }
         check(migrationPrefs.edit().putBoolean("sqlite_authoritative", true).commit())
@@ -370,7 +370,7 @@ class PlaylistCollectionManager @Inject constructor(
         cover: String = "",
     ): String {
         val id = UUID.randomUUID().toString()
-        val normalized = songs.filter { it.id.isNotBlank() }.distinctBy { it.type to it.id }
+        val normalized = songs.filter { it.type != SongType.QQ && it.id.isNotBlank() }.distinctBy { it.type to it.id }
             .map { it.forPersistence() }
         val playlist = CollectedPlaylist(CollectedPlaylistType.LOCAL, id, name, intro, cover, normalized.size,
             coverPreset = cover.takeIf { it.startsWith("local_") && !it.startsWith("local_file:") },
@@ -461,7 +461,7 @@ class PlaylistCollectionManager @Inject constructor(
             val identities = before.map { it.type to it.id }.toHashSet()
             songs.forEach { song ->
                 when {
-                    song.id.isBlank() -> invalid.add(song)
+                    song.id.isBlank() || song.type == SongType.QQ -> invalid.add(song)
                     !identities.add(song.type to song.id) -> existing.add(song)
                     else -> added.add(song)
                 }
@@ -525,7 +525,8 @@ class PlaylistCollectionManager @Inject constructor(
      */
     fun setLocalPlaylistSongs(playlistId: String, songs: List<SongInfo>): Boolean {
         ensureIndexLoaded()
-        val normalized = songs.filter { it.id.isNotBlank() }.distinctBy { it.type to it.id }.map { it.forPersistence() }
+        val normalized = songs.filter { it.type != SongType.QQ && it.id.isNotBlank() }
+            .distinctBy { it.type to it.id }.map { it.forPersistence() }
         synchronized(lock) {
             val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)
             val previous = playlistsByKey[key] ?: return false
@@ -596,11 +597,13 @@ class PlaylistCollectionManager @Inject constructor(
     }
 
     fun applyTrackFromSync(playlistId: String, song: cn.partialy.pm.model.CanonicalSong, delete: Boolean, order: Long?, version: Long) {
+        val track = song.toSongInfo()
+        if (track.type == SongType.QQ) return
         ensureIndexLoaded()
         synchronized(lock) {
             val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)
             val parent = playlistsByKey[key] ?: return
-            localDb.applyTrack(playlistId, song.toSongInfo(), delete, order, version)
+            localDb.applyTrack(playlistId, track, delete, order, version)
             val songs = localDb.getSongs(playlistId)
             localSongsByPlaylistId[playlistId] = songs.toMutableList()
             localSongsLoaded.add(playlistId)

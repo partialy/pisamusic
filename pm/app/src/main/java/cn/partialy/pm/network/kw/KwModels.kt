@@ -21,6 +21,7 @@ data class KwSearchItem(
     val name: String = "",
     val id: Long = 0,
     val quality: KwQualityBlock? = null,
+    val cover: String? = null,
 )
 
 /** GET /search（与 pmNative KwSearchResponse 对齐） */

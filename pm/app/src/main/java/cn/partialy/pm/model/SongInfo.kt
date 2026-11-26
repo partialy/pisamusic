@@ -33,6 +33,7 @@ enum class SongType {
     KW,
     CLOUD,
     LOCAL,
+    QQ,
     ;
 
     companion object

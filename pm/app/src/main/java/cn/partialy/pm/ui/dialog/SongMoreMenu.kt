@@ -30,7 +30,6 @@ data class SongMoreMenuDependencies(
 object SongMoreMenu {
 
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
-        val liked = deps.loveManager.isSongInLoveList(song)
         val actions = buildList {
             if (deps.showPlayNext && song.playable) {
                 add(ActionMenuItem(R.drawable.ic_next_24, activity.getString(R.string.song_more_play_next)) {
@@ -38,6 +37,8 @@ object SongMoreMenu {
                     PmMessage.success(activity, R.string.toast_song_added_to_play_next)
                 })
             }
+            if (song.type == SongType.QQ) return@buildList
+            val liked = deps.loveManager.isSongInLoveList(song)
             if (deps.showDownload && song.playable && song.type != SongType.LOCAL) {
                 add(ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.song_more_download)) {
                     deps.onDownloadClick(song)
@@ -100,6 +101,7 @@ object SongMoreMenu {
             }
         }
 
+        if (actions.isEmpty()) return
         ActionMenuBottomSheet.show(
             activity = activity,
             items = actions,

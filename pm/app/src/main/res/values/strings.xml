@@ -1205,6 +1205,16 @@
     <string name="download_file_exists">文件已存在: %1$s</string>
     <string name="source_tag_kg">K</string>
     <string name="source_tag_kw">W</string>
+    <string name="source_tag_kw_music_service">WN</string>
+    <string name="source_tag_qq">Q</string>
+    <string name="search_source_qq_name">QQ 音乐</string>
+    <string name="search_source_kw_name">酷我（旧搜索）</string>
+    <string name="search_source_kw_music_service_name">酷我（新搜索）</string>
+    <string name="qq_trial_playback_only">QQ 音乐试运行期间仅支持播放</string>
+    <string name="search_load_more">加载更多</string>
+    <string name="search_loading_more">正在加载…</string>
+    <string name="search_load_more_retry">加载更多失败，点击重试</string>
+    <string name="search_track_empty">没有找到匹配的歌曲</string>
     <string name="source_tag_wy">Y</string>
     <string name="source_tag_cloud">C</string>
     <string name="source_tag_local">LOCAL</string>

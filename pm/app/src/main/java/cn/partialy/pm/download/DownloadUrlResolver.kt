@@ -91,7 +91,7 @@ class DownloadUrlResolver @Inject constructor(
                     ?: if (downloadQualityRank(actual) >= 3) "flac" else "mp3"
             }
             is DownloadQualityChoice.Kuwo -> {
-                val response = kwRepository.getPlayUrl(song.id.toLong(), choice.quality).getOrThrow()
+                val response = kwRepository.getTrackUrl(song.id, choice.quality)
                 raw = response.pickUrl()
                 response.quality?.let { value ->
                     val reported = DownloadQualityChoice.Kuwo(value)

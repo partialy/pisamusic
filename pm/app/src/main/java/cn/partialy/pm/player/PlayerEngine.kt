@@ -367,7 +367,7 @@ class PlayerEngine(
             ) {
                 val song = playlistManager.dequeuePlayNext()!!
                 val targetIndex = playlistManager.placePlayNextAt(newIndex, song)
-                pauseCloudBeforeRefresh(player, targetIndex)
+                pauseBeforeDeferredRefresh(player, targetIndex)
                 ensurePlayableAtIndex(targetIndex, autoPlay = true)
                 return
             }
@@ -380,7 +380,7 @@ class PlayerEngine(
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
                 Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
                 -> {
-                    pauseCloudBeforeRefresh(player, newIndex)
+                    pauseBeforeDeferredRefresh(player, newIndex)
                     ensurePlayableAtIndex(newIndex, autoPlay = shouldContinuePlaying)
                 }
             }
@@ -1085,7 +1085,7 @@ class PlayerEngine(
     }
 
     /**
-     * 唯一的队列媒体项激活入口。Cloud 在临近播放时重新签发，并在 Main 线程确认
+     * 队列媒体项激活入口。占位项或线路变化时重新准备媒体项，并在 Main 线程确认
      * type+id、播放器实例和请求代次仍一致后原子替换对应 MediaItem。
      */
     fun ensurePlayableAtIndex(index: Int, autoPlay: Boolean) {
@@ -1104,8 +1104,15 @@ class PlayerEngine(
             }
 
             try {
-                val refreshedCloudItem = if (expectedSong.type == SongType.CLOUD) {
-                    pauseCloudBeforeRefresh(expectedPlayer, index)
+                if (!factory.isSourceEnabled(expectedSong)) {
+                    if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
+                    if (autoPlay) handlePlaybackRequestFailure()
+                    return@launch
+                }
+                val needsDeferredRefresh = expectedSong.type == SongType.CLOUD ||
+                    !factory.hasCurrentCacheRoute(expectedSong, expectedPlayer.getMediaItemAt(index))
+                val refreshedMediaItem = if (needsDeferredRefresh) {
+                    pauseBeforeDeferredRefresh(expectedPlayer, index)
                     withContext(Dispatchers.IO) { factory.createMediaItem(expectedSong) }
                 } else {
                     null
@@ -1124,8 +1131,8 @@ class PlayerEngine(
                 val currentSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
                 if (factory.keyOf(currentSong) != expectedKey || !currentSong.playable) return@launch
 
-                if (refreshedCloudItem != null) {
-                    replaceMediaItemAndRefreshCurrent(index, refreshedCloudItem, startPositionMs)
+                if (refreshedMediaItem != null) {
+                    replaceMediaItemAndRefreshCurrent(index, refreshedMediaItem, startPositionMs)
                 }
                 if (!mediaRefreshGate.isLatest(token)) {
                     recordAsyncDropForSong(
@@ -1182,10 +1189,13 @@ class PlayerEngine(
         }
     }
 
-    /** 自动切换已落到 Cloud 占位项时先暂停，避免播放器尝试读取占位 URI。 */
-    private fun pauseCloudBeforeRefresh(player: ExoPlayer, index: Int) {
+    /** 自动切换到需要激活的媒体项时，先暂停再替换占位地址。 */
+    private fun pauseBeforeDeferredRefresh(player: ExoPlayer, index: Int) {
         val song = playlistManager.playList.value.getOrNull(index) ?: return
-        if (song.type == SongType.CLOUD && player.currentMediaItemIndex == index) {
+        if (player.currentMediaItemIndex != index) return
+        if (song.type == SongType.CLOUD || !factory.isSourceEnabled(song) ||
+            !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index))
+        ) {
             player.pause()
         }
     }
@@ -1550,12 +1560,12 @@ class PlayerEngine(
             ) ?: return@launch
             val restoredItems = prepared.items.toMutableList()
             var restoredIndex = prepared.currentIndex
-            if (prepared.values[restoredIndex].type == SongType.CLOUD) {
+            if (factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) {
                 var resolvedIndex: Int? = null
                 for (offset in prepared.values.indices) {
                     val candidateIndex = (prepared.currentIndex + offset) % prepared.values.size
                     val candidateSong = prepared.values[candidateIndex]
-                    val candidateItem = if (candidateSong.type == SongType.CLOUD) {
+                    val candidateItem = if (factory.isPlaceholderMediaItem(restoredItems[candidateIndex])) {
                         runCatching { factory.createMediaItem(candidateSong) }.getOrNull()
                     } else {
                         restoredItems[candidateIndex]
@@ -1566,7 +1576,8 @@ class PlayerEngine(
                         break
                     }
                 }
-                restoredIndex = resolvedIndex ?: return@launch
+                if (resolvedIndex != null) restoredIndex = resolvedIndex
+                else if (prepared.values.none { it.type == SongType.QQ }) return@launch
             }
             withContext(Dispatchers.Main) {
                 if (!playlistManager.restorePreparedState(
@@ -1588,7 +1599,7 @@ class PlayerEngine(
                     clearMediaItems()
                     setMediaItems(restoredItems, restoredIndex, restoredPosition)
                     applyPlayMode(SettingsPrefs.getPlayMode(context))
-                    prepare()
+                    if (!factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) prepare()
                     pause()
                 }
             }

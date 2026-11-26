@@ -96,6 +96,7 @@ class ConfigManager @Inject constructor(
         val kgSongUrl: String,
         val wySongUrl: String,
         val wySongUrlV1: String,
+        val msBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
     )
 
     data class RuntimeGatewaySign(
@@ -107,6 +108,7 @@ class ConfigManager @Inject constructor(
         val endpoints: RuntimeEndpoints,
         val gatewaySign: RuntimeGatewaySign,
         val gatewayEndpointPrefixes: Set<String>,
+        val musicServiceSources: Set<String> = emptySet(),
     )
 
     internal data class RuntimeUrlTarget(
@@ -427,6 +429,8 @@ class ConfigManager @Inject constructor(
                 .map(String::trim)
                 .filter(String::isNotEmpty)
                 .toSet(),
+            musicServiceSources = if (endpoints.msBaseUrl == UNAVAILABLE_MUSIC_BASE) emptySet() else
+                musicService?.enabledSources.orEmpty().filter { it == "kw" || it == "qq" }.toSet(),
         )
     }
 
@@ -651,6 +655,7 @@ class ConfigManager @Inject constructor(
             kgSongUrl = kgSong,
             wySongUrl = wySong,
             wySongUrlV1 = wySongV1,
+            msBaseUrl = normalizeMusicServiceBaseUrl(msBaseUrl),
         )
     }
 
@@ -662,7 +667,15 @@ class ConfigManager @Inject constructor(
         kgSongUrl,
         wySongUrl,
         wySongUrlV1,
-    )
+    ) + listOfNotNull(msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE })
+
+    private fun normalizeMusicServiceBaseUrl(raw: String?): String {
+        val url = raw?.trim()?.toHttpUrlOrNull() ?: return UNAVAILABLE_MUSIC_BASE
+        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+            url.query != null || url.fragment != null || url.host.endsWith(".invalid")
+        ) return UNAVAILABLE_MUSIC_BASE
+        return url.newBuilder().encodedPath(url.encodedPath.trimEnd('/') + "/").build().toString()
+    }
 
     private fun runtimeTarget(
         urlSelector: (RuntimeEndpoints) -> String,

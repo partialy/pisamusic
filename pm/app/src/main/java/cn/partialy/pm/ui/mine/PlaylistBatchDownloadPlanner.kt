@@ -15,9 +15,10 @@ data class PlaylistBatchDownloadPlan(
 fun planPlaylistBatchDownload(songs: List<SongInfo>): PlaylistBatchDownloadPlan {
     val distinct = songs.distinctBy { it.type to it.id }
     val locals = distinct.count { it.type == SongType.LOCAL }
-    val unavailable = distinct.count { it.type != SongType.LOCAL && (it.id.isBlank() || !it.playable) }
+    val online = distinct.filter { it.type != SongType.LOCAL }
+    val downloadable = online.filter { it.type != SongType.QQ && it.id.isNotBlank() && it.playable }
+    val unavailable = online.size - downloadable.size
     val bySource = linkedMapOf<SongType, MutableList<SongInfo>>()
-    distinct.filter { it.type != SongType.LOCAL && it.id.isNotBlank() && it.playable }
-        .forEach { song -> bySource.getOrPut(song.type) { mutableListOf() }.add(song) }
+    downloadable.forEach { song -> bySource.getOrPut(song.type) { mutableListOf() }.add(song) }
     return PlaylistBatchDownloadPlan(bySource.values.map { it.toList() }, locals, unavailable)
 }

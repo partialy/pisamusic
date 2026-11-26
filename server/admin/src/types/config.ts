@@ -144,6 +144,8 @@ export type GatewaySignConfig = {
   as: string;
 };
 
+export type MusicServiceSource = "kw" | "qq";
+
 export type DesktopUpdaterConfig = {
   enabled: boolean;
   feedBaseUrl: string;
@@ -172,6 +174,7 @@ export type AppConfigJson = {
     version: string;
     updatedAt: number;
     endpoints: Record<string, string>;
+    musicService?: { enabledSources: MusicServiceSource[] };
     gatewaySign?: GatewaySignConfig;
     updater?: {
       desktop?: DesktopUpdaterConfig;
@@ -207,8 +210,8 @@ export type AppConfigJson = {
 };
 
 export type AppConfigSectionsPayload = Partial<
-  Pick<AppConfigJson, "availability" | "email" | "bootstrap" | "releases" | "agreement" | "privacy" | "about" | "discover">
->;
+  Pick<AppConfigJson, "availability" | "email" | "releases" | "agreement" | "privacy" | "about" | "discover">
+> & { bootstrap?: Partial<AppConfigJson["bootstrap"]> };
 
 export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [
   "/api/health",

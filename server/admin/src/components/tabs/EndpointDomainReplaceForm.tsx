@@ -35,6 +35,7 @@ function parseHostname(input: string): string {
 function replaceEndpointHostnames(endpoints: Record<string, string>, hostname: string): Record<string, string> {
   return Object.fromEntries(
     Object.entries(endpoints).map(([key, value]) => {
+      if (key === "msBaseUrl" && !value.trim()) return [key, value];
       let endpoint: URL;
       try {
         endpoint = new URL(value);
@@ -56,7 +57,7 @@ function replaceEndpointHostnames(endpoints: Record<string, string>, hostname: s
 export default function EndpointDomainReplaceForm({ endpoints, onReplace }: Props) {
   const [domain, setDomain] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const endpointCount = Object.keys(endpoints).length;
+  const endpointCount = Object.entries(endpoints).filter(([key, value]) => key !== "msBaseUrl" || value.trim()).length;
 
   const handleReplace = () => {
     try {

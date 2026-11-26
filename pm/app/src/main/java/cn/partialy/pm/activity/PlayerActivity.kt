@@ -324,7 +324,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.loveButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.let { song ->
+                musicController.currentSong.value?.takeUnless { it.type == SongType.QQ }?.let { song ->
                     loveManager.toggleLikeStatus(song)
                     syncLoveButton(song)
                 }
@@ -341,7 +341,8 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.downloadButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.let { song -> onDownloadClick(song) }
+                musicController.currentSong.value?.takeUnless { it.type == SongType.QQ }
+                    ?.let { song -> onDownloadClick(song) }
             }
         }
 
@@ -475,6 +476,9 @@ class PlayerActivity : BaseDownloadActivity() {
                 lyricLoadJob?.cancel()
                 lyricLoadJob = null
 
+                val songActionVisibility = if (song?.type == SongType.QQ) View.GONE else View.VISIBLE
+                binding.loveButton.visibility = songActionVisibility
+                binding.downloadButton.visibility = songActionVisibility
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                         ?.setCurrentPlayingSong(null)
