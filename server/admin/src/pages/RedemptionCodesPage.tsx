@@ -83,7 +83,7 @@ export default function RedemptionCodesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [vipTiers, setVipTiers] = useState<VipTierConfig[]>([
-    { level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null },
+    { level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 },
   ]);
   const [generatedResult, setGeneratedResult] = useState<{
     batchId: string;

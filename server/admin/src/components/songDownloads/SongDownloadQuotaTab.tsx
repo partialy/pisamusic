@@ -49,8 +49,9 @@ const TIER_BADGE_MAP: Record<SongDownloadTierSource, { label: string; color: str
 const DEFAULT_TIER_POLICIES: AdminTierPoliciesPayload = {
   guest: { daily: 2, weekly: 10, monthly: 30, total: 30 },
   standard: { daily: 10, weekly: 100, monthly: 1000, total: null },
+  standardBatchLimit: 10,
   registerGiftExtraCount: 10,
-  vipTiers: [{ level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null }],
+  vipTiers: [{ level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 }],
 };
 
 export default function SongDownloadQuotaTab() {

@@ -93,6 +93,7 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
           weekly: null,
           monthly: null,
           total: null,
+          batchLimit: 100,
         },
       ],
     });
@@ -128,7 +129,7 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
           <div className="flex items-center justify-between flex-wrap gap-2">
             <Space>
               <Tag color="purple">游客档（未登录设备）</Tag>
-              <span className="text-xs text-slate-500">耗尽后客户端弹窗引导登录账号</span>
+              <span className="text-xs text-slate-500">未登录禁止批量下载，仅支持单曲下载；配额耗尽后弹窗引导登录</span>
             </Space>
             <Button
               onClick={() =>
@@ -146,7 +147,7 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
 
         <Divider className="!my-2" />
 
-        {/* 2. 大众用户档 + 新注册赠送 */}
+        {/* 2. 大众用户档 + 新注册赠送 + 单次批量下载上限 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <Space wrap>
@@ -166,13 +167,32 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
                   })
                 }
               />
+              <span className="text-xs text-slate-500">单次批量下载上限：</span>
+              <InputNumber
+                min={1}
+                max={5000}
+                precision={0}
+                value={policies.standardBatchLimit}
+                addonAfter="首"
+                style={{ width: 140 }}
+                onChange={(v) =>
+                  onChange({
+                    ...policies,
+                    standardBatchLimit: typeof v === "number" ? Math.max(1, Math.min(5000, Math.trunc(v))) : 1,
+                  })
+                }
+              />
             </Space>
             <Button
               onClick={() =>
-                onChange({ ...policies, standard: { daily: 10, weekly: 100, monthly: 1000, total: null } })
+                onChange({
+                  ...policies,
+                  standard: { daily: 10, weekly: 100, monthly: 1000, total: null },
+                  standardBatchLimit: 10,
+                })
               }
             >
-              恢复推荐 (10/100/1000/不限)
+              恢复推荐 (10/100/1000/不限 · 批量10首)
             </Button>
           </div>
           <QuotaLimitsRow
@@ -189,7 +209,7 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
             <Space>
               <Tag color="gold">VIP 等级档（隐性，前端不展示）</Tag>
               <span className="text-xs text-slate-500">
-                可动态新增 1..N 档，已有 VIP 默认归属 Lv1
+                可动态新增 1..N 档，已有 VIP 默认归属 Lv1（含单次批量下载上限，启动时下发客户端校验）
               </span>
             </Space>
             <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTier}>
@@ -204,7 +224,7 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
                 className="rounded-xl border border-amber-200/80 bg-amber-50/20 p-3 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <Space>
+                  <Space wrap>
                     <Tag color="gold">Lv{tier.level}</Tag>
                     <Input
                       maxLength={32}
@@ -212,6 +232,20 @@ export default function TierPoliciesSection({ policies, saving, onChange, onSave
                       style={{ width: 180 }}
                       onChange={(e) => updateTier(tier.level, { name: e.target.value })}
                       placeholder={`VIP ${tier.level}档`}
+                    />
+                    <span className="text-xs text-slate-500">单次批量下载上限：</span>
+                    <InputNumber
+                      min={1}
+                      max={5000}
+                      precision={0}
+                      value={tier.batchLimit}
+                      addonAfter="首"
+                      style={{ width: 140 }}
+                      onChange={(v) =>
+                        updateTier(tier.level, {
+                          batchLimit: typeof v === "number" ? Math.max(1, Math.min(5000, Math.trunc(v))) : 1,
+                        })
+                      }
                     />
                   </Space>
                   {tier.level !== 1 && (
