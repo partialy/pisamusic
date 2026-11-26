@@ -12,6 +12,7 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { uploadAnnouncementImage } from "../../api/client";
+import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 import type {
   AnnouncementAction,
   AnnouncementBlock,
@@ -215,7 +216,7 @@ export function AnnouncementEditor({ announcementId, value, onChange, onUploadSt
               </div>
               {block.action.type !== "none" && <Input value={block.action.label ?? ""} prefix={block.action.type === "copy" ? <CopyOutlined /> : <LinkOutlined />} onChange={(event) => updateAction(index, withActionLabel(block.action, event.target.value))} placeholder="点击动作显示文本" />}
               {block.action.type === "copy" && <Input.TextArea rows={2} value={block.action.value} onChange={(event) => updateAction(index, withActionValue(block.action, event.target.value))} placeholder="点击后复制的内容" />}
-              {block.action.type === "url" && <><Input value={block.action.url} onChange={(event) => updateAction(index, withActionUrl(block.action, event.target.value))} placeholder="仅支持 https://" /><Select value={block.action.openMode} options={[{ label: "应用内打开", value: "app" }, { label: "浏览器打开", value: "browser" }]} onChange={(openMode: "app" | "browser") => updateAction(index, withActionOpenMode(block.action, openMode))} /></>}
+              {block.action.type === "url" && <><Input value={block.action.url} onChange={(event) => updateAction(index, withActionUrl(block.action, event.target.value))} placeholder="仅支持 https://" /><Select value={block.action.openMode} options={[{ label: "应用内打开", value: "app" }, { label: "浏览器打开", value: "browser" }]} onChange={(openMode: "app" | "browser") => updateAction(index, withActionOpenMode(block.action, openMode))} />{block.action.openMode === "app" && <BusinessPageLinkPicker requireHttps onSelect={(picked) => updateAction(index, withActionUrl(block.action, picked.url))} />}</>}
               {block.action.type === "protocol" && <Input value={block.action.value} onChange={(event) => updateAction(index, withActionValue(block.action, event.target.value))} placeholder="例如 pisamusic://scan?..." />}
               {block.action.type === "page" && (
                 <Select

@@ -14,6 +14,7 @@ export type AdminRouteKey =
   | "update"
   | "announcements"
   | "sidebarMenus"
+  | "businessPages"
   | "content"
   | "redemptionCodes"
   | "feedback"
@@ -66,6 +67,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "update", path: "/updates", title: "版本发布", groupKey: "operation_group", groupTitle: "运营与发布" },
   { key: "announcements", path: "/announcements", title: "公告管理", groupKey: "operation_group", groupTitle: "运营与发布" },
   { key: "sidebarMenus", path: "/sidebar-menus", title: "侧栏菜单", groupKey: "operation_group", groupTitle: "运营与发布", hideGlobalActions: true },
+  { key: "businessPages", path: "/business-pages", title: "业务页面", groupKey: "operation_group", groupTitle: "运营与发布", hideGlobalActions: true },
   { key: "content", path: "/content", title: "内容与协议", groupKey: "operation_group", groupTitle: "运营与发布" },
   { key: "redemptionCodes", path: "/redemption-codes", title: "兑换码管理", groupKey: "operation_group", groupTitle: "运营与发布", hideGlobalActions: true },
   { key: "feedback", path: "/feedback", title: "反馈管理", groupKey: "maintenance_group", groupTitle: "监控与运维" },
