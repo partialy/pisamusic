@@ -1168,6 +1168,7 @@ function emptyAccountSession(): AccountSession {
       createdAt: 0,
       vip: false,
       vipExpiresAt: null,
+      vipLevel: 1,
     },
   };
 }
@@ -1181,6 +1182,8 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
     typeof user.vipExpiresAt === "number" && Number.isFinite(user.vipExpiresAt) && user.vipExpiresAt > 0
       ? user.vipExpiresAt
       : null;
+  const rawVipLevel = Number(user.vipLevel);
+  const vipLevel = Number.isInteger(rawVipLevel) && rawVipLevel >= 1 ? rawVipLevel : 1;
 
   return {
     ...result,
@@ -1195,6 +1198,7 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       createdAt: Number(user.createdAt || 0),
       vip: isVip,
       vipExpiresAt,
+      vipLevel,
     },
   };
 }

@@ -215,6 +215,10 @@ type BootstrapConfig = {
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
+  batchDownload?: {
+    standardMax: number;
+    vipLevelMax: Record<string, number>;
+  };
   gatewaySign?: {
     secret: string;
     as: string;

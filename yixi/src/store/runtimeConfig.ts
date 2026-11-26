@@ -2,6 +2,10 @@ import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { applyDirectApiEndpoints } from "@/utils/api/directAPI";
 import { applyProxyApiEndpoints } from "@/utils/api/proxyAPI";
+import {
+  normalizeBatchDownloadPolicy,
+  type BatchDownloadPolicy,
+} from "@/batch/batchDownloadPolicy";
 
 type RuntimeEndpoints = {
   kgServer: string;
@@ -20,6 +24,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     loading: false,
     error: "",
     endpoints: null as RuntimeEndpoints | null,
+    batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
     isDev: true,
   }),
   actions: {
@@ -30,8 +35,14 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
       pendingRefresh = (async () => {
         try {
           const endpoints = await electronAPI.getRuntimeEndpoints(force);
-          const isDev = await electronAPI.isDevelopmentRuntime();
+          const [isDev, bootstrap] = await Promise.all([
+            electronAPI.isDevelopmentRuntime(),
+            electronAPI.getBootstrapConfig().catch(() => null),
+          ]);
           this.applyEndpoints(endpoints);
+          if (bootstrap?.batchDownload) {
+            this.batchDownloadPolicy = normalizeBatchDownloadPolicy(bootstrap.batchDownload);
+          }
           this.loaded = true;
           this.isDev = isDev;
           return endpoints;

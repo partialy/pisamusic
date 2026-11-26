@@ -103,10 +103,9 @@
 ## 播放音质与下载规则补充
 
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
-- 音质权益只认 PisaMusic 系统账号（`vip` 且 `vipExpiresAt > Date.now()` 为有效 VIP），与 KG/WY 第三方登录 Cookie 完全分离；KW 保持全量开放不受系统账号影响。
-- KG/WY 音质始终展示完整目录，并按可用项在前、不可用项在后稳定排序。三档权限矩阵：未登录（游客）WY 仅 128k/标准可用、KG 仅 128 可用，其余禁用并标记“需登录”；普通登录账号 WY 开放原 4 档、KG 开放原 3 档，其余禁用并标记“解锁”；有效 VIP 开放全部 12 / 6 档。普通账号点击“解锁”必须进入 `/setting?tab=about` 的意见反馈弹窗，预选“账号相关”并提示用户提交需求等待审核。
-- PisaMusic VIP 只允许在桌面端 Header 昵称尾部显示金色斜体方块 `V`，并在 `/user/profile` 为有效 VIP 显示“特权到期时间”；不得扩展为等级名称、会员中心或其他 VIP 标识。有效性统一实时判断 `vip === true && vipExpiresAt > Date.now()`。
-- renderer 与 main 统一共用 `src/musicQuality/musicQualityPolicy.ts` 纯策略模块；main 侧取链、媒体缓存建 key（`source + songId + qualityKey`）与下载任务落库前必须由 `electron/music/qualityAccess.ts` 强制归一化，防止 IPC 或旧参数越权。
+- 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
+- PisaMusic VIP 只允许在桌面端 Header 昵称尾部显示金色斜体方块 `V`，并在 `/user/profile` 为有效 VIP 显示“特权到期时间”；不得扩展为等级名称、会员中心或其他 VIP 标识。有效性统一实时判断 `vip === true && vipExpiresAt > Date.now()`，`vipLevel` 仅在内部持久化供批量下载上限等本地权益匹配使用。
+- 批量下载由启动配置 `bootstrap.batchDownload`（经 `useRuntimeConfigStore.batchDownloadPolicy` 同步）结合 `src/batch/batchDownloadPolicy.ts` 本地校验：`BatchActionBar.vue` 中未登录用户的“下载”按钮置灰（`.is-dimmed` 且保持可点击），点击提示“该功能需登录使用”并打开登录弹窗（单曲下载仍允许走游客配额）；已登录用户按实际需下载数（`planBatchDownloads(songs).count`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出时提示“为防止触发接口限流，单次下载最多n首！”并阻断打开弹窗/入队；超过 100 首且未超当前 VIP 上限时保留二次确认复选框。
 - `music:resolve-playable-url` 支持 `qualityKey`；KG/WY 播放取链统一使用对应 proxy 地址且不注入 Cookie（无论是否登录第三方账号）；renderer 不直接持有 service URL 或 Cookie。
 - 下载能力集中在 `electron/download/` 和 `download:*` IPC，renderer 只能传规范化歌曲、qualityKey 和下载目录；不要在页面组件里直接写文件或嵌入音频标签。
 - 下载任务由 main `electron/download/downloadService.ts` 和 AppDatabase 私有下载仓库持久化管理，单曲 `download:start` 也包装同一批量 `download:enqueue`；renderer 不另建执行器。FIFO 默认并发 2，`local-setting.downloadConcurrency` 支持 1–5；新任务锁定目录、命名及标签/封面/内嵌和外置歌词配置。

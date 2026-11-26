@@ -14,10 +14,16 @@ export type GatewaySignConfig = {
   as: string;
 };
 
+export type BootstrapBatchDownloadConfig = {
+  standardMax: number;
+  vipLevelMax: Record<string, number>;
+};
+
 export type BootstrapConfig = {
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
+  batchDownload?: BootstrapBatchDownloadConfig;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: {

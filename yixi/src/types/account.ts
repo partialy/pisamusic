@@ -8,6 +8,7 @@ export type AccountUser = {
   createdAt: number;
   vip: boolean;
   vipExpiresAt: number | null;
+  vipLevel?: number;
 };
 
 export type AccountAuthResult = {

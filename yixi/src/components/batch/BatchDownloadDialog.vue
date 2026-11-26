@@ -30,10 +30,12 @@ import type { Song } from "@/types/song";
 import type { SongDownloadQuotaAcquireResult } from "@/types/download";
 import DownloadQuotaExceededModal from "@/components/download/DownloadQuotaExceededModal.vue";
 import { planBatchDownloads } from "@/batch/BatchDownloadPlanner";
+import { resolveBatchDownloadMaxCount } from "@/batch/batchDownloadPolicy";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { enqueueDownloads } from "@/utils/api/downloadAPI";
 import { getQualityOptionsForSong, type QualitySource } from "@/utils/musicQuality";
 import { getQualityAccessLevel, normalizeQualityKeyForAccess } from "@/musicQuality/musicQualityPolicy";
-import { useAudioStore, useUserStore } from "@/store";
+import { useAudioStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { useSettingStore } from "@/store/settingStore";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 const show = ref(false), submitting = ref(false), directory = ref(""), message = ref(""), largeConfirmed = ref(false);
@@ -42,7 +44,8 @@ const targets = ref<Song[]>([]);
 const redownload = ref(false), cancelEnqueue = ref(false);
 const qualities = reactive<Record<string, string>>({});
 const plan = computed(() => planBatchDownloads(targets.value));
-const user = useUserStore(), audio = useAudioStore(), settings = useSettingStore();
+const user = useUserStore(), audio = useAudioStore(), settings = useSettingStore(), runtimeConfig = useRuntimeConfigStore();
+const { openAccountLogin } = useAccountLoginDialog();
 let revision = -1, generation = 0;
 const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value = false; targets.value = []; });
 onBeforeUnmount(() => { generation++; stopIdentity(); });
@@ -51,12 +54,24 @@ function qualityOptions(source: QualitySource) {
 }
 async function open(songs: Song[]) {
   if (submitting.value) return;
+  const maxBatchCount = resolveBatchDownloadMaxCount(user, runtimeConfig.batchDownloadPolicy);
+  if (maxBatchCount === null) {
+    window.$message.warning("该功能需登录使用");
+    openAccountLogin();
+    return;
+  }
+  const cloned = JSON.parse(JSON.stringify(songs)) as Song[];
+  const nextPlan = planBatchDownloads(cloned);
+  if (nextPlan.count > maxBatchCount) {
+    window.$message.warning(`为防止触发接口限流，单次下载最多${maxBatchCount}首！`);
+    return;
+  }
   const request = ++generation;
   const currentRevision = await captureLibraryRevision();
   await settings.initLocalSetting();
   if (request !== generation || !isCurrentLibraryRevision(currentRevision)) return;
   revision = currentRevision;
-  targets.value = JSON.parse(JSON.stringify(songs)) as Song[];
+  targets.value = cloned;
   directory.value = settings.local.downloadDirectory;
   for (const source of plan.value.groups.keys()) qualities[source] = normalizeQualityKeyForAccess(source, audio.getPreferredQualityKey(source), getQualityAccessLevel(user));
   message.value = "";
@@ -72,6 +87,17 @@ async function chooseDirectory() {
 async function enqueue() {
   if (submitting.value || !plan.value.count || (plan.value.count > 100 && !largeConfirmed.value)) return;
   if (!isCurrentLibraryRevision(revision)) return;
+  const maxBatchCount = resolveBatchDownloadMaxCount(user, runtimeConfig.batchDownloadPolicy);
+  if (maxBatchCount === null) {
+    window.$message.warning("该功能需登录使用");
+    show.value = false;
+    openAccountLogin();
+    return;
+  }
+  if (plan.value.count > maxBatchCount) {
+    window.$message.warning(`为防止触发接口限流，单次下载最多${maxBatchCount}首！`);
+    return;
+  }
   if (!directory.value) { await chooseDirectory(); if (!directory.value) return; }
   if (!isCurrentLibraryRevision(revision) || !show.value || !plan.value.count) return;
   for (const source of plan.value.groups.keys()) {

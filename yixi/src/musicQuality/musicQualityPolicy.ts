@@ -71,22 +71,6 @@ const CATALOG_OPTION_MAP = new Map<string, MusicQualityOption>(
   ALL_CATALOG_OPTIONS.map((opt) => [opt.key, opt]),
 );
 
-const GUEST_ALLOWED_QUALITY_KEYS = new Set([
-  "kg:128",
-  "wy-br:128000",
-  "wy-level:standard",
-]);
-
-const ACCOUNT_ALLOWED_QUALITY_KEYS = new Set([
-  "kg:128",
-  "kg:320",
-  "kg:high",
-  "wy-br:128000",
-  "wy-level:standard",
-  "wy-level:higher",
-  "wy-level:exhigh",
-]);
-
 export function isQualitySource(source: string | null | undefined): source is QualitySource {
   return source === "kg" || source === "wy" || source === "kw" || source === "cloud";
 }
@@ -104,57 +88,22 @@ export function getQualityAccessLevel(
 
 export function getVisibleQualityOptions(
   source: QualitySource,
-  access: QualityAccessLevel,
+  _access: QualityAccessLevel,
 ): QualityAccessOption[] {
-  switch (source) {
-    case "kw":
-      return KW_CATALOG.map((opt) => ({
-        ...opt,
-        enabled: true,
-        loginRequired: false,
-        unlockRequired: false,
-      }));
-
-    case "cloud":
-      return CLOUD_CATALOG.map((opt) => ({
-        ...opt,
-        enabled: true,
-        loginRequired: false,
-        unlockRequired: false,
-      }));
-
-    case "kg":
-      return buildQualityAccessOptions(KG_VIP_CATALOG, access);
-
-    case "wy":
-      return buildQualityAccessOptions(WY_VIP_CATALOG, access);
-  }
-}
-
-function buildQualityAccessOptions(
-  catalog: MusicQualityOption[],
-  access: QualityAccessLevel,
-): QualityAccessOption[] {
-  const allowedKeys = access === "guest"
-    ? GUEST_ALLOWED_QUALITY_KEYS
-    : ACCOUNT_ALLOWED_QUALITY_KEYS;
-  const options = catalog.map((option) => {
-    const enabled = access === "vip" || allowedKeys.has(option.key);
-    const loginRequired = access === "guest" && !enabled;
-    const unlockRequired = access === "account" && !enabled;
-    return {
-      ...option,
-      enabled,
-      loginRequired,
-      unlockRequired,
-      ...(loginRequired ? { badge: "需登录" as const } : {}),
-      ...(unlockRequired ? { badge: "解锁" as const } : {}),
-    };
-  });
-  return [
-    ...options.filter((option) => option.enabled),
-    ...options.filter((option) => !option.enabled),
-  ];
+  const catalog =
+    source === "kw"
+      ? KW_CATALOG
+      : source === "cloud"
+        ? CLOUD_CATALOG
+        : source === "kg"
+          ? KG_VIP_CATALOG
+          : WY_VIP_CATALOG;
+  return catalog.map((opt) => ({
+    ...opt,
+    enabled: true,
+    loginRequired: false,
+    unlockRequired: false,
+  }));
 }
 
 export function isKnownQualityKey(
@@ -169,11 +118,9 @@ export function isKnownQualityKey(
 export function isQualityKeyAllowed(
   source: QualitySource,
   qualityKey: string | null | undefined,
-  access: QualityAccessLevel,
+  _access: QualityAccessLevel,
 ): boolean {
-  if (!qualityKey) return false;
-  const visible = getVisibleQualityOptions(source, access);
-  return visible.some((opt) => opt.key === qualityKey && opt.enabled);
+  return isKnownQualityKey(source, qualityKey);
 }
 
 export function getDefaultQualityKey(
