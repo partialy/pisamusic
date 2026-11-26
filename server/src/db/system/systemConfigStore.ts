@@ -8,6 +8,12 @@ import {
   normalizeMusicSources, projectLegacyMusicConfig, projectMusicEndpoints, type PublicMusicSources,
 } from "../../config/musicSources";
 import { readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
+import {
+  DEFAULT_STANDARD_BATCH_LIMIT,
+  DEFAULT_VIP_BATCH_LIMIT,
+  getBatchDownloadPolicyConfig,
+  type BatchDownloadPolicyConfig,
+} from "../songDownloadStore";
 
 export type AppUpdate = {
   latestVersion: string;
@@ -62,6 +68,7 @@ export type BootstrapConfig = {
   endpoints: Record<string, string>;
   musicService: MusicServiceConfig;
   musicSources?: PublicMusicSources;
+  batchDownload?: BatchDownloadPolicyConfig;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -183,6 +190,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       cloudMusicUserResubmit: "https://pm.hs.partialy.cn/api/cloud-music/submit/resubmit",
     },
     musicService: { enabledSources: [] },
+    batchDownload: {
+      standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
+      vipLevelMax: { "1": DEFAULT_VIP_BATCH_LIMIT },
+    },
     gatewaySign: {
       secret: "gateway-sign-secret",
       as: "client",
@@ -767,6 +778,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       endpoints: projectMusicEndpoints(managedSources, endpoints),
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
+      batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
         as: settings?.gateway_as ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.as ?? "",

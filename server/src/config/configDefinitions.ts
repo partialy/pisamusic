@@ -1009,6 +1009,75 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 0 && v <= 1000000 ? null : "必须为 0~1000000 的整数"),
   },
   {
+    key: "songDownload.standardBatchLimit",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "注册用户单次批量下载上限",
+    description: "已注册普通用户单次批量下载允许的最大歌曲数（客户端本地校验）",
+    type: "number",
+    defaultValue: 10,
+    unit: "首",
+    min: 1,
+    max: 5000,
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => parseNumberInRange(v, 1, 5000, 10),
+    validate: (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5000 ? null : "必须为 1~5000 的整数"),
+  },
+  {
+    key: "songDownload.vipBatchLimits",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "VIP 各档单次批量下载上限",
+    description: "按 VIP 等级映射单次批量下载上限（如 {\"1\": 100}，由歌曲下载策略页统一维护）",
+    type: "json",
+    defaultValue: { "1": 100 },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => {
+      const result: Record<string, number> = { "1": 100 };
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (const [k, rawVal] of Object.entries(v as Record<string, unknown>)) {
+          const level = Number(k);
+          const limit = Number(rawVal);
+          if (
+            Number.isInteger(level) &&
+            level >= 1 &&
+            level <= 1000 &&
+            Number.isInteger(limit) &&
+            limit >= 1 &&
+            limit <= 5000
+          ) {
+            result[String(level)] = limit;
+          }
+        }
+      }
+      return result;
+    },
+    validate: (v) => {
+      if (!v || typeof v !== "object" || Array.isArray(v)) {
+        return "VIP 批量下载上限必须是等级映射对象";
+      }
+      const entries = Object.entries(v as Record<string, unknown>);
+      if (entries.length === 0 || entries.length > 50) {
+        return "VIP 批量下载上限映射必须包含 1~50 个档位";
+      }
+      let hasLevel1 = false;
+      for (const [k, rawVal] of entries) {
+        const level = Number(k);
+        const limit = Number(rawVal);
+        if (!Number.isInteger(level) || level < 1 || level > 1000) {
+          return `VIP 等级 ${k} 不合法`;
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+          return `VIP ${level}档单次批量下载上限必须为 1~5000 的整数`;
+        }
+        if (level === 1) hasLevel1 = true;
+      }
+      return hasLevel1 ? null : "必须保留 VIP 1档 单次批量下载上限";
+    },
+  },
+  {
     key: "businessPages.domain",
     group: "http",
     groupLabel: "HTTP 与请求安全",

@@ -7,9 +7,10 @@
   - 未登录游客：`subjectType="device"`、`subjectKey="<kind>:<deviceId>"`（单设备隔离，默认 `2/日、10/周、30/月、30/总`）。
 - **四档策略优先级**（由高到低）：
   1. 账号/设备本身独立覆盖（`overrideEnabled=true`）
-  2. 有效 VIP 对应隐藏档位（`vipLevel = 1..N`，不向前端暴露；VIP 过期后自动回落大众用户档位，数据库保留历史 `vip_level`）
-  3. 大众用户（已注册普通账号，默认 `10/日、100/周、1000/月、总数不限`；新注册赠送 `registerGiftExtraCount` 默认 `10` 次永久额外次数）
-  4. 游客设备（`isGuest=true`）
+  2. 有效 VIP 对应等级档位（`vipLevel = 1..N`，客户端仅内部读取 `vipLevel` 用于批量下载上限等权益判定，界面不展示等级名称；VIP 过期后自动回落大众用户档位，数据库保留历史 `vip_level`）
+  3. 大众用户（已注册普通账号，默认 `10/日、100/周、1000/月、总数不限`；新注册赠送 `registerGiftExtraCount` 默认 `10` 次永久额外次数；单次批量下载上限 `standardBatchLimit` 默认 `10` 首）
+  4. 游客设备（`isGuest=true`，仅允许单曲下载，客户端批量下载入口置灰并引导登录）
+- **单次批量下载上限（客户端本地校验）**：由 `GET/PUT /api/admin/song-downloads/tier-policies` 维护大众用户 `standardBatchLimit`（默认 `10`）与各 VIP 档位 `vipTiers[].batchLimit`（VIP 1 默认 `100`，取值 `1~5000`），通过启动配置 `bootstrap.batchDownload` 下发客户端本地校验；服务端 `/api/song-downloads/acquire` 不做批量上限硬拦截以保持旧版平滑兼容。
 - **混合扣减（拼额度）**：优先扣减常规周期配额 `regularCharged = min(requiredCount, regularAvailable)`，不足部分从 `extra_balance` 永久额外次数补齐；**消耗的额外次数不计入日/周/月/总已用计数**，但明细记录仍全量留痕。
 
 ---
@@ -81,7 +82,7 @@
 | `/api/admin/song-downloads/overview?days=7\|30\|90` | `GET` | 概览统计、音源/平台占比及零填充日趋势 |
 | `/api/admin/song-downloads/top-songs?days=7\|30\|90\|all&source=all\|kg\|wy\|kw\|cloud&offset&limit` | `GET` | 歌曲下载 Top 排行（标准分页：`{ list, total, offset, limit, hasMore }`） |
 | `/api/admin/song-downloads/records?keyword&source&platform&subjectType&userId&deviceId&startDay&endDay&offset&limit` | `GET` | 用户/设备下载动态流水（标准分页：`{ list, total, offset, limit, hasMore }`） |
-| `/api/admin/song-downloads/tier-policies` | `GET / PUT` | 读取/保存四档配额策略（游客、大众用户、新注册赠送额外次数、`vipTiers` 动态多档） |
+| `/api/admin/song-downloads/tier-policies` | `GET / PUT` | 读取/保存四档配额与单次批量下载上限策略（游客、大众用户含 `standardBatchLimit`、新注册赠送额外次数、`vipTiers` 动态多档含 `batchLimit`） |
 | `/api/admin/song-downloads/default-quota` | `GET / PUT` | 兼容入口：读取/保存游客默认配额 |
 | `/api/admin/song-downloads/quotas?subjectType=all\|user\|device&keyword&offset&limit` | `GET` | 分页查询用户/设备配额与用量状态（含 `tierSource` 与 `extraRemaining`） |
 | `/api/admin/song-downloads/quotas/batch` | `PUT` | 批量设置多主体独立覆盖、增减 `extraDelta` 及计数重置（1–500 个主体） |

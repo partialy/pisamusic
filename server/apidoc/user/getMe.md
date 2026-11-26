@@ -36,6 +36,7 @@
     "avatarUrl": "/static/account-avatars/default.jpg",
     "vip": true,
     "vipExpiresAt": 1735689600000,
+    "vipLevel": 1,
     "createdAt": 1700000000000,
     "lastLoginAt": 1700000050000
   },
@@ -54,6 +55,7 @@
 | `avatarUrl` | `string` | 完整的头像访问地址（公开图片 CDN 直链或内置头像路径） |
 | `vip` | `boolean` | 是否为有效 VIP（由服务端根据 `vipEnabled` 与 `vipExpiresAt` 实时计算） |
 | `vipExpiresAt` | `number \| null` | VIP 到期毫秒时间戳 |
+| `vipLevel` | `number` | VIP 等级（`>= 1`，仅用于客户端内部权益如批量下载上限匹配，界面不展示等级名称） |
 | `createdAt` | `number` | 注册时间戳 |
 | `lastLoginAt` | `number \| null` | 最近登录时间戳 |
 

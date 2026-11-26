@@ -28,6 +28,12 @@
       "msBaseUrl": "https://gateway.partialy.cn/music-service/"
     },
     "musicService": { "enabledSources": [] },
+    "batchDownload": {
+      "standardMax": 10,
+      "vipLevelMax": {
+        "1": 100
+      }
+    },
     "gatewaySign": {
       "secret": "gateway_sign_secret_key",
       "as": "pmsign"
@@ -55,6 +61,8 @@
 | `endpoints.msBaseUrl` | `string`（可选） | PM music-service 的 HTTPS 基地址，可包含路径前缀。未配置时缺省或为空字符串 |
 | `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅支持 `kw`（酷我）、`qq`（QQ 音乐）、`soda`（汽水音乐）、`migu`（咪咕音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
 | `musicSources` | `object`（可选） | 生效的音源配置。旧客户端继续使用 `endpoints` 和 `musicService` |
+| `batchDownload.standardMax` | `number` | 注册用户单次批量下载上限（`1~5000`，默认 `10`），供客户端本地校验 |
+| `batchDownload.vipLevelMax` | `Record<string, number>` | VIP 各等级单次批量下载上限映射（如 `{"1": 100}`，范围 `1~5000`，未配置等级按不超过当前等级的最高档位回落，兜底 VIP 1） |
 
 `musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千与 5sing 默认关闭，开启后可配置单曲搜索、播放与音质切换。两者仅通过 `musicSources` 下发。
 
