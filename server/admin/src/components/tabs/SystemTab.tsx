@@ -27,6 +27,8 @@ const { Text } = Typography;
 const MUSIC_SERVICE_OPTIONS = [
   { source: "kw", label: "酷我试运行" },
   { source: "qq", label: "QQ 音乐试运行" },
+  { source: "soda", label: "汽水音乐试运行" },
+  { source: "migu", label: "咪咕音乐试运行" },
 ] as const;
 
 type Props = {

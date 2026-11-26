@@ -33,7 +33,7 @@
 - 一起听后台支持在线 / 历史列表详情与在线房间安全解散，不影响普通用户接口契约。专属消息硬删除不提供客户端撤回语义；公告停用不删除历史及回执。
 - 「系统公告」支持按手机端 / PC / 全部平台和 App 版本投放。当前版本在保存时锁定发布版本，常规编辑保留快照，可手动重新选择。新公告为 V2，V1 使用新增选项时先确认升级。列表与预览显示投放条件、等待时间与前往动作，正文编辑器支持文字颜色、斜体和高亮块 App 页面跳转。共享规则见[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 邮件 provider 默认含 `aliyun / 阿里云`、`resend / Resend`。端点批量替换只修改 hostname，保留协议、端口、路径，替换后仍须“保存端点”。
-- 「系统配置 → API 网关与服务端点」维护 PM music-service 地址和酷我、QQ 音乐独立试运行开关，默认关闭。修改地址时整组提交已加载的端点，单改开关时仅提交试运行配置。地址允许 HTTPS 路径前缀，留空时跳过端点域名批量替换，保存规则见[系统配置接口](../apidoc/admin/saveAppConfigSections.md)。
+- 「系统配置 → API 网关与服务端点」维护 PM music-service 地址和酷我、QQ 音乐、汽水音乐、咪咕音乐的独立试运行开关，默认关闭。修改地址时整组提交已加载的端点，单改开关时仅提交试运行配置。地址允许 HTTPS 路径前缀，留空时跳过端点域名批量替换，保存规则见[系统配置接口](../apidoc/admin/saveAppConfigSections.md)。
 - 服务发现的 API / realtime 地址须为纯 origin，仅 HTTPS（开发 localhost 可用 HTTP），不带认证信息、路径、query 或 hash；更新 feed 可含路径，但必须是无认证信息、query、hash 的 HTTPS URL，后端保存时也须校验。
 - 动态配置固定 `html / string / number / url`；运行时策略通过 `/api/admin/runtime-config` 维护。听歌等级配置按 `expectedVersion` 乐观并发整组提交，区间规则查阅[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 「曲库与资源 → 歌曲下载」（`/song-downloads`，页面 `SongDownloadsPage.tsx`）提供下载概览与 Recharts 趋势、Top 排行、用户/设备下载流水及四档配额策略（游客、大众+新注册赠送、动态 VIP 1..N 档、账号/设备独立覆盖与额外下载次数），支持多选 Modal 与列表多选批量配置。用户管理新增「批量赋予 VIP」弹窗（两步先查后赋，按邮箱/ID 批量叠加时间与升档）及编辑弹窗隐藏 VIP 档位选择；「运营与发布 → 兑换码管理」（`/redemption-codes`，页面 `RedemptionCodesPage.tsx` + `components/redemption/RedemptionCodeTable.tsx`）支持按批次命名与聚合管理（左栏批次列表、右栏批次内码分页与搜码定位）及「全部兑换码」直查切换、批量停用与删除（已使用码禁止删除、已核销完锁定状态），以及核销流水查询。

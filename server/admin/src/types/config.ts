@@ -144,7 +144,7 @@ export type GatewaySignConfig = {
   as: string;
 };
 
-export type MusicServiceSource = "kw" | "qq";
+export type MusicServiceSource = "kw" | "qq" | "soda" | "migu";
 
 export type DesktopUpdaterConfig = {
   enabled: boolean;
