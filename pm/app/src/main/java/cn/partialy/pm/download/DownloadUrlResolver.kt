@@ -70,6 +70,7 @@ class DownloadUrlResolver @Inject constructor(
         val extension: String
         var actual = choice
         when (choice) {
+            is DownloadQualityChoice.MusicService -> throw DownloadResolutionException(DownloadFailureKind.ACCESS)
             is DownloadQualityChoice.Kugou -> {
                 val response = kgRepository.getSongUrl(song.id, choice.quality).getOrThrow()
                 if (response.failProcess?.contains("buy") == true) throw DownloadResolutionException(DownloadFailureKind.PAID)

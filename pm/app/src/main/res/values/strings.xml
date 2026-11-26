@@ -1210,7 +1210,6 @@
     <string name="search_source_qq_name">QQ 音乐</string>
     <string name="search_source_kw_name">酷我（旧搜索）</string>
     <string name="search_source_kw_music_service_name">酷我（新搜索）</string>
-    <string name="qq_trial_playback_only">QQ 音乐试运行期间仅支持播放</string>
     <string name="search_load_more">加载更多</string>
     <string name="search_loading_more">正在加载…</string>
     <string name="search_load_more_retry">加载更多失败，点击重试</string>
@@ -1347,4 +1346,19 @@
     <string name="playlist_management_empty">暂无歌单</string>
     <string name="playlist_management_delete_confirm">确定删除已选择的 %1$d 个歌单？将从 App 收藏中移除，不会删除第三方平台歌单。</string>
     <string name="playlist_management_delete_result">已删除 %1$d 个歌单，失败 %2$d 个</string>
+    <string name="source_tag_soda">S</string>
+    <string name="source_tag_migu">M</string>
+    <string name="search_source_soda_name">汽水音乐</string>
+    <string name="search_source_migu_name">咪咕音乐</string>
+    <string name="music_service_trial_playback_only">该音源试运行期间仅支持搜索和播放</string>
+    <string name="quality_ms_master">32 bit 母带</string>
+    <string name="quality_ms_spatial">空间音频</string>
+    <string name="quality_ms_hires">Hi-Res 无损</string>
+    <string name="quality_ms_lossless">无损音质</string>
+    <string name="quality_ms_high">高品质</string>
+    <string name="quality_ms_higher">较高品质</string>
+    <string name="quality_ms_standard">标准音质</string>
+    <string name="quality_ms_low">低品质</string>
+    <string name="quality_ms_preview">试听片段</string>
+    <string name="toast_music_service_quality_unavailable">当前歌曲此档位暂不可播放</string>
 </resources>

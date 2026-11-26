@@ -1,6 +1,7 @@
 package cn.partialy.pm.network.config
 
 import android.util.Log
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.model.AboutInfo
 import cn.partialy.pm.model.AccountAuthResult
@@ -430,7 +431,9 @@ class ConfigManager @Inject constructor(
                 .filter(String::isNotEmpty)
                 .toSet(),
             musicServiceSources = if (endpoints.msBaseUrl == UNAVAILABLE_MUSIC_BASE) emptySet() else
-                musicService?.enabledSources.orEmpty().filter { it == "kw" || it == "qq" }.toSet(),
+                musicService?.enabledSources.orEmpty().toSet().intersect(
+                    MusicServiceSource.entries.map { it.platform }.toSet(),
+                ),
         )
     }
 

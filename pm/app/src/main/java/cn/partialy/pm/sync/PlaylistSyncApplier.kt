@@ -21,7 +21,7 @@ internal class PlaylistSyncApplier(
                 )
                 val songTimes = playlistCollectionManager.getLocalPlaylistSongTimestamps(playlist.id)
                 playlistCollectionManager.getLocalPlaylistSongs(playlist.id)
-                    .filter { it.type != SongType.QQ }
+                    .filter { !it.type.isPlaybackTrial }
                     .forEach track@ { song ->
                         if (outbox.hasPending(accountId, SyncPayloads.TYPE_PLAYLIST_TRACK, SyncPayloads.playlistTrackKey(playlist.id, song))) return@track
                         outbox.enqueue(

@@ -98,8 +98,10 @@ class SearchViewModel @Inject constructor(
 
     internal fun availableSearchSources(): List<SearchSource> = buildList {
         addAll(listOf(SearchSource.KG, SearchSource.WY, SearchSource.KW))
-        if (musicServiceRepository.runtimeFor(MusicServiceSource.KUWO) != null) add(SearchSource.KUWO_MUSIC_SERVICE)
-        if (musicServiceRepository.runtimeFor(MusicServiceSource.QQ) != null) add(SearchSource.QQ)
+        for (source in SearchSource.entries) {
+            val serviceSource = source.musicServiceSource ?: continue
+            if (musicServiceRepository.runtimeFor(serviceSource) != null) add(source)
+        }
     }
 
     fun refreshSearchSources() {
@@ -193,8 +195,8 @@ class SearchViewModel @Inject constructor(
                     SearchSource.KG -> searchKg(keyword, isNewSearch)
                     SearchSource.WY -> searchWy(keyword, isNewSearch)
                     SearchSource.KW -> searchLegacyKw(keyword, isNewSearch)
-                    SearchSource.KUWO_MUSIC_SERVICE -> searchMusicService(MusicServiceSource.KUWO, keyword, isNewSearch)
-                    SearchSource.QQ -> searchMusicService(MusicServiceSource.QQ, keyword, isNewSearch)
+                    SearchSource.KUWO_MUSIC_SERVICE, SearchSource.QQ, SearchSource.SODA, SearchSource.MIGU ->
+                        searchMusicService(requireNotNull(source.musicServiceSource), keyword, isNewSearch)
                 }
                 ensureActive()
                 _searchFailed.value = !success

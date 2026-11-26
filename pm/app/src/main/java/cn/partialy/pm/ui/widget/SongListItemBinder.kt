@@ -66,8 +66,8 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
     ) = with(binding) {
         val isCurrent = playbackState.isCurrent(song)
         val context = root.context
-        val showLove = options.showLove && song.type != SongType.QQ
-        val showDownload = options.showDownload && song.type != SongType.QQ
+        val showLove = options.showLove && !song.type.isPlaybackTrial
+        val showDownload = options.showDownload && !song.type.isPlaybackTrial
 
         songNameTextView.text = displayTitle ?: song.name
         singerTextView.text = if (song.type == SongType.LOCAL && !song.playable) "当前设备无文件" else displayArtist ?: song.artist

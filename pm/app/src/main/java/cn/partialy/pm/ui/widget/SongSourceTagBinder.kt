@@ -80,6 +80,8 @@ object SongSourceTagBinder {
             SongType.KG -> R.string.source_tag_kg
             SongType.KW -> R.string.source_tag_kw
             SongType.QQ -> R.string.source_tag_qq
+            SongType.SODA -> R.string.source_tag_soda
+            SongType.MIGU -> R.string.source_tag_migu
             SongType.WY -> R.string.source_tag_wy
             SongType.CLOUD -> R.string.source_tag_cloud
             SongType.LOCAL -> R.string.source_tag_local
@@ -87,7 +89,7 @@ object SongSourceTagBinder {
     )
 
     private fun SongType.isSingleLetterTag(): Boolean =
-        this == SongType.KG || this == SongType.KW || this == SongType.QQ || this == SongType.WY || this == SongType.CLOUD
+        this != SongType.LOCAL
 
     private fun TextView.updateSize(width: Int, height: Int) {
         layoutParams = layoutParams.apply {
@@ -102,6 +104,8 @@ object SongSourceTagBinder {
                 SongType.KG -> triple(ctx, R.color.song_tag_kg_border, R.color.song_tag_kg_fill, R.color.song_tag_kg_text)
                 SongType.KW -> triple(ctx, R.color.song_tag_kw_border, R.color.song_tag_kw_fill, R.color.song_tag_kw_text)
                 SongType.QQ -> triple(ctx, R.color.song_tag_qq_border, R.color.song_tag_qq_fill, R.color.song_tag_qq_text)
+                SongType.SODA -> triple(ctx, R.color.song_tag_soda_border, R.color.song_tag_soda_fill, R.color.song_tag_soda_text)
+                SongType.MIGU -> triple(ctx, R.color.song_tag_migu_border, R.color.song_tag_migu_fill, R.color.song_tag_migu_text)
                 SongType.WY -> triple(ctx, R.color.song_tag_wy_border, R.color.song_tag_wy_fill, R.color.song_tag_wy_text)
                 SongType.CLOUD -> triple(ctx, R.color.song_tag_cloud_border, R.color.song_tag_cloud_fill, R.color.song_tag_cloud_text)
                 SongType.LOCAL -> triple(ctx, R.color.song_tag_local_border, R.color.song_tag_local_fill, R.color.song_tag_local_text)
@@ -110,6 +114,8 @@ object SongSourceTagBinder {
                 SongType.KG -> triple(ctx, R.color.song_tag_kg_border_dark, R.color.song_tag_kg_fill_dark, R.color.song_tag_kg_text_dark)
                 SongType.KW -> triple(ctx, R.color.song_tag_kw_border_dark, R.color.song_tag_kw_fill_dark, R.color.song_tag_kw_text_dark)
                 SongType.QQ -> triple(ctx, R.color.song_tag_qq_border_dark, R.color.song_tag_qq_fill_dark, R.color.song_tag_qq_text_dark)
+                SongType.SODA -> triple(ctx, R.color.song_tag_soda_border_dark, R.color.song_tag_soda_fill_dark, R.color.song_tag_soda_text_dark)
+                SongType.MIGU -> triple(ctx, R.color.song_tag_migu_border_dark, R.color.song_tag_migu_fill_dark, R.color.song_tag_migu_text_dark)
                 SongType.WY -> triple(ctx, R.color.song_tag_wy_border_dark, R.color.song_tag_wy_fill_dark, R.color.song_tag_wy_text_dark)
                 SongType.CLOUD -> triple(ctx, R.color.song_tag_cloud_border_dark, R.color.song_tag_cloud_fill_dark, R.color.song_tag_cloud_text_dark)
                 SongType.LOCAL -> triple(ctx, R.color.song_tag_local_border_dark, R.color.song_tag_local_fill_dark, R.color.song_tag_local_text_dark)

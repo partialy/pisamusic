@@ -39,7 +39,11 @@ class OriginUrlRegistry private constructor(
             if (playUrlGetter.cacheQualityKey(descriptor.song, descriptor.qualityKey) != descriptor.qualityKey) {
                 throw IOException("音源地址已变更，请重新加载")
             }
-            playUrlGetter.getUrl(descriptor.song, descriptor.qualityChoice).url
+            playUrlGetter.getUrl(
+                descriptor.song,
+                descriptor.qualityChoice,
+                allowFallback = descriptor.qualityChoice !is DownloadQualityChoice.MusicService,
+            ).url
         },
         routeIdentity = { descriptor -> playUrlGetter.originRouteIdentity(descriptor.song) },
         nowMillis = System::currentTimeMillis,

@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import cn.partialy.pm.R
 
 /**
- * 下载前选择的音质；与 [downloadOptionsForSongType] 及各 Repository 取链参数对应。
+ * 播放或下载使用的音质；可下载档位由 [downloadOptionsForSongType] 定义。
  * 网易分两类：song/url + br、[song/url/v1 + level](WyUrlProxyApiService)。
  */
 sealed class DownloadQualityChoice {
@@ -18,6 +18,9 @@ sealed class DownloadQualityChoice {
 
     /** 酷我 /url quality */
     data class Kuwo(val quality: String) : DownloadQualityChoice()
+
+    /** 试运行音源仅用于播放。 */
+    data class MusicService(val type: SongType, val quality: MusicServicePlaybackQuality) : DownloadQualityChoice()
 
     /** 网盘歌曲由服务端按原始文件签发唯一播放地址。 */
     object CloudDefault : DownloadQualityChoice()
@@ -35,6 +38,7 @@ fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
     is DownloadQualityChoice.NeteaseBr -> "wy-br:$br"
     is DownloadQualityChoice.NeteaseLevel -> "wy-level:$level"
     is DownloadQualityChoice.Kuwo -> "kw:$quality"
+    is DownloadQualityChoice.MusicService -> "${type.toCanonicalSource()}:${quality.wireValue}"
     DownloadQualityChoice.CloudDefault -> "cloud:default"
 }
 
@@ -44,6 +48,7 @@ fun DownloadQualityChoice.matchesSongType(type: SongType): Boolean = when (this)
     is DownloadQualityChoice.NeteaseLevel,
     -> type == SongType.WY
     is DownloadQualityChoice.Kuwo -> type == SongType.KW
+    is DownloadQualityChoice.MusicService -> this.type == type && quality in MusicServicePlaybackQuality.catalog(type)
     DownloadQualityChoice.CloudDefault -> type == SongType.CLOUD
 }
 
@@ -56,6 +61,11 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
+        "soda", "migu" -> {
+            val type = SongType.fromCanonicalSource(prefix)
+            MusicServicePlaybackQuality.catalog(type).firstOrNull { it.wireValue == value }
+                ?.let { DownloadQualityChoice.MusicService(type, it) }
+        }
         "wy-br" -> value.toIntOrNull()?.let { DownloadQualityChoice.NeteaseBr(it) }
         "wy-level" -> DownloadQualityChoice.NeteaseLevel(value)
         "cloud" -> DownloadQualityChoice.CloudDefault.takeIf { value == "default" }
@@ -68,7 +78,7 @@ fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> = wh
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
-    SongType.LOCAL, SongType.QQ -> emptyList()
+    SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> emptyList()
 }
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */

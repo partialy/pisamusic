@@ -6,6 +6,7 @@ import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import cn.partialy.pm.fault.PlaybackTraceRegistry
 import cn.partialy.pm.fault.ResolvedPlayUrl
 import cn.partialy.pm.model.DownloadQualityChoice
+import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.matchesSongType
@@ -36,11 +37,8 @@ class PlayUrlGetter @Inject constructor(
     private val traceRegistry: PlaybackTraceRegistry,
     private val faultRecorder: PlaybackFaultRecorder,
 ) {
-    internal fun originRouteIdentity(song: SongInfo): ConfigManager.RuntimeBootstrapState? = when (song.type) {
-        SongType.KW -> musicServiceRepository.runtimeFor(MusicServiceSource.KUWO)
-        SongType.QQ -> musicServiceRepository.runtimeFor(MusicServiceSource.QQ)
-        else -> null
-    }
+    internal fun originRouteIdentity(song: SongInfo): ConfigManager.RuntimeBootstrapState? =
+        MusicServiceSource.forSongType(song.type)?.let(musicServiceRepository::runtimeFor)
 
     internal fun cacheQualityKey(song: SongInfo, qualityKey: String): String {
         val baseQuality = qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
@@ -51,7 +49,7 @@ class PlayUrlGetter @Inject constructor(
     }
 
     internal fun isSourceEnabled(type: SongType): Boolean =
-        type != SongType.QQ || musicServiceRepository.runtimeFor(MusicServiceSource.QQ) != null
+        !type.isPlaybackTrial || MusicServiceSource.forSongType(type)?.let(musicServiceRepository::runtimeFor) != null
 
     suspend fun getUrl(
         songInfo: SongInfo,
@@ -72,6 +70,15 @@ class PlayUrlGetter @Inject constructor(
             SongType.WY -> getWyUrl(songInfo)
             SongType.KW -> getKwUrl(songInfo)
             SongType.QQ -> getQqUrl(songInfo)
+            SongType.SODA, SongType.MIGU -> {
+                val source = requireNotNull(MusicServiceSource.forSongType(songInfo.type))
+                val runtime = musicServiceRepository.runtimeFor(source) ?: return ResolvedPlayUrl("error")
+                for (quality in MusicServicePlaybackQuality.autoOrder(songInfo.type)) {
+                    val result = getTrialUrl(songInfo, source, runtime, quality)
+                    if (isValidUrl(result.url)) return result
+                }
+                ResolvedPlayUrl("error")
+            }
             SongType.CLOUD -> getCloudUrl(songInfo)
             SongType.LOCAL -> ResolvedPlayUrl(songInfo.id)
         }
@@ -91,6 +98,11 @@ class PlayUrlGetter @Inject constructor(
         }
         is DownloadQualityChoice.Kuwo -> attempt(songInfo, choice.quality, "PlayUrlGetter.getUrlForChoice.KW") { diagnostic ->
             kwRepository.getTrackUrl(songInfo.id, choice.quality, diagnostic).pickUrl().orEmpty()
+        }
+        is DownloadQualityChoice.MusicService -> {
+            val source = requireNotNull(MusicServiceSource.forSongType(choice.type))
+            val runtime = musicServiceRepository.runtimeFor(source)
+            if (runtime == null) ResolvedPlayUrl("error") else getTrialUrl(songInfo, source, runtime, choice.quality)
         }
         DownloadQualityChoice.CloudDefault -> getCloudUrl(songInfo)
     }
@@ -152,6 +164,15 @@ class PlayUrlGetter @Inject constructor(
     ): String {
         val id = songInfo.id.toLongOrNull() ?: return ""
         return kwRepository.getPlayUrl(id, quality, diagnostic).getOrThrow().pickUrl().orEmpty()
+    }
+
+    private suspend fun getTrialUrl(
+        song: SongInfo,
+        source: MusicServiceSource,
+        runtime: ConfigManager.RuntimeBootstrapState,
+        quality: MusicServicePlaybackQuality,
+    ): ResolvedPlayUrl = attempt(song, quality.wireValue, "PlayUrlGetter.musicService.${source.name}") { diagnostic ->
+        musicServiceRepository.getUrl(source, song.id, quality.wireValue, runtime, diagnostic, song.musicServiceExtra)
     }
 
     private suspend fun getQqUrl(songInfo: SongInfo): ResolvedPlayUrl {

@@ -74,22 +74,23 @@ class MediaItemFactory(
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW, SongType.QQ -> playbackMediaCache.mediaItem(song, qualityKey)
+            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU ->
+                playbackMediaCache.mediaItem(song, qualityKey)
         }
     }
 
     internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
-        if (song.type != SongType.KW && song.type != SongType.QQ) return true
+        if (song.type != SongType.KW && !song.type.isPlaybackTrial) return true
         val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
         return key == playUrlGetter.cacheQualityKey(song, key)
     }
 
     internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
 
-    /** 云盘和 QQ 先登记占位项，在实际播放时刷新地址或检查音源开关。 */
+    /** 云盘和试运行音源先登记占位项，在实际播放时刷新地址或检查音源开关。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.type == SongType.QQ) {
+        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial) {
             createPlaceholderMediaItem(song)
         } else {
             createMediaItem(song)
@@ -108,6 +109,7 @@ class MediaItemFactory(
             return buildCloudMediaItem(song, choice)
         }
         val qualityKey = playUrlGetter.cacheQualityKey(song, choice.toPlaybackQualityKey())
+        if (choice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
         return playbackMediaCache.mediaItem(song, qualityKey)
     }
 

@@ -1,13 +1,16 @@
 package cn.partialy.pm.ui.search
 
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 
-internal enum class SearchSource(val songType: SongType) {
+internal enum class SearchSource(val songType: SongType, val musicServiceSource: MusicServiceSource? = null) {
     KG(SongType.KG),
     WY(SongType.WY),
     KW(SongType.KW),
-    KUWO_MUSIC_SERVICE(SongType.KW),
-    QQ(SongType.QQ);
+    KUWO_MUSIC_SERVICE(SongType.KW, MusicServiceSource.KUWO),
+    QQ(SongType.QQ, MusicServiceSource.QQ),
+    SODA(SongType.SODA, MusicServiceSource.SODA),
+    MIGU(SongType.MIGU, MusicServiceSource.MIGU);
 
     val supportsPlaylistSearch: Boolean get() = this == KG || this == WY
     val showsMusicServiceKuwoLabel: Boolean get() = this == KUWO_MUSIC_SERVICE

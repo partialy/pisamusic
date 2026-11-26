@@ -16,7 +16,7 @@ fun planPlaylistBatchDownload(songs: List<SongInfo>): PlaylistBatchDownloadPlan 
     val distinct = songs.distinctBy { it.type to it.id }
     val locals = distinct.count { it.type == SongType.LOCAL }
     val online = distinct.filter { it.type != SongType.LOCAL }
-    val downloadable = online.filter { it.type != SongType.QQ && it.id.isNotBlank() && it.playable }
+    val downloadable = online.filter { !it.type.isPlaybackTrial && it.id.isNotBlank() && it.playable }
     val unavailable = online.size - downloadable.size
     val bySource = linkedMapOf<SongType, MutableList<SongInfo>>()
     downloadable.forEach { song -> bySource.getOrPut(song.type) { mutableListOf() }.add(song) }

@@ -295,6 +295,8 @@ class MusicController @Inject constructor(
         engine.applyAudioCoexistenceMode(mode)
     }
 
+    fun currentTrialQualityKey(): String? = engine.currentTrialQualityKey()
+
     suspend fun switchCurrentSongQuality(choice: DownloadQualityChoice): Boolean =
         engine.switchCurrentSongQuality(choice)
 

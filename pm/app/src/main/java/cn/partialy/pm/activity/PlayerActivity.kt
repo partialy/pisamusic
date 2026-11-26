@@ -56,6 +56,9 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.model.DownloadQualityChoice
+import cn.partialy.pm.model.DownloadQualityOption
+import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.SongInfo
@@ -324,7 +327,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.loveButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.takeUnless { it.type == SongType.QQ }?.let { song ->
+                musicController.currentSong.value?.takeUnless { it.type.isPlaybackTrial }?.let { song ->
                     loveManager.toggleLikeStatus(song)
                     syncLoveButton(song)
                 }
@@ -341,7 +344,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.downloadButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.takeUnless { it.type == SongType.QQ }
+                musicController.currentSong.value?.takeUnless { it.type.isPlaybackTrial }
                     ?.let { song -> onDownloadClick(song) }
             }
         }
@@ -387,16 +390,21 @@ class PlayerActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = MusicQualityAccessPolicy.optionsFor(song.type, access)
+            val trialQualities = MusicServicePlaybackQuality.catalog(song.type)
+            val options = if (trialQualities.isEmpty()) {
+                MusicQualityAccessPolicy.optionsFor(song.type, access)
+            } else {
+                trialQualities.map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(song.type, it)) }
+            }
             if (options.isEmpty()) {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = effectivePlaybackQualityChoice(
-                context = this@PlayerActivity,
-                type = song.type,
-                access = access,
-            )?.toPlaybackQualityKey()
+            val currentQualityKey = if (trialQualities.isNotEmpty()) {
+                musicController.currentTrialQualityKey()
+            } else {
+                effectivePlaybackQualityChoice(this@PlayerActivity, song.type, access)?.toPlaybackQualityKey()
+            }
             val selected = showDownloadQualityPicker(
                 context = this@PlayerActivity,
                 songSubtitle = getString(R.string.common_song_subtitle, song.artist, song.name),
@@ -410,7 +418,7 @@ class PlayerActivity : BaseDownloadActivity() {
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
             val latestAccess = readMusicQualityAccessState()
-            val stillAllowed = MusicQualityAccessPolicy.isChoiceAllowed(
+            val stillAllowed = selected.choice is DownloadQualityChoice.MusicService || MusicQualityAccessPolicy.isChoiceAllowed(
                 song.type,
                 selected.choice,
                 latestAccess,
@@ -422,8 +430,13 @@ class PlayerActivity : BaseDownloadActivity() {
 
             PmMessage.info(this@PlayerActivity, R.string.toast_playback_quality_switching)
             val success = musicController.switchCurrentSongQuality(selected.choice)
-            if (success) PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
-            else PmMessage.error(this@PlayerActivity, R.string.toast_playback_quality_failed)
+            if (success) {
+                PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
+            } else {
+                val message = if (trialQualities.isEmpty()) R.string.toast_playback_quality_failed
+                    else R.string.toast_music_service_quality_unavailable
+                PmMessage.error(this@PlayerActivity, message)
+            }
         }
     }
 
@@ -476,7 +489,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 lyricLoadJob?.cancel()
                 lyricLoadJob = null
 
-                val songActionVisibility = if (song?.type == SongType.QQ) View.GONE else View.VISIBLE
+                val songActionVisibility = if (song?.type?.isPlaybackTrial == true) View.GONE else View.VISIBLE
                 binding.loveButton.visibility = songActionVisibility
                 binding.downloadButton.visibility = songActionVisibility
                 if (song == null) {

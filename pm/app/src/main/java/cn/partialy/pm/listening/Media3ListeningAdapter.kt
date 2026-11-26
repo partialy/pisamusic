@@ -26,7 +26,7 @@ class Media3ListeningAdapter @Inject constructor(
         musicController.isPlaying,
         musicController.playbackState,
     ) { song, playing, state ->
-        val track = song?.takeUnless { it.type == SongType.QQ }?.toListeningTrack()
+        val track = song?.takeUnless { it.type.isPlaybackTrial }?.toListeningTrack()
         PlaybackObservation(track, playing, if (state == Player.STATE_ENDED) "natural_end" else null)
     }.distinctUntilChanged()
 

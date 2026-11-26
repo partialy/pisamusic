@@ -80,7 +80,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
             loadedAccount = currentAccount
             if (!migrationPrefs.getBoolean("sqlite_authoritative", false)) {
                 if (!db.hasAuthoritativeData()) {
-                    db.mergeLegacySongs(readListFromDisk().filter { it.type != SongType.QQ }.map { it.forPersistence() })
+                    db.mergeLegacySongs(readListFromDisk().filter { !it.type.isPlaybackTrial }.map { it.forPersistence() })
                 }
                 // 完成标记同步落盘后才开放读写，避免下次启动重新合并已取消的收藏。
                 check(migrationPrefs.edit().putBoolean("sqlite_authoritative", true).commit()) {
@@ -152,7 +152,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         ensureLoaded()
         val added = synchronized(lock) {
             val count = db.mergeLegacySongs(
-                songs.filter { it.type != SongType.QQ }.map { it.forPersistence() },
+                songs.filter { !it.type.isPlaybackTrial }.map { it.forPersistence() },
                 syncOutbox.accountSnapshot(),
             )
             reload()
@@ -163,7 +163,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
     }
 
     fun toggleLikeStatus(songInfo: SongInfo): Boolean {
-        if (songInfo.type == SongType.QQ) return false
+        if (songInfo.type.isPlaybackTrial) return false
         ensureLoaded()
         val liked = synchronized(lock) {
             if (songsByKey.containsKey(songInfo.storageKey())) {
@@ -186,7 +186,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
     }
 
     fun isSongInLoveList(songInfo: SongInfo): Boolean {
-        if (songInfo.type == SongType.QQ) return false
+        if (songInfo.type.isPlaybackTrial) return false
         ensureLoaded()
         synchronized(lock) {
             return songsByKey.containsKey(songInfo.storageKey())
@@ -231,7 +231,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         synchronized(lock) {
             val accountId = syncOutbox.accountSnapshot()
             for (song in songs.distinctBy { it.storageKey() }) {
-                if (song.id.isBlank() || song.type == SongType.QQ) {
+                if (song.id.isBlank() || song.type.isPlaybackTrial) {
                     failed.add(song)
                     continue
                 }
@@ -261,7 +261,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
 
     fun upsertFromSync(song: cn.partialy.pm.model.CanonicalSong, accountId: String) {
         val next = song.toSongInfo().forPersistence()
-        if (next.type == SongType.LOCAL || next.type == SongType.QQ || next.id.isBlank()) return
+        if (next.type == SongType.LOCAL || next.type.isPlaybackTrial || next.id.isBlank()) return
         ensureLoaded()
         synchronized(lock) {
             if (shouldKeepLocalChange(next, accountId)) return
@@ -297,7 +297,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         synchronized(lock) {
             if (syncOutbox.accountSnapshot() != accountId) return
             for (song in songsByKey.values) {
-                if (song.type == SongType.LOCAL || song.type == SongType.QQ || shouldKeepLocalChange(song, accountId)) continue
+                if (song.type == SongType.LOCAL || song.type.isPlaybackTrial || shouldKeepLocalChange(song, accountId)) continue
                 val historicalTime = favoriteTimes[song.storageKey()]
                 syncOutbox.enqueue(
                     SyncPayloads.TYPE_FAVORITE_SONG, SyncPayloads.songKey(song),

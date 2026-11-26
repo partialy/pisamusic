@@ -2,6 +2,7 @@ package cn.partialy.pm.listen
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSource
 
 data class ListenTogetherConfigResponse(
     val msg: String = "",
@@ -248,10 +249,10 @@ class ListenTogetherApiException(
 ) : RuntimeException(message)
 
 internal fun SongInfo.supportsListenTogether(): Boolean =
-    type != SongType.LOCAL && type != SongType.QQ
+    type != SongType.LOCAL && !type.isPlaybackTrial
 
 internal fun ListenTogetherSong.supportsListenTogether(): Boolean =
-    !source.equals("local", ignoreCase = true) && !source.equals("qq", ignoreCase = true)
+    SongType.fromCanonicalSource(source).let { it != SongType.LOCAL && !it.isPlaybackTrial }
 
 fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong {
     require(supportsListenTogether()) { "song source is not supported by listen together: $type" }

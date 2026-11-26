@@ -4,6 +4,8 @@ import android.content.Context
 import cn.partialy.pm.R
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.CanonicalSong
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSource
 import cn.partialy.pm.network.api.SystemApiService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
@@ -17,8 +19,8 @@ class ShareRepository @Inject constructor(
     private val systemApiService: SystemApiService,
 ) {
     suspend fun createSongShare(token: String, song: CanonicalSong): ShareCreateData {
-        if (song.source.equals("qq", ignoreCase = true)) {
-            throw ShareApiException(-1, context.getString(R.string.qq_trial_playback_only))
+        if (SongType.fromCanonicalSource(song.source).isPlaybackTrial) {
+            throw ShareApiException(-1, context.getString(R.string.music_service_trial_playback_only))
         }
         val fallback = context.getString(R.string.share_song_create_failed)
         val response = apiCall(fallback) {

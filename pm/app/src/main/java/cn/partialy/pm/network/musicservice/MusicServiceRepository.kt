@@ -4,6 +4,7 @@ import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.utils.SongCoverUrl
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -19,6 +20,12 @@ enum class MusicServiceSource(
 ) {
     KUWO("kw", "kuwo", SongType.KW),
     QQ("qq", "qq", SongType.QQ),
+    SODA("soda", "soda", SongType.SODA),
+    MIGU("migu", "migu", SongType.MIGU);
+
+    companion object {
+        fun forSongType(type: SongType): MusicServiceSource? = entries.firstOrNull { it.songType == type }
+    }
 }
 
 @Singleton
@@ -54,6 +61,7 @@ class MusicServiceRepository @Inject constructor(
         quality: String?,
         runtime: ConfigManager.RuntimeBootstrapState,
         diagnostic: PlaybackDiagnosticRequest? = null,
+        songExtra: Map<String, String>? = null,
     ): String {
         val id = songId.trim()
         require(id.isNotBlank() && !configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
@@ -63,13 +71,22 @@ class MusicServiceRepository @Inject constructor(
             song = MusicServiceSongRef(
                 id = id,
                 source = source.wireSource,
-                extra = if (source == MusicServiceSource.QQ) mapOf("songmid" to id) else null,
+                extra = when (source) {
+                    MusicServiceSource.QQ -> mapOf("songmid" to id)
+                    MusicServiceSource.SODA -> mapOf("track_id" to id)
+                    MusicServiceSource.MIGU -> songExtra
+                    MusicServiceSource.KUWO -> null
+                },
             ),
             quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
         )
         val url = api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName).checkedData()
-        return url?.takeIf { it.toHttpUrlOrNull() != null }
+        val parsed = url?.toHttpUrlOrNull()
             ?: throw MusicServiceException("music-service 未返回有效播放地址")
+        if (source == MusicServiceSource.SODA && parsed.fragment?.startsWith("auth=") == true) {
+            throw MusicServiceException("汽水该档位未返回可直接播放的音频")
+        }
+        return url
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {
@@ -79,25 +96,37 @@ class MusicServiceRepository @Inject constructor(
     }
 }
 
-private fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): SearchTrackRow? {
+internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): SearchTrackRow? {
     if (this.source != source.wireSource || name.isNullOrBlank()) return null
     val sourceId = when (source) {
-        MusicServiceSource.KUWO -> extra?.rid
-        MusicServiceSource.QQ -> extra?.songmid
+        MusicServiceSource.KUWO -> extra?.get("rid")
+        MusicServiceSource.QQ -> extra?.get("songmid")
+        MusicServiceSource.SODA -> extra?.get("track_id")
+        MusicServiceSource.MIGU -> id
     }
     val playId = sourceId?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
         ?: id?.trim()?.takeIf { it.isNotEmpty() && it != "0" && (source != MusicServiceSource.QQ || !it.all(Char::isDigit)) }
         ?: return null
+    val playbackExtra = if (source == MusicServiceSource.MIGU) buildMap {
+        for (key in listOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")) {
+            extra?.get(key)?.takeIf { it.isNotBlank() }?.let { put(key, it) }
+        }
+        albumId?.takeIf { it.isNotBlank() }?.let { putIfAbsent("album_id", it) }
+    }.takeIf { it.isNotEmpty() } else null
+    val originalCover = cover?.trim().orEmpty()
     return SearchTrackRow(
         stableId = "${source.platform}_$playId",
         title = name,
         artist = artist.orEmpty(),
-        coverUrl = cover?.trim()?.takeIf { it.toHttpUrlOrNull() != null }.orEmpty(),
+        coverUrl = SongCoverUrl.getRawRemoteCover(
+            if (originalCover.startsWith("//")) "https:$originalCover" else originalCover,
+        ),
         durationSec = duration?.takeIf { it > 0 },
         source = source.songType,
         playRef = playId,
         album = album,
         showKuwoMusicServiceLabel = source == MusicServiceSource.KUWO,
+        musicServiceExtra = playbackExtra,
     )
 }
 

@@ -188,7 +188,9 @@
 - 一起听支持 `CLOUD`（`source=cloud`、`id/urlParam=UUID`）创建房间、共享队列、切歌、播放/暂停、进度同步与结束续播；仅拒绝 LOCAL。房间及队列只传稳定元数据、空 `url`，接收设备通过 `MusicController.playLatest` → `MediaItemFactory` → `CloudMusicRepository` 临播放签发自己的 URL，不共享或持久化签名地址。非房间播放拖动进度直接 Seek，不经过一起听协议检查。
 - KG / WY 已登录且本地存在对应 Cookie 时，非播放 URL 的数据接口（搜索、推荐、歌单、歌词等）必须优先走 `KugouCookieRepository` / `WyCookieRepository` 的 Cookie 请求，失败后回退匿名 Retrofit；唯一例外是 KG `search/suggest` 搜索提示词，为保证输入变化时能取消底层 OkHttp Call，固定使用匿名 Retrofit `suspend` 接口。播放和下载 URL 仍只走现有 `KgUrlProxyApiService` / `WyUrlProxyApiService` 代理链路，不带 Cookie。
 - music-service 试运行以 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources` 为准。缺省关闭，地址和开关随启动快照缓存，主动本地模式停用新路径。PM 复用现有网关签名和 `res-dec=1`，地址改写保留服务路径前缀。
-- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器保留 W（旧搜索），启用酷我试运行时增加 WN（music-service 搜索）。两入口的曲目都优先用 WN 取播放及下载地址，关闭试运行或发生允许回退的网络错误时使用旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行只开放单曲搜索、分页、普通档播放与本机播放队列。下载、歌词、收藏、歌单、分享、一起听和听歌上报暂不接入。
+- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器保留 W（旧搜索），启用酷我试运行时增加 WN（music-service 搜索）。两入口的曲目都优先用 WN 取播放及下载地址，关闭试运行或发生允许回退的网络错误时使用旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
+- 汽水和咪咕按 `soda`、`migu` 独立开启，标签为 S（绿色）和 M（淡红色）。两者保留原始 `cover`、歌曲与专辑信息。汽水取链使用字符串 `track_id`，咪咕保留复合 ID 和取链所需的版权、资源、歌曲、专辑字段。搜索、播放列表和播放页共用封面地址，保留上游尺寸与查询串。
+- QQ、汽水、咪咕试运行开放单曲搜索、分页、播放和本机队列。汽水、咪咕播放默认优先标准档，自动取链只尝试常用完整档位。播放页显式换档先取链再替换当前媒体项，某首歌曲取不到指定档位时保留当前播放。试运行音源的下载、歌词、收藏、歌单、分享、一起听和听歌上报暂不接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
 

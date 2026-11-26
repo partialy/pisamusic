@@ -37,7 +37,7 @@ object SongMoreMenu {
                     PmMessage.success(activity, R.string.toast_song_added_to_play_next)
                 })
             }
-            if (song.type == SongType.QQ) return@buildList
+            if (song.type.isPlaybackTrial) return@buildList
             val liked = deps.loveManager.isSongInLoveList(song)
             if (deps.showDownload && song.playable && song.type != SongType.LOCAL) {
                 add(ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.song_more_download)) {

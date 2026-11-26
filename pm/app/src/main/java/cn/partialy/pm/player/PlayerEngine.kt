@@ -18,9 +18,11 @@ import androidx.media3.session.SessionResult
 import cn.partialy.pm.audioeffect.AudioEffectsRenderersFactory
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.model.DownloadQualityChoice
+import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.player.diagnostic.Media3ReasonNames
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
@@ -994,6 +996,13 @@ class PlayerEngine(
         else -> false
     }
 
+    fun currentTrialQualityKey(): String? {
+        val player = exoPlayer ?: return null
+        val item = player.currentMediaItem ?: return null
+        val song = playlistManager.playList.value.getOrNull(player.currentMediaItemIndex) ?: return null
+        return playbackMediaCache.qualityKeyOf(song, item)?.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
+    }
+
     suspend fun switchCurrentSongQuality(choice: DownloadQualityChoice): Boolean {
         val player = exoPlayer ?: return false
         val index = player.currentMediaItemIndex
@@ -1005,7 +1014,9 @@ class PlayerEngine(
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
         val songKey = factory.keyOf(song)
-        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        val playingPreview = (choice as? DownloadQualityChoice.MusicService)?.quality ==
+            MusicServicePlaybackQuality.PREVIEW
+        val positionMs = if (playingPreview) 0L else player.currentPosition.coerceAtLeast(0L)
         val shouldPlay = player.playWhenReady || player.isPlaying
 
         return try {
@@ -1577,7 +1588,7 @@ class PlayerEngine(
                     }
                 }
                 if (resolvedIndex != null) restoredIndex = resolvedIndex
-                else if (prepared.values.none { it.type == SongType.QQ }) return@launch
+                else if (prepared.values.none { it.type.isPlaybackTrial }) return@launch
             }
             withContext(Dispatchers.Main) {
                 if (!playlistManager.restorePreparedState(

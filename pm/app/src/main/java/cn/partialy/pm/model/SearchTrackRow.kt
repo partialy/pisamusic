@@ -10,10 +10,11 @@ data class SearchTrackRow(
     val coverUrl: String,
     val durationSec: Int?,
     val source: SongType,
-    /** KG 使用 hash，WY/KW 使用数字 ID 字符串，QQ 使用 MID。 */
+    /** 音源原生播放标识。 */
     val playRef: String,
     val album: String? = null,
     val showKuwoMusicServiceLabel: Boolean = false,
+    val musicServiceExtra: Map<String, String>? = null,
 ) {
     fun toSongInfo(): SongInfo = SongInfo(
         id = playRef,
@@ -25,5 +26,6 @@ data class SearchTrackRow(
         lyric = null,
         duration = durationSec,
         durationMs = durationSec?.toLong()?.times(1000L),
+        musicServiceExtra = musicServiceExtra,
     )
 }

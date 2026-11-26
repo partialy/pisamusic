@@ -38,6 +38,11 @@ class Media3PlaybackMediaCache @Inject constructor(
                 .build()
         }
 
+    override suspend fun prepareOrigin(song: SongInfo, qualityKey: String) {
+        val identity = register(song, qualityKey)
+        registry.resolve(identity.cacheKey)
+    }
+
     override fun placeholderMediaItem(song: SongInfo): MediaItem = operationGate.runOpen {
         mediaItemBuilder(song)
             .setUri("$PLACEHOLDER_URI_PREFIX${mediaIdOf(song)}")

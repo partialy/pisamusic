@@ -227,4 +227,10 @@
     <color name="splash_local_btn_bg">#801E293B</color>
     <color name="splash_local_btn_stroke">#80334155</color>
     <color name="splash_local_btn_text">#64748B</color>
+    <color name="song_tag_soda_border">#79C596</color>
+    <color name="song_tag_soda_fill">#23392D</color>
+    <color name="song_tag_soda_text">#A8E8BC</color>
+    <color name="song_tag_migu_border">#DF909A</color>
+    <color name="song_tag_migu_fill">#43292E</color>
+    <color name="song_tag_migu_text">#FFC0C8</color>
 </resources>

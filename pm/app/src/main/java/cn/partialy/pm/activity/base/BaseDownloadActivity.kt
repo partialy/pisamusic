@@ -175,8 +175,8 @@ abstract class BaseDownloadActivity : BaseActivity() {
                     PmMessage.warning(this@BaseDownloadActivity, R.string.local_song_no_online_download)
                     return@launch
                 }
-                if (song.type == SongType.QQ) {
-                    PmMessage.warning(this@BaseDownloadActivity, R.string.qq_trial_playback_only)
+                if (song.type.isPlaybackTrial) {
+                    PmMessage.warning(this@BaseDownloadActivity, R.string.music_service_trial_playback_only)
                     return@launch
                 }
                 if (songs.size == 1 && !song.playable) {

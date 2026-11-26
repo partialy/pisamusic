@@ -41,7 +41,7 @@ class SongDownloadQuotaRepository @Inject constructor(
                 SongType.WY -> "wy"
                 SongType.KW -> "kw"
                 SongType.CLOUD -> "cloud"
-                SongType.LOCAL, SongType.QQ -> error("当前音源不支持在线下载校验")
+                SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> error("当前音源不支持在线下载校验")
             }
             SongDownloadItemDto(
                 source = source,

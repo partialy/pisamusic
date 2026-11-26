@@ -1,7 +1,9 @@
 package cn.partialy.pm.network.musicservice
 
+import androidx.annotation.Keep
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import cn.partialy.pm.network.config.ConfigManager
+import com.google.gson.annotations.SerializedName
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -36,12 +38,14 @@ interface MusicServiceApi {
     ): MusicServiceResponse<List<MusicServiceQuality>>
 }
 
+@Keep
 data class MusicServiceResponse<T>(
     val code: Int?,
     val success: Boolean?,
     val data: T?,
 )
 
+@Keep
 data class MusicServiceSong(
     val id: String?,
     val source: String?,
@@ -50,23 +54,25 @@ data class MusicServiceSong(
     val album: String?,
     val cover: String?,
     val duration: Int?,
-    val extra: MusicServiceSongExtra?,
+    val extra: Map<String, String>?,
+    @SerializedName("album_id") val albumId: String? = null,
 )
 
-data class MusicServiceSongExtra(val rid: String?, val songmid: String?)
-
+@Keep
 data class MusicServiceUrlRequest(
     val platform: String,
     val song: MusicServiceSongRef,
     val quality: String? = null,
 )
 
+@Keep
 data class MusicServiceSongRef(
     val id: String,
     val source: String,
     val extra: Map<String, String>? = null,
 )
 
+@Keep
 data class MusicServiceQuality(
     val value: String?,
     val label: String?,

@@ -6,6 +6,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSource
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaylistSetResult
@@ -1480,7 +1482,7 @@ class ListenTogetherManager @Inject constructor(
     private fun emitUnsupportedSource(source: String?) {
         val message = when {
             source.equals("local", ignoreCase = true) -> R.string.listen_together_local_unsupported
-            source.equals("qq", ignoreCase = true) -> R.string.qq_trial_playback_only
+            SongType.fromCanonicalSource(source.orEmpty()).isPlaybackTrial -> R.string.music_service_trial_playback_only
             else -> R.string.listen_together_song_sync_failed
         }
         emitMessage(text(message), ListenTogetherMessageType.WARNING)

@@ -257,4 +257,16 @@
     <color name="splash_local_btn_bg">#B3F1F5F9</color>
     <color name="splash_local_btn_stroke">#80E2E8F0</color>
     <color name="splash_local_btn_text">#94A3B8</color>
+    <color name="song_tag_soda_border">#63AC83</color>
+    <color name="song_tag_soda_fill">#E5F4EB</color>
+    <color name="song_tag_soda_text">#23714B</color>
+    <color name="song_tag_migu_border">#DA868C</color>
+    <color name="song_tag_migu_fill">#FCECEE</color>
+    <color name="song_tag_migu_text">#9C3D49</color>
+    <color name="song_tag_soda_border_dark">#79C596</color>
+    <color name="song_tag_soda_fill_dark">#3379C596</color>
+    <color name="song_tag_soda_text_dark">#A8E8BC</color>
+    <color name="song_tag_migu_border_dark">#DF909A</color>
+    <color name="song_tag_migu_fill_dark">#33DF909A</color>
+    <color name="song_tag_migu_text_dark">#FFC0C8</color>
 </resources>
