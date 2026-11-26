@@ -12,7 +12,10 @@ import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.kw.KwRepository
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.repository.KgRepository
@@ -36,6 +39,7 @@ class SearchViewModel @Inject constructor(
     private val wyRepository: WyRepository,
     private val kwRepository: KwRepository,
     private val musicServiceRepository: MusicServiceRepository,
+    private val configManager: ConfigManager,
 ) : AndroidViewModel(application) {
 
     private val _searchResults = MutableLiveData<List<SearchTrackRow>>()
@@ -96,18 +100,55 @@ class SearchViewModel @Inject constructor(
 
     fun currentSearchKeyword(): String = currentKeyword
 
-    internal fun availableSearchSources(): List<SearchSource> = buildList {
-        addAll(listOf(SearchSource.KG, SearchSource.WY, SearchSource.KW))
-        for (source in SearchSource.entries) {
-            val serviceSource = source.musicServiceSource ?: continue
-            if (musicServiceRepository.runtimeFor(serviceSource) != null) add(source)
+    init {
+        viewModelScope.launch {
+            var previous: ConfigManager.RuntimeBootstrapState? = null
+            configManager.runtimeChanges.collect { state ->
+                if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state)) {
+                    suggestionJob?.cancel()
+                    _suggestions.value = emptyList()
+                    _hotSearchKeywords.value = emptyList()
+                }
+                val selected = _searchSource.value
+                refreshSearchSources()
+                if (previous != null && selected != null && selected == _searchSource.value) {
+                    if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
+                }
+                previous = state
+            }
+        }
+    }
+
+    internal fun availableSearchSources(): List<SearchSource> {
+        val runtime = configManager.getRuntimeBootstrapState()
+        return SearchSource.entries.filter { source ->
+            val service = source.musicServiceSource
+            if (service != null) musicServiceRepository.runtimeFor(service, MusicCapability.SEARCH) != null
+            else MusicSourceRuntime.can(source.songType, MusicCapability.SEARCH, runtime, configManager.isLocalMode()) &&
+                (source != SearchSource.KW || runtime.musicSources?.kuwo?.legacySearch != false)
         }
     }
 
     fun refreshSearchSources() {
-        val current = _searchSource.value ?: return
-        if (current !in availableSearchSources()) {
-            setSearchSource(if (current == SearchSource.KUWO_MUSIC_SERVICE) SearchSource.KW else SearchSource.KG)
+        val current = _searchSource.value
+        val available = availableSearchSources()
+        if (current in available) return
+        val replacement = available.firstOrNull()
+        if (replacement != null) {
+            setSearchSource(replacement)
+        } else {
+            ++searchGeneration
+            searchJob?.cancel()
+            suggestionJob?.cancel()
+            moreLoading = false
+            isLastPage = true
+            _suggestions.value = emptyList()
+            _searchResults.value = emptyList()
+            _isLoadingMore.value = false
+            _isLoading.value = false
+            _searchFailed.value = false
+            resetPlaylistSearchState()
+            _searchSource.value = null
         }
     }
 
@@ -125,6 +166,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun loadHotSearchKeywords() {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) return
         viewModelScope.launch {
             try {
                 val result = kgRepository.getHotSongs()
@@ -143,7 +185,7 @@ class SearchViewModel @Inject constructor(
     fun getSuggestions(keyword: String) {
         suggestionJob?.cancel()
         suggestionJob = null
-        if (keyword.isBlank()) {
+        if (keyword.isBlank() || !MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) {
             _suggestions.value = emptyList()
             return
         }
@@ -165,6 +207,7 @@ class SearchViewModel @Inject constructor(
      * @param recordHistory 为 false 时用于切换音源后的自动刷新，避免重复写入历史
      */
     fun search(keyword: String, isNewSearch: Boolean = true, recordHistory: Boolean = true) {
+        val source = _searchSource.value?.takeIf { it in availableSearchSources() } ?: return
         // 加载更多时避免重入；新关键词搜索必须允许打断上一次请求
         if (!isNewSearch && (moreLoading || isLastPage)) return
         moreLoading = true
@@ -188,7 +231,6 @@ class SearchViewModel @Inject constructor(
         _isLoading.value = firstLoad
         _isLoadingMore.value = !firstLoad
         val generation = searchGeneration
-        val source = _searchSource.value ?: SearchSource.KG
         searchJob = viewModelScope.launch {
             try {
                 val success = when (source) {
@@ -262,7 +304,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun searchMusicService(source: MusicServiceSource, keyword: String, isNewSearch: Boolean): Boolean {
-        val runtime = musicServiceRepository.runtimeFor(source) ?: return false
+        val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.SEARCH) ?: return false
         val firstPage = isNewSearch || runtime != musicSearchRuntime
         val page = if (firstPage) 1 else songPage
         val rows = musicServiceRepository.search(source, keyword, page, MUSIC_SERVICE_PAGE_LIMIT, runtime)
@@ -332,7 +374,8 @@ class SearchViewModel @Inject constructor(
         } else if (playlistKeyword.isEmpty()) {
             return
         }
-        if (_searchSource.value?.supportsPlaylistSearch == false) {
+        val source = _searchSource.value
+        if (source == null || source !in availableSearchSources() || !source.supportsPlaylistSearch) {
             playlistLastPage = true
             _isPlaylistLoading.value = false
             _isPlaylistLoadingMore.value = false
@@ -346,7 +389,6 @@ class SearchViewModel @Inject constructor(
         _isPlaylistLoading.value = firstLoad
         _isPlaylistLoadingMore.value = !firstLoad
         val generation = playlistSearchGeneration
-        val source = _searchSource.value ?: SearchSource.KG
         playlistSearchJob = viewModelScope.launch {
             try {
                 val pageSize = PLAYLIST_PAGE_LIMIT

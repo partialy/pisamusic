@@ -1,5 +1,7 @@
 package cn.partialy.pm.utils.playlistUtil
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import android.util.Log
 import cn.partialy.pm.model.CollectedPlaylist
@@ -461,7 +463,7 @@ class PlaylistCollectionManager @Inject constructor(
             val identities = before.map { it.type to it.id }.toHashSet()
             songs.forEach { song ->
                 when {
-                    song.id.isBlank() || song.type.isPlaybackTrial -> invalid.add(song)
+                    song.id.isBlank() || !MusicSourceRuntime.can(song.type, MusicCapability.PLAYLIST) -> invalid.add(song)
                     !identities.add(song.type to song.id) -> existing.add(song)
                     else -> added.add(song)
                 }

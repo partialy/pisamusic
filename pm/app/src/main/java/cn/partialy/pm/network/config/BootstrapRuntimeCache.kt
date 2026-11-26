@@ -6,6 +6,8 @@ import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
 import cn.partialy.pm.model.BootstrapMusicService
+import cn.partialy.pm.model.BootstrapMusicSources
+import com.google.gson.Gson
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -64,6 +66,9 @@ class BootstrapRuntimePrefs private constructor(
                 musicService = root.optJSONObject("musicService")?.optJSONArray("enabledSources")?.let { sources ->
                     BootstrapMusicService((0 until sources.length()).mapNotNull { sources.opt(it) as? String })
                 },
+                musicSources = root.optJSONObject("musicSources")?.let {
+                    Gson().fromJson(it.toString(), BootstrapMusicSources::class.java)
+                },
             )
         }.getOrNull()
     }
@@ -89,6 +94,7 @@ class BootstrapRuntimePrefs private constructor(
             data.musicService?.let {
                 put("musicService", JSONObject().put("enabledSources", JSONArray(it.enabledSources.orEmpty())))
             }
+            data.musicSources?.let { put("musicSources", JSONObject(Gson().toJson(it))) }
             put(
                 "gatewaySign",
                 JSONObject().apply {

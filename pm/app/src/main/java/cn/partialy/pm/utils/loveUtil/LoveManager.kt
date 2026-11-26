@@ -1,5 +1,7 @@
 package cn.partialy.pm.utils.loveUtil
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import android.util.Log
 import cn.partialy.pm.model.SongInfo
@@ -163,7 +165,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
     }
 
     fun toggleLikeStatus(songInfo: SongInfo): Boolean {
-        if (songInfo.type.isPlaybackTrial) return false
+        if (!MusicSourceRuntime.can(songInfo.type, MusicCapability.FAVORITE)) return false
         ensureLoaded()
         val liked = synchronized(lock) {
             if (songsByKey.containsKey(songInfo.storageKey())) {
@@ -231,7 +233,7 @@ class LoveManager @Inject constructor(@ApplicationContext private val context: C
         synchronized(lock) {
             val accountId = syncOutbox.accountSnapshot()
             for (song in songs.distinctBy { it.storageKey() }) {
-                if (song.id.isBlank() || song.type.isPlaybackTrial) {
+                if (song.id.isBlank() || !MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) {
                     failed.add(song)
                     continue
                 }

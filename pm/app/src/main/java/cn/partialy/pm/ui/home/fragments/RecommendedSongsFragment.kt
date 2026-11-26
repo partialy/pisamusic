@@ -1,5 +1,9 @@
 package cn.partialy.pm.ui.home.fragments
 
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
 import android.os.Bundle
@@ -70,6 +74,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
     private lateinit var dailySongAdapter: HomeDailySongGridAdapter
     private val topCardAdapters = mutableMapOf<Int, HomeDailySongGridAdapter>()
 
+    @Inject lateinit var configManager: ConfigManager
     private val viewModel: RecommendedSongsViewModel by viewModels()
 
     private var errorWebController: LocalGenericErrorWebViewController? = null
@@ -185,13 +190,19 @@ class RecommendedSongsFragment : BaseSongFragment() {
             },
         )
 
-        featureCardsAdapter.submitList(
-            listOf(
-                HomeFeatureCardItem(HomeFeatureCardKind.CLOUD_MUSIC),
-                HomeFeatureCardItem(HomeFeatureCardKind.DAILY_RECOMMEND),
-                HomeFeatureCardItem(HomeFeatureCardKind.RADAR_PLAYLIST),
-            ),
-        )
+        viewLifecycleOwner.lifecycleScope.launch {
+            configManager.runtimeChanges.collectLatest {
+                val radar = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)
+                val daily = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY) ||
+                    MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)
+                featureCardsAdapter.submitList(buildList {
+                    add(HomeFeatureCardItem(HomeFeatureCardKind.CLOUD_MUSIC))
+                    if (daily) add(HomeFeatureCardItem(HomeFeatureCardKind.DAILY_RECOMMEND))
+                    if (radar) add(HomeFeatureCardItem(HomeFeatureCardKind.RADAR_PLAYLIST))
+                })
+                binding.btnMorePlaylists.visibility = if (radar) View.VISIBLE else View.GONE
+            }
+        }
 
         binding.btnMorePlaylists.setOnClickListener {
             HomePlaylistExploreActivity.start(requireActivity())

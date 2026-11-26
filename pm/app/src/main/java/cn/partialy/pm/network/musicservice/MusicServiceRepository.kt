@@ -4,6 +4,8 @@ import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.utils.SongCoverUrl
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -33,9 +35,10 @@ class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
     private val configManager: ConfigManager,
 ) {
-    fun runtimeFor(source: MusicServiceSource): ConfigManager.RuntimeBootstrapState? {
-        val snapshot = configManager.getRuntimeBootstrapState()
-        return snapshot.takeIf { !configManager.isLocalMode() && source.platform in it.musicServiceSources }
+    internal fun currentRuntime(): ConfigManager.RuntimeBootstrapState = configManager.getRuntimeBootstrapState()
+
+    fun runtimeFor(source: MusicServiceSource, capability: MusicCapability = MusicCapability.PLAY): ConfigManager.RuntimeBootstrapState? {
+        return currentRuntime().forMusicService(source, capability, configManager.isLocalMode())
     }
 
     suspend fun search(
@@ -90,10 +93,31 @@ class MusicServiceRepository @Inject constructor(
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {
-        val runtime = runtimeFor(source) ?: return emptyList()
+        val runtime = runtimeFor(source, MusicCapability.QUALITY) ?: return emptyList()
         return api.listQualities(runtime, source.platform).checkedData().orEmpty()
             .filter { !it.value.isNullOrBlank() && !it.label.isNullOrBlank() && !it.format.isNullOrBlank() }
     }
+}
+
+internal fun ConfigManager.RuntimeBootstrapState.forMusicService(
+    source: MusicServiceSource,
+    capability: MusicCapability,
+    localMode: Boolean = false,
+    acceptedDownload: Boolean = false,
+): ConfigManager.RuntimeBootstrapState? {
+    val queuedKuwoDownload = acceptedDownload && source == MusicServiceSource.KUWO && capability == MusicCapability.DOWNLOAD
+    if (localMode || (!queuedKuwoDownload && !MusicSourceRuntime.can(source.songType, capability, this))) return null
+    val config = musicSources ?: return takeIf { source.platform in it.musicServiceSources }
+    if (source == MusicServiceSource.KUWO) {
+        if (capability == MusicCapability.SEARCH && config.kuwo?.musicServiceSearch != true) return null
+        if (capability != MusicCapability.SEARCH && MusicSourceRuntime.kuwoPlaybackRoute(this) == "legacy") return null
+    }
+    val base = MusicSourceRuntime.serviceBaseUrl(config.sources?.get(source.platform)?.serviceBaseUrl) ?: return null
+    return copy(
+        endpoints = endpoints.copy(msBaseUrl = base),
+        gatewayEndpointPrefixes = gatewayEndpointPrefixes + base,
+        musicServiceSources = musicServiceSources + source.platform,
+    )
 }
 
 internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): SearchTrackRow? {

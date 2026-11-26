@@ -7,6 +7,8 @@ import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.utils.SettingsPrefs
@@ -41,6 +43,7 @@ class DownloadLyricResolver @Inject constructor(
         embedLyrics: Boolean,
         mode: SettingsPrefs.DownloadLyricMode,
     ): ResolvedDownloadLyrics {
+        if (!MusicSourceRuntime.can(song.type, MusicCapability.LYRICS)) return ResolvedDownloadLyrics.NONE
         val sidecarsRequested = mode != SettingsPrefs.DownloadLyricMode.Off
         if (!embedLyrics && !sidecarsRequested) return ResolvedDownloadLyrics.NONE
 

@@ -221,6 +221,7 @@ class SearchActivity : BaseDownloadActivity() {
         val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
         viewModel.refreshSearchSources()
         val options = viewModel.availableSearchSources()
+        if (options.isEmpty()) return
         val current = viewModel.searchSource.value ?: SearchSource.KG
         options.forEach { source ->
             val row = LayoutInflater.from(this).inflate(
@@ -452,7 +453,10 @@ class SearchActivity : BaseDownloadActivity() {
         }
 
         viewModel.searchSource.observe(this) { source ->
-            bindSearchSourceTag(binding.searchSourceLabel, source)
+            binding.searchSourceCard.visibility = if (source == null) View.GONE else View.VISIBLE
+            binding.searchEditText.hint = getString(if (source == null) R.string.music_source_none_available
+                else R.string.search_field_hint)
+            if (source != null) bindSearchSourceTag(binding.searchSourceLabel, source)
             if (searchResultCategory == 1) {
                 binding.root.post {
                     if (searchResultCategory == 1 && viewModel.searchSource.value == source) {

@@ -12,6 +12,8 @@ import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cache.Cache
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.WyCookieRepository
 import java.util.Locale
@@ -34,7 +36,7 @@ class WyRepository @Inject constructor(
         offset: Int? = null,
     ): Result<List<WySongDto>> {
         return try {
-            val cacheKey = "wy_cloud_${keywords}_${limit}_$offset"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_cloud_${keywords}_${limit}_$offset"
             cache.get<List<WySongDto>>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy cloudSearch",
@@ -55,8 +57,11 @@ class WyRepository @Inject constructor(
         limit: Int? = null,
         offset: Int? = null,
     ): Result<SearchPlaylistResponse> {
+        if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("网易歌单已停用"))
+        }
         return try {
-            val cacheKey = "wy_cloud_playlist_${keywords}_${limit}_$offset"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_cloud_playlist_${keywords}_${limit}_$offset"
             cache.get<SearchPlaylistResponse>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy cloudSearch playlist",
@@ -93,7 +98,7 @@ class WyRepository @Inject constructor(
 
     suspend fun getRecommendPlaylists(limit: Int = 30): Result<List<HomeRecommendPlaylist>> {
         return try {
-            val cacheKey = "wy_personalized_playlists_$limit"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_personalized_playlists_$limit"
             cache.get<List<HomeRecommendPlaylist>>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy personalized",
@@ -114,7 +119,7 @@ class WyRepository @Inject constructor(
 
     suspend fun getRecommendNewSongs(limit: Int = 30): Result<List<RecommendSongInfo>> {
         return try {
-            val cacheKey = "wy_personalized_newsongs_$limit"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_personalized_newsongs_$limit"
             cache.get<List<RecommendSongInfo>>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy personalized/newsong",
@@ -139,12 +144,12 @@ class WyRepository @Inject constructor(
         diagnostic: PlaybackDiagnosticRequest? = null,
     ): Result<WySongUrlResponse> {
         return try {
-            val cacheKey = "wy_url_${id}_$br"
-            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
             if (!configManager.isRuntimeAvailable()) {
                 configManager.ensureBootstrapReadyIfNeeded()
             }
             val target = configManager.wySongTarget()
+            val cacheKey = "${target.url}|wy_url_${id}_$br"
+            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
             val body = urlProxy.songUrl(
                 url = target.url,
                 runtimeState = target.state,
@@ -170,12 +175,12 @@ class WyRepository @Inject constructor(
         return try {
             val numericId = id.toLongOrNull()
                 ?: return Result.failure(IllegalArgumentException("wy songUrlV1: invalid id $id"))
-            val cacheKey = "wy_url_v1_${id}_$level"
-            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
             if (!configManager.isRuntimeAvailable()) {
                 configManager.ensureBootstrapReadyIfNeeded()
             }
             val target = configManager.wySongV1Target()
+            val cacheKey = "${target.url}|wy_url_v1_${id}_$level"
+            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
             val body = urlProxy.songUrlV1(
                 url = target.url,
                 runtimeState = target.state,
@@ -198,7 +203,7 @@ class WyRepository @Inject constructor(
         return try {
             val numericId = id.toLongOrNull()
                 ?: return Result.failure(IllegalArgumentException("wy songDownloadUrl: invalid id $id"))
-            val cacheKey = "wy_dl_${id}_$br"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.proxyBaseUrl}|wy_dl_${id}_$br"
             cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
             val body = urlProxy.songDownloadUrl(numericId, br)
             cache.set(cacheKey, body)
@@ -218,7 +223,7 @@ class WyRepository @Inject constructor(
 
     suspend fun getLyricVariants(id: Long): Result<LyricVariants> {
         return try {
-            val cacheKey = "wy_lyric_variants_$id"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_lyric_variants_$id"
             cache.get<LyricVariants>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy lyric",

@@ -1,5 +1,7 @@
 package cn.partialy.pm.player
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
@@ -80,7 +82,7 @@ class MediaItemFactory(
     }
 
     internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
-        if (song.type != SongType.KW && !song.type.isPlaybackTrial) return true
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return true
         val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
         return key == playUrlGetter.cacheQualityKey(song, key)
     }
@@ -90,7 +92,7 @@ class MediaItemFactory(
     /** 云盘和试运行音源先登记占位项，在实际播放时刷新地址或检查音源开关。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial) {
+        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial || !isSourceEnabled(song)) {
             createPlaceholderMediaItem(song)
         } else {
             createMediaItem(song)
@@ -102,6 +104,7 @@ class MediaItemFactory(
         choice: DownloadQualityChoice,
     ): MediaItem {
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
+        require(MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) { "quality selection is disabled" }
         if (!choice.matchesSongType(song.type)) {
             throw IllegalArgumentException("quality does not match song type")
         }

@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicSourceRuntime
 
 /**
  * Element UI `el-tag` 风格：细边框 + 浅色底 + 同色字，用于歌曲来源标识。
@@ -39,7 +40,9 @@ object SongSourceTagBinder {
         )
         tagView.visibility = View.VISIBLE
         val wideKuwoLabel = type == SongType.KW && showKuwoMusicServiceLabel
-        tagView.text = if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
+        val sourceLabel = if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
+        val trial = MusicSourceRuntime.isTrial(type)
+        tagView.text = if (trial) ctx.getString(R.string.music_source_trial_tag, sourceLabel) else sourceLabel
         tagView.setTextColor(text)
         tagView.includeFontPadding = false
         val strokePx = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
@@ -47,7 +50,7 @@ object SongSourceTagBinder {
         val padH = dp(ctx, 3f).toInt()
         val padV = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
         tagView.minimumHeight = 0
-        if (wideKuwoLabel) {
+        if (wideKuwoLabel || trial) {
             tagView.setPadding(padH, padV, padH, padV)
             tagView.gravity = Gravity.CENTER
             tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()

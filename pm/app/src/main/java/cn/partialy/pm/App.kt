@@ -5,6 +5,7 @@ import cn.partialy.pm.ui.message.PmMessage
 import androidx.appcompat.app.AppCompatDelegate
 import cn.partialy.pm.network.auth.TokenManager
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.utils.DownloadManager
 import cn.partialy.pm.utils.GlobalExceptionHandler
 import cn.partialy.pm.utils.SettingsPrefs
@@ -24,6 +25,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()

@@ -18,6 +18,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.model.DownloadQualityResolution
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.ui.dialog.DefaultDownloadQualitySelection
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -112,7 +114,10 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                     checked = SettingsPrefs.isWriteLyricsEnabled(this),
                     summary = getString(R.string.settings_write_lyrics_summary),
                 ),
-            ),
+            ).filter { item ->
+                val type = (item as? SubSettingsItem.Option)?.sourceTag
+                type == null || MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD)
+            },
         ),
     )
 
@@ -147,6 +152,7 @@ class DownloadSettingsActivity : SubSettingsActivity() {
     }
 
     private fun showDefaultDownloadQualityPickerDialog(type: SongType) {
+        if (!MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD)) return
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
             val options = MusicQualityAccessPolicy.optionsFor(type, access)

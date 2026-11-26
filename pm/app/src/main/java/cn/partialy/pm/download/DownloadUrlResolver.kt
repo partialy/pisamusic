@@ -1,6 +1,7 @@
 package cn.partialy.pm.download
 
 import cn.partialy.pm.model.*
+import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.kw.pickUrl
@@ -92,7 +93,7 @@ class DownloadUrlResolver @Inject constructor(
                     ?: if (downloadQualityRank(actual) >= 3) "flac" else "mp3"
             }
             is DownloadQualityChoice.Kuwo -> {
-                val response = kwRepository.getTrackUrl(song.id, choice.quality)
+                val response = kwRepository.getTrackUrl(song.id, choice.quality, capability = MusicCapability.DOWNLOAD)
                 raw = response.pickUrl()
                 response.quality?.let { value ->
                     val reported = DownloadQualityChoice.Kuwo(value)

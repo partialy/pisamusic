@@ -1,5 +1,8 @@
 package cn.partialy.pm.ui.home.viewModels
 
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.HomeRecommendPlaylist
@@ -7,6 +10,10 @@ import cn.partialy.pm.model.RecommendSongInfo
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import cn.partialy.pm.network.config.ConfigManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +35,7 @@ data class TopCardSectionState(
 class RecommendedSongsViewModel @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyRepository,
+    configManager: ConfigManager,
 ) : ViewModel() {
     private val topCardIds = listOf(3, 4, 5, 6)
 
@@ -49,46 +57,68 @@ class RecommendedSongsViewModel @Inject constructor(
     private val _topCardSections = MutableStateFlow(topCardIds.map { TopCardSectionState(cardId = it) })
     val topCardSections = _topCardSections.asStateFlow()
 
-    private var topCardsLoading = false
+    private var topCardsJob: Job? = null
+    private var recommendationsJob: Job? = null
 
     init {
-        loadAll()
+        viewModelScope.launch {
+            configManager.runtimeChanges.collect {
+                resetTopCards()
+                loadAll()
+            }
+        }
     }
 
     private fun loadAll() {
-        viewModelScope.launch {
+        recommendationsJob?.cancel()
+        recommendationsJob = viewModelScope.launch {
             _isLoading.value = true
             _recommendLoadFailed.value = false
             try {
                 coroutineScope {
-                    val kgSongsDef = async { kgRepository.getRecommendSongs() }
-                    val kgPlaylistsDef = async { kgRepository.getRecommendPlaylists() }
-                    val wyPlaylistsDef = async { wyRepository.getRecommendPlaylists(limit = 18) }
-                    val wyNewSongsDef = async { wyRepository.getRecommendNewSongs(limit = 18) }
+                    val kgSongsDef = async {
+                        if (MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY)) kgRepository.getRecommendSongs()
+                        else null
+                    }
+                    val kgPlaylistsDef = async {
+                        if (MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) kgRepository.getRecommendPlaylists()
+                        else null
+                    }
+                    val wyPlaylistsDef = async {
+                        if (MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) wyRepository.getRecommendPlaylists(limit = 18)
+                        else null
+                    }
+                    val wyNewSongsDef = async {
+                        if (MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)) wyRepository.getRecommendNewSongs(limit = 18)
+                        else null
+                    }
 
-                    val kgPlaylists = kgPlaylistsDef.await().getOrEmptyWithLog()
-                    val wyPlaylists = wyPlaylistsDef.await().getOrEmptyWithLog()
+                    val kgPlaylists = kgPlaylistsDef.await()?.getOrEmptyWithLog().orEmpty()
+                    val wyPlaylists = wyPlaylistsDef.await()?.getOrEmptyWithLog().orEmpty()
                     _recommendPlaylists.value = interleave(kgPlaylists, wyPlaylists)
 
                     val kgSongsResult = kgSongsDef.await()
-                    val kgSongs = kgSongsResult.fold(
+                    val kgSongs = kgSongsResult?.fold(
                         onSuccess = { it.song_list },
                         onFailure = { e ->
                             e.printStackTrace()
                             emptyList()
                         },
-                    )
-                    val wyNewSongs = wyNewSongsDef.await().getOrEmptyWithLog()
+                    ).orEmpty()
+                    val wyNewSongs = wyNewSongsDef.await()?.getOrEmptyWithLog().orEmpty()
+                    ensureActive()
                     val mergedSongs = interleave(kgSongs, wyNewSongs)
                     _recommendedSongs.value = mergedSongs
                     _dailyRecommendSongs.value = mergedSongs.take(30)
                     _recommendLoadFailed.value = mergedSongs.isEmpty()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 e.printStackTrace()
                 _recommendLoadFailed.value = true
             } finally {
-                _isLoading.value = false
+                if (isActive) _isLoading.value = false
             }
         }
     }
@@ -99,19 +129,19 @@ class RecommendedSongsViewModel @Inject constructor(
     }
 
     fun loadTopCardsSequentially() {
-        if (topCardsLoading) return
+        if (topCardsJob?.isActive == true || !MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY)) return
         if (_topCardSections.value.none { !it.isLoaded && !it.isLoading }) return
 
-        topCardsLoading = true
-        viewModelScope.launch {
-            try {
+        topCardsJob = viewModelScope.launch {
                 for (cardId in topCardIds) {
                     if (!isActive) return@launch
                     val current = _topCardSections.value.firstOrNull { it.cardId == cardId } ?: continue
                     if (current.isLoaded || current.isLoading) continue
 
                     updateTopCard(cardId) { it.copy(isLoading = true) }
-                    kgRepository.getTopCardSongs(cardId).fold(
+                    val result = kgRepository.getTopCardSongs(cardId)
+                    ensureActive()
+                    result.fold(
                         onSuccess = { data ->
                             updateTopCard(cardId) {
                                 it.copy(
@@ -130,14 +160,11 @@ class RecommendedSongsViewModel @Inject constructor(
                         },
                     )
                 }
-            } finally {
-                topCardsLoading = false
-            }
         }
     }
 
     private fun resetTopCards() {
-        topCardsLoading = false
+        topCardsJob?.cancel()
         _topCardSections.value = topCardIds.map { TopCardSectionState(cardId = it) }
     }
 

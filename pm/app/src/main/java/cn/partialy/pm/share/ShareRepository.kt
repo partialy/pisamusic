@@ -1,5 +1,7 @@
 package cn.partialy.pm.share
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import cn.partialy.pm.R
 import cn.partialy.pm.model.CanonicalPlaylist
@@ -19,8 +21,8 @@ class ShareRepository @Inject constructor(
     private val systemApiService: SystemApiService,
 ) {
     suspend fun createSongShare(token: String, song: CanonicalSong): ShareCreateData {
-        if (SongType.fromCanonicalSource(song.source).isPlaybackTrial) {
-            throw ShareApiException(-1, context.getString(R.string.music_service_trial_playback_only))
+        if (!MusicSourceRuntime.can(SongType.fromCanonicalSource(song.source), MusicCapability.SHARE)) {
+            throw ShareApiException(-1, context.getString(R.string.music_source_action_unavailable))
         }
         val fallback = context.getString(R.string.share_song_create_failed)
         val response = apiCall(fallback) {

@@ -1,5 +1,7 @@
 package cn.partialy.pm.download.task
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import android.util.Log
 import cn.partialy.pm.download.*
@@ -99,7 +101,7 @@ class DownloadQueueCoordinator @Inject constructor(
 
                 for (song in songs.distinctBy { "${it.type}:${it.id}" }) {
                     val key = "${song.type}:${song.id}"
-                    if (song.id.isBlank() || !song.playable || song.type == SongType.LOCAL || song.type.isPlaybackTrial ||
+                    if (song.id.isBlank() || !song.playable || !MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD) ||
                         !MusicQualityAccessPolicy.isChoiceAllowed(song.type, choice, access)
                     ) {
                         failed += key

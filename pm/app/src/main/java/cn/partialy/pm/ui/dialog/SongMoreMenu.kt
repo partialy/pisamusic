@@ -1,11 +1,12 @@
 package cn.partialy.pm.ui.dialog
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ShareDetailActivity
 import cn.partialy.pm.model.SongInfo
-import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -31,20 +32,19 @@ object SongMoreMenu {
 
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
         val actions = buildList {
-            if (deps.showPlayNext && song.playable) {
+            if (deps.showPlayNext && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)) {
                 add(ActionMenuItem(R.drawable.ic_next_24, activity.getString(R.string.song_more_play_next)) {
                     deps.musicController.addPlayNext(song)
                     PmMessage.success(activity, R.string.toast_song_added_to_play_next)
                 })
             }
-            if (song.type.isPlaybackTrial) return@buildList
             val liked = deps.loveManager.isSongInLoveList(song)
-            if (deps.showDownload && song.playable && song.type != SongType.LOCAL) {
+            if (deps.showDownload && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) {
                 add(ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.song_more_download)) {
                     deps.onDownloadClick(song)
                 })
             }
-            add(ActionMenuItem(
+            if (MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) add(ActionMenuItem(
                 iconRes = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
                 text = activity.getString(
                     if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite,
@@ -54,7 +54,7 @@ object SongMoreMenu {
                 val liked = deps.loveManager.toggleLikeStatus(song)
                 PmMessage.success(activity, activity.getString(if (liked) R.string.share_favorited else R.string.share_unfavorited))
             })
-            add(ActionMenuItem(
+            if (MusicSourceRuntime.can(song.type, MusicCapability.PLAYLIST)) add(ActionMenuItem(
                 R.drawable.ic_playlist_24,
                 activity.getString(R.string.song_more_add_to_playlist),
             ) {
@@ -77,7 +77,7 @@ object SongMoreMenu {
                     },
                 )
             })
-            deps.onListenTogetherClick?.let { onListenTogetherClick ->
+            deps.onListenTogetherClick?.takeIf { !song.type.isPlaybackTrial && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
                 add(ActionMenuItem(
                     R.drawable.ic_listen_together_24,
                     activity.getString(R.string.listen_together_title),
@@ -91,7 +91,7 @@ object SongMoreMenu {
             ) {
                 ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
             })
-            if (deps.showShare && song.type != SongType.LOCAL) {
+            if (deps.showShare && MusicSourceRuntime.can(song.type, MusicCapability.SHARE)) {
                 add(ActionMenuItem(
                     R.drawable.ic_share_24,
                     activity.getString(R.string.song_more_share),

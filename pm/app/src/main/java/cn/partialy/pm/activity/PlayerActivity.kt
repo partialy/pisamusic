@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -122,6 +125,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var mediaIndexDb: LocalMediaIndexDbStore
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var lyricRepository: LyricRepository
+    @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
 
@@ -327,7 +331,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.loveButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.takeUnless { it.type.isPlaybackTrial }?.let { song ->
+                musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.FAVORITE) }?.let { song ->
                     loveManager.toggleLikeStatus(song)
                     syncLoveButton(song)
                 }
@@ -344,7 +348,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.downloadButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.takeUnless { it.type.isPlaybackTrial }
+                musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }
                     ?.let { song -> onDownloadClick(song) }
             }
         }
@@ -387,6 +391,8 @@ class PlayerActivity : BaseDownloadActivity() {
             PmMessage.warning(this, R.string.local_song_no_online_quality)
             return
         }
+
+        if (!MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) return
 
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
@@ -485,13 +491,13 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
-            musicController.currentSong.collectLatest { song ->
+            combine(musicController.currentSong, configManager.runtimeChanges) { song, _ -> song }.collectLatest { song ->
                 lyricLoadJob?.cancel()
                 lyricLoadJob = null
 
-                val songActionVisibility = if (song?.type?.isPlaybackTrial == true) View.GONE else View.VISIBLE
-                binding.loveButton.visibility = songActionVisibility
-                binding.downloadButton.visibility = songActionVisibility
+                binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
+                binding.downloadButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) View.VISIBLE else View.GONE
+                binding.qualityButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                         ?.setCurrentPlayingSong(null)

@@ -1,5 +1,7 @@
 package cn.partialy.pm.lyric
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -26,7 +28,11 @@ class LyricRepository @Inject constructor(
     private val cloudMusicRepository: CloudMusicRepository,
 ) {
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
-        if (song.type == SongType.LOCAL) loadLocalLyrics(song) else loadRemoteLyrics(song)
+        when {
+            song.type == SongType.LOCAL -> loadLocalLyrics(song)
+            !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> LyricContent.noLyrics()
+            else -> loadRemoteLyrics(song)
+        }
     }
 
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
@@ -124,6 +130,7 @@ class LyricRepository @Inject constructor(
     }
 
     private suspend fun fetchLocalLyricsByKeywords(song: SongInfo): LyricContent? {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS)) return null
         val file = File(song.id)
         val keywords = buildLocalLyricKeywords(file)
         if (keywords.isBlank()) return null

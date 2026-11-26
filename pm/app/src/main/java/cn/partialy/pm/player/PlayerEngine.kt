@@ -1588,7 +1588,6 @@ class PlayerEngine(
                     }
                 }
                 if (resolvedIndex != null) restoredIndex = resolvedIndex
-                else if (prepared.values.none { it.type.isPlaybackTrial }) return@launch
             }
             withContext(Dispatchers.Main) {
                 if (!playlistManager.restorePreparedState(

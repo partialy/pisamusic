@@ -9,6 +9,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 
@@ -66,8 +68,10 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
     ) = with(binding) {
         val isCurrent = playbackState.isCurrent(song)
         val context = root.context
-        val showLove = options.showLove && !song.type.isPlaybackTrial
-        val showDownload = options.showDownload && !song.type.isPlaybackTrial
+        val showLove = options.showLove && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)
+        val showDownload = options.showDownload && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)
+
+        val playable = song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)
 
         songNameTextView.text = displayTitle ?: song.name
         singerTextView.text = if (song.type == SongType.LOCAL && !song.playable) "当前设备无文件" else displayArtist ?: song.artist
@@ -75,6 +79,7 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         SongSourceTagBinder.bind(
             songSourceTagTextView,
             song.type,
+            active = playable,
             showKuwoMusicServiceLabel = options.showKuwoMusicServiceLabel,
         )
         coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
@@ -100,8 +105,8 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         btnDownload.imageTintList = normalActionTint
         btnMore.imageTintList = normalActionTint
 
-        root.alpha = if (options.enabled && song.playable) ENABLED_ALPHA else DISABLED_ALPHA
-        bindAction(root, song, options.enabled && song.playable, actions.onClick)
+        root.alpha = if (options.enabled && playable) ENABLED_ALPHA else DISABLED_ALPHA
+        bindAction(root, song, options.enabled && playable, actions.onClick)
         root.setOnLongClickListener(if (options.enabled && actions.onLongClick != null) {
             View.OnLongClickListener {
                 root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

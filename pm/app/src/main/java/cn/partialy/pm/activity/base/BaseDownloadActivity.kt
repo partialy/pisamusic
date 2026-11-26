@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity.base
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
@@ -63,7 +65,7 @@ abstract class BaseDownloadActivity : BaseActivity() {
             var failed = 0
             var processed = 0
             var stoppedByUser = false
-            val plan = planPlaylistBatchDownload(songs)
+            val plan = planPlaylistBatchDownload(songs) { type -> MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD) }
             try {
                 if (plan.validCount == 0) {
                     if (plan.localSkipped > 0 && plan.unavailableSkipped == 0) {
@@ -175,8 +177,8 @@ abstract class BaseDownloadActivity : BaseActivity() {
                     PmMessage.warning(this@BaseDownloadActivity, R.string.local_song_no_online_download)
                     return@launch
                 }
-                if (song.type.isPlaybackTrial) {
-                    PmMessage.warning(this@BaseDownloadActivity, R.string.music_service_trial_playback_only)
+                if (songs.any { !MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }) {
+                    PmMessage.warning(this@BaseDownloadActivity, R.string.music_source_action_unavailable)
                     return@launch
                 }
                 if (songs.size == 1 && !song.playable) {
@@ -222,6 +224,9 @@ abstract class BaseDownloadActivity : BaseActivity() {
                 onResult(summary)
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: retrofit2.HttpException) {
+                val message = if (error.code() == 403) R.string.music_source_action_unavailable else R.string.download_queue_enqueue_failed
+                PmMessage.error(this@BaseDownloadActivity, message)
             } catch (_: Exception) {
                 PmMessage.error(this@BaseDownloadActivity, R.string.download_queue_enqueue_failed)
             } finally {
@@ -232,7 +237,8 @@ abstract class BaseDownloadActivity : BaseActivity() {
     }
 
     private fun hasDownloadOptionsFor(type: SongType): Boolean =
-        MusicQualityAccessPolicy.optionsFor(type, readMusicQualityAccessState()).isNotEmpty()
+        MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD) &&
+            MusicQualityAccessPolicy.optionsFor(type, readMusicQualityAccessState()).isNotEmpty()
 
     private suspend fun resolveDownloadQualityChoice(
         songs: List<SongInfo>,

@@ -39,7 +39,9 @@ import cn.partialy.pm.network.discovery.ServiceDiscoverySnapshot
 import cn.partialy.pm.network.gateway.GatewaySignRuntime
 import cn.partialy.pm.ui.drawer.NoOpSidebarMenuCache
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import cn.partialy.pm.model.BootstrapMusicSources
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -110,6 +112,7 @@ class ConfigManager @Inject constructor(
         val gatewaySign: RuntimeGatewaySign,
         val gatewayEndpointPrefixes: Set<String>,
         val musicServiceSources: Set<String> = emptySet(),
+        val musicSources: BootstrapMusicSources? = null,
     )
 
     internal data class RuntimeUrlTarget(
@@ -131,26 +134,28 @@ class ConfigManager @Inject constructor(
     @Volatile
     private var processFreshBootstrapCompleted = false
 
-    private val runtimeBootstrapState = AtomicReference(
+    private val runtimeBootstrapState = MutableStateFlow(
         createUnavailableState(),
     )
 
+    internal val runtimeChanges = runtimeBootstrapState.asStateFlow()
+
     init {
-        GatewaySignRuntime.bind(runtimeBootstrapState::get)
+        GatewaySignRuntime.bind { runtimeBootstrapState.value }
     }
 
-    internal fun getEndpoints(): RuntimeEndpoints = runtimeBootstrapState.get().endpoints
-    internal fun getGatewaySign(): RuntimeGatewaySign = runtimeBootstrapState.get().gatewaySign
+    internal fun getEndpoints(): RuntimeEndpoints = runtimeBootstrapState.value.endpoints
+    internal fun getGatewaySign(): RuntimeGatewaySign = runtimeBootstrapState.value.gatewaySign
     internal fun captureRuntimeState(): RuntimeBootstrapState {
-        val current = runtimeBootstrapState.get()
+        val current = runtimeBootstrapState.value
         if (current.endpoints.kgBaseUrl == UNAVAILABLE_MUSIC_BASE && !localMode && !startupBootstrapActive) {
             restoreCachedRuntimeIfNeeded()
-            return runtimeBootstrapState.get()
+            return runtimeBootstrapState.value
         }
         return current
     }
     internal fun getRuntimeBootstrapState(): RuntimeBootstrapState = captureRuntimeState()
-    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.get().endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
+    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
     fun hasFreshBootstrapInProcess(): Boolean = processFreshBootstrapCompleted
 
     internal fun kgSongTarget(): RuntimeUrlTarget = runtimeTarget(RuntimeEndpoints::kgSongUrl)
@@ -165,7 +170,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = true
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(false)
-        runtimeBootstrapState.set(createUnavailableState())
+        runtimeBootstrapState.value = createUnavailableState()
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(false)
     }
@@ -176,7 +181,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = false
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(true)
-        runtimeBootstrapState.set(createUnavailableState())
+        runtimeBootstrapState.value = createUnavailableState()
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(true)
     }
@@ -193,13 +198,13 @@ class ConfigManager @Inject constructor(
             if (isRuntimeAvailable()) return true
             if (bootstrapRuntimeCache.readExplicitLocalMode()) {
                 localMode = true
-                runtimeBootstrapState.set(createUnavailableState())
+                runtimeBootstrapState.value = createUnavailableState()
                 return false
             }
             val cached = bootstrapRuntimeCache.readBootstrap() ?: return false
             val state = runCatching { cached.toRuntimeBootstrapState() }.getOrNull() ?: return false
             serviceDiscoveryManager.prepareCachedOriginSync()
-            runtimeBootstrapState.set(state)
+            runtimeBootstrapState.value = state
             return true
         }
     }
@@ -406,7 +411,7 @@ class ConfigManager @Inject constructor(
         val discoveryAccepted = serviceDiscoveryManager.publishIfCurrent(discoverySnapshot) {
             synchronized(runtimeStateLock) {
                 if (!localMode && runtimeGeneration == attemptGeneration) {
-                    runtimeBootstrapState.set(nextState)
+                    runtimeBootstrapState.value = nextState
                     processFreshBootstrapCompleted = true
                     startupBootstrapActive = false
                     bootstrapRuntimeCache.saveBootstrap(bootstrapData)
@@ -430,6 +435,7 @@ class ConfigManager @Inject constructor(
                 .map(String::trim)
                 .filter(String::isNotEmpty)
                 .toSet(),
+            musicSources = musicSources,
             musicServiceSources = if (endpoints.msBaseUrl == UNAVAILABLE_MUSIC_BASE) emptySet() else
                 musicService?.enabledSources.orEmpty().toSet().intersect(
                     MusicServiceSource.entries.map { it.platform }.toSet(),
@@ -658,7 +664,7 @@ class ConfigManager @Inject constructor(
             kgSongUrl = kgSong,
             wySongUrl = wySong,
             wySongUrlV1 = wySongV1,
-            msBaseUrl = normalizeMusicServiceBaseUrl(msBaseUrl),
+            msBaseUrl = MusicSourceRuntime.serviceBaseUrl(msBaseUrl) ?: UNAVAILABLE_MUSIC_BASE,
         )
     }
 
@@ -671,14 +677,6 @@ class ConfigManager @Inject constructor(
         wySongUrl,
         wySongUrlV1,
     ) + listOfNotNull(msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE })
-
-    private fun normalizeMusicServiceBaseUrl(raw: String?): String {
-        val url = raw?.trim()?.toHttpUrlOrNull() ?: return UNAVAILABLE_MUSIC_BASE
-        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-            url.query != null || url.fragment != null || url.host.endsWith(".invalid")
-        ) return UNAVAILABLE_MUSIC_BASE
-        return url.newBuilder().encodedPath(url.encodedPath.trimEnd('/') + "/").build().toString()
-    }
 
     private fun runtimeTarget(
         urlSelector: (RuntimeEndpoints) -> String,

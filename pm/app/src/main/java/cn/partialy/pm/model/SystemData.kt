@@ -21,6 +21,7 @@ data class BootstrapConfigData(
     val endpoints: BootstrapEndpoints,
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
     val musicService: BootstrapMusicService? = null,
+    val musicSources: BootstrapMusicSources? = null,
 )
 
 data class BootstrapEndpoints(
@@ -35,6 +36,24 @@ data class BootstrapEndpoints(
 )
 
 data class BootstrapMusicService(val enabledSources: List<String>? = null)
+
+data class BootstrapMusicSources(
+    val sources: Map<String, BootstrapMusicSource>?,
+    val kuwo: BootstrapKuwoRoutes?,
+)
+
+data class BootstrapMusicSource(
+    val enabled: Boolean,
+    val trial: Boolean,
+    val capabilities: List<String>?,
+    val serviceBaseUrl: String?,
+)
+
+data class BootstrapKuwoRoutes(
+    val legacySearch: Boolean,
+    val musicServiceSearch: Boolean,
+    val playbackRoute: String?,
+)
 
 data class GatewaySignConfig(
     val secret: String = "partialypartialypartialypartialy",
