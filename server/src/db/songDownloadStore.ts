@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { configManager } from "../config/configManager";
+import { effectiveMusicSources } from "../config/musicSources";
 import { getBeijingPeriodKeys, type BeijingPeriodKeys } from "../utils/beijingTime";
 import { getAppDb } from "./appDb";
 import type { DbClient, DbTransaction } from "./core/types";
+import { readStoredMusicSources } from "./system/musicSourcesStore";
+
+export class SongDownloadSourceDisabledError extends Error {}
 
 export type SongDownloadSubjectType = "user" | "device";
 export type SongDownloadSource = "kg" | "wy" | "kw" | "cloud";
@@ -471,6 +475,14 @@ export async function acquireDownloadQuotaTx(
         requiredCount,
         quota: computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap),
       };
+    }
+
+    const sources = await readStoredMusicSources(tx);
+    if (sources) {
+      const effective = effectiveMusicSources(sources).sources;
+      const blocked = input.items.find(({ source }) => source !== "cloud" &&
+        !effective[source].capabilities.includes("download"));
+      if (blocked) throw new SongDownloadSourceDisabledError(`音源 ${blocked.source} 暂不支持下载`);
     }
 
     // 2. 加锁读取配额行（MySQL 提前 INSERT IGNORE 确保排他锁）

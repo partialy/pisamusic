@@ -19,6 +19,7 @@
 ### 1.1 校验并扣减下载配额（记录下载批次）
 
 - **Method / Path**: `POST /api/song-downloads/acquire`
+- 新批次含停用音源或下载关闭的音源时返回 HTTP 403，整批不扣配额。已受理的 `clientBatchId` 重试仍返回原批次。
 - **Headers**:
   - `x-pm-device-token`: 必填，设备上报签发的 30 天设备消息凭证
   - `Authorization`: 可选，`Bearer <userToken>`（若携带无效/过期 Token 返回 `401`，不降级为游客）
