@@ -17,14 +17,38 @@ android {
         applicationId = "cn.partialy.pm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 537
-        versionName = "2.8.9"
+        versionCode = 538
+        versionName = "2.8.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseStoreFilePath = System.getenv("PM_RELEASE_STORE_FILE")?.trim().orEmpty()
+    val releaseStorePassword = System.getenv("PM_RELEASE_STORE_PASSWORD").orEmpty()
+    val releaseKeyAlias = System.getenv("PM_RELEASE_KEY_ALIAS")?.trim().orEmpty()
+    val releaseKeyPassword = System.getenv("PM_RELEASE_KEY_PASSWORD").orEmpty()
+    val hasReleaseSigning = releaseStoreFilePath.isNotEmpty() &&
+        file(releaseStoreFilePath).isFile &&
+        releaseStorePassword.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPassword.isNotEmpty()
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             buildConfigField("String", "SYSTEM_SERVICE_BASE_URL", "\"https://pm.hs.partialy.cn/\"")
