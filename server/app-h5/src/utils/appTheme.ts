@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
-import { getHostBridge, readUrlQueryParam } from "./hostBridge";
+import { getHostBridge } from "./hostBridge";
+import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT, readCombinedQueryParam } from "./previewBridge";
 
-/** 按 App 桥接 -> URL Query -> 系统偏好的优先级解析是否深色模式。 */
+/** 按预览上下文 -> App 桥接 -> URL Query -> 系统偏好的优先级解析是否深色模式。 */
 export function resolveAppDarkMode(): boolean {
   try {
+    const preview = getAdminPreviewState();
+    if (preview.authorized && preview.theme) {
+      return preview.theme === "dark";
+    }
     const bridge = getHostBridge();
     if (bridge && typeof bridge.isDarkMode === "function") {
       return Boolean(bridge.isDarkMode());
     }
-    const theme = readUrlQueryParam("theme");
+    const theme = readCombinedQueryParam("theme");
     if (theme === "dark") return true;
     if (theme === "light") return false;
   } catch {
@@ -61,6 +66,8 @@ export function useAppTheme(): boolean {
     };
 
     window.addEventListener("pmThemeChanged", onThemeChanged);
+    const onPreviewContext = () => handleApply(resolveAppDarkMode());
+    window.addEventListener(PREVIEW_CONTEXT_EVENT, onPreviewContext);
     const onUrlChange = () => handleApply(resolveAppDarkMode());
     window.addEventListener("hashchange", onUrlChange);
     window.addEventListener("popstate", onUrlChange);
@@ -81,6 +88,7 @@ export function useAppTheme(): boolean {
         delete window.pmApplyAppTheme;
       }
       window.removeEventListener("pmThemeChanged", onThemeChanged);
+      window.removeEventListener(PREVIEW_CONTEXT_EVENT, onPreviewContext);
       window.removeEventListener("hashchange", onUrlChange);
       window.removeEventListener("popstate", onUrlChange);
       if (mql && typeof mql.removeEventListener === "function") {

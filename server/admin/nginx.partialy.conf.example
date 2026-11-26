@@ -22,14 +22,22 @@ server {
     }
 
     # 3. 客户端内嵌 H5 业务与文档页面（映射到 server/web-h5/）
+    # 注意：清单文件建议关闭缓存；若 Admin 与 H5 分属不同域名，请在 H5 站点补充允许 Admin 来源的 frame-ancestors，并确保同域可反代 /api/config/h5-preview/verify。
     location = /h5 {
         return 301 /h5/;
+    }
+
+    location = /h5/pages-manifest.json {
+        alias /path/to/pisamusic/server/web-h5/pages-manifest.json;
+        add_header Cache-Control "no-store";
     }
 
     location ^~ /h5/ {
         alias /path/to/pisamusic/server/web-h5/;
         index index.html;
         try_files $uri $uri/ /h5/index.html;
+        # 若 Admin 后台与 H5 独立域名部署，可按实际后台域名放行 iframe 嵌入：
+        # add_header Content-Security-Policy "frame-ancestors 'self' https://admin.example.com;" always;
     }
 
     # 4. 后端 API 与实时通道反代（指向 server Node 进程）

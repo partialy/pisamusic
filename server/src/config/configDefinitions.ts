@@ -1008,6 +1008,35 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     parse: (v) => parseNumberInRange(v, 0, 1000000, 10),
     validate: (v) => (typeof v === "number" && v >= 0 && v <= 1000000 ? null : "必须为 0~1000000 的整数"),
   },
+  {
+    key: "businessPages.domain",
+    group: "http",
+    groupLabel: "HTTP 与请求安全",
+    label: "H5 业务页面域名",
+    description: "内嵌 H5 业务页面的统一访问域名（纯 origin），由后台【业务页面】管理模块读写",
+    type: "string",
+    defaultValue: "",
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => (typeof v === "string" ? v.trim().replace(/\/+$/, "") : ""),
+    validate: (v) => {
+      if (typeof v !== "string") return "业务域名必须是字符串";
+      const trimmed = v.trim();
+      if (!trimmed) return null;
+      try {
+        const parsed = new URL(trimmed);
+        if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
+          return "仅支持 http:// 或 https:// 协议且不能包含账号密码";
+        }
+        if ((parsed.pathname && parsed.pathname !== "/") || parsed.search || parsed.hash) {
+          return "必须为纯域名 origin（不能包含路径、参数或锚点）";
+        }
+        return null;
+      } catch {
+        return "请输入合法的域名 origin（如 https://h5.example.com）";
+      }
+    },
+  },
 ] as const;
 
 export const DEFINITION_MAP = new Map<string, ConfigDefinition>(

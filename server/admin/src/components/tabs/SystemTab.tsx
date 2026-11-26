@@ -21,6 +21,7 @@ import dayjs from "dayjs";
 import type { AppConfigJson, GatewaySignConfig, MusicServiceSource } from "../../types/config";
 import { EmailProviderEditor } from "./EmailProviderEditor";
 import EndpointDomainReplaceForm from "./EndpointDomainReplaceForm";
+import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 
 const { Text } = Typography;
 const MUSIC_SERVICE_OPTIONS = [
@@ -314,12 +315,16 @@ export default function SystemTab({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 发现页加载地址
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Input
                   value={config.discover.url}
                   onChange={(e) => updateSection("discover", "url", e.target.value)}
                   placeholder="USE_LOCAL_FILE 或 https://pisamusic.partialy.cn"
-                  className="font-mono text-xs flex-1"
+                  className="font-mono text-xs flex-1 min-w-[220px]"
+                />
+                <BusinessPageLinkPicker
+                  buttonSize="middle"
+                  onSelect={(picked) => updateSection("discover", "url", picked.url)}
                 />
                 <Button
                   onClick={() => updateSection("discover", "url", "USE_LOCAL_FILE")}

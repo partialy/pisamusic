@@ -18,6 +18,10 @@ export default defineConfig({
         target: "http://localhost:53380",
         changeOrigin: true,
       },
+      "/h5": {
+        target: "http://localhost:5174",
+        changeOrigin: true,
+      },
       "/static": {
         target: "http://localhost:53380",
         changeOrigin: true,

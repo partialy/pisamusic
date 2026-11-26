@@ -7,6 +7,15 @@ import {
   requestHostBackOrClose,
   syncInitialSafeAreaFromBridge,
 } from "../utils/hostBridge";
+import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "../utils/previewBridge";
+
+function resolveNativeHeaderBar(): boolean {
+  const preview = getAdminPreviewState();
+  if (preview.authorized && typeof preview.nativeHeader === "boolean") {
+    return preview.nativeHeader;
+  }
+  return hasNativeHeaderBar();
+}
 
 type H5HeaderLayoutProps = {
   title: string;
@@ -28,7 +37,7 @@ export default function H5HeaderLayout({
 }: H5HeaderLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [nativeHeader, setNativeHeader] = useState<boolean>(() => hasNativeHeaderBar());
+  const [nativeHeader, setNativeHeader] = useState<boolean>(() => resolveNativeHeaderBar());
   const [isDark, setIsDark] = useState<boolean>(() =>
     typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : false,
   );
@@ -38,10 +47,14 @@ export default function H5HeaderLayout({
 
   useEffect(() => {
     syncInitialSafeAreaFromBridge();
-    setNativeHeader(hasNativeHeaderBar());
-    const onSafeArea = () => setNativeHeader(hasNativeHeaderBar());
+    setNativeHeader(resolveNativeHeaderBar());
+    const onSafeArea = () => setNativeHeader(resolveNativeHeaderBar());
     window.addEventListener("pmSafeAreaChanged", onSafeArea);
-    return () => window.removeEventListener("pmSafeAreaChanged", onSafeArea);
+    window.addEventListener(PREVIEW_CONTEXT_EVENT, onSafeArea);
+    return () => {
+      window.removeEventListener("pmSafeAreaChanged", onSafeArea);
+      window.removeEventListener(PREVIEW_CONTEXT_EVENT, onSafeArea);
+    };
   }, []);
 
   useEffect(() => {

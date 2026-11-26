@@ -6,13 +6,13 @@
 | --- | --- |
 | `src/`、后端脚本、数据库、存储、实时通信、服务配置、`apidoc/` | [Server 后端规范](agents/SERVER.md) |
 | `admin/` 管理后台页面、表单、图表、交互 | [Admin 规范](admin/AGENTS.md) |
-| `app-h5/` 客户端内嵌 H5 轻量页面（输出 `web-h5/`，路由 `/h5/`） | React 19 + Tailwind CSS v4 + HeroUI v3，深色 `#17191D`/浅色 `#FEFEFE` 纯平对齐 `pm` 宿主，支持磨砂滚动 HeaderBar/吸顶搜索框、跟随 App 主题与 `verifyHostAccess` 防浏览器直开验证 |
+| `app-h5/` 客户端内嵌 H5 轻量页面（输出 `web-h5/`，路由 `/h5/`） | React 19 + Tailwind CSS v4 + HeroUI v3，深色 `#17191D`/浅色 `#FEFEFE` 纯平对齐 `pm` 宿主，支持磨砂滚动 HeaderBar/吸顶搜索框、跟随 App 主题、`src/pages/manifest.ts` 构建输出 `/h5/pages-manifest.json`，以及原生桥接与 `?previewType=admin` 后端验签预览 |
 | `frontend-html/`、官网静态页面与 SEO | [官网规范](agents/WEBSITE.md) |
 | 跨端接口、鉴权或业务契约 | [跨模块契约](../agents/CROSS_MODULE.md)对应章节，以及受影响模块规范 |
 
 - 只读取当前任务涉及的规范；纯 Admin / 官网任务无需加载后端细则。
 - Admin 调整同时需要新增或修改接口时，再读取后端规范并同步接口文档。
-- `data/`、`uploads/` 为运行数据，`dist/`、`web-admin/` 为构建产物，默认不纳入源码变更；不要擅自清理数据。
+- `data/`、`uploads/` 为运行数据，`dist/`、`web-admin/`、`web-h5/` 为构建产物，默认不纳入源码变更；不要擅自清理数据。存在 `web-h5/index.html` 时 Express 亦会在 `/h5` 提供本地静态回落托管。
 - 各模块详细规则维护在对应文件；此入口只更新职责与路径。
 - Server 与 Admin 发布版本当前统一为 `1.1.0`；先执行 `pnpm --dir server build:all`。部署包包含 `dist/`、`web-admin/` 与静态官网 `frontend-html/`，排除测试程序和运行数据；升级与部署说明见 [发布说明](RELEASE_NOTES.md)。
 

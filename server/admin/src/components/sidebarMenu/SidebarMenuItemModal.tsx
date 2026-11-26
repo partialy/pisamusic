@@ -4,6 +4,7 @@ import { MenuOutlined } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import SidebarIconField from "./SidebarIconField";
+import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 import {
   SIDEBAR_APP_ACTION_OPTIONS,
   getSidebarAppActionLabel,
@@ -246,8 +247,25 @@ export default function SidebarMenuItemModal({
           </Form.Item>
         ) : (
           <Form.Item
-            label="目标链接"
+            label={
+              <span className="inline-flex items-center gap-2">
+                <span>目标链接</span>
+                <BusinessPageLinkPicker
+                  onSelect={(picked) => {
+                    const patch: Record<string, unknown> = {
+                      url: picked.url,
+                      openType: picked.recommendedOpenMode,
+                    };
+                    if (!form.getFieldValue("name")?.trim()) {
+                      patch.name = picked.page.title;
+                    }
+                    form.setFieldsValue(patch);
+                  }}
+                />
+              </span>
+            }
             name="url"
+            extra="支持输入任意 http/https 链接，或直接从「业务页面」选取并自动匹配推荐打开方式。"
             rules={[
               { required: true, whitespace: true, message: "请输入目标链接" },
               { max: 1000, message: "最多 1000 字符" },

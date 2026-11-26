@@ -4,6 +4,7 @@ import "dotenv/config";
 import { appShareRouter } from "./routes/appShare";
 import cors from "cors";
 import express from "express";
+import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { configManager } from "./config/configManager";
@@ -142,6 +143,7 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/api/config/desktop-updates/*",
   "/api/config/download/*",
   "/api/config/discover",
+  "/api/config/h5-preview/verify",
   "/api/config/agreement",
   "/api/config/service-agreement",
   "/api/config/privacy-policy",
@@ -157,6 +159,7 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/discover/*",
   "/static/*",
   "/uploads/*",
+  "/h5/*",
 ];
 
 const MANDATORY_PLAINTEXT_PATHS = [
@@ -172,6 +175,7 @@ const MANDATORY_PLAINTEXT_PATHS = [
   "/api/config/desktop-updates/*",
   "/api/config/download/*",
   "/api/config/discover",
+  "/api/config/h5-preview/verify",
   "/api/analytics/site-visit",
   "/api/analytics/page-view",
   "/api/cloud-music/tracks/*/cover",
@@ -181,6 +185,7 @@ const MANDATORY_PLAINTEXT_PATHS = [
   "/discover/*",
   "/static/*",
   "/uploads/*",
+  "/h5/*",
 ];
 
 async function loadPlaintextPaths(): Promise<string[]> {
@@ -242,6 +247,23 @@ app.use(
     fallthrough: false,
   }),
 );
+
+// 独立本地环境回落：存在构建产物 server/web-h5 时同步在 /h5 提供静态托管
+const webH5Root = path.resolve(process.cwd(), "web-h5");
+if (fs.existsSync(path.join(webH5Root, "index.html"))) {
+  app.use(
+    "/h5",
+    express.static(webH5Root, {
+      index: "index.html",
+      maxAge: "5m",
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("pages-manifest.json") || filePath.endsWith("index.html")) {
+          res.setHeader("Cache-Control", "no-store");
+        }
+      },
+    }),
+  );
+}
 
 app.use((_req, res) => {
   res.status(404).json(fail("Not Found", 404));

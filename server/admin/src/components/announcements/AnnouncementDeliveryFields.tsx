@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Input, InputNumber, Select, Space, Switch, Typography } from "antd";
+import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 import { MAX_ANNOUNCEMENT_WAIT_SECONDS } from "../../utils/announcementDraft";
 import { fetchUpdateHistoryPage } from "../../api/client";
 import type {
@@ -204,14 +205,32 @@ export function AnnouncementGotoFields({ announcement, onChange }: Omit<Props, "
               onChange={(page: typeof action.page) => onChange({ ...announcement, gotoAction: { ...action, page } })}
             />
           ) : (
-            <Input
-              aria-label="前往地址"
-              value={url}
-              placeholder="https://example.com"
-              onChange={(event) => onChange(action?.type === "url"
-                ? { ...announcement, gotoAction: { ...action, url: event.target.value } }
-                : { ...announcement, gotoUrl: event.target.value })}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label="前往地址"
+                value={url}
+                placeholder="https://example.com"
+                className="min-w-0 flex-1"
+                onChange={(event) => onChange(action?.type === "url"
+                  ? { ...announcement, gotoAction: { ...action, url: event.target.value } }
+                  : { ...announcement, gotoUrl: event.target.value })}
+              />
+              {action?.type === "url" && action.openMode === "app" && (
+                <BusinessPageLinkPicker
+                  requireHttps
+                  onSelect={(picked) =>
+                    onChange({
+                      ...announcement,
+                      gotoAction: {
+                        ...action,
+                        url: picked.url,
+                        showHeaderBar: picked.recommendedShowHeaderBar,
+                      },
+                    })
+                  }
+                />
+              )}
+            </div>
           )}
           {action?.type === "url" && action.openMode === "app" && (
             <Space>

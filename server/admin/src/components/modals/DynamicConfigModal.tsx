@@ -14,6 +14,7 @@ import {
 } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
+import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 import type { DynamicConfigItem, DynamicConfigType } from "../../types/config";
 
 type Props = {
@@ -157,7 +158,19 @@ export default function DynamicConfigModal({
               </Form.Item>
             </div>
           ) : (
-            <Form.Item label="配置内容" className="!mb-0">
+            <Form.Item
+              label={
+                <span className="inline-flex items-center gap-2">
+                  <span>配置内容</span>
+                  {editing.type === "url" && (
+                    <BusinessPageLinkPicker
+                      onSelect={(picked) => onChange({ ...editing, content: picked.url })}
+                    />
+                  )}
+                </span>
+              }
+              className="!mb-0"
+            >
               <Input.TextArea
                 rows={6}
                 value={editing.content}
