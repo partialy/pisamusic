@@ -44,6 +44,8 @@ export default function SystemConfigPage() {
     () => JSON.stringify(appConfig.bootstrap.endpoints) !== JSON.stringify(appConfigServer.bootstrap.endpoints),
     [appConfig.bootstrap.endpoints, appConfigServer.bootstrap.endpoints],
   );
+  const musicServiceDirty = JSON.stringify(appConfig.bootstrap.musicService?.enabledSources ?? []) !==
+    JSON.stringify(appConfigServer.bootstrap.musicService?.enabledSources ?? []);
 
   const gatewaySignDirty = useMemo(
     () =>
@@ -63,7 +65,6 @@ export default function SystemConfigPage() {
         availability: appConfig.availability,
         email: appConfig.email,
         bootstrap: {
-          ...appConfigServer.bootstrap,
           version: appConfig.bootstrap.version,
           updatedAt: appConfig.bootstrap.updatedAt,
           updater: appConfig.bootstrap.updater,
@@ -76,7 +77,12 @@ export default function SystemConfigPage() {
 
   const handleSaveEndpoints = async () => {
     await saveConfigSections(
-      { bootstrap: { ...appConfigServer.bootstrap, endpoints: appConfig.bootstrap.endpoints } },
+      {
+        bootstrap: {
+          ...(endpointsDirty && { endpoints: appConfig.bootstrap.endpoints }),
+          ...(musicServiceDirty && { musicService: appConfig.bootstrap.musicService }),
+        },
+      },
       setEndpointsSaving,
       "保存接口配置失败",
     );
@@ -95,7 +101,7 @@ export default function SystemConfigPage() {
     setGatewaySignSaving(true);
     try {
       await saveConfigSections(
-        { bootstrap: { ...appConfigServer.bootstrap, gatewaySign: payload } },
+        { bootstrap: { gatewaySign: payload } },
         setGatewaySignSaving,
         "保存失败",
       );
@@ -118,7 +124,7 @@ export default function SystemConfigPage() {
       themeColor={themeColor}
       systemDirty={systemDirty}
       systemSaving={systemSaving}
-      endpointsDirty={endpointsDirty}
+      endpointsDirty={endpointsDirty || musicServiceDirty}
       endpointsSaving={endpointsSaving}
       gatewaySignDirty={gatewaySignDirty}
       gatewaySignSaving={gatewaySignSaving}
