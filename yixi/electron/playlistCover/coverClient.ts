@@ -12,11 +12,11 @@ function publicHttps(raw: string) {
   if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("封面服务返回无效地址");
   return url.toString();
 }
-async function request<T>(context: AccountLibraryContext, endpoint: string, body: unknown) {
+async function request<T>(context: AccountLibraryContext, endpoint: string, options: { method?: "GET" | "POST"; body?: unknown } = {}) {
   if (!isCurrentLibrary(context) || !context.session.loggedIn) throw new Error("封面上传身份已变化");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const response = await Promise.race([
-    requestSystem<T>(endpoint, { method: "POST", token: context.session.token, body, recordFailure: false }),
+    requestSystem<T>(endpoint, { method: options.method ?? "POST", token: context.session.token, body: options.body, recordFailure: false }),
     new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("封面服务请求超时")), 30000); timer.unref(); }),
   ]).finally(() => { if (timer) clearTimeout(timer); });
   if (!isCurrentLibrary(context)) throw new Error("封面上传身份已变化");
@@ -25,8 +25,11 @@ async function request<T>(context: AccountLibraryContext, endpoint: string, body
   if (!response.success || response.code !== 0) { const error = new Error(response.msg || "封面服务请求失败") as Error & { code: number }; error.code = response.code; throw error; }
   return unwrapResponse(response);
 }
+export async function queryCoverResource(context: AccountLibraryContext, resourceId: string) {
+  return request<{ resourceId: string; url: string; status: string }>(context, `/api/playlist-covers/${encodeURIComponent(resourceId)}`, { method: "GET" });
+}
 export async function requestCoverToken(context: AccountLibraryContext, binding: CoverBinding, fileSize: number) {
-  const value = await request<CoverToken>(context, "/api/playlist-covers/upload-token", { playlistId: binding.playlistId, editGeneration: binding.editGeneration, fileName: "cover.jpg", fileSize, mimeType: "image/jpeg" });
+  const value = await request<CoverToken>(context, "/api/playlist-covers/upload-token", { body: { playlistId: binding.playlistId, editGeneration: binding.editGeneration, fileName: "cover.jpg", fileSize, mimeType: "image/jpeg" } });
   assertBinding(value, binding);
   if (value.provider !== "qiniu" || !value.uploadId || !value.uploadToken || !value.key || value.expiresAt <= Date.now()) throw new Error("封面上传凭据无效");
   publicHttps(value.uploadUrl);
@@ -45,7 +48,7 @@ export async function uploadCoverFile(token: CoverToken, filePath: string, isCur
   if (receipt.key !== token.key) throw new Error("封面直传回执不匹配");
 }
 export async function completeCover(context: AccountLibraryContext, binding: CoverBinding, uploadId: string) {
-  const value = await request<CoverReady>(context, "/api/playlist-covers/complete", { uploadId, editGeneration: binding.editGeneration });
+  const value = await request<CoverReady>(context, "/api/playlist-covers/complete", { body: { uploadId, editGeneration: binding.editGeneration } });
   assertBinding(value, binding);
   if (!value.resourceId || value.uploadId !== uploadId || !Number.isSafeInteger(value.width) || !Number.isSafeInteger(value.height) || value.width <= 0 || value.height <= 0 || value.width > 8192 || value.height > 8192 || value.width * value.height > 32000000) throw new Error("封面完成回执无效");
   publicHttps(value.url);

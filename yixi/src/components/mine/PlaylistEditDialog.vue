@@ -19,8 +19,8 @@
         {{ currentPlaylist.coverUploadStatus.state === 'synced' ? '重新上传本机副本' : '重试上传' }}
       </n-button>
     </div>
-    <label class="form-row"><span>标题</span><n-input v-model:value="form.name" :disabled="submitting" maxlength="40" show-count placeholder="输入歌单标题" /></label>
-    <label class="form-row"><span>描述</span><n-input v-model:value="form.desc" :disabled="submitting" type="textarea" maxlength="160" show-count placeholder="可选，写点这个歌单的心情" /></label>
+    <label class="form-row"><span>标题</span><n-input v-model:value="form.name" :disabled="submitting" maxlength="50" show-count placeholder="输入歌单标题" /></label>
+    <label class="form-row"><span>描述</span><n-input v-model:value="form.desc" :disabled="submitting" type="textarea" maxlength="500" show-count placeholder="可选，写点这个歌单的心情" /></label>
     <div class="form-row">
       <span>标签</span>
       <div class="tag-box">

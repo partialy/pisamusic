@@ -5,6 +5,7 @@ import type { Song } from "@/types/song";
 import { fetchLyricsByMusicApi } from "@/utils/api/musicAPI";
 import { LyricParser, type LyricLine, type SecondaryLyricMode } from "@/utils/common/LyricParser";
 import electronAPI from "@/utils/electron";
+import { useRuntimeConfigStore } from "./runtimeConfig";
 import { getDefaultLyricSetting, normalizeLyricSetting, type LyricSetting } from "@/utils/lyricSettings";
 import { getDefaultPlayerLyricStyles, type PlayerLyricStyleId, type PlayerLyricStyleConfigMap } from "@/lyricStyles/playerLyricConfig";
 export type { LyricSetting } from "@/utils/lyricSettings";
@@ -201,6 +202,15 @@ export const useLyricStore = defineStore("lyric", {
         }
       }
 
+      if (
+        (song.source === "cloud" || song.source === "local")
+        && wordLyrics.length === 0
+        && lineLyrics.length === 0
+        && lyric.lrc.trim()
+      ) {
+        lineLyrics = LyricParser.parsePlainText(lyric.lrc);
+      }
+
       const preferredLines = resolvePreferredLines(this.setting, wordLyrics, lineLyrics);
       const mode = resolveEffectiveSecondaryMode(this.setting.secondaryLyricMode, preferredLines);
 
@@ -289,7 +299,7 @@ function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyric
   if (!rawLyric.trim()) return null;
   if (source === "kg") return "krc";
   if (source === "wy") return "yrc";
-  if (source === "cloud") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
+  if (source === "cloud" || source === "local") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
   return null;
 }
 
@@ -304,7 +314,10 @@ function buildLyricKey(song: Song) {
 
 async function fetchSongLyric(song: Song): Promise<LyricPayload> {
   try {
-    if (song.source === "qq" || song.source === "local") return emptyLyric();
+    const runtimeConfig = useRuntimeConfigStore();
+    if (song.source !== "local" && !runtimeConfig.can(song.source, "lyrics")) {
+      return emptyLyric();
+    }
     return fetchLyricsByMusicApi(song);
   } catch (error: any) {
     void electronAPI.reportError(error, {

@@ -49,14 +49,16 @@
       :show="detailVisible"
       :announcement="detailNotice"
       :confirm="handleNoticeConfirmed"
+      @update:show="detailVisible = $event"
       @after-leave="clearDetailNotice" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { NButton, NSkeleton } from "naive-ui";
 import { showLimitedWarning } from "@/utils/limitedMessage";
+import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
 import HomeAnnouncementDetailModal from "./HomeAnnouncementDetailModal.vue";
 import {
   getAnnouncementPreview,
@@ -131,8 +133,16 @@ function clearDetailNotice() {
   if (!detailVisible.value) detailNotice.value = null;
 }
  
+const { hotRefreshVersion } = useStartupPopupGate();
+
 onMounted(() => {
   void fetchNotices();
+});
+
+watch(hotRefreshVersion, (version) => {
+  if (version > 0) {
+    void fetchNotices();
+  }
 });
 </script>
 

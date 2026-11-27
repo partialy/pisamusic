@@ -419,6 +419,28 @@ export class LyricParser {
   }
 
   /**
+   * 纯文本歌词（无时间轴）按行生成稳定的 5 秒区间
+   */
+  static parsePlainText(text: string, lineDurationMs = 5000): LyricLine[] {
+    const rawLines = this.normalizeNewlines(text).split("\n");
+    const lines: LyricLine[] = [];
+    let index = 0;
+    for (const raw of rawLines) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const startTime = index * lineDurationMs;
+      const endTime = startTime + lineDurationMs;
+      lines.push({
+        startTime,
+        endTime,
+        words: [{ startTime, endTime, word: trimmed }],
+      });
+      index += 1;
+    }
+    return lines;
+  }
+
+  /**
    * 转换为 Apple Music Like Lyrics（AMLL）库使用的格式（译/音互斥占用副歌词槽位）
    * @param lines LyricLine 数组
    * @param mode 共用副歌词槽位模式
