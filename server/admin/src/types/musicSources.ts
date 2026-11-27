@@ -34,14 +34,32 @@ export type MusicSourceConfig = {
   disabledCapabilities: MusicCapability[];
   serviceBaseUrl?: string;
 };
+export type MusicQualitySourceId = MusicSourceId | "cloud";
+export const musicQualityRowIds = [
+  "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "cloud",
+] as const;
+export type MusicQualityRowId = typeof musicQualityRowIds[number];
+export type MusicQualityOverride = { label?: string; value?: string };
+export type MusicQualityOverrides = Record<string, MusicQualityOverride>;
+export type MusicQualitySlot = {
+  key: string;
+  label: string;
+  value: string;
+  valueEditable: boolean;
+};
+export type MusicQualityDefaults = Partial<Record<MusicQualityRowId, MusicQualitySlot[]>>;
+
 export type MusicSourcesConfig = {
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, MusicSourceConfig>;
+  qualityOverrides?: MusicQualityOverrides;
   kuwo: { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: "legacy" | "prefer-music-service" | "music-service" };
 };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;
   revision: string;
   supported: Record<MusicSourceId, MusicCapability[]>;
+  qualityDefaults?: MusicQualityDefaults;
 };

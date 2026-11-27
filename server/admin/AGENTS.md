@@ -5,7 +5,7 @@
 ## 技术栈与命令
 
 - React 18 + TypeScript + Ant Design + React Router + Vite；图表使用 Recharts，优先复用项目现有组件、请求封装与交互模式。
-- Admin `vite.config.ts` 固定 `base: "/partialy/"`，并通过同目录 `nginx.partialy.conf.example`（不进入 `web-admin/` 打包产物）隔离 `/`（返回 404）、`/partialy/`（Admin）与 `/h5/`（`web-h5/`）。
+- Admin `vite.config.ts` 固定 `base: "/partialy/"`，并通过同目录 `nginx.partialy.conf.example`（不进入 `web-admin/` 打包产物）隔离 `/`（返回 404）、`/partialy/`（Admin）与 `/h5/`（`web-h5/`）；构建时通过 `transformIndexHtml` 保留 `index.html` 中 `pisamusic_icon_1024.png` 的根路径 `/pisamusic_icon_1024.png`（不带 `/partialy` 前缀）。
 - 深色模式跟随浏览器 `prefers-color-scheme: dark` 自动切换：通过 `hooks/usePrefersDark.ts` 同步根元素 `dark` 类与 Ant Design `darkAlgorithm`（覆盖安装向导、登录页与主控制台），并在 `index.css` 统一映射常用浅色表面与文本色。
 - **统一控件与弹窗规范**：`App.tsx` 与 `AdminLayout.tsx` 共用 `constants/theme.ts` 的 `getAdminThemeConfig`（`componentSize="middle"`、统一 `controlHeight` 与 `borderRadius`）；AntD `<Card>` 统一使用 `bordered={false}` + `adminCardClasses`（不叠加 `glassCardClasses` 的 `p-4`）；表单与设置卡片内统一使用 `middle` 尺寸 AntD 控件与 `<DatePicker showTime />`（不使用原生 `datetime-local`、`glassInputClasses` 或手写 `<label>` 上传假按钮）；主表格统一 `size="middle" bordered`、弹窗/二级子表统一 `size="small" bordered`，表格行内及高密度列表行内控件与 `Switch` 统一 `size="small"`，操作列统一纯图标 `<Button type="link" size="small" />` 配 `Tooltip`；弹窗统一使用 `MODAL_WIDTH`（`480/640/800/1000`）、`MODAL_BODY_SCROLL_CLASS` 与 `components/ui/ModalTitle.tsx`。
 - 以下命令从仓库根目录执行：开发 `pnpm --dir server/admin dev`，构建 `pnpm --dir server/admin build`。
@@ -33,7 +33,7 @@
 - 一起听后台支持在线 / 历史列表详情与在线房间安全解散，不影响普通用户接口契约。专属消息硬删除不提供客户端撤回语义；公告停用不删除历史及回执。
 - 「系统公告」支持按手机端 / PC / 全部平台和 App 版本投放。当前版本在保存时锁定发布版本，常规编辑保留快照，可手动重新选择。新公告为 V2，V1 使用新增选项时先确认升级。列表与预览显示投放条件、等待时间与前往动作，正文编辑器支持文字颜色、斜体和高亮块 App 页面跳转。共享规则见[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 邮件 provider 默认含 `aliyun / 阿里云`、`resend / Resend`。端点批量替换只修改 hostname，保留协议、端口、路径，替换后仍须“保存端点”。
-- 「曲库与资源 → 音源配置」（`/music-sources`）管理外部音源启用、试运行、能力矩阵和地址，含千千、5sing、哔哩哔哩、Apple Music 和预留的 Spotify，支持公共 music-service 地址继承、逐源覆盖、酷我 W/WN 搜索与独立取链。展开音源行可设置单音源试运行标签文案，清空即恢复默认，PM 只在试运行开启时显示。修改地址时显示差异并复用域名替换表单。系统配置保留通用端点与共享签名。
+- 「曲库与资源 → 音源配置」（`/music-sources`）管理外部音源启用、试运行、能力矩阵和地址，含千千、5sing、哔哩哔哩、Apple Music 和预留的 Spotify，支持公共 music-service 地址继承、逐源覆盖、酷我 W/WN 搜索与独立取链。展开音源行可设置单音源试运行标签文案，清空即恢复默认，PM 只在试运行开启时显示。能力矩阵下方的音质目录按音源逐行排列（网易云拆分为 `WY1（数字取值）` 与 `WY2（字母取值）` 两行编辑，保存后下发仍合并为 `wy`），档位表头统一为 `第1档`~`第N档`，每档分“显示 / 取值”两列，横向滚动时固定音源列，提供半填/非法取值即时错误高亮，跟随页面顶部的“保存音源配置”提交。支持扩展音质的音源可在空白档同时填入显示名称与取值，清空两项即可移除新增档。修改地址时显示差异并复用域名替换表单。系统配置保留通用端点与共享签名。
 - 服务发现的 API / realtime 地址须为纯 origin，仅 HTTPS（开发 localhost 可用 HTTP），不带认证信息、路径、query 或 hash；更新 feed 可含路径，但必须是无认证信息、query、hash 的 HTTPS URL，后端保存时也须校验。
 - 动态配置固定 `html / string / number / url`；运行时策略通过 `/api/admin/runtime-config` 维护。听歌等级配置按 `expectedVersion` 乐观并发整组提交，区间规则查阅[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 「曲库与资源 → 歌曲下载」（`/song-downloads`，页面 `SongDownloadsPage.tsx`）提供下载概览与 Recharts 趋势、Top 排行、用户/设备下载流水及四档配额与单次批量下载上限策略（游客仅支持单曲下载、大众+新注册赠送+单次批量上限默认 10 首、动态 VIP 1..N 档配额+单次批量上限默认 100 首、账号/设备独立覆盖与额外下载次数），Top 排行和下载流水均可按 QQ、汽水、咪咕、千千、5sing 和哔哩哔哩筛选。支持多选 Modal 与列表多选批量配置。用户管理新增「批量赋予 VIP」弹窗（两步先查后赋，按邮箱/ID 批量叠加时间与升档）及编辑弹窗隐藏 VIP 档位选择；「运营与发布 → 兑换码管理」（`/redemption-codes`，页面 `RedemptionCodesPage.tsx` + `components/redemption/RedemptionCodeTable.tsx`）支持按批次命名与聚合管理（左栏批次列表、右栏批次内码分页与搜码定位）及「全部兑换码」直查切换、批量停用与删除（已使用码禁止删除、已核销完锁定状态），以及核销流水查询。

@@ -3,6 +3,7 @@ import { Alert, Button, Card, ConfigProvider, Input, Select, Space, Spin, Switch
 import { SaveOutlined } from "@ant-design/icons";
 import { requestMusicSources, saveMusicSources } from "../api/musicSources";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
+import MusicQualityCatalogTable from "../components/musicSources/MusicQualityCatalogTable";
 import {
   musicCapabilityLabels, musicEndpointKeys, musicSourceIds, musicSourceNames, type MusicCapability, type MusicSourceConfig,
   type MusicSourceId, type MusicSourcesConfig, type MusicSourcesResponse,
@@ -146,6 +147,14 @@ export default function MusicSourcesPage() {
                 ? draft.legacyEndpoints.kwBaseUrl || "—" : draft.serviceBaseUrl || "—") },
           ]} />
       </Card>
+      {baseline.qualityDefaults && <MusicQualityCatalogTable
+        defaults={baseline.qualityDefaults}
+        overrides={draft.qualityOverrides}
+        onChange={qualityOverrides => setDraft(current => current && {
+          ...current,
+          qualityOverrides: Object.keys(qualityOverrides).length || baseline.config.qualityOverrides ? qualityOverrides : undefined,
+        })}
+      />}
       <EndpointDomainReplaceForm endpoints={after} themeColor="" saveLabel="保存音源配置" onReplace={replaced => {
         setDraft({
           ...draft, serviceBaseUrl: replaced.msBaseUrl ?? draft.serviceBaseUrl,
