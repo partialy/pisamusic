@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, Tabs } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
+import { QUALITY_GUIDE_SUBTITLE } from "./manifest";
 
 type SourceId = "kg" | "wy" | "qq" | "migu" | "soda" | "fivesing" | "bilibili" | "apple" | "spotify";
 type TabKey = "all" | SourceId;
@@ -156,6 +157,7 @@ export default function QualityGuidePage() {
   return (
     <H5HeaderLayout
       title="音质说明"
+      subtitle={QUALITY_GUIDE_SUBTITLE}
       stickySlot={
         <div ref={tabsRootRef} className="w-full">
           <Tabs

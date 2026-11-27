@@ -255,8 +255,14 @@ body {
   padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-height, 0px)) + 28px);
 }
 
-/* 横向可滚动 Tabs：隐藏滚动条并兼容移动端 WebView 触控顺滑滚动 */
+/* 音质说明的 Tabs 通过横向触控滚动，隐藏组件自带的滚动按钮和滚动条。 */
+.h5-scrollable-tabs .tabs__list-container__scroll-prev,
+.h5-scrollable-tabs .tabs__list-container__scroll-next {
+  display: none;
+}
+
 .h5-scrollable-tabs .tabs__list-container__scroller {
+  overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;

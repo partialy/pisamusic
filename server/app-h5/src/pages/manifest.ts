@@ -28,6 +28,7 @@ export type H5PageManifestDocument = {
 
 export const H5_PAGE_MANIFEST_SCHEMA_VERSION = 1;
 export const H5_BASE_PATH = "/h5";
+export const QUALITY_GUIDE_SUBTITLE = "KG和WY相对稳定，其他源偶尔会失败，建议优先使用稳定的源";
 
 export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
@@ -46,7 +47,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     key: "quota-rules",
     path: "/quota-rules",
     title: "下载配额说明",
-    subtitle: "了解游客与注册用户的下载次数及额外次数抵扣规则",
+    subtitle: "了解下载次数及额外次数规则",
     category: "quota",
     status: "ready",
     recommendedOpenMode: "fullscreen_web",
@@ -58,7 +59,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     key: "quality",
     path: "/quality",
     title: "音质说明",
-    subtitle: "查看各音源标签说明与音质等级介绍",
+    subtitle: QUALITY_GUIDE_SUBTITLE,
     category: "quality",
     status: "ready",
     recommendedOpenMode: "fullscreen_web",
