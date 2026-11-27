@@ -1,9 +1,12 @@
 package cn.partialy.pm.network.config
 
 import cn.partialy.pm.model.BootstrapKuwoRoutes
+import cn.partialy.pm.model.BootstrapMusicQuality
 import cn.partialy.pm.model.BootstrapMusicSource
 import cn.partialy.pm.model.BootstrapMusicSources
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.qualityOptionsForSongType
+import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.musicservice.forMusicService
 import org.junit.Assert.assertEquals
@@ -60,6 +63,34 @@ class MusicSourceRuntimeTest {
         assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state))
         assertFalse(MusicSourceRuntime.can(SongType.SODA, MusicCapability.PLAY, state))
         assertTrue(MusicSourceRuntime.can(SongType.LOCAL, MusicCapability.PLAY, state, localMode = true))
+    }
+
+    @Test
+    fun trialLabelOnlyAppearsWhenEnabledForThatSource() {
+        val sources = mapOf(
+            "soda" to BootstrapMusicSource(true, true, listOf("search"), null, "123"),
+            "migu" to BootstrapMusicSource(true, false, listOf("search"), null, "xyz"),
+            "qq" to BootstrapMusicSource(true, true, listOf("search"), null),
+        )
+        val state = legacy.copy(musicSources = BootstrapMusicSources(sources, null))
+        assertEquals("123", MusicSourceRuntime.trialLabel(SongType.SODA, "试运行", state))
+        assertNull(MusicSourceRuntime.trialLabel(SongType.MIGU, "试运行", state))
+        assertEquals("试运行", MusicSourceRuntime.trialLabel(SongType.QQ, "试运行", state))
+    }
+
+    @Test
+    fun configuredQualityUsesItsLabelAndRetainsRequestKey() {
+        val tiers = listOf(
+            BootstrapMusicQuality("soda:higher", "higher", "后台音质", 2, true),
+            BootstrapMusicQuality("soda:preview", "preview", "短试听", 0, false),
+            BootstrapMusicQuality("soda:standard", "high", "不一致的配置", 1, true),
+            BootstrapMusicQuality("kg:128", "128", "其他音源", 0, true),
+        )
+        val playback = qualityOptionsForSongType(SongType.SODA, forDownload = false, configured = tiers)
+        val downloads = qualityOptionsForSongType(SongType.SODA, forDownload = true, configured = tiers)
+        assertEquals(listOf("后台音质", "短试听"), playback.map { it.label })
+        assertEquals(listOf("soda:higher"), downloads.map { it.choice.toPlaybackQualityKey() })
+        assertTrue(qualityOptionsForSongType(SongType.KG, forDownload = true, configured = emptyList()).isEmpty())
     }
 
     @Test

@@ -1370,7 +1370,8 @@
     <string name="quality_ms_low">低品质</string>
     <string name="quality_ms_preview">试听片段</string>
     <string name="toast_music_service_quality_unavailable">当前歌曲此档位暂不可播放</string>
-    <string name="music_source_trial_tag">%1$s · 试运行</string>
+    <string name="music_source_trial_default">试运行</string>
+    <string name="music_source_trial_tag">%1$s %2$s</string>
     <string name="music_source_none_available">暂无可搜索音源</string>
     <string name="music_source_action_unavailable">当前音源暂不支持此操作</string>
 </resources>

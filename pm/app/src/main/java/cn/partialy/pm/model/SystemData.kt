@@ -46,6 +46,15 @@ data class BootstrapMusicService(val enabledSources: List<String>? = null)
 data class BootstrapMusicSources(
     val sources: Map<String, BootstrapMusicSource>?,
     val kuwo: BootstrapKuwoRoutes?,
+    val qualities: Map<String, List<BootstrapMusicQuality>>? = null,
+)
+
+data class BootstrapMusicQuality(
+    val key: String?,
+    val value: String?,
+    val label: String?,
+    val rank: Int?,
+    val downloadable: Boolean?,
 )
 
 data class BootstrapMusicSource(
@@ -53,6 +62,7 @@ data class BootstrapMusicSource(
     val trial: Boolean,
     val capabilities: List<String>?,
     val serviceBaseUrl: String?,
+    val trialLabel: String? = null,
 )
 
 data class BootstrapKuwoRoutes(

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.model.MusicQualityAccessPolicy
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -114,7 +114,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         if (!MusicSourceRuntime.can(type, MusicCapability.QUALITY)) return
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = MusicQualityAccessPolicy.optionsFor(type, access)
+            val options = playbackOptionsForSongType(type)
             val currentChoice = effectivePlaybackQualityChoice(this@PlaybackSettingsActivity, type, access)
             val selected = showDownloadQualityPicker(
                 context = this@PlaybackSettingsActivity,

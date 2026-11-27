@@ -38,8 +38,8 @@ class DownloadUrlResolver @Inject constructor(
     private val musicServiceRepository: MusicServiceRepository,
 ) {
     suspend fun resolve(song: SongInfo, requested: DownloadQualityChoice, access: MusicQualityAccessState): ResolvedDownloadUrl {
-        val candidates = downloadQualityCandidates(song.type, requested, access)
-        if (candidates.isEmpty()) throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+        if (!requested.canDownload(song.type)) throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+        val candidates = downloadQualityCandidates(song.type, requested, access).ifEmpty { listOf(requested) }
         var failure = DownloadFailureKind.UNAVAILABLE
         for (choice in candidates) {
             currentCoroutineContext().ensureActive()
@@ -62,8 +62,8 @@ class DownloadUrlResolver @Inject constructor(
         throw DownloadResolutionException(failure)
     }
 
-    suspend fun resolveExact(song: SongInfo, choice: DownloadQualityChoice, access: MusicQualityAccessState): ResolvedDownloadUrl {
-        if (!MusicQualityAccessPolicy.isChoiceAllowed(song.type, choice, access)) throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+    suspend fun resolveExact(song: SongInfo, choice: DownloadQualityChoice): ResolvedDownloadUrl {
+        if (!choice.canDownload(song.type)) throw DownloadResolutionException(DownloadFailureKind.ACCESS)
         val result = resolveChoice(song, choice)
         if (result.choice.toPlaybackQualityKey() != choice.toPlaybackQualityKey()) throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
         return result
@@ -78,7 +78,7 @@ class DownloadUrlResolver @Inject constructor(
                 val source = requireNotNull(MusicServiceSource.forSongType(song.type))
                 val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.DOWNLOAD, acceptedDownload = true)
                     ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
-                raw = musicServiceRepository.getUrl(source, song.id, choice.quality.wireValue, runtime, songExtra = song.musicServiceExtra)
+                raw = musicServiceRepository.getUrl(source, song.id, choice.quality, runtime, songExtra = song.musicServiceExtra)
                 val stream = raw.toHttpUrlOrNull() ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
                 extension = musicServiceExtension(stream, choice)
             }
@@ -136,9 +136,9 @@ class DownloadUrlResolver @Inject constructor(
             safeAudioExtension(format)?.let { return it }
         }
         return when (choice.quality) {
-            MusicServicePlaybackQuality.MASTER, MusicServicePlaybackQuality.HIRES, MusicServicePlaybackQuality.LOSSLESS -> "flac"
-            MusicServicePlaybackQuality.SPATIAL -> "m4a"
-            MusicServicePlaybackQuality.LOW -> if (choice.type == SongType.QIANQIAN) "aac" else "mp3"
+            "master", "hires", "lossless" -> "flac"
+            "spatial" -> "m4a"
+            "low" -> if (choice.type == SongType.QIANQIAN) "aac" else "mp3"
             else -> if (choice.type == SongType.SODA) "m4a" else "mp3"
         }
     }

@@ -59,10 +59,7 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
-import cn.partialy.pm.model.DownloadQualityChoice
-import cn.partialy.pm.model.DownloadQualityOption
-import cn.partialy.pm.model.MusicServicePlaybackQuality
-import cn.partialy.pm.model.MusicQualityAccessPolicy
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -396,17 +393,12 @@ class PlayerActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val trialQualities = MusicServicePlaybackQuality.catalog(song.type)
-            val options = if (trialQualities.isEmpty()) {
-                MusicQualityAccessPolicy.optionsFor(song.type, access)
-            } else {
-                trialQualities.map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(song.type, it)) }
-            }
+            val options = playbackOptionsForSongType(song.type)
             if (options.isEmpty()) {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = if (trialQualities.isNotEmpty()) {
+            val currentQualityKey = if (song.type.isPlaybackTrial) {
                 musicController.currentTrialQualityKey()
             } else {
                 effectivePlaybackQualityChoice(this@PlayerActivity, song.type, access)?.toPlaybackQualityKey()
@@ -423,12 +415,7 @@ class PlayerActivity : BaseDownloadActivity() {
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
-            val latestAccess = readMusicQualityAccessState()
-            val stillAllowed = selected.choice is DownloadQualityChoice.MusicService || MusicQualityAccessPolicy.isChoiceAllowed(
-                song.type,
-                selected.choice,
-                latestAccess,
-            )
+            val stillAllowed = playbackOptionsForSongType(song.type).any { it.choice == selected.choice }
             if (!stillAllowed) {
                 PmMessage.warning(this@PlayerActivity, getString(R.string.download_quality_unavailable_reselect))
                 return@launch
@@ -439,7 +426,7 @@ class PlayerActivity : BaseDownloadActivity() {
             if (success) {
                 PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
             } else {
-                val message = if (trialQualities.isEmpty()) R.string.toast_playback_quality_failed
+                val message = if (!song.type.isPlaybackTrial) R.string.toast_playback_quality_failed
                     else R.string.toast_music_service_quality_unavailable
                 PmMessage.error(this@PlayerActivity, message)
             }

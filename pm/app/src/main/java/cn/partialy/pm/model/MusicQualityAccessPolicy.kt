@@ -58,11 +58,16 @@ object MusicQualityAccessPolicy {
     fun allowedChoiceOrFallback(
         type: SongType,
         choice: DownloadQualityChoice?,
-        access: MusicQualityAccessState,
+        @Suppress("UNUSED_PARAMETER") access: MusicQualityAccessState,
     ): DownloadQualityChoice? {
-        if (choice == null) return defaultChoice(type)
-        if (isChoiceAllowed(type, choice, access)) return choice
-        return fallbackChoice(type)
+        val options = playbackOptionsForSongType(type)
+        if (choice == null) {
+            val default = defaultChoice(type) ?: return null
+            return default.takeIf { candidate -> options.any { it.choice == candidate } } ?: options.firstOrNull()?.choice
+        }
+        if (options.any { it.choice == choice }) return choice
+        return fallbackChoice(type)?.takeIf { fallback -> options.any { it.choice == fallback } }
+            ?: options.firstOrNull()?.choice
     }
 
     /**

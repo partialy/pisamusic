@@ -100,7 +100,7 @@ internal class OptionPickerRows private constructor(
             container = container,
             options = options.map { option ->
                 PickerOption(
-                    label = context.getString(option.labelRes),
+                    label = option.displayLabel(context),
                     enabled = option.enabled,
                     badge = option.badgeRes?.let { context.getString(it) },
                 )

@@ -1015,7 +1015,7 @@ class PlayerEngine(
         mediaRefreshJob = null
         val songKey = factory.keyOf(song)
         val playingPreview = (choice as? DownloadQualityChoice.MusicService)?.quality ==
-            MusicServicePlaybackQuality.PREVIEW
+            MusicServicePlaybackQuality.PREVIEW.wireValue
         val positionMs = if (playingPreview) 0L else player.currentPosition.coerceAtLeast(0L)
         val shouldPlay = player.playWhenReady || player.isPlaying
 

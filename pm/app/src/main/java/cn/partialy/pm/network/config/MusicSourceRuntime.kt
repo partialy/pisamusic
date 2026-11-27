@@ -1,5 +1,6 @@
 package cn.partialy.pm.network.config
 
+import cn.partialy.pm.model.BootstrapMusicQuality
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSource
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -48,10 +49,25 @@ object MusicSourceRuntime {
         }
     }
 
-    fun isTrial(type: SongType): Boolean {
-        val state = stateProvider?.invoke()
-        val source = state?.musicSources?.sources?.get(type.toCanonicalSource())
-        return source?.trial ?: (type.isPlaybackTrial && state?.musicSources == null)
+    fun trialLabel(type: SongType, defaultLabel: String): String? =
+        trialLabel(type, defaultLabel, stateProvider?.invoke())
+
+    internal fun trialLabel(type: SongType, defaultLabel: String, state: ConfigManager.RuntimeBootstrapState?): String? {
+        val matrix = state?.musicSources
+        val source = matrix?.sources?.get(type.toCanonicalSource())
+        val enabled = source?.trial ?: (type.isPlaybackTrial && matrix == null)
+        return if (enabled) source?.trialLabel?.trim()?.takeIf { it.isNotEmpty() } ?: defaultLabel else null
+    }
+
+    internal fun qualityTiers(type: SongType): List<BootstrapMusicQuality>? =
+        stateProvider?.invoke()?.musicSources?.qualities?.get(type.toCanonicalSource())
+
+    internal fun qualityTier(key: String): BootstrapMusicQuality? {
+        val source = when (val prefix = key.substringBefore(':')) {
+            "wy-br", "wy-level" -> "wy"
+            else -> prefix
+        }
+        return stateProvider?.invoke()?.musicSources?.qualities?.get(source)?.firstOrNull { it.key == key }
     }
 
     internal fun serviceBaseUrl(raw: String?): String? {

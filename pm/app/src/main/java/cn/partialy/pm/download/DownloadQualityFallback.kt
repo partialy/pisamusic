@@ -1,6 +1,7 @@
 package cn.partialy.pm.download
 
 import cn.partialy.pm.model.*
+import cn.partialy.pm.network.config.MusicSourceRuntime
 
 /** 只降级或切换同档接口，不使用播放器自动选档（自动选档可能升级）。 */
 fun downloadQualityCandidates(
@@ -11,15 +12,20 @@ fun downloadQualityCandidates(
     if (!MusicQualityAccessPolicy.isChoiceAllowed(type, requested, access)) return emptyList()
     val rank = downloadQualityRank(requested)
     val fallback = downloadOptionsForSongType(type).map { it.choice }
-        .filter { downloadQualityRank(it) <= rank }
+        .filter { downloadQualityRank(it) in 0..rank }
         .sortedByDescending(::downloadQualityRank)
     return (listOf(requested) + fallback).distinct()
         .filter { MusicQualityAccessPolicy.isChoiceAllowed(type, it, access) }
 }
 
-internal fun downloadQualityRank(choice: DownloadQualityChoice): Int = when (choice) {
+internal fun downloadQualityRank(choice: DownloadQualityChoice): Int {
+    val rank = MusicSourceRuntime.qualityTier(choice.toPlaybackQualityKey())?.rank
+    return rank ?: legacyQualityRank(choice)
+}
+
+private fun legacyQualityRank(choice: DownloadQualityChoice): Int = when (choice) {
     is DownloadQualityChoice.MusicService ->
-        MusicServicePlaybackQuality.catalog(choice.type).asReversed().indexOf(choice.quality)
+        MusicServicePlaybackQuality.catalog(choice.type).asReversed().indexOfFirst { it.wireValue == choice.quality }
     is DownloadQualityChoice.Kugou -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
     is DownloadQualityChoice.NeteaseBr -> when {
         choice.br <= 128_000 -> 0

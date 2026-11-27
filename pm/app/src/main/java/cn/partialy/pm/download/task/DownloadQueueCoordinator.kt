@@ -187,9 +187,7 @@ class DownloadQueueCoordinator @Inject constructor(
 
     private suspend fun resumeTask(task: DownloadTask): Boolean {
         val choice = playbackQualityChoiceFromKey(task.qualityKey) ?: return false
-        val session = AccountSessionStore.read(context)
-        val access = MusicQualityAccessState(session.loggedIn, session.vipActive)
-        if (!MusicQualityAccessPolicy.isChoiceAllowed(task.source, choice, access)) {
+        if (!choice.canDownload(task.source)) {
             repository.setPauseReason(task.id, DownloadFailureKind.ACCESS.description)
             return false
         }
@@ -233,7 +231,7 @@ class DownloadQueueCoordinator @Inject constructor(
             }
             currentCoroutineContext().ensureActive()
             val session = AccountSessionStore.read(context)
-            val resource = if (request.exactQuality) urlResolver.resolveExact(request.song, request.choice, MusicQualityAccessState(session.loggedIn, session.vipActive))
+            val resource = if (request.exactQuality) urlResolver.resolveExact(request.song, request.choice)
                 else urlResolver.resolve(request.song, request.choice, MusicQualityAccessState(session.loggedIn, session.vipActive))
             // 取链可能晚于用户暂停/取消或新一代重试完成；旧执行不得修改新任务。
             currentCoroutineContext().ensureActive()
@@ -320,8 +318,7 @@ class DownloadQueueCoordinator @Inject constructor(
     private suspend fun download(request: Request, resource: ResolvedDownloadUrl, target: File, lyrics: ResolvedDownloadLyrics) {
         val id = request.taskId
         currentCoroutineContext().ensureActive()
-        val session = AccountSessionStore.read(context)
-        if (!MusicQualityAccessPolicy.isChoiceAllowed(request.song.type, resource.choice, MusicQualityAccessState(session.loggedIn, session.vipActive))) {
+        if (!resource.choice.canDownload(request.song.type)) {
             throw DownloadResolutionException(DownloadFailureKind.ACCESS)
         }
         var kernelToken = "$id:${request.generation}:0"
@@ -394,8 +391,7 @@ class DownloadQueueCoordinator @Inject constructor(
                     if (repository.find(id)?.status == DownloadTaskStatus.PAUSING) repository.markPaused(id, request.generation)
                     break
                 }
-                val latestSession = AccountSessionStore.read(context)
-                currentResource = urlResolver.resolveExact(request.song, currentResource.choice, MusicQualityAccessState(latestSession.loggedIn, latestSession.vipActive))
+                currentResource = urlResolver.resolveExact(request.song, currentResource.choice)
                 }
             }
         } finally {

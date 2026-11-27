@@ -17,7 +17,7 @@ import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.model.downloadOptionsForSongType
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -58,10 +58,8 @@ internal fun formatQualityOptionLabel(
     type: SongType,
     choice: DownloadQualityChoice?,
 ): String {
-    val labelRes = choice?.let { target ->
-        downloadOptionsForSongType(type).firstOrNull { it.choice == target }?.labelRes
-    } ?: return ""
-    return context.getString(labelRes)
+    if (choice == null) return ""
+    return playbackOptionsForSongType(type).firstOrNull { it.choice == choice }?.displayLabel(context).orEmpty()
 }
 
 internal fun qualitySourceDisplayName(context: Context, type: SongType): String = when (type) {
@@ -84,7 +82,7 @@ suspend fun showDefaultDownloadQualityPicker(
             add(
                 SettingsOption(
                     id = option.choice.toPlaybackQualityKey(),
-                    label = context.getString(option.labelRes),
+                    label = option.displayLabel(context),
                     enabled = option.enabled,
                     badge = option.badgeRes?.let { context.getString(it) },
                 ),

@@ -41,8 +41,8 @@ object SongSourceTagBinder {
         tagView.visibility = View.VISIBLE
         val wideKuwoLabel = type == SongType.KW && showKuwoMusicServiceLabel
         val sourceLabel = if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
-        val trial = MusicSourceRuntime.isTrial(type)
-        tagView.text = if (trial) ctx.getString(R.string.music_source_trial_tag, sourceLabel) else sourceLabel
+        val trialLabel = MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
+        tagView.text = if (trialLabel != null) ctx.getString(R.string.music_source_trial_tag, sourceLabel, trialLabel) else sourceLabel
         tagView.setTextColor(text)
         tagView.includeFontPadding = false
         val strokePx = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
@@ -50,7 +50,7 @@ object SongSourceTagBinder {
         val padH = dp(ctx, 3f).toInt()
         val padV = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
         tagView.minimumHeight = 0
-        if (wideKuwoLabel || trial) {
+        if (wideKuwoLabel || trialLabel != null) {
             tagView.setPadding(padH, padV, padH, padV)
             tagView.gravity = Gravity.CENTER
             tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()

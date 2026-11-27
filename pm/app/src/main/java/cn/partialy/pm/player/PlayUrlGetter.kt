@@ -88,7 +88,7 @@ class PlayUrlGetter @Inject constructor(
                 val source = requireNotNull(MusicServiceSource.forSongType(songInfo.type))
                 val runtime = musicServiceRepository.runtimeFor(source) ?: return ResolvedPlayUrl("error")
                 for (quality in MusicServicePlaybackQuality.autoOrder(songInfo.type)) {
-                    val result = getTrialUrl(songInfo, source, runtime, quality)
+                    val result = getTrialUrl(songInfo, source, runtime, quality.wireValue)
                     if (isValidUrl(result.url)) return result
                 }
                 ResolvedPlayUrl("error")
@@ -188,9 +188,9 @@ class PlayUrlGetter @Inject constructor(
         song: SongInfo,
         source: MusicServiceSource,
         runtime: ConfigManager.RuntimeBootstrapState,
-        quality: MusicServicePlaybackQuality,
-    ): ResolvedPlayUrl = attempt(song, quality.wireValue, "PlayUrlGetter.musicService.${source.name}") { diagnostic ->
-        musicServiceRepository.getUrl(source, song.id, quality.wireValue, runtime, diagnostic, song.musicServiceExtra)
+        quality: String,
+    ): ResolvedPlayUrl = attempt(song, quality, "PlayUrlGetter.musicService.${source.name}") { diagnostic ->
+        musicServiceRepository.getUrl(source, song.id, quality, runtime, diagnostic, song.musicServiceExtra)
     }
 
     private suspend fun getQqUrl(songInfo: SongInfo): ResolvedPlayUrl {
