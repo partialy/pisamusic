@@ -1,144 +1,177 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Accordion,
-  Button,
-  Chip,
-  SearchField,
-  Separator,
-  Tabs,
-} from "@heroui/react";
-import { ChevronDown, ChevronRight, Lock, Unlock } from "lucide-react";
+import { Button, Tabs } from "@heroui/react";
+import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
 
-type AccessRequirement = "guest" | "login" | "unlock";
-type SourceKey = "all" | "kg" | "wy" | "kw" | "cloud";
+type SourceId = "kg" | "wy" | "qq" | "migu" | "soda" | "fivesing" | "bilibili" | "apple" | "spotify";
+type TabKey = "all" | SourceId;
 
-type QualityRuleRow = {
+type QualityItem = {
   id: string;
-  source: Exclude<SourceKey, "all">;
-  sourceLabel: string;
   label: string;
-  access: AccessRequirement;
-  note: string;
+  description: string;
 };
 
-const QUALITY_RULES: QualityRuleRow[] = [
-  // KG 酷狗
-  { id: "kg-128", source: "kg", sourceLabel: "KG", label: "128 kbps MP3", access: "guest", note: "基础音质，无需登录即可播放与下载" },
-  { id: "kg-320", source: "kg", sourceLabel: "KG", label: "320 kbps MP3", access: "login", note: "高码率 MP3，登录 PisaMusic 账号即可使用" },
-  { id: "kg-high", source: "kg", sourceLabel: "KG", label: "无损 (high)", access: "login", note: "高保真无损档，登录 PisaMusic 账号即可使用" },
-  { id: "kg-flac", source: "kg", sourceLabel: "KG", label: "FLAC", access: "unlock", note: "原生 FLAC 无损音质，需系统解锁权限" },
-  { id: "kg-atmos", source: "kg", sourceLabel: "KG", label: "蝰蛇全景声", access: "unlock", note: "环绕全景声效，需系统解锁权限" },
-  { id: "kg-clear", source: "kg", sourceLabel: "KG", label: "蝰蛇超清音质", access: "unlock", note: "母带超清档位，需系统解锁权限" },
+type SourceMeta = {
+  id: SourceId;
+  tag: string;
+  name: string;
+  badgeClass: string;
+  qualities: QualityItem[];
+};
 
-  // WY 网易云
-  { id: "wy-br-128", source: "wy", sourceLabel: "WY", label: "[码率] 128 kbps", access: "guest", note: "基础 MP3 码率，无需登录即可使用" },
-  { id: "wy-std", source: "wy", sourceLabel: "WY", label: "[音质等级] 标准 standard", access: "guest", note: "标准音质等级，无需登录即可使用" },
-  { id: "wy-higher", source: "wy", sourceLabel: "WY", label: "[音质等级] 较高 higher", access: "login", note: "登录 PisaMusic 账号即可使用" },
-  { id: "wy-exhigh", source: "wy", sourceLabel: "WY", label: "[音质等级] 极高 exhigh", access: "login", note: "极高音质等级，登录 PisaMusic 账号即可使用" },
-  { id: "wy-br-320", source: "wy", sourceLabel: "WY", label: "[码率] 320 kbps", access: "unlock", note: "320k 码率档，需系统解锁权限" },
-  { id: "wy-br-max", source: "wy", sourceLabel: "WY", label: "[码率] 999000（最大）", access: "unlock", note: "最大码率档，需系统解锁权限" },
-  { id: "wy-lossless", source: "wy", sourceLabel: "WY", label: "[音质等级] 无损 lossless", access: "unlock", note: "无损 FLAC，需系统解锁权限" },
-  { id: "wy-hires", source: "wy", sourceLabel: "WY", label: "[音质等级] Hi-Res", access: "unlock", note: "高解析度 Hi-Res 音质，需系统解锁权限" },
-  { id: "wy-jyeffect", source: "wy", sourceLabel: "WY", label: "[音质等级] 高清环绕声", access: "unlock", note: "空间音效档位，需系统解锁权限" },
-  { id: "wy-sky", source: "wy", sourceLabel: "WY", label: "[音质等级] 沉浸环绕声", access: "unlock", note: "沉浸声效档位，需系统解锁权限" },
-  { id: "wy-dolby", source: "wy", sourceLabel: "WY", label: "[音质等级] 杜比全景声", access: "unlock", note: "杜比全景声档位，需系统解锁权限" },
-  { id: "wy-jymaster", source: "wy", sourceLabel: "WY", label: "[音质等级] 超清母带", access: "unlock", note: "母带级音质，需系统解锁权限" },
-
-  // KW 酷我 & Cloud 云盘
-  { id: "kw-std", source: "kw", sourceLabel: "KW", label: "标准 standard", access: "guest", note: "全状态开放，无需额外解锁" },
-  { id: "kw-exhigh", source: "kw", sourceLabel: "KW", label: "极高 exhigh", access: "guest", note: "全状态开放，无需额外解锁" },
-  { id: "kw-lossless", source: "kw", sourceLabel: "KW", label: "无损 lossless", access: "guest", note: "全状态开放，无需额外解锁" },
-  { id: "cloud-def", source: "cloud", sourceLabel: "云盘", label: "默认 (cloud:default)", access: "guest", note: "共享云盘原档直链，全状态开放" },
+const SOURCE_ITEMS: SourceMeta[] = [
+  {
+    id: "kg",
+    tag: "KG",
+    name: "很酷的狗",
+    badgeClass: "h5-source-badge--kg",
+    qualities: [
+      { id: "kg-128", label: "标准 (128 kbps)", description: "基础 MP3 音质，文件体积小，加载迅速。" },
+      { id: "kg-320", label: "高品质 (320 kbps)", description: "高码率 MP3 音质，细节表现优于标准档。" },
+      { id: "kg-flac", label: "FLAC 无损 (flac)", description: "CD 级无损压缩音频格式，保留原始音频信息。" },
+      { id: "kg-high", label: "无损 (high)", description: "高保真无损档位，音质细腻通透。" },
+      { id: "kg-viper-atmos", label: "蝰蛇全景声", description: "多声道空间环绕声效，带来沉浸听感。" },
+      { id: "kg-viper-clear", label: "蝰蛇超清音质", description: "母带级超清解析音质，还原更丰富的声音细节。" },
+    ],
+  },
+  {
+    id: "wy",
+    tag: "WY",
+    name: "网抑",
+    badgeClass: "h5-source-badge--wy",
+    qualities: [
+      { id: "wy-std", label: "标准 (standard / 128 kbps)", description: "常规标准音质，适合日常流畅收听。" },
+      { id: "wy-higher", label: "较高 (higher)", description: "较标准档位拥有更高的采样与码率表现。" },
+      { id: "wy-exhigh", label: "极高 (exhigh / 320 kbps)", description: "高码率压缩音频，接近 CD 听感。" },
+      { id: "wy-lossless", label: "无损 (lossless / 999000)", description: "CD 级 FLAC 无损音质，完整保留音频动态。" },
+      { id: "wy-hires", label: "Hi-Res", description: "高解析度音频规格，高频与泛音细节更丰富。" },
+      { id: "wy-jyeffect", label: "高清环绕声 (jyeffect)", description: "增强空间层次感的高清环绕声效。" },
+      { id: "wy-sky", label: "沉浸环绕声 (sky)", description: "营造开阔声场与立体包裹感的沉浸声效。" },
+      { id: "wy-dolby", label: "杜比全景声 (dolby)", description: "支持三维空间声场定位的杜比全景声规格。" },
+      { id: "wy-jymaster", label: "超清母带 (jymaster)", description: "母带级高解析规格，提供细腻饱满的听觉还原。" },
+    ],
+  },
+  {
+    id: "qq",
+    tag: "Q",
+    name: "企鹅",
+    badgeClass: "h5-source-badge--qq",
+    qualities: [
+      { id: "qq-standard", label: "标准 (standard)", description: "标准在线音频档位，兼顾加载速度与清晰听感。" },
+    ],
+  },
+  {
+    id: "migu",
+    tag: "M",
+    name: "migu",
+    badgeClass: "h5-source-badge--migu",
+    qualities: [
+      { id: "migu-low", label: "低品质 (low)", description: "轻量低码率档位，适合弱网环境节省流量。" },
+      { id: "migu-standard", label: "标准 (standard)", description: "常规标准音质，满足日常播放需求。" },
+      { id: "migu-high", label: "高品质 (high)", description: "高码率音质，人声与伴奏分离度更好。" },
+      { id: "migu-lossless", label: "无损 (lossless)", description: "无损音频档位，完整保留原音质细节。" },
+      { id: "migu-hires", label: "Hi-Res 无损 (hires)", description: "高解析度无损音频，声场更宽广。" },
+      { id: "migu-spatial", label: "空间音频 (spatial)", description: "立体空间音频效果，突出环绕沉浸体验。" },
+      { id: "migu-master", label: "32 bit 母带 (master)", description: "32 bit 高规格母带音质，还原录棚级听感。" },
+    ],
+  },
+  {
+    id: "soda",
+    tag: "S",
+    name: "可乐",
+    badgeClass: "h5-source-badge--soda",
+    qualities: [
+      { id: "soda-preview", label: "试听片段 (preview)", description: "歌曲精华试听片段，仅支持在线试听。" },
+      { id: "soda-standard", label: "标准 (standard)", description: "标准音质档位，播放稳定流畅。" },
+      { id: "soda-higher", label: "较高品质 (higher)", description: "较标准档位音质更清晰，细节有所提升。" },
+      { id: "soda-high", label: "高品质 (high)", description: "高码率音频，听感更饱满自然。" },
+      { id: "soda-spatial", label: "空间音频 (spatial)", description: "空间环绕声效，增强声场立体感。" },
+      { id: "soda-lossless", label: "无损 (lossless)", description: "无损压缩音频，还原 CD 级音质细节。" },
+      { id: "soda-hires", label: "Hi-Res 无损 (hires)", description: "高解析无损规格，呈现更丰富的声音层次。" },
+    ],
+  },
+  {
+    id: "fivesing",
+    tag: "5",
+    name: "5S",
+    badgeClass: "h5-source-badge--fivesing",
+    qualities: [
+      { id: "fivesing-standard", label: "标准 (standard)", description: "常规标准音质，文件轻量易加载。" },
+      { id: "fivesing-higher", label: "较高品质 (higher)", description: "较高码率档位，听感清晰均衡。" },
+      { id: "fivesing-high", label: "高品质 (high)", description: "高码率音频档位，还原更佳的人声与伴奏细节。" },
+    ],
+  },
+  {
+    id: "bilibili",
+    tag: "B",
+    name: "小电视",
+    badgeClass: "h5-source-badge--bilibili",
+    qualities: [
+      { id: "bilibili-low", label: "低品质 (low)", description: "低码率音频档位，加载快且节省流量。" },
+      { id: "bilibili-standard", label: "标准 (standard)", description: "常规标准音频档位，适合日常收听。" },
+      { id: "bilibili-high", label: "高品质 (high)", description: "高码率音频档位，声底更干净饱满。" },
+    ],
+  },
+  {
+    id: "apple",
+    tag: "A",
+    name: "水果",
+    badgeClass: "h5-source-badge--apple",
+    qualities: [
+      { id: "apple-preview", label: "试听片段 (preview)", description: "官方曲库试听片段，仅提供在线预览试听。" },
+    ],
+  },
+  {
+    id: "spotify",
+    tag: "P",
+    name: "Spo",
+    badgeClass: "h5-source-badge--spotify",
+    qualities: [
+      { id: "spotify-none", label: "暂无可选音质档位", description: "当前主要用于曲目检索与信息展示，暂未开放独立音质档位选择。" },
+    ],
+  },
 ];
 
-const SOURCE_TABS: Array<{ id: SourceKey; label: string }> = [
+const TAB_ITEMS: Array<{ id: TabKey; label: string }> = [
   { id: "all", label: "全部" },
-  { id: "kg", label: "KG" },
-  { id: "wy", label: "WY" },
-  { id: "kw", label: "KW" },
-  { id: "cloud", label: "云盘" },
+  ...SOURCE_ITEMS.map((item) => ({ id: item.id, label: item.tag })),
 ];
-
-function renderAccessChip(access: AccessRequirement) {
-  if (access === "guest") {
-    return (
-      <Chip size="sm" variant="soft" color="success">
-        <Unlock className="h-3 w-3" />
-        <Chip.Label>无需登录</Chip.Label>
-      </Chip>
-    );
-  }
-  if (access === "login") {
-    return (
-      <Chip size="sm" variant="soft" color="accent">
-        <Chip.Label>需登录</Chip.Label>
-      </Chip>
-    );
-  }
-  return (
-    <Chip size="sm" variant="soft" color="warning">
-      <Lock className="h-3 w-3" />
-      <Chip.Label>需解锁</Chip.Label>
-    </Chip>
-  );
-}
 
 export default function QualityGuidePage() {
   const navigate = useNavigate();
-  const [sourceTab, setSourceTab] = useState<SourceKey>("all");
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLowerCase();
+  const [sourceTab, setSourceTab] = useState<TabKey>("all");
+  const tabsRootRef = useRef<HTMLDivElement | null>(null);
 
-  const visibleRows = useMemo(() => {
-    return QUALITY_RULES.filter((row) => {
-      if (sourceTab !== "all" && row.source !== sourceTab) return false;
-      if (!query) return true;
-      const accessText =
-        row.access === "guest" ? "无需登录 游客" : row.access === "login" ? "需登录 注册用户" : "需解锁 联系作者";
-      return (
-        row.label.toLowerCase().includes(query) ||
-        row.sourceLabel.toLowerCase().includes(query) ||
-        row.note.toLowerCase().includes(query) ||
-        accessText.includes(query)
-      );
-    });
-  }, [query, sourceTab]);
+  useEffect(() => {
+    const root = tabsRootRef.current;
+    if (!root) return;
+    const activeTabEl = root.querySelector<HTMLElement>(`[data-key="${sourceTab}"], [aria-selected="true"]`);
+    activeTabEl?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [sourceTab]);
+
+  const currentSource = sourceTab === "all" ? null : SOURCE_ITEMS.find((item) => item.id === sourceTab) ?? null;
 
   return (
     <H5HeaderLayout
-      title="音质锁定说明"
-      subtitle="各音源在不同登录或授权状态下的可用与锁定音质范围"
+      title="音质说明"
       stickySlot={
-        <div className="space-y-2">
-          <SearchField
-            fullWidth
-            aria-label="搜索音质档位"
-            value={search}
-            onChange={setSearch}
-            className="w-full"
-          >
-            <SearchField.Group className="h-10 w-full min-w-0 rounded-full bg-field px-1 shadow-none">
-              <SearchField.SearchIcon className="ms-3 size-4 shrink-0 text-muted" />
-              <SearchField.Input
-                placeholder="搜索音质名称，如 无损、Hi-Res、杜比、320…"
-                className="min-w-0 flex-1 text-[14px]"
-              />
-              <SearchField.ClearButton className="me-1.5" />
-            </SearchField.Group>
-          </SearchField>
-
+        <div ref={tabsRootRef} className="w-full">
           <Tabs
             variant="secondary"
             selectedKey={sourceTab}
-            onSelectionChange={(key) => setSourceTab(String(key) as SourceKey)}
-            className="w-full"
+            onSelectionChange={(key) => setSourceTab(String(key) as TabKey)}
+            className="h5-scrollable-tabs w-full"
           >
             <Tabs.ListContainer>
-              <Tabs.List aria-label="音源筛选" className="w-full">
-                {SOURCE_TABS.map((tab) => (
-                  <Tabs.Tab key={tab.id} id={tab.id} className="flex-1 px-2 text-[13px] font-medium">
+              <Tabs.List aria-label="音源筛选" className="w-max min-w-full">
+                {TAB_ITEMS.map((tab) => (
+                  <Tabs.Tab
+                    key={tab.id}
+                    id={tab.id}
+                    className="w-auto shrink-0 whitespace-nowrap px-3.5 text-[13px] font-medium"
+                  >
                     {tab.label}
                     <Tabs.Indicator />
                   </Tabs.Tab>
@@ -149,104 +182,75 @@ export default function QualityGuidePage() {
         </div>
       }
     >
-      {/* 独立性提醒 & 提升配额跳转（单层轻底直铺，无重边框） */}
-      <button
-        type="button"
-        onClick={() => navigate("/boost")}
-        className="flex w-full items-center justify-between gap-3 rounded-2xl bg-warning-soft px-3.5 py-3 text-left transition-opacity active:opacity-80"
-      >
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="text-[13px] font-semibold text-warning-soft-foreground">
-            音质权益与第三方音乐平台账号无关
-          </div>
-          <p className="m-0 text-[12px] leading-relaxed text-muted">
-            如有更高音质解锁或限额需求，请查看{" "}
-            <span className="font-bold text-foreground underline underline-offset-2">提升配额</span> 页面。
-          </p>
-        </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-warning-soft-foreground" />
-      </button>
+      <section className={sourceTab === "all" ? "space-y-2 pb-20" : "space-y-2 pb-20"}>
+        {sourceTab === "all" ? (
+          <>
+            <div className="flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-muted">音源标签说明</h2>
+              <span className="text-[12px] text-muted">{SOURCE_ITEMS.length} 个音源</span>
+            </div>
 
-      {/* 音质权限列表直铺页面 */}
-      <section className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-muted">可用与锁定音质清单</h2>
-          <span className="text-[12px] text-muted">{visibleRows.length} 项</span>
-        </div>
-
-        {visibleRows.length === 0 ? (
-          <div className="py-10 text-center text-[13.5px] text-muted">
-            未匹配到「{search}」相关音质项
-          </div>
-        ) : (
-          <div className="divide-y divide-separator border-t border-b border-separator">
-            {visibleRows.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex shrink-0 items-center rounded-md bg-surface-secondary px-1.5 py-0.5 text-[11px] font-semibold text-muted">
-                      {row.sourceLabel}
-                    </span>
-                    <span className="text-[14px] font-medium text-foreground">{row.label}</span>
+            <div className="divide-y divide-separator border-t border-b border-separator">
+              {SOURCE_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSourceTab(item.id)}
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity active:opacity-75"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className={`h5-source-badge shrink-0 ${item.badgeClass}`}>{item.tag}</span>
+                    <span className="truncate text-[14.5px] font-medium text-foreground">{item.name}</span>
                   </div>
-                  <p className="m-0 text-[12px] leading-relaxed text-muted">{row.note}</p>
-                </div>
-                <div className="shrink-0">{renderAccessChip(row.access)}</div>
+                  <div className="flex shrink-0 items-center gap-1 text-[12px] text-muted">
+                    <span>{item.id === "spotify" ? "说明" : `${item.qualities.length} 档音质`}</span>
+                    <ChevronRight className="h-4 w-4 text-muted" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : currentSource ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className={`h5-source-badge shrink-0 ${currentSource.badgeClass}`}>{currentSource.tag}</span>
+                <h2 className="truncate text-[14px] font-semibold text-foreground">{currentSource.name}</h2>
               </div>
-            ))}
+              <span className="shrink-0 text-[12px] text-muted">{currentSource.qualities.length} 项</span>
+            </div>
+
+            <div className="divide-y divide-separator border-t border-b border-separator">
+              {currentSource.qualities.map((quality) => (
+                <div key={quality.id} className="space-y-0.5 py-3">
+                  <div className="text-[14px] font-medium text-foreground">{quality.label}</div>
+                  <p className="m-0 text-[12px] leading-relaxed text-muted">{quality.description}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      <div
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-separator"
+        style={{
+          backgroundColor: "var(--header-glass-bg)",
+          backdropFilter: "blur(20px) saturate(180%)",
+          WebkitBackdropFilter: "blur(20px) saturate(180%)",
+          paddingBottom: "max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-height, 0px))",
+        }}
+      >
+        <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <span className="text-[12.5px] text-muted">查看下载配额相关问题</span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" className="rounded-full" onPress={() => navigate("/quota")}>
+              配额查询
+            </Button>
+            <Button size="sm" className="rounded-full" onPress={() => navigate("/boost")}>
+              提升配额
+            </Button>
           </div>
-        )}
-      </section>
-
-      {/* 常见问题（扁平无框直铺） */}
-      <section className="space-y-1">
-        <h2 className="text-[14px] font-semibold text-muted">常见问题</h2>
-        <Accordion className="h5-flat-accordion border-t border-b border-separator">
-          <Accordion.Item id="why-grey">
-            <Accordion.Heading>
-              <Accordion.Trigger className="text-[14px] font-medium text-foreground">
-                为什么音质选择器里部分选项是灰色不可选？
-                <Accordion.Indicator>
-                  <ChevronDown className="h-4 w-4 text-muted" />
-                </Accordion.Indicator>
-              </Accordion.Trigger>
-            </Accordion.Heading>
-            <Accordion.Panel>
-              <Accordion.Body className="text-[13px] leading-relaxed text-muted">
-                灰色并带有「需登录」标签的音质，在登录 PisaMusic 账号后即可直接使用；带有「需解锁」标签的超高规格音质（如 FLAC、Hi-Res、母带、全景声等），可在选中时按提示申请解锁或前往{" "}
-                <strong className="text-foreground">提升配额</strong> 页面查看详情。
-              </Accordion.Body>
-            </Accordion.Panel>
-          </Accordion.Item>
-
-          <Accordion.Item id="default-fallback">
-            <Accordion.Heading>
-              <Accordion.Trigger className="text-[14px] font-medium text-foreground">
-                如果设置了固定默认音质但权限不足会怎样？
-                <Accordion.Indicator>
-                  <ChevronDown className="h-4 w-4 text-muted" />
-                </Accordion.Indicator>
-              </Accordion.Trigger>
-            </Accordion.Heading>
-            <Accordion.Panel>
-              <Accordion.Body className="text-[13px] leading-relaxed text-muted">
-                在线播放时会自动安全回落到当前权限允许的基础音质，不会卡死无法播放；批量/单曲下载时则会提示您重新选择当前可用的音质档位。
-              </Accordion.Body>
-            </Accordion.Panel>
-          </Accordion.Item>
-        </Accordion>
-      </section>
-
-      <Separator />
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <span className="text-[12.5px] text-muted">查看下载次数的扣减与刷新方式</span>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" className="rounded-full" onPress={() => navigate("/quota-rules")}>
-            配额说明
-          </Button>
-          <Button size="sm" className="rounded-full" onPress={() => navigate("/boost")}>
-            提升配额
-          </Button>
         </div>
       </div>
     </H5HeaderLayout>

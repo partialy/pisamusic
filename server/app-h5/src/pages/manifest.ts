@@ -57,8 +57,8 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
     key: "quality",
     path: "/quality",
-    title: "音质解锁与使用说明",
-    subtitle: "查看各音源音质与码率在游客、登录、解锁状态下的使用权限",
+    title: "音质说明",
+    subtitle: "查看各音源标签说明与音质等级介绍",
     category: "quality",
     status: "ready",
     recommendedOpenMode: "fullscreen_web",

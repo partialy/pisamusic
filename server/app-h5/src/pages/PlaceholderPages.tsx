@@ -192,7 +192,7 @@ export function BoostQuotaPage() {
           <div className="flex items-center justify-between gap-3 py-3">
             <div className="flex items-center gap-2 text-foreground">
               <Disc3 className="h-4 w-4 text-muted" />
-              <span>音源音质解锁矩阵说明</span>
+              <span>音源标签与音质等级说明</span>
             </div>
             <button
               type="button"
