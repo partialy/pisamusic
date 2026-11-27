@@ -115,7 +115,8 @@
 | 完整歌词渐隐与方向仲裁 | 普通/逐字歌词透明边缘与纵向浏览 | `LyricsFadeLayout`、`PlayerLyricsRecyclerView`、`KaraokeLyricsView` | `PlayerSwipeDirectionPolicy` | 中央横向交给 Pager，纵向保留浏览/中线 Seek/三秒恢复；多指重置本次方向，系统边缘返回优先。 |
 | 歌词行 | 普通歌词 RecyclerView 行 | `pm/app/src/main/res/layout/item_lyric_line.xml` | `LyricsAdapter` | 非卡拉 OK View 的普通歌词行。 |
 | Accompanist-Lyric | 类 Apple Music 的整页同步歌词与逐字渲染 | `player_page_lyrics.xml`、`include_lyric_settings_preview.xml` | `AccompanistLyricsHost`、`LyricSettingsSheet` | 通过 ComposeView 复用上游逐字绘制，PM 管理横向左/中/右与当前行上/中/下的布局，沿用 PM 歌词数据和播放时间轴。完整歌词页支持点行跳转，两级 Sheet 预览使用现有无声样本。“样式参数”复用独立参数 Sheet、色板和恢复默认按钮。 |
-| 卡拉 OK 歌词 View | 逐字歌词渲染 | `pm/app/src/main/java/cn/partialy/pm/ui/player/KaraokeLyricsView.kt` | `LyricDisplayStyle` | 自绘歌词，不要用普通 TextView 代替。 |
+| 卡拉 OK 歌词 View | 逐字歌词渲染 | `pm/app/src/main/java/cn/partialy/pm/ui/player/KaraokeLyricsView.kt` | `LyricDisplayStyle`、`SecondaryLyricCanvasDrawer` | 自绘歌词，不要用普通 TextView 代替；支持翻译/音译共用槽位与按主词进度染色。 |
+| 歌词副歌词线条切换 | 歌词页右下角音译/翻译切换胶囊与圆形按钮 | `pm/app/src/main/java/cn/partialy/pm/ui/player/SecondaryLyricToggleView.kt` | `player_page_lyrics.xml`、`SecondaryLyricMode` | 双轨为竖向药丸 `音`/`译` 二选一，单轨为圆形单字；默认 60% 次级色，激活 100% 纯白。 |
 | 歌源标签 | KG/WY/KW/QQ/SODA/MIGU/CLOUD/LOCAL 标签 | `pm/app/src/main/java/cn/partialy/pm/ui/widget/SongSourceTagBinder.kt` | `song_tag_*` 颜色资源 | 歌源标识统一从这里绑定；KG/WY/QQ/SODA/MIGU/CLOUD 显示 16dp 圆角描边方块 `K` / `Y` / `Q` / `S` / `M` / `C`，QQ 用淡绿色，汽水用绿色，咪咕用淡红色。酷我 `W` 和 `WN` 共用橙色，`WN` 按字宽自适应并保持至少 16dp 高。Cloud 使用青绿色。LOCAL 保留自适应矩形，禁止调用方单独设置来源文案、背景或 padding。 |
 
 ## 状态、错误与 WebView

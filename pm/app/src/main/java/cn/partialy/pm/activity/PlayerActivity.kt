@@ -294,6 +294,7 @@ class PlayerActivity : BaseDownloadActivity() {
             LyricSettingsSheet.show(this) {
                 lyricsAdapter.applyStyleFromPrefs(this@PlayerActivity)
                 applyLyricDisplayMode()
+                updateCompactLyrics(currentPlaybackPositionMs())
                 updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
             }
         }
@@ -1085,6 +1086,11 @@ class PlayerActivity : BaseDownloadActivity() {
                 lyricCenterSeekIndex = -1
             }
         }
+        pages.lyrics.secondaryLyricToggle.onSelectMode = { mode ->
+            LyricDisplayPrefs.setSecondaryLyricMode(this, mode)
+            applyLyricDisplayMode()
+            updateCompactLyrics(currentPlaybackPositionMs())
+        }
         pages.lyrics.lyricsRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@PlayerActivity)
             adapter = lyricsAdapter
@@ -1388,6 +1394,15 @@ class PlayerActivity : BaseDownloadActivity() {
     private fun applyLyricDisplayMode() {
         val effectConfig = LyricEffectConfigRepository.read(this)
         lyricStyleId = effectConfig.styleId
+        val secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this)
+        val effectiveSecondaryMode = lyricContent.resolveEffectiveSecondaryMode(secondaryMode)
+        pages.lyrics.secondaryLyricToggle.bind(
+            hasTranslation = lyricContent.hasTranslation,
+            hasRomanization = lyricContent.hasRomanization,
+            effectiveMode = effectiveSecondaryMode,
+        )
+        lyricsAdapter.setSecondaryMode(secondaryMode)
+
         val position = currentPlaybackPositionMs()
         // TXT 只有展示用的时间轴，与加载和无歌词提示一并沿用原生显示。
         val timedLyrics = lyricContent.lines.takeIf {
@@ -1399,6 +1414,7 @@ class PlayerActivity : BaseDownloadActivity() {
             timedLyrics,
             useWordTiming = timedLyrics != null && LyricDisplayPrefs.isUseWordLyricEnabled(this),
             config = effectConfig.accompanist,
+            secondaryMode = secondaryMode,
         )
         pages.lyrics.karaokeLyricsView.visibility = if (usingAccompanist) View.GONE else View.VISIBLE
         pages.lyrics.lyricsRecyclerView.visibility = View.GONE
@@ -1416,6 +1432,7 @@ class PlayerActivity : BaseDownloadActivity() {
             isPlaying = musicController.isPlaying.value,
             style = LyricDisplayPrefs.readStyle(this),
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(this),
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
     }
 
@@ -1461,6 +1478,7 @@ class PlayerActivity : BaseDownloadActivity() {
             isPlaying = musicController.isPlaying.value,
             effectConfig = effectConfig,
             useWordTiming = useWordTiming,
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
     }
 

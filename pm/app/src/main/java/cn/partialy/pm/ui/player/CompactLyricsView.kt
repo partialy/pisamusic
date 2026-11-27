@@ -17,10 +17,14 @@ import android.view.Choreographer
 import android.view.View
 import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricLine
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.SecondaryLyricMode
+import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
 import cn.partialy.pm.ui.player.lyricstyle.SpringState
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -48,6 +52,8 @@ class CompactLyricsView @JvmOverloads constructor(
     private var style = LyricDisplayStyle.DEFAULT
     private var animate = true
     private var useWordTiming = true
+    private var secondaryMode = SecondaryLyricMode.OFF
+    private var effectiveSecondaryMode = SecondaryLyricMode.OFF
     private val visualIndexSpring = SpringState(initialValue = 0f)
     private var fadeShader: Shader? = null
     private var fadeLeft = Float.NaN
@@ -85,10 +91,11 @@ class CompactLyricsView @JvmOverloads constructor(
         style: LyricDisplayStyle,
         animateTransitions: Boolean = true,
         useWordTiming: Boolean = true,
+        secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
     ) = bind(
         content.displayLines,
         CompactLyricRules.currentIndex(content.displayLines, positionMs),
-        positionMs, isPlaying, style, animateTransitions, useWordTiming,
+        positionMs, isPlaying, style, animateTransitions, useWordTiming, secondaryMode,
     )
 
     fun bind(
@@ -99,6 +106,7 @@ class CompactLyricsView @JvmOverloads constructor(
         style: LyricDisplayStyle,
         animateTransitions: Boolean = true,
         useWordTiming: Boolean = true,
+        secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
     ) {
         val nowMs = SystemClock.uptimeMillis()
         val contentChanged = this.lines !== lines
@@ -114,6 +122,8 @@ class CompactLyricsView @JvmOverloads constructor(
         this.style = style
         this.animate = animateTransitions
         this.useWordTiming = useWordTiming
+        this.secondaryMode = secondaryMode
+        this.effectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
         this.playing = isPlaying
         if (contentChanged || !wasPlaying || !isPlaying || jumped) {
             anchorPositionMs = positionMs
@@ -229,6 +239,10 @@ class CompactLyricsView @JvmOverloads constructor(
         super.onDraw(canvas)
         val available = (width - paddingLeft - paddingRight).toFloat()
         if (available <= 0 || currentIndex !in lines.indices) return
+        if (effectiveSecondaryMode != SecondaryLyricMode.OFF) {
+            drawDualLineCurrent(canvas, available)
+            return
+        }
         val row = (height - paddingTop - paddingBottom) / 3f
         val visualIndex = if (animate && ValueAnimator.areAnimatorsEnabled()) {
             visualIndexSpring.value
@@ -305,6 +319,137 @@ class CompactLyricsView @JvmOverloads constructor(
             }
             canvas.restoreToCount(layer)
         }
+    }
+
+    /** 开启副歌词时封面下方展示单组「主词 + 副词」（类桌面歌词样式），副歌词跟随主词进度染色。 */
+    private fun drawDualLineCurrent(canvas: Canvas, available: Float) {
+        val line = lines[currentIndex]
+        val endTimeMs = lines.getOrNull(currentIndex + 1)?.startTime
+            ?.takeIf { it > line.startTime } ?: line.endTime
+        val secondaryText = line.secondaryText(effectiveSecondaryMode).orEmpty()
+        val hasSecondary = secondaryText.isNotBlank()
+
+        val mainSize = currentSize()
+        paint.textSize = mainSize
+        paint.isFakeBoldText = style.currentLineBold
+        val mainMetrics = paint.fontMetrics
+        val mainHeight = mainMetrics.descent - mainMetrics.ascent
+
+        val usableHeight = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(mainHeight)
+        var subSize = if (hasSecondary) (mainSize - sp(1f)).coerceAtLeast(sp(11f)) else 0f
+        var gap = if (hasSecondary) max(dp(8f), mainSize * 0.34f) else 0f
+        var subAscent = 0f
+        var subHeight = 0f
+
+        if (hasSecondary) {
+            paint.textSize = subSize
+            var subMetrics = paint.fontMetrics
+            subHeight = subMetrics.descent - subMetrics.ascent
+            if (mainHeight + gap + subHeight > usableHeight) {
+                gap = max(dp(4f), (usableHeight - mainHeight - subHeight).coerceAtMost(gap))
+                if (mainHeight + gap + subHeight > usableHeight) {
+                    subSize = (usableHeight - mainHeight - gap).coerceAtLeast(sp(10f))
+                    paint.textSize = subSize
+                    subMetrics = paint.fontMetrics
+                    subHeight = subMetrics.descent - subMetrics.ascent
+                }
+            }
+            subAscent = subMetrics.ascent
+        }
+
+        val totalH = if (hasSecondary) mainHeight + gap + subHeight else mainHeight
+        val topY = paddingTop + ((height - paddingTop - paddingBottom) - totalH) / 2f
+        val mainBaseline = topY - mainMetrics.ascent
+        val subBaseline = if (hasSecondary) topY + mainHeight + gap - subAscent else 0f
+
+        // 1) 主词行（中心对齐 + 超长随播放缓动平移 + 逐字染色）
+        paint.textSize = mainSize
+        val mainText = line.lineText
+        val mainWidth = paint.measureText(mainText)
+        val mainOverflow = (mainWidth - available).coerceAtLeast(0f)
+        val mainOrigin = if (mainOverflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - mainWidth) / 2f
+        val mainOffset = if (mainOverflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
+            CompactLyricRules.horizontalOffset(
+                mainOverflow,
+                resources.displayMetrics.density,
+                positionMs - line.startTime,
+                endTimeMs - line.startTime,
+            )
+        } else 0f
+        val mainX = mainOrigin - mainOffset
+
+        val mainLayer = if (mainOverflow > 0f) {
+            canvas.saveLayer(
+                paddingLeft.toFloat(), 0f,
+                (width - paddingRight).toFloat(), height.toFloat(), null,
+            )
+        } else canvas.save()
+        canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+        paint.color = if (useWordTiming && line.hasWordTiming) style.normalColorArgb else style.currentColorArgb
+        drawLine(canvas, line, mainText, mainX, mainBaseline, true)
+        if (useWordTiming && line.hasWordTiming) {
+            val sung = line.words.sumOf {
+                (paint.measureText(it.word) * CompactLyricRules.wordProgress(it, positionMs)).toDouble()
+            }.toFloat()
+            canvas.save()
+            canvas.clipRect(mainX, 0f, mainX + sung, height.toFloat())
+            paint.color = style.currentColorArgb
+            drawLine(canvas, line, mainText, mainX, mainBaseline, true)
+            canvas.restore()
+        }
+        if (mainOverflow > 0f) {
+            ensureFadeShader(available)
+            maskPaint.shader = fadeShader
+            canvas.drawRect(
+                paddingLeft.toFloat(), 0f,
+                (width - paddingRight).toFloat(), height.toFloat(), maskPaint,
+            )
+        }
+        canvas.restoreToCount(mainLayer)
+
+        if (!hasSecondary) return
+
+        // 2) 副词行（按主词进度染色 + 超长同步平移）
+        val progress = SecondaryLyricCanvasDrawer.computeMainLineProgress(
+            line = line,
+            lineEndMs = endTimeMs,
+            positionMs = positionMs,
+            wordMode = useWordTiming && line.hasWordTiming,
+        )
+        paint.textSize = subSize
+        val subWidth = paint.measureText(secondaryText)
+        val subOverflow = (subWidth - available).coerceAtLeast(0f)
+        val subX = if (subOverflow <= 0f) {
+            paddingLeft + (available - subWidth) / 2f
+        } else {
+            paddingLeft - subOverflow * progress
+        }
+
+        val subLayer = if (subOverflow > 0f) {
+            canvas.saveLayer(
+                paddingLeft.toFloat(), 0f,
+                (width - paddingRight).toFloat(), height.toFloat(), null,
+            )
+        } else canvas.save()
+        canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+        paint.color = style.normalColorArgb
+        canvas.drawText(secondaryText, subX, subBaseline, paint)
+        if (progress > 0f && subWidth > 0f) {
+            canvas.save()
+            canvas.clipRect(subX, topY + mainHeight, subX + subWidth * progress, height.toFloat())
+            paint.color = style.currentColorArgb
+            canvas.drawText(secondaryText, subX, subBaseline, paint)
+            canvas.restore()
+        }
+        if (subOverflow > 0f) {
+            ensureFadeShader(available)
+            maskPaint.shader = fadeShader
+            canvas.drawRect(
+                paddingLeft.toFloat(), 0f,
+                (width - paddingRight).toFloat(), height.toFloat(), maskPaint,
+            )
+        }
+        canvas.restoreToCount(subLayer)
     }
 
     private fun drawLine(
