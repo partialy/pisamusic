@@ -12,8 +12,16 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import retrofit2.HttpException
+
+internal const val MUSIC_SERVICE_MAX_SEARCH_PAGE = 10_000
 
 enum class MusicServiceSource(
     val platform: String,
@@ -23,7 +31,9 @@ enum class MusicServiceSource(
     KUWO("kw", "kuwo", SongType.KW),
     QQ("qq", "qq", SongType.QQ),
     SODA("soda", "soda", SongType.SODA),
-    MIGU("migu", "migu", SongType.MIGU);
+    MIGU("migu", "migu", SongType.MIGU),
+    QIANQIAN("qianqian", "qianqian", SongType.QIANQIAN),
+    FIVESING("fivesing", "fivesing", SongType.FIVESING);
 
     companion object {
         fun forSongType(type: SongType): MusicServiceSource? = entries.firstOrNull { it.songType == type }
@@ -35,6 +45,8 @@ class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
     private val configManager: ConfigManager,
 ) {
+    private val coverRequests = Semaphore(3)
+
     internal fun currentRuntime(): ConfigManager.RuntimeBootstrapState = configManager.getRuntimeBootstrapState()
 
     fun runtimeFor(source: MusicServiceSource, capability: MusicCapability = MusicCapability.PLAY): ConfigManager.RuntimeBootstrapState? {
@@ -48,14 +60,48 @@ class MusicServiceRepository @Inject constructor(
         limit: Int,
         runtime: ConfigManager.RuntimeBootstrapState,
     ): List<SearchTrackRow> {
-        require(keyword.isNotBlank() && page in 1..10_000 && limit in 1..200)
+        require(keyword.isNotBlank() && page in 1..MUSIC_SERVICE_MAX_SEARCH_PAGE && limit in 1..200)
         require(!configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
         val songs = api.search(runtime, source.platform, keyword.trim(), page, limit).checkedData().orEmpty()
         val rows = songs.mapNotNull { it.toSearchTrackRow(source) }
         if (songs.isNotEmpty() && rows.isEmpty()) {
             throw MusicServiceException("music-service 歌曲数据格式无效")
         }
-        return rows
+        return if (source == MusicServiceSource.FIVESING) resolveFivesingCovers(rows, runtime) else rows
+    }
+
+    private suspend fun resolveFivesingCovers(
+        rows: List<SearchTrackRow>,
+        runtime: ConfigManager.RuntimeBootstrapState,
+    ): List<SearchTrackRow> {
+        if (rows.none { it.coverUrl.isBlank() }) return rows
+        val resolved = rows.toMutableList()
+        // 搜索没有图片字段，详情提供创作者头像。到达预算后保留已解析的图片。
+        withTimeoutOrNull(3_500L) {
+            coroutineScope {
+                rows.forEachIndexed { index, row ->
+                    if (row.coverUrl.isNotBlank()) return@forEachIndexed
+                    val fields = row.musicServiceExtra ?: return@forEachIndexed
+                    val link = "https://5sing.kugou.com/${fields.getValue("songtype")}/${fields.getValue("songid")}.html"
+                    launch {
+                        coverRequests.withPermit {
+                            val detail = try {
+                                api.parseSong(runtime, MusicServiceSource.FIVESING.platform, link).checkedData()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (detail?.source == MusicServiceSource.FIVESING.wireSource && detail.id == row.playRef) {
+                                val cover = remoteCover(detail.cover)
+                                if (cover.isNotBlank()) resolved[index] = row.copy(coverUrl = cover)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return resolved
     }
 
     suspend fun getUrl(
@@ -78,6 +124,8 @@ class MusicServiceRepository @Inject constructor(
                     MusicServiceSource.QQ -> mapOf("songmid" to id)
                     MusicServiceSource.SODA -> mapOf("track_id" to id)
                     MusicServiceSource.MIGU -> songExtra
+                    MusicServiceSource.QIANQIAN -> mapOf("tsid" to id)
+                    MusicServiceSource.FIVESING -> requireNotNull(fivesingSongFields(id))
                     MusicServiceSource.KUWO -> null
                 },
             ),
@@ -126,25 +174,27 @@ internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): Sear
         MusicServiceSource.KUWO -> extra?.get("rid")
         MusicServiceSource.QQ -> extra?.get("songmid")
         MusicServiceSource.SODA -> extra?.get("track_id")
-        MusicServiceSource.MIGU -> id
+        MusicServiceSource.MIGU, MusicServiceSource.FIVESING -> id
+        MusicServiceSource.QIANQIAN -> extra?.get("tsid")
     }
     val playId = sourceId?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
         ?: id?.trim()?.takeIf { it.isNotEmpty() && it != "0" && (source != MusicServiceSource.QQ || !it.all(Char::isDigit)) }
         ?: return null
-    val playbackExtra = if (source == MusicServiceSource.MIGU) buildMap {
-        for (key in listOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")) {
-            extra?.get(key)?.takeIf { it.isNotBlank() }?.let { put(key, it) }
-        }
-        albumId?.takeIf { it.isNotBlank() }?.let { putIfAbsent("album_id", it) }
-    }.takeIf { it.isNotEmpty() } else null
-    val originalCover = cover?.trim().orEmpty()
+    val playbackExtra = when (source) {
+        MusicServiceSource.MIGU -> buildMap {
+            for (key in listOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")) {
+                extra?.get(key)?.takeIf { it.isNotBlank() }?.let { put(key, it) }
+            }
+            albumId?.takeIf { it.isNotBlank() }?.let { putIfAbsent("album_id", it) }
+        }.takeIf { it.isNotEmpty() }
+        MusicServiceSource.FIVESING -> fivesingSongFields(playId) ?: return null
+        else -> null
+    }
     return SearchTrackRow(
         stableId = "${source.platform}_$playId",
         title = name,
         artist = artist.orEmpty(),
-        coverUrl = SongCoverUrl.getRawRemoteCover(
-            if (originalCover.startsWith("//")) "https:$originalCover" else originalCover,
-        ),
+        coverUrl = remoteCover(cover),
         durationSec = duration?.takeIf { it > 0 },
         source = source.songType,
         playRef = playId,
@@ -152,6 +202,19 @@ internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): Sear
         showKuwoMusicServiceLabel = source == MusicServiceSource.KUWO,
         musicServiceExtra = playbackExtra,
     )
+}
+
+private val fivesingSongId = Regex("""([1-9][0-9]*)\|([a-z]+)""")
+
+private fun fivesingSongFields(id: String): Map<String, String>? {
+    val match = fivesingSongId.matchEntire(id) ?: return null
+    val (songId, songType) = match.destructured
+    return mapOf("songid" to songId, "songtype" to songType)
+}
+
+private fun remoteCover(cover: String?): String {
+    val raw = cover?.trim().orEmpty()
+    return SongCoverUrl.getRawRemoteCover(if (raw.startsWith("//")) "https:$raw" else raw)
 }
 
 internal class MusicServiceException(message: String) : IllegalStateException(message)

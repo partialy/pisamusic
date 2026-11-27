@@ -194,7 +194,8 @@
 - PM 搜索、推荐、播放、歌曲操作与下载队列统一查询 `MusicSourceRuntime`。停用后保留已存歌曲和队列条目，在线操作按新能力重新校验。已受理的下载继续用已配置的取链路由。试运行标记独立于功能能力。
 - 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器按配置分别显示 W（旧搜索）和 WN（music-service 搜索）。两入口的歌曲统一按后台配置选择旧取链、优先 music-service 或仅 music-service。只有优先模式可在允许回退的网络错误时切回旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
 - 汽水和咪咕按 `soda`、`migu` 独立开启，标签为 S（绿色）和 M（淡红色）。两者保留原始 `cover`、歌曲与专辑信息。汽水取链使用字符串 `track_id`，咪咕保留复合 ID 和取链所需的版权、资源、歌曲、专辑字段。搜索、播放列表和播放页共用封面地址，保留上游尺寸与查询串。
-- QQ、汽水、咪咕试运行开放单曲搜索、分页、播放和本机队列。汽水、咪咕播放默认优先标准档，自动取链只尝试常用完整档位。播放页显式换档先取链再替换当前媒体项，某首歌曲取不到指定档位时保留当前播放。试运行音源的下载、歌词、收藏、歌单、分享、一起听和听歌上报暂不接入。
+- 千千和 5sing 通过独立音源配置启用，标签为千（蓝色）和 5（淡紫色）。千千保留原始封面及大小写敏感的 `tsid`，搜索可跨过一到两个被上游 VIP 过滤的空页。5sing 使用 `songid|songtype` 识别歌曲，列表无封面时经签名详情接口限时、限并发补创作者头像。详情地址仅用于补图，播放按档位另行取链。
+- QQ、汽水、咪咕、千千和 5sing 试运行开放单曲搜索、分页、播放和本机队列。汽水、咪咕、千千、5sing 播放默认优先标准档，自动取链只尝试常用完整档位。播放页显式换档先取链再替换当前媒体项，某首歌曲取不到指定档位时保留当前播放。试运行音源的下载、歌词、收藏、歌单、分享、一起听和听歌上报暂不接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
 
@@ -217,7 +218,7 @@
 - 中文注释保持可读性，避免无意义注释。
 - 单文件尽量不超过 1000 行；大型 Activity、Fragment、Adapter、工具类要拆分。
 - 新增音乐源时，需要同时包含模型、API、Repository、搜索映射、播放地址解析和 UI 来源标识。
-- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q 标签，不展示“小蓝 / 小红 / 小黄”。
+- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q / S / M / 千 / 5 标签，不展示“小蓝 / 小红 / 小黄”。
 - 搜索的单曲和歌单结果复用尾部药丸分页项。滚动到尾部与点按加载更多共用 ViewModel 的在途请求门闩，成功后推进页码，失败保留已见结果并由尾部按钮重试。实际向下滚动才触发自动分页，首屏内容不足时也可手动加载。
 - 保持系统后端 Retrofit client 与第三方音乐源 client 分离，不要把系统 AES-GCM 拦截器混入 KG / WY / KW。
 

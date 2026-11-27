@@ -19,12 +19,15 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
         fun catalog(type: SongType): List<MusicServicePlaybackQuality> = when (type) {
             SongType.SODA -> listOf(HIRES, LOSSLESS, SPATIAL, HIGH, HIGHER, STANDARD, PREVIEW)
             SongType.MIGU -> listOf(MASTER, SPATIAL, HIRES, LOSSLESS, HIGH, STANDARD, LOW)
+            SongType.QIANQIAN -> listOf(LOSSLESS, HIGH, STANDARD, LOW)
+            SongType.FIVESING -> listOf(HIGH, HIGHER, STANDARD)
             else -> emptyList()
         }
 
         fun autoOrder(type: SongType): List<MusicServicePlaybackQuality> = when (type) {
             SongType.SODA -> listOf(STANDARD, HIGHER, HIGH)
-            SongType.MIGU -> listOf(STANDARD, HIGH, LOW)
+            SongType.MIGU, SongType.QIANQIAN -> listOf(STANDARD, HIGH, LOW)
+            SongType.FIVESING -> listOf(STANDARD, HIGHER, HIGH)
             else -> emptyList()
         }
     }

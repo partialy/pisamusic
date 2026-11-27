@@ -59,12 +59,12 @@ object MusicQualityAccessPolicy {
         val regularChoices = when (type) {
             SongType.KG -> regularKgChoices
             SongType.WY -> regularWyChoices
-            SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> emptySet()
+            SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> emptySet()
         }
         val guestEnabledChoices = when (type) {
             SongType.KG -> guestEnabledKgChoices
             SongType.WY -> guestEnabledWyChoices
-            SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> emptySet()
+            SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> emptySet()
         }
         val enabledChoices = if (access.loggedIn) regularChoices else guestEnabledChoices
         val restrictedBadgeRes = if (access.loggedIn) {
@@ -98,7 +98,7 @@ object MusicQualityAccessPolicy {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
-        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> null
+        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
     }
 
     /**
@@ -144,6 +144,6 @@ object MusicQualityAccessPolicy {
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.KW -> DownloadQualityChoice.Kuwo("standard")
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
-        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> null
+        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
     }
 }

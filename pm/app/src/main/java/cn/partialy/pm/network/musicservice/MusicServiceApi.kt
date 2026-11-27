@@ -31,6 +31,13 @@ interface MusicServiceApi {
         @Header(PlaybackTraceInterceptor.HEADER_METHOD_NAME) methodName: String? = null,
     ): MusicServiceResponse<String>
 
+    @GET("api/v1/lib/song/parse")
+    suspend fun parseSong(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+        @Query("link") link: String,
+    ): MusicServiceResponse<MusicServiceSong>
+
     @GET("api/v1/lib/song/quality")
     suspend fun listQualities(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,

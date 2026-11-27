@@ -92,6 +92,45 @@ class MusicServicePlaybackSourceTest {
     }
 
     @Test
+    fun qianqianKeepsTsidCaseAndOriginalCover() {
+        val cover = "https://img01.dmhmusic.com/0513/cover.jpg?img=a%2Bb"
+        val dto = gson.fromJson(
+            """
+            {
+              "id": "T10062522426",
+              "source": "qianqian",
+              "name": "带我去找夜生活",
+              "album": "带我去找夜生活",
+              "cover": "$cover",
+              "extra": {"tsid": "T10062522426"}
+            }
+            """.trimIndent(),
+            MusicServiceSong::class.java,
+        )
+        val song = requireNotNull(dto.toSearchTrackRow(MusicServiceSource.QIANQIAN)).toSongInfo()
+        assertEquals("T10062522426", song.id)
+        assertEquals(song.id, CacheIdentity.create("qianqian", song.id, "qianqian:standard").songId)
+        assertEquals(cover, SongCoverUrl.getSongCover(song, SongCoverUrl.SIZE_SMALL))
+        assertEquals(listOf(cover), SongCoverUrl.getPlayerCoverCandidates(song))
+    }
+
+    @Test
+    fun fivesingPreservesDistinctSongKindsAcrossQueueSerialization() {
+        val cover = "https://wsingbssdl.kugou.com/cover.jpg"
+        val dto = MusicServiceSong("15209868|fc", "fivesing", "晴天", null, null, cover, null, null)
+        val coverVersion = requireNotNull(dto.toSearchTrackRow(MusicServiceSource.FIVESING))
+        val backingTrack = requireNotNull(dto.copy(id = "15209868|bz").toSearchTrackRow(MusicServiceSource.FIVESING))
+        val restored = coverVersion.toSongInfo().toPersistedSong().toSongInfo()
+
+        assertEquals("fivesing_15209868|fc", coverVersion.stableId)
+        assertEquals("fivesing_15209868|bz", backingTrack.stableId)
+        assertEquals("15209868|fc", restored.id)
+        assertEquals(mapOf("songid" to "15209868", "songtype" to "fc"), restored.musicServiceExtra)
+        assertEquals(listOf(cover), SongCoverUrl.getPlayerCoverCandidates(restored))
+        assertNull(dto.copy(id = "15209868").toSearchTrackRow(MusicServiceSource.FIVESING))
+    }
+
+    @Test
     fun playbackTiersStaySourceSpecificAndDoNotBecomeDownloadOptions() {
         val soda = MusicServicePlaybackQuality.catalog(SongType.SODA)
         val migu = MusicServicePlaybackQuality.catalog(SongType.MIGU)
@@ -103,5 +142,16 @@ class MusicServicePlaybackSourceTest {
         assertFalse(MusicServicePlaybackQuality.PREVIEW in MusicServicePlaybackQuality.autoOrder(SongType.SODA))
         assertTrue(downloadOptionsForSongType(SongType.SODA).isEmpty())
         assertTrue(downloadOptionsForSongType(SongType.MIGU).isEmpty())
+        val newCatalogs = mapOf(
+            SongType.QIANQIAN to listOf("lossless", "high", "standard", "low"),
+            SongType.FIVESING to listOf("high", "higher", "standard"),
+        )
+        for ((type, tiers) in newCatalogs) {
+            assertEquals(tiers, MusicServicePlaybackQuality.catalog(type).map { it.wireValue })
+            assertEquals(MusicServicePlaybackQuality.STANDARD, MusicServicePlaybackQuality.autoOrder(type).first())
+            val standard = DownloadQualityChoice.MusicService(type, MusicServicePlaybackQuality.STANDARD)
+            assertEquals(standard, playbackQualityChoiceFromKey(standard.toPlaybackQualityKey()))
+            assertTrue(downloadOptionsForSongType(type).isEmpty())
+        }
     }
 }

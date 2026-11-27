@@ -16,6 +16,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.musicservice.MUSIC_SERVICE_MAX_SEARCH_PAGE
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.repository.KgRepository
@@ -233,12 +234,14 @@ class SearchViewModel @Inject constructor(
         val generation = searchGeneration
         searchJob = viewModelScope.launch {
             try {
-                val success = when (source) {
-                    SearchSource.KG -> searchKg(keyword, isNewSearch)
-                    SearchSource.WY -> searchWy(keyword, isNewSearch)
-                    SearchSource.KW -> searchLegacyKw(keyword, isNewSearch)
-                    SearchSource.KUWO_MUSIC_SERVICE, SearchSource.QQ, SearchSource.SODA, SearchSource.MIGU ->
-                        searchMusicService(requireNotNull(source.musicServiceSource), keyword, isNewSearch)
+                val service = source.musicServiceSource
+                val success = if (service != null) {
+                    searchMusicService(service, keyword, isNewSearch)
+                } else when (source.songType) {
+                    SongType.KG -> searchKg(keyword, isNewSearch)
+                    SongType.WY -> searchWy(keyword, isNewSearch)
+                    SongType.KW -> searchLegacyKw(keyword, isNewSearch)
+                    else -> error("未配置搜索音源：$source")
                 }
                 ensureActive()
                 _searchFailed.value = !success
@@ -306,14 +309,21 @@ class SearchViewModel @Inject constructor(
     private suspend fun searchMusicService(source: MusicServiceSource, keyword: String, isNewSearch: Boolean): Boolean {
         val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.SEARCH) ?: return false
         val firstPage = isNewSearch || runtime != musicSearchRuntime
-        val page = if (firstPage) 1 else songPage
-        val rows = musicServiceRepository.search(source, keyword, page, MUSIC_SERVICE_PAGE_LIMIT, runtime)
+        var page = if (firstPage) 1 else songPage
+        // 千千在上游分页后过滤 VIP 歌曲，尝试跨过空页再判断搜索结束。
+        val lastProbePage = if (source == MusicServiceSource.QIANQIAN) {
+            (page + 2).coerceAtMost(MUSIC_SERVICE_MAX_SEARCH_PAGE)
+        } else page
+        var rows = musicServiceRepository.search(source, keyword, page, MUSIC_SERVICE_PAGE_LIMIT, runtime)
+        while (rows.isEmpty() && page < lastProbePage) {
+            rows = musicServiceRepository.search(source, keyword, ++page, MUSIC_SERVICE_PAGE_LIMIT, runtime)
+        }
         coroutineContext.ensureActive()
         musicSearchRuntime = runtime
-        val previous = if (page == 1) emptyList() else _searchResults.value.orEmpty()
+        val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
         _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
         songPage = page + 1
-        isLastPage = rows.isEmpty()
+        isLastPage = rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 

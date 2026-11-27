@@ -269,4 +269,16 @@
     <color name="song_tag_migu_border_dark">#DF909A</color>
     <color name="song_tag_migu_fill_dark">#33DF909A</color>
     <color name="song_tag_migu_text_dark">#FFC0C8</color>
+    <color name="song_tag_qianqian_border">#749CCE</color>
+    <color name="song_tag_qianqian_fill">#EAF2FD</color>
+    <color name="song_tag_qianqian_text">#295D9C</color>
+    <color name="song_tag_fivesing_border">#AC92CB</color>
+    <color name="song_tag_fivesing_fill">#F4ECFA</color>
+    <color name="song_tag_fivesing_text">#69498E</color>
+    <color name="song_tag_qianqian_border_dark">#8AB8F0</color>
+    <color name="song_tag_qianqian_fill_dark">#338AB8F0</color>
+    <color name="song_tag_qianqian_text_dark">#B8DAFF</color>
+    <color name="song_tag_fivesing_border_dark">#C5A5EB</color>
+    <color name="song_tag_fivesing_fill_dark">#33C5A5EB</color>
+    <color name="song_tag_fivesing_text_dark">#E1CCFF</color>
 </resources>

@@ -38,10 +38,15 @@ enum class SongType {
     QQ,
     SODA,
     MIGU,
+    QIANQIAN,
+    FIVESING,
     ;
 
     /** 只开放单曲搜索和本机播放的试运行音源。 */
-    val isPlaybackTrial: Boolean get() = this == QQ || this == SODA || this == MIGU
+    val isPlaybackTrial: Boolean get() = when (this) {
+        QQ, SODA, MIGU, QIANQIAN, FIVESING -> true
+        else -> false
+    }
 
     companion object
 }

@@ -61,7 +61,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
-        "soda", "migu" -> {
+        "soda", "migu", "qianqian", "fivesing" -> {
             val type = SongType.fromCanonicalSource(prefix)
             MusicServicePlaybackQuality.catalog(type).firstOrNull { it.wireValue == value }
                 ?.let { DownloadQualityChoice.MusicService(type, it) }
@@ -78,7 +78,7 @@ fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> = wh
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
-    SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> emptyList()
+    SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> emptyList()
 }
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */

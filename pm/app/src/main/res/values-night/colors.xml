@@ -233,4 +233,10 @@
     <color name="song_tag_migu_border">#DF909A</color>
     <color name="song_tag_migu_fill">#43292E</color>
     <color name="song_tag_migu_text">#FFC0C8</color>
+    <color name="song_tag_qianqian_border">#8AB8F0</color>
+    <color name="song_tag_qianqian_fill">#263A51</color>
+    <color name="song_tag_qianqian_text">#B8DAFF</color>
+    <color name="song_tag_fivesing_border">#C5A5EB</color>
+    <color name="song_tag_fivesing_fill">#392B4C</color>
+    <color name="song_tag_fivesing_text">#E1CCFF</color>
 </resources>

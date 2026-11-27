@@ -67,6 +67,8 @@ fun SongType.toCanonicalSource(): String = when (this) {
     SongType.QQ -> "qq"
     SongType.SODA -> "soda"
     SongType.MIGU -> "migu"
+    SongType.QIANQIAN -> "qianqian"
+    SongType.FIVESING -> "fivesing"
     SongType.CLOUD -> "cloud"
     SongType.LOCAL -> "local"
 }
@@ -78,6 +80,8 @@ fun SongType.Companion.fromCanonicalSource(source: String): SongType =
         "qq" -> SongType.QQ
         "soda" -> SongType.SODA
         "migu" -> SongType.MIGU
+        "qianqian" -> SongType.QIANQIAN
+        "fivesing" -> SongType.FIVESING
         "cloud" -> SongType.CLOUD
         "local" -> SongType.LOCAL
         else -> SongType.KG

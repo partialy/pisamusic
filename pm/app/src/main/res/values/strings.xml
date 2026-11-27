@@ -1351,6 +1351,10 @@
     <string name="source_tag_migu">M</string>
     <string name="search_source_soda_name">汽水音乐</string>
     <string name="search_source_migu_name">咪咕音乐</string>
+    <string name="source_tag_qianqian">千</string>
+    <string name="source_tag_fivesing">5</string>
+    <string name="search_source_qianqian_name">千千音乐</string>
+    <string name="search_source_fivesing_name">5sing</string>
     <string name="music_service_trial_playback_only">该音源试运行期间仅支持搜索和播放</string>
     <string name="quality_ms_master">32 bit 母带</string>
     <string name="quality_ms_spatial">空间音频</string>

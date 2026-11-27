@@ -59,7 +59,7 @@ object SongCoverUrl {
             SongType.KG -> getKgImageUrl(coverUrl, size, fallback)
             SongType.WY -> getWyCoverSizeUrl(coverUrl, wySizeOf(size), fallback)
             SongType.KW -> getKuwoCoverUrl(coverUrl, size, fallback)
-            SongType.SODA, SongType.MIGU -> getRawRemoteCover(coverUrl).ifBlank { fallback }
+            SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> getRawRemoteCover(coverUrl).ifBlank { fallback }
             SongType.QQ -> coverUrl?.trim().orEmpty().ifBlank { fallback }
             SongType.CLOUD -> coverUrl?.trim().orEmpty().ifBlank { fallback }
         }

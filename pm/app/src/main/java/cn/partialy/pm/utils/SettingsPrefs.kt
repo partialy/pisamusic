@@ -168,7 +168,7 @@ object SettingsPrefs {
         SongType.WY -> KEY_PLAYBACK_QUALITY_WY
         SongType.KW -> KEY_PLAYBACK_QUALITY_KW
         SongType.CLOUD -> KEY_PLAYBACK_QUALITY_CLOUD
-        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> null
+        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
     }
 
     /** 读取指定音源的默认下载音质键；未配置或为「每次询问」时返回 null。 */
@@ -196,7 +196,7 @@ object SettingsPrefs {
     private fun downloadQualityPrefKey(type: SongType): String? = when (type) {
         SongType.KG -> KEY_DOWNLOAD_QUALITY_KG
         SongType.WY -> KEY_DOWNLOAD_QUALITY_WY
-        SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU -> null
+        SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
     }
 
     fun getAudioCacheMaxMb(context: Context): Long {
