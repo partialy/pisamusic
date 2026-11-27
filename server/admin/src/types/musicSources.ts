@@ -1,4 +1,4 @@
-export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu"] as const;
+export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing"] as const;
 export type MusicSourceId = typeof musicSourceIds[number];
 export const musicEndpointKeys = [
   "kgBaseUrl", "wyBaseUrl", "kwBaseUrl", "proxyBaseUrl", "kgSongUrl", "wySongUrl", "wySongUrlV1",

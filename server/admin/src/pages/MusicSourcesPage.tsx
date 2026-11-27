@@ -10,6 +10,7 @@ import {
 
 const sourceNames: Record<MusicSourceId, string> = {
   kg: "酷狗", wy: "网易云音乐", kw: "酷我", qq: "QQ 音乐", soda: "汽水音乐", migu: "咪咕音乐",
+  qianqian: "千千音乐", fivesing: "5sing",
 };
 const capabilityKeys = Object.keys(musicCapabilityLabels) as MusicCapability[];
 const legacyKeys: Partial<Record<MusicSourceId, readonly (typeof musicEndpointKeys[number])[]>> = {
@@ -22,7 +23,7 @@ function addresses(config: MusicSourcesConfig): Record<string, string> {
   return Object.fromEntries(Object.entries({
     ...config.legacyEndpoints, msBaseUrl: config.serviceBaseUrl,
     ...Object.fromEntries(musicSourceIds.flatMap(id => {
-      const url = config.sources[id].serviceBaseUrl;
+      const url = config.sources[id]?.serviceBaseUrl;
       return url ? [[id, url]] : [];
     })),
   }).filter(([, url]) => url?.trim()));
@@ -53,6 +54,7 @@ export default function MusicSourcesPage() {
       action={<Button onClick={() => setAttempt(value => value + 1)}>重试</Button>} /> : <Spin />;
   }
 
+  const availableSources = musicSourceIds.filter(id => draft.sources[id] && baseline.supported[id]);
   const changed = JSON.stringify(draft) !== JSON.stringify(baseline.config);
   const updateSource = (id: MusicSourceId, patch: Partial<MusicSourceConfig>) => {
     setDraft({ ...draft, sources: { ...draft.sources, [id]: { ...draft.sources[id], ...patch } } });
@@ -98,7 +100,7 @@ export default function MusicSourcesPage() {
         </Space>
       </Card>
       <Card title="能力矩阵">
-        <Table<MusicSourceId> size="small" rowKey={id => id} pagination={false} dataSource={[...musicSourceIds]}
+        <Table<MusicSourceId> size="small" rowKey={id => id} pagination={false} dataSource={availableSources}
           scroll={{ x: 960 }}
           expandable={{ expandedRowRender: id => <Space direction="vertical" className="w-full">
             {legacyKeys[id]?.map(key => <label key={key} className="block">{key}
@@ -147,8 +149,8 @@ export default function MusicSourcesPage() {
           ...draft, serviceBaseUrl: replaced.msBaseUrl ?? draft.serviceBaseUrl,
           legacyEndpoints: { ...draft.legacyEndpoints, ...Object.fromEntries(musicEndpointKeys.flatMap(key =>
             replaced[key] ? [[key, replaced[key]]] : [])) },
-          sources: Object.fromEntries(musicSourceIds.map(id => [id, replaced[id]
-            ? { ...draft.sources[id], serviceBaseUrl: replaced[id] } : draft.sources[id]])) as MusicSourcesConfig["sources"],
+          sources: { ...draft.sources, ...Object.fromEntries(availableSources.flatMap(id =>
+            replaced[id] ? [[id, { ...draft.sources[id], serviceBaseUrl: replaced[id] }]] : [])) },
         });
       }} />
       {changedAddressKeys.length > 0 && <Card size="small" title="地址修改预览">
