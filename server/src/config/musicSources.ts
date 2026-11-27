@@ -1,6 +1,8 @@
-import { isMusicServiceBaseUrl, type MusicServiceConfig } from "./musicServiceConfig";
+import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
 
-export const MUSIC_SOURCE_IDS = ["kg", "wy", "kw", "qq", "soda", "migu"] as const;
+const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing"] as const;
+const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
+export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
 export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
 export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
@@ -13,6 +15,8 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   qq: ["search", "play"],
   soda: ["search", "play", "quality"],
   migu: ["search", "play", "quality"],
+  qianqian: ["search", "play", "quality"],
+  fivesing: ["search", "play", "quality"],
 };
 
 export const MUSIC_LEGACY_ENDPOINTS = [
@@ -66,6 +70,15 @@ export function musicSourceTrustedEndpoints(endpoints: Record<string, string>): 
   return ["auth", "music", "stream", "account"].map(key => endpoints[key] ?? "");
 }
 
+function newTrialSource(): SourceConfig {
+  return { enabled: false, trial: true, disabledCapabilities: [] };
+}
+
+export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
+  for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
+  return config;
+}
+
 export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
   const enabled = new Set<string>(legacy.enabledSources);
   const hasKuwoService = enabled.has("kw");
@@ -73,11 +86,9 @@ export function migrateMusicSources(endpoints: Record<string, string>, legacy: M
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
       key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key) && value.trim())) },
-    sources: sourceMap(id => ({
-      enabled: id === "kg" || id === "wy" || id === "kw" || enabled.has(id),
-      trial: id === "qq" || id === "soda" || id === "migu",
-      disabledCapabilities: [],
-    })),
+    sources: sourceMap(id => id === "kg" || id === "wy" || id === "kw"
+      ? { enabled: true, trial: false, disabledCapabilities: [] }
+      : { ...newTrialSource(), enabled: enabled.has(id) }),
     kuwo: {
       legacySearch: true,
       musicServiceSearch: hasKuwoService,
@@ -120,7 +131,7 @@ export function projectMusicEndpoints(config: MusicSourcesConfig, endpoints: Rec
 export function projectLegacyMusicConfig(config: MusicSourcesConfig): MusicServiceConfig {
   const effective = effectiveMusicSources(config);
   if (!config.serviceBaseUrl) return { enabledSources: [] };
-  return { enabledSources: (["kw", "qq", "soda", "migu"] as const).filter(id => {
+  return { enabledSources: MUSIC_SERVICE_SOURCES.filter(id => {
     const source = effective.sources[id];
     if (!source.capabilities.includes("search") || !source.capabilities.includes("play")) return false;
     if (id === "kw") return effective.kuwo.musicServiceSearch && effective.kuwo.playbackRoute !== "legacy";
@@ -143,7 +154,7 @@ export function applyLegacyMusicChanges(
   if (endpoints?.msBaseUrl !== undefined) next.serviceBaseUrl = endpoints.msBaseUrl;
   if (legacy) {
     const projected = projectLegacyMusicConfig(config).enabledSources;
-    for (const id of ["kw", "qq", "soda", "migu"] as const) {
+    for (const id of MUSIC_SERVICE_SOURCES) {
       const enabled = legacy.enabledSources.includes(id);
       if (enabled === projected.includes(id)) continue;
       if (id === "kw") {
@@ -198,6 +209,9 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
       return url ? [[key, url]] : [];
     })) },
     sources: sourceMap(id => {
+      if (!Object.prototype.hasOwnProperty.call(sources, id) && MATRIX_ONLY_SOURCES.some(source => source === id)) {
+        return previous.sources[id];
+      }
       const source = record(sources[id]);
       const disabled = source.disabledCapabilities;
       if (typeof source.enabled !== "boolean" || typeof source.trial !== "boolean" || !Array.isArray(disabled) ||
@@ -223,7 +237,7 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
 }
 
 export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {
-  for (const id of ["kw", "qq", "soda", "migu"] as const) {
+  for (const id of MANAGED_SERVICE_SOURCES) {
     if (!config.sources[id].enabled) continue;
     if (id === "kw" && !config.kuwo.musicServiceSearch && config.kuwo.playbackRoute === "legacy") continue;
     if (!(config.sources[id].serviceBaseUrl || config.serviceBaseUrl)) {

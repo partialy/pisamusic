@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import type { DbTransaction } from "../core/types";
 import {
-  effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, type MusicSourcesConfig,
+  effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, restoreMusicSourceDefaults, type MusicSourcesConfig,
 } from "../../config/musicSources";
 
 const KEY = "bootstrap.musicSources";
 
 export async function readStoredMusicSources(db: DbTransaction): Promise<MusicSourcesConfig | undefined> {
   const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [KEY]);
-  return row ? JSON.parse(row.value_json) as MusicSourcesConfig : undefined;
+  return row ? restoreMusicSourceDefaults(JSON.parse(row.value_json) as MusicSourcesConfig) : undefined;
 }
 
 export async function writeMusicSources(db: DbTransaction, config: MusicSourcesConfig): Promise<void> {

@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { initializeDatabase } from "../db/appDb";
+import { writeMusicSources } from "../db/system/musicSourcesStore";
 import { readAppConfig, saveAppConfigSections } from "../db/system/systemConfigStore";
 import { getAdminMusicSources, updateAdminMusicSources } from "./musicSourcesService";
 
@@ -19,8 +20,23 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     draft.sources.migu.enabled = true;
     draft.sources.migu.serviceBaseUrl = "https://gateway.partialy.cn/edge/music-service/";
     draft.sources.kg.disabledCapabilities = ["download"];
-    await updateAdminMusicSources(draft, before.revision);
-    await assert.rejects(updateAdminMusicSources(draft, before.revision), /已更新/);
+    const oldConfig = structuredClone(draft);
+    Reflect.deleteProperty(oldConfig.sources, "qianqian");
+    Reflect.deleteProperty(oldConfig.sources, "fivesing");
+    await writeMusicSources(db, oldConfig);
+
+    const upgraded = await getAdminMusicSources();
+    for (const source of ["qianqian", "fivesing"] as const) {
+      assert.deepEqual(upgraded.config.sources[source], { enabled: false, trial: true, disabledCapabilities: [] });
+      assert.deepEqual(upgraded.supported[source], ["search", "play", "quality"]);
+      assert.deepEqual(upgraded.effective.sources[source].capabilities, []);
+    }
+    draft.sources.qianqian.enabled = true;
+    draft.sources.qianqian.disabledCapabilities = ["quality"];
+    draft.sources.fivesing.enabled = true;
+    draft.sources.fivesing.serviceBaseUrl = "https://gateway.partialy.cn/edge/fivesing/";
+    await updateAdminMusicSources(draft, upgraded.revision);
+    await assert.rejects(updateAdminMusicSources(draft, upgraded.revision), /已更新/);
     await assert.rejects(saveAppConfigSections({ bootstrap: { endpoints: {
       msBaseUrl: "https://untrusted.example/music-service/",
     } } }), /已信任/);
@@ -28,6 +44,8 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     const { bootstrap } = await readAppConfig();
     assert.equal(bootstrap.musicSources?.sources.migu.serviceBaseUrl, draft.sources.migu.serviceBaseUrl);
     assert.equal(bootstrap.musicSources?.sources.kg.capabilities.includes("download"), false);
+    assert.deepEqual(bootstrap.musicSources?.sources.qianqian.capabilities, ["search", "play"]);
+    assert.equal(bootstrap.musicSources?.sources.fivesing.serviceBaseUrl, draft.sources.fivesing.serviceBaseUrl);
     assert.deepEqual(bootstrap.musicService.enabledSources, ["soda", "migu"]);
     assert.equal(saved.bootstrap.endpoints.msBaseUrl, draft.serviceBaseUrl);
   } finally {

@@ -16,4 +16,4 @@
 
 新增地址必须是可信的 HTTPS 网关地址，允许路径前缀。额外可信网关可通过 `MUSIC_SOURCE_GATEWAY_ORIGINS` 登记，以逗号分隔纯 origin。试运行只控制客户端标记。关闭下载后，服务端在配额事务内拒绝新批次。
 
-旧客户端继续读取兼容字段。启动配置及酷我路由见[启动配置](../config/getBootstrap.md)。
+千千 (`qianqian`) 与 5sing (`fivesing`) 默认关闭，试运行标记默认开启，支持配置单曲搜索、播放、音质与服务地址。旧客户端继续读取兼容字段。启动配置及酷我路由见[启动配置](../config/getBootstrap.md)。
