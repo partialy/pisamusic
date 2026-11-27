@@ -175,6 +175,11 @@
     <string name="lyric_settings_button_cd">歌词样式</string>
     <string name="lyric_settings_title">歌词样式</string>
     <string name="lyric_settings_use_word_lyric">使用逐字歌词</string>
+    <string name="lyric_settings_secondary_label">副歌词显示</string>
+    <string name="lyric_settings_secondary_picker_title">选择副歌词显示</string>
+    <string name="lyric_settings_secondary_translation">翻译</string>
+    <string name="lyric_settings_secondary_romanization">音译</string>
+    <string name="lyric_settings_secondary_off">关闭</string>
     <string name="lyric_settings_font_size">字号</string>
     <string name="lyric_settings_normal_color">常规行颜色</string>
     <string name="lyric_settings_current_color">当前行颜色</string>

@@ -17,7 +17,9 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.LyricColorPresetsActivity
 import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
 import cn.partialy.pm.databinding.BottomSheetLyricSettingsBinding
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
+import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.player.lyricstyle.LyricColorPresetRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
@@ -59,8 +61,15 @@ object LyricSettingsSheet {
                 style = LyricDisplayPrefs.readStyle(activity),
                 useWordLyrics = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
                 effectConfig = LyricEffectConfigRepository.read(activity),
+                secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
             )
             onChanged()
+        }
+
+        fun secondaryModeLabel(mode: SecondaryLyricMode): String = when (mode) {
+            SecondaryLyricMode.TRANSLATION -> activity.getString(R.string.lyric_settings_secondary_translation)
+            SecondaryLyricMode.ROMANIZATION -> activity.getString(R.string.lyric_settings_secondary_romanization)
+            SecondaryLyricMode.OFF -> activity.getString(R.string.lyric_settings_secondary_off)
         }
 
         val dm = activity.resources.displayMetrics.density
@@ -211,6 +220,8 @@ object LyricSettingsSheet {
             binding.lyricSettingsWordScaleSwitch.isChecked = style.wordScaleEnabled
             binding.lyricSettingsUseWordLyricSwitch.isChecked =
                 LyricDisplayPrefs.isUseWordLyricEnabled(activity)
+            binding.lyricSettingsSecondaryValue.text =
+                secondaryModeLabel(LyricDisplayPrefs.getSecondaryLyricMode(activity))
             binding.lyricSettingsStatusBarSwitch.isChecked = StatusBarLyricPrefs.isEnabled(activity)
 
             val effectConfig = LyricEffectConfigRepository.read(activity)
@@ -343,6 +354,32 @@ object LyricSettingsSheet {
             if (syncing) return@setOnCheckedChangeListener
             LyricDisplayPrefs.setUseWordLyricEnabled(activity, isChecked)
             notifyChanged()
+        }
+
+        binding.lyricSettingsSecondaryRow.setOnClickListener {
+            fontStepper.stop()
+            enlargedStepper.stop()
+            val modes = listOf(
+                SecondaryLyricMode.TRANSLATION,
+                SecondaryLyricMode.ROMANIZATION,
+                SecondaryLyricMode.OFF,
+            )
+            val options = modes.map { mode ->
+                SettingsOption(id = mode.prefValue, label = secondaryModeLabel(mode))
+            }
+            val current = LyricDisplayPrefs.getSecondaryLyricMode(activity)
+            val selectedIndex = modes.indexOf(current).coerceAtLeast(0)
+            activity.lifecycleScope.launch {
+                val picked = showSettingsOptionPicker(
+                    context = activity,
+                    title = activity.getString(R.string.lyric_settings_secondary_picker_title),
+                    options = options,
+                    selectedIndex = selectedIndex,
+                ) ?: return@launch
+                val nextMode = SecondaryLyricMode.fromPref(picked.id)
+                LyricDisplayPrefs.setSecondaryLyricMode(activity, nextMode)
+                loadUiFromPrefs()
+            }
         }
 
         binding.lyricSettingsCurrentEnlargedSwitch.setOnCheckedChangeListener { _, isChecked ->
