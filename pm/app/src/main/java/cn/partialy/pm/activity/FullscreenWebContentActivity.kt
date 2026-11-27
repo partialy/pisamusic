@@ -30,6 +30,7 @@ import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
+import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
 import dagger.hilt.android.AndroidEntryPoint
 import org.json.JSONObject
@@ -49,6 +50,9 @@ class FullscreenWebContentActivity : BaseActivity() {
 
     @Inject
     lateinit var songDownloadQuotaRepository: SongDownloadQuotaRepository
+
+    @Inject
+    lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
 
     private lateinit var binding: ActivityFullscreenWebContentBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
@@ -263,6 +267,19 @@ class FullscreenWebContentActivity : BaseActivity() {
         WebHostAccountQuotaBridge.fetchQuotaAsync(this, binding.fullscreenWebView, songDownloadQuotaRepository, callbackId)
     }
 
+    internal fun requestSystemApiAsync(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        if (!::binding.isInitialized) return
+        WebHostAccountQuotaBridge.requestSystemApiAsync(
+            this,
+            binding.fullscreenWebView,
+            webHostSystemApiProxy,
+            callbackId,
+            method,
+            path,
+            bodyJson,
+        )
+    }
+
     internal fun openNativeLogin() {
         LoginActivity.start(this)
     }
@@ -373,6 +390,11 @@ private class FullscreenWebJsBridge(activity: FullscreenWebContentActivity) {
     @JavascriptInterface
     fun fetchDownloadQuota(callbackId: String?) {
         ref.get()?.fetchDownloadQuotaAsync(callbackId)
+    }
+
+    @JavascriptInterface
+    fun requestSystemApi(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
     }
 
     @JavascriptInterface
