@@ -18,7 +18,8 @@ fun downloadQualityCandidates(
 }
 
 internal fun downloadQualityRank(choice: DownloadQualityChoice): Int = when (choice) {
-    is DownloadQualityChoice.MusicService -> 0
+    is DownloadQualityChoice.MusicService ->
+        MusicServicePlaybackQuality.catalog(choice.type).asReversed().indexOf(choice.quality)
     is DownloadQualityChoice.Kugou -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
     is DownloadQualityChoice.NeteaseBr -> when {
         choice.br <= 128_000 -> 0

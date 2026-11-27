@@ -3,6 +3,7 @@ package cn.partialy.pm.network.musicservice
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -33,7 +34,9 @@ enum class MusicServiceSource(
     SODA("soda", "soda", SongType.SODA),
     MIGU("migu", "migu", SongType.MIGU),
     QIANQIAN("qianqian", "qianqian", SongType.QIANQIAN),
-    FIVESING("fivesing", "fivesing", SongType.FIVESING);
+    FIVESING("fivesing", "fivesing", SongType.FIVESING),
+    BILIBILI("bilibili", "bilibili", SongType.BILIBILI),
+    APPLE("apple", "apple", SongType.APPLE);
 
     companion object {
         fun forSongType(type: SongType): MusicServiceSource? = entries.firstOrNull { it.songType == type }
@@ -49,8 +52,12 @@ class MusicServiceRepository @Inject constructor(
 
     internal fun currentRuntime(): ConfigManager.RuntimeBootstrapState = configManager.getRuntimeBootstrapState()
 
-    fun runtimeFor(source: MusicServiceSource, capability: MusicCapability = MusicCapability.PLAY): ConfigManager.RuntimeBootstrapState? {
-        return currentRuntime().forMusicService(source, capability, configManager.isLocalMode())
+    fun runtimeFor(
+        source: MusicServiceSource,
+        capability: MusicCapability = MusicCapability.PLAY,
+        acceptedDownload: Boolean = false,
+    ): ConfigManager.RuntimeBootstrapState? {
+        return currentRuntime().forMusicService(source, capability, configManager.isLocalMode(), acceptedDownload)
     }
 
     suspend fun search(
@@ -123,10 +130,11 @@ class MusicServiceRepository @Inject constructor(
                 extra = when (source) {
                     MusicServiceSource.QQ -> mapOf("songmid" to id)
                     MusicServiceSource.SODA -> mapOf("track_id" to id)
-                    MusicServiceSource.MIGU -> songExtra
+                    MusicServiceSource.MIGU -> songExtra?.miguPlaybackFields()
                     MusicServiceSource.QIANQIAN -> mapOf("tsid" to id)
                     MusicServiceSource.FIVESING -> requireNotNull(fivesingSongFields(id))
-                    MusicServiceSource.KUWO -> null
+                    MusicServiceSource.BILIBILI -> requireNotNull(bilibiliSongFields(id))
+                    MusicServiceSource.KUWO, MusicServiceSource.APPLE -> null
                 },
             ),
             quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
@@ -153,8 +161,8 @@ internal fun ConfigManager.RuntimeBootstrapState.forMusicService(
     localMode: Boolean = false,
     acceptedDownload: Boolean = false,
 ): ConfigManager.RuntimeBootstrapState? {
-    val queuedKuwoDownload = acceptedDownload && source == MusicServiceSource.KUWO && capability == MusicCapability.DOWNLOAD
-    if (localMode || (!queuedKuwoDownload && !MusicSourceRuntime.can(source.songType, capability, this))) return null
+    val queuedDownload = acceptedDownload && capability == MusicCapability.DOWNLOAD
+    if (localMode || (!queuedDownload && !MusicSourceRuntime.can(source.songType, capability, this))) return null
     val config = musicSources ?: return takeIf { source.platform in it.musicServiceSources }
     if (source == MusicServiceSource.KUWO) {
         if (capability == MusicCapability.SEARCH && config.kuwo?.musicServiceSearch != true) return null
@@ -174,19 +182,18 @@ internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): Sear
         MusicServiceSource.KUWO -> extra?.get("rid")
         MusicServiceSource.QQ -> extra?.get("songmid")
         MusicServiceSource.SODA -> extra?.get("track_id")
-        MusicServiceSource.MIGU, MusicServiceSource.FIVESING -> id
+        MusicServiceSource.MIGU, MusicServiceSource.FIVESING, MusicServiceSource.BILIBILI, MusicServiceSource.APPLE -> id
         MusicServiceSource.QIANQIAN -> extra?.get("tsid")
     }
     val playId = sourceId?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
         ?: id?.trim()?.takeIf { it.isNotEmpty() && it != "0" && (source != MusicServiceSource.QQ || !it.all(Char::isDigit)) }
         ?: return null
+    if (source == MusicServiceSource.BILIBILI && bilibiliSongFields(playId) == null) return null
     val playbackExtra = when (source) {
         MusicServiceSource.MIGU -> buildMap {
-            for (key in listOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")) {
-                extra?.get(key)?.takeIf { it.isNotBlank() }?.let { put(key, it) }
-            }
+            extra?.let(::putAll)
             albumId?.takeIf { it.isNotBlank() }?.let { putIfAbsent("album_id", it) }
-        }.takeIf { it.isNotEmpty() }
+        }.miguPlaybackFields()
         MusicServiceSource.FIVESING -> fivesingSongFields(playId) ?: return null
         else -> null
     }
@@ -210,6 +217,14 @@ private fun fivesingSongFields(id: String): Map<String, String>? {
     val match = fivesingSongId.matchEntire(id) ?: return null
     val (songId, songType) = match.destructured
     return mapOf("songid" to songId, "songtype" to songType)
+}
+
+private val bilibiliSongId = Regex("""(BV[a-zA-Z0-9]{10})\|([1-9][0-9]*)""")
+
+internal fun bilibiliSongFields(id: String): Map<String, String>? {
+    val match = bilibiliSongId.matchEntire(id) ?: return null
+    val (bvid, cid) = match.destructured
+    return mapOf("bvid" to bvid, "cid" to cid)
 }
 
 private fun remoteCover(cover: String?): String {

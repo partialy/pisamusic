@@ -1353,6 +1353,10 @@
     <string name="search_source_migu_name">咪咕音乐</string>
     <string name="source_tag_qianqian">千</string>
     <string name="source_tag_fivesing">5</string>
+    <string name="source_tag_bilibili">B</string>
+    <string name="source_tag_apple">A</string>
+    <string name="search_source_bilibili_name">哔哩哔哩</string>
+    <string name="search_source_apple_name">Apple Music（试听）</string>
     <string name="search_source_qianqian_name">千千音乐</string>
     <string name="search_source_fivesing_name">5sing</string>
     <string name="music_service_trial_playback_only">该音源试运行期间仅支持搜索和播放</string>

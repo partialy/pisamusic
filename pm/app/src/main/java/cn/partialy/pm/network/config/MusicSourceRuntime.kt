@@ -39,7 +39,7 @@ object MusicSourceRuntime {
         }
         return when (type) {
             SongType.KW -> capability != MusicCapability.LYRICS
-            SongType.QIANQIAN, SongType.FIVESING -> false
+            SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> false
             SongType.QQ, SongType.SODA, SongType.MIGU -> id in state?.musicServiceSources.orEmpty() && (
                 capability == MusicCapability.SEARCH || capability == MusicCapability.PLAY ||
                     (capability == MusicCapability.QUALITY && type != SongType.QQ)

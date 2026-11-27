@@ -79,7 +79,7 @@ class DownloadLyricResolver @Inject constructor(
             .toDownloadVariants()
 
         SongType.CLOUD -> fetchCloudVariants(song)
-        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> DownloadLyricVariants.EMPTY
+        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> DownloadLyricVariants.EMPTY
     }
 
     private suspend fun fetchCloudVariants(song: SongInfo): DownloadLyricVariants {

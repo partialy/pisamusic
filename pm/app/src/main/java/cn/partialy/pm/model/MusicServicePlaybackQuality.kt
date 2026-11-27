@@ -17,10 +17,13 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
 
     companion object {
         fun catalog(type: SongType): List<MusicServicePlaybackQuality> = when (type) {
+            SongType.QQ -> listOf(STANDARD)
             SongType.SODA -> listOf(HIRES, LOSSLESS, SPATIAL, HIGH, HIGHER, STANDARD, PREVIEW)
             SongType.MIGU -> listOf(MASTER, SPATIAL, HIRES, LOSSLESS, HIGH, STANDARD, LOW)
             SongType.QIANQIAN -> listOf(LOSSLESS, HIGH, STANDARD, LOW)
             SongType.FIVESING -> listOf(HIGH, HIGHER, STANDARD)
+            SongType.BILIBILI -> listOf(HIGH, STANDARD, LOW)
+            SongType.APPLE -> listOf(PREVIEW)
             else -> emptyList()
         }
 
@@ -28,6 +31,8 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
             SongType.SODA -> listOf(STANDARD, HIGHER, HIGH)
             SongType.MIGU, SongType.QIANQIAN -> listOf(STANDARD, HIGH, LOW)
             SongType.FIVESING -> listOf(STANDARD, HIGHER, HIGH)
+            SongType.BILIBILI -> listOf(STANDARD, LOW)
+            SongType.APPLE -> listOf(PREVIEW)
             else -> emptyList()
         }
     }

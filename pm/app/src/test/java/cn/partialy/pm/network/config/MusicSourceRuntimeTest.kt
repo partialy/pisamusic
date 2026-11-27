@@ -63,16 +63,22 @@ class MusicSourceRuntimeTest {
     }
 
     @Test
-    fun anAcceptedKuwoDownloadKeepsTheConfiguredRouteWhenNewDownloadsAreDisabled() {
+    fun acceptedDownloadsKeepConfiguredRoutesWhenNewDownloadsAreDisabled() {
         val state = legacy.copy(musicSources = BootstrapMusicSources(
-            sources = mapOf("kw" to BootstrapMusicSource(
-                false, false, emptyList(), "https://gateway.partialy.cn/kuwo/",
-            )),
+            sources = mapOf(
+                "kw" to BootstrapMusicSource(false, false, emptyList(), "https://gateway.partialy.cn/kuwo/"),
+                "migu" to BootstrapMusicSource(true, true, listOf("play", "favorite"), "https://gateway.partialy.cn/migu/"),
+            ),
             kuwo = BootstrapKuwoRoutes(true, false, "music-service"),
         ))
         assertNull(state.forMusicService(MusicServiceSource.KUWO, MusicCapability.DOWNLOAD))
         assertEquals("https://gateway.partialy.cn/kuwo/", state.forMusicService(
             MusicServiceSource.KUWO, MusicCapability.DOWNLOAD, acceptedDownload = true,
+        )?.endpoints?.msBaseUrl)
+        assertNull(state.forMusicService(MusicServiceSource.MIGU, MusicCapability.DOWNLOAD))
+        assertTrue(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.FAVORITE, state))
+        assertEquals("https://gateway.partialy.cn/migu/", state.forMusicService(
+            MusicServiceSource.MIGU, MusicCapability.DOWNLOAD, acceptedDownload = true,
         )?.endpoints?.msBaseUrl)
     }
 }

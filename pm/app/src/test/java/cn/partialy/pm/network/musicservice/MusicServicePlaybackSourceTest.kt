@@ -3,7 +3,10 @@ package cn.partialy.pm.network.musicservice
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.download.downloadQualityCandidates
+import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.downloadOptionsForSongType
+import cn.partialy.pm.sync.SyncPayloads
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.player.PersistedSong
@@ -77,6 +80,11 @@ class MusicServicePlaybackSourceTest {
         assertEquals(id, CacheIdentity.create("migu", restored.id, "migu:standard").songId)
         assertEquals(cover, SongCoverUrl.getSongCover(restored, SongCoverUrl.SIZE_SMALL))
         assertEquals(listOf(cover), SongCoverUrl.getPlayerCoverCandidates(restored))
+        val favorite = requireNotNull(SyncPayloads.parseSong(SyncPayloads.songPayload(song, 1234L), SyncPayloads.songKey(song)))
+        assertEquals(restored.musicServiceExtra, favorite.musicServiceExtra)
+        assertEquals(id, favorite.id)
+        assertEquals(cover, favorite.cover)
+        assertEquals(1234L, favorite.favoritedAt)
         assertEquals(
             mapOf(
                 "content_id" to "600902000006889366",
@@ -131,7 +139,42 @@ class MusicServicePlaybackSourceTest {
     }
 
     @Test
-    fun playbackTiersStaySourceSpecificAndDoNotBecomeDownloadOptions() {
+    fun bilibiliRetainsPartIdentityAndUsesRefererOnlyForItsMediaCdn() {
+        val id = "BV1xJ411u76b|118609878"
+        val cover = "https://i0.hdslb.com/bfs/archive/cover.jpg"
+        val item = MusicServiceSong(id, "bilibili", "风居住的街道", "钢琴演奏者", null, cover, 263, null)
+        val song = requireNotNull(item.toSearchTrackRow(MusicServiceSource.BILIBILI)).toSongInfo()
+        val favorite = requireNotNull(SyncPayloads.parseSong(SyncPayloads.songPayload(song)))
+        assertEquals(id, favorite.id)
+        assertEquals(cover, favorite.cover)
+        assertEquals(mapOf("bvid" to "BV1xJ411u76b", "cid" to "118609878"), bilibiliSongFields(favorite.id))
+        assertNull(item.copy(id = "BV1xJ411u76b").toSearchTrackRow(MusicServiceSource.BILIBILI))
+        assertEquals(mapOf("Referer" to "https://www.bilibili.com/"),
+            musicServiceMediaHeaders(SongType.BILIBILI, "https://upos-sz-mirrorcos.bilivideo.com/audio.m4s"))
+        assertTrue(musicServiceMediaHeaders(SongType.BILIBILI, "https://not-bilivideo.com/audio.m4s").isEmpty())
+        assertEquals(listOf("bilibili:high", "bilibili:standard", "bilibili:low"),
+            downloadOptionsForSongType(song.type).map { it.choice.toPlaybackQualityKey() })
+    }
+
+    @Test
+    fun appleKeepsOriginalCoverAndOffersOnlyPreview() {
+        val cover = "https://is1-ssl.mzstatic.com/image/thumb/Music/cover.jpg/600x600bb.jpg"
+        val item = MusicServiceSong("443010651", "apple", "Steep Hills of Vicodin Tears", "A Winged Victory for the Sullen",
+            null, cover, 266, mapOf("isrc" to "TESTISRC01"))
+        val song = requireNotNull(item.toSearchTrackRow(MusicServiceSource.APPLE)).toSongInfo()
+        val favorite = requireNotNull(SyncPayloads.parseSong(SyncPayloads.songPayload(song)))
+        assertEquals("apple", favorite.source)
+        assertEquals("443010651", favorite.id)
+        assertEquals(cover, favorite.cover)
+        assertEquals(listOf(cover), SongCoverUrl.getPlayerCoverCandidates(song))
+        val preview = DownloadQualityChoice.MusicService(SongType.APPLE, MusicServicePlaybackQuality.PREVIEW)
+        assertEquals(preview, playbackQualityChoiceFromKey("apple:preview"))
+        assertEquals(listOf(MusicServicePlaybackQuality.PREVIEW), MusicServicePlaybackQuality.catalog(song.type))
+        assertTrue(downloadOptionsForSongType(song.type).isEmpty())
+    }
+
+    @Test
+    fun fullPlaybackTiersCanBeDownloadedWithoutAccountQualityRestrictions() {
         val soda = MusicServicePlaybackQuality.catalog(SongType.SODA)
         val migu = MusicServicePlaybackQuality.catalog(SongType.MIGU)
         assertEquals(listOf("hires", "lossless", "spatial", "high", "higher", "standard", "preview"), soda.map { it.wireValue })
@@ -140,18 +183,23 @@ class MusicServicePlaybackSourceTest {
         assertEquals(choice, playbackQualityChoiceFromKey(choice.toPlaybackQualityKey()))
         assertNull(playbackQualityChoiceFromKey("migu:preview"))
         assertFalse(MusicServicePlaybackQuality.PREVIEW in MusicServicePlaybackQuality.autoOrder(SongType.SODA))
-        assertTrue(downloadOptionsForSongType(SongType.SODA).isEmpty())
-        assertTrue(downloadOptionsForSongType(SongType.MIGU).isEmpty())
+        val guest = MusicQualityAccessState(loggedIn = false, vipActive = false)
+        val sodaStandard = DownloadQualityChoice.MusicService(SongType.SODA, MusicServicePlaybackQuality.STANDARD)
+        assertEquals(listOf(sodaStandard), downloadQualityCandidates(SongType.SODA, sodaStandard, guest))
+        assertTrue(downloadOptionsForSongType(SongType.MIGU).any { it.choice == choice })
+        assertEquals(listOf("qq:standard"), downloadOptionsForSongType(SongType.QQ).map { it.choice.toPlaybackQualityKey() })
         val newCatalogs = mapOf(
+            SongType.SODA to soda.filterNot { it == MusicServicePlaybackQuality.PREVIEW }.map { it.wireValue },
+            SongType.MIGU to migu.map { it.wireValue },
             SongType.QIANQIAN to listOf("lossless", "high", "standard", "low"),
             SongType.FIVESING to listOf("high", "higher", "standard"),
         )
         for ((type, tiers) in newCatalogs) {
-            assertEquals(tiers, MusicServicePlaybackQuality.catalog(type).map { it.wireValue })
+            assertEquals(tiers.map { "${type.name.lowercase()}:$it" },
+                downloadOptionsForSongType(type).map { it.choice.toPlaybackQualityKey() })
             assertEquals(MusicServicePlaybackQuality.STANDARD, MusicServicePlaybackQuality.autoOrder(type).first())
             val standard = DownloadQualityChoice.MusicService(type, MusicServicePlaybackQuality.STANDARD)
             assertEquals(standard, playbackQualityChoiceFromKey(standard.toPlaybackQualityKey()))
-            assertTrue(downloadOptionsForSongType(type).isEmpty())
         }
     }
 }

@@ -194,7 +194,7 @@ class LyricRepository @Inject constructor(
                     val id = song.id.toLongOrNull() ?: return LyricContent.noLyrics()
                     wyRepository.getBestLyric(id).getOrNull()
                 }
-                SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
+                SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
             }
         } catch (_: Exception) {
             null

@@ -4,6 +4,7 @@ import android.content.Context
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -36,15 +37,9 @@ class SongDownloadQuotaRepository @Inject constructor(
     ): SongDownloadAcquireData = withContext(Dispatchers.IO) {
         val qualityKey = choice.toPlaybackQualityKey()
         val items = songs.map { song ->
-            val source = when (song.type) {
-                SongType.KG -> "kg"
-                SongType.WY -> "wy"
-                SongType.KW -> "kw"
-                SongType.CLOUD -> "cloud"
-                SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> error("当前音源不支持在线下载校验")
-            }
+            require(song.type != SongType.LOCAL) { "本地歌曲无需在线下载校验" }
             SongDownloadItemDto(
-                source = source,
+                source = song.type.toCanonicalSource(),
                 songId = song.id,
                 name = song.name.ifBlank { "未知歌曲" },
                 singer = song.artist,

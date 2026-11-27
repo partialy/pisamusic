@@ -14,9 +14,11 @@ class DownloadQualityFallbackTest {
             downloadQualityCandidates(SongType.KG, DownloadQualityChoice.Kugou("320"), regular))
     }
 
-    @Test fun restrictedChoiceCannotBeUsedEvenAsFirstCandidate() {
-        assertTrue(downloadQualityCandidates(SongType.KG, DownloadQualityChoice.Kugou("flac"), regular).isEmpty())
-        assertTrue(downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("hires"), guest).isEmpty())
+    @Test fun losslessChoicesAreAvailableRegardlessOfAccount() {
+        val flac = DownloadQualityChoice.Kugou("flac")
+        val hires = DownloadQualityChoice.NeteaseLevel("hires")
+        assertEquals(flac, downloadQualityCandidates(SongType.KG, flac, regular).first())
+        assertEquals(hires, downloadQualityCandidates(SongType.WY, hires, guest).first())
     }
 
     @Test fun wyStandardCanUseEquivalentBitrateEndpointWithoutUpgrade() {
@@ -24,11 +26,13 @@ class DownloadQualityFallbackTest {
             downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("standard"), guest))
     }
 
-    @Test fun wyRegularFallbackStillObeysAccountPolicy() {
-        val candidates = downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("exhigh"), regular)
-        assertEquals(DownloadQualityChoice.NeteaseLevel("exhigh"), candidates.first())
-        assertFalse(candidates.contains(DownloadQualityChoice.NeteaseBr(320_000)))
-        assertTrue(candidates.all { MusicQualityAccessPolicy.isChoiceAllowed(SongType.WY, it, regular) })
+    @Test fun wyExhighFallbackUsesEquivalentBitrateForAllAccountStates() {
+        val requested = DownloadQualityChoice.NeteaseLevel("exhigh")
+        val candidates = downloadQualityCandidates(SongType.WY, requested, guest)
+        assertEquals(requested, candidates.first())
+        assertTrue(candidates.contains(DownloadQualityChoice.NeteaseBr(320_000)))
+        assertEquals(candidates, downloadQualityCandidates(SongType.WY, requested, regular))
+        assertEquals(candidates, downloadQualityCandidates(SongType.WY, requested, vip))
     }
 
     @Test fun vipFallsBackOnlyAtOrBelowRequestedRank() {

@@ -6,6 +6,8 @@ import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSource
+import cn.partialy.pm.model.miguPlaybackFieldNames
+import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.model.toCanonicalPlaylist
 import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.model.toCanonicalSource
@@ -111,6 +113,11 @@ object SyncPayloads {
             vip = payload.booleanValue("vip"),
             playable = if (source == "local") false else payload.booleanValue("playable") ?: true,
             favoritedAt = payload.stringValue("favoritedAt").toDoubleOrNull()?.toLong()?.takeIf { it > 0 },
+            musicServiceExtra = if (source == "migu") {
+                payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
+                    miguPlaybackFieldNames.associateWith { fields.stringValue(it) }.miguPlaybackFields()
+                }
+            } else null,
         )
     }
 

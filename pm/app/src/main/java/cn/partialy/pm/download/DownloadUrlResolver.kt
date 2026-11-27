@@ -5,6 +5,8 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.kw.pickUrl
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ class DownloadUrlResolver @Inject constructor(
     private val wyRepository: WyRepository,
     private val kwRepository: KwRepository,
     private val cloudRepository: CloudMusicRepository,
+    private val musicServiceRepository: MusicServiceRepository,
 ) {
     suspend fun resolve(song: SongInfo, requested: DownloadQualityChoice, access: MusicQualityAccessState): ResolvedDownloadUrl {
         val candidates = downloadQualityCandidates(song.type, requested, access)
@@ -71,7 +74,14 @@ class DownloadUrlResolver @Inject constructor(
         val extension: String
         var actual = choice
         when (choice) {
-            is DownloadQualityChoice.MusicService -> throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+            is DownloadQualityChoice.MusicService -> {
+                val source = requireNotNull(MusicServiceSource.forSongType(song.type))
+                val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.DOWNLOAD, acceptedDownload = true)
+                    ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
+                raw = musicServiceRepository.getUrl(source, song.id, choice.quality.wireValue, runtime, songExtra = song.musicServiceExtra)
+                val stream = raw.toHttpUrlOrNull() ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
+                extension = musicServiceExtension(stream, choice)
+            }
             is DownloadQualityChoice.Kugou -> {
                 val response = kgRepository.getSongUrl(song.id, choice.quality).getOrThrow()
                 if (response.failProcess?.contains("buy") == true) throw DownloadResolutionException(DownloadFailureKind.PAID)
@@ -113,7 +123,26 @@ class DownloadUrlResolver @Inject constructor(
         if (raw == "buy") throw DownloadResolutionException(DownloadFailureKind.PAID)
         val url = raw.toHttpUrlOrNull() ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
-        val safeExtension = extension.lowercase().removePrefix(".").takeIf { it in setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff") } ?: "mp3"
-        return ResolvedDownloadUrl(raw, actual, safeExtension)
+        return ResolvedDownloadUrl(raw, actual, safeAudioExtension(extension) ?: "mp3")
     }
+
+    private fun musicServiceExtension(url: okhttp3.HttpUrl, choice: DownloadQualityChoice.MusicService): String {
+        // B 站的 m4s 为可独立播放的 MPEG-4 音轨。
+        if (choice.type == SongType.BILIBILI) return "m4a"
+        val pathFormat = url.pathSegments.lastOrNull().orEmpty().substringAfterLast('.', "")
+        for (hint in listOf(url.queryParameter("format"), pathFormat)) {
+            val format = hint?.lowercase()
+            if (format == "mp4") return "m4a"
+            safeAudioExtension(format)?.let { return it }
+        }
+        return when (choice.quality) {
+            MusicServicePlaybackQuality.MASTER, MusicServicePlaybackQuality.HIRES, MusicServicePlaybackQuality.LOSSLESS -> "flac"
+            MusicServicePlaybackQuality.SPATIAL -> "m4a"
+            MusicServicePlaybackQuality.LOW -> if (choice.type == SongType.QIANQIAN) "aac" else "mp3"
+            else -> if (choice.type == SongType.SODA) "m4a" else "mp3"
+        }
+    }
+
+    private fun safeAudioExtension(raw: String?): String? =
+        raw?.lowercase()?.removePrefix(".")?.takeIf { it in setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff") }
 }

@@ -19,7 +19,7 @@ sealed class DownloadQualityChoice {
     /** 酷我 /url quality */
     data class Kuwo(val quality: String) : DownloadQualityChoice()
 
-    /** 试运行音源仅用于播放。 */
+    /** music-service 播放接口使用的音质。 */
     data class MusicService(val type: SongType, val quality: MusicServicePlaybackQuality) : DownloadQualityChoice()
 
     /** 网盘歌曲由服务端按原始文件签发唯一播放地址。 */
@@ -61,7 +61,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
-        "soda", "migu", "qianqian", "fivesing" -> {
+        "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple" -> {
             val type = SongType.fromCanonicalSource(prefix)
             MusicServicePlaybackQuality.catalog(type).firstOrNull { it.wireValue == value }
                 ?.let { DownloadQualityChoice.MusicService(type, it) }
@@ -78,7 +78,11 @@ fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> = wh
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
-    SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> emptyList()
+    SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI ->
+        MusicServicePlaybackQuality.catalog(type)
+            .filter { it != MusicServicePlaybackQuality.PREVIEW }
+            .map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(type, it)) }
+    SongType.LOCAL, SongType.APPLE -> emptyList()
 }
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */

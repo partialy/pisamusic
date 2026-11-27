@@ -7,6 +7,8 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.musicservice.musicServiceMediaHeaders
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.net.URI
@@ -58,19 +60,18 @@ class RefreshingOriginDataSource private constructor(
         close()
         val cacheKey = LogicalMediaUri.parse(dataSpec.uri.toString())
             ?: throw IOException("unsupported logical media URI: ${dataSpec.uri}")
-        if (registry.descriptor(cacheKey) == null) {
-            throw IOException("origin descriptor is not registered for cache key: $cacheKey")
-        }
+        val descriptor = registry.descriptor(cacheKey)
+            ?: throw IOException("origin descriptor is not registered for cache key: $cacheKey")
         logicalUri = dataSpec.uri
 
         return try {
             val resolvedUrl = registry.resolveBlocking(cacheKey)
             try {
-                openFreshDelegate(dataSpec.withResolvedUri(resolvedUrl))
+                openFreshDelegate(dataSpec.withResolvedUri(resolvedUrl, descriptor.song.type))
             } catch (error: HttpDataSource.InvalidResponseCodeException) {
                 if (error.responseCode != 401 && error.responseCode != 403) throw error
                 val refreshedUrl = registry.refreshAfterRejectionBlocking(cacheKey, resolvedUrl)
-                openFreshDelegate(dataSpec.withResolvedUri(refreshedUrl))
+                openFreshDelegate(dataSpec.withResolvedUri(refreshedUrl, descriptor.song.type))
             }
         } catch (error: Throwable) {
             logicalUri = null
@@ -125,8 +126,9 @@ class RefreshingOriginDataSource private constructor(
         rejectedUrl: String,
     ): String = runBlocking { refreshAfterRejection(cacheKey, rejectedUrl) }
 
-    private fun DataSpec.withResolvedUri(url: String): DataSpec = buildUpon()
+    private fun DataSpec.withResolvedUri(url: String, songType: SongType): DataSpec = buildUpon()
         .setUri(Uri.parse(url))
+        .setHttpRequestHeaders(httpRequestHeaders + musicServiceMediaHeaders(songType, url))
         .build()
 
     class Factory(

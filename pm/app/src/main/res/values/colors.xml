@@ -281,4 +281,16 @@
     <color name="song_tag_fivesing_border_dark">#C5A5EB</color>
     <color name="song_tag_fivesing_fill_dark">#33C5A5EB</color>
     <color name="song_tag_fivesing_text_dark">#E1CCFF</color>
+    <color name="song_tag_bilibili_border">#DD85AE</color>
+    <color name="song_tag_bilibili_fill">#FDEDF5</color>
+    <color name="song_tag_bilibili_text">#A03367</color>
+    <color name="song_tag_bilibili_border_dark">#F094BE</color>
+    <color name="song_tag_bilibili_fill_dark">#33F094BE</color>
+    <color name="song_tag_bilibili_text_dark">#FFBBD8</color>
+    <color name="song_tag_apple_border">#DE717A</color>
+    <color name="song_tag_apple_fill">#FDEBED</color>
+    <color name="song_tag_apple_text">#A9243B</color>
+    <color name="song_tag_apple_border_dark">#F88393</color>
+    <color name="song_tag_apple_fill_dark">#33F88393</color>
+    <color name="song_tag_apple_text_dark">#FFACB7</color>
 </resources>

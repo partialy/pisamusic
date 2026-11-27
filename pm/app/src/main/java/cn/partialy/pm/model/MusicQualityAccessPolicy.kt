@@ -48,7 +48,7 @@ object MusicQualityAccessPolicy {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
-        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
+        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
     }
 
     /**
@@ -91,6 +91,6 @@ object MusicQualityAccessPolicy {
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.KW -> DownloadQualityChoice.Kuwo("standard")
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
-        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING -> null
+        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
     }
 }

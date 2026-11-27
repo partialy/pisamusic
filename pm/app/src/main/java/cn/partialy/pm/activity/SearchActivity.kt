@@ -241,6 +241,8 @@ class SearchActivity : BaseDownloadActivity() {
                 SearchSource.MIGU -> getString(R.string.search_source_migu_name)
                 SearchSource.QIANQIAN -> getString(R.string.search_source_qianqian_name)
                 SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
+                SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
+                SearchSource.APPLE -> getString(R.string.search_source_apple_name)
                 SearchSource.KG, SearchSource.WY -> source.name
             }
             row.contentDescription = getString(R.string.search_source_option_cd, sourceName)

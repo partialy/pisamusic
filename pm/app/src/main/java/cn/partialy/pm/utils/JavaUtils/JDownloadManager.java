@@ -9,6 +9,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -81,6 +82,7 @@ public class JDownloadManager {
             String album,
             String lyric,
             String sourceInfo,
+            Map<String, String> requestHeaders,
             DownloadCallback callback
     ) {
         executorService.execute(() -> {
@@ -106,6 +108,7 @@ public class JDownloadManager {
                             album,
                             lyric,
                             sourceInfo,
+                            requestHeaders,
                             downloadDir,
                             targetFile,
                             callback
@@ -142,6 +145,7 @@ public class JDownloadManager {
             String album,
             String lyric,
             String sourceInfo,
+            Map<String, String> requestHeaders,
             File downloadDir,
             File file,
             DownloadCallback callback
@@ -171,7 +175,7 @@ public class JDownloadManager {
                 return;
             }
 
-            transfer(taskId, url, partialFile, callback);
+            transfer(taskId, url, partialFile, requestHeaders, callback);
             if (isCancelled(taskId)) throw new DownloadCancelledException();
             if (pausedTaskIds.contains(taskId)) throw new DownloadPausedException();
             // 同步确认用户意图之后，处理阶段不可再暂停或取消。
@@ -244,7 +248,7 @@ public class JDownloadManager {
 
     private static final class DownloadPausedException extends Exception {}
 
-    private static void transfer(String id, String url, File part, DownloadCallback callback) throws Exception {
+    private static void transfer(String id, String url, File part, Map<String, String> requestHeaders, DownloadCallback callback) throws Exception {
         ResumeInfo saved = resumeInfo.get(id);
         long offset = part.isFile() ? part.length() : 0;
         String validator = saved == null ? null : cn.partialy.pm.download.DownloadResumePolicy.ifRangeValidator(saved.etag, saved.modified);
@@ -253,7 +257,9 @@ public class JDownloadManager {
         for (int attempt = 0; attempt < 2; attempt++) {
             if (isCancelled(id)) throw new DownloadCancelledException();
             if (pausedTaskIds.contains(id)) throw new DownloadPausedException();
-            Request.Builder builder = new Request.Builder().url(url).header("Accept-Encoding", "identity");
+            Request.Builder builder = new Request.Builder().url(url);
+            requestHeaders.forEach(builder::header);
+            builder.header("Accept-Encoding", "identity");
             if (canResume) builder.header("Range", "bytes=" + offset + "-").header("If-Range", validator);
             Call call = client.newCall(builder.build());
             activeCalls.put(id, call);

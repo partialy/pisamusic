@@ -87,6 +87,8 @@ object SongSourceTagBinder {
             SongType.MIGU -> R.string.source_tag_migu
             SongType.QIANQIAN -> R.string.source_tag_qianqian
             SongType.FIVESING -> R.string.source_tag_fivesing
+            SongType.BILIBILI -> R.string.source_tag_bilibili
+            SongType.APPLE -> R.string.source_tag_apple
             SongType.WY -> R.string.source_tag_wy
             SongType.CLOUD -> R.string.source_tag_cloud
             SongType.LOCAL -> R.string.source_tag_local
@@ -113,6 +115,8 @@ object SongSourceTagBinder {
                 SongType.MIGU -> triple(ctx, R.color.song_tag_migu_border, R.color.song_tag_migu_fill, R.color.song_tag_migu_text)
                 SongType.QIANQIAN -> triple(ctx, R.color.song_tag_qianqian_border, R.color.song_tag_qianqian_fill, R.color.song_tag_qianqian_text)
                 SongType.FIVESING -> triple(ctx, R.color.song_tag_fivesing_border, R.color.song_tag_fivesing_fill, R.color.song_tag_fivesing_text)
+                SongType.BILIBILI -> triple(ctx, R.color.song_tag_bilibili_border, R.color.song_tag_bilibili_fill, R.color.song_tag_bilibili_text)
+                SongType.APPLE -> triple(ctx, R.color.song_tag_apple_border, R.color.song_tag_apple_fill, R.color.song_tag_apple_text)
                 SongType.WY -> triple(ctx, R.color.song_tag_wy_border, R.color.song_tag_wy_fill, R.color.song_tag_wy_text)
                 SongType.CLOUD -> triple(ctx, R.color.song_tag_cloud_border, R.color.song_tag_cloud_fill, R.color.song_tag_cloud_text)
                 SongType.LOCAL -> triple(ctx, R.color.song_tag_local_border, R.color.song_tag_local_fill, R.color.song_tag_local_text)
@@ -125,6 +129,8 @@ object SongSourceTagBinder {
                 SongType.MIGU -> triple(ctx, R.color.song_tag_migu_border_dark, R.color.song_tag_migu_fill_dark, R.color.song_tag_migu_text_dark)
                 SongType.QIANQIAN -> triple(ctx, R.color.song_tag_qianqian_border_dark, R.color.song_tag_qianqian_fill_dark, R.color.song_tag_qianqian_text_dark)
                 SongType.FIVESING -> triple(ctx, R.color.song_tag_fivesing_border_dark, R.color.song_tag_fivesing_fill_dark, R.color.song_tag_fivesing_text_dark)
+                SongType.BILIBILI -> triple(ctx, R.color.song_tag_bilibili_border_dark, R.color.song_tag_bilibili_fill_dark, R.color.song_tag_bilibili_text_dark)
+                SongType.APPLE -> triple(ctx, R.color.song_tag_apple_border_dark, R.color.song_tag_apple_fill_dark, R.color.song_tag_apple_text_dark)
                 SongType.WY -> triple(ctx, R.color.song_tag_wy_border_dark, R.color.song_tag_wy_fill_dark, R.color.song_tag_wy_text_dark)
                 SongType.CLOUD -> triple(ctx, R.color.song_tag_cloud_border_dark, R.color.song_tag_cloud_fill_dark, R.color.song_tag_cloud_text_dark)
                 SongType.LOCAL -> triple(ctx, R.color.song_tag_local_border_dark, R.color.song_tag_local_fill_dark, R.color.song_tag_local_text_dark)

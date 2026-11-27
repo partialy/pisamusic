@@ -199,7 +199,10 @@ class DownloadQueueCoordinator @Inject constructor(
             return false
         }
         val queued = repository.requeue(task.id) ?: return false
-        val song = SongInfo(task.songId, task.source, task.title, task.artist, task.coverUrl, album = task.album)
+        val song = SongInfo(
+            task.songId, task.source, task.title, task.artist, task.coverUrl, album = task.album,
+            musicServiceExtra = task.musicServiceExtra,
+        )
         val request = Request(task.id, song, choice, queued.attemptGeneration, exactQuality = true)
         requests[task.id] = request
         queue.send(request)
