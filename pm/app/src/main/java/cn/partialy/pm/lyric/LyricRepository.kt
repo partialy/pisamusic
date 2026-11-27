@@ -124,7 +124,7 @@ class LyricRepository @Inject constructor(
         } catch (_: Exception) {
             ""
         }.trim()
-        val content = LyricParser.parseBest(text, source = "legacy_file")
+        val content = parseCachedLyrics(song, text, source = "legacy_file")
         if (!content.hasLyrics) return null
         mediaIndexDb.upsertLyric(song, text, source = content.source)
         return content
@@ -143,8 +143,9 @@ class LyricRepository @Inject constructor(
         val content = LyricParser.parseContent(raw)
         if (!content.hasLyrics) return null
         runCatching {
-            File(context.cacheDir, "local_${file.name}").writeText(raw.text)
-            mediaIndexDb.upsertLyric(song, raw.text, source = raw.source)
+            val cachedText = encodeCacheText(song, raw)
+            File(context.cacheDir, "local_${file.name}").writeText(cachedText)
+            mediaIndexDb.upsertLyric(song, cachedText, source = raw.source)
         }
         return content
     }
@@ -179,7 +180,7 @@ class LyricRepository @Inject constructor(
     }
 
     private fun parseCachedLyrics(song: SongInfo, text: String, source: String): LyricContent {
-        decodeWyBundle(text, source)?.let { bundled ->
+        decodeCachedBundle(song, text, source)?.let { bundled ->
             val parsed = LyricParser.parseContent(bundled)
             return if (parsed.hasLyrics) parsed else LyricContent.noLyrics()
         }
@@ -219,7 +220,8 @@ class LyricRepository @Inject constructor(
     }
 
     private fun encodeCacheText(song: SongInfo, raw: RawLyric): String {
-        if (song.type != SongType.WY) return raw.text
+        val hasSecondary = !raw.translatedText.isNullOrBlank() || !raw.romanText.isNullOrBlank()
+        if (song.type != SongType.WY && !hasSecondary) return raw.text
         val bundle = WyLyricCacheBundle(
             format = raw.format.name,
             text = raw.text,
@@ -229,13 +231,17 @@ class LyricRepository @Inject constructor(
         return WY_CACHE_BUNDLE_PREFIX + cacheGson.toJson(bundle)
     }
 
-    private fun decodeWyBundle(stored: String, source: String): RawLyric? {
+    private fun decodeCachedBundle(song: SongInfo, stored: String, source: String): RawLyric? {
         if (!stored.startsWith(WY_CACHE_BUNDLE_PREFIX)) return null
         val json = stored.removePrefix(WY_CACHE_BUNDLE_PREFIX)
         return runCatching {
             val bundle = cacheGson.fromJson(json, WyLyricCacheBundle::class.java) ?: return null
             val format = runCatching { LyricFormat.valueOf(bundle.format) }.getOrDefault(LyricFormat.LRC)
-            val resolvedSource = if (source.endsWith(WY_V2_SOURCE_SUFFIX)) source else "$source$WY_V2_SOURCE_SUFFIX"
+            val resolvedSource = if (song.type == SongType.WY && !source.endsWith(WY_V2_SOURCE_SUFFIX)) {
+                "$source$WY_V2_SOURCE_SUFFIX"
+            } else {
+                source
+            }
             RawLyric(
                 text = bundle.text,
                 format = format,

@@ -207,6 +207,27 @@ abstract class BaseDownloadActivity : BaseActivity() {
                     PmMessage.warning(this@BaseDownloadActivity, R.string.cloud_music_disabled_download)
                     return@launch
                 }
+                if (songs.size > 1) {
+                    val session = AccountSessionStore.read(this@BaseDownloadActivity)
+                    val maxBatchCount = downloadConfigManager.getBatchDownloadPolicy().resolveMaxCount(
+                        loggedIn = session.loggedIn,
+                        vipActive = session.vipActive,
+                        vipLevel = session.user.vipLevel,
+                    )
+                    if (maxBatchCount == null) {
+                        PmMessage.warning(this@BaseDownloadActivity, R.string.batch_download_login_required)
+                        LoginActivity.start(this@BaseDownloadActivity)
+                        return@launch
+                    }
+                    if (songs.size > maxBatchCount) {
+                        PmMessage.warning(
+                            this@BaseDownloadActivity,
+                            getString(R.string.batch_download_limit_exceeded, maxBatchCount),
+                        )
+                        return@launch
+                    }
+                    if (songs.size > 100 && !confirmPlaylistBatchSize(songs.size)) return@launch
+                }
                 val subtitle = if (songs.size == 1) {
                     getString(R.string.common_song_subtitle, song.artist, song.name)
                 } else {

@@ -99,40 +99,6 @@ internal object SecondaryLyricAligner {
         return updated
     }
 
-    fun mergeFromTimedLines(
-        target: List<LyricLine>,
-        source: List<LyricLine>,
-    ): List<LyricLine> {
-        if (target.isEmpty() || source.isEmpty()) return target
-        if (target.size == source.size) {
-            var sumDiff = 0L
-            var maxDiff = 0L
-            for (i in target.indices) {
-                val diff = abs(target[i].startTime - source[i].startTime)
-                sumDiff += diff
-                if (diff > maxDiff) maxDiff = diff
-            }
-            if (sumDiff / target.size <= 500L && maxDiff <= 1500L) {
-                return target.mapIndexed { index, line ->
-                    val src = source[index]
-                    val translated = src.translatedText?.trim()?.takeIf { it.isNotEmpty() } ?: line.translatedText
-                    val roman = src.romanText?.trim()?.takeIf { it.isNotEmpty() } ?: line.romanText
-                    line.copy(translatedText = translated, romanText = roman)
-                }
-            }
-        }
-        val transEntries = source.mapNotNull { src ->
-            src.translatedText?.trim()?.takeIf { it.isNotEmpty() }?.let { TimedSecondaryEntry(src.startTime, it) }
-        }
-        val romaEntries = source.mapNotNull { src ->
-            src.romanText?.trim()?.takeIf { it.isNotEmpty() }?.let { TimedSecondaryEntry(src.startTime, it) }
-        }
-        var merged = target
-        if (transEntries.isNotEmpty()) merged = matchEntries(merged, transEntries, isTranslation = true)
-        if (romaEntries.isNotEmpty()) merged = matchEntries(merged, romaEntries, isTranslation = false)
-        return merged
-    }
-
     private fun matchEntries(
         lines: List<LyricLine>,
         entries: List<TimedSecondaryEntry>,

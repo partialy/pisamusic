@@ -254,8 +254,8 @@ class WyRepository @Inject constructor(
                         text = it,
                         format = LyricFormat.LRC,
                         source = "network_wy_lrc",
-                        translatedText = transLrc,
-                        romanText = romaLrc,
+                        translatedText = transLrc ?: wordTransLrc,
+                        romanText = romaLrc ?: wordRomaLrc,
                     )
                 }
             val result = LyricVariants(
