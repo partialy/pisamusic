@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -25,7 +26,7 @@ import java.lang.reflect.Proxy
 class ServiceDiscoverySwrTest {
 
     @Test
-    fun `swr uses cached origin without blocking on remote discovery`() = runBlocking {
+    fun `startup uses cache and home refresh keeps the active origin without queuing a snapshot`() = runBlocking {
         var discoveryFetchCount = 0
         var healthCheckCount = 0
         val cachedDoc = CachedDiscoveryDocument(
@@ -50,10 +51,12 @@ class ServiceDiscoverySwrTest {
         )
         val snapshotStore = StartupSnapshotStore()
         var observedOrigin = ""
+        var startupCalls = 0
         val configManager = ConfigManager(
             systemApiService = startupApiService {
                 observedOrigin = manager.resolveApiUrl("/api/config/startup")
-                startupResponse()
+                startupCalls++
+                startupResponse(kgBaseUrl = if (startupCalls == 1) "https://kg.example.com" else "https://new-kg.example.com")
             },
             serviceDiscoveryManager = manager,
             startupSnapshotStore = snapshotStore,
@@ -70,6 +73,19 @@ class ServiceDiscoverySwrTest {
         assertEquals(0, healthCheckCount)
         assertEquals("https://kg.example.com/", configManager.getEndpoints().kgBaseUrl)
         assertEquals(data, snapshotStore.consume())
+        assertNull(snapshotStore.consume())
+
+        val activeDiscovery = manager.currentSnapshot()
+        val refreshed = configManager.refreshStartupBootstrap(sampleRequest(), "user-jwt")
+
+        assertSame(activeDiscovery, manager.currentSnapshot())
+
+        assertEquals(2, startupCalls)
+        assertEquals("https://cached.example.com/api/config/startup", observedOrigin)
+        assertEquals(0, discoveryFetchCount)
+        assertEquals(0, healthCheckCount)
+        assertEquals("https://new-kg.example.com", refreshed.bootstrap.endpoints.kgBaseUrl)
+        assertEquals("https://new-kg.example.com/", configManager.getEndpoints().kgBaseUrl)
         assertNull(snapshotStore.consume())
     }
 
@@ -195,6 +211,7 @@ class ServiceDiscoverySwrTest {
         code: Int = 0,
         success: Boolean = true,
         msg: String = "ok",
+        kgBaseUrl: String = "https://kg.example.com",
     ) = AndroidStartupResponse(
         msg = msg,
         code = code,
@@ -202,7 +219,7 @@ class ServiceDiscoverySwrTest {
         data = AndroidStartupData(
             bootstrap = BootstrapConfigData(
                 endpoints = BootstrapEndpoints(
-                    kgBaseUrl = "https://kg.example.com",
+                    kgBaseUrl = kgBaseUrl,
                     wyBaseUrl = "https://wy.example.com",
                     proxyBaseUrl = "https://proxy.example.com",
                     kwBaseUrl = "https://kw.example.com",

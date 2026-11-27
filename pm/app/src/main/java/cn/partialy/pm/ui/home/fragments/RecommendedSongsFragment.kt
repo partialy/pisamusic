@@ -99,6 +99,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding.recommendSwipeRefreshLayout.setOnRefreshListener {
+            (activity as? MainActivity)?.refreshStartupFromHome()
             pullRefreshing = true
             topCardsRequested = false
             viewModel.refresh()

@@ -20,6 +20,7 @@ import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.model.AgreementInfo
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
+import cn.partialy.pm.model.AndroidStartupResponse
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.DeviceReportRequest
@@ -276,10 +277,7 @@ class ConfigManager @Inject constructor(
     }
 
     private suspend fun refreshBootstrapConfigLocked() {
-        val attemptGeneration = synchronized(runtimeStateLock) {
-            check(!localMode) { "本地模式禁止刷新在线配置" }
-            runtimeGeneration
-        }
+        val attemptGeneration = onlineRuntimeGeneration()
         val discoverySnapshot = refreshServiceDiscovery()
         val bootstrapPath = discoverySnapshot.document.desktop.bootstrapPath.trimStart('/')
         val response = systemCall("配置下发失败") {
@@ -315,6 +313,17 @@ class ConfigManager @Inject constructor(
         )
     }
 
+    /** 首页主动刷新直接消费返回值，沿用当前运行时配置直到新快照发布。 */
+    suspend fun refreshStartupBootstrap(
+        request: AndroidStartupRequest,
+        bearerToken: String?,
+    ): AndroidStartupData = bootstrapMutex.withLock {
+        val attemptGeneration = onlineRuntimeGeneration()
+        val discoverySnapshot = serviceDiscoveryManager.currentSnapshot()
+        val response = requestStartup(request, bearerToken)
+        applyStartupResponse(discoverySnapshot, attemptGeneration, response)
+    }
+
     /**
      * 进程跳过启动页恢复（如后台回收后直接重建 Activity）时的静默校验：
      * - 只在当前进程尚未完成新鲜校验、未处于主动本地模式且非启动页冷启动流程时执行；
@@ -345,20 +354,13 @@ class ConfigManager @Inject constructor(
         refreshDiscoveryInBackground: Boolean,
         saveSnapshotForNotices: Boolean,
     ): AndroidStartupData {
-        val attemptGeneration = synchronized(runtimeStateLock) {
-            check(!localMode) { "本地模式禁止刷新在线配置" }
-            runtimeGeneration
-        }
-        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
-
+        val attemptGeneration = onlineRuntimeGeneration()
         val cachedSnapshot = serviceDiscoveryManager.prepareCachedOriginForStartup()
         var usedSnapshot = cachedSnapshot ?: refreshServiceDiscovery()
         var hitCache = cachedSnapshot != null
 
         val response = try {
-            systemCall("启动配置读取失败") {
-                systemApiService.androidStartup(authorization, request)
-            }
+            requestStartup(request, bearerToken)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // 若命中了服务停用(-233)等明确业务错误，或本轮已使用最新 discovery，直接向上抛出。
@@ -367,19 +369,12 @@ class ConfigManager @Inject constructor(
             }
             usedSnapshot = refreshServiceDiscovery()
             hitCache = false
-            systemCall("启动配置读取失败") {
-                systemApiService.androidStartup(authorization, request)
-            }
+            requestStartup(request, bearerToken)
         }
 
-        if (!response.success || response.code != 0) {
-            throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
-        }
-
-        publishBootstrapData(usedSnapshot, attemptGeneration, response.data.bootstrap)
-        sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
+        val data = applyStartupResponse(usedSnapshot, attemptGeneration, response)
         if (saveSnapshotForNotices) {
-            startupSnapshotStore.save(response.data)
+            startupSnapshotStore.save(data)
         }
 
         if (hitCache && refreshDiscoveryInBackground) {
@@ -387,6 +382,34 @@ class ConfigManager @Inject constructor(
                 runCatching { serviceDiscoveryManager.refresh() }
             }
         }
+        return data
+    }
+
+    private fun onlineRuntimeGeneration(): Long = synchronized(runtimeStateLock) {
+        check(!localMode) { "本地模式禁止刷新在线配置" }
+        runtimeGeneration
+    }
+
+    private suspend fun requestStartup(
+        request: AndroidStartupRequest,
+        bearerToken: String?,
+    ): AndroidStartupResponse {
+        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+        return systemCall("启动配置读取失败") {
+            systemApiService.androidStartup(authorization, request)
+        }
+    }
+
+    private suspend fun applyStartupResponse(
+        discoverySnapshot: ServiceDiscoverySnapshot,
+        attemptGeneration: Long,
+        response: AndroidStartupResponse,
+    ): AndroidStartupData {
+        if (!response.success || response.code != 0) {
+            throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
+        }
+        publishBootstrapData(discoverySnapshot, attemptGeneration, response.data.bootstrap)
+        sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
         return response.data
     }
 

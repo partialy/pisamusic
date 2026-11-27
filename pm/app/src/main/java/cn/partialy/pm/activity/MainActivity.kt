@@ -403,6 +403,10 @@ class MainActivity : BaseDownloadActivity() {
         }
     }
 
+    internal fun refreshStartupFromHome() {
+        startupCoordinator?.refreshFromHome()
+    }
+
     override fun onResume() {
         super.onResume()
         startupCoordinator?.onResume()

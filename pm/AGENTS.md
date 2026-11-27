@@ -45,6 +45,8 @@
 
 ## Android 架构
 
+- 首页推荐、云盘和歌单广场的手动下拉刷新同时请求 `POST /api/config/startup`，由 `MainStartupCoordinator` 合并并发刷新，沿用当前服务节点和运行时配置直至新配置生效。侧栏、音源能力和当前账号 VIP 状态随快照更新。协议、升级、专属消息和未读公告复用冷启动的呈现顺序，无需进入启动页。本地模式跳过请求，普通网络错误保留当前配置。
+
 - 启动升级、网络异常 Sheet 和错误/协议弹窗禁止点击遮罩、返回或拖动关闭，只能通过按钮执行启动分支；页面销毁仍主动释放。`SplashActivity` 采用原生 XML + Canvas 音柱（`SplashEqualizerView`）配合 `Theme.App.Splash` 渐变首帧（不再使用 WebView）；Release 下 `ServiceDiscoveryManager` 使用 SWR（优先读取 `ServiceDiscoveryPrefs` 缓存发起启动请求，失败或无缓存再同步拉取与探活，并在成功后后台刷新缓存），在 `SplashActivity.onCreate` 发起唯一 1 次加密 `POST /api/config/startup`（聚合设备上报、配置、更新、协议、公告、专属消息及账号静默刷新），完成后把快照暂存至 `StartupSnapshotStore` 并无延迟立即进入 `MainActivity`，由 `ui/home/MainStartupCoordinator` 优先消费内存快照零等待按需弹窗（快照缺失时自动回退单接口兜底）。遇到设备封禁或服务停用（`-233`）时不弹原生弹窗，立即带横向转场动画跳转全屏无返回按钮的 `ServiceInterceptActivity`（Edge-to-Edge 全屏、按 `insets / density` 注入 `--android-status-bar-height` / `--android-navigation-bar-height` CSS 变量、挂载 `window.AndroidIntercept` JSBridge，系统返回键仅通知 `window.onAndroidBackPressed` 且默认不关闭页面，当前默认加载占位 `https://example.com`）。通用加载层 `ui/dialog/PmLoadingDialog` 暂不接业务：全屏黑色透明遮罩与深色居中卡片、旋转 `ic_modal_loading_24`、默认“正在加载中...”，句柄支持主动关闭，默认 15 秒超时后关闭并经 `PmMessage.error` 提示“加载超时”。计时和动画随关闭/宿主销毁清理，后台暂停动画；只管理 UI，不隐式取消业务任务。调用约定见[组件索引](components.md)。
 - 轮廓输入框统一引用 `res/values/dimens.xml` 中的 `pm_text_input_corner_radius`（12dp）；M3 和 MaterialComponents 分别继承 `Widget.Pm.TextInput.Outlined.*` 样式，不覆盖各页面的描边、背景和错误提示。
 - 带输入/搜索的固定底部操作页必须开启 `applySystemBarsInsets(protectIme = true)`，并在 Manifest 声明 `adjustResize`；共享扩展保存根容器初始 padding，只补 IME 高度超出导航栏的差值，导航栏继续由页面底栏处理，禁止重复累计或把整块 IME 高度填到底栏。适用于歌单导入/管理、歌曲批量、本地音乐编辑、下载管理和酷狗登录导入；普通浏览页 mini-player 不随本次调整。
