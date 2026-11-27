@@ -30,6 +30,7 @@ object MusicSourceRuntime {
         localMode: Boolean = false,
     ): Boolean {
         if (type == SongType.LOCAL) return capability in setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
+        if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
         if (type == SongType.CLOUD) return true
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         val box = state?.musicSources

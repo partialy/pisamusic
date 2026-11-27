@@ -8,6 +8,7 @@ import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
 import cn.partialy.pm.model.BootstrapMusicService
 import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.model.BootstrapUserPermissions
 import com.google.gson.Gson
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,6 +91,11 @@ class BootstrapRuntimePrefs private constructor(
                     Gson().fromJson(it.toString(), BootstrapMusicSources::class.java)
                 },
                 batchDownload = batchDownload,
+                userPermissions = root.optJSONObject("userPermissions")?.let { obj ->
+                    BootstrapUserPermissions(
+                        downloadEnabled = obj.optBoolean("downloadEnabled", true),
+                    )
+                },
             )
         }.getOrNull()
     }
@@ -130,6 +136,12 @@ class BootstrapRuntimePrefs private constructor(
                             )
                         }
                     },
+                )
+            }
+            data.userPermissions?.let { permissions ->
+                put(
+                    "userPermissions",
+                    JSONObject().put("downloadEnabled", permissions.downloadEnabled),
                 )
             }
             put(

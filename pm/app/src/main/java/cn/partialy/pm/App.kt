@@ -33,6 +33,8 @@ class App : Application() {
         TokenManager.init(this)
         cn.partialy.pm.network.auth.AccountSessionStore.onLibraryAccountChanged {
             cn.partialy.pm.playlistcover.PlaylistCoverWork.request(this,replace=true)
+            val token = cn.partialy.pm.network.auth.AccountSessionStore.read(this).token.ifBlank { null }
+            configManager.refreshUserPermissionsInBackground(token)
         }
         cn.partialy.pm.playlistcover.PlaylistCoverWork.request(this,replace=true)
         SettingsPrefs.applyAutoAudioCacheIfNeeded(this)

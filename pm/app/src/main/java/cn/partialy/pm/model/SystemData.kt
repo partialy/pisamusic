@@ -23,6 +23,23 @@ data class BootstrapConfigData(
     val musicService: BootstrapMusicService? = null,
     val musicSources: BootstrapMusicSources? = null,
     val batchDownload: BootstrapBatchDownloadConfig? = null,
+    val userPermissions: BootstrapUserPermissions? = null,
+)
+
+data class BootstrapUserPermissions(
+    val downloadEnabled: Boolean = true,
+)
+
+data class UserPermissionsRefreshData(
+    val downloadEnabled: Boolean = true,
+    val musicSources: BootstrapMusicSources? = null,
+)
+
+data class UserPermissionsResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: UserPermissionsRefreshData? = null,
 )
 
 data class BootstrapBatchDownloadConfig(

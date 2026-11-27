@@ -100,7 +100,19 @@ class SongDownloadQuotaRepository @Inject constructor(
         val deviceToken = ServerDevicePrefs.getMessageToken(context)
         check(deviceToken.isNotBlank()) { "设备身份不可用，请联网后重试" }
         val authHeader = session.token.takeIf { expectedUserId.isNotBlank() }?.let { "Bearer $it" }
-        val result = api.acquireSongDownloadQuota(authHeader, deviceToken, body)
+        val result = try {
+            api.acquireSongDownloadQuota(authHeader, deviceToken, body)
+        } catch (error: HttpException) {
+            if (error.code() == 403) {
+                val msg = error.response()?.errorBody()?.string()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { raw -> runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull() }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "当前账号暂无下载权限"
+                throw ConfigManager.ApiException(403, msg)
+            }
+            throw error
+        }
         if (result.code == 401) throw ConfigManager.ApiException(401, result.msg)
         return result
     }

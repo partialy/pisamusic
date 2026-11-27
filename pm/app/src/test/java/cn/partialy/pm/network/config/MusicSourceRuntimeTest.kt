@@ -4,6 +4,7 @@ import cn.partialy.pm.model.BootstrapKuwoRoutes
 import cn.partialy.pm.model.BootstrapMusicQuality
 import cn.partialy.pm.model.BootstrapMusicSource
 import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.model.BootstrapUserPermissions
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.qualityOptionsForSongType
 import cn.partialy.pm.model.toPlaybackQualityKey
@@ -111,5 +112,27 @@ class MusicSourceRuntimeTest {
         assertEquals("https://gateway.partialy.cn/migu/", state.forMusicService(
             MusicServiceSource.MIGU, MusicCapability.DOWNLOAD, acceptedDownload = true,
         )?.endpoints?.msBaseUrl)
+    }
+
+    @Test
+    fun userDownloadPermissionOverridesAllSourcesIncludingCloud() {
+        val state = legacy.copy(
+            musicSources = BootstrapMusicSources(
+                sources = mapOf(
+                    "kg" to BootstrapMusicSource(true, false, listOf("search", "play", "download"), null),
+                    "qq" to BootstrapMusicSource(true, true, listOf("search", "play", "download"), "https://gateway.partialy.cn/qq/"),
+                ),
+                kuwo = null,
+            ),
+            userPermissions = BootstrapUserPermissions(downloadEnabled = false),
+        )
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state))
+        assertFalse(MusicSourceRuntime.can(SongType.QQ, MusicCapability.DOWNLOAD, state))
+        assertFalse(MusicSourceRuntime.can(SongType.CLOUD, MusicCapability.DOWNLOAD, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY, state))
+        assertTrue(MusicSourceRuntime.can(SongType.CLOUD, MusicCapability.PLAY, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state.copy(
+            userPermissions = BootstrapUserPermissions(downloadEnabled = true),
+        )))
     }
 }

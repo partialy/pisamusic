@@ -97,6 +97,11 @@ interface SystemApiService {
     @GET
     suspend fun getBootstrapConfig(@Url path: String): BootstrapConfigResponse
 
+    @GET("api/config/user-permissions")
+    suspend fun getUserPermissions(
+        @Header("Authorization") authorization: String?,
+    ): cn.partialy.pm.model.UserPermissionsResponse
+
     @POST("api/config/startup")
     suspend fun androidStartup(
         @Header("Authorization") authorization: String?,

@@ -24,6 +24,7 @@ import cn.partialy.pm.model.AndroidStartupResponse
 import cn.partialy.pm.model.BatchDownloadPolicy
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
+import cn.partialy.pm.model.BootstrapUserPermissions
 import cn.partialy.pm.model.DeviceReportRequest
 import cn.partialy.pm.model.DeviceReportResult
 import cn.partialy.pm.model.DynamicConfigInfo
@@ -116,6 +117,7 @@ class ConfigManager @Inject constructor(
         val musicServiceSources: Set<String> = emptySet(),
         val musicSources: BootstrapMusicSources? = null,
         val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
+        val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
     )
 
     internal data class RuntimeUrlTarget(
@@ -411,9 +413,53 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0) {
             throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
         }
-        publishBootstrapData(discoverySnapshot, attemptGeneration, response.data.bootstrap)
+        val mergedBootstrap = response.data.userPermissions?.let {
+            response.data.bootstrap.copy(userPermissions = it)
+        } ?: response.data.bootstrap
+        publishBootstrapData(discoverySnapshot, attemptGeneration, mergedBootstrap)
         sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
         return response.data
+    }
+
+    suspend fun refreshUserPermissions(bearerToken: String?) {
+        if (localMode || !isRuntimeAvailable()) return
+        val attemptGeneration = synchronized(runtimeStateLock) {
+            if (localMode || !isRuntimeAvailable()) return
+            runtimeGeneration
+        }
+        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+        val response = systemCall("用户权限读取失败") {
+            systemApiService.getUserPermissions(authorization)
+        }
+        if (!response.success || response.code != 0 || response.data == null) {
+            throw ApiException(response.code, response.msg.ifBlank { "用户权限读取失败" })
+        }
+        val payload = response.data
+        val nextPermissions = BootstrapUserPermissions(downloadEnabled = payload.downloadEnabled)
+        synchronized(runtimeStateLock) {
+            if (localMode || runtimeGeneration != attemptGeneration) return
+            val current = runtimeBootstrapState.value
+            val nextSources = payload.musicSources ?: current.musicSources
+            runtimeBootstrapState.value = current.copy(
+                userPermissions = nextPermissions,
+                musicSources = nextSources,
+            )
+            bootstrapRuntimeCache.readBootstrap()?.let { cached ->
+                bootstrapRuntimeCache.saveBootstrap(
+                    cached.copy(
+                        userPermissions = nextPermissions,
+                        musicSources = payload.musicSources ?: cached.musicSources,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun refreshUserPermissionsInBackground(bearerToken: String?) {
+        if (localMode) return
+        backgroundScope.launch {
+            runCatching { refreshUserPermissions(bearerToken) }
+        }
     }
 
     suspend fun refreshSidebarMenu() {
@@ -467,6 +513,7 @@ class ConfigManager @Inject constructor(
                     MusicServiceSource.entries.map { it.platform }.toSet(),
                 ),
             batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
+            userPermissions = userPermissions ?: BootstrapUserPermissions(),
         )
     }
 
