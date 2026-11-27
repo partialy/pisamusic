@@ -19,6 +19,7 @@ import {
   ApiOutlined,
   BgColorsOutlined,
   BugOutlined,
+  CalendarOutlined,
   CloudUploadOutlined,
   ControlOutlined,
   CustomerServiceOutlined,
@@ -176,6 +177,7 @@ export default function AdminLayout() {
           { key: "businessPages", icon: <MobileOutlined />, label: "业务页面" },
           { key: "content", icon: <FileTextOutlined />, label: "内容与协议" },
           { key: "redemptionCodes", icon: <GiftOutlined />, label: "兑换码管理" },
+          { key: "checkin", icon: <CalendarOutlined />, label: "签到管理" },
         ],
       },
       {

@@ -39,6 +39,7 @@ const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsMana
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const BusinessPagesPage = lazy(() => import("./pages/BusinessPagesPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
+const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
 const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
 const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
@@ -121,6 +122,7 @@ export default function App() {
               <Route path="/business-pages" element={<BusinessPagesPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
+              <Route path="/checkin" element={<CheckinManagementPage />} />
               <Route path="/feedback" element={<FeedbackManagementPage />} />
               <Route path="/fault-reports" element={<FaultReportsPage />} />
               <Route path="/system" element={<SystemConfigPage />} />
