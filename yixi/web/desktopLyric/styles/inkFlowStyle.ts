@@ -1,11 +1,21 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class InkFlowLyricRenderer extends DesktopLyricCanvasBase {
   protected override getEmptyColor(): string {
     return this.setting.styles.ink.unlitColor;
+  }
+
+  protected override getSecondaryStyle(): SecondaryLineStyle {
+    const style = this.setting.styles.ink;
+    return {
+      baseColor: style.unlitColor,
+      highlightColor: style.highlightStartColor,
+      highlightColors: [style.highlightStartColor, style.highlightTipColor],
+    };
   }
 
   protected override renderFrame(params: {

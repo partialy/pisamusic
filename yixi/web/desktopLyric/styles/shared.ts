@@ -12,6 +12,14 @@ import { computeCameraTargetX, smoothCamera } from "../lyricAnimation";
 import { findLineIndex } from "../lyricLayout";
 import { createPlaybackClock, type PlaybackClock } from "../playbackClock";
 import { FrameRateLimiter } from "../frameScheduler";
+import {
+  computeAlignedLineProgress,
+  computeDualLineVerticalMetrics,
+  drawDesktopSecondaryLine,
+  getSecondaryText,
+  resolveEffectiveSecondaryMode,
+  type SecondaryLineStyle,
+} from "../secondaryLyric";
 import type { IDesktopLyricRenderer } from "./types";
 
 export interface AlignedGlyphRun {
@@ -357,6 +365,20 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     return this.setting.textColor;
   }
 
+  protected getSecondaryStyle(): SecondaryLineStyle {
+    return {
+      baseColor: this.setting.textColor,
+      highlightColor: this.setting.highlightColor,
+    };
+  }
+
+  protected getSecondaryAlpha(_params: {
+    elapsedInLine: number;
+    lineDuration: number;
+  }): number {
+    return 1;
+  }
+
   protected computeFocusX(
     layout: AlignedLineLayout,
     posMs: number,
@@ -480,7 +502,14 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
     const lineEndMs = Math.max(line.endTimeMs, nextLineStart);
     const lineDuration = Math.max(400, lineEndMs - line.startTimeMs);
     const elapsedInLine = Math.max(0, posMs - line.startTimeMs);
-    const baselineY = Math.round(this.cssHeight / 2 + this.setting.fontSize * 0.35);
+
+    const secondaryMode = resolveEffectiveSecondaryMode(lines, this.setting.secondaryLyricMode);
+    const secondaryText = getSecondaryText(lines, this.currentLineIndex, secondaryMode);
+    const metrics = computeDualLineVerticalMetrics(
+      this.cssHeight,
+      this.setting.fontSize,
+      Boolean(secondaryText),
+    );
 
     this.renderFrame({
       ctx: this.ctx,
@@ -490,10 +519,37 @@ export abstract class DesktopLyricCanvasBase implements IDesktopLyricRenderer {
       posMs,
       elapsedInLine,
       lineDuration,
-      baselineY,
+      baselineY: metrics.mainBaselineY,
       isWordMode,
       dt,
     });
+
+    if (secondaryText) {
+      const progress = computeAlignedLineProgress(
+        layout.runs,
+        layout.startTimeMs,
+        layout.endTimeMs,
+        layout.totalWidth,
+        posMs,
+        isWordMode,
+      );
+      const secondaryStyle = this.getSecondaryStyle();
+      const alpha = this.getSecondaryAlpha({ elapsedInLine, lineDuration });
+      drawDesktopSecondaryLine(this.ctx, {
+        text: secondaryText,
+        progress,
+        baselineY: metrics.subBaselineY,
+        subSize: metrics.subSize,
+        cssWidth: this.cssWidth,
+        fontFamily: this.setting.fontFamily,
+        fontWeight: this.setting.fontWeight,
+        autoOutline: this.setting.autoOutline,
+        baseColor: secondaryStyle.baseColor,
+        highlightColor: secondaryStyle.highlightColor,
+        highlightColors: secondaryStyle.highlightColors,
+        alpha,
+      });
+    }
   }
 
   private drawEmpty(text: string): void {

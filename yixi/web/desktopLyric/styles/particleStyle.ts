@@ -3,6 +3,7 @@ import type {
   DesktopLyricParticleDensity,
   DesktopLyricSettingV2,
 } from "../../../src/types/desktopLyric";
+import type { SecondaryLineStyle } from "../secondaryLyric";
 import {
   applyDefaultShadow,
   buildFontString,
@@ -48,6 +49,50 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
 
   protected override getEmptyColor(): string {
     return this.setting.styles.particle.unlitColor;
+  }
+
+  protected override getSecondaryStyle(): SecondaryLineStyle {
+    const style = this.setting.styles.particle;
+    return {
+      baseColor: style.unlitColor,
+      highlightColor: style.colorStart,
+      highlightColors: [style.colorStart, style.colorEnd],
+    };
+  }
+
+  protected override getSecondaryAlpha(params: {
+    elapsedInLine: number;
+    lineDuration: number;
+  }): number {
+    return this.computeParticlePhase(params.elapsedInLine, params.lineDuration).textAlpha;
+  }
+
+  private computeParticlePhase(
+    elapsedInLine: number,
+    lineDuration: number,
+  ): { gatherRaw: number; disperseRaw: number; textAlpha: number } {
+    const style = this.setting.styles.particle;
+    // 防止极短歌词句导致入场与退场时间重叠闪烁
+    const sumPhase = style.gatherDurationMs + style.disperseDurationMs;
+    const scaleRatio = sumPhase > lineDuration * 0.85 ? (lineDuration * 0.85) / sumPhase : 1;
+    const gatherMs = Math.max(120, style.gatherDurationMs * scaleRatio);
+    const disperseMs = Math.max(120, style.disperseDurationMs * scaleRatio);
+
+    const gatherRaw = Math.min(1, elapsedInLine / gatherMs);
+    const disperseStart = Math.max(gatherMs, lineDuration - disperseMs);
+    const disperseRaw =
+      elapsedInLine >= disperseStart
+        ? Math.min(1, (elapsedInLine - disperseStart) / disperseMs)
+        : 0;
+
+    let textAlpha = 1;
+    if (gatherRaw < 1) {
+      textAlpha = Math.max(0, (gatherRaw - 0.65) / 0.35);
+    }
+    if (disperseRaw > 0) {
+      textAlpha = Math.min(textAlpha, Math.max(0, 1 - disperseRaw / 0.28));
+    }
+    return { gatherRaw, disperseRaw, textAlpha };
   }
 
   protected override onLyricChanged(): void {
@@ -173,26 +218,10 @@ export class ParticleLyricRenderer extends DesktopLyricCanvasBase {
 
     const particles = this.getParticlesForLine(lineIndex, layout, baselineY);
 
-    // 防止极短歌词句导致入场与退场时间重叠闪烁
-    const sumPhase = style.gatherDurationMs + style.disperseDurationMs;
-    const scaleRatio = sumPhase > lineDuration * 0.85 ? (lineDuration * 0.85) / sumPhase : 1;
-    const gatherMs = Math.max(120, style.gatherDurationMs * scaleRatio);
-    const disperseMs = Math.max(120, style.disperseDurationMs * scaleRatio);
-
-    const gatherRaw = Math.min(1, elapsedInLine / gatherMs);
-    const disperseStart = Math.max(gatherMs, lineDuration - disperseMs);
-    const disperseRaw =
-      elapsedInLine >= disperseStart
-        ? Math.min(1, (elapsedInLine - disperseStart) / disperseMs)
-        : 0;
-
-    let textAlpha = 1;
-    if (gatherRaw < 1) {
-      textAlpha = Math.max(0, (gatherRaw - 0.65) / 0.35);
-    }
-    if (disperseRaw > 0) {
-      textAlpha = Math.min(textAlpha, Math.max(0, 1 - disperseRaw / 0.28));
-    }
+    const { gatherRaw, disperseRaw, textAlpha } = this.computeParticlePhase(
+      elapsedInLine,
+      lineDuration,
+    );
 
     let litX = layout.totalWidth;
     if (isWordMode) {

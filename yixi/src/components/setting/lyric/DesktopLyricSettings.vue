@@ -18,7 +18,6 @@
         />
       </LyricSettingRow>
       <LyricSettingRow
-        v-if="form.style === 'default'"
         title="副歌词显示"
         description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。"
       >

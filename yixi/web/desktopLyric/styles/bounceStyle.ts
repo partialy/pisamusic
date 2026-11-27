@@ -1,11 +1,20 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class BounceLyricRenderer extends DesktopLyricCanvasBase {
   protected override getEmptyColor(): string {
     return this.setting.styles.bounce.unlitColor;
+  }
+
+  protected override getSecondaryStyle(): SecondaryLineStyle {
+    const style = this.setting.styles.bounce;
+    return {
+      baseColor: style.unlitColor,
+      highlightColor: style.sungColor,
+    };
   }
 
   protected override renderFrame(params: {
