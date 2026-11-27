@@ -50,3 +50,10 @@ data class SongDownloadAcquireResponse(
     val data: SongDownloadAcquireData? = null,
     val success: Boolean = false,
 )
+
+data class SongDownloadQuotaResponse(
+    val msg: String = "",
+    val code: Int = -1,
+    val data: SongDownloadQuotaSnapshot? = null,
+    val success: Boolean = false,
+)

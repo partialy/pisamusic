@@ -21,7 +21,7 @@ import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 下载前向服务端校验配额并记录批次；必须联网校验通过才允许入队。 */
+/** 下载配额仓库：提供下载前扣减与当前配额快照查询，均经加密接口并自动刷新设备/账号凭证。 */
 @Singleton
 class SongDownloadQuotaRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -56,29 +56,22 @@ class SongDownloadQuotaRepository @Inject constructor(
         )
 
         val expectedUserId = AccountSessionStore.read(context).user.id
-        authMutex.withLock {
-            if (ServerDevicePrefs.getMessageToken(context).isBlank() || ServerDevicePrefs.getDeviceId(context).isBlank()) {
-                refreshDevice(expectedUserId)
+        val response = executeWithQuotaAuthRetry(expectedUserId) { authHeader, deviceToken ->
+            val result = try {
+                api.acquireSongDownloadQuota(authHeader, deviceToken, requestBody)
+            } catch (error: HttpException) {
+                if (error.code() == 403) {
+                    val msg = error.response()?.errorBody()?.string()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { raw -> runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull() }
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "当前账号暂无下载权限"
+                    throw ConfigManager.ApiException(403, msg)
+                }
+                throw error
             }
-            val session = AccountSessionStore.read(context)
-            check(session.user.id == expectedUserId) { "账号状态已变更，请重试下载" }
-            if (session.loggedIn && session.expiresAt <= System.currentTimeMillis() + 60_000) {
-                refreshAccount(expectedUserId)
-            }
-        }
-
-        val response = try {
-            sendAcquire(expectedUserId, requestBody)
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            val unauthorized = (error is HttpException && error.code() == 401) ||
-                (error is ConfigManager.ApiException && error.code == 401)
-            if (!unauthorized) throw error
-            authMutex.withLock {
-                refreshDevice(expectedUserId)
-                if (expectedUserId.isNotBlank()) refreshAccount(expectedUserId)
-            }
-            sendAcquire(expectedUserId, requestBody)
+            if (result.code == 401) throw ConfigManager.ApiException(401, result.msg)
+            result
         }
 
         if (!response.success || response.code != 0 || response.data == null) {
@@ -90,36 +83,69 @@ class SongDownloadQuotaRepository @Inject constructor(
         response.data
     }
 
-    private suspend fun sendAcquire(
+    suspend fun queryCurrentQuota(): SongDownloadQuotaSnapshot = withContext(Dispatchers.IO) {
+        val expectedUserId = AccountSessionStore.read(context).user.id
+        val response = executeWithQuotaAuthRetry(expectedUserId) { authHeader, deviceToken ->
+            val result = api.getSongDownloadQuota(authHeader, deviceToken)
+            if (result.code == 401) throw ConfigManager.ApiException(401, result.msg)
+            result
+        }
+
+        if (!response.success || response.code != 0 || response.data == null) {
+            throw ConfigManager.ApiException(
+                response.code,
+                response.msg.ifBlank { "查询下载配额失败" },
+            )
+        }
+        response.data
+    }
+
+    private suspend fun <T> executeWithQuotaAuthRetry(
         expectedUserId: String,
-        body: SongDownloadAcquireRequest,
-    ): SongDownloadAcquireResponse {
+        block: suspend (authHeader: String?, deviceToken: String) -> T,
+    ): T {
+        authMutex.withLock {
+            if (ServerDevicePrefs.getMessageToken(context).isBlank() || ServerDevicePrefs.getDeviceId(context).isBlank()) {
+                refreshDevice(expectedUserId)
+            }
+            val session = AccountSessionStore.read(context)
+            check(session.user.id == expectedUserId) { "账号状态已变更，请重试" }
+            if (session.loggedIn && session.expiresAt <= System.currentTimeMillis() + 60_000) {
+                refreshAccount(expectedUserId)
+            }
+        }
+
+        return try {
+            invokeWithCurrentCredentials(expectedUserId, block)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            val unauthorized = (error is HttpException && error.code() == 401) ||
+                (error is ConfigManager.ApiException && error.code == 401)
+            if (!unauthorized) throw error
+            authMutex.withLock {
+                refreshDevice(expectedUserId)
+                if (expectedUserId.isNotBlank()) refreshAccount(expectedUserId)
+            }
+            invokeWithCurrentCredentials(expectedUserId, block)
+        }
+    }
+
+    private suspend fun <T> invokeWithCurrentCredentials(
+        expectedUserId: String,
+        block: suspend (authHeader: String?, deviceToken: String) -> T,
+    ): T {
         val session = AccountSessionStore.read(context)
-        check(session.user.id == expectedUserId) { "账号状态已变更，请重试下载" }
+        check(session.user.id == expectedUserId) { "账号状态已变更，请重试" }
         check(session.user.id.isBlank() || session.loggedIn) { "登录已失效，请重新登录" }
         val deviceToken = ServerDevicePrefs.getMessageToken(context)
         check(deviceToken.isNotBlank()) { "设备身份不可用，请联网后重试" }
         val authHeader = session.token.takeIf { expectedUserId.isNotBlank() }?.let { "Bearer $it" }
-        val result = try {
-            api.acquireSongDownloadQuota(authHeader, deviceToken, body)
-        } catch (error: HttpException) {
-            if (error.code() == 403) {
-                val msg = error.response()?.errorBody()?.string()
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { raw -> runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull() }
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "当前账号暂无下载权限"
-                throw ConfigManager.ApiException(403, msg)
-            }
-            throw error
-        }
-        if (result.code == 401) throw ConfigManager.ApiException(401, result.msg)
-        return result
+        return block(authHeader, deviceToken)
     }
 
     private suspend fun refreshDevice(expectedUserId: String) {
         val report = configManager.reportDevice(DeviceInfoCollector.build(context))
-        check(AccountSessionStore.read(context).user.id == expectedUserId) { "账号状态已变更，请重试下载" }
+        check(AccountSessionStore.read(context).user.id == expectedUserId) { "账号状态已变更，请重试" }
         check(!report.locked) { "当前设备不可用" }
         require(report.id.isNotBlank() && report.messageToken.isNotBlank()) { "设备凭证无效" }
         ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
@@ -129,7 +155,7 @@ class SongDownloadQuotaRepository @Inject constructor(
         val session = AccountSessionStore.read(context)
         check(session.user.id == expectedUserId && session.loggedIn) { "登录已失效，请重新登录" }
         val refreshed = configManager.refreshAccountToken(session.token)
-        check(refreshed.user.id == expectedUserId) { "账号状态已变更，请重试下载" }
+        check(refreshed.user.id == expectedUserId) { "账号状态已变更，请重试" }
         AccountSessionStore.save(context, refreshed)
     }
 }
