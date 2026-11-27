@@ -83,6 +83,7 @@
   --field-shadow: none;
   --header-glass-bg: rgba(254, 254, 254, 0.86);
   --header-border-color: rgba(230, 232, 236, 0.9);
+  --calendar-outside: #c4c8d0;
   --status-bar-height: 0px;
   --navigation-bar-height: 0px;
 }
@@ -166,6 +167,11 @@
   --field-shadow: none;
   --header-glass-bg: rgba(23, 25, 29, 0.86);
   --header-border-color: rgba(46, 51, 61, 0.9);
+  --calendar-outside: #484d58;
+}
+
+.text-calendar-outside {
+  color: var(--calendar-outside);
 }
 
 html,

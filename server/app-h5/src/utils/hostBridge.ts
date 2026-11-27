@@ -20,6 +20,12 @@ export type HostBridge = {
   verifyHostAccess?: (nonce: string) => string;
   getUserProfile?: () => string | HostUserProfile | Promise<string | HostUserProfile>;
   fetchDownloadQuota?: (callbackId?: string) => void | string | unknown | Promise<unknown>;
+  requestSystemApi?: (
+    callbackId: string,
+    method: string,
+    path: string,
+    bodyJson?: string,
+  ) => void | string | unknown | Promise<unknown>;
   openLogin?: () => void;
 };
 
@@ -358,6 +364,39 @@ export async function getHostUserProfile(): Promise<HostUserProfile | null> {
   }
 }
 
+/** 统一调度宿主异步回调或 Promise 直返，并管理超时清理。 */
+async function invokeBridgeCallback(
+  prefix: string,
+  timeoutMs: number,
+  timeoutMessage: string,
+  invoker: (callbackId: string) => unknown,
+): Promise<unknown> {
+  const callbackId = `${prefix}_${Date.now()}_${++callbackSeq}`;
+  let timerId = 0;
+
+  const callbackPromise = new Promise<string>((resolve, reject) => {
+    timerId = window.setTimeout(() => {
+      pendingBridgeCallbacks.delete(callbackId);
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+    pendingBridgeCallbacks.set(callbackId, { resolve, reject, timerId });
+  });
+
+  try {
+    const directReturn = invoker(callbackId);
+    if (directReturn !== undefined && directReturn !== null) {
+      pendingBridgeCallbacks.delete(callbackId);
+      window.clearTimeout(timerId);
+      return await directReturn;
+    }
+    return await callbackPromise;
+  } catch (err) {
+    pendingBridgeCallbacks.delete(callbackId);
+    window.clearTimeout(timerId);
+    throw err;
+  }
+}
+
 /** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
 export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<DownloadQuotaSnapshot> {
   const bridge = getHostBridge();
@@ -365,32 +404,67 @@ export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<Downlo
     throw new Error("当前宿主暂不支持配额查询");
   }
 
-  const callbackId = `quota_${Date.now()}_${++callbackSeq}`;
-  let timerId = 0;
-
-  const callbackPromise = new Promise<string>((resolve, reject) => {
-    timerId = window.setTimeout(() => {
-      pendingBridgeCallbacks.delete(callbackId);
-      reject(new Error("查询下载配额超时，请重试"));
-    }, timeoutMs);
-    pendingBridgeCallbacks.set(callbackId, { resolve, reject, timerId });
-  });
-
   try {
-    const directReturn = bridge.fetchDownloadQuota(callbackId);
-    if (directReturn !== undefined && directReturn !== null) {
-      pendingBridgeCallbacks.delete(callbackId);
-      window.clearTimeout(timerId);
-      const resolved = await directReturn;
-      return normalizeQuotaSnapshot(resolved);
-    }
-    const payload = await callbackPromise;
-    return normalizeQuotaSnapshot(payload);
+    const resolved = await invokeBridgeCallback("quota", timeoutMs, "查询下载配额超时，请重试", (callbackId) =>
+      bridge.fetchDownloadQuota!(callbackId),
+    );
+    return normalizeQuotaSnapshot(resolved);
   } catch (err) {
-    pendingBridgeCallbacks.delete(callbackId);
-    window.clearTimeout(timerId);
     throw err instanceof Error ? err : new Error("查询下载配额失败");
   }
+}
+
+/** 通过宿主通用加密代理请求受控系统 API（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+export async function requestHostSystemApi<T = unknown>(options: {
+  method: "GET" | "POST";
+  path: string;
+  body?: unknown;
+  timeoutMs?: number;
+}): Promise<T> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.requestSystemApi !== "function") {
+    throw new Error("当前宿主暂不支持系统接口代理");
+  }
+
+  const bodyJson = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  const resolved = await invokeBridgeCallback(
+    "sysapi",
+    options.timeoutMs ?? 15_000,
+    "请求超时，请稍后重试",
+    (callbackId) => bridge.requestSystemApi!(callbackId, options.method, options.path, bodyJson),
+  );
+
+  const parsed = parseJsonOrValue(resolved);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("接口响应格式无效");
+  }
+  const envelope = parsed as Record<string, unknown>;
+  if ("ok" in envelope) {
+    const body = parseJsonOrValue(envelope.body);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const apiRes = body as Record<string, unknown>;
+      if ("success" in apiRes) {
+        if (apiRes.success === true) {
+          return apiRes.data as T;
+        }
+        throw new Error(typeof apiRes.msg === "string" && apiRes.msg ? apiRes.msg : "请求失败");
+      }
+      if (envelope.ok === true) return body as T;
+    }
+    if (envelope.ok !== true) {
+      throw new Error(typeof envelope.error === "string" && envelope.error ? envelope.error : "网络请求失败");
+    }
+    return body as T;
+  }
+
+  if ("success" in envelope) {
+    if (envelope.success === true) {
+      return envelope.data as T;
+    }
+    throw new Error(typeof envelope.msg === "string" && envelope.msg ? envelope.msg : "请求失败");
+  }
+
+  return parsed as T;
 }
 
 /** 请求宿主客户端打开原生登录界面。 */

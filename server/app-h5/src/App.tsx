@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
 import BoostQuotaPage from "./pages/BoostQuotaPage";
+import CheckinHistoryPage from "./pages/CheckinHistoryPage";
+import CheckinPage from "./pages/CheckinPage";
 import QualityGuidePage from "./pages/QualityGuidePage";
 import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
@@ -88,10 +90,8 @@ export default function App() {
         <Route path="/quality" element={<QualityGuidePage />} />
         <Route path="/quota" element={<QuotaQueryPage />} />
         <Route path="/boost" element={<BoostQuotaPage />} />
-        <Route
-          path="/checkin"
-          element={<GenericPlaceholderPage title="每日签到" description="签到领取额外下载次数（后续开放）。" />}
-        />
+        <Route path="/checkin" element={<CheckinPage />} />
+        <Route path="/checkin/history" element={<CheckinHistoryPage />} />
         <Route
           path="/activity"
           element={<GenericPlaceholderPage title="活动中心" description="限时活动与福利任务说明（后续开放）。" />}

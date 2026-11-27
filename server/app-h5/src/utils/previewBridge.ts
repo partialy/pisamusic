@@ -142,6 +142,217 @@ export function getSimulatedUserProfile(preset = currentPreviewState.preset): Si
   return SIMULATED_PRESETS[preset] ?? SIMULATED_PRESETS.guest;
 }
 
+export type SimulatedCheckinDayReward = {
+  day: number;
+  rewardType: "extra_quota" | "vip" | "both";
+  extraQuota: number;
+  vipDays: number;
+  vipLevel: number;
+  label: string;
+};
+
+export type SimulatedCheckinLogItem = {
+  id: string;
+  checkinDay: string;
+  streakDays: number;
+  cycleDay: number;
+  rewardType: string;
+  extraQuotaGranted: number;
+  vipDaysGranted: number;
+  vipLevelGranted: number;
+  rewardLabel: string;
+  createdAt: number;
+};
+
+export type SimulatedCheckinStatus = {
+  enabled: boolean;
+  serverDay: string;
+  monthKey: string;
+  rulesNote: string;
+  rewards: SimulatedCheckinDayReward[];
+  isLoggedIn: boolean;
+  checkedInToday: boolean;
+  currentStreak: number;
+  completedCycleDays: number;
+  nextCycleDay: number;
+  totalDays: number;
+  extraRemaining: number;
+  todayReward: SimulatedCheckinDayReward | null;
+  monthLogs: SimulatedCheckinLogItem[];
+  recentLogs: SimulatedCheckinLogItem[];
+};
+
+const PREVIEW_CHECKIN_REWARDS: SimulatedCheckinDayReward[] = [
+  { day: 1, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },
+  { day: 2, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+  { day: 3, rewardType: "both", extraQuota: 2, vipDays: 1, vipLevel: 1, label: "2 次下载 + 1 天 VIP" },
+  { day: 4, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+  { day: 5, rewardType: "vip", extraQuota: 0, vipDays: 1, vipLevel: 1, label: "1 天 VIP" },
+  { day: 6, rewardType: "extra_quota", extraQuota: 5, vipDays: 0, vipLevel: 1, label: "5 次下载" },
+  { day: 7, rewardType: "both", extraQuota: 10, vipDays: 3, vipLevel: 1, label: "10 次下载 + 3 天 VIP" },
+];
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function getPreviewBeijingDateParts() {
+  const shifted = new Date(Date.now() + 8 * 3600_000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const date = shifted.getUTCDate();
+  const monthKey = `${year}-${pad2(month)}`;
+  const serverDay = `${monthKey}-${pad2(date)}`;
+  return { year, month, date, monthKey, serverDay };
+}
+
+function buildPreviewMonthLogs(
+  monthKey: string,
+  todayDate: number,
+  includeToday: boolean,
+): SimulatedCheckinLogItem[] {
+  const logs: SimulatedCheckinLogItem[] = [];
+  const samples: Array<{
+    offsetFromToday: number;
+    streak: number;
+    cycleDay: number;
+    rewardType: "extra_quota" | "vip" | "both";
+    extra: number;
+    vipDays: number;
+    label: string;
+  }> = [];
+
+  if (todayDate > 6) {
+    samples.push(
+      { offsetFromToday: 5, streak: 1, cycleDay: 1, rewardType: "extra_quota", extra: 2, vipDays: 0, label: "2 次下载" },
+      { offsetFromToday: 4, streak: 2, cycleDay: 2, rewardType: "vip", extra: 0, vipDays: 1, label: "1 天 VIP" },
+    );
+  }
+  if (todayDate > 2) {
+    samples.push({
+      offsetFromToday: 2,
+      streak: 1,
+      cycleDay: 1,
+      rewardType: "extra_quota",
+      extra: 2,
+      vipDays: 0,
+      label: "2 次下载",
+    });
+  }
+  if (todayDate > 1) {
+    samples.push({
+      offsetFromToday: 1,
+      streak: 2,
+      cycleDay: 2,
+      rewardType: "both",
+      extra: 2,
+      vipDays: 1,
+      label: "2 次下载 + 1 天 VIP",
+    });
+  }
+  if (includeToday) {
+    samples.push({
+      offsetFromToday: 0,
+      streak: 3,
+      cycleDay: 3,
+      rewardType: "both",
+      extra: 10,
+      vipDays: 3,
+      label: "10 次下载 + 3 天 VIP",
+    });
+  }
+
+  samples.forEach((s, idx) => {
+    const dayNum = todayDate - s.offsetFromToday;
+    if (dayNum < 1) return;
+    logs.push({
+      id: `sim-log-${idx + 1}`,
+      checkinDay: `${monthKey}-${pad2(dayNum)}`,
+      streakDays: s.streak,
+      cycleDay: s.cycleDay,
+      rewardType: s.rewardType,
+      extraQuotaGranted: s.extra,
+      vipDaysGranted: s.vipDays,
+      vipLevelGranted: 1,
+      rewardLabel: s.label,
+      createdAt: Date.now() - s.offsetFromToday * 86400_000,
+    });
+  });
+
+  return logs;
+}
+
+export function getSimulatedCheckinStatus(preset: MockUserPresetKey): SimulatedCheckinStatus {
+  const profile = getSimulatedUserProfile(preset);
+  const { date, monthKey, serverDay } = getPreviewBeijingDateParts();
+  const rulesNote =
+    "每日签到可领取永久额外下载次数，连续签到满 7 天可获额外好礼；若中途断签，将从第 1 天重新累计。";
+
+  if (preset === "guest") {
+    return {
+      enabled: true,
+      serverDay,
+      monthKey,
+      rulesNote,
+      rewards: PREVIEW_CHECKIN_REWARDS,
+      isLoggedIn: false,
+      checkedInToday: false,
+      currentStreak: 0,
+      completedCycleDays: 0,
+      nextCycleDay: 1,
+      totalDays: 0,
+      extraRemaining: 0,
+      todayReward: PREVIEW_CHECKIN_REWARDS[0]!,
+      monthLogs: [],
+      recentLogs: [],
+    };
+  }
+
+  if (preset === "vip") {
+    const monthLogs = buildPreviewMonthLogs(monthKey, date, true);
+    return {
+      enabled: true,
+      serverDay,
+      monthKey,
+      rulesNote,
+      rewards: PREVIEW_CHECKIN_REWARDS,
+      isLoggedIn: true,
+      checkedInToday: true,
+      currentStreak: 7,
+      completedCycleDays: 7,
+      nextCycleDay: 1,
+      totalDays: 28,
+      extraRemaining: profile.extraCredits,
+      todayReward: PREVIEW_CHECKIN_REWARDS[6]!,
+      monthLogs,
+      recentLogs: [...monthLogs].reverse(),
+    };
+  }
+
+  const monthLogs = buildPreviewMonthLogs(monthKey, date, false);
+  return {
+    enabled: true,
+    serverDay,
+    monthKey,
+    rulesNote,
+    rewards: PREVIEW_CHECKIN_REWARDS,
+    isLoggedIn: true,
+    checkedInToday: false,
+    currentStreak: 2,
+    completedCycleDays: 2,
+    nextCycleDay: 3,
+    totalDays: 20,
+    extraRemaining: profile.extraCredits,
+    todayReward: PREVIEW_CHECKIN_REWARDS[2]!,
+    monthLogs,
+    recentLogs: [...monthLogs].reverse(),
+  };
+}
+
+export function getSimulatedCheckinHistory(preset: MockUserPresetKey): SimulatedCheckinLogItem[] {
+  return getSimulatedCheckinStatus(preset).recentLogs;
+}
+
 function updatePreviewState(patch: Partial<AdminPreviewState>) {
   currentPreviewState = { ...currentPreviewState, ...patch };
   if (typeof window !== "undefined") {

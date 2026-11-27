@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@heroui/react";
-import { ChevronRight, RefreshCw, User } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
+import UserAvatar from "../components/UserAvatar";
 import {
   fetchHostDownloadQuota,
   getHostUserProfile,
@@ -62,50 +63,6 @@ function buildPreviewQuota(sim: SimulatedUserProfile): DownloadQuotaSnapshot {
     monthly: toDimension(sim.monthlyLimit, sim.monthlyRemaining),
     total: toDimension(sim.totalLimit ?? null, sim.totalRemaining ?? null),
   };
-}
-
-function UserAvatar({
-  avatarUrl,
-  name,
-  size,
-}: {
-  avatarUrl?: string;
-  name?: string;
-  size: number;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [avatarUrl]);
-
-  const initial = (name ?? "").trim().slice(0, 1).toUpperCase();
-  const hasImage = Boolean(avatarUrl && avatarUrl.trim()) && !failed;
-
-  return (
-    <div
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-secondary text-muted"
-      style={{ width: `${size}px`, height: `${size}px` }}
-    >
-      {hasImage ? (
-        <img
-          src={avatarUrl}
-          alt={name || "用户头像"}
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : initial ? (
-        <span
-          className="font-semibold text-foreground select-none"
-          style={{ fontSize: `${Math.max(12, Math.round(size * 0.42))}px` }}
-        >
-          {initial}
-        </span>
-      ) : (
-        <User style={{ width: `${Math.round(size * 0.48)}px`, height: `${Math.round(size * 0.48)}px` }} />
-      )}
-    </div>
-  );
 }
 
 function getRemainingTextClass(remaining: number, limit: number): string {
