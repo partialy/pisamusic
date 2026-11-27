@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
 import QualityGuidePage from "./pages/QualityGuidePage";
+import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
 import {
   BoostQuotaPage,
   GenericPlaceholderPage,
-  QuotaQueryPage,
   ServiceHomePage,
 } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";

@@ -102,3 +102,21 @@
   - `yixi/`：`yixi/src/types/download.ts`、`yixi/src/utils/downloadQuotaFormat.ts`、`yixi/src/components/download/DownloadQuotaExceededModal.vue`（展示 `extraRemaining`，游客展示提示并通过 `useAccountLoginDialog` 拉起登录弹窗）
 - **客户端兑换码 UI 入口 (`[ ] 待后续实现`)**：
   - 服务端已提供 `POST /api/redemption-codes/redeem`，并已在 `server/app-h5/` 预留 `/h5/#/redeem` 等骨架路由，待后续 H5 页面实装后在两端接入。
+
+---
+
+### 5. H5 业务页（`/h5/#/quota` 配额查询）宿主桥接适配
+
+- **状态**：`[ ] 部分完成`（`pm/` 与 `server/app-h5/` 已完成，`yixi/` 待适配）
+- **背景与原因**：`server/app-h5/` 已上线 `/quota`（下载配额查询）业务页，通过 `hostBridge.ts` 统一消费宿主桥接（不直接向网页暴露 JWT 或未打码联系方式），支持显示用户头像/昵称/打码邮箱与手机号、周期配额进度条、下次重置时间及未登录拉起登录。
+- **宿主桥接契约（`window.AndroidWebHost` / `window.PisaDesktopHost`）**：
+  - `getUserProfile()`：返回脱敏用户摘要 JSON（或 Promise）：`{ isLoggedIn, userId, username, maskedEmail, maskedPhone, avatarUrl, vip, vipExpiresAt }`
+  - `fetchDownloadQuota(callbackId?)`：代理请求加密接口 `GET /api/song-downloads/quota`，支持通过 `window.__pmBridgeCallback(callbackId, json)` 回调或直接返回 Promise
+  - `openLogin()`：拉起客户端登录界面，登录态变更后向页面派发 `window.dispatchEvent(new CustomEvent('pmAuthChanged', { detail: { isLoggedIn, userId } }))`
+- **涉及客户端与模块路径**：
+  - **`pm/`（Android / Kotlin）**
+    - `[x]` 已完成：
+      - 接口与仓库：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getSongDownloadQuota`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaModels.kt`（`SongDownloadQuotaResponse`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaRepository.kt`（`queryCurrentQuota`）
+      - WebView 桥接：`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostAccountQuotaBridge.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/FullscreenWebContentActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/WebContentActivity.kt`
+  - **`yixi/`（PC Electron / Vue）**
+    - `[ ]` 待适配：若在桌面端内嵌打开 `/h5/#/quota`，需通过 `window.PisaDesktopHost`（preload / IPC）实现 `verifyHostAccess`、`getUserProfile`、`fetchDownloadQuota`、`openLogin` 及 `pmAuthChanged` 事件同步。

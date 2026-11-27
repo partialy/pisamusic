@@ -7,6 +7,9 @@ export type SimulatedUserProfile = {
   preset: MockUserPresetKey;
   tierLabel: string;
   nickname: string;
+  avatarUrl?: string;
+  email?: string;
+  phone?: string;
   isLoggedIn: boolean;
   isVip: boolean;
   vipExpireAt?: string;
@@ -16,6 +19,8 @@ export type SimulatedUserProfile = {
   weeklyLimit: number;
   monthlyRemaining: number;
   monthlyLimit: number;
+  totalRemaining?: number | null;
+  totalLimit?: number | null;
   extraCredits: number;
   qualitySummary: string;
 };
@@ -47,6 +52,8 @@ const SIMULATED_PRESETS: Record<MockUserPresetKey, SimulatedUserProfile> = {
     preset: "standard",
     tierLabel: "注册用户",
     nickname: "PisaUser_Demo",
+    email: "pisa_demo@example.com",
+    phone: "13800138000",
     isLoggedIn: true,
     isVip: false,
     dailyRemaining: 16,
@@ -55,6 +62,8 @@ const SIMULATED_PRESETS: Record<MockUserPresetKey, SimulatedUserProfile> = {
     weeklyLimit: 80,
     monthlyRemaining: 210,
     monthlyLimit: 240,
+    totalRemaining: null,
+    totalLimit: null,
     extraCredits: 15,
     qualitySummary: "最高极高音质（320k / 无损按音源规则）",
   },
@@ -62,6 +71,8 @@ const SIMULATED_PRESETS: Record<MockUserPresetKey, SimulatedUserProfile> = {
     preset: "vip",
     tierLabel: "VIP 会员（已解锁）",
     nickname: "PisaVIP_Official",
+    email: "vip_official@pisamusic.cn",
+    phone: "13912345678",
     isLoggedIn: true,
     isVip: true,
     vipExpireAt: "2027-12-31",
@@ -71,6 +82,8 @@ const SIMULATED_PRESETS: Record<MockUserPresetKey, SimulatedUserProfile> = {
     weeklyLimit: 500,
     monthlyRemaining: 1980,
     monthlyLimit: 2000,
+    totalRemaining: null,
+    totalLimit: null,
     extraCredits: 120,
     qualitySummary: "全音质已解锁（FLAC / Hi-Res / 全景声 / 母带）",
   },

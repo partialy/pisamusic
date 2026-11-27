@@ -1,3 +1,16 @@
+import type { DownloadQuotaSnapshot, QuotaDimension } from "./quotaFormat";
+
+export type HostUserProfile = {
+  isLoggedIn: boolean;
+  userId: string;
+  username: string;
+  maskedEmail: string;
+  maskedPhone: string;
+  avatarUrl: string;
+  vip?: boolean;
+  vipExpiresAt?: number | null;
+};
+
 export type HostBridge = {
   isDarkMode?: () => boolean;
   hasHeaderBar?: () => boolean;
@@ -5,6 +18,9 @@ export type HostBridge = {
   navigateBack?: () => void;
   getSafeAreaInsets?: () => string;
   verifyHostAccess?: (nonce: string) => string;
+  getUserProfile?: () => string | HostUserProfile | Promise<string | HostUserProfile>;
+  fetchDownloadQuota?: (callbackId?: string) => void | string | unknown | Promise<unknown>;
+  openLogin?: () => void;
 };
 
 declare global {
@@ -14,6 +30,7 @@ declare global {
     NativeBridge?: HostBridge;
     AndroidBridge?: HostBridge;
     pmApplyAppTheme?: (isDark: boolean) => void;
+    __pmBridgeCallback?: (callbackId: string, payload: string) => void;
   }
 }
 
@@ -80,6 +97,15 @@ export function requestHostBackOrClose(canGoBackInRouter: boolean, onRouterBack:
   if (window.history.length > 1) {
     window.history.back();
   }
+}
+
+export function requestHostClose() {
+  const bridge = getHostBridge();
+  if (typeof bridge?.close === "function") {
+    bridge.close();
+    return;
+  }
+  window.close();
 }
 
 /** 若客户端已通过 getSafeAreaInsets 提供数值但尚未写入 CSS 变量，则兜底同步一次。 */
@@ -233,4 +259,148 @@ export function verifyEmbeddedHostAccess(): HostVerificationResult {
     // 异常视为验证失败
   }
   return { allowed: false, reason: "signature_mismatch" };
+}
+
+type PendingBridgeCallback = {
+  resolve: (raw: string) => void;
+  reject: (err: Error) => void;
+  timerId: number;
+};
+
+const pendingBridgeCallbacks = new Map<string, PendingBridgeCallback>();
+let callbackSeq = 0;
+
+if (typeof window !== "undefined") {
+  window.__pmBridgeCallback = (callbackId: string, payload: string) => {
+    const entry = pendingBridgeCallbacks.get(callbackId);
+    if (!entry) return;
+    pendingBridgeCallbacks.delete(callbackId);
+    window.clearTimeout(entry.timerId);
+    entry.resolve(payload);
+  };
+}
+
+function parseJsonOrValue(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeUserProfile(raw: unknown): HostUserProfile | null {
+  const parsed = parseJsonOrValue(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  const isLoggedIn = Boolean(record.isLoggedIn);
+  return {
+    isLoggedIn,
+    userId: typeof record.userId === "string" ? record.userId : "",
+    username: typeof record.username === "string" ? record.username : "",
+    maskedEmail: typeof record.maskedEmail === "string" ? record.maskedEmail : "",
+    maskedPhone: typeof record.maskedPhone === "string" ? record.maskedPhone : "",
+    avatarUrl: typeof record.avatarUrl === "string" ? record.avatarUrl : "",
+    vip: typeof record.vip === "boolean" ? record.vip : undefined,
+    vipExpiresAt: typeof record.vipExpiresAt === "number" ? record.vipExpiresAt : null,
+  };
+}
+
+function normalizeQuotaDimension(raw: unknown): QuotaDimension {
+  const record = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const limit = typeof record.limit === "number" && Number.isFinite(record.limit) ? record.limit : null;
+  const used = typeof record.used === "number" && Number.isFinite(record.used) ? record.used : 0;
+  const remaining =
+    typeof record.remaining === "number" && Number.isFinite(record.remaining)
+      ? record.remaining
+      : limit !== null
+        ? Math.max(0, limit - used)
+        : null;
+  return { limit, used, remaining };
+}
+
+function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
+  const parsed = parseJsonOrValue(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("配额响应格式无效");
+  }
+  const obj = parsed as Record<string, unknown>;
+  if ("ok" in obj) {
+    if (obj.ok !== true) {
+      throw new Error(typeof obj.error === "string" && obj.error ? obj.error : "查询下载配额失败");
+    }
+    return normalizeQuotaSnapshot(obj.data);
+  }
+  return {
+    subjectType: obj.subjectType === "user" ? "user" : "device",
+    subjectKey: typeof obj.subjectKey === "string" ? obj.subjectKey : "",
+    isGuest: Boolean(obj.isGuest),
+    overrideEnabled: Boolean(obj.overrideEnabled),
+    extraRemaining: typeof obj.extraRemaining === "number" && Number.isFinite(obj.extraRemaining) ? obj.extraRemaining : 0,
+    daily: normalizeQuotaDimension(obj.daily),
+    weekly: normalizeQuotaDimension(obj.weekly),
+    monthly: normalizeQuotaDimension(obj.monthly),
+    total: normalizeQuotaDimension(obj.total),
+  };
+}
+
+/** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
+export async function getHostUserProfile(): Promise<HostUserProfile | null> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.getUserProfile !== "function") return null;
+  try {
+    const result = await bridge.getUserProfile();
+    return normalizeUserProfile(result);
+  } catch {
+    return null;
+  }
+}
+
+/** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<DownloadQuotaSnapshot> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.fetchDownloadQuota !== "function") {
+    throw new Error("当前宿主暂不支持配额查询");
+  }
+
+  const callbackId = `quota_${Date.now()}_${++callbackSeq}`;
+  let timerId = 0;
+
+  const callbackPromise = new Promise<string>((resolve, reject) => {
+    timerId = window.setTimeout(() => {
+      pendingBridgeCallbacks.delete(callbackId);
+      reject(new Error("查询下载配额超时，请重试"));
+    }, timeoutMs);
+    pendingBridgeCallbacks.set(callbackId, { resolve, reject, timerId });
+  });
+
+  try {
+    const directReturn = bridge.fetchDownloadQuota(callbackId);
+    if (directReturn !== undefined && directReturn !== null) {
+      pendingBridgeCallbacks.delete(callbackId);
+      window.clearTimeout(timerId);
+      const resolved = await directReturn;
+      return normalizeQuotaSnapshot(resolved);
+    }
+    const payload = await callbackPromise;
+    return normalizeQuotaSnapshot(payload);
+  } catch (err) {
+    pendingBridgeCallbacks.delete(callbackId);
+    window.clearTimeout(timerId);
+    throw err instanceof Error ? err : new Error("查询下载配额失败");
+  }
+}
+
+/** 请求宿主客户端打开原生登录界面。 */
+export function requestHostLogin(): boolean {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.openLogin !== "function") return false;
+  try {
+    bridge.openLogin();
+    return true;
+  } catch {
+    return false;
+  }
 }

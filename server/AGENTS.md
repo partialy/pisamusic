@@ -12,6 +12,7 @@
 
 - 只读取当前任务涉及的规范；纯 Admin / 官网任务无需加载后端细则。
 - Admin 调整同时需要新增或修改接口时，再读取后端规范并同步接口文档。
+- `app-h5/` 公共顶栏右侧切页菜单只读取页面清单中 `ready` 的业务页面，左侧关闭按钮直接调用宿主 `close()`。
 - `data/`、`uploads/` 为运行数据，`dist/`、`web-admin/`、`web-h5/` 为构建产物，默认不纳入源码变更；不要擅自清理数据。存在 `web-h5/index.html` 时 Express 亦会在 `/h5` 提供本地静态回落托管。
 - 各模块详细规则维护在对应文件；此入口只更新职责与路径。
 - Server 与 Admin 发布版本当前统一为 `1.1.0`；先执行 `pnpm --dir server build:all`。部署包包含 `dist/`、`web-admin/` 与静态官网 `frontend-html/`，排除测试程序和运行数据；升级与部署说明见 [发布说明](RELEASE_NOTES.md)。

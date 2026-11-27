@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@heroui/react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import {
   hasNativeHeaderBar,
   requestHostBackOrClose,
+  requestHostClose,
   syncInitialSafeAreaFromBridge,
 } from "../utils/hostBridge";
 import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "../utils/previewBridge";
+import H5PageMenu from "./H5PageMenu";
 
 function resolveNativeHeaderBar(): boolean {
   const preview = getAdminPreviewState();
@@ -21,6 +23,12 @@ type H5HeaderLayoutProps = {
   title: string;
   subtitle?: string;
   headerRight?: ReactNode;
+  /** 随顶栏标题渐显的右上角内容（如滚动收起后的用户头像） */
+  headerRightOnScroll?: ReactNode;
+  /** 隐藏默认顶部大标题区（用于顶部自带 Hero 的页面） */
+  hideLargeHeader?: boolean;
+  /** 顶栏背景/标题渐显完成所需滚动距离，默认 44 */
+  scrollFadeThreshold?: number;
   /** 可选随滚动吸顶/嵌入进磨砂 Header 的组件（如药丸 SearchField / Tabs） */
   stickySlot?: ReactNode | ((stuck: boolean) => ReactNode);
   children: ReactNode;
@@ -32,6 +40,9 @@ export default function H5HeaderLayout({
   title,
   subtitle,
   headerRight,
+  headerRightOnScroll,
+  hideLargeHeader = false,
+  scrollFadeThreshold = 44,
   stickySlot,
   children,
 }: H5HeaderLayoutProps) {
@@ -93,8 +104,11 @@ export default function H5HeaderLayout({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const headerOpacity = Math.min(1, Math.max(0, scrollY / 44));
-  const titleOpacity = Math.min(1, Math.max(0, (scrollY - 20) / 28));
+  const fadeSpan = Math.max(16, scrollFadeThreshold);
+  const titleStart = Math.max(12, Math.round(fadeSpan * 0.42));
+  const titleRange = Math.max(16, fadeSpan - titleStart);
+  const headerOpacity = Math.min(1, Math.max(0, scrollY / fadeSpan));
+  const titleOpacity = Math.min(1, Math.max(0, (scrollY - titleStart) / titleRange));
   const canRouterBack = location.key !== "default" && window.history.length > 1;
   const frostedActive = headerOpacity > 0.04 || isStuck;
 
@@ -129,21 +143,29 @@ export default function H5HeaderLayout({
           className="mx-auto flex max-w-xl items-center justify-between gap-2 px-3"
           style={{ height: `${TOP_BAR_HEIGHT}px` }}
         >
-          <div className="flex min-w-0 items-center gap-1">
-            {!nativeHeader ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            {!nativeHeader && (
               <Button
                 isIconOnly
                 size="sm"
                 variant="ghost"
                 aria-label="返回"
                 onPress={handleBack}
-                className="h-9 w-9 shrink-0 rounded-full text-foreground"
+                className="size-11 shrink-0 rounded-full text-foreground"
               >
                 <ChevronLeft className="h-5 w-5" />
               </Button>
-            ) : (
-              <div className="w-1" aria-hidden />
             )}
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="关闭页面"
+              onPress={requestHostClose}
+              className="size-11 shrink-0 rounded-full text-foreground"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </Button>
             <span
               className="truncate text-[16px] font-semibold tracking-tight text-foreground transition-opacity duration-150"
               style={{ opacity: nativeHeader ? Math.max(0.92, titleOpacity) : titleOpacity }}
@@ -152,7 +174,22 @@ export default function H5HeaderLayout({
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">{headerRight}</div>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerRight}
+            {headerRightOnScroll ? (
+              <div
+                className="flex shrink-0 items-center transition-opacity duration-150"
+                style={{
+                  opacity: titleOpacity,
+                  pointerEvents: titleOpacity > 0.2 ? "auto" : "none",
+                }}
+                aria-hidden={titleOpacity <= 0.2}
+              >
+                {headerRightOnScroll}
+              </div>
+            ) : null}
+            <H5PageMenu />
+          </div>
         </div>
       </header>
 
@@ -163,17 +200,19 @@ export default function H5HeaderLayout({
           paddingTop: `calc(max(env(safe-area-inset-top, 0px), var(--status-bar-height, 0px)) + ${TOP_BAR_HEIGHT + 4}px)`,
         }}
       >
-        <section className="px-4 pb-2.5 pt-1">
-          <h1
-            className="text-[22px] leading-tight font-bold tracking-tight text-foreground transition-opacity duration-150"
-            style={{ opacity: Math.max(0, 1 - titleOpacity * 0.85) }}
-          >
-            {title}
-          </h1>
-          {subtitle ? (
-            <p className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</p>
-          ) : null}
-        </section>
+        {!hideLargeHeader ? (
+          <section className="px-4 pb-2.5 pt-1">
+            <h1
+              className="text-[22px] leading-tight font-bold tracking-tight text-foreground transition-opacity duration-150"
+              style={{ opacity: Math.max(0, 1 - titleOpacity * 0.85) }}
+            >
+              {title}
+            </h1>
+            {subtitle ? (
+              <p className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</p>
+            ) : null}
+          </section>
+        ) : null}
 
         {stickySlot ? (
           <>
