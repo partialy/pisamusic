@@ -27,7 +27,13 @@ export const musicCapabilityLabels = {
   lyrics: "歌词", favorite: "收藏", playlist: "歌单", share: "分享",
 };
 export type MusicCapability = keyof typeof musicCapabilityLabels;
-export type MusicSourceConfig = { enabled: boolean; trial: boolean; disabledCapabilities: MusicCapability[]; serviceBaseUrl?: string };
+export type MusicSourceConfig = {
+  enabled: boolean;
+  trial: boolean;
+  trialLabel?: string;
+  disabledCapabilities: MusicCapability[];
+  serviceBaseUrl?: string;
+};
 export type MusicSourcesConfig = {
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;

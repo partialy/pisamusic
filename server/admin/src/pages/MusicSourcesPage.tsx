@@ -106,6 +106,11 @@ export default function MusicSourcesPage() {
               <Input allowClear value={draft.sources[id].serviceBaseUrl ?? ""} placeholder={draft.serviceBaseUrl || "继承公共地址"}
                 onChange={event => updateSource(id, { serviceBaseUrl: event.target.value || undefined })} />
             </label>}
+            <label className="block">试运行标签文案
+              <Input allowClear maxLength={16} placeholder="试运行"
+                value={draft.sources[id].trialLabel ?? ""}
+                onChange={event => updateSource(id, { trialLabel: event.target.value })} />
+            </label>
             {id === "kw" && <Space wrap>
               <label>旧搜索 W <Switch checked={draft.kuwo.legacySearch}
                 onChange={legacySearch => setDraft({ ...draft, kuwo: { ...draft.kuwo, legacySearch } })} /></label>
