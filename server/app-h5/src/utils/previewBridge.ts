@@ -25,11 +25,18 @@ export type SimulatedUserProfile = {
   qualitySummary: string;
 };
 
+export type PreviewNavConfig = {
+  enabled: boolean;
+  pageSwitches: Record<string, boolean>;
+  updatedAt?: number;
+};
+
 export type AdminPreviewState = {
   authorized: boolean;
   preset: MockUserPresetKey;
   theme?: PreviewThemeMode;
   nativeHeader?: boolean;
+  navConfig?: PreviewNavConfig;
 };
 
 const SIMULATED_PRESETS: Record<MockUserPresetKey, SimulatedUserProfile> = {
@@ -418,6 +425,22 @@ export function applyParentPreviewMessage(data: unknown): void {
   }
   if (typeof payload.nativeHeader === "boolean") {
     patch.nativeHeader = payload.nativeHeader;
+  }
+  if (payload.navConfig && typeof payload.navConfig === "object" && !Array.isArray(payload.navConfig)) {
+    const rawNav = payload.navConfig as Record<string, unknown>;
+    if (typeof rawNav.enabled === "boolean") {
+      const pageSwitches: Record<string, boolean> = {};
+      if (rawNav.pageSwitches && typeof rawNav.pageSwitches === "object" && !Array.isArray(rawNav.pageSwitches)) {
+        for (const [key, val] of Object.entries(rawNav.pageSwitches as Record<string, unknown>)) {
+          if (typeof val === "boolean") pageSwitches[key] = val;
+        }
+      }
+      patch.navConfig = {
+        enabled: rawNav.enabled,
+        pageSwitches,
+        updatedAt: typeof rawNav.updatedAt === "number" ? rawNav.updatedAt : undefined,
+      };
+    }
   }
   updatePreviewState(patch);
 }

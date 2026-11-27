@@ -20,6 +20,7 @@
 | 模块 | 路径 | 职责与用法 |
 | --- | --- | --- |
 | 页面外壳与磨砂顶栏 | `src/components/H5HeaderLayout.tsx` | 自动同步主题与安全区、处理宿主返回/关闭。支持 `stickySlot` 吸顶容器、`hideLargeHeader`（自带顶部 Hero 时隐藏大标题）、`scrollFadeThreshold` 与 `headerRightOnScroll`（随顶栏渐显在右上角展示圆形小头像并与左侧标题自动截断避让）。 |
+| 右上角导航菜单卡片 | `src/components/H5PageMenu.tsx` + `src/utils/h5NavConfig.ts` | 读取 `/api/config/h5-nav`（后台预览态优先使用 `postMessage` 下发的 `navConfig`）控制总开关与按页面枚举显隐；未配置页面回退 `status === "ready"`。弹出卡片采用 `transform-origin: top right` 的右上角缩放与渐显/渐隐微动画，点击外部通过 `document` `pointerdown` 关闭（避免 `header` 磨砂 `backdrop-filter` 破坏 `fixed` 遮罩）。 |
 | 圆形用户头像 | `src/components/UserAvatar.tsx` | 自动处理远程头像加载、加载失败回退昵称首字或访客图标。 |
 | 宿主拦截页 | `src/components/HostBlockedScreen.tsx` | 非内嵌宿主且未通过 Admin 预览验签时拦截直开。 |
 | 宿主桥接层 | `src/utils/hostBridge.ts` | 统一封装 `AndroidWebHost`（Android）与 `PisaDesktopHost`（PC 预留），见第 4 节。 |

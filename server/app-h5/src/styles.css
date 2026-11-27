@@ -427,3 +427,37 @@ body {
   background-color: var(--source-spotify-bg);
   color: var(--source-spotify-fg);
 }
+
+/* H5 右上角导航浮动卡片：右上角锚点缩放 + 渐显/渐隐微动画（全量静态色值） */
+.h5-nav-card {
+  transform-origin: top right;
+  background-color: var(--overlay);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(18, 18, 18, 0.12), 0 2px 8px rgba(18, 18, 18, 0.06);
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.84);
+  transition:
+    opacity 150ms cubic-bezier(0.4, 0, 1, 1),
+    transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.dark .h5-nav-card,
+[data-theme="dark"] .h5-nav-card {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.h5-nav-card[data-state="open"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h5-nav-card,
+  .h5-nav-card[data-state="open"] {
+    transform: none;
+    transition: opacity 120ms linear;
+  }
+}
