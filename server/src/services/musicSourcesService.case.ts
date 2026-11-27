@@ -37,6 +37,7 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     assert.equal(upgraded.config.sources.bilibili.enabled, false);
     assert.equal(upgraded.config.sources.apple.enabled, false);
     assert.deepEqual(upgraded.supported.spotify, []);
+    draft.sources.soda.trialLabel = " 123 ";
     draft.sources.bilibili.enabled = true;
     draft.sources.apple.enabled = true;
     draft.sources.qianqian.enabled = true;
@@ -57,6 +58,20 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     assert.deepEqual(bootstrap.musicSources?.sources.bilibili.capabilities, ["search", "play", "quality", "download", "favorite"]);
     assert.deepEqual(bootstrap.musicSources?.sources.apple.capabilities, ["search", "play", "quality", "favorite"]);
     assert.deepEqual(bootstrap.musicSources?.sources.spotify.capabilities, []);
+    assert.equal(bootstrap.musicSources?.sources.soda.trialLabel, "123");
+    assert.equal(bootstrap.musicSources?.sources.migu.trialLabel, undefined);
+    assert.deepEqual(bootstrap.musicSources?.qualities.kg[0], {
+      key: "kg:128", value: "128", label: "标准", rank: 0, downloadable: true,
+    });
+    assert.equal(bootstrap.musicSources?.qualities.apple[0]?.downloadable, false);
+    const current = await getAdminMusicSources();
+    const updated = structuredClone(current.config);
+    delete updated.sources.soda.trialLabel;
+    const oldClient = await updateAdminMusicSources(updated, current.revision);
+    assert.equal(oldClient.config.sources.soda.trialLabel, "123");
+    updated.sources.soda.trialLabel = "";
+    const cleared = await updateAdminMusicSources(updated, oldClient.revision);
+    assert.equal(cleared.config.sources.soda.trialLabel, undefined);
     assert.deepEqual(bootstrap.musicService.enabledSources, ["soda", "migu"]);
     assert.equal(saved.bootstrap.endpoints.msBaseUrl, draft.serviceBaseUrl);
   } finally {

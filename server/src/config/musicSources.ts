@@ -1,4 +1,5 @@
 import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
+import { MUSIC_QUALITY_CATALOG, type MusicQualityTier } from "./musicQualityCatalog";
 
 const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
@@ -39,7 +40,14 @@ const defaultLegacyEndpoints: Record<string, string> = {
 
 const KUWO_ROUTES = ["legacy", "prefer-music-service", "music-service"] as const;
 type KuwoRoute = typeof KUWO_ROUTES[number];
-type SourceConfig = { enabled: boolean; trial: boolean; disabledCapabilities: MusicCapability[]; serviceBaseUrl?: string };
+export const MUSIC_TRIAL_LABEL_MAX_LENGTH = 16;
+type SourceConfig = {
+  enabled: boolean;
+  trial: boolean;
+  trialLabel?: string;
+  disabledCapabilities: MusicCapability[];
+  serviceBaseUrl?: string;
+};
 type KuwoConfig = { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: KuwoRoute };
 
 export type MusicSourcesConfig = {
@@ -53,9 +61,11 @@ export type PublicMusicSources = {
   sources: Record<MusicSourceId, {
     enabled: boolean;
     trial: boolean;
+    trialLabel?: string;
     capabilities: MusicCapability[];
     serviceBaseUrl?: string;
   }>;
+  qualities: Record<MusicSourceId | "cloud", readonly MusicQualityTier[]>;
   kuwo: KuwoConfig;
 };
 
@@ -111,10 +121,11 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
       !source.disabledCapabilities.includes(capability) &&
       (id !== "kw" || config.kuwo.playbackRoute !== "music-service" ||
         Boolean(serviceBaseUrl) || !["play", "quality", "download"].includes(capability))) : [];
-    return { enabled, trial: source.trial, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
+    return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
     sources,
+    qualities: MUSIC_QUALITY_CATALOG,
     kuwo: {
       ...config.kuwo,
       musicServiceSearch: config.kuwo.musicServiceSearch && Boolean(sources.kw.serviceBaseUrl),
@@ -224,9 +235,18 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
       if ((id === "kg" || id === "wy") && source.serviceBaseUrl) {
         throw new MusicSourcesValidationError(`${id} 请配置现有适配器端点`);
       }
+      let trialLabel = previous.sources[id].trialLabel;
+      if (source.trialLabel !== undefined) {
+        if (typeof source.trialLabel !== "string" || source.trialLabel.trim().length > MUSIC_TRIAL_LABEL_MAX_LENGTH ||
+          /[\x00-\x1F\x7F]/.test(source.trialLabel)) {
+          throw new MusicSourcesValidationError(`${id} 试运行标签文案须为单行且不超过 ${MUSIC_TRIAL_LABEL_MAX_LENGTH} 字符`);
+        }
+        trialLabel = source.trialLabel.trim() || undefined;
+      }
       return {
         enabled: source.enabled,
         trial: source.trial,
+        ...(trialLabel === undefined ? {} : { trialLabel }),
         disabledCapabilities: MUSIC_SOURCE_CAPABILITIES[id].filter(capability => disabled.includes(capability)),
         ...(source.serviceBaseUrl === undefined ? {} : {
           serviceBaseUrl: address(source.serviceBaseUrl, id, previous.sources[id].serviceBaseUrl) || undefined,
