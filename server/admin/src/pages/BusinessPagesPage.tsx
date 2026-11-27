@@ -199,8 +199,9 @@ export default function BusinessPagesPage() {
       theme: previewTheme,
       nativeHeader,
       mockUserPreset,
+      platform: viewport === "desktop" ? "pc" : "mobile",
     });
-  }, [selectedPage, effectiveOrigin, previewTokenInfo, previewTheme, nativeHeader, mockUserPreset]);
+  }, [selectedPage, effectiveOrigin, previewTokenInfo, previewTheme, nativeHeader, mockUserPreset, viewport]);
 
   const pushPreviewContext = useCallback(() => {
     const win = iframeRef.current?.contentWindow;
@@ -213,6 +214,7 @@ export default function BusinessPagesPage() {
           theme: previewTheme,
           nativeHeader,
           mockUserPreset,
+          platform: viewport === "desktop" ? "pc" : "mobile",
           navConfig: savedNavConfig,
         },
         targetOrigin,
@@ -220,7 +222,7 @@ export default function BusinessPagesPage() {
     } catch {
       // 忽略无效域名
     }
-  }, [effectiveOrigin, previewTheme, nativeHeader, mockUserPreset, savedNavConfig]);
+  }, [effectiveOrigin, previewTheme, nativeHeader, mockUserPreset, viewport, savedNavConfig]);
 
   useEffect(() => {
     pushPreviewContext();
@@ -609,10 +611,17 @@ export default function BusinessPagesPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-slate-500 dark:text-slate-400">模拟原生顶栏</span>
-                    <Switch size="small" checked={nativeHeader} onChange={setNativeHeader} />
-                  </div>
+                  <Tooltip title={viewport === "desktop" ? "PC 桌面端已使用 yixi 原生风格页头，无移动端原生顶栏" : ""}>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400">模拟原生顶栏</span>
+                      <Switch
+                        size="small"
+                        disabled={viewport === "desktop"}
+                        checked={viewport === "desktop" ? false : nativeHeader}
+                        onChange={setNativeHeader}
+                      />
+                    </div>
+                  </Tooltip>
 
                   <div className="flex items-center gap-1.5 text-xs">
                     <UserOutlined className="text-slate-400" />
@@ -645,7 +654,7 @@ export default function BusinessPagesPage() {
                       title={`H5 Preview - ${selectedPage.title}`}
                       src={previewIframeUrl}
                       onLoad={pushPreviewContext}
-                      className="h-[680px] w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-black shadow-sm"
+                      className="h-[720px] w-full min-w-[780px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-black shadow-sm"
                     />
                   ) : (
                     <div

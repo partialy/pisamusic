@@ -98,6 +98,7 @@ export function buildAdminPreviewIframeUrl(
     theme: "light" | "dark";
     nativeHeader: boolean;
     mockUserPreset: MockUserPresetKey;
+    platform?: "mobile" | "pc";
   },
 ): string {
   const cleanOrigin = origin.trim().replace(/\/+$/, "");
@@ -108,6 +109,7 @@ export function buildAdminPreviewIframeUrl(
     theme: options.theme,
     nativeHeader: options.nativeHeader ? "1" : "0",
     previewUser: options.mockUserPreset,
+    platform: options.platform === "pc" ? "pc" : "mobile",
   });
   return `${cleanOrigin}/h5/?${params.toString()}#${normalizedRoute}`;
 }
