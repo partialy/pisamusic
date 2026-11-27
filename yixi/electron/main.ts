@@ -1,6 +1,6 @@
 import { shutdownDownloads } from "./download/downloadService";
 import { publishPlaybackSong, releasePlaybackSong, commitLocalPlayback, clearLocalPlaybackReservations } from "./download/localPlaybackReservation";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import { setupEnvironmentUserDataPaths } from "./core/appPaths";
@@ -46,7 +46,7 @@ import { setupListeningIpc } from "./ipc/listeningIpc";
 import { getListeningManager } from "./listening";
 import { closeListenTogetherSocket } from "./listenTogether/listenTogetherService";
 import { ListenTogetherInviteCoordinator } from "./listenTogether/listenTogetherInviteCoordinator";
-import { refreshKgCookieIfNeeded } from "./cookie/cookieService";
+import { refreshAllCookieAccounts } from "./cookie/cookieService";
 import { startLocalLibrarySmartScan } from "./localLibrary/localLibraryService";
 import { StartupWindowManager } from "./startup/startupWindowManager";
 import { startSyncOnStartup } from "./sync/syncService";
@@ -61,6 +61,7 @@ import {
   activateLocalMode,
   executeDesktopStartup,
   getStartupServiceState,
+  initSystemRuntimeHooks,
   setStartupStateGate,
 } from "./system/systemClient";
 import { setupUpdaterIpc, startUpdaterOnStartup } from "./updater/updaterService";
@@ -217,7 +218,19 @@ function createMainWindow() {
   return mainWindow;
 }
 
+function handleRuntimeServiceBlocked(message: string) {
+  if (isQuitting) return;
+  startupBlocked = true;
+  clearStartupTimers();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.hide();
+  }
+  startupWindow?.open("loading");
+  startupWindow?.setBlockedMessage(message || "当前服务暂不可用");
+}
+
 function setupAppIpc() {
+  initSystemRuntimeHooks({ onBlocked: handleRuntimeServiceBlocked });
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
@@ -348,7 +361,7 @@ function startPostRevealServices() {
   void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
   if (!getStartupServiceState().localMode) {
-    void refreshKgCookieIfNeeded("startup");
+    void refreshAllCookieAccounts({ onlyIfDue: true });
     startSyncOnStartup();
   }
 }
@@ -487,6 +500,23 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      {
+        urls: [
+          "*://*.bilivideo.com/*",
+          "*://*.bilivideo.cn/*",
+          "*://*.bilivideo.net/*",
+        ],
+      },
+      (details, callback) => {
+        callback({
+          requestHeaders: {
+            ...details.requestHeaders,
+            Referer: "https://www.bilibili.com/",
+          },
+        });
+      },
+    );
     await setupMediaCacheProtocol();
     desktopLyric = new DesktopLyricManager({
       iconPath,

@@ -172,6 +172,8 @@ async function checkQrStatus() {
       emit("loginSuccess", {
         source: "kg",
         loggedIn: true,
+        hasCookie: true,
+        validity: "valid",
         userId: "",
         nickname: result.nickname || "",
         avatar: result.avatar || "",

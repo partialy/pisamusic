@@ -12,6 +12,9 @@ import {
   kgSendCaptcha,
   kgStartQrLogin,
   refreshCookieAccount,
+  getCookieRefreshState,
+  setCookieAutoRefresh,
+  refreshAllCookieAccounts,
   wyOpenLoginWindow,
 } from "../cookie/cookieService";
 import type { CookieSource, WyLoginWindowMode } from "../cookie/types";
@@ -43,6 +46,11 @@ export function setupCookieIpc() {
   ipcMain.handle("cookie:refresh-account", (_event, payload: { source: CookieSource }) =>
     refreshCookieAccount(payload)
   );
+  ipcMain.handle("cookie:refresh-state", () => getCookieRefreshState());
+  ipcMain.handle("cookie:set-auto-refresh", (_event, enabled: boolean) =>
+    setCookieAutoRefresh(Boolean(enabled))
+  );
+  ipcMain.handle("cookie:refresh-all", () => refreshAllCookieAccounts());
   ipcMain.handle("cookie:debug-user-info", (_event, source: CookieSource) =>
     getCookieDebugUserInfo(source)
   );
