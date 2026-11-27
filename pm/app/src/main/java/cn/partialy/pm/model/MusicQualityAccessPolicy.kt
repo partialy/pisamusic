@@ -47,8 +47,9 @@ object MusicQualityAccessPolicy {
     fun defaultChoice(type: SongType): DownloadQualityChoice? = when (type) {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
+        SongType.QQ -> DownloadQualityChoice.MusicService(SongType.QQ, MusicServicePlaybackQuality.STANDARD)
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
-        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
+        SongType.KW, SongType.LOCAL, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
     }
 
     /**

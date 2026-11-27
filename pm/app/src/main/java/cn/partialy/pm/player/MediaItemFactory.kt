@@ -43,8 +43,7 @@ class MediaItemFactory(
     fun playbackQualityKeyOf(song: SongInfo): String {
         if (song.type == SongType.LOCAL) return "local"
         if (song.type == SongType.CLOUD) return "cloud:default"
-        val quality = if (song.type == SongType.QQ) "qq:standard" else
-            savedPlaybackQualityChoice(song)?.toPlaybackQualityKey() ?: "auto"
+        val quality = savedPlaybackQualityChoice(song)?.toPlaybackQualityKey() ?: "auto"
         return playUrlGetter.cacheQualityKey(song, quality)
     }
 
@@ -71,7 +70,7 @@ class MediaItemFactory(
     suspend fun createMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
         val choice = savedPlaybackQualityChoice(song)
-        val quality = if (song.type == SongType.QQ) "qq:standard" else choice?.toPlaybackQualityKey() ?: "auto"
+        val quality = choice?.toPlaybackQualityKey() ?: "auto"
         val qualityKey = playUrlGetter.cacheQualityKey(song, quality)
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)

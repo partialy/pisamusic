@@ -105,11 +105,7 @@ class DownloadUrlResolver @Inject constructor(
             is DownloadQualityChoice.Kuwo -> {
                 val response = kwRepository.getTrackUrl(song.id, choice.quality, capability = MusicCapability.DOWNLOAD)
                 raw = response.pickUrl()
-                response.quality?.let { value ->
-                    val reported = DownloadQualityChoice.Kuwo(value)
-                    if (downloadQualityRank(reported) > downloadQualityRank(choice)) throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
-                    if (downloadQualityRank(reported) in 0..downloadQualityRank(choice)) actual = reported
-                }
+                actual = reportedKwDownloadChoice(choice, response.quality)
                 extension = if ((actual as DownloadQualityChoice.Kuwo).quality == "lossless") "flac" else "mp3"
             }
             DownloadQualityChoice.CloudDefault -> {

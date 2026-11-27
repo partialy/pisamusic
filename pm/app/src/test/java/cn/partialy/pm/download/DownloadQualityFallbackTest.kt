@@ -62,6 +62,17 @@ class DownloadQualityFallbackTest {
             DownloadQualityChoice.NeteaseBr(320_000), 192_000, null))
     }
 
+    @Test fun newLevelIsKeptWhenProviderReportsTheSameLevel() {
+        val requested = DownloadQualityChoice.NeteaseLevel("newlevel")
+        assertEquals(requested, reportedWyDownloadChoice(requested, 1_411_000, "newlevel"))
+        assertEquals(requested, reportedWyDownloadChoice(requested, 1_411_000, null))
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun newLevelDoesNotAcceptAnUnrelatedReportedLevel() {
+        reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("newlevel"), 320_000, "exhigh")
+    }
+
     @Test(expected = DownloadResolutionException::class)
     fun responseLevelCannotUpgradeRequestedQuality() {
         reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("lossless"), 2_304_000, "hires")
@@ -70,5 +81,28 @@ class DownloadQualityFallbackTest {
     @Test(expected = DownloadResolutionException::class)
     fun responseBitrateCannotUpgradeStandard() {
         reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("standard"), 320_000, null)
+    }
+
+    @Test fun customKuwoQualityIsKeptWhenReportedMatchesOrIsBlank() {
+        val requested = DownloadQualityChoice.Kuwo("master")
+        assertEquals(requested, reportedKwDownloadChoice(requested, "master"))
+        assertEquals(requested, reportedKwDownloadChoice(requested, null))
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun customKuwoQualityRejectsUnrelatedReportedQuality() {
+        reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("master"), "standard")
+    }
+
+    @Test fun builtinKuwoQualityAllowsDowngradeAndRejectsUpgrade() {
+        assertEquals(
+            DownloadQualityChoice.Kuwo("standard"),
+            reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("exhigh"), "standard"),
+        )
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun builtinKuwoQualityRejectsUpgrade() {
+        reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("standard"), "lossless")
     }
 }

@@ -7,6 +7,7 @@ import cn.partialy.pm.fault.PlaybackTraceRegistry
 import cn.partialy.pm.fault.ResolvedPlayUrl
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.matchesSongType
@@ -195,9 +196,9 @@ class PlayUrlGetter @Inject constructor(
 
     private suspend fun getQqUrl(songInfo: SongInfo): ResolvedPlayUrl {
         val runtime = musicServiceRepository.runtimeFor(MusicServiceSource.QQ) ?: return ResolvedPlayUrl("error")
-        return attempt(songInfo, "standard", "PlayUrlGetter.musicService.QQ") { diagnostic ->
-            musicServiceRepository.getUrl(MusicServiceSource.QQ, songInfo.id, "standard", runtime, diagnostic)
-        }
+        val choice = playbackOptionsForSongType(SongType.QQ).firstOrNull()?.choice
+            as? DownloadQualityChoice.MusicService ?: return ResolvedPlayUrl("error")
+        return getTrialUrl(songInfo, MusicServiceSource.QQ, runtime, choice.quality)
     }
 
     private suspend fun getWyUrl(songInfo: SongInfo): ResolvedPlayUrl {
