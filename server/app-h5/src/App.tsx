@@ -9,7 +9,7 @@ import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
 import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
-import { isPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
+import { isElectronDesktopHost, useIsPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
 import {
   applyParentPreviewMessage,
   markAdminPreviewAuthorized,
@@ -20,15 +20,22 @@ import {
 
 export default function App() {
   useAppTheme();
+  const isPc = useIsPcPlatform();
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (isPcPlatform()) {
+    if (isPc) {
       document.documentElement.setAttribute("data-platform", "pc");
     } else {
       document.documentElement.removeAttribute("data-platform");
     }
-  }, []);
+    if (isElectronDesktopHost()) {
+      document.documentElement.setAttribute("data-host", "electron");
+    } else {
+      document.documentElement.removeAttribute("data-host");
+    }
+    applyDocumentTheme(resolveAppDarkMode());
+  }, [isPc]);
 
   const [nativeHostAllowed] = useState(() => verifyEmbeddedHostAccess().allowed);
   const [adminPreviewReq] = useState(() => parseAdminPreviewRequest());

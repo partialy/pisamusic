@@ -7,11 +7,12 @@
 - **技术栈**：React 19 + TypeScript + Vite + Tailwind CSS v4 + `@heroui/react` v3 + `lucide-react`。
 - **构建命令**：`pnpm --dir server/app-h5 build`（执行 `tsc --noEmit && vite build`），通过 `vite.config.ts` 自动生成 `server/web-h5/pages-manifest.json` 供管理后台「业务页面」消费。
 
-## 2. 移动端 UI 与样式红线
+## 2. 双端视图架构与 UI 样式红线
 
-- **扁平直铺 App 风格**：对齐 `pm` 手机端纯平色彩系统（浅色 `#FEFEFE` / 深色 `#17191D`），页面列表使用 `divide-y divide-separator border-t border-b border-separator` 直铺，禁止多重嵌套卡片或重阴影。
-- **严禁 `color-mix` / Tailwind 透明度修饰符**：旧版 Android WebView 不支持 CSS `color-mix()`，**禁止**使用 `bg-accent/10`、`bg-background/95`、`border-accent/40` 等透明度斜杠写法；一律使用 `src/styles.css` 中声明好的全量静态色值变量与语义类（`bg-surface`、`bg-accent-soft`、`bg-success-soft`、`bg-warning-soft`、`bg-danger-soft`、`--header-glass-bg`）。
-- **安全区避让**：顶栏与吸底操作栏必须避让 `--status-bar-height` 与 `--navigation-bar-height`（兼容 `env(safe-area-inset-*)`）。
+- **共享逻辑层 + Mobile / Desktop 双视图**：所有业务页面的数据拉取、鉴权刷新与计算逻辑抽离至 `src/hooks/`，页面入口按 `useIsPcPlatform()` 分发至 Mobile 视图（`pm` 移动端体验）或 Desktop 视图（`src/desktop/`，`yixi` 桌面端体验）；禁止单纯把手机 UI 拉大适配 PC。
+- **移动端（Mobile）样式红线**：对齐 `pm` 手机端纯平色彩系统（浅色 `#FEFEFE` / 深色 `#17191D`），页面列表使用 `divide-y divide-separator border-t border-b border-separator` 直铺，禁止多重嵌套卡片或重阴影。**严禁 `color-mix` / Tailwind 透明度修饰符**（旧版 Android WebView 不支持 CSS `color-mix()`，一律使用 `src/styles.css` 声明的静态色值变量与语义类）。顶栏与吸底操作栏必须避让 `--status-bar-height` 与 `--navigation-bar-height`。
+- **桌面端（Desktop，`data-platform="pc"`）样式规范**：样式隔离在 `src/desktop/desktopTheme.css`，复刻 `yixi` 视觉体系：12px 圆角卡片（`DesktopCard`）、999px 药丸按钮（`DesktopPillButton`）、胶囊分段按钮组（`DesktopButtonGroup`）以及四套表面变量（`color-light` / `color-dark` / `image-light` / `image-dark`）。Electron 宿主内（`data-host="electron"`）页面背景保持透明，透出 `yixi` 渐变或壁纸；图片模式卡片采用纯净中性半透明毛玻璃，动态主色（`--yixi-primary*`）由 `src/utils/appTheme.ts` 纯 JS 计算注入。
+- **PC 外壳与返回联动（`src/desktop/components/DesktopShell.tsx`）**：去掉手机磨砂吸顶栏，采用 `yixi` 原生页头（大标题 + 副标题 + 右侧胶囊按钮组/操作区）与顶部胶囊分段导航条（读取 `useH5NavPages()`）；同步调用 `requestHostSetTitle` 并挂载 `window.__pisaDesktopHandleBack` 与 `yixi` Header 后退联动。
 
 ## 3. 通用组件与布局（禁止重复造轮子）
 
@@ -23,7 +24,7 @@
 | 右上角导航菜单卡片 | `src/components/H5PageMenu.tsx` + `src/utils/h5NavConfig.ts` | 读取 `/api/config/h5-nav`（后台预览态优先使用 `postMessage` 下发的 `navConfig`）控制总开关与按页面枚举显隐；未配置页面回退 `status === "ready"`。弹出卡片采用 `transform-origin: top right` 的右上角缩放与渐显/渐隐微动画，点击外部通过 `document` `pointerdown` 关闭（避免 `header` 磨砂 `backdrop-filter` 破坏 `fixed` 遮罩）。 |
 | 圆形用户头像 | `src/components/UserAvatar.tsx` | 自动处理远程头像加载、加载失败回退昵称首字或访客图标。 |
 | 宿主拦截页 | `src/components/HostBlockedScreen.tsx` | 非内嵌宿主且未通过 Admin 预览验签时拦截直开。 |
-| 宿主桥接层 | `src/utils/hostBridge.ts` | 统一封装 `AndroidWebHost`（Android）与 `PisaDesktopHost`（PC 预留），见第 4 节。 |
+| 宿主桥接层 | `src/utils/hostBridge.ts` | 统一封装 `AndroidWebHost`（Android）与 `PisaDesktopHost`（PC），支持 `useIsPcPlatform`、`requestHostSetTitle` 及桌面完整主题快照 `getHostTheme`。 |
 | 脱敏与周期格式化 | `src/utils/quotaFormat.ts` | 提供 `maskEmail`、`maskPhone`、`formatMaskedContact` 及按北京时间（UTC+8）计算重置时间的 `formatNextResetLabel`。 |
 | Admin 预览模拟 | `src/utils/previewBridge.ts` | 响应 `?previewType=admin` 与父窗口消息切换浅/深色、原生顶栏及 `guest`/`standard`/`vip` 三档模拟用户。 |
 | 页面清单 | `src/pages/manifest.ts` | 注册所有页面路由、标题、打开方式（`fullscreen_web` / `web`）及 `status`（`ready` / `placeholder`）。 |

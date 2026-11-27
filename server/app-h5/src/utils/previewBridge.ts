@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 export type MockUserPresetKey = "guest" | "standard" | "vip";
 export type PreviewThemeMode = "light" | "dark";
+export type PreviewPlatformMode = "mobile" | "pc";
 
 export type SimulatedUserProfile = {
   preset: MockUserPresetKey;
@@ -35,6 +36,7 @@ export type AdminPreviewState = {
   authorized: boolean;
   preset: MockUserPresetKey;
   theme?: PreviewThemeMode;
+  platform?: PreviewPlatformMode;
   nativeHeader?: boolean;
   navConfig?: PreviewNavConfig;
 };
@@ -371,11 +373,18 @@ function updatePreviewState(patch: Partial<AdminPreviewState>) {
 
 export function markAdminPreviewAuthorized(authorized: boolean, initialPreset: MockUserPresetKey = "guest") {
   const themeParam = readCombinedQueryParam("theme");
+  const platformParam = readCombinedQueryParam("platform").toLowerCase();
   const nativeHeaderParam = readCombinedQueryParam("nativeHeader");
   updatePreviewState({
     authorized,
     preset: authorized ? initialPreset : "guest",
     theme: authorized && (themeParam === "light" || themeParam === "dark") ? themeParam : undefined,
+    platform:
+      authorized && (platformParam === "pc" || platformParam === "desktop")
+        ? "pc"
+        : authorized && platformParam === "mobile"
+          ? "mobile"
+          : undefined,
     nativeHeader:
       authorized && (nativeHeaderParam === "1" || nativeHeaderParam === "true")
         ? true
@@ -422,6 +431,9 @@ export function applyParentPreviewMessage(data: unknown): void {
   }
   if (payload.theme === "light" || payload.theme === "dark") {
     patch.theme = payload.theme;
+  }
+  if (payload.platform === "pc" || payload.platform === "mobile") {
+    patch.platform = payload.platform;
   }
   if (typeof payload.nativeHeader === "boolean") {
     patch.nativeHeader = payload.nativeHeader;

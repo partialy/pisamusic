@@ -1,4 +1,15 @@
+import { useEffect, useState } from "react";
+import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "./previewBridge";
 import type { DownloadQuotaSnapshot, QuotaDimension } from "./quotaFormat";
+
+export type DesktopHostTheme = {
+  isDark: boolean;
+  surfaceScheme: "light" | "dark";
+  colorScheme: "light" | "dark";
+  backgroundMode: "color" | "image";
+  imageTone: "light" | "dark";
+  accentColor: string;
+};
 
 export type HostUserProfile = {
   isLoggedIn: boolean;
@@ -13,7 +24,9 @@ export type HostUserProfile = {
 
 export type HostBridge = {
   isDarkMode?: () => boolean;
+  getHostTheme?: () => DesktopHostTheme | string | null;
   hasHeaderBar?: () => boolean;
+  setTitle?: (title: string) => void;
   close?: () => void;
   navigateBack?: () => void;
   getSafeAreaInsets?: () => string;
@@ -36,6 +49,8 @@ declare global {
     NativeBridge?: HostBridge;
     AndroidBridge?: HostBridge;
     pmApplyAppTheme?: (isDark: boolean) => void;
+    pmApplyDesktopTheme?: (theme: DesktopHostTheme) => void;
+    __pisaDesktopHandleBack?: () => boolean;
     __pmBridgeCallback?: (callbackId: string, payload: string) => void;
   }
 }
@@ -70,12 +85,59 @@ export function readUrlQueryParam(name: string): string | null {
   return null;
 }
 
-/** 是否为 PC 桌面端（由宿主 URL 参数 platform=pc 或 PisaDesktopHost 判定）。 */
+/** 是否为 Electron 桌面端内嵌宿主（存在 PisaDesktopHost）。 */
+export function isElectronDesktopHost(): boolean {
+  return typeof window !== "undefined" && Boolean(window.PisaDesktopHost);
+}
+
+/** 是否为 PC 桌面端（优先后台预览切换 -> URL 参数 platform=pc -> PisaDesktopHost）。 */
 export function isPcPlatform(): boolean {
   if (typeof window === "undefined") return false;
+  const preview = getAdminPreviewState();
+  if (preview.authorized && preview.platform) {
+    return preview.platform === "pc";
+  }
   const platform = readUrlQueryParam("platform")?.trim().toLowerCase();
   if (platform === "pc" || platform === "desktop") return true;
+  if (platform === "mobile") return false;
   return Boolean(window.PisaDesktopHost);
+}
+
+/** 响应式判断当前是否处于 PC 桌面端视图（响应 Admin 预览实时切换）。 */
+export function useIsPcPlatform(): boolean {
+  const [isPc, setIsPc] = useState<boolean>(() => isPcPlatform());
+
+  useEffect(() => {
+    const sync = () => setIsPc(isPcPlatform());
+    sync();
+    window.addEventListener(PREVIEW_CONTEXT_EVENT, sync);
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener(PREVIEW_CONTEXT_EVENT, sync);
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
+
+  return isPc;
+}
+
+/** 向宿主同步当前页面标题（对齐 AndroidWebHost.setTitle 与 PisaDesktopHost.setTitle）。 */
+export function requestHostSetTitle(title: string) {
+  const clean = title.trim();
+  if (!clean) return;
+  if (typeof document !== "undefined") {
+    document.title = clean;
+  }
+  try {
+    const bridge = getHostBridge();
+    if (bridge && typeof bridge.setTitle === "function") {
+      bridge.setTitle(clean);
+    }
+  } catch {
+    // 忽略宿主桥接异常
+  }
 }
 
 /** 宿主是否已经渲染了原生顶栏。默认 false（即无原生顶栏，需展示 H5 自绘返回键）。 */

@@ -1,0 +1,264 @@
+/* ==========================================================================
+ * yixi PC 桌面端专属样式体系（仅作用于 [data-platform="pc"]）
+ * 严格复刻 yixi/THEME.md：四套背景表面、12px 圆角卡片、999px 药丸按钮、胶囊分段按钮组
+ * 注意：不使用 CSS color-mix()，主色软底色由 appTheme.ts 在运行时写入 CSS 变量
+ * ========================================================================== */
+
+html[data-platform="pc"] {
+  --yixi-radius-card: 12px;
+  --yixi-radius-pill: 9999px;
+  --yixi-primary: #2897ff;
+  --yixi-primary-hover: #52adff;
+  --yixi-primary-pressed: #1f7ad1;
+  --yixi-primary-soft: rgba(40, 151, 255, 0.12);
+  --yixi-primary-soft-hover: rgba(40, 151, 255, 0.18);
+  --yixi-primary-soft-border: rgba(40, 151, 255, 0.28);
+  --yixi-primary-soft-fg: #1d6fd6;
+}
+
+/* 1. 纯色浅色（color-light） */
+html[data-platform="pc"][data-theme="light"],
+html[data-platform="pc"][data-bg-mode="color"][data-theme="light"] {
+  --yixi-page-bg: #f4f6fa;
+  --yixi-text-primary: #1e293b;
+  --yixi-text-secondary: #64748b;
+  --yixi-text-tertiary: #94a3b8;
+  --yixi-text-on-accent: #ffffff;
+  --yixi-surface-card: rgba(255, 255, 255, 0.88);
+  --yixi-surface-card-hover: rgba(255, 255, 255, 0.96);
+  --yixi-surface-subtle: rgba(15, 23, 42, 0.04);
+  --yixi-surface-control: rgba(255, 255, 255, 0.92);
+  --yixi-surface-control-hover: rgba(15, 23, 42, 0.06);
+  --yixi-surface-row-hover: rgba(15, 23, 42, 0.035);
+  --yixi-border: #e2e8f0;
+  --yixi-border-strong: #cbd5e1;
+  --yixi-divider: rgba(226, 232, 240, 0.85);
+  --yixi-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.05);
+  --yixi-backdrop-filter: none;
+}
+
+/* 2. 纯色深色（color-dark） */
+html[data-platform="pc"][data-theme="dark"],
+html[data-platform="pc"][data-bg-mode="color"][data-theme="dark"] {
+  --yixi-page-bg: #131824;
+  --yixi-text-primary: #f1f5f9;
+  --yixi-text-secondary: #94a3b8;
+  --yixi-text-tertiary: #64748b;
+  --yixi-text-on-accent: #ffffff;
+  --yixi-surface-card: rgba(30, 41, 59, 0.72);
+  --yixi-surface-card-hover: rgba(30, 41, 59, 0.88);
+  --yixi-surface-subtle: rgba(255, 255, 255, 0.05);
+  --yixi-surface-control: rgba(15, 23, 42, 0.65);
+  --yixi-surface-control-hover: rgba(255, 255, 255, 0.09);
+  --yixi-surface-row-hover: rgba(255, 255, 255, 0.05);
+  --yixi-border: #2c3442;
+  --yixi-border-strong: #3b4556;
+  --yixi-divider: rgba(59, 69, 86, 0.65);
+  --yixi-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.22);
+  --yixi-backdrop-filter: none;
+}
+
+/* 3. 图片壁纸亮色（image-light）：纯净中性浅白毛玻璃 */
+html[data-platform="pc"][data-bg-mode="image"][data-image-tone="light"] {
+  --yixi-page-bg: #eef2f7;
+  --yixi-text-primary: #1e293b;
+  --yixi-text-secondary: #475569;
+  --yixi-text-tertiary: #64748b;
+  --yixi-text-on-accent: #ffffff;
+  --yixi-surface-card: rgba(255, 255, 255, 0.72);
+  --yixi-surface-card-hover: rgba(255, 255, 255, 0.86);
+  --yixi-surface-subtle: rgba(0, 0, 0, 0.05);
+  --yixi-surface-control: rgba(255, 255, 255, 0.85);
+  --yixi-surface-control-hover: rgba(0, 0, 0, 0.07);
+  --yixi-surface-row-hover: rgba(0, 0, 0, 0.045);
+  --yixi-border: rgba(0, 0, 0, 0.08);
+  --yixi-border-strong: rgba(0, 0, 0, 0.16);
+  --yixi-divider: rgba(0, 0, 0, 0.08);
+  --yixi-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.08);
+  --yixi-backdrop-filter: blur(16px);
+}
+
+/* 4. 图片壁纸暗色（image-dark）：纯净中性深色毛玻璃 */
+html[data-platform="pc"][data-bg-mode="image"][data-image-tone="dark"] {
+  --yixi-page-bg: #121826;
+  --yixi-text-primary: rgba(255, 255, 255, 0.92);
+  --yixi-text-secondary: rgba(255, 255, 255, 0.7);
+  --yixi-text-tertiary: rgba(255, 255, 255, 0.48);
+  --yixi-text-on-accent: #ffffff;
+  --yixi-surface-card: rgba(20, 26, 38, 0.42);
+  --yixi-surface-card-hover: rgba(24, 30, 44, 0.58);
+  --yixi-surface-subtle: rgba(255, 255, 255, 0.07);
+  --yixi-surface-control: rgba(255, 255, 255, 0.08);
+  --yixi-surface-control-hover: rgba(255, 255, 255, 0.12);
+  --yixi-surface-row-hover: rgba(255, 255, 255, 0.07);
+  --yixi-border: rgba(255, 255, 255, 0.08);
+  --yixi-border-strong: rgba(255, 255, 255, 0.16);
+  --yixi-divider: rgba(255, 255, 255, 0.08);
+  --yixi-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --yixi-backdrop-filter: blur(16px);
+}
+
+/* Electron webview 内部保持透明，透出 yixi 宿主背景梯度或壁纸 */
+html[data-platform="pc"][data-host="electron"],
+html[data-platform="pc"][data-host="electron"] body {
+  background-color: transparent;
+}
+
+/* 非 Electron 浏览器 / Admin 桌面宽屏预览下提供干净的桌面背景底板 */
+html[data-platform="pc"]:not([data-host="electron"]),
+html[data-platform="pc"]:not([data-host="electron"]) body {
+  background-color: var(--yixi-page-bg);
+}
+
+html[data-platform="pc"] body {
+  color: var(--yixi-text-primary);
+  font-family: "Microsoft Yahei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+}
+
+.yixi-shell-root {
+  color: var(--yixi-text-primary);
+}
+
+.yixi-card {
+  border-radius: var(--yixi-radius-card);
+  border: 1px solid var(--yixi-border);
+  background-color: var(--yixi-surface-card);
+  backdrop-filter: var(--yixi-backdrop-filter);
+  -webkit-backdrop-filter: var(--yixi-backdrop-filter);
+  box-shadow: var(--yixi-shadow-card);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.yixi-card--interactive {
+  cursor: pointer;
+}
+
+.yixi-card--interactive:hover {
+  background-color: var(--yixi-surface-card-hover);
+  border-color: var(--yixi-border-strong);
+}
+
+.yixi-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--yixi-radius-pill);
+  border: 1px solid transparent;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, opacity 180ms ease;
+}
+
+.yixi-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.yixi-pill-btn--primary {
+  background-color: var(--yixi-primary);
+  color: var(--yixi-text-on-accent);
+}
+
+.yixi-pill-btn--primary:hover:not(:disabled) {
+  background-color: var(--yixi-primary-hover);
+}
+
+.yixi-pill-btn--secondary {
+  background-color: var(--yixi-surface-control);
+  border-color: var(--yixi-border);
+  color: var(--yixi-text-primary);
+}
+
+.yixi-pill-btn--secondary:hover:not(:disabled) {
+  background-color: var(--yixi-surface-control-hover);
+  border-color: var(--yixi-border-strong);
+  color: var(--yixi-primary);
+}
+
+.yixi-pill-btn--ghost {
+  background-color: transparent;
+  color: var(--yixi-text-secondary);
+}
+
+.yixi-pill-btn--ghost:hover:not(:disabled) {
+  background-color: var(--yixi-surface-control-hover);
+  color: var(--yixi-text-primary);
+}
+
+/* 复刻 yixi BatchSegmentedActions 胶囊分段按钮组 */
+.yixi-btn-group {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--yixi-border);
+  border-radius: var(--yixi-radius-pill);
+  background-color: var(--yixi-surface-card);
+  backdrop-filter: var(--yixi-backdrop-filter);
+  -webkit-backdrop-filter: var(--yixi-backdrop-filter);
+  scrollbar-width: none;
+}
+
+.yixi-btn-group::-webkit-scrollbar {
+  display: none;
+}
+
+.yixi-btn-group__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--yixi-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.yixi-btn-group__item + .yixi-btn-group__item {
+  border-left: 1px solid var(--yixi-border);
+}
+
+.yixi-btn-group__item:hover:not(:disabled):not(.is-active) {
+  background-color: var(--yixi-surface-control-hover);
+  color: var(--yixi-primary);
+}
+
+.yixi-btn-group__item.is-active {
+  background-color: var(--yixi-primary);
+  color: var(--yixi-text-on-accent);
+  font-weight: 600;
+}
+
+.yixi-btn-group__item.is-active + .yixi-btn-group__item,
+.yixi-btn-group__item + .yixi-btn-group__item.is-active {
+  border-left-color: transparent;
+}
+
+.yixi-btn-group__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.yixi-soft-accent {
+  background-color: var(--yixi-primary-soft);
+  border-color: var(--yixi-primary-soft-border);
+  color: var(--yixi-primary-soft-fg);
+}
+
+.yixi-divider {
+  border-color: var(--yixi-divider);
+}
+
+.yixi-row-hover:hover {
+  background-color: var(--yixi-surface-row-hover);
+}

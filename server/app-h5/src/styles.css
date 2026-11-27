@@ -485,3 +485,5 @@ body {
 [data-platform="pc"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(128, 134, 148, 0.45);
 }
+
+@import "./desktop/desktopTheme.css";
