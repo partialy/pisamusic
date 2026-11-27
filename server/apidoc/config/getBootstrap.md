@@ -63,6 +63,7 @@
 | `musicSources` | `object`（可选） | 生效的音源配置。旧客户端继续使用 `endpoints` 和 `musicService` |
 | `batchDownload.standardMax` | `number` | 注册用户单次批量下载上限（`1~5000`，默认 `10`），供客户端本地校验 |
 | `batchDownload.vipLevelMax` | `Record<string, number>` | VIP 各等级单次批量下载上限映射（如 `{"1": 100}`，范围 `1~5000`，未配置等级按不超过当前等级的最高档位回落，兜底 VIP 1） |
+| `userPermissions.downloadEnabled` | `boolean`（可选） | 当前身份下载权限。公开 `/api/config/bootstrap` 按全局默认开关返回；`startup`/`desktop-startup` 与 `/api/config/user-permissions` 按登录账号单独配置优先于全局开关返回。为 `false` 时覆盖全部音源（含 `cloud` 网盘）并从响应副本中移除 `download` 能力 |
 
 `musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。每个音源可选 `trialLabel`，未填写时 PM 使用“试运行”。PM 仅在 `trial=true` 时把文案附在音源标签后。
 

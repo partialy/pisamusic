@@ -75,7 +75,7 @@
 - Server 支持 `DB_TYPE=SQLITE|MYSQL`（缺省 SQLITE），`PISA_APP_DB_PATH` 指向 SQLite；MySQL 5.7 通过 `MYSQL_URL` 连接，不允许连接失败自动回退 SQLite。Node 版本要求 `>=22.16.0`。
 - 数据库访问层为 `src/db/core/` 的异步 DbClient；Store/Service/Route 必须 await 结果，事务必须绑定同一连接；不再在模块 import 阶段调用未初始化的数据库。
 - `DB_TYPE` 唯一选择运行库；不依赖本机迁移记录、旧 `activatedMysql` 或连接串指纹，也不禁止切回 SQLite。另一引擎仅在复制时需要配置。
-- MySQL 5.7 建表定义在 `src/db/schema/mysql/`，空专用库可直接建表；`schema_migrations` 当前 v7，已有 v1 库先补 v2 安装元数据，再依次进行 v2→v3 官网域名统计、v3→v4 同步日志保留下限、v4→v5 歌单封面资源、v5→v6 歌曲下载统计与配额、v6→v7 反馈归属字段（`feedback.user_id` / `device_kind` / `device_id` 与历史 `serverDeviceId` 回填，`feedbackMigration.ts`）增量升级。DDL 意图逐步记账，失败阻断业务启动，同任务可幂等续迁；全部结构校验通过才标记 applied。不在生产启动执行破坏性删表，也不以整包DDL哈希相等代替版本升级。
+- MySQL 5.7 建表定义在 `src/db/schema/mysql/`，空专用库可直接建表；`schema_migrations` 当前 v11，已有 v1 库先补 v2 安装元数据，再依次进行 v2→v3 官网域名统计、v3→v4 同步日志保留下限、v4→v5 歌单封面资源、v5→v6 歌曲下载统计与配额、v6→v7 反馈归属字段（`feedback.user_id` / `device_kind` / `device_id` 与历史 `serverDeviceId` 回填，`feedbackMigration.ts`）、v7→v8 侧栏菜单、v8→v9 公告投放、v9→v10 VIP 等级与兑换码、v10→v11 用户权限（`user_permissions`，`userPermissionMigration.ts`）增量升级。DDL 意图逐步记账，失败阻断业务启动，同任务可幂等续迁；全部结构校验通过才标记 applied。不在生产启动执行破坏性删表，也不以整包DDL哈希相等代替版本升级。
 - SQLite 启动升级必须在执行 `CREATE_SQL` 前为已存在的 `feedback` 补齐新索引依赖的列（包含历史 status/processed_at 及 v7 归属字段）；空库由基线建表，索引创建与历史设备回填留在后置迁移，重复启动保持幂等。定向回归见 `src/db/schema/sqlite/feedbackStartup.spec.ts`，不得通过重建旧表或删除数据规避缺列错误。
 - 安装标记为库内 `app_installation`，与Schema账本分离；首管、默认配置和标记事务提交。已有管理员库兼容补标记，无管理员走安装令牌保护的向导；接口为 `/api/setup/status`、`/api/setup/complete`，参见[安装文档](../apidoc/system/setup.md)。
 - 未安装/复制未完成的库禁止业务HTTP和Socket，不开放重新接管失败目标。管理员及用户JWT绑定安装身份，旧token需重新登录；完整副本保留源身份。
@@ -118,6 +118,11 @@
 - 客户端路由 `/api/song-downloads/*`（`routes/songDownloads.ts` → `services/songDownloadService.ts` → `db/songDownloadStore.ts`）必须携带有效 `x-pm-device-token`（`401` 不降级）；已登录账号按 `user` 共享配额，未登录游客按 `device` 隔离并下发 `isGuest` / `extraRemaining`。四档优先级：`账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`。
 - `POST /api/song-downloads/acquire` 通过 `clientBatchId` 幂等防重，在同一事务内按北京时间（`utils/beijingTime.ts`）复位过期日/周（周一 0 点）/月（1 号 0 点）计数器；先扣常规配额，不足部分从 `extra_balance` 抵扣（消耗的额外次数不计入日/周/月/总已用）。
 - 游客与大众档位默认配额、新注册赠送额外次数及单次批量下载上限由 `runtime_configs`（`songDownload.guest*Limit` 2/10/30/30、`songDownload.standard*Limit` 10/100/1000/-1、`songDownload.registerGiftExtraCount` 10、`songDownload.standardBatchLimit` 10、`songDownload.vipBatchLimits` `{"1":100}`）维护，并通过 `bootstrap.batchDownload` 下发客户端做本地批量下载校验（服务端 `/api/song-downloads/acquire` 不做硬拦截以平滑兼容旧版）；VIP 档位 `1..N` 存 `song_download_vip_tiers`。管理端路由挂载 `/api/admin/song-downloads/*`（含 `/tier-policies`）、`/api/admin/users/vip/resolve|batch`（`db/adminUserStore.ts`，支持时间叠加与自动升档）及 `/api/admin/redemption-codes/*`（`db/redemptionStore.ts`）；客户端兑换挂载加密 `POST /api/redemption-codes/redeem`（IP 60 秒 20 次限流）。
+
+## 用户级下载权限 (Schema v11)
+
+- Schema v11 新增 `user_permissions` 表（`user_id` 主键、`download_mode` 三态 `inherit|allow|deny`、`remark`、`updated_at`；SQLite `userPermissionSchema.ts`、MySQL 5.7 `mysql/userPermissions.ts`、增量迁移 `userPermissionMigration.ts`），同步纳入 `runner.ts`、`migrationEngine.ts` 复制校验与 `adminUserStore.ts` 硬删用户事务清理。全局默认开关由 `runtime_configs` 的 `userPermission.downloadDefaultEnabled`（默认 `true`，`adminVisible: false`）维护。
+- 裁决优先级：**账号单独配置（`allow`/`deny`）> 全局默认开关**；未登录游客直接跟随全局默认开关。全局一键开启/关闭不清空已有账号单独配置；禁止下载时覆盖所有音源（含 `cloud` 网盘），`startup`/`desktop-startup`、`GET /api/config/bootstrap` 与加密接口 `GET /api/config/user-permissions` 均通过 `applyUserPermissionsToBootstrap` 在响应副本上同步下发 `userPermissions.downloadEnabled` 并在禁用时移除 `musicSources.sources[*].capabilities` 的 `"download"`（不污染共享配置）。`acquireDownloadQuotaTx` 在事务内强制校验 `resolveUserPermissions(input.userId, tx)`，拒绝时返回 HTTP `403`。管理端路由挂载在 `/api/admin/user-permissions/*`（`routes/adminUserPermissions.ts` → `services/userPermissionService.ts` → `db/userPermissionStore.ts`）。
 
 ## 侧栏动态菜单 (Schema v8)
 

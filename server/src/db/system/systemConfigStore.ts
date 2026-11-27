@@ -62,6 +62,8 @@ export type EmailConfig = {
   providers: EmailProviderConfig[];
 };
 
+import type { PublicUserPermissions } from "../userPermissionStore";
+
 export type BootstrapConfig = {
   version: string;
   updatedAt: number;
@@ -69,6 +71,7 @@ export type BootstrapConfig = {
   musicService: MusicServiceConfig;
   musicSources?: PublicMusicSources;
   batchDownload?: BatchDownloadPolicyConfig;
+  userPermissions?: PublicUserPermissions;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;

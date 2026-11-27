@@ -30,6 +30,7 @@ import { adminMusicSourcesRouter } from "./admin/adminMusicSourcesRouter";
 import { adminSystemRouter } from "./admin/adminSystemRouter";
 import { adminUpdatesRouter } from "./admin/adminUpdatesRouter";
 import { adminUsersRouter } from "./adminUsers";
+import { adminUserPermissionsRouter } from "./adminUserPermissions";
 import { adminVerificationCodesRouter } from "./adminVerificationCodes";
 import { adminWebsiteRecordsRouter } from "./adminWebsiteRecords";
 
@@ -83,6 +84,7 @@ adminRouter.use("/sidebar-menu", adminSidebarMenuRouter);
 adminRouter.use("/song-downloads", adminSongDownloadsRouter);
 adminRouter.use("/music-sources", adminMusicSourcesRouter);
 adminRouter.use("/users", adminUsersRouter);
+adminRouter.use("/user-permissions", adminUserPermissionsRouter);
 adminRouter.use("/verification-codes", adminVerificationCodesRouter);
 adminRouter.use("/website-records", adminWebsiteRecordsRouter);
 adminRouter.use("/runtime-config", adminRuntimeConfigRouter);

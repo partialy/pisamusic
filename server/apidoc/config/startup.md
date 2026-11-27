@@ -111,11 +111,16 @@
         "items": []
       },
       "updatedAt": 1700000000000
+    },
+    "userPermissions": {
+      "downloadEnabled": true
     }
   },
   "success": true
 }
 ```
+
+- `data.userPermissions.downloadEnabled`（同时写入 `data.bootstrap.userPermissions`）表示当前登录账号（或未登录游客）的最终下载权限：优先取账号单独配置（允许/禁止），未配置时跟随后台全局默认开关；为 `false` 时覆盖所有音源（含 `cloud` 网盘），同时在本次响应副本的 `bootstrap.musicSources.sources[*].capabilities` 中移除 `"download"`。
 
 ### 停服拦截响应
 

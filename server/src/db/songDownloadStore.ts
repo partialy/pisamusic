@@ -5,8 +5,10 @@ import { getBeijingPeriodKeys, type BeijingPeriodKeys } from "../utils/beijingTi
 import { getAppDb } from "./appDb";
 import type { DbClient, DbTransaction } from "./core/types";
 import { readMusicServiceConfig, readStoredMusicSources } from "./system/musicSourcesStore";
+import { resolveUserPermissions } from "./userPermissionStore";
 
 export class SongDownloadSourceDisabledError extends Error {}
+export class SongDownloadPermissionDeniedError extends Error {}
 
 export type SongDownloadSubjectType = "user" | "device";
 export type SongDownloadSource = MusicSourceId | "cloud";
@@ -544,6 +546,11 @@ export async function acquireDownloadQuotaTx(
         requiredCount,
         quota: computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap),
       };
+    }
+
+    const permissions = await resolveUserPermissions(input.userId, tx);
+    if (!permissions.downloadEnabled) {
+      throw new SongDownloadPermissionDeniedError("当前账号暂无下载权限");
     }
 
     let sources = await readStoredMusicSources(tx);

@@ -12,7 +12,9 @@ import {
   shouldBlock,
 } from "../db/configStore";
 import { readDynamicConfigById } from "../db/dynamicConfigStore";
-import { tokenFromRequest } from "../middleware/requireUserJwt";
+import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
+import { resolveUserPermissions } from "../db/userPermissionStore";
+import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
 import { createPrivateQiniuDownloadUrl } from "../services/qiniuReleaseFiles";
 import { readPublicAnnouncements } from "../services/announcementService";
 import { AnnouncementDeliveryError } from "../services/announcementDelivery";
@@ -106,9 +108,32 @@ configRouter.get("/bootstrap", async (_req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(cfg.bootstrap));
+    const permissions = await resolveUserPermissions(null);
+    res.json(ok(applyUserPermissionsToBootstrap(cfg.bootstrap, permissions)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
+configRouter.get("/user-permissions", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
+  try {
+    const rawToken = tokenFromRequest(req);
+    const user = rawToken ? await verifyUserToken(rawToken) : null;
+    if (rawToken && !user) {
+      res.status(401).json(fail("账号登录已失效，请重新登录", 401));
+      return;
+    }
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.json(fail(state.reason, -233));
+      return;
+    }
+    res.json(ok(await getPublicUserPermissionsPayload(user?.id ?? null)));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取用户权限失败";
     res.status(500).json(fail(message, 500));
   }
 });

@@ -75,6 +75,7 @@
 | 安装包签名下载入口 | `GET` | `/api/config/release-files/:id/download` | 无 (明文重定向) | [./config/downloadReleaseFile.md](./config/downloadReleaseFile.md) |
 | 官网安装包下载重定向与统计 | `GET` | `/api/config/download/:platform` | 无 (明文重定向) | [./config/downloadPlatformRelease.md](./config/downloadPlatformRelease.md) |
 | 获取发现页配置 | `GET` | `/api/config/discover` | 无 (明文) | [./config/getDiscover.md](./config/getDiscover.md) |
+| 获取当前身份用户权限与音源投影 | `GET` | `/api/config/user-permissions` | 可选 User Token (加密) | [./config/getUserPermissions.md](./config/getUserPermissions.md) |
 | 获取侧栏动态菜单配置 | `GET` | `/api/config/sidebar-menu` | 无 (加密) | [./config/getSidebarMenu.md](./config/getSidebarMenu.md) |
 | 校验后台 H5 预览令牌 | `GET` | `/api/config/h5-preview/verify` | 无 (明文) | [./businessPages/overview.md](./businessPages/overview.md) |
 | 获取单条动态配置 | `GET` | `/api/config/get` | 无 (明文) | [./config/getDynamicConfig.md](./config/getDynamicConfig.md) |
@@ -302,7 +303,7 @@
 | 更新动态配置 | `PUT` | `/api/admin/dynamic-configs/:id` | [./admin/updateDynamicConfig.md](./admin/updateDynamicConfig.md) |
 | 删除动态配置 | `DELETE` | `/api/admin/dynamic-configs/:id` | [./admin/deleteDynamicConfig.md](./admin/deleteDynamicConfig.md) |
 
-### 13.7 用户管理
+### 13.7 用户管理与权限
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
 | 分页查询用户列表 | `GET` | `/api/admin/users` | [./admin/listUsers.md](./admin/listUsers.md) |
@@ -312,6 +313,9 @@
 | 更新用户资料与 VIP 权益 | `PUT` | `/api/admin/users/:id` | [./admin/updateUser.md](./admin/updateUser.md) |
 | 批量 VIP 用户查询与赋予 | `POST` | `/api/admin/users/vip/resolve` / `vip/batch` | [./admin/updateUser.md](./admin/updateUser.md) |
 | 硬删除用户 | `DELETE` | `/api/admin/users/:id` | [./admin/deleteUser.md](./admin/deleteUser.md) |
+| 读取/保存全局默认下载权限开关与统计 | `GET/PUT` | `/api/admin/user-permissions/global` | [./admin/userPermissions.md](./admin/userPermissions.md) |
+| 分页查询账号下载权限列表 | `GET` | `/api/admin/user-permissions/users` | [./admin/userPermissions.md](./admin/userPermissions.md) |
+| 设置单个/批量账号下载权限模式 | `PUT` | `/api/admin/user-permissions/users/:userId` / `users/batch` | [./admin/userPermissions.md](./admin/userPermissions.md) |
 
 ### 13.8 验证码记录管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
