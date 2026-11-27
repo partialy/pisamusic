@@ -40,6 +40,7 @@ import {
   ReloadOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
+  SafetyOutlined,
   SettingOutlined,
   ShareAltOutlined,
   SlidersOutlined,
@@ -143,6 +144,7 @@ export default function AdminLayout() {
         label: "用户中心",
         children: [
           { key: "users", icon: <UserOutlined />, label: "用户管理" },
+          { key: "userPermissions", icon: <SafetyOutlined />, label: "用户权限" },
           { key: "verificationCodes", icon: <KeyOutlined />, label: "验证码记录" },
           { key: "listeningLevels", icon: <TrophyOutlined />, label: "听歌等级" },
           { key: "devices", icon: <DesktopOutlined />, label: "设备管理" },

@@ -10,20 +10,16 @@ import {
 import {
   fetchQuotaStates,
   fetchSubjectQuotaDetail,
-  fetchTierPolicies,
-  saveTierPolicies,
 } from "../../api/songDownloads";
 import { adminCardClasses } from "../../constants/theme";
 import type {
   AdminQuotaStateItem,
-  AdminTierPoliciesPayload,
   QuotaDimensionSnapshot,
   QuotaTargetRef,
   SongDownloadTierSource,
 } from "../../types/songDownloads";
 import QuotaOverrideModal from "./QuotaOverrideModal";
 import QuotaTargetPickerModal from "./QuotaTargetPickerModal";
-import TierPoliciesSection from "./TierPoliciesSection";
 
 function formatDim(dim: QuotaDimensionSnapshot): string {
   if (dim.limit === null) return `已用 ${dim.used} / 不限`;
@@ -46,18 +42,7 @@ const TIER_BADGE_MAP: Record<SongDownloadTierSource, { label: string; color: str
   guest: { label: "游客档", color: "default" },
 };
 
-const DEFAULT_TIER_POLICIES: AdminTierPoliciesPayload = {
-  guest: { daily: 2, weekly: 10, monthly: 30, total: 30 },
-  standard: { daily: 10, weekly: 100, monthly: 1000, total: null },
-  standardBatchLimit: 10,
-  registerGiftExtraCount: 10,
-  vipTiers: [{ level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 }],
-};
-
 export default function SongDownloadQuotaTab() {
-  const [policies, setPolicies] = useState<AdminTierPoliciesPayload>(DEFAULT_TIER_POLICIES);
-  const [savingPolicies, setSavingPolicies] = useState(false);
-
   const [subjectType, setSubjectType] = useState("all");
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
@@ -70,12 +55,6 @@ export default function SongDownloadQuotaTab() {
   const [editingSingle, setEditingSingle] = useState<AdminQuotaStateItem | null>(null);
   const [editingBatch, setEditingBatch] = useState<QuotaTargetRef[]>([]);
   const [openingDetail, setOpeningDetail] = useState(false);
-
-  useEffect(() => {
-    fetchTierPolicies()
-      .then(setPolicies)
-      .catch((err) => message.error(err instanceof Error ? err.message : "读取档位策略失败"));
-  }, []);
 
   const loadStates = useCallback(async () => {
     setLoadingRows(true);
@@ -98,20 +77,6 @@ export default function SongDownloadQuotaTab() {
   useEffect(() => {
     void loadStates();
   }, [loadStates]);
-
-  const handleSavePolicies = async () => {
-    setSavingPolicies(true);
-    try {
-      const saved = await saveTierPolicies(policies);
-      setPolicies(saved);
-      message.success("四档下载配额策略已保存");
-      void loadStates();
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "保存失败");
-    } finally {
-      setSavingPolicies(false);
-    }
-  };
 
   const openConfigForTargets = async (targets: QuotaTargetRef[]) => {
     if (targets.length === 0) return;
@@ -193,13 +158,6 @@ export default function SongDownloadQuotaTab() {
 
   return (
     <div className="space-y-4">
-      <TierPoliciesSection
-        policies={policies}
-        saving={savingPolicies}
-        onChange={setPolicies}
-        onSave={() => void handleSavePolicies()}
-      />
-
       <Card
         bordered={false}
         className={adminCardClasses}

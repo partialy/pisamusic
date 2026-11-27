@@ -3,6 +3,7 @@ export type AdminRouteKey =
   | "apiDocs"
   | "websiteRecords"
   | "users"
+  | "userPermissions"
   | "verificationCodes"
   | "listeningLevels"
   | "devices"
@@ -56,6 +57,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "users", path: "/users", title: "用户管理", groupKey: "user_group", groupTitle: "用户中心" },
+  { key: "userPermissions", path: "/user-permissions", title: "用户权限", groupKey: "user_group", groupTitle: "用户中心", hideGlobalActions: true },
   { key: "verificationCodes", path: "/verification-codes", title: "验证码记录", groupKey: "user_group", groupTitle: "用户中心" },
   { key: "listeningLevels", path: "/listening-levels", title: "听歌等级", groupKey: "user_group", groupTitle: "用户中心" },
   { key: "devices", path: "/devices", title: "设备管理", groupKey: "user_group", groupTitle: "用户中心" },
