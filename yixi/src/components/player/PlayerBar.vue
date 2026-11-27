@@ -131,11 +131,16 @@
         </div>
       </n-popover>
       <!-- 播放列表 -->
-      <n-button quaternary circle @click="showSequence = true">
-        <template #icon>
-          <n-icon :component="PlayListIcon" :size="24"></n-icon>
-        </template>
-      </n-button>
+      <div class="playlist-badge-wrapper">
+        <n-button quaternary circle @click="showSequence = true">
+          <template #icon>
+            <n-icon :component="PlayListIcon" :size="24"></n-icon>
+          </template>
+        </n-button>
+        <span v-if="playlist.length > 0" class="playlist-count-badge">
+          {{ playlist.length > 999 ? "999+" : playlist.length }}
+        </span>
+      </div>
       <n-drawer
         :style="{
           '--n-color': 'var(--surface-solid)',
@@ -218,7 +223,7 @@ const collect = useCollectStore();
 const songDownload = useSongDownload();
 
 const commonStore = useCommonStore();
-const { currentTime, duration, currentSong, isPlaying, volume, repeatMode } =
+const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playlist } =
   storeToRefs(player);
 const { visible: desktop } = storeToRefs(desktopLyric);
 
@@ -475,6 +480,30 @@ const handleSeek = debounce((val: number) => {
     .time {
       font-size: 14px;
       color: var(--color-text-secondary);
+    }
+
+    .playlist-badge-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .playlist-count-badge {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 8px;
+      background: var(--color-primary);
+      color: var(--text-on-accent);
+      font-size: 10px;
+      line-height: 16px;
+      text-align: center;
+      font-weight: 600;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
     }
   }
 
