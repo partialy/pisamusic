@@ -96,10 +96,13 @@
           </span>
           <div class="setting-info">
             <div class="setting-title">意见反馈</div>
-            <div class="setting-desc">提交问题、功能建议和截图</div>
+            <div class="setting-desc">提交问题、功能建议和截图，查看反馈处理进度</div>
           </div>
         </div>
-        <n-button round secondary @click="openFeedback">提交反馈</n-button>
+        <div class="feedback-actions">
+          <n-button round secondary @click="feedbackHistoryVisible = true">反馈记录</n-button>
+          <n-button round secondary @click="openFeedback">提交反馈</n-button>
+        </div>
       </div>
     </SettingSection>
 
@@ -156,6 +159,7 @@
       :content="contentDialog.content"
       :loading="contentDialog.loading"
     />
+    <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
     <n-modal
       v-model:show="updateDialogVisible"
       class="update-modal"
@@ -217,6 +221,7 @@ import {
   Share2,
 } from "lucide-vue-next";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
+import AboutFeedbackHistoryDialog from "@/components/about/AboutFeedbackHistoryDialog.vue";
 import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
@@ -226,6 +231,7 @@ import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNot
 defineOptions({ name: "AboutSetting" });
 const { openAppShare } = useAppShareDialog();
 const { openFeedbackDialog } = useFeedbackDialog();
+const feedbackHistoryVisible = ref(false);
 
 type LocalUpdaterState = Awaited<ReturnType<ElectronIpc["getUpdaterState"]>>;
 type AboutInfo = Awaited<ReturnType<ElectronIpc["getAboutInfo"]>>;
@@ -668,9 +674,11 @@ onBeforeUnmount(() => {
   }
 }
 
-.update-actions {
+.update-actions,
+.feedback-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   justify-content: flex-end;
   flex-shrink: 0;

@@ -15,6 +15,8 @@ import {
   getRuntimeEndpointsFresh,
   getServiceAgreement,
   waitForStartupServiceState,
+  refreshDesktopStartupFromUi,
+  refreshUserPermissions,
   loginAccountByCode,
   loginAccountByPassword,
   refreshAccountSession,
@@ -23,6 +25,8 @@ import {
   sendAccountEmailCode,
   sendProfileEmailCode,
   submitFeedback,
+  listMyFeedback,
+  getMyFeedbackDetail,
   uploadAccountAvatar,
   updateAccountProfile,
 } from "../system/systemClient";
@@ -48,6 +52,21 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-startup-service-state", () => {
     return waitForStartupServiceState();
+  });
+
+  ipcMain.handle("system:refresh-user-permissions", async () => {
+    return refreshUserPermissions();
+  });
+
+  ipcMain.handle("system:refresh-desktop-startup", async () => {
+    const res = await refreshDesktopStartupFromUi();
+    if (res.refreshed) {
+      const current = publicAccountSession();
+      if (current.loggedIn) void getListeningManager().onAccountSessionReady(current.user.id);
+      else getListeningManager().onAccountLogout();
+      getDirectMessageManager().onAccountSessionChanged();
+    }
+    return res;
   });
 
   ipcMain.handle("system:get-runtime-endpoints", (_event, fresh?: boolean) => {
@@ -88,6 +107,17 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:submit-feedback", (_event, payload: FeedbackPayload) => {
     return submitFeedback(payload);
+  });
+
+  ipcMain.handle(
+    "system:list-feedback",
+    (_event, payload?: { offset?: number; limit?: number }) => {
+      return listMyFeedback(payload);
+    },
+  );
+
+  ipcMain.handle("system:get-feedback-detail", (_event, id: string) => {
+    return getMyFeedbackDetail(id);
   });
 
   ipcMain.handle("account:session", () => publicAccountSession());

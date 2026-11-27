@@ -24,6 +24,7 @@ const props = defineProps<{
 const userStore = useUserStore();
 const {
   announcementVisible,
+  hotRefreshVersion,
   canPresentDirectMessages,
   setDirectMessagesSettled,
 } = useStartupPopupGate();
@@ -116,7 +117,7 @@ function handleAfterLeave() {
 }
 
 watch(
-  () => [props.ready, props.online, accountId.value] as const,
+  () => [props.ready, props.online, accountId.value, hotRefreshVersion.value] as const,
   ([ready]) => {
     if (ready) refreshForCurrentIdentity();
   },

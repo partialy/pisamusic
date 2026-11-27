@@ -74,7 +74,7 @@
 
 ### 3. 设置 - 意见反馈「反馈记录」页面与身份归属同步
 
-- **状态**：`[ ] 待适配`（`server/` 与 `pm/` 已完成，`yixi/` 待适配）
+- **状态**：`[x] 已完成`（`server/`、`pm/`、`yixi/` 均已适配）
 - **背景与原因**：服务端 Schema v7 已为 `feedback` 表新增 `user_id`、`device_kind`、`device_id` 归属字段与查询索引（兼容回填历史 `device_json.serverDeviceId`），并新增客户端查询接口 `GET /api/feedback` 与 `GET /api/feedback/:id`（支持账号 JWT 与设备凭证 `x-pm-device-token` 单独或联合查询，不可删除）。`pm` Android 端已在「设置 → 意见反馈」右上角新增「反馈记录」入口及独立记录页、详情 Sheet 与大图预览，提交反馈时同步附带可选账号与设备凭证。
 - **服务端接口**：
   - 提交反馈（增强归属）：`POST /api/feedback`（支持可选 `Authorization` 与 `x-pm-device-token` 请求头，文档见 [submitFeedback.md](server/apidoc/feedback/submitFeedback.md)）
@@ -87,10 +87,10 @@
       - 历史列表与详情 Sheet：`pm/app/src/main/java/cn/partialy/pm/activity/FeedbackHistoryActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackHistoryAdapter.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackDetailBottomSheet.kt`
       - 网络与数据层：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`、`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackHistoryRepository.kt`
   - **`yixi/`（PC Electron / Vue）**
-    - `[ ]` 意见反馈记录与身份归属待适配：
-      - 主进程客户端：`yixi/electron/system/systemClient.ts`（`submitFeedback` 补充附带可选账号 `Authorization` 与桌面端设备 `x-pm-device-token`；新增 `getMyFeedbackHistory` / `getMyFeedbackDetail` 请求方法）
+    - `[x]` 意见反馈记录与身份归属已适配：
+      - 主进程客户端：`yixi/electron/system/systemClient.ts`（`submitFeedback` 附带可选账号 `Authorization` 与桌面端设备 `x-pm-device-token`；新增 `listMyFeedback` / `getMyFeedbackDetail` 请求方法并补齐 401 设备凭证刷新重试与图片地址归一化）
       - 预加载与类型：`yixi/electron/preload.ts`、`yixi/electron/ipc/systemIpc.ts`、`yixi/src/types/electron.d.ts`
-      - 设置页与弹窗/记录视图：`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/components/about/AboutFeedbackDialog.vue`（增加「反馈记录」入口、记录列表展示处理状态/时间、详情查看、图片放大预览，不支持删除）
+      - 设置页与弹窗/记录视图：`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/components/about/AboutFeedbackDialog.vue`、`yixi/src/components/about/AboutFeedbackHistoryDialog.vue`（增加「反馈记录」入口、分页列表展示状态/时间/缩略图、详情弹窗与大图预览，不支持删除）
 
 ---
 

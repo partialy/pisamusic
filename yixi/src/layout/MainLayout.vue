@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, nextTick, reactive, ref, watch, type Component } from "vue";
+import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { NIcon, NImage, NLayout, NLayoutSider, NMenu, NSpace, type MenuOption } from "naive-ui";
 import {
@@ -55,6 +55,8 @@ import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
+import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
+import { useRuntimeConfigStore, useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import electronAPI from "@/utils/electron";
@@ -62,6 +64,9 @@ import electronAPI from "@/utils/electron";
 const router = useRouter();
 const route = useRoute();
 const themeStore = useThemeStore();
+const runtimeConfig = useRuntimeConfigStore();
+const sidebarMenuStore = useSidebarMenuStore();
+const { triggerStartupPopupHotRefresh } = useStartupPopupGate();
 const pageTransitionName = computed(
   () => getPageTransitionMeta(themeStore.pageTransition).transitionName || undefined,
 );
@@ -128,12 +133,39 @@ const routeToMenuKey = (path: string): string | null => {
 const activeTab = ref<string | null>(routeToMenuKey(route.path));
 
 watch(
-  () => themeStore.resolvedColorScheme,
-  (mode) => {
-    void electronAPI.syncWebHostTheme?.(mode === "dark");
+  [() => themeStore.runtimeProfile, () => themeStore.accentColor],
+  ([profile, accentColor]) => {
+    void electronAPI.syncWebHostTheme?.({
+      isDark: profile.surfaceScheme === "dark",
+      surfaceScheme: profile.surfaceScheme,
+      colorScheme: profile.colorScheme,
+      backgroundMode: profile.backgroundMode,
+      imageTone: profile.imageTone,
+      accentColor,
+    });
   },
-  { immediate: true },
+  { immediate: true, deep: true },
 );
+
+let stopOpenInApp: (() => void) | null = null;
+
+onMounted(() => {
+  stopOpenInApp = electronAPI.onWebHostOpenInApp?.((payload) => {
+    const url = payload?.url?.trim();
+    if (!url) return;
+    void router.push({
+      path: "/web",
+      query: {
+        url,
+        title: payload.title?.trim() || "PisaMusic",
+      },
+    });
+  }) ?? null;
+});
+
+onBeforeUnmount(() => {
+  stopOpenInApp?.();
+});
 
 const menuOptions = computed<MenuOption[]>(() => {
   const items: MenuOption[] = [
@@ -200,12 +232,38 @@ function handleChangeMenu(key: string) {
   router.push(pathMap[key] || "/");
 }
 
+let homeStartupRefreshInFlight: Promise<void> | null = null;
+const HOT_REFRESH_ROUTE_PATHS = new Set(["/", "/playlist", "/cloud"]);
+
+function hotRefreshStartupFromHome() {
+  if (homeStartupRefreshInFlight) return homeStartupRefreshInFlight;
+  homeStartupRefreshInFlight = (async () => {
+    try {
+      const res = await electronAPI.refreshDesktopStartup?.();
+      if (!res?.refreshed) return;
+      await Promise.allSettled([
+        runtimeConfig.refresh(false),
+        sidebarMenuStore.load(false),
+      ]);
+      triggerStartupPopupHotRefresh();
+    } catch {
+      // 热刷新失败保留现配置
+    } finally {
+      homeStartupRefreshInFlight = null;
+    }
+  })();
+  return homeStartupRefreshInFlight;
+}
+
 function refreshContent() {
   const scopeKey = getPageScopeKey(route);
   contentScrollMap.delete(scopeKey);
   refreshVersionMap[scopeKey] = (refreshVersionMap[scopeKey] ?? 0) + 1;
   if (contentContainerRef.value) {
     contentContainerRef.value.scrollTop = 0;
+  }
+  if (HOT_REFRESH_ROUTE_PATHS.has(route.path)) {
+    void hotRefreshStartupFromHome();
   }
 }
 
