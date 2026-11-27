@@ -72,6 +72,85 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     updated.sources.soda.trialLabel = "";
     const cleared = await updateAdminMusicSources(updated, oldClient.revision);
     assert.equal(cleared.config.sources.soda.trialLabel, undefined);
+    assert.equal(cleared.qualityDefaults.kg[0]?.valueEditable, true);
+    assert.equal(cleared.qualityDefaults.apple[0]?.valueEditable, false);
+    assert.equal(cleared.qualityDefaults.apple.length, 1);
+    assert.equal(Reflect.has(cleared.qualityDefaults, "wy"), false);
+    assert.equal(cleared.qualityDefaults["wy-br"].length, 10);
+    assert.equal(cleared.qualityDefaults["wy-level"].length, 10);
+    assert.deepEqual(cleared.qualityDefaults["wy-br"][3], {
+      key: "wy-br#4", label: "", value: "", valueEditable: true,
+    });
+    assert.deepEqual(cleared.qualityDefaults["wy-level"][9], {
+      key: "wy-level#10", label: "", value: "", valueEditable: true,
+    });
+    assert.deepEqual(cleared.qualityDefaults.qq[1], {
+      key: "qq#2", label: "", value: "", valueEditable: true,
+    });
+
+    const edited = structuredClone(cleared.config);
+    edited.sources.qq.enabled = true;
+    edited.qualityOverrides = {
+      "qq#4": { label: "无损", value: "lossless" },
+      "qq#2": { label: "高音质", value: "high" },
+      "wy-br#4": { label: "独立码率", value: "256000" },
+      "wy-level#10": { label: "杜比臻品", value: "jydolby" },
+      "kg:128": { label: "高档优先", value: "320" },
+      "kg:320": { label: "标准", value: "128" },
+      "wy-br:128000": { label: "中档", value: "192000" },
+    };
+    const catalog = await updateAdminMusicSources(edited, cleared.revision);
+    const published = (await readAppConfig()).bootstrap.musicSources;
+    const qualities = published?.qualities;
+    assert.deepEqual(catalog.qualityDefaults.qq[3], {
+      key: "qq#4", label: "", value: "", valueEditable: true,
+    });
+    assert.ok(published?.sources.qq.capabilities.includes("quality"));
+    assert.deepEqual(qualities?.qq.map(tier => [tier.key, tier.label, tier.downloadable]), [
+      ["qq:standard", "标准", true], ["qq:high", "高音质", true], ["qq:lossless", "无损", true],
+    ]);
+    assert.equal(qualities?.wy.length, 14);
+    assert.equal(qualities?.wy[3]?.key, "wy-br:256000");
+    assert.equal(qualities?.wy[13]?.key, "wy-level:jydolby");
+    assert.deepEqual(qualities?.kg.slice(0, 2), [
+      { key: "kg:320", value: "320", label: "高档优先", rank: 1, downloadable: true },
+      { key: "kg:128", value: "128", label: "标准", rank: 0, downloadable: true },
+    ]);
+    assert.equal(qualities?.wy[0]?.key, "wy-br:192000");
+    assert.equal(qualities?.wy[0]?.rank, 2);
+    assert.deepEqual(qualities?.apple, bootstrap.musicSources?.qualities.apple);
+    const legacyEdit = structuredClone(catalog.config);
+    delete legacyEdit.qualityOverrides;
+    const preserved = await updateAdminMusicSources(legacyEdit, catalog.revision);
+    assert.deepEqual(preserved.config.qualityOverrides, edited.qualityOverrides);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "kg:128": { value: "320" } },
+    }, preserved.revision), /音质取值重复/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "apple:preview": { value: "standard" } },
+    }, preserved.revision), /音质取值无效/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "wy-br:128000": { value: "lossless" } },
+    }, preserved.revision), /音质取值无效/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "wy-br#4": { label: "错填字母", value: "lossless" } },
+    }, preserved.revision), /音质取值无效/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "wy-level#10": { label: "错填数字", value: "256000" } },
+    }, preserved.revision), /音质取值无效/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "qq#2": { label: "未填取值" } },
+    }, preserved.revision), /音质取值无效/);
+    await assert.rejects(updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "qq#2": { value: "standard", label: "重复" } },
+    }, preserved.revision), /音质取值重复/);
+    const reset = await updateAdminMusicSources({
+      ...legacyEdit, qualityOverrides: { "qq#2": { label: "", value: "" } },
+    }, preserved.revision);
+    assert.deepEqual(reset.effective.qualities.kg, bootstrap.musicSources?.qualities.kg);
+    assert.equal(reset.effective.qualities.qq.length, 1);
+    assert.equal(reset.effective.sources.qq.capabilities.includes("quality"), false);
+
     assert.deepEqual(bootstrap.musicService.enabledSources, ["soda", "migu"]);
     assert.equal(saved.bootstrap.endpoints.msBaseUrl, draft.serviceBaseUrl);
   } finally {

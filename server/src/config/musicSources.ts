@@ -1,5 +1,8 @@
 import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
-import { MUSIC_QUALITY_CATALOG, type MusicQualityTier } from "./musicQualityCatalog";
+import {
+  effectiveMusicQualityCatalog, isMusicQualityValueEditable, MUSIC_QUALITY_CATALOG, parseCustomMusicQualitySlot,
+  type MusicQualityOverrides, type MusicQualityTier,
+} from "./musicQualityCatalog";
 
 const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
@@ -13,7 +16,7 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   kg: stable,
   wy: stable,
   kw: ["search", "play", "quality", "download", "favorite", "playlist", "share"],
-  qq: ["search", "play", "download", "favorite"],
+  qq: ["search", "play", "quality", "download", "favorite"],
   soda: ["search", "play", "quality", "download", "favorite"],
   migu: ["search", "play", "quality", "download", "favorite"],
   qianqian: ["search", "play", "quality", "download", "favorite"],
@@ -54,6 +57,7 @@ export type MusicSourcesConfig = {
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, SourceConfig>;
+  qualityOverrides?: MusicQualityOverrides;
   kuwo: KuwoConfig;
 };
 
@@ -111,6 +115,7 @@ export function migrateMusicSources(endpoints: Record<string, string>, legacy: M
 }
 
 export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSources {
+  const qualities = effectiveMusicQualityCatalog(config.qualityOverrides);
   const sources = sourceMap(id => {
     const source = config.sources[id];
     const usesService = id !== "kg" && id !== "wy";
@@ -119,13 +124,14 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     const enabled = source.enabled && (!onlyService || Boolean(serviceBaseUrl));
     const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(capability =>
       !source.disabledCapabilities.includes(capability) &&
+      (id !== "qq" || capability !== "quality" || qualities.qq.length > 1) &&
       (id !== "kw" || config.kuwo.playbackRoute !== "music-service" ||
         Boolean(serviceBaseUrl) || !["play", "quality", "download"].includes(capability))) : [];
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
     sources,
-    qualities: MUSIC_QUALITY_CATALOG,
+    qualities,
     kuwo: {
       ...config.kuwo,
       musicServiceSearch: config.kuwo.musicServiceSearch && Boolean(sources.kw.serviceBaseUrl),
@@ -189,6 +195,48 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function normalizeQualityOverrides(input: unknown): MusicQualityOverrides | undefined {
+  const defaults = Object.values(MUSIC_QUALITY_CATALOG).flat();
+  const overrides: MusicQualityOverrides = {};
+  for (const [key, raw] of Object.entries(record(input))) {
+    const entry = defaults.find(tier => tier.key === key);
+    const custom = entry ? undefined : parseCustomMusicQualitySlot(key);
+    if (!entry && !custom) throw new MusicSourcesValidationError(`未知音质档位 ${key}`);
+    const override = record(raw);
+    if (Object.keys(override).some(field => field !== "label" && field !== "value")) {
+      throw new MusicSourcesValidationError(`${key} 仅支持修改显示名称和取值`);
+    }
+    const label = override.label === undefined ? entry?.label ?? ""
+      : typeof override.label === "string" ? override.label.trim() : "";
+    const value = override.value === undefined ? entry?.value ?? ""
+      : typeof override.value === "string" ? override.value.trim() : "";
+    if (custom && !label && !value && [override.label, override.value].every(field =>
+      field === undefined || typeof field === "string")) continue;
+    if (!label || label.length > 32 || /[\x00-\x1F\x7F]/.test(label)) {
+      throw new MusicSourcesValidationError(`${key} 显示名称须为 1 到 32 个字符的单行文本`);
+    }
+    if (!/^[a-z0-9_]{1,32}$/.test(value)
+      || (value !== entry?.value && ((entry && !isMusicQualityValueEditable(entry)) || value === "preview"))
+      || ((key.startsWith("wy-br:") || custom?.row === "wy-br")
+        && (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647))
+      || ((key.startsWith("wy-level:") || custom?.row === "wy-level") && !/^[a-z]/.test(value))) {
+      throw new MusicSourcesValidationError(`${key} 音质取值无效`);
+    }
+    if (label !== entry?.label || value !== entry?.value) {
+      overrides[key] = {
+        ...(label === entry?.label ? {} : { label }),
+        ...(value === entry?.value ? {} : { value }),
+      };
+    }
+  }
+  for (const [source, tiers] of Object.entries(effectiveMusicQualityCatalog(overrides))) {
+    if (new Set(tiers.map(tier => tier.key)).size !== tiers.length) {
+      throw new MusicSourcesValidationError(`${source} 音质取值重复`);
+    }
+  }
+  return Object.keys(overrides).length ? overrides : undefined;
+}
+
 export function normalizeMusicSources(input: unknown, previous: MusicSourcesConfig, trustedEndpoints: string[]): MusicSourcesConfig {
   const body = record(input);
   const sources = record(body.sources);
@@ -216,7 +264,10 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
     }
     return url;
   }
+  const qualityOverrides = body.qualityOverrides === undefined
+    ? previous.qualityOverrides : normalizeQualityOverrides(body.qualityOverrides);
   const config: MusicSourcesConfig = {
+    ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
     serviceBaseUrl: address(body.serviceBaseUrl, "公共 music-service", previous.serviceBaseUrl),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
       const url = address(value, key, previous.legacyEndpoints[key]);

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { getMusicQualityDefaults } from "../../config/musicQualityCatalog";
 import type { DbTransaction } from "../core/types";
 import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
@@ -34,7 +35,10 @@ export async function writeMusicSources(db: DbTransaction, config: MusicSourcesC
 
 export function describeMusicSources(config: MusicSourcesConfig) {
   const revision = createHash("sha256").update(JSON.stringify(config)).digest("hex");
-  return { config, revision, supported: MUSIC_SOURCE_CAPABILITIES, effective: effectiveMusicSources(config) };
+  return {
+    config, revision, supported: MUSIC_SOURCE_CAPABILITIES,
+    qualityDefaults: getMusicQualityDefaults(config.qualityOverrides), effective: effectiveMusicSources(config),
+  };
 }
 
 export class MusicSourcesConflictError extends Error {}

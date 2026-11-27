@@ -8,26 +8,42 @@ export type MusicQualityTier = {
   downloadable: boolean;
 };
 
+export type MusicQualityOverrides = Record<string, Partial<Pick<MusicQualityTier, "label" | "value">>>;
+type MusicQualitySource = MusicSourceId | "cloud";
+
+export const MUSIC_QUALITY_ROW_IDS = [
+  "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "cloud",
+] as const;
+export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
+
+const MAX_QUALITY_SLOTS = 32;
+
 function tier(key: string, label: string, rank: number, downloadable = true): MusicQualityTier {
   return { key, value: key.slice(key.indexOf(":") + 1), label, rank, downloadable };
 }
 
+const WY_BR_TIERS: readonly MusicQualityTier[] = [
+  tier("wy-br:128000", "标准（128 kbps）", 0), tier("wy-br:320000", "高品质（320 kbps）", 2),
+  tier("wy-br:999000", "最高码率", 3),
+];
+
+const WY_LEVEL_TIERS: readonly MusicQualityTier[] = [
+  tier("wy-level:standard", "标准", 0), tier("wy-level:higher", "较高", 1),
+  tier("wy-level:exhigh", "极高", 2), tier("wy-level:lossless", "无损", 3),
+  tier("wy-level:hires", "Hi-Res", 4), tier("wy-level:jyeffect", "高清环绕声", 5),
+  tier("wy-level:sky", "沉浸环绕声", 6), tier("wy-level:dolby", "杜比全景声", 7),
+  tier("wy-level:jymaster", "超清母带", 8),
+];
+
 // key 保持与 PM 已存的播放选档和下载任务一致。WY 的前缀区分 br 和 level 接口。
-export const MUSIC_QUALITY_CATALOG: Record<MusicSourceId | "cloud", readonly MusicQualityTier[]> = {
+export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQualityTier[]> = {
   kg: [
     tier("kg:128", "标准", 0), tier("kg:320", "高品质", 1),
     tier("kg:flac", "FLAC 无损", 2), tier("kg:high", "无损", 3),
     tier("kg:viper_atmos", "蝰蛇全景声", 4), tier("kg:viper_clear", "蝰蛇超清音质", 5),
   ],
-  wy: [
-    tier("wy-br:128000", "标准（128 kbps）", 0), tier("wy-br:320000", "高品质（320 kbps）", 2),
-    tier("wy-br:999000", "最高码率", 3),
-    tier("wy-level:standard", "标准", 0), tier("wy-level:higher", "较高", 1),
-    tier("wy-level:exhigh", "极高", 2), tier("wy-level:lossless", "无损", 3),
-    tier("wy-level:hires", "Hi-Res", 4), tier("wy-level:jyeffect", "高清环绕声", 5),
-    tier("wy-level:sky", "沉浸环绕声", 6), tier("wy-level:dolby", "杜比全景声", 7),
-    tier("wy-level:jymaster", "超清母带", 8),
-  ],
+  wy: [...WY_BR_TIERS, ...WY_LEVEL_TIERS],
   kw: [
     tier("kw:standard", "标准", 0), tier("kw:exhigh", "极高", 1),
     tier("kw:lossless", "无损", 2),
@@ -54,3 +70,121 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicSourceId | "cloud", readonly Mus
   spotify: [],
   cloud: [tier("cloud:default", "默认", 0)],
 };
+
+export function isMusicQualityValueEditable(entry: MusicQualityTier): boolean {
+  return entry.key !== "cloud:default" && entry.value !== "preview";
+}
+
+const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly MusicQualityTier[]> = {
+  kg: MUSIC_QUALITY_CATALOG.kg,
+  "wy-br": WY_BR_TIERS,
+  "wy-level": WY_LEVEL_TIERS,
+  kw: MUSIC_QUALITY_CATALOG.kw,
+  qq: MUSIC_QUALITY_CATALOG.qq,
+  soda: MUSIC_QUALITY_CATALOG.soda,
+  migu: MUSIC_QUALITY_CATALOG.migu,
+  qianqian: MUSIC_QUALITY_CATALOG.qianqian,
+  fivesing: MUSIC_QUALITY_CATALOG.fivesing,
+  bilibili: MUSIC_QUALITY_CATALOG.bilibili,
+  apple: MUSIC_QUALITY_CATALOG.apple,
+  spotify: MUSIC_QUALITY_CATALOG.spotify,
+  cloud: MUSIC_QUALITY_CATALOG.cloud,
+};
+
+function rowToSource(row: MusicQualityCatalogRowId): MusicQualitySource {
+  return row === "wy-br" || row === "wy-level" ? "wy" : row;
+}
+
+function allowsCustomQuality(row: MusicQualityCatalogRowId): boolean {
+  return MUSIC_QUALITY_CATALOG_ROWS[row].some(entry => entry.downloadable && isMusicQualityValueEditable(entry));
+}
+
+export function parseCustomMusicQualitySlot(
+  key: string,
+): { row: MusicQualityCatalogRowId; source: MusicQualitySource; slot: number } | undefined {
+  const match = /^([a-z0-9-]+)#([1-9]\d*)$/.exec(key);
+  if (!match || !Object.prototype.hasOwnProperty.call(MUSIC_QUALITY_CATALOG_ROWS, match[1])) return undefined;
+  const row = match[1] as MusicQualityCatalogRowId;
+  const slot = Number(match[2]);
+  if (slot <= MUSIC_QUALITY_CATALOG_ROWS[row].length || slot > MAX_QUALITY_SLOTS || !allowsCustomQuality(row)) {
+    return undefined;
+  }
+  return { row, source: rowToSource(row), slot };
+}
+
+export function getMusicQualityDefaults(overrides?: MusicQualityOverrides) {
+  const defaultCount = Math.max(...MUSIC_QUALITY_ROW_IDS.map(row => MUSIC_QUALITY_CATALOG_ROWS[row].length));
+  const customSlots = Object.keys(overrides ?? {}).flatMap(key => parseCustomMusicQualitySlot(key)?.slot ?? []);
+  const slotCount = Math.min(MAX_QUALITY_SLOTS, Math.max(defaultCount, ...customSlots) + 1);
+  return Object.fromEntries(MUSIC_QUALITY_ROW_IDS.map(row => {
+    const entries = MUSIC_QUALITY_CATALOG_ROWS[row];
+    const defaults = entries.map(entry => ({
+      key: entry.key, label: entry.label, value: entry.value, valueEditable: isMusicQualityValueEditable(entry),
+    }));
+    if (allowsCustomQuality(row)) {
+      for (let slot = entries.length + 1; slot <= slotCount; slot++) {
+        defaults.push({ key: `${row}#${slot}`, label: "", value: "", valueEditable: true });
+      }
+    }
+    return [row, defaults];
+  }));
+}
+
+function customQualityTier(row: MusicQualityCatalogRowId, value: string, label: string): MusicQualityTier {
+  if (row === "wy-br") {
+    const bitrate = Number(value);
+    return tier(`wy-br:${value}`, label, bitrate <= 128000 ? 0 : bitrate <= 320000 ? 2 : 3);
+  }
+  if (row === "wy-level") {
+    const key = `wy-level:${value}`;
+    const known = WY_LEVEL_TIERS.find(entry => entry.key === key);
+    return tier(key, label, known?.rank ?? -1);
+  }
+  const key = `${row}:${value}`;
+  const known = MUSIC_QUALITY_CATALOG[rowToSource(row)].find(entry => entry.key === key);
+  return tier(key, label, known?.rank ?? -1);
+}
+
+function applyEntryOverride(
+  entry: MusicQualityTier, entries: readonly MusicQualityTier[], overrides: MusicQualityOverrides,
+): MusicQualityTier {
+  const override = overrides[entry.key];
+  if (!override) return entry;
+  const prefix = entry.key.split(":", 1)[0];
+  const value = override.value ?? entry.value;
+  const key = `${prefix}:${value}`;
+  const known = entries.find(candidate => candidate.key === key);
+  const rank = prefix === "wy-br"
+    ? (Number(value) <= 128000 ? 0 : Number(value) <= 320000 ? 2 : 3)
+    : known?.rank ?? entry.rank;
+  return { key, value, label: override.label ?? entry.label, rank, downloadable: entry.downloadable };
+}
+
+export function effectiveMusicQualityCatalog(overrides?: MusicQualityOverrides): typeof MUSIC_QUALITY_CATALOG {
+  if (!overrides) return MUSIC_QUALITY_CATALOG;
+  const catalog = { ...MUSIC_QUALITY_CATALOG };
+  const customTiers = Object.entries(overrides).flatMap(([key, entry]) => {
+    const slot = parseCustomMusicQualitySlot(key);
+    return slot && entry.label && entry.value
+      ? [{ ...slot, tier: customQualityTier(slot.row, entry.value, entry.label) }]
+      : [];
+  }).sort((a, b) => a.slot - b.slot);
+  const customForRow = (row: MusicQualityCatalogRowId) =>
+    customTiers.filter(entry => entry.row === row).map(entry => entry.tier);
+  for (const source of Object.keys(catalog) as MusicQualitySource[]) {
+    if (source === "wy") {
+      catalog.wy = [
+        ...WY_BR_TIERS.map(entry => applyEntryOverride(entry, WY_BR_TIERS, overrides)),
+        ...customForRow("wy-br"),
+        ...WY_LEVEL_TIERS.map(entry => applyEntryOverride(entry, WY_LEVEL_TIERS, overrides)),
+        ...customForRow("wy-level"),
+      ];
+    } else {
+      const entries = MUSIC_QUALITY_CATALOG[source];
+      catalog[source] = entries
+        .map(entry => applyEntryOverride(entry, entries, overrides))
+        .concat(customForRow(source));
+    }
+  }
+  return catalog;
+}
