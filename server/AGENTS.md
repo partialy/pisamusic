@@ -16,6 +16,7 @@
 - `app-h5/` 提升配额页读取 `gain_method` 对象数组，通过 `enable` 和宿主 VIP 状态筛选获取入口，并按配置顺序跳转到页面清单中的 H5 路由，见[获取方式配置](apidoc/config/getDynamicConfig.md#提升配额获取方式)。
 - `app-h5/` 公共顶栏右侧切页菜单只读取页面清单中 `ready` 的业务页面，左侧关闭按钮直接调用宿主 `close()`。
 - `data/`、`uploads/` 为运行数据，`dist/`、`web-admin/`、`web-h5/` 为构建产物，默认不纳入源码变更；不要擅自清理数据。存在 `web-h5/index.html` 时 Express 亦会在 `/h5` 提供本地静态回落托管。
+- 在 `server/` 执行 `pnpm dev-all` 可同时启动 Server、Admin 和 H5。Server 使用现有 `PORT` 配置（默认 53380），Admin 使用 `5173/partialy/`，H5 使用 `5174/h5/`。前端端口被占用时会报错，按 `Ctrl+C` 停止整组进程。
 - 各模块详细规则维护在对应文件；此入口只更新职责与路径。
 - Server 与 Admin 发布版本当前统一为 `1.1.0`；先执行 `pnpm --dir server build:all`。部署包包含 `dist/`、`web-admin/` 与静态官网 `frontend-html/`，排除测试程序和运行数据；升级与部署说明见 [发布说明](RELEASE_NOTES.md)。
 
