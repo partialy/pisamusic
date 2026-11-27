@@ -58,7 +58,7 @@ import type { Song } from "@/types/song";
 import type { SongDownloadQuotaAcquireResult } from "@/types/download";
 import DownloadQuotaExceededModal from "@/components/download/DownloadQuotaExceededModal.vue";
 import { useAudioStore } from "@/store/audio";
-import { useUserStore } from "@/store";
+import { useRuntimeConfigStore, useUserStore } from "@/store";
 import { useSettingStore } from "@/store/settingStore";
 import { defaultSongCover, getSongCover } from "@/utils/common";
 import { enqueueDownloads } from "@/utils/api/downloadAPI";
@@ -76,6 +76,7 @@ import MusicQualityPicker from "./MusicQualityPicker.vue";
 
 const player = useAudioStore();
 const userStore = useUserStore();
+const runtimeConfig = useRuntimeConfigStore();
 const settingStore = useSettingStore();
 const { openAccountLogin } = useAccountLoginDialog();
 const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
@@ -92,11 +93,16 @@ const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value =
 onBeforeUnmount(() => { generation++; stopIdentity(); });
 
 const qualityOptions = computed(() =>
-  getQualityOptionsForSong(song.value, getQualityAccessLevel(userStore))
+  getQualityOptionsForSong(
+    song.value,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+    true,
+  ),
 );
 const selectedQualityOption = computed(() => {
   return qualityOptions.value.find((opt) => opt.key === qualityKey.value) ||
-    getQualityOption(qualityKey.value) ||
+    getQualityOption(qualityKey.value, runtimeConfig.bootstrapSnapshot) ||
     null;
 });
 const coverUrl = computed(() => song.value ? getSongCover(song.value, 480) : defaultSongCover);
@@ -110,8 +116,23 @@ async function open(target: Song | null | undefined) {
     window.$message.warning("该歌曲已禁用，无法下载");
     return;
   }
-  if (!isQualitySource(target.source)) {
+  if (!runtimeConfig.downloadEnabled) {
+    window.$message.warning("当前账号暂无下载权限");
+    return;
+  }
+  if (!isQualitySource(target.source) || !runtimeConfig.can(target.source, "download")) {
     window.$message.warning("当前歌曲来源暂不支持下载");
+    return;
+  }
+  const access = getQualityAccessLevel(userStore);
+  const availableOptions = getQualityOptionsForSong(
+    target,
+    access,
+    runtimeConfig.bootstrapSnapshot,
+    true,
+  );
+  if (!availableOptions.length) {
+    window.$message.warning("当前歌曲来源暂无可下载音质");
     return;
   }
   const request = ++generation;
@@ -122,11 +143,12 @@ async function open(target: Song | null | undefined) {
   song.value = target;
   redownload.value = false;
   directory.value = settingStore.local.downloadDirectory;
-  const access = getQualityAccessLevel(userStore);
   qualityKey.value = normalizeQualityKeyForAccess(
     target.source,
     player.getPreferredQualityKey(target.source),
     access,
+    runtimeConfig.bootstrapSnapshot,
+    true,
   );
   show.value = true;
 }
@@ -150,7 +172,11 @@ async function chooseDirectory() {
 
 async function confirmDownload() {
   if (!song.value || submitting.value || !isCurrentLibraryRevision(revision)) return;
-  if (!isQualitySource(song.value.source)) {
+  if (!runtimeConfig.downloadEnabled) {
+    window.$message.warning("当前账号暂无下载权限");
+    return;
+  }
+  if (!isQualitySource(song.value.source) || !runtimeConfig.can(song.value.source, "download")) {
     window.$message.warning("当前歌曲来源暂不支持下载");
     return;
   }
@@ -159,9 +185,8 @@ async function confirmDownload() {
     return;
   }
   const access = getQualityAccessLevel(userStore);
-  if (!isQualityKeyAllowed(song.value.source, qualityKey.value, access)) {
-    window.$message.warning("当前音质需要登录账号后下载");
-    openAccountLogin();
+  if (!isQualityKeyAllowed(song.value.source, qualityKey.value, access, runtimeConfig.bootstrapSnapshot, true)) {
+    window.$message.warning("所选音质当前不可下载");
     return;
   }
   if (!directory.value) {

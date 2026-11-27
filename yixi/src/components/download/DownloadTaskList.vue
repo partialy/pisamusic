@@ -194,6 +194,7 @@ import type {
   DownloadTaskState,
 } from "@/types/download";
 import { getSongCover, renderIcon } from "@/utils/common";
+import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { formatBytes, qualityLabel, statusLabel } from "./downloadPresentation";
 
 const props = defineProps<{
@@ -426,7 +427,7 @@ function taskSinger(task: DownloadTaskSnapshot) {
 }
 
 function sourceShortLabel(source: string) {
-  return ({ kg: "KG", wy: "WY", kw: "KW", cloud: "云" } as Record<string, string>)[source] || source.toUpperCase();
+  return getSourceTagLabel(source);
 }
 
 function terminalStatusBadge(

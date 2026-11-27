@@ -1,3 +1,4 @@
+import { sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
 import type { PlaylistSnapshot, TrackSnapshot } from "./types";
 
 export type LibraryItemType = "favorite_song" | "favorite_playlist" | "user_playlist";
@@ -44,6 +45,8 @@ export function publicTrack(track: TrackSnapshot, syncId?: string): Record<strin
     result.cover = safeLocalCover(track.cover ?? "") ? track.cover : "";
   } else result.cover = track.cover ?? "";
   if (track.favoritedAt !== undefined && track.source !== "local") result.favoritedAt = track.favoritedAt;
+  const musicServiceExtra = sanitizeMusicServiceExtra(track.source, track.musicServiceExtra);
+  if (musicServiceExtra) result.musicServiceExtra = musicServiceExtra;
   return result;
 }
 function safeLocalCover(value: string) {

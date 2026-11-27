@@ -1,14 +1,16 @@
 import type { Song } from "@/types/song";
 import { reportError } from "@/utils/errorReporter";
+import { sanitizeMusicServiceExtra, type OnlineMusicSource } from "@/musicQuality/musicSourceRuntime";
 import { toRaw } from 'vue';
 
-export type SearchableMusicSource = "kg" | "wy" | "kw";
+export type SearchableMusicSource = Exclude<OnlineMusicSource, "cloud">;
 
 export type MusicSearchPayload = {
   source: SearchableMusicSource;
   keywords: string;
   page?: number;
   pageSize?: number;
+  searchRoute?: "legacy" | "music-service";
 };
 
 export type PlaylistSearchPayload = {
@@ -102,12 +104,14 @@ export async function getDynamicCover<T = any>(id: string | number): Promise<T> 
 
 export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) {
   const rawSong = toRaw(song);
+  const musicServiceExtra = sanitizeMusicServiceExtra(rawSong.source, rawSong.musicServiceExtra);
   const payload = {
     source: rawSong.source,
     id: String(rawSong.id || ""),
     urlParam: rawSong.urlParam ? String(rawSong.urlParam) : undefined,
     filePath: rawSong.filePath ? String(rawSong.filePath) : undefined,
     qualityKey: qualityKey ? String(toRaw(qualityKey)) : undefined,
+    ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
     const url = await window.electronAPI.resolvePlayableUrl(payload);
@@ -125,8 +129,16 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {
+  if (
+    song.source !== "local"
+    && song.source !== "cloud"
+    && song.source !== "kg"
+    && song.source !== "wy"
+  ) {
+    return { krc: "", lrc: "" };
+  }
   const payload = {
-    source: song.source as SearchableMusicSource,
+    source: song.source,
     id: song.id,
     hash: song.urlParam,
   };

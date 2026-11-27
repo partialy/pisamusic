@@ -12,6 +12,7 @@ export type DownloadSongInput = {
   id: string; source: string; name?: string; singer?: string; album?: string; cover?: string;
   duration?: number; durationMs?: number; urlParam?: string; coverSize?: unknown; size?: unknown;
   d_cover?: string; lyric?: string; krc?: string; vip?: boolean;
+  musicServiceExtra?: Record<string, string>;
 };
 export type DownloadEnqueueItem = { song: DownloadSongInput; qualityKey?: string; directory: string; redownload?: boolean };
 export type SongDownloadQuotaDimension = {

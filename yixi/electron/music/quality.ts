@@ -1,4 +1,5 @@
 import type { MusicSource } from "./types";
+import type { BootstrapConfigLike } from "../../src/musicQuality/musicSourceRuntime";
 import {
   getQualityOption,
   isQualitySource,
@@ -9,10 +10,15 @@ export type MusicQualityChoice =
   | { kind: "kg"; quality: string }
   | { kind: "wy-br"; br: number }
   | { kind: "wy-level"; level: string }
-  | { kind: "kw"; quality: string };
+  | { kind: "kw"; quality: string }
+  | { kind: "ms"; quality: string }
+  | { kind: "cloud" };
 
-export function parseQualityKey(key?: string | null): MusicQualityChoice | null {
-  const option = getQualityOption(key);
+export function parseQualityKey(
+  key?: string | null,
+  bootstrap?: BootstrapConfigLike | null,
+): MusicQualityChoice | null {
+  const option = getQualityOption(key, bootstrap);
   if (!option) return null;
   switch (option.kind) {
     case "kg":
@@ -23,14 +29,22 @@ export function parseQualityKey(key?: string | null): MusicQualityChoice | null 
       return typeof option.br === "number" ? { kind: "wy-br", br: option.br } : null;
     case "wy-level":
       return option.level ? { kind: "wy-level", level: option.level } : null;
+    case "ms":
+      return option.quality ? { kind: "ms", quality: option.quality } : null;
+    case "cloud":
+      return { kind: "cloud" };
     default:
       return null;
   }
 }
 
-export function qualityKeyMatchesSource(key: string | undefined, source: MusicSource) {
+export function qualityKeyMatchesSource(
+  key: string | undefined,
+  source: MusicSource,
+  bootstrap?: BootstrapConfigLike | null,
+) {
   if (!key || !isQualitySource(source)) return false;
-  const option = getQualityOption(key);
+  const option = getQualityOption(key, bootstrap);
   return Boolean(option && option.source === source);
 }
 
@@ -40,9 +54,9 @@ export function toSourceQualityParams(input: {
   quality?: string;
   br?: number;
   level?: string;
-}) {
-  const parsed = qualityKeyMatchesSource(input.qualityKey, input.source)
-    ? parseQualityKey(input.qualityKey)
+}, bootstrap?: BootstrapConfigLike | null) {
+  const parsed = qualityKeyMatchesSource(input.qualityKey, input.source, bootstrap)
+    ? parseQualityKey(input.qualityKey, bootstrap)
     : null;
 
   switch (input.source) {
@@ -56,12 +70,18 @@ export function toSourceQualityParams(input: {
       if (parsed?.kind === "wy-level") return { level: parsed.level };
       if (parsed?.kind === "wy-br") return { br: parsed.br };
       return { level: input.level, br: input.br };
+    default:
+      return { quality: parsed?.kind === "ms" ? parsed.quality : input.quality };
   }
 }
 
-export function defaultQualityKeyForSource(source: MusicSource) {
+export function defaultQualityKeyForSource(
+  source: MusicSource,
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
+) {
   if (isQualitySource(source)) {
-    return getDefaultQualityKey(source, "vip");
+    return getDefaultQualityKey(source, "vip", bootstrap, forDownload);
   }
-  return "kg:320";
+  return "kg:128";
 }

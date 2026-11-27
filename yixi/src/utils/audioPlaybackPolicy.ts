@@ -2,12 +2,37 @@ const MEDIA_CACHE_PROTOCOL = "pisacache://";
 
 export const MAX_CONSECUTIVE_PLAYBACK_FAILURES = 3;
 
+const KNOWN_AUDIO_EXTENSIONS = /\.(mp3|m4a|mp4|flac|aac|ogg|opus|wav|webm|wma|aiff)$/i;
+
 /**
- * Howler 会先按 URL 扩展名判断是否支持播放。自定义缓存 URL 没有扩展名，
- * 因此需要显式给一个 Chromium 支持的格式提示，实际媒体类型仍由协议响应头决定。
+ * Howler 会先按 URL 扩展名判断是否支持播放。自定义缓存 URL 及无后缀在线流媒体需要显式给格式提示。
  */
 export function getHowlerFormatHint(url: string): string[] | undefined {
-  return url.startsWith(MEDIA_CACHE_PROTOCOL) ? ["mp3"] : undefined;
+  if (url.startsWith(MEDIA_CACHE_PROTOCOL)) {
+    return ["mp3"];
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    const pathname = parsed.pathname.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    if (
+      pathname.endsWith(".m4s")
+      || host.endsWith(".bilivideo.com")
+      || host.endsWith(".bilivideo.cn")
+      || host.endsWith(".bilivideo.net")
+    ) {
+      return ["m4a", "mp4"];
+    }
+    if (!KNOWN_AUDIO_EXTENSIONS.test(pathname)) {
+      return ["mp3", "m4a", "flac", "aac", "ogg", "wav"];
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 /** failureCount 包含当前这次失败。 */

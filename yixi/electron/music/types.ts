@@ -1,4 +1,6 @@
-export type MusicSource = "kg" | "wy" | "kw" | "cloud";
+import type { OnlineMusicSource } from "../../src/musicQuality/musicSourceRuntime";
+
+export type MusicSource = OnlineMusicSource;
 export type PlayableMusicSource = MusicSource | "local";
 
 export type MusicSearchParams = {
@@ -6,6 +8,7 @@ export type MusicSearchParams = {
   keywords: string;
   page?: number;
   pageSize?: number;
+  searchRoute?: "legacy" | "music-service";
 };
 
 export type MusicSuggestParams = {
@@ -14,7 +17,7 @@ export type MusicSuggestParams = {
 };
 
 export type PlaylistSearchParams = {
-  source: Exclude<MusicSource, "kw">;
+  source: "kg" | "wy";
   keywords: string;
   page?: number;
   pageSize?: number;
@@ -46,12 +49,12 @@ export type WyPersonalizedNewSongParams = {
 };
 
 export type PlaylistDetailParams = {
-  source: Exclude<MusicSource, "kw">;
+  source: "kg" | "wy";
   id: string;
 };
 
 export type PlaylistTracksParams = {
-  source: Exclude<MusicSource, "kw">;
+  source: "kg" | "wy";
   id: string;
   offset?: number;
   page?: number;
@@ -70,10 +73,11 @@ export type MusicUrlParams = {
   quality?: string;
   br?: number;
   level?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 export type MusicLyricParams = {
-  source: MusicSource;
+  source: PlayableMusicSource;
   id?: string;
   hash?: string;
 };
@@ -96,4 +100,5 @@ export type PlayableTrackPayload = {
   quality?: string;
   br?: number;
   level?: string;
+  musicServiceExtra?: Record<string, string>;
 };

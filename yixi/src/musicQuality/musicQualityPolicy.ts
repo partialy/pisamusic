@@ -1,7 +1,13 @@
 import type { AccountSessionLike } from "../types/account";
 import { isSystemVipActive } from "../types/account";
+import {
+  isTrialMusicSource,
+  type BootstrapConfigLike,
+  type OnlineMusicSource,
+  type TrialMusicSource,
+} from "./musicSourceRuntime";
 
-export type QualitySource = "kg" | "wy" | "kw" | "cloud";
+export type QualitySource = OnlineMusicSource;
 export type QualityAccessLevel = "guest" | "account" | "vip";
 
 export type MusicQualityOption = {
@@ -9,10 +15,12 @@ export type MusicQualityOption = {
   source: QualitySource;
   label: string;
   shortLabel: string;
-  kind: "kg" | "wy-br" | "wy-level" | "kw" | "cloud";
+  kind: "kg" | "wy-br" | "wy-level" | "kw" | "cloud" | "ms";
   quality?: string;
   br?: number;
   level?: string;
+  rank?: number;
+  downloadable?: boolean;
 };
 
 export type QualityAccessOption = MusicQualityOption & {
@@ -26,45 +34,98 @@ export type PlaybackQualityPreference = Partial<Record<QualitySource, string>>;
 
 export const PLAYBACK_QUALITY_SETTING_KEY = "playback-quality-preference";
 
+const QUALITY_VALUE_PATTERN = /^[a-z0-9_]{1,32}$/;
+
 export const KG_VIP_CATALOG: MusicQualityOption[] = [
-  { key: "kg:128", source: "kg", label: "128 kbps MP3", shortLabel: "128", kind: "kg", quality: "128" },
-  { key: "kg:320", source: "kg", label: "320 kbps MP3", shortLabel: "320", kind: "kg", quality: "320" },
-  { key: "kg:flac", source: "kg", label: "FLAC", shortLabel: "FLAC", kind: "kg", quality: "flac" },
-  { key: "kg:high", source: "kg", label: "无损 (high)", shortLabel: "HQ", kind: "kg", quality: "high" },
-  { key: "kg:viper_atmos", source: "kg", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg", quality: "viper_atmos" },
-  { key: "kg:viper_clear", source: "kg", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg", quality: "viper_clear" },
+  { key: "kg:128", source: "kg", label: "128 kbps MP3", shortLabel: "128", kind: "kg", quality: "128", rank: 0, downloadable: true },
+  { key: "kg:320", source: "kg", label: "320 kbps MP3", shortLabel: "320", kind: "kg", quality: "320", rank: 1, downloadable: true },
+  { key: "kg:flac", source: "kg", label: "FLAC", shortLabel: "FLAC", kind: "kg", quality: "flac", rank: 2, downloadable: true },
+  { key: "kg:high", source: "kg", label: "无损 (high)", shortLabel: "HQ", kind: "kg", quality: "high", rank: 3, downloadable: true },
+  { key: "kg:viper_atmos", source: "kg", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg", quality: "viper_atmos", rank: 4, downloadable: true },
+  { key: "kg:viper_clear", source: "kg", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg", quality: "viper_clear", rank: 5, downloadable: true },
 ];
 
 export const WY_VIP_CATALOG: MusicQualityOption[] = [
-  { key: "wy-br:128000", source: "wy", label: "[码率] 128 kbps", shortLabel: "128", kind: "wy-br", br: 128000 },
-  { key: "wy-br:320000", source: "wy", label: "[码率] 320 kbps", shortLabel: "320", kind: "wy-br", br: 320000 },
-  { key: "wy-br:999000", source: "wy", label: "[码率] 999000（最大）", shortLabel: "SQ", kind: "wy-br", br: 999000 },
-  { key: "wy-level:standard", source: "wy", label: "[音质等级] 标准 standard", shortLabel: "STD", kind: "wy-level", level: "standard" },
-  { key: "wy-level:higher", source: "wy", label: "[音质等级] 较高 higher", shortLabel: "HQ", kind: "wy-level", level: "higher" },
-  { key: "wy-level:exhigh", source: "wy", label: "[音质等级] 极高 exhigh", shortLabel: "SQ", kind: "wy-level", level: "exhigh" },
-  { key: "wy-level:lossless", source: "wy", label: "[音质等级] 无损 lossless", shortLabel: "FLAC", kind: "wy-level", level: "lossless" },
-  { key: "wy-level:hires", source: "wy", label: "[音质等级] Hi-Res", shortLabel: "RES", kind: "wy-level", level: "hires" },
-  { key: "wy-level:jyeffect", source: "wy", label: "[音质等级] 高清环绕声", shortLabel: "HQ", kind: "wy-level", level: "jyeffect" },
-  { key: "wy-level:sky", source: "wy", label: "[音质等级] 沉浸环绕声", shortLabel: "SKY", kind: "wy-level", level: "sky" },
-  { key: "wy-level:dolby", source: "wy", label: "[音质等级] 杜比全景声", shortLabel: "DOLBY", kind: "wy-level", level: "dolby" },
-  { key: "wy-level:jymaster", source: "wy", label: "[音质等级] 超清母带", shortLabel: "CLEAR", kind: "wy-level", level: "jymaster" },
+  { key: "wy-br:128000", source: "wy", label: "[码率] 128 kbps", shortLabel: "128", kind: "wy-br", br: 128000, rank: 0, downloadable: true },
+  { key: "wy-br:320000", source: "wy", label: "[码率] 320 kbps", shortLabel: "320", kind: "wy-br", br: 320000, rank: 2, downloadable: true },
+  { key: "wy-br:999000", source: "wy", label: "[码率] 999000（最大）", shortLabel: "SQ", kind: "wy-br", br: 999000, rank: 3, downloadable: true },
+  { key: "wy-level:standard", source: "wy", label: "[音质等级] 标准 standard", shortLabel: "STD", kind: "wy-level", level: "standard", rank: 0, downloadable: true },
+  { key: "wy-level:higher", source: "wy", label: "[音质等级] 较高 higher", shortLabel: "HQ", kind: "wy-level", level: "higher", rank: 1, downloadable: true },
+  { key: "wy-level:exhigh", source: "wy", label: "[音质等级] 极高 exhigh", shortLabel: "SQ", kind: "wy-level", level: "exhigh", rank: 2, downloadable: true },
+  { key: "wy-level:lossless", source: "wy", label: "[音质等级] 无损 lossless", shortLabel: "FLAC", kind: "wy-level", level: "lossless", rank: 3, downloadable: true },
+  { key: "wy-level:hires", source: "wy", label: "[音质等级] Hi-Res", shortLabel: "RES", kind: "wy-level", level: "hires", rank: 4, downloadable: true },
+  { key: "wy-level:jyeffect", source: "wy", label: "[音质等级] 高清环绕声", shortLabel: "HQ", kind: "wy-level", level: "jyeffect", rank: 5, downloadable: true },
+  { key: "wy-level:sky", source: "wy", label: "[音质等级] 沉浸环绕声", shortLabel: "SKY", kind: "wy-level", level: "sky", rank: 6, downloadable: true },
+  { key: "wy-level:dolby", source: "wy", label: "[音质等级] 杜比全景声", shortLabel: "DOLBY", kind: "wy-level", level: "dolby", rank: 7, downloadable: true },
+  { key: "wy-level:jymaster", source: "wy", label: "[音质等级] 超清母带", shortLabel: "CLEAR", kind: "wy-level", level: "jymaster", rank: 8, downloadable: true },
 ];
 
 export const KW_CATALOG: MusicQualityOption[] = [
-  { key: "kw:standard", source: "kw", label: "标准 standard", shortLabel: "STD", kind: "kw", quality: "standard" },
-  { key: "kw:exhigh", source: "kw", label: "极高 exhigh", shortLabel: "SQ", kind: "kw", quality: "exhigh" },
-  { key: "kw:lossless", source: "kw", label: "无损 lossless", shortLabel: "FLAC", kind: "kw", quality: "lossless" },
+  { key: "kw:standard", source: "kw", label: "标准 standard", shortLabel: "STD", kind: "kw", quality: "standard", rank: 0, downloadable: true },
+  { key: "kw:exhigh", source: "kw", label: "极高 exhigh", shortLabel: "SQ", kind: "kw", quality: "exhigh", rank: 1, downloadable: true },
+  { key: "kw:lossless", source: "kw", label: "无损 lossless", shortLabel: "FLAC", kind: "kw", quality: "lossless", rank: 2, downloadable: true },
 ];
 
 export const CLOUD_CATALOG: MusicQualityOption[] = [
-  { key: "cloud:default", source: "cloud", label: "默认", shortLabel: "默认", kind: "cloud" },
+  { key: "cloud:default", source: "cloud", label: "默认", shortLabel: "默认", kind: "cloud", rank: 0, downloadable: true },
 ];
+
+const MS_VALUE_META: Record<string, { label: string; shortLabel: string }> = {
+  master: { label: "32 bit 母带", shortLabel: "MASTER" },
+  spatial: { label: "空间音频", shortLabel: "SPATIAL" },
+  hires: { label: "Hi-Res 无损", shortLabel: "RES" },
+  lossless: { label: "无损音质", shortLabel: "FLAC" },
+  high: { label: "高品质", shortLabel: "HQ" },
+  higher: { label: "较高品质", shortLabel: "HIGH" },
+  standard: { label: "标准音质", shortLabel: "STD" },
+  low: { label: "低品质", shortLabel: "LOW" },
+  preview: { label: "试听片段", shortLabel: "试听" },
+};
+
+const MS_DEFAULT_TIERS: Record<TrialMusicSource, readonly string[]> = {
+  qq: ["standard"],
+  soda: ["hires", "lossless", "spatial", "high", "higher", "standard", "preview"],
+  migu: ["master", "spatial", "hires", "lossless", "high", "standard", "low"],
+  qianqian: ["lossless", "high", "standard", "low"],
+  fivesing: ["high", "higher", "standard"],
+  bilibili: ["high", "standard", "low"],
+  apple: ["preview"],
+};
+
+function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
+  const tiers = MS_DEFAULT_TIERS[source];
+  const total = tiers.length;
+  return tiers.map((value, idx) => {
+    const meta = MS_VALUE_META[value] ?? { label: value, shortLabel: value.toUpperCase() };
+    return {
+      key: `${source}:${value}`,
+      source,
+      label: meta.label,
+      shortLabel: meta.shortLabel,
+      kind: "ms",
+      quality: value,
+      rank: total - 1 - idx,
+      downloadable: source !== "apple" && value !== "preview",
+    };
+  });
+}
+
+const MS_CATALOGS: Record<TrialMusicSource, MusicQualityOption[]> = {
+  qq: buildTrialCatalog("qq"),
+  soda: buildTrialCatalog("soda"),
+  migu: buildTrialCatalog("migu"),
+  qianqian: buildTrialCatalog("qianqian"),
+  fivesing: buildTrialCatalog("fivesing"),
+  bilibili: buildTrialCatalog("bilibili"),
+  apple: buildTrialCatalog("apple"),
+};
 
 const ALL_CATALOG_OPTIONS: MusicQualityOption[] = [
   ...KG_VIP_CATALOG,
   ...WY_VIP_CATALOG,
   ...KW_CATALOG,
   ...CLOUD_CATALOG,
+  ...Object.values(MS_CATALOGS).flat(),
 ];
 
 const CATALOG_OPTION_MAP = new Map<string, MusicQualityOption>(
@@ -72,7 +133,11 @@ const CATALOG_OPTION_MAP = new Map<string, MusicQualityOption>(
 );
 
 export function isQualitySource(source: string | null | undefined): source is QualitySource {
-  return source === "kg" || source === "wy" || source === "kw" || source === "cloud";
+  return source === "kg"
+    || source === "wy"
+    || source === "kw"
+    || source === "cloud"
+    || isTrialMusicSource(source);
 }
 
 export function getQualityAccessLevel(
@@ -86,19 +151,102 @@ export function getQualityAccessLevel(
   return "account";
 }
 
-export function getVisibleQualityOptions(
+export function parseDynamicQualityOption(
+  key: string | null | undefined,
+  override?: { label?: string; value?: string; rank?: number; downloadable?: boolean },
+): MusicQualityOption | null {
+  if (!key || typeof key !== "string") return null;
+  const separator = key.indexOf(":");
+  if (separator <= 0 || separator === key.length - 1) return null;
+  const prefix = key.slice(0, separator);
+  const rawValue = key.slice(separator + 1);
+  if (!QUALITY_VALUE_PATTERN.test(rawValue)) return null;
+  if (override?.value && override.value !== rawValue) return null;
+
+  const existing = CATALOG_OPTION_MAP.get(key);
+  const label = override?.label?.trim() || existing?.label || rawValue;
+  const shortLabel = existing?.shortLabel || rawValue.toUpperCase().slice(0, 6);
+  const rank = typeof override?.rank === "number" ? override.rank : existing?.rank ?? -1;
+
+  if (prefix === "kg") {
+    return { key, source: "kg", label, shortLabel, kind: "kg", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
+  }
+  if (prefix === "kw") {
+    return { key, source: "kw", label, shortLabel, kind: "kw", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
+  }
+  if (prefix === "wy-br") {
+    const br = Number(rawValue);
+    if (!Number.isFinite(br) || br <= 0) return null;
+    return { key, source: "wy", label, shortLabel, kind: "wy-br", br, rank, downloadable: override?.downloadable ?? true };
+  }
+  if (prefix === "wy-level") {
+    return { key, source: "wy", label, shortLabel, kind: "wy-level", level: rawValue, rank, downloadable: override?.downloadable ?? true };
+  }
+  if (prefix === "cloud" && rawValue === "default") {
+    return { key, source: "cloud", label, shortLabel, kind: "cloud", rank, downloadable: override?.downloadable ?? true };
+  }
+  if (isTrialMusicSource(prefix)) {
+    if (rawValue === "preview" && prefix !== "soda" && prefix !== "apple") return null;
+    const downloadable = (override?.downloadable ?? (prefix !== "apple" && rawValue !== "preview"))
+      && prefix !== "apple"
+      && rawValue !== "preview";
+    return { key, source: prefix, label, shortLabel, kind: "ms", quality: rawValue, rank, downloadable };
+  }
+  return null;
+}
+
+export function canQualityOptionDownload(source: QualitySource, option: MusicQualityOption): boolean {
+  if (option.source !== source) return false;
+  if (source === "apple") return false;
+  if (option.kind === "ms" && option.quality === "preview") return false;
+  return option.downloadable !== false;
+}
+
+function resolveCatalogForSource(
   source: QualitySource,
-  _access: QualityAccessLevel,
-): QualityAccessOption[] {
-  const catalog =
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
+): MusicQualityOption[] {
+  const configured = bootstrap?.musicSources?.qualities?.[source];
+  if (Array.isArray(configured)) {
+    const seen = new Set<string>();
+    const options: MusicQualityOption[] = [];
+    for (const tier of configured) {
+      if (!tier?.key || !tier?.label?.trim()) continue;
+      const option = parseDynamicQualityOption(tier.key, {
+        label: tier.label,
+        value: tier.value,
+        rank: tier.rank,
+        downloadable: tier.downloadable,
+      });
+      if (!option || option.source !== source || seen.has(option.key)) continue;
+      if (forDownload && !canQualityOptionDownload(source, option)) continue;
+      seen.add(option.key);
+      options.push(option);
+    }
+    return options;
+  }
+
+  const legacy =
     source === "kw"
       ? KW_CATALOG
       : source === "cloud"
         ? CLOUD_CATALOG
         : source === "kg"
           ? KG_VIP_CATALOG
-          : WY_VIP_CATALOG;
-  return catalog.map((opt) => ({
+          : source === "wy"
+            ? WY_VIP_CATALOG
+            : MS_CATALOGS[source];
+  return forDownload ? legacy.filter((opt) => canQualityOptionDownload(source, opt)) : legacy;
+}
+
+export function getVisibleQualityOptions(
+  source: QualitySource,
+  _access: QualityAccessLevel,
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
+): QualityAccessOption[] {
+  return resolveCatalogForSource(source, bootstrap, forDownload).map((opt) => ({
     ...opt,
     enabled: true,
     loginRequired: false,
@@ -109,33 +257,52 @@ export function getVisibleQualityOptions(
 export function isKnownQualityKey(
   source: QualitySource,
   qualityKey: string | null | undefined,
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
 ): boolean {
   if (!qualityKey) return false;
-  const option = CATALOG_OPTION_MAP.get(qualityKey);
-  return Boolean(option && option.source === source);
+  const configured = bootstrap?.musicSources?.qualities?.[source];
+  if (Array.isArray(configured)) {
+    return resolveCatalogForSource(source, bootstrap, forDownload).some((opt) => opt.key === qualityKey);
+  }
+  const option = parseDynamicQualityOption(qualityKey);
+  if (!option || option.source !== source) return false;
+  return !forDownload || canQualityOptionDownload(source, option);
 }
 
 export function isQualityKeyAllowed(
   source: QualitySource,
   qualityKey: string | null | undefined,
   _access: QualityAccessLevel,
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
 ): boolean {
-  return isKnownQualityKey(source, qualityKey);
+  return isKnownQualityKey(source, qualityKey, bootstrap, forDownload);
 }
 
 export function getDefaultQualityKey(
   source: QualitySource,
-  access: QualityAccessLevel = "vip",
+  _access: QualityAccessLevel = "vip",
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
 ): string {
+  const options = resolveCatalogForSource(source, bootstrap, forDownload);
   switch (source) {
     case "cloud":
       return "cloud:default";
     case "kg":
-      return access === "vip" ? "kg:320" : "kg:128";
+      return options.find((opt) => opt.key === "kg:128")?.key ?? options[0]?.key ?? "kg:128";
     case "wy":
-      return access === "vip" ? "wy-level:exhigh" : "wy-level:standard";
+      return options.find((opt) => opt.key === "wy-br:128000")?.key
+        ?? options.find((opt) => opt.key === "wy-level:standard")?.key
+        ?? options[0]?.key
+        ?? "wy-br:128000";
     case "kw":
-      return "kw:exhigh";
+      return options.find((opt) => opt.key === "kw:exhigh")?.key ?? options[0]?.key ?? "kw:exhigh";
+    case "qq":
+      return options[0]?.key ?? "qq:standard";
+    default:
+      return options.find((opt) => opt.quality === "standard")?.key ?? options[0]?.key ?? "";
   }
 }
 
@@ -143,14 +310,56 @@ export function normalizeQualityKeyForAccess(
   source: QualitySource,
   requestedKey: string | null | undefined,
   access: QualityAccessLevel,
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
 ): string {
-  if (requestedKey && isQualityKeyAllowed(source, requestedKey, access)) {
+  if (requestedKey && isQualityKeyAllowed(source, requestedKey, access, bootstrap, forDownload)) {
     return requestedKey;
   }
-  return getDefaultQualityKey(source, access);
+  return getDefaultQualityKey(source, access, bootstrap, forDownload);
 }
 
-export function getQualityOption(key?: string | null): MusicQualityOption | null {
+export function getQualityOption(
+  key?: string | null,
+  bootstrap?: BootstrapConfigLike | null,
+): MusicQualityOption | null {
   if (!key) return null;
-  return CATALOG_OPTION_MAP.get(key) ?? null;
+  if (bootstrap?.musicSources?.qualities) {
+    for (const tiers of Object.values(bootstrap.musicSources.qualities)) {
+      const matched = tiers?.find((tier) => tier?.key === key);
+      if (matched) {
+        const dynamic = parseDynamicQualityOption(key, {
+          label: matched.label,
+          value: matched.value,
+          rank: matched.rank,
+          downloadable: matched.downloadable,
+        });
+        if (dynamic) return dynamic;
+      }
+    }
+  }
+  return CATALOG_OPTION_MAP.get(key) ?? parseDynamicQualityOption(key);
+}
+
+export function getDownloadQualityRank(
+  key: string,
+  bootstrap?: BootstrapConfigLike | null,
+): number {
+  const option = getQualityOption(key, bootstrap);
+  if (!option) return -1;
+  return typeof option.rank === "number" ? option.rank : -1;
+}
+
+export function getDownloadQualityCandidates(
+  source: QualitySource,
+  requestedKey: string,
+  bootstrap?: BootstrapConfigLike | null,
+): string[] {
+  const rank = getDownloadQualityRank(requestedKey, bootstrap);
+  if (rank < 0) return [requestedKey];
+  const fallback = resolveCatalogForSource(source, bootstrap, true)
+    .filter((opt) => typeof opt.rank === "number" && opt.rank >= 0 && opt.rank <= rank)
+    .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))
+    .map((opt) => opt.key);
+  return [...new Set([requestedKey, ...fallback])];
 }

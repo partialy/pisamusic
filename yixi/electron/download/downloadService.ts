@@ -10,11 +10,12 @@ import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
-import { resolvePlayableUrl } from "../music/musicService";
+import { isDownloadPermissionEnabled } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
 import { downloadCacheRoot, managedPartPath, readPartSize, removeManagedPart, transferDownload, validateAudio, DownloadFailure } from "./downloadTransfer";
+import { resolveDownloadUrlForTask } from "./downloadUrlResolver";
 export type { DownloadTaskSnapshot } from "../../src/types/download";
 export type DownloadTaskStatus = DownloadTaskSnapshot["status"];
 export type DownloadTrackResult = { success: boolean; filePath?: string; cachePath?: string; metadataStatus: "embedded" | "sidecar" | "failed"; message: string };
@@ -84,6 +85,7 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
   const checkIdentity = () => { if (revision !== identityRevision()) throw new Error("账号已变化，请重新确认下载"); };
   checkIdentity();
   if (!accepting) throw new Error("下载服务正在退出，不能新增任务");
+  if (!isDownloadPermissionEnabled()) throw new Error("当前账号暂无下载权限");
   if (!Array.isArray(items) || !items.length || items.length > 5000) throw new Error("无效下载批次（1–5000项）");
   await initializeDownloadService();
   if (!accepting) throw new Error("下载服务正在退出");
@@ -197,11 +199,12 @@ export async function pauseDownload(taskId: string, cancel = false) {
 }
 export async function resumeDownload(taskId: string, retry = false) {
   await initializeDownloadService(); if (!accepting) throw new Error("下载服务正在退出");
+  if (!isDownloadPermissionEnabled()) throw new Error("当前账号暂无下载权限");
   assertDownloadIdle(taskId);
   const task = requireTask(taskId);
   if (active.has(taskId)) throw new Error("任务尚未停止，请稍后继续");
   if (task.status !== "paused" && !(retry && ["failed", "cancelled"].includes(task.status))) return taskSnapshot(task);
-  const authorizedQuality = normalizeQualityKey(normalizeSource(task.source), task.qualityKey);
+  const authorizedQuality = normalizeQualityKey(normalizeSource(task.source, { acceptedDownload: true }), task.qualityKey);
   if (authorizedQuality !== task.qualityKey) throw new Error("原音质当前无权限，请重新选择音质");
   if (retry && (task.fileId || task.status === "cancelled")) {
     // 完成实体缺失后的重试创建新任务，旧 fileId/legacy 映射原样保留。
@@ -288,7 +291,9 @@ async function execute(task: PersistedDownloadTask, run: Active) {
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
   const timeout=setTimeout(() => { if (task.status !== "processing") run.controller.abort(new DownloadFailure("下载网络超时",true)); }, 15*60*1000);
   try {
-    const quality=normalizeQualityKey(normalizeSource(task.source),task.qualityKey);
+    if (!isDownloadPermissionEnabled()) throw new DownloadFailure("当前账号暂无下载权限");
+    const source = normalizeSource(task.source, { acceptedDownload: true });
+    const quality=normalizeQualityKey(source, task.qualityKey);
     if (quality !== task.qualityKey) throw new DownloadFailure("音质权限已变化，请重新选择音质");
     try { await access(task.directory,constants.W_OK); }
     catch { task.status="paused"; task.pauseReason="原下载目录缺失或不可写，请恢复原目录或更换目录后继续"; checkpoint(task); return; }
@@ -297,11 +302,12 @@ async function execute(task: PersistedDownloadTask, run: Active) {
     if (complete) { try { await validateAudio(managedPartPath(task.taskId),task.totalBytes); } catch { complete=false; task.transferComplete=false; } }
     if (!complete) {
       // 不保存 URL；每次执行都重新授权并取链。
-      const url = await resolvePlayableUrl({ ...task.payload,source: normalizeSource(task.source),qualityKey: task.qualityKey });
-      if (!url) throw new DownloadFailure("播放地址为空",true);
-      if (normalizeQualityKey(normalizeSource(task.source),task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
+      const resolved = await resolveDownloadUrlForTask(task, run.controller.signal);
+      if (!resolved.url) throw new DownloadFailure("播放地址为空",true);
+      if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
       if (run.controller.signal.aborted) throw run.controller.signal.reason;
-      await transferDownload(task,url,run.controller.signal,() => checkpoint(task));
+      task.extension = resolved.extension || task.extension;
+      await transferDownload(task, resolved.url, run.controller.signal, () => checkpoint(task));
     }
     if (run.controller.signal.aborted) throw run.controller.signal.reason;
     task.status="processing"; task.pauseReason=""; task.speedBytesPerSecond=0; checkpoint(task);

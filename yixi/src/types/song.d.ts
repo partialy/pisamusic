@@ -1,4 +1,5 @@
 import type { KGAPI } from "../utils/webapi";
+import type { AllSongSource } from "../musicQuality/musicSourceRuntime";
 export interface Song {
   id: string;
   urlParam: string;
@@ -24,9 +25,11 @@ export interface Song {
   duration: number;
   durationMs?: number;
   // 来源
-  source: "kg" | "qq" | "wy" | "kw" | "local" | "cloud";
+  source: AllSongSource;
   filePath?: string;
   playable?: boolean;
+  musicServiceExtra?: Record<string, string>;
+  showKuwoMusicServiceLabel?: boolean;
 }
 
 export interface API {

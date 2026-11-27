@@ -6,6 +6,7 @@ import { net } from "electron";
 import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { resolvePlayableUrl } from "../music/musicService";
+import { isAllSongSource, musicServiceMediaHeaders } from "../../src/musicQuality/musicSourceRuntime";
 import { logger } from "../utils/logger";
 import { createMediaCacheKey, getMediaCacheIdentity } from "./cacheKey";
 import { MediaCacheRepository } from "./cacheRepository";
@@ -256,7 +257,7 @@ export class MediaCacheManager {
     method: string,
   ) {
     const originUrl = await this.getOriginUrl(descriptor);
-    const headers = new Headers();
+    const headers = new Headers(musicServiceMediaHeaders(descriptor.track.source, originUrl));
     if (requestedRange) headers.set("range", formatByteRange(requestedRange));
     return net.fetch(originUrl, {
       method,
@@ -366,7 +367,7 @@ export class MediaCacheManager {
 }
 
 function isCacheableSource(source: string) {
-  return source === "kg" || source === "wy" || source === "kw";
+  return isAllSongSource(source) && source !== "local" && source !== "cloud";
 }
 
 function normalizeLimitGb(value: unknown) {

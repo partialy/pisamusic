@@ -1,4 +1,5 @@
 import { normalizeCoverOriginal } from "../../src/utils/songCoverUrl";
+import { sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
 import type { PlaylistSnapshot, PlaylistSource, TrackSnapshot } from "./types";
 
 export function favoriteKey(source: string, id: string) {
@@ -136,6 +137,9 @@ export function normalizeTrackSnapshot(input: TrackSnapshot | Record<string, unk
 
   if (typeof input.vip === "boolean") track.vip = input.vip;
   if (typeof input.playable === "boolean") track.playable = input.playable;
+
+  const musicServiceExtra = sanitizeMusicServiceExtra(source, input.musicServiceExtra);
+  if (musicServiceExtra) track.musicServiceExtra = musicServiceExtra;
 
   const filePath = toStringValue(input.filePath);
   if (filePath) track.filePath = filePath;

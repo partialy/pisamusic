@@ -29,6 +29,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { runBatchAction, type BatchResult } from "@/batch/BatchActionCoordinator";
 import { planBatchDownloads } from "@/batch/BatchDownloadPlanner";
 import { resolveBatchDownloadMaxCount } from "@/batch/batchDownloadPolicy";
+import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
 import BatchDownloadDialog from "./BatchDownloadDialog.vue";
@@ -51,7 +52,7 @@ const actions = computed(() => {
   items.push({ key: "selectAll", label: "全选", icon: CheckCheck, disabled }, { key: "invert", label: "反选", icon: FlipHorizontal2, disabled });
   if (local || props.context === "favorites") items.push({ key: "remove", label: "移除", icon: Trash2, disabled: selectedDisabled });
   else items.push({ key: "favorite", label: "收藏", icon: Heart, disabled: selectedDisabled });
-  if (!local) {
+  if (!local && runtimeConfig.downloadEnabled) {
     items.push({
       key: "download",
       label: "下载",
@@ -117,6 +118,10 @@ async function confirmUnfavorite() {
   });
 }
 function openBatchDownload() {
+  if (!runtimeConfig.downloadEnabled) {
+    window.$message.warning("当前账号暂无下载权限");
+    return;
+  }
   const maxBatchCount = resolveBatchDownloadMaxCount(user, runtimeConfig.batchDownloadPolicy);
   if (maxBatchCount === null) {
     window.$message.warning("该功能需登录使用");
@@ -125,7 +130,11 @@ function openBatchDownload() {
   }
   if (!props.songs.length) return;
   const targets = snapshot();
-  const plan = planBatchDownloads(targets);
+  const plan = planBatchDownloads(targets, {
+    bootstrap: runtimeConfig.bootstrapSnapshot,
+    localMode: runtimeConfig.localMode,
+    access: getQualityAccessLevel(user),
+  });
   if (plan.count > maxBatchCount) {
     window.$message.warning(`为防止触发接口限流，单次下载最多${maxBatchCount}首！`);
     return;

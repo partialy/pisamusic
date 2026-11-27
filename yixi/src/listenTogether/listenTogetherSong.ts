@@ -1,21 +1,35 @@
 // yixi Song 与一起听协议歌曲的映射。
 // 约束：不向房间发送本地 filePath 与真实播放 URL；接收远端歌曲后由本端自行取链播放。
 
+import { LISTEN_TOGETHER_ALLOWED_SOURCES } from "../musicQuality/musicSourceRuntime";
 import type { Song } from "../types/song";
 import type {
   ListenTogetherSong,
   ListenTogetherSongRef,
+  ListenTogetherSongSource,
 } from "../types/listenTogether";
 
 /** 服务端要求 name/singer 非空，空值用占位文案兜底（仅影响展示，不影响歌曲身份） */
 const FALLBACK_SONG_NAME = "未知歌曲";
 const FALLBACK_SINGER = "未知歌手";
 
-/** 是否允许进入一起听房间：必须有 id，且不能是本地歌曲或已停用歌曲 */
+function isProtocolSongSource(source: string): source is ListenTogetherSongSource {
+  return source === "local" || (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(source);
+}
+
+function assertProtocolSongSource(source: string): ListenTogetherSongSource {
+  if (isProtocolSongSource(source)) return source;
+  throw new Error(`当前音源 ${source} 不支持一起听`);
+}
+
+/** 是否允许进入一起听房间：必须有 id，且为一起听协议支持且未停用的非本地歌曲 */
 export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | null | undefined): boolean {
-  if (!song) return false;
-  if (!song.id) return false;
-  return song.source !== "local" && song.playable !== false;
+  if (!song || !song.id) return false;
+  return (
+    song.source !== "local"
+    && (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(song.source)
+    && song.playable !== false
+  );
 }
 
 /**
@@ -23,10 +37,11 @@ export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | nu
  * url 固定发空字符串（避免传播短期/账号相关播放地址），不携带 filePath。
  */
 export function toListenTogetherSong(song: Song): ListenTogetherSong {
+  const source = assertProtocolSongSource(song.source);
   return {
     id: song.id,
-    source: song.source,
-    urlParam: song.source === "cloud" ? song.id : song.urlParam || song.id,
+    source,
+    urlParam: source === "cloud" ? song.id : song.urlParam || song.id,
     name: song.name || FALLBACK_SONG_NAME,
     singer: song.singer || FALLBACK_SINGER,
     album: song.album || "",
@@ -63,7 +78,7 @@ export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
 export function songRefOf(
   song: Pick<Song, "source" | "id"> | Pick<ListenTogetherSong, "source" | "id">,
 ): ListenTogetherSongRef {
-  return { source: song.source, id: song.id };
+  return { source: assertProtocolSongSource(song.source), id: song.id };
 }
 
 export function sameSongRef(

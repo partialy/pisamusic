@@ -1,4 +1,5 @@
 import type { Song } from "@/types/song";
+import type { BootstrapConfigLike } from "@/musicQuality/musicSourceRuntime";
 import {
   isQualitySource as isQualitySourcePolicy,
   getVisibleQualityOptions,
@@ -29,15 +30,25 @@ export function isQualitySource(source: Song["source"] | string | null | undefin
 export function getQualityOptionsForSong(
   song?: Pick<Song, "source"> | null,
   access: QualityAccessLevel = "vip",
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
 ): QualityAccessOption[] {
   if (!song || !isQualitySource(song.source)) return [];
-  return getVisibleQualityOptions(song.source, access);
+  return getVisibleQualityOptions(song.source, access, bootstrap, forDownload);
 }
 
-export function getQualityOption(key?: string | null): MusicQualityOption | null {
-  return getQualityOptionPolicy(key);
+export function getQualityOption(
+  key?: string | null,
+  bootstrap?: BootstrapConfigLike | null,
+): MusicQualityOption | null {
+  return getQualityOptionPolicy(key, bootstrap);
 }
 
-export function getDefaultQualityKey(source: QualitySource, access: QualityAccessLevel = "vip"): string {
-  return getDefaultQualityKeyPolicy(source, access);
+export function getDefaultQualityKey(
+  source: QualitySource,
+  access: QualityAccessLevel = "vip",
+  bootstrap?: BootstrapConfigLike | null,
+  forDownload = false,
+): string {
+  return getDefaultQualityKeyPolicy(source, access, bootstrap, forDownload);
 }
