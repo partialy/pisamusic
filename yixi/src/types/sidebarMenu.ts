@@ -57,6 +57,20 @@ export type WebHostPrepareResult = {
   trustedHost: boolean;
 };
 
+export type WebHostThemeState = {
+  isDark: boolean;
+  surfaceScheme: "light" | "dark";
+  colorScheme: "light" | "dark";
+  backgroundMode: "color" | "image";
+  imageTone: "light" | "dark";
+  accentColor: string;
+};
+
+export type WebHostOpenRoutePayload = {
+  url: string;
+  title?: string;
+};
+
 export function createEmptySidebarMenuConfig(): PublicSidebarMenuConfig {
   return {
     schemaVersion: 2,

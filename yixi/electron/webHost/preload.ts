@@ -4,8 +4,10 @@ contextBridge.exposeInMainWorld("PisaDesktopHost", {
   verifyHostAccess: (nonce: string) =>
     String(ipcRenderer.sendSync("webhost:verify-host-access", String(nonce ?? "")) ?? ""),
   isDarkMode: () => Boolean(ipcRenderer.sendSync("webhost:is-dark-mode")),
+  getHostTheme: () => ipcRenderer.sendSync("webhost:get-theme"),
   hasHeaderBar: () => false,
   getSafeAreaInsets: () => JSON.stringify({ statusBarHeight: 0, navigationBarHeight: 0 }),
+  setTitle: (title: string) => ipcRenderer.send("webhost:set-title", String(title ?? "")),
   close: () => ipcRenderer.send("webhost:close"),
   navigateBack: () => ipcRenderer.send("webhost:navigate-back"),
   openLogin: () => ipcRenderer.send("webhost:open-login"),

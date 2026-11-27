@@ -125,6 +125,7 @@ import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { tryWebHostNavigateBack, useWebHostCanGoBack } from "@/composables/useWebHostNavigation";
 import {
   NButtonGroup,
   NButton,
@@ -175,14 +176,11 @@ const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar 
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const router = useRouter();
 const route = useRoute();
-const canGoBack = ref(false);
-watch(
-  () => route.fullPath,
-  () => {
-    canGoBack.value = Boolean(window.history.state?.back);
-  },
-  { immediate: true },
-);
+const webHostCanGoBack = useWebHostCanGoBack();
+const canGoBack = computed(() => {
+  void route.fullPath;
+  return Boolean(window.history.state?.back) || (route.path === "/web" && webHostCanGoBack.value);
+});
 const emit = defineEmits<{
   refresh: [];
 }>();
@@ -194,8 +192,11 @@ const openDevTools = () => {
   electronAPI.openDevTools();
 };
 const { openAccountLogin: login } = useAccountLoginDialog();
-const goBack = () => {
+const goBack = async () => {
   if (!canGoBack.value) return;
+  if (route.path === "/web" && (await tryWebHostNavigateBack())) {
+    return;
+  }
   router.back();
 };
 

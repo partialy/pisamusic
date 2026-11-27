@@ -1,12 +1,15 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import type { WebHostThemeState } from "../../src/types/sidebarMenu";
 import {
   executeHostSystemApi,
   fetchHostDownloadQuota,
   getMaskedHostUserProfile,
   getWebHostDarkMode,
+  getWebHostTheme,
   isActiveTrustedGuest,
   prepareWebHostUrl,
-  setWebHostDarkMode,
+  resolveTrustedH5PageUrl,
+  setWebHostTheme,
   verifyHostAccessSignature,
 } from "../webHost/webHostService";
 
@@ -32,10 +35,15 @@ export function setupWebHostIpc(getMainWindow: () => BrowserWindow | null) {
     return prepareWebHostUrl(event.sender, String(rawUrl ?? ""));
   });
 
-  ipcMain.handle("webhost:sync-theme", (event, isDark: boolean) => {
+  ipcMain.handle("webhost:sync-theme", (event, theme: boolean | Partial<WebHostThemeState>) => {
     assertMainWindowSender(event, getMainWindow);
-    setWebHostDarkMode(Boolean(isDark));
+    setWebHostTheme(theme);
     return true;
+  });
+
+  ipcMain.handle("webhost:resolve-h5-url", (event, routePath: string) => {
+    assertMainWindowSender(event, getMainWindow);
+    return resolveTrustedH5PageUrl(String(routePath ?? "/"));
   });
 
   ipcMain.on("webhost:verify-host-access", (event, nonce: string) => {
@@ -54,6 +62,21 @@ export function setupWebHostIpc(getMainWindow: () => BrowserWindow | null) {
     event.returnValue = getWebHostDarkMode();
   });
 
+  ipcMain.on("webhost:get-theme", (event) => {
+    if (!isActiveTrustedGuest(event)) {
+      event.returnValue = null;
+      return;
+    }
+    event.returnValue = getWebHostTheme();
+  });
+
+  ipcMain.on("webhost:set-title", (event, title: string) => {
+    if (!isActiveTrustedGuest(event)) return;
+    const clean = String(title ?? "").trim();
+    if (!clean) return;
+    getMainWindow()?.webContents.send("webhost:set-title", clean);
+  });
+
   ipcMain.on("webhost:open-login", (event) => {
     if (!isActiveTrustedGuest(event)) return;
     getMainWindow()?.webContents.send("webhost:open-login");
@@ -66,6 +89,16 @@ export function setupWebHostIpc(getMainWindow: () => BrowserWindow | null) {
 
   ipcMain.on("webhost:navigate-back", (event) => {
     if (!isActiveTrustedGuest(event)) return;
+    const nav = (event.sender as unknown as { navigationHistory?: { canGoBack: () => boolean; goBack: () => void } })
+      .navigationHistory;
+    if (nav?.canGoBack()) {
+      nav.goBack();
+      return;
+    }
+    if (typeof event.sender.canGoBack === "function" && event.sender.canGoBack()) {
+      event.sender.goBack();
+      return;
+    }
     getMainWindow()?.webContents.send("webhost:navigate-back");
   });
 

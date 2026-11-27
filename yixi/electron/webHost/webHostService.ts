@@ -15,7 +15,9 @@ import {
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { EMBEDDED_DISCOVERY_DOCUMENT } from "../system/serviceDiscovery/config";
 import type { DiscoveryDocumentV1 } from "../system/serviceDiscovery/types";
-import type { WebHostPrepareResult } from "../../src/types/sidebarMenu";
+import type { WebHostPrepareResult, WebHostThemeState } from "../../src/types/sidebarMenu";
+import type { PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
+import type { Announcement } from "../../src/types/announcement";
 
 export const WEB_HOST_PARTITION = "pisa-webhost";
 
@@ -44,8 +46,17 @@ type SystemApiProxyResult = {
 const approvedSources = new WeakMap<WebContents, ApprovedWebHostSource>();
 const pendingTrustedAttach = new WeakMap<WebContents, boolean>();
 const trustedGuests = new Set<WebContents>();
+const serverTrustedH5Origins = new Set<string>();
 
-let currentDarkMode = false;
+let preferredServerH5Origin = "";
+let currentHostTheme: WebHostThemeState = {
+  isDark: false,
+  surfaceScheme: "light",
+  colorScheme: "light",
+  backgroundMode: "color",
+  imageTone: "light",
+  accentColor: "#2897ff",
+};
 let identityBridgeInitialized = false;
 let credentialRefreshLock: Promise<void> | null = null;
 
@@ -91,7 +102,76 @@ function getTrustedOrigins(): Set<string> {
   } catch {
     // 缓存不可用时忽略
   }
+  for (const origin of serverTrustedH5Origins) {
+    origins.add(origin);
+  }
   return origins;
+}
+
+export function registerTrustedH5OriginFromUrl(rawUrl?: string) {
+  if (!rawUrl) return;
+  const parsed = normalizeHttpUrl(rawUrl);
+  if (!parsed) return;
+  if (app.isPackaged && parsed.protocol !== "https:") return;
+  if (parsed.pathname !== "/h5" && !parsed.pathname.startsWith("/h5/")) return;
+  serverTrustedH5Origins.add(parsed.origin);
+  preferredServerH5Origin = parsed.origin;
+}
+
+export function registerTrustedH5OriginsFromSidebarMenu(config?: PublicSidebarMenuConfig | null) {
+  if (!config) return;
+  const visitItems = (items?: Array<{ openType?: string; url?: string }>) => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      if (item?.openType !== "app_action" && item?.url) {
+        registerTrustedH5OriginFromUrl(item.url);
+      }
+    }
+  };
+  visitItems(config.listSection?.items);
+  visitItems(config.gridSection?.items);
+  if (Array.isArray(config.listSections)) {
+    for (const section of config.listSections) {
+      visitItems(section?.items);
+    }
+  }
+}
+
+export function registerTrustedH5OriginsFromAnnouncements(list?: Announcement[] | null) {
+  if (!Array.isArray(list)) return;
+  for (const notice of list) {
+    if (!notice) continue;
+    if (notice.gotoUrl) registerTrustedH5OriginFromUrl(notice.gotoUrl);
+    if (notice.gotoAction?.type === "url") {
+      registerTrustedH5OriginFromUrl(notice.gotoAction.url);
+    }
+    const blocks = notice.content?.blocks;
+    if (!Array.isArray(blocks)) continue;
+    for (const block of blocks) {
+      if (block?.type === "highlight" && block.action?.type === "url") {
+        registerTrustedH5OriginFromUrl(block.action.url);
+      }
+    }
+  }
+}
+
+export function resolveTrustedH5PageUrl(routePath: string): string {
+  const cleanRoute = routePath.trim().startsWith("/") ? routePath.trim() : `/${routePath.trim()}`;
+  let baseOrigin = preferredServerH5Origin;
+  if (!baseOrigin) {
+    try {
+      const snapshot = getServiceDiscoverySnapshot();
+      if (snapshot.apiBaseUrl) {
+        baseOrigin = new URL(snapshot.apiBaseUrl).origin;
+      }
+    } catch {
+      // 忽略服务发现尚未初始化
+    }
+  }
+  if (!baseOrigin) {
+    baseOrigin = DEFAULT_OFFICIAL_ORIGIN;
+  }
+  return `${baseOrigin.replace(/\/+$/, "")}/h5/#${cleanRoute}`;
 }
 
 export function isTrustedPisaH5Url(url: URL): boolean {
@@ -106,7 +186,7 @@ export function isTrustedPisaH5Url(url: URL): boolean {
   return url.pathname === "/h5" || url.pathname.startsWith("/h5/");
 }
 
-function isTrustedPisaH5UrlString(rawUrl: string): boolean {
+export function isTrustedPisaH5UrlString(rawUrl: string): boolean {
   const parsed = normalizeHttpUrl(rawUrl);
   return parsed ? isTrustedPisaH5Url(parsed) : false;
 }
@@ -186,11 +266,13 @@ export function tryHandleWebHostDidAttach(host: WebContents, guest: WebContents)
     guest.once("destroyed", () => {
       trustedGuests.delete(guest);
     });
-    guest.on("did-finish-load", () => {
+    const syncCurrentTheme = () => {
       if (!guest.isDestroyed() && isTrustedPisaH5UrlString(guest.getURL())) {
-        syncThemeToGuest(guest, currentDarkMode);
+        syncThemeToGuest(guest, currentHostTheme);
       }
-    });
+    };
+    guest.on("dom-ready", syncCurrentTheme);
+    guest.on("did-finish-load", syncCurrentTheme);
   }
 
   guest.setWindowOpenHandler(({ url: targetUrl }) => {
@@ -239,29 +321,67 @@ export function verifyHostAccessSignature(nonce: string): string {
   return `${HOST_SIG_PREFIX}${digest.slice(0, 32)}`;
 }
 
-export function getWebHostDarkMode(): boolean {
-  return currentDarkMode;
+function normalizeAccentColor(raw?: string): string {
+  const clean = typeof raw === "string" ? raw.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean : currentHostTheme.accentColor;
 }
 
-export function setWebHostDarkMode(isDark: boolean) {
-  currentDarkMode = Boolean(isDark);
+export function getWebHostTheme(): WebHostThemeState {
+  return { ...currentHostTheme };
+}
+
+export function getWebHostDarkMode(): boolean {
+  return currentHostTheme.surfaceScheme === "dark";
+}
+
+export function setWebHostTheme(input: boolean | Partial<WebHostThemeState>) {
+  if (typeof input === "boolean") {
+    const scheme = input ? "dark" : "light";
+    currentHostTheme = {
+      ...currentHostTheme,
+      isDark: input,
+      surfaceScheme: scheme,
+      colorScheme: scheme,
+    };
+  } else {
+    const surfaceScheme = input.surfaceScheme === "dark" || (input.surfaceScheme !== "light" && input.isDark)
+      ? "dark"
+      : "light";
+    const colorScheme = input.colorScheme === "dark" ? "dark" : "light";
+    const backgroundMode = input.backgroundMode === "image" ? "image" : "color";
+    const imageTone = input.imageTone === "dark" ? "dark" : "light";
+    currentHostTheme = {
+      isDark: surfaceScheme === "dark",
+      surfaceScheme,
+      colorScheme,
+      backgroundMode,
+      imageTone,
+      accentColor: normalizeAccentColor(input.accentColor),
+    };
+  }
   for (const guest of trustedGuests) {
     if (guest.isDestroyed()) {
       trustedGuests.delete(guest);
       continue;
     }
     if (isTrustedPisaH5UrlString(guest.getURL())) {
-      syncThemeToGuest(guest, currentDarkMode);
+      syncThemeToGuest(guest, currentHostTheme);
     }
   }
 }
 
-function syncThemeToGuest(guest: WebContents, isDark: boolean) {
-  const flag = isDark ? "true" : "false";
+export function setWebHostDarkMode(isDark: boolean) {
+  setWebHostTheme(Boolean(isDark));
+}
+
+function syncThemeToGuest(guest: WebContents, theme: WebHostThemeState) {
+  const flag = theme.surfaceScheme === "dark" ? "true" : "false";
+  const themeJson = JSON.stringify(theme);
   const js = [
     `try {`,
     `  if (typeof window.pmApplyAppTheme === "function") { window.pmApplyAppTheme(${flag}); }`,
-    `  window.dispatchEvent(new CustomEvent("pmThemeChanged", { detail: { isDark: ${flag} } }));`,
+    `  if (typeof window.pmApplyDesktopTheme === "function") { window.pmApplyDesktopTheme(${themeJson}); }`,
+    `  window.dispatchEvent(new CustomEvent("pmThemeChanged", { detail: ${themeJson} }));`,
     `} catch {}`,
   ].join("\n");
   void guest.executeJavaScript(js).catch(() => undefined);

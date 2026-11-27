@@ -16,6 +16,15 @@
       </p>
     </div>
     <template #footer>
+      <n-button
+        v-if="!isLocalMode"
+        round
+        secondary
+        :loading="navigatingH5"
+        @click="handleOpenH5Guide"
+      >
+        {{ isGuest ? "查看说明" : "提升配额" }}
+      </n-button>
       <template v-if="isGuest">
         <n-button round @click="emit('update:show', false)">我知道了</n-button>
         <n-button round type="primary" @click="handleGoLogin">去登录</n-button>
@@ -26,13 +35,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
 import { AlertTriangle } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import type { SongDownloadQuotaAcquireResult } from "@/types/download";
 import { formatQuotaExceededLines } from "@/utils/downloadQuotaFormat";
+import electronAPI from "@/utils/electron";
 
 const props = defineProps<{
   show: boolean;
@@ -43,7 +54,24 @@ const emit = defineEmits<{
   (event: "update:show", value: boolean): void;
 }>();
 
+const router = useRouter();
 const { openAccountLogin } = useAccountLoginDialog();
+const isLocalMode = ref(false);
+const navigatingH5 = ref(false);
+
+watch(
+  () => props.show,
+  async (visible) => {
+    if (!visible) return;
+    try {
+      const state = await electronAPI.getStartupServiceState?.();
+      isLocalMode.value = Boolean(state?.localMode);
+    } catch {
+      isLocalMode.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 const lines = computed(() => (props.result ? formatQuotaExceededLines(props.result.quota) : []));
 const requiredCount = computed(() => props.result?.requiredCount ?? 0);
@@ -56,6 +84,21 @@ const isGuest = computed(() => {
 function handleGoLogin() {
   emit("update:show", false);
   openAccountLogin();
+}
+
+async function handleOpenH5Guide() {
+  if (navigatingH5.value) return;
+  navigatingH5.value = true;
+  try {
+    const routePath = isGuest.value ? "/quota-rules" : "/boost";
+    const title = isGuest.value ? "下载配额说明" : "提升配额";
+    const url = await electronAPI.resolveWebHostH5Url?.(routePath);
+    if (!url) return;
+    emit("update:show", false);
+    await router.push({ path: "/web", query: { url, title } });
+  } finally {
+    navigatingH5.value = false;
+  }
 }
 </script>
 
