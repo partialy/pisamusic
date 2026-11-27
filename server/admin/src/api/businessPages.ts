@@ -4,6 +4,7 @@ import type {
   BusinessDomainReplaceResult,
   BusinessDomainReplaceTarget,
   BusinessPagesManifestResult,
+  H5NavConfig,
   MockUserPresetKey,
 } from "../types/businessPages";
 
@@ -24,6 +25,20 @@ export function saveBusinessDomainConfig(domain: string): Promise<{ domain: stri
   return request("/config", {
     method: "PUT",
     body: JSON.stringify({ domain }),
+  });
+}
+
+export function fetchBusinessPagesNavConfig(signal?: AbortSignal): Promise<H5NavConfig> {
+  return request("/nav", { signal });
+}
+
+export function saveBusinessPagesNavConfig(payload: {
+  enabled: boolean;
+  pageSwitches: Record<string, boolean>;
+}): Promise<H5NavConfig> {
+  return request("/nav", {
+    method: "PUT",
+    body: JSON.stringify(payload),
   });
 }
 
