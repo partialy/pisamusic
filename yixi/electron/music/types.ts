@@ -81,6 +81,10 @@ export type MusicLyricParams = {
 export type MusicLyricResult = {
   krc: string;
   lrc: string;
+  tlyric?: string;
+  romalrc?: string;
+  ytlrc?: string;
+  yromalrc?: string;
 };
 
 export type PlayableTrackPayload = {

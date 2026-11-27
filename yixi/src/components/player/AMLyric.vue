@@ -8,6 +8,7 @@
         filter: lyricStore.setting.lyricFontShadow ? 'drop-shadow(0px 4px 6px rgba(0, 0, 0, 0.2))' : 'none',
       }">
       <LyricPlayer
+        ref="lyricPlayerRef"
         :lyricLines="amLyricsData"
         :currentTime="
           Math.round(currentTime * 1000)
@@ -38,7 +39,7 @@
 <script setup lang="ts">
 import { LyricPlayer } from "@applemusic-like-lyrics/vue";
 import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useLyricStore, useAudioStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
@@ -48,11 +49,26 @@ const playerStore = useAudioStore();
 const playbackCommands = usePlaybackCommands();
 const { isPlaying, currentTime } = storeToRefs(playerStore);
 const style = computed(() => lyricStore.setting.styles.amlyric);
+const lyricPlayerRef = ref<InstanceType<typeof LyricPlayer> | null>(null);
 
 // 当前歌词
 const amLyricsData = computed<AMLyricLine[]>(() => {
   return lyricStore.preferredAmLyrics;
 });
+
+// 切换译/音/关会重建 amLyricsData，amll-core 内部 setLyricLines 会重置时间为 0，需立即同步回当前播放位置
+watch(
+  amLyricsData,
+  async () => {
+    await nextTick();
+    const player = lyricPlayerRef.value?.lyricPlayer;
+    if (!player) return;
+    const ms = Math.max(0, Math.round(currentTime.value * 1000));
+    player.setCurrentTime(ms, true);
+    player.calcLayout(true);
+  },
+  { flush: "post" }
+);
 
 // 进度跳转（统一播放命令层：一起听模式服从房间权限与同步）
 const jumpSeek = (line: any) => {
@@ -88,6 +104,12 @@ const jumpSeek = (line: any) => {
     padding-right: 80px;
     margin-left: -2rem;
     transition: padding 0.6s cubic-bezier(0.25, 1, 0.5, 1), margin 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  :deep([class*="lyricSubLine"]:not(:empty)) {
+    font-size: max(calc(1em - 1px), 11px) !important;
+    margin-top: 0.38em;
+    line-height: 1.45;
   }
 
   &.pure {

@@ -3,7 +3,7 @@ import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
 import { defineStore } from "pinia";
 import type { Song } from "@/types/song";
 import { fetchLyricsByMusicApi } from "@/utils/api/musicAPI";
-import { LyricParser, type LyricLine } from "@/utils/common/LyricParser";
+import { LyricParser, type LyricLine, type SecondaryLyricMode } from "@/utils/common/LyricParser";
 import electronAPI from "@/utils/electron";
 import { getDefaultLyricSetting, normalizeLyricSetting, type LyricSetting } from "@/utils/lyricSettings";
 import { getDefaultPlayerLyricStyles, type PlayerLyricStyleId, type PlayerLyricStyleConfigMap } from "@/lyricStyles/playerLyricConfig";
@@ -19,11 +19,38 @@ type WordLyricFormat = "krc" | "yrc" | null;
 type LyricPayload = {
   krc: string;
   lrc: string;
+  tlyric?: string;
+  romalrc?: string;
+  ytlrc?: string;
+  yromalrc?: string;
 };
 
 type PreferredLyricSource = "word" | "line" | "none";
 
-const emptyLyric = (): LyricPayload => ({ krc: "", lrc: "" });
+const emptyLyric = (): LyricPayload => ({
+  krc: "",
+  lrc: "",
+  tlyric: "",
+  romalrc: "",
+  ytlrc: "",
+  yromalrc: "",
+});
+
+function resolvePreferredLines(setting: LyricSetting, wordLyrics: LyricLine[], lineLyrics: LyricLine[]): LyricLine[] {
+  if (setting.useKRC && wordLyrics.length > 0) return wordLyrics;
+  if (lineLyrics.length > 0) return lineLyrics;
+  return wordLyrics;
+}
+
+function resolveEffectiveSecondaryMode(preferred: SecondaryLyricMode, lines: LyricLine[]): SecondaryLyricMode {
+  if (preferred === "off") return "off";
+  const hasTrans = lines.some((line) => Boolean(line.translatedLyric?.trim()));
+  const hasRoma = lines.some((line) => Boolean(line.romanLyric?.trim()));
+  if (preferred === "translation") {
+    return hasTrans ? "translation" : hasRoma ? "romanization" : "off";
+  }
+  return hasRoma ? "romanization" : hasTrans ? "translation" : "off";
+}
 
 export const useLyricStore = defineStore("lyric", {
   state: () => ({
@@ -52,21 +79,47 @@ export const useLyricStore = defineStore("lyric", {
     hasLyric: (state) => state.wordLyrics.length > 0 || state.lineLyrics.length > 0,
     isKaraokeLyricEnabled: (state) => state.setting.useKRC && state.wordLyrics.length > 0,
     preferredLyrics(state): LyricLine[] {
-      if (state.setting.useKRC && state.wordLyrics.length > 0) return state.wordLyrics;
-      if (state.lineLyrics.length > 0) return state.lineLyrics;
-      return state.wordLyrics;
+      return resolvePreferredLines(state.setting, state.wordLyrics, state.lineLyrics);
+    },
+    hasTranslation(): boolean {
+      return this.preferredLyrics.some((line) => Boolean(line.translatedLyric?.trim()));
+    },
+    hasRomanization(): boolean {
+      return this.preferredLyrics.some((line) => Boolean(line.romanLyric?.trim()));
+    },
+    hasSecondaryLyric(): boolean {
+      return this.hasTranslation || this.hasRomanization;
+    },
+    availableSecondaryLyricModes(): SecondaryLyricMode[] {
+      const modes: SecondaryLyricMode[] = [];
+      if (this.hasTranslation) modes.push("translation");
+      if (this.hasRomanization) modes.push("romanization");
+      modes.push("off");
+      return modes;
+    },
+    effectiveSecondaryLyricMode(state): SecondaryLyricMode {
+      const lines = resolvePreferredLines(state.setting, state.wordLyrics, state.lineLyrics);
+      return resolveEffectiveSecondaryMode(state.setting.secondaryLyricMode, lines);
     },
     preferredAmLyrics(state): AMLyricLine[] {
-      if (state.setting.useKRC && state.AMWordLyrics.length > 0) return state.AMWordLyrics;
-      if (state.AMLineLyrics.length > 0) return state.AMLineLyrics;
-      if (!state.setting.useKRC) {
-        // 只有逐字源时合并为单词行，让 AM 按整句模式展示。
-        return state.AMWordLyrics.map((line) => ({
+      const lines = resolvePreferredLines(state.setting, state.wordLyrics, state.lineLyrics);
+      const mode = resolveEffectiveSecondaryMode(state.setting.secondaryLyricMode, lines);
+
+      if (state.setting.useKRC && state.wordLyrics.length > 0) {
+        return LyricParser.toAmLyric(state.wordLyrics, mode);
+      }
+      if (state.lineLyrics.length > 0) {
+        return LyricParser.toAmLyric(state.lineLyrics, mode);
+      }
+      if (!state.setting.useKRC && state.wordLyrics.length > 0) {
+        // 只有逐字源时合并为单词行，让 AM 按整句模式展示，同时保留副歌词字段。
+        const mergedLines: LyricLine[] = state.wordLyrics.map((line) => ({
           ...line,
           words: [{ startTime: line.startTime, endTime: line.endTime, word: line.words.map((word) => word.word).join("") }],
         }));
+        return LyricParser.toAmLyric(mergedLines, mode);
       }
-      return state.AMWordLyrics;
+      return LyricParser.toAmLyric(state.wordLyrics, mode);
     },
     preferredLyricSource(state): PreferredLyricSource {
       if (state.setting.useKRC && state.wordLyrics.length > 0) return "word";
@@ -122,17 +175,61 @@ export const useLyricStore = defineStore("lyric", {
 
     applyLyricPayload(song: Song, lyric: LyricPayload) {
       const wordFormat = getWordLyricFormat(song.source, lyric.krc);
-      const wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
-      const lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
+      let wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
+      let lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
+
+      if (song.source === "wy") {
+        const yrcTrans = lyric.ytlrc || lyric.tlyric || "";
+        const yrcRoma = lyric.yromalrc || lyric.romalrc || "";
+        const lrcTrans = lyric.tlyric || lyric.ytlrc || "";
+        const lrcRoma = lyric.romalrc || lyric.yromalrc || "";
+
+        if (wordLyrics.length > 0) {
+          wordLyrics = LyricParser.attachSecondaryLyrics(wordLyrics, yrcTrans, "translatedLyric");
+          wordLyrics = LyricParser.attachSecondaryLyrics(wordLyrics, yrcRoma, "romanLyric");
+        }
+        if (lineLyrics.length > 0) {
+          lineLyrics = LyricParser.attachSecondaryLyrics(lineLyrics, lrcTrans, "translatedLyric");
+          lineLyrics = LyricParser.attachSecondaryLyrics(lineLyrics, lrcRoma, "romanLyric");
+        }
+      } else if (wordLyrics.length > 0 && lineLyrics.length > 0) {
+        const hasWordSecondary = wordLyrics.some(
+          (line) => Boolean(line.translatedLyric?.trim() || line.romanLyric?.trim())
+        );
+        if (hasWordSecondary) {
+          lineLyrics = LyricParser.mergeSecondaryFromTimedLines(lineLyrics, wordLyrics);
+        }
+      }
+
+      const preferredLines = resolvePreferredLines(this.setting, wordLyrics, lineLyrics);
+      const mode = resolveEffectiveSecondaryMode(this.setting.secondaryLyricMode, preferredLines);
 
       this.rawWordLyric = lyric.krc;
       this.rawLineLyric = lyric.lrc;
       this.wordLyricFormat = wordFormat;
       this.wordLyrics = wordLyrics;
       this.lineLyrics = lineLyrics;
-      this.AMWordLyrics = LyricParser.toAmLyric(wordLyrics);
-      this.AMLineLyrics = LyricParser.toAmLyric(lineLyrics);
+      this.AMWordLyrics = LyricParser.toAmLyric(wordLyrics, mode);
+      this.AMLineLyrics = LyricParser.toAmLyric(lineLyrics, mode);
       this.lyricLoaded = true;
+    },
+    cycleSecondaryLyricMode() {
+      const modes = this.availableSecondaryLyricModes;
+      if (modes.length <= 1) return;
+      const current = this.effectiveSecondaryLyricMode;
+      const currentIdx = modes.indexOf(current);
+      const nextMode = modes[(currentIdx + 1) % modes.length] ?? "off";
+      this.updateSetting({ secondaryLyricMode: nextMode });
+    },
+    toggleSecondaryLyricMode(target: "translation" | "romanization") {
+      if (this.effectiveSecondaryLyricMode === target) {
+        this.updateSetting({ secondaryLyricMode: "off" });
+        return;
+      }
+      const supported = target === "translation" ? this.hasTranslation : this.hasRomanization;
+      if (supported) {
+        this.updateSetting({ secondaryLyricMode: target });
+      }
     },
     resetLyricData() {
       this.rawWordLyric = "";
@@ -202,7 +299,6 @@ function parseWordLyrics(rawLyric: string, format: WordLyricFormat) {
 }
 
 function buildLyricKey(song: Song) {
-
   return `${song.source}:${song.id}:${song.urlParam || ""}`;
 }
 

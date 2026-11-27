@@ -4,6 +4,10 @@
       <n-switch :value="setting.useKRC" aria-label="逐字歌词"
         @update:value="value => lyric.updateSetting({ useKRC: value })" />
     </LyricSettingRow>
+    <LyricSettingRow title="副歌词显示" description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。">
+      <n-select :value="setting.secondaryLyricMode" :options="secondaryLyricOptions" aria-label="副歌词显示"
+        @update:value="value => lyric.updateSetting({ secondaryLyricMode: value })" />
+    </LyricSettingRow>
     <LyricSettingRow title="沉浸式播放" description="控制面板隐藏时，同时隐藏封面和歌曲信息。">
       <n-switch :value="setting.immersiveMode" aria-label="沉浸式播放"
         @update:value="value => lyric.updateSetting({ immersiveMode: value })" />
@@ -45,6 +49,11 @@ const lyric = useLyricStore();
 const { setting } = storeToRefs(lyric);
 const anchorOptions = [
   { label: "顶部", value: "top" }, { label: "中心", value: "center" }, { label: "底部", value: "bottom" },
+];
+const secondaryLyricOptions = [
+  { label: "翻译", value: "translation" },
+  { label: "音译", value: "romanization" },
+  { label: "关闭", value: "off" },
 ];
 </script>
 

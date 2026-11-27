@@ -421,6 +421,10 @@ async function fetchWyLyrics(id: string): Promise<MusicLyricResult> {
   return {
     krc: lyricResult?.yrc?.lyric || "",
     lrc: lyricResult?.lrc?.lyric || "",
+    tlyric: lyricResult?.tlyric?.lyric || "",
+    romalrc: lyricResult?.romalrc?.lyric || "",
+    ytlrc: lyricResult?.ytlrc?.lyric || "",
+    yromalrc: lyricResult?.yromalrc?.lyric || "",
   };
 }
 
@@ -459,5 +463,5 @@ function firstString(values: unknown) {
 }
 
 function emptyLyrics(): MusicLyricResult {
-  return { krc: "", lrc: "" };
+  return { krc: "", lrc: "", tlyric: "", romalrc: "", ytlrc: "", yromalrc: "" };
 }

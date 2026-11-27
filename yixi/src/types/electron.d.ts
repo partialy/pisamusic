@@ -534,6 +534,10 @@ type MusicLyricParams = {
 type MusicLyricResult = {
   krc: string;
   lrc: string;
+  tlyric?: string;
+  romalrc?: string;
+  ytlrc?: string;
+  yromalrc?: string;
 };
 
 type DownloadTrackResult = {
