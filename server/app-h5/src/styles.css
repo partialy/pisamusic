@@ -461,3 +461,27 @@ body {
     transition: opacity 120ms linear;
   }
 }
+
+/* PC 桌面端内嵌容器专属微调（不影响移动端视图） */
+[data-platform="pc"] button:not(:disabled),
+[data-platform="pc"] a {
+  cursor: pointer;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgba(128, 134, 148, 0.28);
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 148, 0.45);
+}

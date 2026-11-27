@@ -70,6 +70,14 @@ export function readUrlQueryParam(name: string): string | null {
   return null;
 }
 
+/** 是否为 PC 桌面端（由宿主 URL 参数 platform=pc 或 PisaDesktopHost 判定）。 */
+export function isPcPlatform(): boolean {
+  if (typeof window === "undefined") return false;
+  const platform = readUrlQueryParam("platform")?.trim().toLowerCase();
+  if (platform === "pc" || platform === "desktop") return true;
+  return Boolean(window.PisaDesktopHost);
+}
+
 /** 宿主是否已经渲染了原生顶栏。默认 false（即无原生顶栏，需展示 H5 自绘返回键）。 */
 export function hasNativeHeaderBar(): boolean {
   try {

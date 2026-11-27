@@ -7,6 +7,7 @@ import UserAvatar from "../components/UserAvatar";
 import {
   fetchHostDownloadQuota,
   getHostUserProfile,
+  isPcPlatform,
   requestHostLogin,
   type HostUserProfile,
 } from "../utils/hostBridge";
@@ -73,6 +74,7 @@ function getRemainingTextClass(remaining: number, limit: number): string {
 
 export default function QuotaQueryPage() {
   const navigate = useNavigate();
+  const isPc = isPcPlatform();
   const { isPreview, profile: previewSim } = useAdminPreviewContext();
 
   const [hostProfile, setHostProfile] = useState<HostUserProfile | null>(null);
@@ -231,7 +233,13 @@ export default function QuotaQueryPage() {
               </Button>
             </div>
           ) : activeQuota ? (
-            <div className="divide-y divide-separator border-t border-b border-separator">
+            <div
+              className={
+                isPc
+                  ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+                  : "divide-y divide-separator border-t border-b border-separator"
+              }
+            >
               {periodRows.length > 0 ? (
                 periodRows.map((row) => {
                   const limit = row.dim.limit ?? 0;
@@ -240,7 +248,14 @@ export default function QuotaQueryPage() {
                   const remainingPercent = limit > 0 ? Math.min(100, (remaining / limit) * 100) : 0;
 
                   return (
-                    <div key={row.key} className="space-y-2 py-3.5">
+                    <div
+                      key={row.key}
+                      className={
+                        isPc
+                          ? "space-y-2 rounded-2xl border border-border bg-surface p-4"
+                          : "space-y-2 py-3.5"
+                      }
+                    >
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[14px] font-semibold text-foreground">{row.title}</span>
                         <span className={`text-[13px] font-semibold ${getRemainingTextClass(remaining, limit)}`}>
@@ -273,10 +288,24 @@ export default function QuotaQueryPage() {
                   );
                 })
               ) : (
-                <div className="py-3.5 text-[13px] text-muted">当前账号暂无周期下载次数限制</div>
+                <div
+                  className={
+                    isPc
+                      ? "rounded-2xl border border-border bg-surface p-4 text-[13px] text-muted md:col-span-2"
+                      : "py-3.5 text-[13px] text-muted"
+                  }
+                >
+                  当前账号暂无周期下载次数限制
+                </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 py-3.5">
+              <div
+                className={
+                  isPc
+                    ? "flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 md:col-span-2"
+                    : "flex items-center justify-between gap-3 py-3.5"
+                }
+              >
                 <span className="text-[14px] font-medium text-foreground">永久额外次数</span>
                 <span className="text-[14px] font-semibold text-foreground">{activeQuota.extraRemaining} 次</span>
               </div>
@@ -285,12 +314,22 @@ export default function QuotaQueryPage() {
         </section>
       ) : null}
 
-      {/* 相关引导入口（扁平无框直铺） */}
-      <section className="divide-y divide-separator border-t border-b border-separator">
+      {/* 相关引导入口 */}
+      <section
+        className={
+          isPc
+            ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+            : "divide-y divide-separator border-t border-b border-separator"
+        }
+      >
         <button
           type="button"
           onClick={() => navigate("/quota-rules")}
-          className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-70"
+          className={
+            isPc
+              ? "flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-hover"
+              : "flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-70"
+          }
         >
           <span className="text-[14.5px] font-medium text-foreground">为什么会限额？</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
@@ -299,7 +338,11 @@ export default function QuotaQueryPage() {
         <button
           type="button"
           onClick={() => navigate("/boost")}
-          className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-70"
+          className={
+            isPc
+              ? "flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-hover"
+              : "flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-70"
+          }
         >
           <span className="text-[14.5px] font-medium text-foreground">如何提高限额？</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted" />

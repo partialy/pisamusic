@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import { ChevronLeft, X } from "lucide-react";
 import {
   hasNativeHeaderBar,
+  isPcPlatform,
   requestHostBackOrClose,
   requestHostClose,
   syncInitialSafeAreaFromBridge,
@@ -48,6 +49,7 @@ export default function H5HeaderLayout({
 }: H5HeaderLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const isPc = isPcPlatform();
   const [nativeHeader, setNativeHeader] = useState<boolean>(() => resolveNativeHeaderBar());
   const [isDark, setIsDark] = useState<boolean>(() =>
     typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : false,
@@ -140,35 +142,54 @@ export default function H5HeaderLayout({
         }}
       >
         <div
-          className="mx-auto flex max-w-xl items-center justify-between gap-2 px-3"
+          className={`mx-auto flex items-center justify-between gap-2 ${
+            isPc ? "max-w-4xl px-6" : "max-w-xl px-3"
+          }`}
           style={{ height: `${TOP_BAR_HEIGHT}px` }}
         >
           <div className="flex min-w-0 flex-1 items-center gap-1">
-            {!nativeHeader && (
-              <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label="返回"
-                onPress={handleBack}
-                className="size-11 shrink-0 rounded-full text-foreground"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
+            {isPc ? (
+              canRouterBack ? (
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  aria-label="返回"
+                  onPress={handleBack}
+                  className="size-9 shrink-0 rounded-full text-foreground"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </Button>
+              ) : null
+            ) : (
+              <>
+                {!nativeHeader && (
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label="返回"
+                    onPress={handleBack}
+                    className="size-11 shrink-0 rounded-full text-foreground"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </Button>
+                )}
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  aria-label="关闭页面"
+                  onPress={requestHostClose}
+                  className="size-11 shrink-0 rounded-full text-foreground"
+                >
+                  <X className="h-5 w-5" aria-hidden />
+                </Button>
+              </>
             )}
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="关闭页面"
-              onPress={requestHostClose}
-              className="size-11 shrink-0 rounded-full text-foreground"
-            >
-              <X className="h-5 w-5" aria-hidden />
-            </Button>
             <span
               className="truncate text-[16px] font-semibold tracking-tight text-foreground transition-opacity duration-150"
-              style={{ opacity: nativeHeader ? Math.max(0.92, titleOpacity) : titleOpacity }}
+              style={{ opacity: nativeHeader || isPc ? Math.max(0.92, titleOpacity) : titleOpacity }}
             >
               {title}
             </span>
@@ -195,13 +216,15 @@ export default function H5HeaderLayout({
 
       {/* 主内容：避让状态栏与 Header 高度，直铺 App 风格排版 */}
       <main
-        className="mx-auto w-full max-w-xl overflow-x-clip pb-8 h5-safe-bottom"
+        className={`mx-auto w-full overflow-x-clip h5-safe-bottom ${
+          isPc ? "max-w-4xl pb-10" : "max-w-xl pb-8"
+        }`}
         style={{
           paddingTop: `calc(max(env(safe-area-inset-top, 0px), var(--status-bar-height, 0px)) + ${TOP_BAR_HEIGHT + 4}px)`,
         }}
       >
         {!hideLargeHeader ? (
-          <section className="px-4 pb-2.5 pt-1">
+          <section className={`${isPc ? "px-6" : "px-4"} pb-2.5 pt-1`}>
             <h1
               className="text-[22px] leading-tight font-bold tracking-tight text-foreground transition-opacity duration-150"
               style={{ opacity: Math.max(0, 1 - titleOpacity * 0.85) }}
@@ -218,7 +241,7 @@ export default function H5HeaderLayout({
           <>
             <div ref={stickySentinelRef} className="h-px w-full" aria-hidden />
             <div
-              className="sticky z-30 px-4 transition-all duration-200"
+              className={`sticky z-30 transition-all duration-200 ${isPc ? "px-6" : "px-4"}`}
               style={{
                 top: `calc(max(env(safe-area-inset-top, 0px), var(--status-bar-height, 0px)) + ${TOP_BAR_HEIGHT}px)`,
                 paddingTop: isStuck ? "4px" : "2px",
@@ -234,7 +257,7 @@ export default function H5HeaderLayout({
           </>
         ) : null}
 
-        <div className="w-full min-w-0 space-y-6 px-4 pt-1">{children}</div>
+        <div className={`w-full min-w-0 space-y-6 pt-1 ${isPc ? "px-6" : "px-4"}`}>{children}</div>
       </main>
     </div>
   );

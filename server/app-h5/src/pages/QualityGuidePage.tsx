@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, Tabs } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
+import { isPcPlatform } from "../utils/hostBridge";
 import { QUALITY_GUIDE_SUBTITLE } from "./manifest";
 
 type SourceId = "kg" | "wy" | "qq" | "migu" | "soda" | "fivesing" | "bilibili" | "apple" | "spotify";
@@ -142,6 +143,7 @@ const TAB_ITEMS: Array<{ id: TabKey; label: string }> = [
 
 export default function QualityGuidePage() {
   const navigate = useNavigate();
+  const isPc = isPcPlatform();
   const [sourceTab, setSourceTab] = useState<TabKey>("all");
   const tabsRootRef = useRef<HTMLDivElement | null>(null);
 
@@ -192,13 +194,23 @@ export default function QualityGuidePage() {
               <span className="text-[12px] text-muted">{SOURCE_ITEMS.length} 个音源</span>
             </div>
 
-            <div className="divide-y divide-separator border-t border-b border-separator">
+            <div
+              className={
+                isPc
+                  ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+                  : "divide-y divide-separator border-t border-b border-separator"
+              }
+            >
               {SOURCE_ITEMS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setSourceTab(item.id)}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity active:opacity-75"
+                  className={
+                    isPc
+                      ? "flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+                      : "flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity active:opacity-75"
+                  }
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className={`h5-source-badge shrink-0 ${item.badgeClass}`}>{item.tag}</span>
@@ -222,9 +234,22 @@ export default function QualityGuidePage() {
               <span className="shrink-0 text-[12px] text-muted">{currentSource.qualities.length} 项</span>
             </div>
 
-            <div className="divide-y divide-separator border-t border-b border-separator">
+            <div
+              className={
+                isPc
+                  ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+                  : "divide-y divide-separator border-t border-b border-separator"
+              }
+            >
               {currentSource.qualities.map((quality) => (
-                <div key={quality.id} className="space-y-0.5 py-3">
+                <div
+                  key={quality.id}
+                  className={
+                    isPc
+                      ? "space-y-1 rounded-2xl border border-border bg-surface p-4"
+                      : "space-y-0.5 py-3"
+                  }
+                >
                   <div className="text-[14px] font-medium text-foreground">{quality.label}</div>
                   <p className="m-0 text-[12px] leading-relaxed text-muted">{quality.description}</p>
                 </div>
@@ -243,7 +268,11 @@ export default function QualityGuidePage() {
           paddingBottom: "max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-height, 0px))",
         }}
       >
-        <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div
+          className={`mx-auto flex flex-wrap items-center justify-between gap-2 py-3 ${
+            isPc ? "max-w-4xl px-6" : "max-w-xl px-4"
+          }`}
+        >
           <span className="text-[12.5px] text-muted">查看下载配额相关问题</span>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" className="rounded-full" onPress={() => navigate("/quota")}>

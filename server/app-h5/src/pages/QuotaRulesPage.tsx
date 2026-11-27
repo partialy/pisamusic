@@ -9,6 +9,7 @@ import {
   UserX,
 } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
+import { isPcPlatform } from "../utils/hostBridge";
 import QuotaRulesNotice from "./QuotaRulesNotice";
 
 type RuleSectionItem = {
@@ -45,6 +46,7 @@ const QUOTA_FAQ_ITEMS: RuleSectionItem[] = [
 ];
 
 export default function QuotaRulesPage() {
+  const isPc = isPcPlatform();
   return (
     <H5HeaderLayout title="下载配额说明" subtitle="了解下载次数及额外次数规则">
       <QuotaRulesNotice />
@@ -52,51 +54,53 @@ export default function QuotaRulesPage() {
       <section className="space-y-4 pt-4">
         <h2 className="text-[14px] font-semibold text-muted">当前限制情况</h2>
 
-        {/* 游客 */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <UserX className="h-4 w-4 shrink-0 text-muted" />
-              <span className="text-[16px] font-bold text-foreground">游客</span>
+        <div className={isPc ? "grid grid-cols-1 gap-4 md:grid-cols-2" : "space-y-4"}>
+          {/* 游客 */}
+          <div className={isPc ? "space-y-2.5 rounded-2xl border border-border bg-surface p-4" : "space-y-2.5"}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserX className="h-4 w-4 shrink-0 text-muted" />
+                <span className="text-[16px] font-bold text-foreground">游客</span>
+              </div>
+              <Chip size="sm" variant="soft" color="default">
+                <Chip.Label>未登录设备</Chip.Label>
+              </Chip>
             </div>
-            <Chip size="sm" variant="soft" color="default">
-              <Chip.Label>未登录设备</Chip.Label>
-            </Chip>
+            <div className="divide-y divide-separator border-t border-b border-separator text-[13.5px]">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">计次主体</span>
+                <span className="font-medium text-foreground">设备</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">限制维度</span>
+                <span className="font-medium text-foreground">日 / 周 / 月 / 累计总上限</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="shrink-0 text-muted">用尽提示</span>
+                <span className="text-right font-medium text-accent">游客有总限制，登录后总数无限</span>
+              </div>
+            </div>
           </div>
-          <div className="divide-y divide-separator border-t border-b border-separator text-[13.5px]">
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-muted">计次主体</span>
-              <span className="font-medium text-foreground">设备</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-muted">限制维度</span>
-              <span className="font-medium text-foreground">日 / 周 / 月 / 累计总上限</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="shrink-0 text-muted">用尽提示</span>
-              <span className="text-right font-medium text-accent">游客有总限制，登录后总数无限</span>
-            </div>
-          </div>
-        </div>
 
-        {/* 注册用户 */}
-        <div className="space-y-2.5 pt-1">
-          <div className="flex items-center gap-2">
-            <UserCheck className="h-4 w-4 shrink-0 text-accent" />
-            <span className="text-[16px] font-bold text-foreground">注册用户</span>
-          </div>
-          <div className="divide-y divide-separator border-t border-b border-separator text-[13.5px]">
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-muted">计次主体</span>
-              <span className="font-medium text-foreground">账号</span>
+          {/* 注册用户 */}
+          <div className={isPc ? "space-y-2.5 rounded-2xl border border-border bg-surface p-4" : "space-y-2.5 pt-1"}>
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 shrink-0 text-accent" />
+              <span className="text-[16px] font-bold text-foreground">注册用户</span>
             </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-muted">常规额度</span>
-              <span className="font-medium text-foreground">更高的日 / 周 / 月周期限额</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <span className="text-muted">用尽限额</span>
-              <span className="font-medium text-foreground">周期重置，总数无限</span>
+            <div className="divide-y divide-separator border-t border-b border-separator text-[13.5px]">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">计次主体</span>
+                <span className="font-medium text-foreground">账号</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">常规额度</span>
+                <span className="font-medium text-foreground">更高的日 / 周 / 月周期限额</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">用尽限额</span>
+                <span className="font-medium text-foreground">周期重置，总数无限</span>
+              </div>
             </div>
           </div>
         </div>
@@ -109,8 +113,14 @@ export default function QuotaRulesPage() {
           <span className="text-[11px] text-muted">具体余量见配额查询</span>
         </div>
 
-        <div className="divide-y divide-separator border-t border-b border-separator">
-          <div className="flex items-start gap-3 py-3">
+        <div
+          className={
+            isPc
+              ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+              : "divide-y divide-separator border-t border-b border-separator"
+          }
+        >
+          <div className={isPc ? "flex items-start gap-3 rounded-2xl border border-border bg-surface p-4" : "flex items-start gap-3 py-3"}>
             <Layers className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div className="text-[13px] leading-relaxed text-muted">
               <span className="font-semibold text-foreground">常规优先，额外补足（拼额度）：</span>
@@ -118,7 +128,7 @@ export default function QuotaRulesPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 py-3">
+          <div className={isPc ? "flex items-start gap-3 rounded-2xl border border-border bg-surface p-4" : "flex items-start gap-3 py-3"}>
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div className="text-[13px] leading-relaxed text-muted">
               <span className="font-semibold text-foreground">额外次数不过期、不占周期：</span>
@@ -126,7 +136,7 @@ export default function QuotaRulesPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 py-3">
+          <div className={isPc ? "flex items-start gap-3 rounded-2xl border border-border bg-surface p-4" : "flex items-start gap-3 py-3"}>
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div className="text-[13px] leading-relaxed text-muted">
               <span className="font-semibold text-foreground">北京时间准点重置：</span>
@@ -134,7 +144,7 @@ export default function QuotaRulesPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 py-3">
+          <div className={isPc ? "flex items-start gap-3 rounded-2xl border border-border bg-surface p-4" : "flex items-start gap-3 py-3"}>
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div className="text-[13px] leading-relaxed text-muted">
               <span className="font-semibold text-foreground">幂等保护：</span>

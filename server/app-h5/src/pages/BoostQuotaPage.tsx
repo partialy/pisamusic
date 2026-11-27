@@ -4,7 +4,7 @@ import { CalendarCheck, ChevronRight, Link as LinkIcon, Ticket } from "lucide-re
 import { Link, useLocation } from "react-router-dom";
 import H5HeaderLayout from "../components/H5HeaderLayout";
 import { fetchDynamicConfig } from "../utils/dynamicConfig";
-import { getHostUserProfile } from "../utils/hostBridge";
+import { getHostUserProfile, isPcPlatform } from "../utils/hostBridge";
 import { useAdminPreviewContext } from "../utils/previewBridge";
 import { BOOST_PAGE_SUBTITLE, BOOST_PAGE_TITLE, H5_PAGE_MANIFEST } from "./manifest";
 
@@ -56,6 +56,7 @@ function readGainMethods(content: string): GainMethod[] {
 
 export default function BoostQuotaPage() {
   const { search } = useLocation();
+  const isPc = isPcPlatform();
   const { isPreview, profile } = useAdminPreviewContext();
   const [state, setState] = useState<GainMethodState>({ status: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -119,12 +120,22 @@ export default function BoostQuotaPage() {
           </div>
         )}
         {state.status === "ready" && (methods.length > 0 ? (
-          <ul className="divide-y divide-separator border-y border-separator">
+          <ul
+            className={
+              isPc
+                ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+                : "divide-y divide-separator border-y border-separator"
+            }
+          >
             {methods.map(({ title, target, icon: Icon }, index) => (
               <li key={`${target}-${index}`}>
                 <Link
                   to={{ pathname: target, search }}
-                  className="flex min-h-12 items-center justify-between gap-3 py-3 text-[14px] text-foreground active:opacity-70"
+                  className={
+                    isPc
+                      ? "flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-[14px] text-foreground transition-colors hover:bg-surface-hover"
+                      : "flex min-h-12 items-center justify-between gap-3 py-3 text-[14px] text-foreground active:opacity-70"
+                  }
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <span className="shrink-0 text-accent" aria-hidden><Icon className="size-5" /></span>

@@ -6,6 +6,7 @@ import H5HeaderLayout from "../components/H5HeaderLayout";
 import UserAvatar from "../components/UserAvatar";
 import {
   getHostUserProfile,
+  isPcPlatform,
   requestHostLogin,
   requestHostSystemApi,
   type HostUserProfile,
@@ -117,6 +118,7 @@ function formatDetailReward(reward: CheckinDayReward): string {
 
 export default function CheckinPage() {
   const navigate = useNavigate();
+  const isPc = isPcPlatform();
   const { isPreview, state: previewState, profile: previewSim } = useAdminPreviewContext();
 
   const [hostProfile, setHostProfile] = useState<HostUserProfile | null>(null);
@@ -349,10 +351,16 @@ export default function CheckinPage() {
             重新加载
           </Button>
         </section>
-      ) : (
-        <>
-          {/* 当月签到日历（紧凑行距，含暗淡跨月不可点击日期，无多重卡片套娃） */}
-          <section className="space-y-2 border-t border-b border-separator py-3">
+      ) : (() => {
+        const calendarNode = (
+          /* 当月签到日历（紧凑行距，含暗淡跨月不可点击日期，无多重卡片套娃） */
+          <section
+            className={
+              isPc
+                ? "space-y-3 rounded-2xl border border-border bg-surface p-5"
+                : "space-y-2 border-t border-b border-separator py-3"
+            }
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-[15px] font-bold text-foreground">
                 {calendarMeta.year}年{calendarMeta.month}月
@@ -469,9 +477,11 @@ export default function CheckinPage() {
               </div>
             ) : null}
           </section>
+        );
 
-          {/* 主签到按钮 */}
-          <section className="space-y-2">
+        const actionNode = (
+          /* 主签到按钮 */
+          <section className={isPc ? "space-y-2.5 rounded-2xl border border-border bg-surface p-5" : "space-y-2"}>
             <Button
               fullWidth
               size="lg"
@@ -495,9 +505,17 @@ export default function CheckinPage() {
               <p className="m-0 text-center text-[12px] text-muted">明天 00:00 后可继续签到</p>
             ) : null}
           </section>
+        );
 
-          {/* 资产与流水入口（扁平直铺） */}
-          <section className="divide-y divide-separator border-t border-b border-separator">
+        const linksNode = (
+          /* 资产与流水入口 */
+          <section
+            className={
+              isPc
+                ? "divide-y divide-separator rounded-2xl border border-border bg-surface px-4"
+                : "divide-y divide-separator border-t border-b border-separator"
+            }
+          >
             <button
               type="button"
               onClick={() => navigate("/quota")}
@@ -526,16 +544,17 @@ export default function CheckinPage() {
               </div>
             </button>
           </section>
+        );
 
-          {status?.rulesNote ? (
-            <section className="space-y-1">
-              <h2 className="text-[13.5px] font-semibold text-muted">规则说明</h2>
-              <p className="m-0 text-[12.5px] leading-relaxed text-muted">{status.rulesNote}</p>
-            </section>
-          ) : null}
+        const rulesNode = status?.rulesNote ? (
+          <section className="space-y-1">
+            <h2 className="text-[13.5px] font-semibold text-muted">规则说明</h2>
+            <p className="m-0 text-[12.5px] leading-relaxed text-muted">{status.rulesNote}</p>
+          </section>
+        ) : null;
 
-          {/* 前端根据 7 天阶梯配置动态渲染当前奖励详情 */}
-          {status && status.rewards.length > 0 ? (
+        const rewardsNode =
+          status && status.rewards.length > 0 ? (
             <section className="space-y-1.5">
               <div className="text-[13.5px] font-semibold text-muted">当前奖励详情：</div>
               <div className="space-y-1 text-[12.5px] leading-relaxed text-muted">
@@ -560,9 +579,36 @@ export default function CheckinPage() {
                 })}
               </div>
             </section>
-          ) : null}
-        </>
-      )}
+          ) : null;
+
+        if (isPc) {
+          return (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:items-start">
+              {calendarNode}
+              <div className="space-y-4">
+                {actionNode}
+                {linksNode}
+                {rulesNode || rewardsNode ? (
+                  <div className="space-y-4 rounded-2xl border border-border bg-surface p-5">
+                    {rulesNode}
+                    {rewardsNode}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <>
+            {calendarNode}
+            {actionNode}
+            {linksNode}
+            {rulesNode}
+            {rewardsNode}
+          </>
+        );
+      })()}
     </H5HeaderLayout>
   );
 }

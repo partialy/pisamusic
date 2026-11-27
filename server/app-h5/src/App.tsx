@@ -9,7 +9,7 @@ import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
 import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
-import { verifyEmbeddedHostAccess } from "./utils/hostBridge";
+import { isPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
 import {
   applyParentPreviewMessage,
   markAdminPreviewAuthorized,
@@ -20,6 +20,15 @@ import {
 
 export default function App() {
   useAppTheme();
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isPcPlatform()) {
+      document.documentElement.setAttribute("data-platform", "pc");
+    } else {
+      document.documentElement.removeAttribute("data-platform");
+    }
+  }, []);
 
   const [nativeHostAllowed] = useState(() => verifyEmbeddedHostAccess().allowed);
   const [adminPreviewReq] = useState(() => parseAdminPreviewRequest());

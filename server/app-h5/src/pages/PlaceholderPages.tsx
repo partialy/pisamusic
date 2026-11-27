@@ -3,10 +3,12 @@ import { Button, Chip } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
 import { H5_PAGE_MANIFEST } from "./manifest";
+import { isPcPlatform } from "../utils/hostBridge";
 import { useAdminPreviewContext } from "../utils/previewBridge";
 
 export function ServiceHomePage() {
   const navigate = useNavigate();
+  const isPc = isPcPlatform();
   const { isPreview, profile } = useAdminPreviewContext();
   const entries = H5_PAGE_MANIFEST.filter((item) => item.path !== "/").sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -27,13 +29,23 @@ export function ServiceHomePage() {
         </div>
       ) : null}
 
-      <div className="divide-y divide-separator border-t border-b border-separator">
+      <div
+        className={
+          isPc
+            ? "grid grid-cols-1 gap-3 md:grid-cols-2"
+            : "divide-y divide-separator border-t border-b border-separator"
+        }
+      >
         {entries.map((item) => (
           <button
             key={item.key}
             type="button"
             onClick={() => navigate(item.path)}
-            className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-75"
+            className={
+              isPc
+                ? "flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-hover"
+                : "flex w-full items-center justify-between gap-3 py-3.5 text-left transition-opacity active:opacity-75"
+            }
           >
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex items-center gap-2">
