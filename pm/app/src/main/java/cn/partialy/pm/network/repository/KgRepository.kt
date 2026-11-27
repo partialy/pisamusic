@@ -558,10 +558,34 @@ class KgRepository @Inject constructor(
         if (krc != null && LyricParser.parseContent(krc).hasWordTiming) return Result.success(krc)
 
         val lrc = requestLyric(id, accesskey, LyricFormat.LRC, "lrc", "network_kg_lrc")
-        return Result.success(
-            lrc?.takeIf { LyricParser.parseContent(it).hasLyrics }
-                ?: RawLyric("", LyricFormat.NONE, "network_kg_empty"),
-        )
+        if (lrc != null && LyricParser.parseContent(lrc).hasLyrics) {
+            // 若 KRC 含 [language:...] 翻译/音译但无逐字时间轴，保留副歌词供 LRC 对齐
+            val krcParsed = krc?.let(LyricParser::parseContent)
+            if (krcParsed != null && krcParsed.hasSecondaryLyric) {
+                return Result.success(
+                    lrc.copy(
+                        translatedText = krcParsed.lines.joinToString("\n") { line ->
+                            "[%02d:%02d.%03d]%s".format(
+                                line.startTime / 60_000L,
+                                (line.startTime % 60_000L) / 1000L,
+                                line.startTime % 1000L,
+                                line.translatedText.orEmpty(),
+                            )
+                        }.takeIf { krcParsed.hasTranslation },
+                        romanText = krcParsed.lines.joinToString("\n") { line ->
+                            "[%02d:%02d.%03d]%s".format(
+                                line.startTime / 60_000L,
+                                (line.startTime % 60_000L) / 1000L,
+                                line.startTime % 1000L,
+                                line.romanText.orEmpty(),
+                            )
+                        }.takeIf { krcParsed.hasRomanization },
+                    ),
+                )
+            }
+            return Result.success(lrc)
+        }
+        return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
     }
 
     private suspend fun requestLyricVariants(id: String, accesskey: String): Result<LyricVariants> {

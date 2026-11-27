@@ -241,7 +241,7 @@ class WyCookieRepository @Inject constructor(
         )
 
     suspend fun lyric(id: Long): Result<WyLyricResponse> = requestJson(
-        path = "lyric",
+        path = "lyric/new",
         params = mapOf("id" to id.toString()),
         type = WyLyricResponse::class.java,
     )

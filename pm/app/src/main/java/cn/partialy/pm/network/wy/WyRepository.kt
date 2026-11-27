@@ -223,7 +223,7 @@ class WyRepository @Inject constructor(
 
     suspend fun getLyricVariants(id: Long): Result<LyricVariants> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_lyric_variants_$id"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_lyric_variants_v2_$id"
             cache.get<LyricVariants>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy lyric",
@@ -231,12 +231,33 @@ class WyRepository @Inject constructor(
                 isValid = { it.code == null || it.code == 200 },
                 anonymousCall = { api.lyric(id) },
             )
+            val transLrc = body.tlyric?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
+            val romaLrc = body.romalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
+            val wordTransLrc = body.ytlrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: transLrc
+            val wordRomaLrc = body.yromalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: romaLrc
+
             val yrc = body.yrc?.lyric.orEmpty().trim()
                 .takeIf { it.isNotBlank() }
-                ?.let { RawLyric(it, LyricFormat.YRC, "network_wy_yrc") }
+                ?.let {
+                    RawLyric(
+                        text = it,
+                        format = LyricFormat.YRC,
+                        source = "network_wy_yrc",
+                        translatedText = wordTransLrc,
+                        romanText = wordRomaLrc,
+                    )
+                }
             val lrc = body.lrc?.lyric.orEmpty().trim()
                 .takeIf { it.isNotBlank() }
-                ?.let { RawLyric(it, LyricFormat.LRC, "network_wy_lrc") }
+                ?.let {
+                    RawLyric(
+                        text = it,
+                        format = LyricFormat.LRC,
+                        source = "network_wy_lrc",
+                        translatedText = transLrc,
+                        romanText = romaLrc,
+                    )
+                }
             val result = LyricVariants(
                 word = yrc?.takeIf { LyricParser.parseContent(it).hasWordTiming },
                 line = lrc?.takeIf { LyricParser.parseContent(it).hasLyrics },

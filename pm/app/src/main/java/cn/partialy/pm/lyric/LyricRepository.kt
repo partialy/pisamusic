@@ -9,6 +9,7 @@ import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
+import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -150,7 +151,8 @@ class LyricRepository @Inject constructor(
 
     private suspend fun loadRemoteLyrics(song: SongInfo): LyricContent {
         val cached = readBestRemoteCache(song)
-        if (cached?.hasWordTiming == true) return cached
+        val needsWyUpgrade = song.type == SongType.WY && cached != null && !cached.source.endsWith(WY_V2_SOURCE_SUFFIX)
+        if (cached?.hasWordTiming == true && !needsWyUpgrade) return cached
 
         val fetched = fetchRemoteLyrics(song)
         if (fetched.hasLyrics) return fetched
@@ -177,6 +179,10 @@ class LyricRepository @Inject constructor(
     }
 
     private fun parseCachedLyrics(song: SongInfo, text: String, source: String): LyricContent {
+        decodeWyBundle(text, source)?.let { bundled ->
+            val parsed = LyricParser.parseContent(bundled)
+            return if (parsed.hasLyrics) parsed else LyricContent.noLyrics()
+        }
         val parsed = LyricParser.parseBest(text, source)
         return if (song.type == SongType.CLOUD && !parsed.hasLyrics) {
             parsePlainText(text, source = "cloud_txt")
@@ -200,14 +206,44 @@ class LyricRepository @Inject constructor(
             null
         } ?: return LyricContent.noLyrics()
 
-        val content = LyricParser.parseContent(raw)
+        val cacheSource = if (song.type == SongType.WY) "${raw.source}$WY_V2_SOURCE_SUFFIX" else raw.source
+        val content = LyricParser.parseContent(raw.copy(source = cacheSource))
         if (content.hasLyrics) {
             runCatching {
-                File(context.cacheDir, "${song.type.name}_${song.id}").writeText(raw.text)
-                mediaIndexDb.upsertLyric(song, raw.text, source = raw.source)
+                val cachedText = encodeCacheText(song, raw)
+                File(context.cacheDir, "${song.type.name}_${song.id}").writeText(cachedText)
+                mediaIndexDb.upsertLyric(song, cachedText, source = cacheSource)
             }
         }
         return content
+    }
+
+    private fun encodeCacheText(song: SongInfo, raw: RawLyric): String {
+        if (song.type != SongType.WY) return raw.text
+        val bundle = WyLyricCacheBundle(
+            format = raw.format.name,
+            text = raw.text,
+            translatedText = raw.translatedText,
+            romanText = raw.romanText,
+        )
+        return WY_CACHE_BUNDLE_PREFIX + cacheGson.toJson(bundle)
+    }
+
+    private fun decodeWyBundle(stored: String, source: String): RawLyric? {
+        if (!stored.startsWith(WY_CACHE_BUNDLE_PREFIX)) return null
+        val json = stored.removePrefix(WY_CACHE_BUNDLE_PREFIX)
+        return runCatching {
+            val bundle = cacheGson.fromJson(json, WyLyricCacheBundle::class.java) ?: return null
+            val format = runCatching { LyricFormat.valueOf(bundle.format) }.getOrDefault(LyricFormat.LRC)
+            val resolvedSource = if (source.endsWith(WY_V2_SOURCE_SUFFIX)) source else "$source$WY_V2_SOURCE_SUFFIX"
+            RawLyric(
+                text = bundle.text,
+                format = format,
+                source = resolvedSource,
+                translatedText = bundle.translatedText,
+                romanText = bundle.romanText,
+            )
+        }.getOrNull()
     }
 
     private suspend fun fetchCloudLyrics(song: SongInfo): LyricContent {
@@ -275,7 +311,17 @@ class LyricRepository @Inject constructor(
 
     private companion object {
         const val CLOUD_TEXT_LINE_DURATION_MS = 5_000L
+        const val WY_CACHE_BUNDLE_PREFIX = "PM_WY_LYRIC_V1:"
+        const val WY_V2_SOURCE_SUFFIX = "_v2"
+        val cacheGson = Gson()
     }
+
+    private data class WyLyricCacheBundle(
+        val format: String,
+        val text: String,
+        val translatedText: String? = null,
+        val romanText: String? = null,
+    )
 
     private data class SiblingLyricCandidate(
         val extension: String,
