@@ -21,6 +21,7 @@
 
 - **Method / Path**: `POST /api/song-downloads/acquire`
 - 新批次含停用音源或下载关闭的音源时返回 HTTP 403，整批不扣配额。已受理的 `clientBatchId` 重试仍返回原批次。
+- `items[].source` 支持 `kg`、`wy`、`kw`、`cloud`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`。music-service 新音源的 `qualityKey` 形如 `migu:lossless`，`songId` 沿用原始歌曲身份。
 - **Headers**:
   - `x-pm-device-token`: 必填，设备上报签发的 30 天设备消息凭证
   - `Authorization`: 可选，`Bearer <userToken>`（若携带无效/过期 Token 返回 `401`，不降级为游客）

@@ -1,15 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { configManager } from "../config/configManager";
-import { effectiveMusicSources } from "../config/musicSources";
+import { effectiveMusicSources, isMusicSourceId, migrateMusicSources, type MusicSourceId } from "../config/musicSources";
 import { getBeijingPeriodKeys, type BeijingPeriodKeys } from "../utils/beijingTime";
 import { getAppDb } from "./appDb";
 import type { DbClient, DbTransaction } from "./core/types";
-import { readStoredMusicSources } from "./system/musicSourcesStore";
+import { readMusicServiceConfig, readStoredMusicSources } from "./system/musicSourcesStore";
 
 export class SongDownloadSourceDisabledError extends Error {}
 
 export type SongDownloadSubjectType = "user" | "device";
-export type SongDownloadSource = "kg" | "wy" | "kw" | "cloud";
+export type SongDownloadSource = MusicSourceId | "cloud";
+
+export function isSongDownloadSource(source: string): source is SongDownloadSource {
+  return source === "cloud" || isMusicSourceId(source);
+}
 export type SongDownloadPlatform = "android" | "desktop";
 export type SongDownloadTierSource = "override" | "vip" | "standard" | "guest";
 export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge";
@@ -542,7 +546,14 @@ export async function acquireDownloadQuotaTx(
       };
     }
 
-    const sources = await readStoredMusicSources(tx);
+    let sources = await readStoredMusicSources(tx);
+    if (!sources && input.items.some(({ source }) => !["kg", "wy", "kw", "cloud"].includes(source))) {
+      const endpoint = await tx.queryOne<{ value: string }>(
+        "SELECT value FROM bootstrap_endpoints WHERE `key` = ?", ["msBaseUrl"],
+      );
+      const msBaseUrl = endpoint?.value ?? "";
+      sources = migrateMusicSources({ msBaseUrl }, await readMusicServiceConfig(tx, msBaseUrl));
+    }
     if (sources) {
       const effective = effectiveMusicSources(sources).sources;
       const blocked = input.items.find(({ source }) => source !== "cloud" &&

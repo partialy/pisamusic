@@ -19,6 +19,7 @@ import {
   getStandardBatchLimit,
   getStandardQuotaLimits,
   getVipBatchLimitsMap,
+  isSongDownloadSource,
   listVipTiers,
   saveVipTiers,
   type QuotaLimits,
@@ -68,7 +69,7 @@ export async function getAdminSongDownloadOverview(daysRaw: unknown) {
 
 export async function getAdminTopDownloadedSongs(query: Record<string, unknown>) {
   const days = parseDays(query.days ?? 30, true);
-  const source = typeof query.source === "string" && ["all", "kg", "wy", "kw", "cloud"].includes(query.source)
+  const source = typeof query.source === "string" && isSongDownloadSource(query.source)
     ? query.source
     : "all";
   const { offset, limit } = parsePagination(query.offset, query.limit, 20);
@@ -78,7 +79,7 @@ export async function getAdminTopDownloadedSongs(query: Record<string, unknown>)
 export async function getAdminSongDownloadRecords(query: Record<string, unknown>) {
   const { offset, limit } = parsePagination(query.offset, query.limit, 20);
   const keyword = typeof query.keyword === "string" ? query.keyword.trim() : "";
-  const source = typeof query.source === "string" && ["all", "kg", "wy", "kw", "cloud"].includes(query.source)
+  const source = typeof query.source === "string" && isSongDownloadSource(query.source)
     ? query.source
     : "all";
   const platform = typeof query.platform === "string" && ["all", "android", "desktop"].includes(query.platform)

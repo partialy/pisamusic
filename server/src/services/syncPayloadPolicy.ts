@@ -5,6 +5,7 @@ type Payload = Record<string, unknown>;
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const localId = new RegExp(`^${uuid}:${uuid}$`, "i");
 const identifier = /^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/;
+const miguPlaybackFields = new Set(["content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id"]);
 const localFields = new Set(["source", "id", "urlParam", "name", "singer", "album", "duration", "durationMs", "cover", "sortOrder"]);
 
 function containsPrivateLocation(value: string): boolean {
@@ -28,7 +29,9 @@ export function mergeSyncPayload(change: SyncChangeInput, previous?: unknown): P
   const payload = { ...(change.payload as Payload ?? {}) };
   const old = previous as Payload | undefined;
   const fields = change.itemType === "user_playlist" ? ["coverResource", "coverPreset"]
-    : change.itemType === "playlist_track" ? ["sortOrder"] : [];
+    : change.itemType === "playlist_track" ? ["sortOrder"]
+    : change.itemType === "favorite_song" && payload.source === "migu" && change.itemKey === `migu:${payload.id}`
+      ? ["musicServiceExtra"] : [];
   for (const field of fields)
     if (!Object.prototype.hasOwnProperty.call(payload, field) && old && Object.prototype.hasOwnProperty.call(old, field)) payload[field] = old[field];
   validateSyncPayload({ ...change, payload });
@@ -38,6 +41,15 @@ export function mergeSyncPayload(change: SyncChangeInput, previous?: unknown): P
 export function validateSyncPayload(change: SyncChangeInput): void {
   if (change.action === "delete") return;
   const p = change.payload as Payload;
+  if (change.itemType === "favorite_song" && p.musicServiceExtra !== undefined) {
+    const fields = p.musicServiceExtra;
+    if (p.source !== "migu" || typeof p.id !== "string" || !p.id || change.itemKey !== `migu:${p.id}`
+      || !fields || typeof fields !== "object" || Array.isArray(fields)
+      || Object.entries(fields).some(([key, value]) =>
+        !miguPlaybackFields.has(key) || typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,191}$/.test(value))) {
+      throw new SyncValidationError("收藏取链字段仅支持咪咕歌曲标识");
+    }
+  }
   if (change.itemType === "playlist_track" && p.sortOrder !== undefined && p.sortOrder !== null
     && (typeof p.sortOrder !== "number" || !Number.isSafeInteger(p.sortOrder) || p.sortOrder < 0))
     throw new SyncValidationError("sortOrder 必须是非负安全整数或 null");

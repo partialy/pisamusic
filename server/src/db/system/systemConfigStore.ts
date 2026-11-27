@@ -2,12 +2,12 @@ import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
-import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
+import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
   applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, musicSourceTrustedEndpoints,
   normalizeMusicSources, projectLegacyMusicConfig, projectMusicEndpoints, type PublicMusicSources,
 } from "../../config/musicSources";
-import { readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
+import { MUSIC_SERVICE_SOURCES_KEY, readMusicServiceConfig, readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
 import {
   DEFAULT_STANDARD_BATCH_LIMIT,
   DEFAULT_VIP_BATCH_LIMIT,
@@ -127,7 +127,6 @@ export const RELEASE_PLATFORMS: ReleasePlatform[] = ["android", "desktop"];
 export const DEFAULT_DESKTOP_UPDATE_FEED = "https://pm.hs.partialy.cn/api/config/desktop-updates/win32/x64";
 export const DEFAULT_EMAIL_SERVICE_URL = "https://gateway.partialy.cn/auth-service/api/send/email";
 export const DEFAULT_EMAIL_PROVIDER = "aliyun";
-const MUSIC_SERVICE_SOURCES_KEY = "bootstrap.musicService.enabledSources";
 export const DEFAULT_EMAIL_PROVIDERS: EmailProviderConfig[] = [
   { code: "aliyun", name: "阿里云" },
   { code: "resend", name: "Resend" },
@@ -651,16 +650,6 @@ export async function replaceDiscover(db: DbTransaction, discover: DiscoverConfi
 
 export async function readAppConfig(): Promise<AppConfig> {
   return await getAppDb().transaction(readAppConfigWithDb);
-}
-
-async function readMusicServiceConfig(db: DbTransaction, baseUrl: string | undefined): Promise<MusicServiceConfig> {
-  if (!baseUrl || !isMusicServiceBaseUrl(baseUrl)) return { enabledSources: [] };
-  const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [MUSIC_SERVICE_SOURCES_KEY]);
-  try {
-    return { enabledSources: row ? parseMusicServiceEnabledSources(JSON.parse(row.value_json)) ?? [] : [] };
-  } catch {
-    return { enabledSources: [] };
-  }
 }
 
 export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig> {

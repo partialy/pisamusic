@@ -64,7 +64,7 @@
 | `batchDownload.standardMax` | `number` | 注册用户单次批量下载上限（`1~5000`，默认 `10`），供客户端本地校验 |
 | `batchDownload.vipLevelMax` | `Record<string, number>` | VIP 各等级单次批量下载上限映射（如 `{"1": 100}`，范围 `1~5000`，未配置等级按不超过当前等级的最高档位回落，兜底 VIP 1） |
 
-`musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千与 5sing 默认关闭，开启后可配置单曲搜索、播放与音质切换。两者仅通过 `musicSources` 下发。
+`musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。
 
 `musicSources.kuwo` 分别下发 `legacySearch`、`musicServiceSearch` 和 `playbackRoute`。取链路由支持 `legacy`、`prefer-music-service`、`music-service`。W 和 WN 的歌曲身份均为 `kw`。
 | `gatewaySign.secret` | `string` | 客户端请求网关时的签名私钥 |

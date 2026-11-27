@@ -1,10 +1,22 @@
 import { createHash } from "node:crypto";
 import type { DbTransaction } from "../core/types";
+import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
   effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, restoreMusicSourceDefaults, type MusicSourcesConfig,
 } from "../../config/musicSources";
 
 const KEY = "bootstrap.musicSources";
+export const MUSIC_SERVICE_SOURCES_KEY = "bootstrap.musicService.enabledSources";
+
+export async function readMusicServiceConfig(db: DbTransaction, baseUrl: string | undefined): Promise<MusicServiceConfig> {
+  if (!baseUrl || !isMusicServiceBaseUrl(baseUrl)) return { enabledSources: [] };
+  const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [MUSIC_SERVICE_SOURCES_KEY]);
+  try {
+    return { enabledSources: row ? parseMusicServiceEnabledSources(JSON.parse(row.value_json)) ?? [] : [] };
+  } catch {
+    return { enabledSources: [] };
+  }
+}
 
 export async function readStoredMusicSources(db: DbTransaction): Promise<MusicSourcesConfig | undefined> {
   const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [KEY]);

@@ -1,6 +1,6 @@
 import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
 
-const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing"] as const;
+const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
 export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
@@ -12,11 +12,14 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   kg: stable,
   wy: stable,
   kw: ["search", "play", "quality", "download", "favorite", "playlist", "share"],
-  qq: ["search", "play"],
-  soda: ["search", "play", "quality"],
-  migu: ["search", "play", "quality"],
-  qianqian: ["search", "play", "quality"],
-  fivesing: ["search", "play", "quality"],
+  qq: ["search", "play", "download", "favorite"],
+  soda: ["search", "play", "quality", "download", "favorite"],
+  migu: ["search", "play", "quality", "download", "favorite"],
+  qianqian: ["search", "play", "quality", "download", "favorite"],
+  fivesing: ["search", "play", "quality", "download", "favorite"],
+  bilibili: ["search", "play", "quality", "download", "favorite"],
+  apple: ["search", "play", "quality", "favorite"],
+  spotify: [],
 };
 
 export const MUSIC_LEGACY_ENDPOINTS = [
