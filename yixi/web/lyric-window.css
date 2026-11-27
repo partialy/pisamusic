@@ -125,6 +125,77 @@ body.low-power #restore-main-btn {
   height: 14px;
 }
 
+.secondary-controls {
+  display: inline-flex;
+  align-items: center;
+  margin-inline: 2px;
+}
+
+.secondary-pill {
+  display: inline-flex;
+  align-items: stretch;
+  height: 24px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.secondary-pill.is-off {
+  opacity: 0.3;
+}
+
+.secondary-pill-half {
+  width: 24px;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.72);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.secondary-pill-half + .secondary-pill-half {
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.secondary-pill-half:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.secondary-pill-half.is-active {
+  background-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.secondary-single {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.secondary-single.is-active {
+  background-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.secondary-single.is-off {
+  opacity: 0.3;
+  color: rgba(248, 250, 252, 0.72);
+}
+
 .resize-zone {
   position: absolute;
   z-index: 10;

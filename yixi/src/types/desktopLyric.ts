@@ -173,6 +173,7 @@ export interface DesktopLyricWindowBridge {
   ready(): void;
   control(action: DesktopLyricControlAction): void;
   setLocked(locked: boolean): void;
+  setSecondaryMode(mode: DesktopLyricSecondaryMode): void;
   adjustFontSize(delta: -2 | 2): void;
   requestBounds(bounds: DesktopLyricBounds): void;
   onSnapshot(callback: (snapshot: DesktopLyricSnapshot) => void): () => void;
