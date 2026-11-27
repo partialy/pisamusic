@@ -1,6 +1,7 @@
 import type {
   DesktopLyricBounds,
   DesktopLyricParticleDensity,
+  DesktopLyricSecondaryMode,
   DesktopLyricSettingPatch,
   DesktopLyricSettingV2,
   DesktopLyricStyleConfigMap,
@@ -166,6 +167,7 @@ export const DEFAULT_DESKTOP_LYRIC_SETTING: DesktopLyricSettingV2 = {
   autoOutline: true,
   fps: 60,
   style: "default",
+  secondaryLyricMode: "translation",
   styles: getDefaultDesktopLyricStyleSettings(),
   textColor: "#f5f7fb",
   highlightColor: "#2897ff",
@@ -218,6 +220,13 @@ export function normalizeLyricStyleColor(value: unknown, fallback: string): stri
 
 function pickBool(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
+}
+
+function normalizeDesktopLyricSecondaryMode(value: unknown): DesktopLyricSecondaryMode {
+  if (value === "off" || value === "translation" || value === "romanization") {
+    return value;
+  }
+  return DEFAULT_DESKTOP_LYRIC_SETTING.secondaryLyricMode;
 }
 
 export function isDesktopLyricStyleId(value: unknown): value is DesktopLyricStyleId {
@@ -467,6 +476,7 @@ export function normalizeDesktopLyricSetting(input: unknown): DesktopLyricSettin
   const autoOutline = pickBool(raw.autoOutline, DEFAULT_DESKTOP_LYRIC_SETTING.autoOutline);
   const fps = normalizeLyricFps(raw.fps, DEFAULT_DESKTOP_LYRIC_SETTING.fps);
   const style: DesktopLyricStyleId = isDesktopLyricStyleId(raw.style) ? raw.style : "default";
+  const secondaryLyricMode = normalizeDesktopLyricSecondaryMode(raw.secondaryLyricMode);
   const bounds = normalizeDesktopLyricBounds(
     raw.bounds as Partial<DesktopLyricBounds> | undefined,
   );
@@ -482,6 +492,7 @@ export function normalizeDesktopLyricSetting(input: unknown): DesktopLyricSettin
     autoOutline,
     fps,
     style,
+    secondaryLyricMode,
     styles,
     textColor: styles.default.textColor,
     highlightColor: styles.default.highlightColor,

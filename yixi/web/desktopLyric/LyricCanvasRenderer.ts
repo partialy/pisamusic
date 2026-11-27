@@ -1,6 +1,7 @@
 import type {
   DesktopLyricClockSync,
   DesktopLyricPayload,
+  DesktopLyricSecondaryMode,
   DesktopLyricSettingV2,
 } from "../../src/types/desktopLyric";
 import {
@@ -370,25 +371,41 @@ export class LyricCanvasRenderer {
       this.cameraX = targetCameraX;
     }
 
-    const baselineY = Math.round(this.cssHeight / 2 + this.setting.fontSize * 0.35);
+    const secondaryMode = this.resolveEffectiveSecondaryMode();
+    const currentSecondaryText = this.getSecondaryText(this.currentLineIndex, secondaryMode);
+    const oldSecondaryText = inLineTransition
+      ? this.getSecondaryText(this.previousLineIndex, secondaryMode)
+      : "";
+    const hasSecondary = Boolean(currentSecondaryText || oldSecondaryText);
+    const metrics = this.computeVerticalMetrics(hasSecondary);
 
     if (inLineTransition) {
       const oldLayout = this.getLineLayout(this.previousLineIndex);
       this.drawSingleLine(
         oldLayout,
         Infinity,
-        baselineY + transition.oldLine.y,
+        metrics.mainBaselineY + transition.oldLine.y,
         transition.oldLine.alpha,
         transition.oldLine.scale,
       );
+      if (oldSecondaryText) {
+        this.drawSecondaryLine(
+          oldSecondaryText,
+          1,
+          metrics.subBaselineY + transition.oldLine.y,
+          metrics.subSize,
+          transition.oldLine.alpha,
+          transition.oldLine.scale,
+        );
+      }
     }
 
     const newLineAlpha = inLineTransition
       ? transition.newLine.alpha
       : 1;
     const newLineY = inLineTransition
-      ? baselineY + transition.newLine.y
-      : baselineY;
+      ? metrics.mainBaselineY + transition.newLine.y
+      : metrics.mainBaselineY;
     const newLineScale = inLineTransition
       ? transition.newLine.scale
       : 1;
@@ -400,6 +417,21 @@ export class LyricCanvasRenderer {
       newLineAlpha,
       newLineScale,
     );
+
+    if (currentSecondaryText) {
+      const subY = inLineTransition
+        ? metrics.subBaselineY + transition.newLine.y
+        : metrics.subBaselineY;
+      const currentProgress = this.computeLineProgress(currentLayout, currentPosMs);
+      this.drawSecondaryLine(
+        currentSecondaryText,
+        currentProgress,
+        subY,
+        metrics.subSize,
+        newLineAlpha,
+        newLineScale,
+      );
+    }
 
     const currentLine = lines[this.currentLineIndex];
     const activeStartMs = currentLayout.runs[0]?.startTimeMs ?? currentLine.startTimeMs;
@@ -542,6 +574,165 @@ export class LyricCanvasRenderer {
 
       this.ctx.fillStyle = this.setting.highlightColor;
       this.ctx.fillText(run.text, run.x, baselineY);
+      this.ctx.restore();
+    }
+
+    this.ctx.restore();
+  }
+
+  private resolveEffectiveSecondaryMode(): DesktopLyricSecondaryMode {
+    const preferred = this.setting.secondaryLyricMode;
+    if (preferred === "off") return "off";
+
+    const lines = this.lyric.lines;
+    const hasTrans = lines.some((line) => Boolean(line?.translatedText?.trim()));
+    const hasRoma = lines.some((line) => Boolean(line?.romanText?.trim()));
+
+    if (preferred === "translation") {
+      return hasTrans ? "translation" : hasRoma ? "romanization" : "off";
+    }
+    return hasRoma ? "romanization" : hasTrans ? "translation" : "off";
+  }
+
+  private getSecondaryText(index: number, mode: DesktopLyricSecondaryMode): string {
+    if (mode === "off" || index < 0 || index >= this.lyric.lines.length) return "";
+    const line = this.lyric.lines[index];
+    if (!line) return "";
+    const raw = mode === "translation" ? line.translatedText : line.romanText;
+    return typeof raw === "string" ? raw.trim() : "";
+  }
+
+  private computeVerticalMetrics(hasSecondary: boolean): {
+    mainBaselineY: number;
+    subBaselineY: number;
+    subSize: number;
+  } {
+    const mainSize = this.setting.fontSize;
+    if (!hasSecondary) {
+      return {
+        mainBaselineY: Math.round(this.cssHeight / 2 + mainSize * 0.35),
+        subBaselineY: 0,
+        subSize: 0,
+      };
+    }
+
+    const targetSubSize = Math.max(10, mainSize - 1);
+    const targetGap = Math.max(12, Math.round(mainSize * 0.36));
+    const minPadding = 12;
+    const usableHeight = Math.max(24, this.cssHeight - minPadding);
+
+    let gap = targetGap;
+    let subSize = targetSubSize;
+    if (mainSize + gap + subSize > usableHeight) {
+      gap = Math.max(8, Math.min(targetGap, usableHeight - mainSize - targetSubSize));
+      subSize = Math.max(10, Math.min(targetSubSize, usableHeight - mainSize - gap));
+    }
+
+    const totalHeight = mainSize + gap + subSize;
+    const top = Math.max(4, (this.cssHeight - totalHeight) / 2);
+
+    return {
+      mainBaselineY: Math.round(top + mainSize * 0.82),
+      subBaselineY: Math.round(top + mainSize + gap + subSize * 0.82),
+      subSize,
+    };
+  }
+
+  private computeLineProgress(layout: LineLayout, posMs: number): number {
+    if (layout.totalWidth <= 0 || posMs <= layout.startTimeMs) return 0;
+    if (posMs >= layout.endTimeMs) return 1;
+
+    let completedX = 0;
+    for (const run of layout.runs) {
+      if (posMs >= run.endTimeMs) {
+        completedX = run.x + run.width;
+      } else if (posMs >= run.startTimeMs) {
+        const progress =
+          (posMs - run.startTimeMs) / Math.max(1, run.endTimeMs - run.startTimeMs);
+        const currentX = run.x + run.width * Math.max(0, Math.min(1, progress));
+        return Math.max(0, Math.min(1, currentX / layout.totalWidth));
+      } else {
+        break;
+      }
+    }
+
+    return Math.max(0, Math.min(1, completedX / layout.totalWidth));
+  }
+
+  private drawSecondaryLine(
+    text: string,
+    progress: number,
+    baselineY: number,
+    subSize: number,
+    alpha: number,
+    scale: number,
+  ): void {
+    if (!this.ctx || !text || subSize <= 0 || alpha <= 0.01) return;
+
+    const clampedProgress = Math.max(0, Math.min(1, progress));
+    const horizontalMargin = 16;
+
+    this.ctx.save();
+    this.ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    this.ctx.font = `${this.setting.fontWeight} ${subSize}px "${this.setting.fontFamily}", sans-serif`;
+    this.ctx.textBaseline = "alphabetic";
+    this.ctx.textAlign = "left";
+
+    const subWidth = this.ctx.measureText(text).width;
+    const availableWidth = Math.max(10, this.cssWidth - horizontalMargin * 2);
+    const drawX = subWidth <= availableWidth
+      ? (this.cssWidth - subWidth) / 2
+      : horizontalMargin - (subWidth - availableWidth) * clampedProgress;
+
+    if (scale !== 1) {
+      const centerX = this.cssWidth / 2;
+      this.ctx.translate(centerX, baselineY);
+      this.ctx.scale(scale, scale);
+      this.ctx.translate(-centerX, -baselineY);
+    }
+
+    if (this.setting.autoOutline) {
+      const lum = getRelativeLuminance(this.setting.textColor);
+      this.ctx.strokeStyle = lum > 0.5 ? "rgba(0, 0, 0, 0.62)" : "rgba(255, 255, 255, 0.52)";
+      this.ctx.lineWidth = Math.max(1.5, Math.min(3, subSize * 0.05));
+      this.ctx.lineJoin = "round";
+      this.ctx.miterLimit = 2;
+      this.ctx.strokeText(text, drawX, baselineY);
+    } else {
+      this.ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+      this.ctx.shadowBlur = 4;
+      this.ctx.shadowOffsetX = 0;
+      this.ctx.shadowOffsetY = 2;
+    }
+
+    this.ctx.fillStyle = this.setting.textColor;
+    this.ctx.fillText(text, drawX, baselineY);
+
+    if (clampedProgress > 0 && subWidth > 0) {
+      this.ctx.save();
+      this.ctx.beginPath();
+      this.ctx.rect(
+        drawX - 2,
+        baselineY - subSize * 1.5,
+        subWidth * clampedProgress + 2,
+        subSize * 2.5,
+      );
+      this.ctx.clip();
+
+      this.ctx.shadowColor = "transparent";
+      this.ctx.shadowBlur = 0;
+
+      if (this.setting.autoOutline) {
+        const lum = getRelativeLuminance(this.setting.highlightColor);
+        this.ctx.strokeStyle = lum > 0.5 ? "rgba(0, 0, 0, 0.62)" : "rgba(255, 255, 255, 0.52)";
+        this.ctx.lineWidth = Math.max(1.5, Math.min(3, subSize * 0.05));
+        this.ctx.lineJoin = "round";
+        this.ctx.miterLimit = 2;
+        this.ctx.strokeText(text, drawX, baselineY);
+      }
+
+      this.ctx.fillStyle = this.setting.highlightColor;
+      this.ctx.fillText(text, drawX, baselineY);
       this.ctx.restore();
     }
 

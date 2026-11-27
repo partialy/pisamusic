@@ -13,6 +13,23 @@ export function secondsToMilliseconds(seconds: number): number {
   return Math.round(seconds * 1000);
 }
 
+function extractSecondaryFields(line: any): Pick<DesktopLyricLine, "translatedText" | "romanText"> {
+  const translated = typeof line?.translatedLyric === "string"
+    ? line.translatedLyric.trim()
+    : typeof line?.translatedText === "string"
+      ? line.translatedText.trim()
+      : "";
+  const roman = typeof line?.romanLyric === "string"
+    ? line.romanLyric.trim()
+    : typeof line?.romanText === "string"
+      ? line.romanText.trim()
+      : "";
+  return {
+    ...(translated ? { translatedText: translated } : {}),
+    ...(roman ? { romanText: roman } : {}),
+  };
+}
+
 export function buildDesktopLyricPayload(options: {
   useWordTiming: boolean;
   lines: any[];
@@ -43,6 +60,7 @@ export function buildDesktopLyricPayload(options: {
         endTimeMs,
         text,
         words,
+        ...extractSecondaryFields(l),
       });
     }
 
@@ -69,6 +87,7 @@ export function buildDesktopLyricPayload(options: {
       endTimeMs,
       text,
       words: [],
+      ...extractSecondaryFields(l),
     };
   });
 
@@ -86,7 +105,7 @@ export function setupDesktopLyricBridge(): () => void {
   void desktopLyricStore.initialize();
 
   const unwatchLyric = watch(
-    [() => lyricStore.preferredAmLyrics, () => lyricStore.isKaraokeLyricEnabled],
+    [() => lyricStore.preferredLyrics, () => lyricStore.isKaraokeLyricEnabled],
     ([lines, useWordTiming]) => {
       const payload = buildDesktopLyricPayload({
         useWordTiming: Boolean(useWordTiming),
