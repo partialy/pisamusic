@@ -21,8 +21,8 @@
 
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `type` | `string` | 是 | `html` / `string` / `number` / `url` |
-| `content` | `string` | 是 | 新内容 |
+| `type` | `string` | 是 | `html` / `string` / `number` / `url` / `object_array` / `string_array` |
+| `content` | `string` | 是 | 新内容，数组传 JSON 文本。校验规则同[创建动态配置](createDynamicConfig.md) |
 
 ---
 

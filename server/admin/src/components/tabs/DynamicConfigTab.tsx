@@ -21,6 +21,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
+import { DYNAMIC_CONFIG_TYPE_META, DYNAMIC_CONFIG_TYPE_OPTIONS } from "../../constants/dynamicConfig";
 import { ModalTitle } from "../ui/ModalTitle";
 import type { DynamicConfigItem, DynamicConfigType } from "../../types/config";
 
@@ -36,16 +37,8 @@ type Props = {
 };
 
 function typeTag(type: DynamicConfigType) {
-  switch (type) {
-    case "html":
-      return <Tag color="orange">HTML 片段</Tag>;
-    case "number":
-      return <Tag color="blue">数字</Tag>;
-    case "url":
-      return <Tag color="green">URL 链接</Tag>;
-    default:
-      return <Tag color="geekblue">字符串</Tag>;
-  }
+  const { color, label } = DYNAMIC_CONFIG_TYPE_META[type] ?? DYNAMIC_CONFIG_TYPE_META.string;
+  return <Tag color={color}>{label}</Tag>;
 }
 
 export default function DynamicConfigTab({
@@ -189,13 +182,10 @@ export default function DynamicConfigTab({
           <Select
             value={typeFilter}
             onChange={(val) => setTypeFilter(val)}
-            className="w-36"
+            className="w-56"
             options={[
               { label: "全部类型", value: "all" },
-              { label: "字符串 (string)", value: "string" },
-              { label: "数字 (number)", value: "number" },
-              { label: "URL 链接 (url)", value: "url" },
-              { label: "HTML 片段 (html)", value: "html" },
+              ...DYNAMIC_CONFIG_TYPE_OPTIONS,
             ]}
           />
 

@@ -11,7 +11,7 @@ import {
   readReleaseFileById,
   shouldBlock,
 } from "../db/configStore";
-import { readDynamicConfigById } from "../db/dynamicConfigStore";
+import { readPublicDynamicConfig } from "../services/dynamicConfigService";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
@@ -305,18 +305,12 @@ configRouter.get("/get", async (_req, res) => {
       res.status(400).json(fail("id 不能为空", 400));
       return;
     }
-    const item = (await readDynamicConfigById(id));
+    const item = await readPublicDynamicConfig(id);
     if (!item) {
       res.status(404).json(fail("配置不存在", 404));
       return;
     }
-    res.json(
-      ok({
-        id: item.id,
-        type: item.type,
-        content: item.content,
-      }),
-    );
+    res.json(ok(item));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));

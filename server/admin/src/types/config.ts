@@ -14,7 +14,7 @@ export type AppUpdatePayload = {
 
 export type ReleasePlatform = "android" | "desktop";
 
-export type DynamicConfigType = "html" | "string" | "number" | "url";
+export type DynamicConfigType = "html" | "string" | "number" | "url" | "object_array" | "string_array";
 
 export type DynamicConfigItem = {
   id: string;

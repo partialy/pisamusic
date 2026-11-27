@@ -36,18 +36,18 @@ export default function DynamicConfigPage() {
     setEditingDynamicConfig({ ...item });
   };
 
-  const handleSaveDynamicConfig = async () => {
-    if (!editingDynamicConfig) return;
+  const handleSaveDynamicConfig = async (item: DynamicConfigItem) => {
+    if (dynamicConfigSaving) return;
     setDynamicConfigSaving(true);
     try {
       const payload = {
-        id: editingDynamicConfig.id,
-        type: editingDynamicConfig.type,
-        content: editingDynamicConfig.content,
+        id: item.id,
+        type: item.type,
+        content: item.content,
       };
       const saved = editingDynamicConfigIsNew
         ? await createDynamicConfig(payload)
-        : await updateDynamicConfig(editingDynamicConfig.id, payload);
+        : await updateDynamicConfig(item.id, payload);
       setDynamicConfigs((prev) => {
         const next = prev.filter((item) => item.id !== saved.id);
         return [saved, ...next];
@@ -92,7 +92,7 @@ export default function DynamicConfigPage() {
           saving={dynamicConfigSaving}
           onClose={() => setEditingDynamicConfig(null)}
           onChange={setEditingDynamicConfig}
-          onSave={() => void handleSaveDynamicConfig()}
+          onSave={(item) => void handleSaveDynamicConfig(item)}
         />
       )}
     </>
