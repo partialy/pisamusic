@@ -59,11 +59,13 @@ android {
         }
         
         debug {
-            buildConfigField("String", "SYSTEM_SERVICE_BASE_URL", "\"http://192.168.9.100:53380/\"")
-            // 如果需要在debug模式下也启用混淆，可以添加以下配置
-            // isMinifyEnabled = true
+            applicationIdSuffix = ".debug"
+            isMinifyEnabled = false
             // isShrinkResources = true
-            // proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isCrunchPngs = false
+            isJniDebuggable = false
+            isPseudoLocalesEnabled = false
+            buildConfigField("String", "SYSTEM_SERVICE_BASE_URL", "\"http://192.168.9.100:53380/\"")
         }
     }
     compileOptions {
@@ -174,20 +176,26 @@ dependencies {
 val verifyMessageUsage by tasks.registering {
     group = "verification"
     description = "检查原生轻提示统一入口与故障降级白名单"
-    val sources = fileTree("src/main/java") { include("**/*.kt", "**/*.java") }
-    inputs.files(sources)
+    val javaSourceDir = layout.projectDirectory.dir("src/main/java").asFile
+    val sources = fileTree(javaSourceDir) { include("**/*.kt", "**/*.java") }
+    val reportFile = layout.buildDirectory.file("reports/verifyMessageUsage.ok")
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(reportFile)
     doLast {
         val forbidden = Regex("""\b(?:showMessage|emitToast)\b|ListenTogetherUiEvent\.Toast|\bToast\s*\.\s*makeText\s*\(""")
         val allowedPath = "cn/partialy/pm/utils/GlobalExceptionHandler.kt"
         val allowedCall = "Toast.makeText(context, R.string.debug_stack_copied, Toast.LENGTH_SHORT).show()"
         val violations = sources.files.flatMap { file ->
-            val relative = file.relativeTo(project.file("src/main/java")).invariantSeparatorsPath
+            val relative = file.relativeTo(javaSourceDir).invariantSeparatorsPath
             file.readLines().mapIndexedNotNull { index, line ->
                 if (forbidden.containsMatchIn(line) && !(relative == allowedPath && line.trim() == allowedCall))
                     "$relative:${index + 1}" else null
             }
         }
         check(violations.isEmpty()) { "请使用 PmMessage：\n${violations.joinToString("\n")}" }
+        val marker = reportFile.get().asFile
+        marker.parentFile.mkdirs()
+        marker.writeText("ok\n")
     }
 }
 tasks.named("preBuild") { dependsOn(verifyMessageUsage) }
