@@ -4,14 +4,10 @@ import { SaveOutlined } from "@ant-design/icons";
 import { requestMusicSources, saveMusicSources } from "../api/musicSources";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
 import {
-  musicCapabilityLabels, musicEndpointKeys, musicSourceIds, type MusicCapability, type MusicSourceConfig,
+  musicCapabilityLabels, musicEndpointKeys, musicSourceIds, musicSourceNames, type MusicCapability, type MusicSourceConfig,
   type MusicSourceId, type MusicSourcesConfig, type MusicSourcesResponse,
 } from "../types/musicSources";
 
-const sourceNames: Record<MusicSourceId, string> = {
-  kg: "酷狗", wy: "网易云音乐", kw: "酷我", qq: "QQ 音乐", soda: "汽水音乐", migu: "咪咕音乐",
-  qianqian: "千千音乐", fivesing: "5sing",
-};
 const capabilityKeys = Object.keys(musicCapabilityLabels) as MusicCapability[];
 const legacyKeys: Partial<Record<MusicSourceId, readonly (typeof musicEndpointKeys[number])[]>> = {
   kg: ["kgBaseUrl", "kgSongUrl", "kgProxyUrl"],
@@ -122,17 +118,18 @@ export default function MusicSourcesPage() {
             </Space>}
           </Space> }}
           columns={[
-            { title: "音源", render: (_, id) => sourceNames[id] },
-            { title: "启用", render: (_, id) => <Switch size="small" aria-label={`启用${sourceNames[id]}`}
-              checked={draft.sources[id].enabled} onChange={enabled => updateSource(id, { enabled })} /> },
-            { title: "试运行", render: (_, id) => <Switch size="small" aria-label={`${sourceNames[id]}试运行`}
+            { title: "音源", render: (_, id) => musicSourceNames[id] },
+            { title: "启用", render: (_, id) => <Switch size="small" aria-label={`启用${musicSourceNames[id]}`}
+              checked={draft.sources[id].enabled} disabled={baseline.supported[id].length === 0}
+              onChange={enabled => updateSource(id, { enabled })} /> },
+            { title: "试运行", render: (_, id) => <Switch size="small" aria-label={`${musicSourceNames[id]}试运行`}
               checked={draft.sources[id].trial} onChange={trial => updateSource(id, { trial })} /> },
             ...capabilityKeys.map(capability => ({
               title: musicCapabilityLabels[capability],
               render: (_: unknown, id: MusicSourceId) => {
                 if (!baseline.supported[id].includes(capability)) return <Typography.Text type="secondary">未接入</Typography.Text>;
                 const disabled = draft.sources[id].disabledCapabilities;
-                return <Switch size="small" aria-label={`${sourceNames[id]}${musicCapabilityLabels[capability]}`}
+                return <Switch size="small" aria-label={`${musicSourceNames[id]}${musicCapabilityLabels[capability]}`}
                   checked={!disabled.includes(capability)} disabled={saving || !draft.sources[id].enabled}
                   onChange={enabled => updateSource(id, { disabledCapabilities: enabled
                     ? disabled.filter(key => key !== capability) : [...disabled, capability] })} />;

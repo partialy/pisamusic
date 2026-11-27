@@ -1,5 +1,17 @@
-export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing"] as const;
+export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
 export type MusicSourceId = typeof musicSourceIds[number];
+
+export const musicSourceNames: Record<MusicSourceId, string> = {
+  kg: "酷狗", wy: "网易云音乐", kw: "酷我", qq: "QQ 音乐", soda: "汽水音乐", migu: "咪咕音乐",
+  qianqian: "千千音乐", fivesing: "5sing", bilibili: "哔哩哔哩", apple: "Apple Music", spotify: "Spotify",
+};
+
+export const downloadSourceOptions = [
+  { value: "all", label: "全部音源" },
+  ...musicSourceIds.filter(value => value !== "apple" && value !== "spotify")
+    .map(value => ({ value, label: musicSourceNames[value] })),
+  { value: "cloud", label: "网盘" },
+];
 export const musicEndpointKeys = [
   "kgBaseUrl", "wyBaseUrl", "kwBaseUrl", "proxyBaseUrl", "kgSongUrl", "wySongUrl", "wySongUrlV1",
   "kgProxyUrl", "wyProxyUrl", "kwProxyUrl",
