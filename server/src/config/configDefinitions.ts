@@ -1120,6 +1120,26 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     },
   },
   {
+    key: "businessPages.nav",
+    group: "http",
+    groupLabel: "HTTP 与请求安全",
+    label: "H5 右上角导航页面开关配置",
+    description: "控制内嵌 H5 顶栏右上角导航总开关及各业务页面显隐枚举，由后台【业务页面】维护",
+    type: "json",
+    defaultValue: {
+      enabled: true,
+      pageSwitches: {},
+      updatedAt: 0,
+    },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? (v as ConfigJsonValue)
+        : { enabled: true, pageSwitches: {}, updatedAt: 0 },
+    validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "H5 导航配置必须是对象"),
+  },
+  {
     key: "checkin.config",
     group: "song_download",
     groupLabel: "每日签到",

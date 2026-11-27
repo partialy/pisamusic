@@ -3,11 +3,11 @@
 用于管理后台「运营与发布 → 业务页面」（`/business-pages`）读取 `server/app-h5` 构建产物页面清单、配置统一业务域名、签发/核验后台预览 HMAC 令牌，以及扫描并批量替换公告/侧栏/动态配置/发现页中的旧业务域名。
 
 > [!NOTE]
-> `GET /api/config/h5-preview/verify` 与 `/h5/*` 静态页面资源已加入服务端 `MANDATORY_PLAINTEXT_PATHS` 强制明文白名单，无需设备凭证、User Token 或链路加密；`/api/admin/business-pages/*` 统一受 `requireAdminJwt` 与全局加密中间件保护。
+> `GET /api/config/h5-preview/verify`、`GET /api/config/h5-nav` 与 `/h5/*` 静态页面资源已加入服务端 `MANDATORY_PLAINTEXT_PATHS` 强制明文白名单，无需设备凭证、User Token 或链路加密；`/api/admin/business-pages/*` 统一受 `requireAdminJwt` 与全局加密中间件保护。
 
 ---
 
-## 1. 客户端 H5 预览授权校验（明文公开）
+## 1. 客户端 H5 预览授权校验与导航读取（明文公开）
 
 ### `GET /api/config/h5-preview/verify`
 
@@ -37,7 +37,34 @@
 
 ---
 
-## 2. 管理端业务域名读写
+### `GET /api/config/h5-nav`
+
+获取内嵌 H5 顶栏右上角导航总开关及按页面 `key` 配置的显隐枚举。未显式写入 `pageSwitches` 的页面由客户端回落按清单 `status === "ready"` 决定是否显示。
+
+#### 响应示例
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "success": true,
+  "data": {
+    "enabled": true,
+    "pageSwitches": {
+      "home": true,
+      "quality": true,
+      "quota": true,
+      "checkin": true,
+      "redeem": false
+    },
+    "updatedAt": 1795700000000
+  }
+}
+```
+
+---
+
+## 2. 管理端业务域名与导航读写
 
 ### `GET /api/admin/business-pages/config`
 
@@ -52,6 +79,28 @@
 ```json
 {
   "domain": "https://h5.example.com"
+}
+```
+
+### `GET /api/admin/business-pages/nav`
+
+读取保存在运行时配置 `businessPages.nav` 中的 H5 右上角导航配置。
+
+### `PUT /api/admin/business-pages/nav`
+
+保存 H5 右上角导航总开关（`enabled`）及各业务页面显隐开关（`pageSwitches` 键名匹配 `/^[a-zA-Z0-9_-]{1,64}$/`，最多 100 项，值为布尔型）。
+
+#### 请求体
+
+```json
+{
+  "enabled": true,
+  "pageSwitches": {
+    "home": true,
+    "quality": true,
+    "quota": true,
+    "checkin": true
+  }
 }
 ```
 

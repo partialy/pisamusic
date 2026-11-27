@@ -7,9 +7,18 @@ import { readInstallation } from "../db/installationStore";
 import { getAdminJwtSecret } from "../middleware/requireAdminJwt";
 
 export const BUSINESS_DOMAIN_CONFIG_KEY = "businessPages.domain";
+export const BUSINESS_NAV_CONFIG_KEY = "businessPages.nav";
 const PREVIEW_TOKEN_TTL_MS = 15 * 60 * 1000;
+const NAV_PAGE_KEY_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const MAX_NAV_SWITCH_ENTRIES = 100;
 
 export class BusinessPagesValidationError extends Error {}
+
+export type H5NavConfig = {
+  enabled: boolean;
+  pageSwitches: Record<string, boolean>;
+  updatedAt: number;
+};
 
 export type H5PageManifestItem = {
   key: string;
@@ -101,6 +110,67 @@ export async function saveBusinessDomain(rawDomain: unknown): Promise<{ domain: 
     domain: normalized,
     updatedAt: Date.now(),
   };
+}
+
+/** 读取并容错规范化 H5 右上角导航配置。 */
+export function readH5NavConfig(): H5NavConfig {
+  const raw = configManager.get<unknown>(BUSINESS_NAV_CONFIG_KEY, {});
+  const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const enabled = typeof obj.enabled === "boolean" ? obj.enabled : true;
+  const pageSwitches: Record<string, boolean> = {};
+  if (obj.pageSwitches && typeof obj.pageSwitches === "object" && !Array.isArray(obj.pageSwitches)) {
+    for (const [key, val] of Object.entries(obj.pageSwitches as Record<string, unknown>)) {
+      const trimmed = key.trim();
+      if (NAV_PAGE_KEY_PATTERN.test(trimmed) && typeof val === "boolean") {
+        pageSwitches[trimmed] = val;
+      }
+      if (Object.keys(pageSwitches).length >= MAX_NAV_SWITCH_ENTRIES) break;
+    }
+  }
+  const updatedAt =
+    typeof obj.updatedAt === "number" && Number.isFinite(obj.updatedAt) && obj.updatedAt >= 0
+      ? Math.trunc(obj.updatedAt)
+      : 0;
+  return { enabled, pageSwitches, updatedAt };
+}
+
+/** 校验并持久化 H5 右上角导航配置。 */
+export async function saveH5NavConfig(raw: unknown): Promise<H5NavConfig> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new BusinessPagesValidationError("导航配置请求体必须是 JSON 对象");
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.enabled !== "boolean") {
+    throw new BusinessPagesValidationError("enabled 必须是布尔值");
+  }
+  if (!obj.pageSwitches || typeof obj.pageSwitches !== "object" || Array.isArray(obj.pageSwitches)) {
+    throw new BusinessPagesValidationError("pageSwitches 必须是键值对对象");
+  }
+
+  const entries = Object.entries(obj.pageSwitches as Record<string, unknown>);
+  if (entries.length > MAX_NAV_SWITCH_ENTRIES) {
+    throw new BusinessPagesValidationError(`页面开关数量不能超过 ${MAX_NAV_SWITCH_ENTRIES} 项`);
+  }
+
+  const pageSwitches: Record<string, boolean> = {};
+  for (const [key, val] of entries) {
+    const trimmed = key.trim();
+    if (!NAV_PAGE_KEY_PATTERN.test(trimmed)) {
+      throw new BusinessPagesValidationError(`页面标识 ${key} 格式不合法`);
+    }
+    if (typeof val !== "boolean") {
+      throw new BusinessPagesValidationError(`页面 ${trimmed} 的开关状态必须是布尔值`);
+    }
+    pageSwitches[trimmed] = val;
+  }
+
+  const next: H5NavConfig = {
+    enabled: obj.enabled,
+    pageSwitches,
+    updatedAt: Date.now(),
+  };
+  await configManager.setMany([{ key: BUSINESS_NAV_CONFIG_KEY, value: next }]);
+  return next;
 }
 
 function parseManifestJson(raw: unknown): {
