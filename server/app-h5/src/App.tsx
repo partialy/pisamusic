@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
+import BoostQuotaPage from "./pages/BoostQuotaPage";
 import QualityGuidePage from "./pages/QualityGuidePage";
 import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
-import {
-  BoostQuotaPage,
-  GenericPlaceholderPage,
-  ServiceHomePage,
-} from "./pages/PlaceholderPages";
+import { GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
 import { verifyEmbeddedHostAccess } from "./utils/hostBridge";
 import {
@@ -102,6 +99,10 @@ export default function App() {
         <Route
           path="/redeem"
           element={<GenericPlaceholderPage title="兑换码中心" description="输入兑换码领取 VIP 时长或额外下载次数（后续开放）。" />}
+        />
+        <Route
+          path="/contact"
+          element={<GenericPlaceholderPage title="联系作者" description="联系方式将在此页面开放。" />}
         />
         <Route
           path="/docs"
