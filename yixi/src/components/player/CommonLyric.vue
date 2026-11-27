@@ -50,7 +50,7 @@
               <span v-else class="lyric-text" :style="getLineTextStyle(item.index)">
                 {{ item.text }}
               </span>
-              <div v-if="!effectStyle && item.secondaryText" class="lyric-secondary">
+              <div v-if="item.secondaryText" class="lyric-secondary">
                 <template v-if="currentIndex === item.index">
                   <span
                     v-for="(ch, chIdx) in item.secondaryChars"
@@ -92,6 +92,7 @@ import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
+import { colorWithAlpha } from "@/lyricStyles/lyricEffectDrawing";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
 
 const playerStore = useAudioStore();
@@ -248,8 +249,102 @@ const getLineProgress = (index: number, line: LyricLine, endTimeMs: number): num
   return Math.max(0, Math.min(1, (currentTimeMs.value - startTime) / duration));
 };
 
+const parseRgbChannels = (color: string): [number, number, number] | null => {
+  const trimmed = color.trim();
+  const hex = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1];
+  if (hex) {
+    if (hex.length === 3) {
+      return [
+        parseInt(hex[0] + hex[0], 16),
+        parseInt(hex[1] + hex[1], 16),
+        parseInt(hex[2] + hex[2], 16),
+      ];
+    }
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgb = trimmed.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i);
+  if (rgb) {
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  }
+  return null;
+};
+
+const interpolateGradientColor = (colors: string[], ratio: number, fallback: string): string => {
+  if (colors.length === 0) return fallback;
+  if (colors.length === 1) return colors[0];
+  const clamped = Math.max(0, Math.min(1, ratio));
+  const scaled = clamped * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(scaled));
+  const t = scaled - index;
+  const c0 = parseRgbChannels(colors[index]);
+  const c1 = parseRgbChannels(colors[index + 1]);
+  if (!c0 || !c1) return colors[Math.round(scaled)] ?? fallback;
+  const r = Math.round(c0[0] + (c1[0] - c0[0]) * t);
+  const g = Math.round(c0[1] + (c1[1] - c0[1]) * t);
+  const b = Math.round(c0[2] + (c1[2] - c0[2]) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
+const resolveSecondaryColors = (
+  charIndex = 0,
+  totalChars = 1,
+): { baseColor: string; activeColor: string } => {
+  const styleId = lyricStore.setting.style;
+  const styles = lyricStore.setting.styles;
+  const ratio = totalChars > 1 ? charIndex / (totalChars - 1) : 0.5;
+  switch (styleId) {
+    case "typewriter":
+      return {
+        baseColor: colorWithAlpha(styles.typewriter.textColor, 0.45),
+        activeColor: styles.typewriter.textColor,
+      };
+    case "ink":
+      return {
+        baseColor: styles.ink.unlitColor,
+        activeColor: interpolateGradientColor(
+          [styles.ink.highlightStartColor, styles.ink.highlightTipColor],
+          ratio,
+          styles.ink.highlightStartColor,
+        ),
+      };
+    case "bounce":
+      return {
+        baseColor: styles.bounce.unlitColor,
+        activeColor: styles.bounce.sungColor,
+      };
+    case "spotlight":
+      return {
+        baseColor: styles.spotlight.unlitColor,
+        activeColor: styles.spotlight.sungColor,
+      };
+    case "neon":
+      return {
+        baseColor: styles.neon.unlitColor,
+        activeColor: interpolateGradientColor(
+          [styles.neon.colorStart, styles.neon.colorMid, styles.neon.colorEnd],
+          ratio,
+          styles.neon.colorMid,
+        ),
+      };
+    case "ocean":
+      return {
+        baseColor: styles.ocean.unlitColor,
+        activeColor: styles.ocean.sungColor,
+      };
+    default:
+      return {
+        baseColor: styles.default.textColor,
+        activeColor: styles.default.highlightColor,
+      };
+  }
+};
+
 const getSecondaryPlainStyle = () => ({
-  color: lyricStore.setting.styles.default.textColor,
+  color: effectStyle.value ? effectTextColor.value : lyricStore.setting.styles.default.textColor,
   textShadow: lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none",
 });
 
@@ -260,8 +355,7 @@ const getSecondaryCharStyle = (
   charIndex: number,
   totalChars: number
 ) => {
-  const baseColor = lyricStore.setting.styles.default.textColor;
-  const activeColor = lyricStore.setting.styles.default.highlightColor;
+  const { baseColor, activeColor } = resolveSecondaryColors(charIndex, totalChars);
   const textShadow = lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none";
   const progress = getLineProgress(index, line, endTimeMs);
   const charProgress = Math.max(0, Math.min(1, progress * totalChars - charIndex));
