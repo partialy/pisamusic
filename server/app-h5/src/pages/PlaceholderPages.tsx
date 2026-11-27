@@ -92,3 +92,13 @@ export function GenericPlaceholderPage({
     </H5HeaderLayout>
   );
 }
+
+export function ComingSoonPage({ title }: { title: string }) {
+  return (
+    <H5HeaderLayout title={title} hideLargeHeader>
+      <div className="flex min-h-[60dvh] items-center justify-center text-[15px] text-muted">
+        正在建设，敬请期待
+      </div>
+    </H5HeaderLayout>
+  );
+}

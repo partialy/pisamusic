@@ -7,7 +7,7 @@ import CheckinPage from "./pages/CheckinPage";
 import QualityGuidePage from "./pages/QualityGuidePage";
 import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
-import { GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
+import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
 import { verifyEmbeddedHostAccess } from "./utils/hostBridge";
 import {
@@ -96,14 +96,8 @@ export default function App() {
           path="/activity"
           element={<GenericPlaceholderPage title="活动中心" description="限时活动与福利任务说明（后续开放）。" />}
         />
-        <Route
-          path="/redeem"
-          element={<GenericPlaceholderPage title="兑换码中心" description="输入兑换码领取 VIP 时长或额外下载次数（后续开放）。" />}
-        />
-        <Route
-          path="/contact"
-          element={<GenericPlaceholderPage title="联系作者" description="联系方式将在此页面开放。" />}
-        />
+        <Route path="/redeem" element={<ComingSoonPage title="兑换码中心" />} />
+        <Route path="/contact" element={<ComingSoonPage title="联系作者" />} />
         <Route
           path="/docs"
           element={<GenericPlaceholderPage title="使用文档与常见问题" description="功能指引与常见问题解答（后续开放）。" />}
