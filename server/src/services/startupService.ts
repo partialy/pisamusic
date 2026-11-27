@@ -71,6 +71,7 @@ export type DesktopStartupResult = {
   announcements: Announcement[];
   account: StartupAccountPayload;
   unreadMessages: DirectMessageUnreadPage;
+  sidebarMenu: PublicSidebarMenuConfig;
   userPermissions: PublicUserPermissions;
 };
 
@@ -216,11 +217,16 @@ export async function executeAndroidStartup(
 export async function executeDesktopStartup(
   input: ExecuteDesktopStartupInput,
 ): Promise<DesktopStartupResult> {
-  const common = await executeStartupCommon({
-    input,
-    deviceKind: "desktop",
-    reportDevice: reportDesktopDevice,
-  });
+  const body = asObject(input.rawBody);
+  const schemaVersion = parseSidebarMenuSchemaVersion(body.sidebarMenuSchemaVersion);
+  const [common, sidebarMenu] = await Promise.all([
+    executeStartupCommon({
+      input,
+      deviceKind: "desktop",
+      reportDevice: reportDesktopDevice,
+    }),
+    readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
+  ]);
 
   const desktopRelease = common.cfg.releases.desktop;
   const update: ReleaseInfo = {
@@ -237,6 +243,7 @@ export async function executeDesktopStartup(
     announcements: common.announcements,
     account: common.account,
     unreadMessages: common.unreadMessages,
+    sidebarMenu,
     userPermissions: common.userPermissions,
   };
 }
