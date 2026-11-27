@@ -250,11 +250,12 @@
 
 ## 常用命令
 
+- 依赖管理与锁文件：`yixi/` 统一使用 `pnpm` 管理依赖并维护唯一锁文件 `yixi/pnpm-lock.yaml`，禁止提交或保留 `yixi/package-lock.json`；`yixi/.npmrc` 固定配置 `node-linker=hoisted`，`yixi/package.json` 通过 `pnpm.onlyBuiltDependencies` 放行 `electron` / `esbuild` / `electron-winstaller` 安装脚本，确保 `electron-builder` 完整收集所有传递依赖。
 - 安装依赖：`pnpm --dir yixi install`
 - 开发：`pnpm --dir yixi dev`
 - 构建：`pnpm --dir yixi build`
 - 类型检查加构建：`pnpm --dir yixi build:t`
-- Windows 打包：`pnpm --dir yixi build:win`
+- Windows 打包：`pnpm --dir yixi build:win`（打包后自动运行 `pnpm --dir yixi verify:asar`，即 `scripts/verify-asar-deps.mjs`，校验 `app.asar` 主进程与 preload 外部及传递依赖闭环）
 ## 本地曲库与下载页规则补充
 
 - 本地与下载能力已合并至 `src/views/mine/index.vue`（`/local-download` 重定向至 `/mine?tab=local`），由 `src/composables/useLocalDownloadLibrary.ts` 管理共享状态、`MineLocalSongsPanel.vue` 承载本地曲库、`MineDownloadPanel.vue` 承载已下载歌曲/正在下载/下载记录三个子切换；下载通过 main 侧真实落盘与 `download_files` / `download_records` 展示，仅支持 KG/WY/KW，不扩展云盘下载。

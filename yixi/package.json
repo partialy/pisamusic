@@ -10,7 +10,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "build:t": "vue-tsc -b && electron-vite build",
-    "build:win": "electron-vite build && electron-builder --win --config=electron-builder.config.js",
+    "build:win": "electron-vite build && electron-builder --win --config=electron-builder.config.js && node scripts/verify-asar-deps.mjs",
+    "verify:asar": "node scripts/verify-asar-deps.mjs",
     "build:mac": "tsc && electron-builder --mac",
     "build:linux": "tsc && electron-builder --linux",
     "electron:dev": "electron-vite --mode electron",
@@ -87,7 +88,7 @@
     "autoprefixer": "^10.5.0",
     "cross-env": "^10.0.0",
     "electron": "^37.8.0",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "^26.18.0",
     "naive-ui": "^2.42.0",
     "postcss": "^8.5.14",
     "sass-embedded": "^1.91.0",
@@ -101,5 +102,12 @@
     "vite-plugin-wasm": "^3.5.0",
     "vitest": "^4.1.8",
     "vue-tsc": "^3.0.5"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild",
+      "electron-winstaller"
+    ]
   }
 }
