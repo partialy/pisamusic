@@ -32,6 +32,15 @@ export function getBeijingPeriodKeys(timestampMs: number = Date.now()): BeijingP
   };
 }
 
+/** 返回指定时间戳在东京/北京时间（UTC+8）下前 N 天的 YYYY-MM-DD 标识。 */
+export function shiftBeijingDayKey(timestampMs: number, deltaDays: number): string {
+  const shifted = new Date(timestampMs + BEIJING_OFFSET_MS);
+  const target = new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate() + Math.trunc(deltaDays)),
+  );
+  return `${target.getUTCFullYear()}-${pad2(target.getUTCMonth() + 1)}-${pad2(target.getUTCDate())}`;
+}
+
 /** 返回近 N 天的北京时间 YYYY-MM-DD 升序列表（含今天）。 */
 export function listRecentBeijingDays(days: number, nowMs: number = Date.now()): string[] {
   const count = Math.max(1, Math.trunc(days));

@@ -1119,6 +1119,32 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
       }
     },
   },
+  {
+    key: "checkin.config",
+    group: "song_download",
+    groupLabel: "每日签到",
+    label: "每日签到规则与 7 天连签奖励配置",
+    description: "由后台【运营与发布 → 签到管理】维护",
+    type: "json",
+    defaultValue: {
+      enabled: true,
+      maxAccountsPerDevicePerDay: 2,
+      rulesNote: "每日签到可领取永久额外下载次数，连续签到满 7 天可获额外好礼；若中途断签，将从第 1 天重新累计。",
+      rewards: [
+        { day: 1, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },
+        { day: 2, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },
+        { day: 3, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+        { day: 4, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+        { day: 5, rewardType: "extra_quota", extraQuota: 4, vipDays: 0, vipLevel: 1, label: "4 次下载" },
+        { day: 6, rewardType: "extra_quota", extraQuota: 5, vipDays: 0, vipLevel: 1, label: "5 次下载" },
+        { day: 7, rewardType: "extra_quota", extraQuota: 10, vipDays: 0, vipLevel: 1, label: "10 次下载" },
+      ],
+    },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as ConfigJsonValue) : {}),
+    validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "签到配置必须是对象"),
+  },
 ] as const;
 
 export const DEFINITION_MAP = new Map<string, ConfigDefinition>(

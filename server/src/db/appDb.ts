@@ -2,6 +2,7 @@ import { PLAYLIST_COVER_SQL } from "./schema/playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "./schema/sidebarMenuSchema";
 import { SONG_DOWNLOAD_SQL } from "./schema/songDownloadSchema";
 import { USER_PERMISSION_SQL } from "./schema/userPermissionSchema";
+import { CHECKIN_SQL } from "./schema/checkinSchema";
 import { APP_SHARE_TRACKING_SQL } from "./appShareTrackingSchema";
 import fs from "node:fs";
 import path from "node:path";
@@ -735,7 +736,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

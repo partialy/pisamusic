@@ -34,6 +34,7 @@
 - [14. 网页版试听代理模块 (`webMusic`)](#14-网页版试听代理模块-apiwebmusic)
 - [15. 歌曲下载统计与配额模块 (`songDownloads`)](#15-歌曲下载统计与配额模块-apisong-downloads)
 - [16. 兑换码核销模块 (`redemptionCodes`)](#16-兑换码核销模块-apiredemption-codes)
+- [17. 每日签到模块 (`checkin`)](#17-每日签到模块-apicheckin)
 
 ---
 
@@ -422,6 +423,13 @@
 | 预览批量替换旧业务域名影响范围 | `POST` | `/api/admin/business-pages/replace-domain/preview` | [./businessPages/overview.md](./businessPages/overview.md) |
 | 执行批量替换旧业务域名 | `POST` | `/api/admin/business-pages/replace-domain/apply` | [./businessPages/overview.md](./businessPages/overview.md) |
 
+### 13.20 每日签到管理
+| 接口名称 | Method | 请求路径 | 接口文档链接 |
+| :--- | :--- | :--- | :--- |
+| 读取/保存每日签到规则与 7 天阶梯配置 | `GET/PUT` | `/api/admin/checkin/config` | [./checkin/overview.md](./checkin/overview.md) |
+| 获取签到统计概览 | `GET` | `/api/admin/checkin/stats` | [./checkin/overview.md](./checkin/overview.md) |
+| 分页查询用户签到记录 | `GET` | `/api/admin/checkin/logs` | [./checkin/overview.md](./checkin/overview.md) |
+
 ---
 
 ## 14. 网页版音乐代理模块 (`/api/web/music`)
@@ -455,3 +463,15 @@
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
 | 核销兑换码 | `POST` | `/api/redemption-codes/redeem` | User Token (加密) | [./redemption/overview.md](./redemption/overview.md) |
+
+---
+
+## 17. 每日签到模块 (`/api/checkin`)
+
+提供每日签到（北京时间 00:00 刷新）、7 天连签循环阶梯奖励（永久额外下载次数 / VIP 时长）与个人签到历史查询。
+
+| 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
+| :--- | :--- | :--- | :--- | :--- |
+| 查询签到状态与 7 天奖励预览 | `GET` | `/api/checkin/status` | 可选 User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
+| 执行今日签到 | `POST` | `/api/checkin` | User Token + 设备消息凭证 (加密) | [./checkin/overview.md](./checkin/overview.md) |
+| 分页查询个人签到历史 | `GET` | `/api/checkin/history` | User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
