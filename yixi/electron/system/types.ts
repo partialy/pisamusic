@@ -1,6 +1,7 @@
 import type { Announcement } from "../../src/types/announcement";
 import type { AccountAuthResult } from "../../src/types/account";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
+import type { PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 
 export type ApiResponse<T> = {
   msg: string;
@@ -140,4 +141,5 @@ export type DesktopStartupResult = {
     session: AccountAuthResult | null;
   };
   unreadMessages: DirectMessageUnreadPage;
+  sidebarMenu?: PublicSidebarMenuConfig;
 };

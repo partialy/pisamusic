@@ -10,6 +10,7 @@
           </div>
           <n-menu v-model:value="activeTab" :collapsed="collapsed" :collapsed-width="80" :collapsed-icon-size="20"
             :options="menuOptions" @update:value="handleChangeMenu" />
+          <SidebarDynamicSections :collapsed="collapsed" />
         </n-layout-sider>
         <n-layout class="app-main-layout">
           <div class="right-content">
@@ -49,12 +50,14 @@ import {
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
+import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
+import electronAPI from "@/utils/electron";
 
 const router = useRouter();
 const route = useRoute();
@@ -69,6 +72,7 @@ const contentScrollMap = new Map<string, number>();
 const NON_CACHED_VIEWS = [
   "CloudSubmitPlaceholderView",
   "Discover",
+  "WebPage",
   "ProfileView",
   "EditProfileView",
   "debugger",
@@ -106,7 +110,7 @@ function handlePageEnter() {
 const { accounts } = useCookieAccountStatus();
 const isDev = import.meta.env.DEV;
 
-const routeToMenuKey = (path: string) => {
+const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/recommend")) return "home";
   if (path.startsWith("/playlist")) return "playlist";
   if (path.startsWith("/favorite")) return "favorite";
@@ -116,11 +120,20 @@ const routeToMenuKey = (path: string) => {
   if (path.startsWith("/wy")) return "wy";
   if (path.startsWith("/setting")) return "setting";
   if (path === "/discover") return "discover";
+  if (path === "/web") return null;
   if (path.startsWith("/debugger")) return "debugger";
   return "home";
 };
 
-const activeTab = ref(routeToMenuKey(route.path));
+const activeTab = ref<string | null>(routeToMenuKey(route.path));
+
+watch(
+  () => themeStore.resolvedColorScheme,
+  (mode) => {
+    void electronAPI.syncWebHostTheme?.(mode === "dark");
+  },
+  { immediate: true },
+);
 
 const menuOptions = computed<MenuOption[]>(() => {
   const items: MenuOption[] = [

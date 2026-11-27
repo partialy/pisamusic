@@ -151,7 +151,11 @@
 - 收藏键使用 `source:id`，组件判断收藏状态必须调用 `containsSong(song)` / `containsPlaylist(playlist)`，不要直接用裸 `id` 查询 `songMap` 或 `playlistMap`。
 - 歌曲收藏只能传递规范化后的 `Song` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizeSong()`，避免 Vue Proxy、嵌套响应式对象或运行时 `url` 字段进入收藏持久化。
 - 歌单收藏只能传递规范化后的 `CommonPlaylist` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizePlaylist()`，禁止把 Vue Proxy、原始接口对象、函数字段或裸 `id` 直接传入收藏链路。
-- 左侧菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
+- 左侧固定菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置、发现；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
+- 左侧动态菜单与顶栏四宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=2` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
+  - `listSections` 由 `src/components/sidebar/SidebarDynamicSections.vue` 追加渲染在左侧 `n-menu` 下方，标题/分割线分隔、副标题紧跟标题后且不显示右箭头，已消除红点键（`${id}:${badgeVersion}`）持久化至 SQLite settings `sidebar-menu-dismissed-badges`。
+  - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开四列宫格；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
+- 内嵌网页容器 `/web`（`src/views/WebPage.vue`，`partition="pisa-webhost"`）由 `electron/webHost/webHostService.ts` 与 `electron/ipc/webHostIpc.ts` 统一授权并自动附加 `platform=pc`；仅命中受信任的 PisaMusic `/h5/` 路径时挂载沙箱 preload `electron/webHost/preload.ts`（`window.PisaDesktopHost`），提供防直开签名、脱敏用户摘要、配额代理与受控白名单系统加密代理（`/api/checkin`、`/api/redemption-codes`、`/api/song-downloads`），并同步深浅色主题及账号变更事件。
 
 ## 请求与配置规则补充
 

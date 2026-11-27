@@ -2,7 +2,7 @@ import { ipcMain, session, type BrowserWindow, type WebContents } from "electron
 import discoverHtml from "../../../pm/app/src/main/assets/discover/index.html?raw";
 import { requestSystem, unwrapResponse } from "../system/systemClient";
 
-const DISCOVER_PARTITION = "pisa-discover";
+export const DISCOVER_PARTITION = "pisa-discover";
 const LOCAL_DISCOVER_URL = `data:text/html;charset=utf-8,${encodeURIComponent(discoverHtml)}`;
 const approvedSources = new WeakMap<WebContents, string>();
 const requests = new WeakMap<WebContents, AbortController>();
@@ -47,41 +47,48 @@ export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
   });
 }
 
-export function attachDiscoverGuestPolicy(window: BrowserWindow) {
-  const host = window.webContents;
+export function initDiscoverGuestSession() {
   const guestSession = session.fromPartition(DISCOVER_PARTITION);
   guestSession.setPermissionCheckHandler(() => false);
   guestSession.setPermissionRequestHandler((_contents, _permission, resolve) => resolve(false));
+}
 
-  // 只允许由发现接口授权的单次初始导航，所有远端页面使用单独的沙箱会话。
-  host.on("will-attach-webview", (event, preferences, params) => {
-    const approvedSource = approvedSources.get(host);
-    if (!approvedSource || approvedSource !== params.src || params.partition !== DISCOVER_PARTITION) {
-      event.preventDefault();
-      return;
-    }
-    approvedSources.delete(host);
-    delete preferences.preload;
-    Object.assign(preferences, {
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      contextIsolation: true,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      devTools: false,
-    });
+export function tryAttachDiscoverWebview(
+  host: WebContents,
+  event: Electron.Event,
+  preferences: Electron.WebPreferences,
+  params: Record<string, string>,
+): boolean {
+  if (params.partition !== DISCOVER_PARTITION) return false;
+  const approvedSource = approvedSources.get(host);
+  if (!approvedSource || approvedSource !== params.src) {
+    event.preventDefault();
+    return true;
+  }
+  approvedSources.delete(host);
+  delete preferences.preload;
+  Object.assign(preferences, {
+    nodeIntegration: false,
+    nodeIntegrationInWorker: false,
+    nodeIntegrationInSubFrames: false,
+    contextIsolation: true,
+    sandbox: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    webviewTag: false,
+    devTools: false,
   });
+  return true;
+}
 
-  host.on("did-attach-webview", (_event, guest) => {
-    guest.setWindowOpenHandler(() => ({ action: "deny" }));
-    guest.on("will-navigate", (event) => {
-      if (!normalizeWebUrl(event.url)) event.preventDefault();
-    });
-    guest.on("will-redirect", (event) => {
-      if (!normalizeWebUrl(event.url)) event.preventDefault();
-    });
+export function tryHandleDiscoverDidAttach(guest: WebContents): boolean {
+  if (guest.session !== session.fromPartition(DISCOVER_PARTITION)) return false;
+  guest.setWindowOpenHandler(() => ({ action: "deny" }));
+  guest.on("will-navigate", (event) => {
+    if (!normalizeWebUrl(event.url)) event.preventDefault();
   });
+  guest.on("will-redirect", (event) => {
+    if (!normalizeWebUrl(event.url)) event.preventDefault();
+  });
+  return true;
 }

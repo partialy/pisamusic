@@ -86,6 +86,8 @@
           <n-icon :component="DebugIcon" class="icon" />
         </template>
       </n-button>
+      <!-- 顶栏四宫格快捷入口（位于定时关闭左侧） -->
+      <HeaderGridMenuEntry />
       <!-- 定时关闭入口（位于设置左侧） -->
       <SleepTimerEntry class="sleep-timer-entry" />
       <n-dropdown
@@ -104,6 +106,11 @@
     </div>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
     <AppShareDialog v-model:show="appShareVisible" />
+    <AboutFeedbackDialog
+      v-model:show="feedbackVisible"
+      :app-version="appVersion"
+      :initial-type="feedbackInitialType"
+    />
   </div>
 </template>
 
@@ -111,9 +118,12 @@
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerEntry } from "./sleepTimer";
+import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import AppShareDialog from "./common/AppShareDialog.vue";
+import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
+import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import {
   NButtonGroup,
@@ -196,6 +206,8 @@ const refresh = () => {
 const searchFocus = ref(false);
 const playlistImportVisible = ref(false);
 const { appShareVisible, openAppShare } = useAppShareDialog();
+const { feedbackVisible, feedbackInitialType } = useFeedbackDialog();
+const appVersion = ref("");
 const searchText = ref("");
 const keywords = ref("");
 const searchInput = ref<HTMLInputElement>();
@@ -438,8 +450,12 @@ const handleSetting = (key: string) => {
 
 
 onMounted(async () => {
-  const startupServiceState = await electronAPI.getStartupServiceState?.();
+  const [startupServiceState, version] = await Promise.all([
+    electronAPI.getStartupServiceState?.(),
+    electronAPI.getAppVersion?.().catch(() => ""),
+  ]);
   isLocalMode.value = Boolean(startupServiceState?.localMode);
+  if (version) appVersion.value = version;
   // const token = localStorage.getItem("token");
   // if (token) {
   //   // 获取用户信息

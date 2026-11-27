@@ -107,8 +107,8 @@
 
 ### 5. H5 业务页（`/h5/#/quota` 配额查询、`/h5/#/checkin` 每日签到）宿主桥接适配
 
-- **状态**：`[ ] 部分完成`（`pm/` 与 `server/app-h5/` 已完成，`yixi/` 待适配）
-- **背景与原因**：`server/app-h5/` 已上线 `/quota`（下载配额查询）与 `/checkin`（每日签到）业务页，通过 `hostBridge.ts` 统一消费宿主桥接（不直接向网页暴露 JWT 或未打码联系方式），支持脱敏用户信息、登录重定向回流与通用系统加密接口代理。
+- **状态**：`[x] 已全端完成`（`pm/`、`yixi/` 与 `server/app-h5/` 均已完成）
+- **背景与原因**：`server/app-h5/` 已上线 `/quota`（下载配额查询）与 `/checkin`（每日签到）业务页，通过 `hostBridge.ts` 统一消费宿主桥接（不直接向网页暴露 JWT 或未打码联系方式），支持脱敏用户信息、登录重定向回流与通用系统加密接口代理；桌面端内嵌打开时自动携带 `platform=pc` 并适配桌面宽屏双栏布局。
 - **宿主桥接契约（`window.AndroidWebHost` / `window.PisaDesktopHost`）**：
   - `getUserProfile()`：返回脱敏用户摘要 JSON（或 Promise）：`{ isLoggedIn, userId, username, maskedEmail, maskedPhone, avatarUrl, vip, vipExpiresAt }`
   - `fetchDownloadQuota(callbackId?)`：代理请求加密接口 `GET /api/song-downloads/quota`，支持通过 `window.__pmBridgeCallback(callbackId, json)` 回调或直接返回 Promise
@@ -120,4 +120,8 @@
       - 接口与仓库：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getSongDownloadQuota`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaModels.kt`（`SongDownloadQuotaResponse`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaRepository.kt`（`queryCurrentQuota`）
       - WebView 桥接：`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostAccountQuotaBridge.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostSystemApiProxy.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/FullscreenWebContentActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/WebContentActivity.kt`
   - **`yixi/`（PC Electron / Vue）**
-    - `[ ]` 待适配：若在桌面端内嵌打开 `/h5/#/quota`、`/h5/#/checkin` 等业务页，需通过 `window.PisaDesktopHost`（preload / IPC）实现 `verifyHostAccess`、`getUserProfile`、`fetchDownloadQuota`、`requestSystemApi`、`openLogin` 及 `pmAuthChanged` 事件同步。
+    - `[x]` 已完成：
+      - 主进程服务与 IPC：`yixi/electron/webHost/webHostService.ts`、`yixi/electron/webHost/preload.ts`、`yixi/electron/ipc/webHostIpc.ts`、`yixi/electron/main.ts`、`yixi/electron.vite.config.ts`
+      - 网页容器与动态入口：`yixi/src/views/WebPage.vue`、`yixi/src/router/index.ts`、`yixi/src/store/sidebarMenu.ts`、`yixi/src/components/sidebar/SidebarDynamicSections.vue`、`yixi/src/components/sidebar/HeaderGridMenuEntry.vue`
+  - **`server/app-h5/`（H5 前端）**
+    - `[x]` 已完成：`server/app-h5/src/utils/hostBridge.ts`（`isPcPlatform`）、`server/app-h5/src/components/H5HeaderLayout.tsx`、`server/app-h5/src/pages/` 桌面端宽屏适配。

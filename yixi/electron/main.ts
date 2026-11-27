@@ -16,7 +16,18 @@ import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
 import { setupDirectMessageIpc } from "./ipc/directMessageIpc";
 import { setupWindowIpc } from "./ipc/windowIpc";
-import { attachDiscoverGuestPolicy, setupDiscoverIpc } from "./ipc/discoverIpc";
+import {
+  initDiscoverGuestSession,
+  setupDiscoverIpc,
+  tryAttachDiscoverWebview,
+  tryHandleDiscoverDidAttach,
+} from "./ipc/discoverIpc";
+import { setupWebHostIpc } from "./ipc/webHostIpc";
+import {
+  initWebHostGuestSession,
+  tryAttachWebHostWebview,
+  tryHandleWebHostDidAttach,
+} from "./webHost/webHostService";
 import { PlayerTray } from "./tray/playerTray";
 import { logger } from "./utils/logger";
 import { setupUtilsIpc } from "./ipc/utilsIpc";
@@ -111,6 +122,23 @@ function syncPlayerControlsSuspension(): void {
 
 registerMediaCacheScheme();
 
+function attachWebviewSecurityPolicy(window: BrowserWindow) {
+  initDiscoverGuestSession();
+  initWebHostGuestSession();
+  const host = window.webContents;
+
+  host.on("will-attach-webview", (event, preferences, params) => {
+    if (tryAttachDiscoverWebview(host, event, preferences, params)) return;
+    if (tryAttachWebHostWebview(host, event, preferences, params)) return;
+    event.preventDefault();
+  });
+
+  host.on("did-attach-webview", (_event, guest) => {
+    if (tryHandleDiscoverDidAttach(guest)) return;
+    void tryHandleWebHostDidAttach(host, guest);
+  });
+}
+
 function createMainWindow() {
   if (mainWindow) return mainWindow;
   mainWindowReadyToShow = false;
@@ -136,7 +164,7 @@ function createMainWindow() {
       backgroundThrottling: true,
     },
   });
-  attachDiscoverGuestPolicy(mainWindow);
+  attachWebviewSecurityPolicy(mainWindow);
   lowPowerManager?.attachMainWindow(mainWindow);
   mainWindow.webContents.on("render-process-gone", clearLocalPlaybackReservations);
   mainWindow.webContents.on("destroyed", clearLocalPlaybackReservations);
@@ -192,6 +220,7 @@ function createMainWindow() {
 function setupAppIpc() {
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
+  setupWebHostIpc(() => mainWindow);
   setupLogIpc();
   setupSystemIpc();
   setupDirectMessageIpc();

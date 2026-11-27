@@ -698,6 +698,10 @@ type ElectronIpcApi = {
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
   openAnnouncementAction: (action: import("./announcement").AnnouncementWebAction) => Promise<boolean>;
   getDiscoverPage: () => Promise<string>;
+  prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
+  syncWebHostTheme: (isDark: boolean) => Promise<boolean>;
+  onWebHostOpenLogin: (callback: () => void) => () => void;
+  onWebHostNavigateBack: (callback: () => void) => () => void;
   notifyStartupReady: () => void;
   getUpdaterState: () => Promise<UpdaterState>;
   checkForUpdates: (options?: { manual?: boolean }) => Promise<UpdaterState>;
@@ -746,6 +750,7 @@ type ElectronIpcApi = {
   getStartupServiceState: () => Promise<StartupServiceState>;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
   getAnnouncements: (options?: { forceRefresh?: boolean }) => Promise<Announcement[]>;
+  getSidebarMenu: (options?: { forceRefresh?: boolean }) => Promise<import("./sidebarMenu").PublicSidebarMenuConfig>;
   markAnnouncementRead: (id: string) => Promise<AnnouncementReadResult>;
   getAboutInfo: () => Promise<AboutInfo>;
   getAppShare: () => Promise<AppShareResult>;

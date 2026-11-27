@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+contextBridge.exposeInMainWorld("PisaDesktopHost", {
+  verifyHostAccess: (nonce: string) =>
+    String(ipcRenderer.sendSync("webhost:verify-host-access", String(nonce ?? "")) ?? ""),
+  isDarkMode: () => Boolean(ipcRenderer.sendSync("webhost:is-dark-mode")),
+  hasHeaderBar: () => false,
+  getSafeAreaInsets: () => JSON.stringify({ statusBarHeight: 0, navigationBarHeight: 0 }),
+  close: () => ipcRenderer.send("webhost:close"),
+  navigateBack: () => ipcRenderer.send("webhost:navigate-back"),
+  openLogin: () => ipcRenderer.send("webhost:open-login"),
+  getUserProfile: () => ipcRenderer.invoke("webhost:get-user-profile"),
+  fetchDownloadQuota: () => ipcRenderer.invoke("webhost:fetch-download-quota"),
+  requestSystemApi: (_callbackId: string, method: string, path: string, bodyJson?: string) =>
+    ipcRenderer.invoke("webhost:request-system-api", {
+      method: String(method ?? ""),
+      path: String(path ?? ""),
+      bodyJson: typeof bodyJson === "string" ? bodyJson : undefined,
+    }),
+});

@@ -51,6 +51,10 @@ const windowIpc = {
   openAnnouncementAction: (action: import("../src/types/announcement").AnnouncementWebAction) =>
     ipcRenderer.invoke("window:open-announcement-action", cloneIpcPayload(action)),
   getDiscoverPage: () => ipcRenderer.invoke("discover:get-page"),
+  prepareWebHostPage: (url: string) => ipcRenderer.invoke("webhost:prepare-page", url),
+  syncWebHostTheme: (isDark: boolean) => ipcRenderer.invoke("webhost:sync-theme", Boolean(isDark)),
+  onWebHostOpenLogin: (callback: () => void) => on("webhost:open-login", callback),
+  onWebHostNavigateBack: (callback: () => void) => on("webhost:navigate-back", callback),
   onHideWindow: (cb: () => void) => on("window:hide", cb),
   onWindowMaximized: (callback: () => void) => on("window:maximized", callback),
   onWindowUnmaximized: (callback: () => void) => on("window:unmaximized", callback),
@@ -262,6 +266,8 @@ const systemIpc = {
     ipcRenderer.invoke("system:get-runtime-endpoints", fresh),
   getAnnouncements: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("system:get-announcements", options),
+  getSidebarMenu: (options?: { forceRefresh?: boolean }) =>
+    ipcRenderer.invoke("system:get-sidebar-menu", options),
   markAnnouncementRead: (id: string) => ipcRenderer.invoke("system:mark-announcement-read", id),
   getAboutInfo: () => ipcRenderer.invoke("system:get-about-info"),
   getAppShare: () => ipcRenderer.invoke("system:get-app-share"),

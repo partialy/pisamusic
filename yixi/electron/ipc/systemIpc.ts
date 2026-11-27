@@ -3,6 +3,7 @@ import { getAppShare } from "../system/appShareService";
 import { ipcMain } from "electron";
 import {
   getAnnouncements,
+  getSidebarMenu,
   markAnnouncementRead,
   getAboutInfo,
   changeAccountPassword,
@@ -57,6 +58,13 @@ export function setupSystemIpc() {
     "system:get-announcements",
     (_event, options?: { forceRefresh?: boolean }) => {
       return getAnnouncements(options);
+    },
+  );
+
+  ipcMain.handle(
+    "system:get-sidebar-menu",
+    (_event, options?: { forceRefresh?: boolean }) => {
+      return getSidebarMenu(options);
     },
   );
 

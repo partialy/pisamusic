@@ -69,6 +69,7 @@ import {
   useRuntimeConfigStore,
   useSettingStore,
   useShortcutStore,
+  useSidebarMenuStore,
   useThemeStore,
   useUserStore,
 } from "./store";
@@ -117,6 +118,7 @@ watchEffect(() => {
 });
 const shortcutStore = useShortcutStore();
 const settingStore = useSettingStore();
+const sidebarMenuStore = useSidebarMenuStore();
 const userStore = useUserStore();
 const router = useRouter();
 const directMessageReady = ref(false);
@@ -341,6 +343,7 @@ function scheduleDeferredStartupTasks() {
       collector.initStore(),
       mineLibrary.init(),
       shortcutStore.init(),
+      sidebarMenuStore.load(),
     ]).then((results) => {
       results.forEach((result, index) => {
         if (result.status === "fulfilled") return;

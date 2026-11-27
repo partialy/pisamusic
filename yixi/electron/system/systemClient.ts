@@ -27,6 +27,7 @@ import type {
   TextContentConfig,
 } from "./types";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
+import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 import type { FaultReportRequest, FaultReportSubmitData } from "../faultReport/types";
 
 const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
@@ -38,6 +39,7 @@ const BOOTSTRAP_CACHE_KEY = "desktop-bootstrap-cache";
 const STARTUP_AGREEMENT_SETTING_KEY = "startup-user-agreement";
 const STARTUP_SNAPSHOT_TTL_MS = 30_000;
 const ANNOUNCEMENT_VERSION = 2;
+const SIDEBAR_MENU_SCHEMA_VERSION = 2;
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
@@ -57,6 +59,7 @@ type DesktopStartupSnapshot = {
   accountConsumed: boolean;
   unreadMessages: DirectMessageUnreadPage | null;
   unreadConsumed: boolean;
+  sidebarMenu: PublicSidebarMenuConfig | null;
 };
 
 let cachedBootstrap: BootstrapConfig | null = null;
@@ -159,6 +162,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     body: {
       device: buildDesktopDeviceReport(),
       announcementVersion: ANNOUNCEMENT_VERSION,
+      sidebarMenuSchemaVersion: SIDEBAR_MENU_SCHEMA_VERSION,
       ...(agreementVersion !== undefined ? { agreementVersion } : {}),
       unreadMessageLimit: 20,
     },
@@ -190,6 +194,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     accountConsumed: false,
     unreadMessages: result.unreadMessages ?? null,
     unreadConsumed: false,
+    sidebarMenu: result.sidebarMenu ?? null,
   };
 
   startupServiceState = {
@@ -294,6 +299,26 @@ export async function getAnnouncements(options: { forceRefresh?: boolean } = {})
     type: "pc",
   });
   const response = await requestSystem<Announcement[]>(`/api/config/announcements?${query}`);
+  return unwrapResponse(response);
+}
+
+export async function getSidebarMenu(
+  options: { forceRefresh?: boolean } = {},
+): Promise<PublicSidebarMenuConfig> {
+  if (startupServiceState.localMode) {
+    return createEmptySidebarMenuConfig();
+  }
+  if (
+    !options.forceRefresh &&
+    startupSnapshot?.sidebarMenu &&
+    Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS
+  ) {
+    return startupSnapshot.sidebarMenu;
+  }
+  const query = new URLSearchParams({
+    schemaVersion: String(SIDEBAR_MENU_SCHEMA_VERSION),
+  });
+  const response = await requestSystem<PublicSidebarMenuConfig>(`/api/config/sidebar-menu?${query}`);
   return unwrapResponse(response);
 }
 

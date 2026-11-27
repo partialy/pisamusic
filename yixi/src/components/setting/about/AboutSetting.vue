@@ -156,11 +156,6 @@
       :content="contentDialog.content"
       :loading="contentDialog.loading"
     />
-    <AboutFeedbackDialog
-      v-model:show="feedbackDialogVisible"
-      :app-version="appVersion"
-      :initial-type="feedbackInitialType"
-    />
     <n-modal
       v-model:show="updateDialogVisible"
       class="update-modal"
@@ -222,14 +217,15 @@ import {
   Share2,
 } from "lucide-vue-next";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
-import AboutFeedbackDialog from "@/components/about/AboutFeedbackDialog.vue";
 import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
+import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNotes";
 
 defineOptions({ name: "AboutSetting" });
 const { openAppShare } = useAppShareDialog();
+const { openFeedbackDialog } = useFeedbackDialog();
 
 type LocalUpdaterState = Awaited<ReturnType<ElectronIpc["getUpdaterState"]>>;
 type AboutInfo = Awaited<ReturnType<ElectronIpc["getAboutInfo"]>>;
@@ -250,8 +246,6 @@ const about = ref<AboutInfo>({ ...defaultAbout });
 const appVersion = ref("");
 const aboutLoading = ref(false);
 const developmentRuntime = ref(false);
-const feedbackDialogVisible = ref(false);
-const feedbackInitialType = ref<"bug" | "suggestion" | "account" | "other">("bug");
 const updateDialogVisible = ref(false);
 const updateDialogState = ref<LocalUpdaterState | null>(null);
 const contentDialog = ref({
@@ -439,16 +433,14 @@ function installUpdate() {
 }
 
 function openFeedback() {
-  feedbackInitialType.value = "bug";
-  feedbackDialogVisible.value = true;
+  openFeedbackDialog("bug");
 }
 
 async function handleFeedbackRouteRequest(value: unknown) {
   const request = Array.isArray(value) ? value[0] : value;
   if (request !== QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE) return;
 
-  feedbackInitialType.value = "account";
-  feedbackDialogVisible.value = true;
+  openFeedbackDialog("account");
   window.$message?.info("请输入需求并提交，等待作者审核。");
 
   const query = { ...route.query };
@@ -462,6 +454,28 @@ watch(
     void handleFeedbackRouteRequest(value);
   },
   { immediate: true },
+);
+
+let aboutMounted = false;
+let lastAutoCheckToken = "";
+
+async function handleAutoCheckUpdateQuery(value: unknown) {
+  const token = Array.isArray(value) ? value[0] : value;
+  if (typeof token !== "string" || !token || token === lastAutoCheckToken) return;
+  lastAutoCheckToken = token;
+
+  const query = { ...route.query };
+  delete query.autoCheckUpdate;
+  await router.replace({ path: route.path, query });
+  await checkUpdate();
+}
+
+watch(
+  () => route.query.autoCheckUpdate,
+  (value) => {
+    if (!aboutMounted) return;
+    void handleAutoCheckUpdateQuery(value);
+  },
 );
 
 async function openContentDialog(type: "agreement" | "privacy") {
@@ -493,12 +507,14 @@ async function openContentDialog(type: "agreement" | "privacy") {
 }
 
 onMounted(async () => {
+  aboutMounted = true;
   await Promise.all([loadBaseInfo(), loadAboutInfo()]);
   state.value = await electronAPI.getUpdaterState();
   disposeUpdaterState = electronAPI.onUpdaterState((next) => {
     state.value = next;
     handleManualCheckResult(next);
   });
+  void handleAutoCheckUpdateQuery(route.query.autoCheckUpdate);
 });
 
 onBeforeUnmount(() => {
