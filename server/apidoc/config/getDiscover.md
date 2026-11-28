@@ -19,7 +19,8 @@
   "msg": "ok",
   "data": {
     "url": "https://pisamusic.partialy.cn/discover",
-    "updatedAt": 1700000000000
+    "updatedAt": 1700000000000,
+    "businessH5": false
   },
   "success": true
 }
@@ -31,3 +32,4 @@
 | :--- | :--- | :--- |
 | `url` | `string` | 发现页地址。若为 `USE_LOCAL_FILE` 则客户端加载内置本地 assets 页面；若为完整 HTTP/HTTPS 链接则在 WebView 中加载该网页 |
 | `updatedAt` | `number` | 配置更新时间戳 |
+| `businessH5` | `boolean` | URL 的 origin 与 Admin 配置的业务域名一致，且路径为 `/h5` 或 `/h5/` 下时为 true。未配置业务域名时使用 `https://pisamusic.partialy.cn`。新版客户端收到 true 时可启用业务宿主桥接，正式客户端仅对 HTTPS 启用。旧客户端可忽略此字段。 |

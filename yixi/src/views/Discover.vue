@@ -2,11 +2,12 @@
   <section class="discover-page" aria-label="发现" :aria-busy="loading || retrying">
     <webview
       v-if="source"
+      :key="source"
       ref="page"
       class="discover-webview"
       :class="{ 'is-loading': loading || failed }"
       :src="source"
-      partition="pisa-discover" />
+      :partition="isBusinessH5 ? 'pisa-webhost' : 'pisa-discover'" />
 
     <div v-if="loading && !failed" class="discover-status" role="status">
       <n-spin size="small" />
@@ -25,6 +26,8 @@
 <script setup lang="ts">
 import { NSpin } from "naive-ui";
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import WebViewErrorOverlay from "@/components/common/WebViewErrorOverlay.vue";
 import { describeWebViewFailure, type WebViewFailureInfo } from "@/utils/webViewError";
 
@@ -36,7 +39,11 @@ type DiscoverWebviewElement = HTMLElement & {
 defineOptions({ name: "Discover" });
 
 const page = useTemplateRef<DiscoverWebviewElement>("page");
+const route = useRoute();
+const router = useRouter();
+const { openAccountLogin } = useAccountLoginDialog();
 const source = ref("");
+const isBusinessH5 = ref(false);
 const loading = ref(true);
 const failed = ref(false);
 const retrying = ref(false);
@@ -45,6 +52,8 @@ const pendingAttemptFailed = ref(false);
 const failureInfo = ref<WebViewFailureInfo>(describeWebViewFailure({}));
 let loadGeneration = 0;
 let activeLoadTimeout: number | null = null;
+let stopOpenLogin: (() => void) | undefined;
+let stopNavigateBack: (() => void) | undefined;
 
 function clearActiveTimeout() {
   if (activeLoadTimeout !== null) {
@@ -72,10 +81,11 @@ async function loadPage(keepOverlayForRetry = false) {
     loading.value = true;
   }
   try {
-    const url = await window.electronAPI.getDiscoverPage();
+    const prepared = await window.electronAPI.getDiscoverPage();
     if (generation !== loadGeneration) return;
     crashed.value = false;
-    source.value = url;
+    isBusinessH5.value = prepared.trustedHost;
+    source.value = prepared.url;
     armLoadTimeout(generation);
   } catch (error) {
     if (generation === loadGeneration) {
@@ -163,10 +173,20 @@ watch(page, (webview, _, onCleanup) => {
   });
 });
 
-onMounted(() => void loadPage());
+onMounted(() => {
+  stopOpenLogin = window.electronAPI.onWebHostOpenLogin(() => {
+    if (route.path === "/discover" && isBusinessH5.value) openAccountLogin();
+  });
+  stopNavigateBack = window.electronAPI.onWebHostNavigateBack(() => {
+    if (route.path === "/discover" && isBusinessH5.value) void router.push("/");
+  });
+  void loadPage();
+});
 onBeforeUnmount(() => {
   loadGeneration += 1;
   clearActiveTimeout();
+  stopOpenLogin?.();
+  stopNavigateBack?.();
 });
 </script>
 

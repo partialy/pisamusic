@@ -37,14 +37,22 @@ export default function App() {
     applyDocumentTheme(resolveAppDarkMode());
   }, [isPc]);
 
-  const [nativeHostAllowed] = useState(() => verifyEmbeddedHostAccess().allowed);
+  const [nativeHostAllowed, setNativeHostAllowed] = useState<boolean | null>(null);
   const [adminPreviewReq] = useState(() => parseAdminPreviewRequest());
   const [previewVerifyStatus, setPreviewVerifyStatus] = useState<"idle" | "verifying" | "authorized" | "denied">(() =>
-    nativeHostAllowed || !adminPreviewReq.isAdminPreview ? "idle" : "verifying",
+    adminPreviewReq.isAdminPreview ? "verifying" : "idle",
   );
 
   useEffect(() => {
-    if (nativeHostAllowed || !adminPreviewReq.isAdminPreview) return;
+    let active = true;
+    void verifyEmbeddedHostAccess().then(({ allowed }) => {
+      if (active) setNativeHostAllowed(allowed);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (nativeHostAllowed !== false || !adminPreviewReq.isAdminPreview) return;
     const controller = new AbortController();
     setPreviewVerifyStatus("verifying");
 
@@ -83,6 +91,7 @@ export default function App() {
     return () => window.removeEventListener("message", onMessage);
   }, [previewVerifyStatus]);
 
+  if (nativeHostAllowed === null) return null;
   if (!nativeHostAllowed && adminPreviewReq.isAdminPreview) {
     if (previewVerifyStatus === "verifying") {
       return (

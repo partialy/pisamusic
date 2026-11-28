@@ -320,6 +320,7 @@ export default function SystemTab({
               </div>
               <span className="text-[11px] text-slate-400 block mt-1">
                 填 <code className="text-slate-600 font-mono">USE_LOCAL_FILE</code> 加载内置本地模板；否则填写完整 http/https 地址。
+                业务 H5 请从页面清单选取，正式客户端使用 HTTPS，业务域名在「运营与发布 → 业务页面」配置。
               </span>
             </div>
 

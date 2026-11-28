@@ -103,6 +103,17 @@ export function readBusinessDomain(): string {
   }
 }
 
+export function isDiscoverBusinessH5Url(url: string): boolean {
+  try {
+    const page = new URL(url);
+    const origin = readBusinessDomain() || "https://pisamusic.partialy.cn";
+    return !page.username && !page.password && page.origin === origin
+      && (page.pathname === "/h5" || page.pathname.startsWith("/h5/"));
+  } catch {
+    return false;
+  }
+}
+
 export async function saveBusinessDomain(rawDomain: unknown): Promise<{ domain: string; updatedAt: number }> {
   const normalized = normalizeBusinessDomainOrigin(rawDomain, true);
   await configManager.setMany([{ key: BUSINESS_DOMAIN_CONFIG_KEY, value: normalized }]);

@@ -52,20 +52,7 @@ object WebHostAccountQuotaBridge {
         val cleanId = callbackId?.trim().orEmpty()
         if (cleanId.isEmpty()) return
         activity.lifecycleScope.launch {
-            val payload = try {
-                val snapshot = repository.queryCurrentQuota()
-                JSONObject().apply {
-                    put("ok", true)
-                    put("data", snapshot.toJsonObject())
-                }.toString()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                JSONObject().apply {
-                    put("ok", false)
-                    put("error", e.message?.takeIf { it.isNotBlank() } ?: "查询下载配额失败")
-                }.toString()
-            }
+            val payload = queryQuotaPayload(repository)
 
             if (activity.isFinishing || activity.isDestroyed) return@launch
             val js = "window.__pmBridgeCallback && window.__pmBridgeCallback(${JSONObject.quote(cleanId)}, ${JSONObject.quote(payload)});"
@@ -89,30 +76,7 @@ object WebHostAccountQuotaBridge {
         val cleanId = callbackId?.trim().orEmpty()
         if (cleanId.isEmpty()) return
         activity.lifecycleScope.launch {
-            val payload = try {
-                val res = proxy.execute(method.orEmpty(), path.orEmpty(), bodyJson)
-                val bodyObj = res.bodyJson?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() }
-                JSONObject().apply {
-                    put("ok", res.ok)
-                    put("httpStatus", res.httpStatus)
-                    if (bodyObj != null) {
-                        put("body", bodyObj)
-                    } else if (res.bodyJson != null) {
-                        put("body", res.bodyJson)
-                    }
-                    if (res.error != null) {
-                        put("error", res.error)
-                    }
-                }.toString()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                JSONObject().apply {
-                    put("ok", false)
-                    put("httpStatus", 0)
-                    put("error", e.message?.takeIf { it.isNotBlank() } ?: "网络请求失败")
-                }.toString()
-            }
+            val payload = requestSystemApiPayload(proxy, method, path, bodyJson)
 
             if (activity.isFinishing || activity.isDestroyed) return@launch
             val js = "window.__pmBridgeCallback && window.__pmBridgeCallback(${JSONObject.quote(cleanId)}, ${JSONObject.quote(payload)});"
@@ -123,6 +87,53 @@ object WebHostAccountQuotaBridge {
             }
         }
     }
+
+    internal suspend fun queryQuotaPayload(repository: SongDownloadQuotaRepository): String =
+        try {
+            val snapshot = repository.queryCurrentQuota()
+            JSONObject().apply {
+                put("ok", true)
+                put("data", snapshot.toJsonObject())
+            }.toString()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JSONObject().apply {
+                put("ok", false)
+                put("error", e.message?.takeIf { it.isNotBlank() } ?: "查询下载配额失败")
+            }.toString()
+        }
+
+    internal suspend fun requestSystemApiPayload(
+        proxy: WebHostSystemApiProxy,
+        method: String?,
+        path: String?,
+        bodyJson: String?,
+    ): String =
+        try {
+            val res = proxy.execute(method.orEmpty(), path.orEmpty(), bodyJson)
+            val bodyObj = res.bodyJson?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() }
+            JSONObject().apply {
+                put("ok", res.ok)
+                put("httpStatus", res.httpStatus)
+                if (bodyObj != null) {
+                    put("body", bodyObj)
+                } else if (res.bodyJson != null) {
+                    put("body", res.bodyJson)
+                }
+                if (res.error != null) {
+                    put("error", res.error)
+                }
+            }.toString()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JSONObject().apply {
+                put("ok", false)
+                put("httpStatus", 0)
+                put("error", e.message?.takeIf { it.isNotBlank() } ?: "网络请求失败")
+            }.toString()
+        }
 
     fun dispatchAuthChanged(activity: AppCompatActivity, webView: WebView) {
         val (loggedIn, userId) = authSnapshot(activity)

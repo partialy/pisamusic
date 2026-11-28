@@ -1,6 +1,7 @@
 import { ipcMain, session, type BrowserWindow, type WebContents } from "electron";
 import discoverHtml from "../../../pm/app/src/main/assets/discover/index.html?raw";
 import { requestSystem, unwrapResponse } from "../system/systemClient";
+import { prepareWebHostUrl, registerTrustedH5OriginFromUrl } from "../webHost/webHostService";
 
 export const DISCOVER_PARTITION = "pisa-discover";
 const LOCAL_DISCOVER_URL = `data:text/html;charset=utf-8,${encodeURIComponent(discoverHtml)}`;
@@ -30,7 +31,7 @@ export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
     const request = new AbortController();
     requests.set(host, request);
     try {
-      const { url } = unwrapResponse(await requestSystem<{ url: string }>("/api/config/discover", {
+      const { url, businessH5 } = unwrapResponse(await requestSystem<{ url: string; businessH5?: boolean }>("/api/config/discover", {
         token: null,
         encrypted: false,
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
@@ -39,8 +40,13 @@ export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
       if (typeof url !== "string") throw new Error("发现页网址无效");
       const source = url.trim() === "USE_LOCAL_FILE" ? LOCAL_DISCOVER_URL : normalizeWebUrl(url);
       if (!source) throw new Error("发现页网址无效");
+      if (businessH5 === true && url.trim() !== "USE_LOCAL_FILE") {
+        registerTrustedH5OriginFromUrl(source);
+        const prepared = prepareWebHostUrl(host, source);
+        if (prepared.trustedHost) return prepared;
+      }
       approvedSources.set(host, source);
-      return source;
+      return { url: source, trustedHost: false };
     } finally {
       if (requests.get(host) === request) requests.delete(host);
     }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "./previewBridge";
 import type { DownloadQuotaSnapshot, QuotaDimension } from "./quotaFormat";
+import { createDiscoverHostBridge, type DiscoverHostChannel } from "./discoverHostBridge";
 
 export type DesktopHostTheme = {
   isDark: boolean;
@@ -30,7 +31,7 @@ export type HostBridge = {
   close?: () => void;
   navigateBack?: () => void;
   getSafeAreaInsets?: () => string;
-  verifyHostAccess?: (nonce: string) => string;
+  verifyHostAccess?: (nonce: string) => string | Promise<string>;
   getUserProfile?: () => string | HostUserProfile | Promise<string | HostUserProfile>;
   fetchDownloadQuota?: (callbackId?: string) => void | string | unknown | Promise<unknown>;
   requestSystemApi?: (
@@ -45,6 +46,7 @@ export type HostBridge = {
 declare global {
   interface Window {
     AndroidWebHost?: HostBridge;
+    PisaDiscoverHost?: DiscoverHostChannel;
     PisaDesktopHost?: HostBridge;
     NativeBridge?: HostBridge;
     AndroidBridge?: HostBridge;
@@ -57,12 +59,17 @@ declare global {
 
 const HOST_CHALLENGE_SALT = "pisa-h5-host-guard-v1";
 const HOST_SIG_PREFIX = "pmh5:";
+let discoverHostBridge: HostBridge | undefined;
 
 export function getHostBridge(): HostBridge | null {
   if (typeof window === "undefined") return null;
+  if (!discoverHostBridge && window.PisaDiscoverHost) {
+    discoverHostBridge = createDiscoverHostBridge(window.PisaDiscoverHost);
+  }
   return (
     window.AndroidWebHost ||
     window.PisaDesktopHost ||
+    discoverHostBridge ||
     window.NativeBridge ||
     window.AndroidBridge ||
     null
@@ -313,7 +320,7 @@ export type HostVerificationResult = {
  * - DEV 环境直接放行以便调试；
  * - 生产环境下校验 AndroidWebHost / PisaDesktopHost 是否存在且能正确响应动态挑战签名。
  */
-export function verifyEmbeddedHostAccess(): HostVerificationResult {
+export async function verifyEmbeddedHostAccess(): Promise<HostVerificationResult> {
   if (import.meta.env.DEV) {
     return { allowed: true, reason: "dev" };
   }
@@ -327,7 +334,7 @@ export function verifyEmbeddedHostAccess(): HostVerificationResult {
   try {
     const nonce = generateNonce();
     const expected = computeExpectedHostSignature(nonce);
-    const actual = String(bridge.verifyHostAccess(nonce) ?? "").trim();
+    const actual = String(await bridge.verifyHostAccess(nonce) ?? "").trim();
     if (actual === expected) {
       return { allowed: true, reason: "verified" };
     }

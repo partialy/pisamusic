@@ -31,6 +31,8 @@
 
 ## 4. 登录重定向与加密 API 桥接契约（核心复用规范）
 
+- PM 发现页使用按 origin 注册的 `PisaDiscoverHost` WebMessage 通道，由 `discoverHostBridge.ts` 适配既有账号、登录、配额与加密接口。宿主挑战校验同时兼容同步桥接和异步应答。yixi 发现页继续复用 `PisaDesktopHost`。
+
 由于服务端 `/api/*` 默认启用端到端 AES-GCM 加密，**禁止**向 H5 暴露原始用户 JWT 或完整明文手机/邮箱。所有涉及用户身份、登录重定向或系统加密接口的 H5 页面，必须统一复用以下桥接能力，**禁止为单个新业务页重复在原生端新增专用接口方法**：
 
 1. **获取脱敏用户信息**：调用 `getHostUserProfile()`（底层对接宿主 `getUserProfile()`），返回 `{ isLoggedIn, userId, username, maskedEmail, maskedPhone, avatarUrl, vip, vipExpiresAt }`。

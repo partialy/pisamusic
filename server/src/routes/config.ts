@@ -33,7 +33,7 @@ import {
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
-import { readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
+import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
 export const configRouter = Router();
@@ -260,7 +260,7 @@ configRouter.get("/discover", async (_req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(cfg.discover));
+    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url) }));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
