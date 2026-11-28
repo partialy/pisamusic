@@ -102,6 +102,8 @@
 
 ## 播放音质与下载规则补充
 
+- 播放由 main 根据 `bootstrap.musicLinkProxy.desktop` 选择新版代理。新版下载按 `musicLinkDownload.desktop` 预检，任务 JSON 保存服务端批次及原授权任务 ID，下载、续传和重取使用同一授权。已有旧任务沿原路径，renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
+
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
 - 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
 - PisaMusic VIP 只允许在桌面端 Header 昵称尾部显示金色斜体方块 `V`，并在 `/user/profile` 为有效 VIP 显示“特权到期时间”；不得扩展为等级名称、会员中心或其他 VIP 标识。有效性统一实时判断 `vip === true && vipExpiresAt > Date.now()`，`vipLevel` 仅在内部持久化供批量下载上限等本地权益匹配使用。

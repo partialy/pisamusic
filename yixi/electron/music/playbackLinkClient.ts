@@ -1,0 +1,60 @@
+import { identityRevision } from "../account/accountIdentity";
+import {
+  getAccountSession, getDesktopDeviceClientId, getDesktopDeviceMessageToken, refreshAccountSession, refreshDesktopDeviceMessageToken,
+  requestSystemPayloadWithHeaders, SystemPayloadError,
+} from "../system/systemClient";
+
+export async function requestMusicProxy<T>(route: string, purpose: "play" | "download", options: {
+  query?: Record<string, string>;
+  body?: unknown;
+  signal?: AbortSignal;
+}) {
+  let revision = identityRevision();
+  const account = getAccountSession();
+  let accountToken = account.loggedIn ? account.token : null;
+  const deviceId = getDesktopDeviceClientId();
+  function checkIdentity() {
+    if (revision !== identityRevision() || deviceId !== getDesktopDeviceClientId()) {
+      throw new Error("账号或设备身份已变化，请重试");
+    }
+  }
+  const query = new URLSearchParams({ ...options.query, purpose });
+  const url = `/api/music/v2${route}?${query}`;
+  let token = getDesktopDeviceMessageToken()?.trim() || await refreshDesktopDeviceMessageToken();
+  const send = () => {
+    checkIdentity();
+    if (!token) throw new Error("缺少有效的设备身份");
+    const timeout = AbortSignal.timeout(purpose === "download" ? 120_000 : 20_000);
+    return requestSystemPayloadWithHeaders<T>(url, {
+      method: options.body === undefined ? "GET" : "POST",
+      body: options.body,
+      token: accountToken,
+      headers: { "x-pm-device-token": token },
+      signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+    });
+  };
+  let result: Awaited<ReturnType<typeof send>>;
+  try {
+    result = await send();
+  } catch (error) {
+    if (!(error instanceof SystemPayloadError) || error.status !== 401) throw error;
+    checkIdentity();
+    token = await refreshDesktopDeviceMessageToken();
+    checkIdentity();
+    if (account.loggedIn) {
+      const refreshed = await refreshAccountSession({ forceNetwork: true });
+      if (!refreshed.loggedIn || refreshed.user.id !== account.user.id || identityRevision() !== revision + 1) {
+        throw new Error("账号登录已失效，请重新登录");
+      }
+      accountToken = refreshed.token;
+      revision = identityRevision();
+    }
+    result = await send();
+  }
+  checkIdentity();
+  return result;
+}
+
+export async function requestPlaybackLink(route: string, params: Record<string, string>): Promise<unknown> {
+  return (await requestMusicProxy<unknown>(route, "play", { query: params })).payload;
+}

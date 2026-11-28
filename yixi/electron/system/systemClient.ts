@@ -1161,6 +1161,40 @@ async function ensureBootstrap() {
 }
 
 export async function requestSystem<T>(path: string, options: RequestOptions = {}) {
+  return requestSystemResponse(path, options, (response, raw) => {
+    const body = parseResponseRaw<T>(response, raw);
+    return { body, failed: !isSystemEnvelopeSuccess(body), code: body.code, message: body.msg };
+  });
+}
+
+export class SystemPayloadError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function requestSystemPayload<T>(path: string, options: RequestOptions = {}) {
+  return requestSystemPayloadWithHeaders<T>(path, options).then(result => result.payload);
+}
+
+export function requestSystemPayloadWithHeaders<T>(path: string, options: RequestOptions = {}) {
+  return requestSystemResponse(path, { ...options, recordFailure: false }, (response, raw) => {
+    if (!response.ok) {
+      const failure = parseResponseRaw<unknown>(response, raw);
+      throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`);
+    }
+    return { body: { payload: parseGatewayResponseRaw<T>(response, raw), headers: response.headers }, failed: false };
+  });
+}
+
+async function requestSystemResponse<T>(
+  path: string,
+  options: RequestOptions,
+  parse: (response: Response, raw: string) => { body: T; failed: boolean; code?: number; message?: string },
+) {
   const url = new URL(path, getApiBaseUrl());
   const method = options.method ?? "GET";
   const headers: Record<string, string> = {};
@@ -1209,8 +1243,8 @@ export async function requestSystem<T>(path: string, options: RequestOptions = {
       signal: options.signal,
     });
     const raw = await response.text();
-    const parsed = parseResponseRaw<T>(response, raw);
-    if ((!response.ok || !isSystemEnvelopeSuccess(parsed)) && options.recordFailure !== false) {
+    const parsed = parse(response, raw);
+    if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
       recordNetworkError({
         requestScope: "system",
         method,
@@ -1219,11 +1253,11 @@ export async function requestSystem<T>(path: string, options: RequestOptions = {
         requestParams: options.body ?? Object.fromEntries(url.searchParams.entries()),
         httpStatus: response.status,
         businessCode: parsed.code,
-        response: safeParseRaw(raw, parsed),
-        errorMessage: parsed.msg || response.statusText || "system request failed",
+        response: safeParseRaw(raw, parsed.body),
+        errorMessage: parsed.message || response.statusText || "system request failed",
       });
     }
-    return parsed;
+    return parsed.body;
   } catch (error) {
     if (options.recordFailure !== false && !options.signal?.aborted) {
       recordNetworkError({

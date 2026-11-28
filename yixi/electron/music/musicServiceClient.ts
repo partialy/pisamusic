@@ -11,6 +11,7 @@ import {
   type MusicCapability,
   type MusicServiceSource,
 } from "../../src/musicQuality/musicSourceRuntime";
+import { requestMusicProxy } from "./playbackLinkClient";
 
 const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   kw: "kuwo",
@@ -157,7 +158,12 @@ export async function getMusicServiceUrl(
   const mappedQuality = source === "kw" && requestedQuality === "exhigh" ? "high" : requestedQuality;
   const endpoint = mappedQuality ? "api/v1/lib/song/url/quality" : "api/v1/lib/song/url";
 
-  const response = await requestSignedGateway<MusicServiceResponse<string>>(
+  const useProxy = capability === "play" && getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes(source);
+  const response = useProxy
+    ? (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
+      body: { id: trimmedId, quality: requestedQuality, extra },
+    })).payload
+    : await requestSignedGateway<MusicServiceResponse<string>>(
     buildServiceUrl(baseUrl, endpoint),
     {
       method: "POST",

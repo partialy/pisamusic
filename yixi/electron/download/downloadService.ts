@@ -10,7 +10,7 @@ import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
-import { isDownloadPermissionEnabled } from "../system/systemClient";
+import { getCachedBootstrapSync, isDownloadPermissionEnabled } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
@@ -30,9 +30,9 @@ const repo = () => getAppDatabase().downloads;
 const terminal = (task: PersistedDownloadTask) => ["completed", "failed", "cancelled"].includes(task.status);
 function isRecoverable(error: unknown) {
   if (error instanceof DownloadFailure) return error.recoverable;
-  const failure=error as { code?: string; response?: { status?: number }; cause?: { code?: string } } | null;
+  const failure=error as { code?: string; status?: number; response?: { status?: number }; cause?: { code?: string } } | null;
   const code=failure?.code || failure?.cause?.code || "";
-  const status=failure?.response?.status || 0;
+  const status=failure?.response?.status ?? failure?.status ?? 0;
   return /^(ECONNRESET|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ERR_NETWORK)$/.test(code) || status >= 500 || status === 408 || status === 429;
 }
 function checkpoint(task: PersistedDownloadTask, expectedGeneration=task.generation) {
@@ -118,12 +118,15 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
       added.push(task); result.tasks.push(taskSnapshot(task)); result.added++;
     } catch (error) { result.rejected.push({ index,message: error instanceof Error ? error.message : String(error) }); }
   }
-  // 全批校验后，先按实际新增数联网校验并扣减配额，再一次事务入队。
+  // 新协议仅预检，旧 Server 和已有协议沿用入队扣减。
   if (!accepting) throw new Error("下载服务正在退出");
   checkIdentity();
   if (added.length > 0) {
+    const enabled = getCachedBootstrapSync()?.musicLinkDownload?.desktop ?? [];
+    const serverDownloadBatchId = added.every(task => enabled.includes(task.source)) ? randomUUID() : undefined;
     const quotaResult = await acquireSongDownloadQuota(
       added.map((task) => ({
+        ...(serverDownloadBatchId ? { taskId: task.taskId, extra: task.payload.musicServiceExtra } : {}),
         source: task.source,
         songId: task.songId,
         name: task.name,
@@ -138,6 +141,7 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
               : undefined,
         qualityKey: task.qualityKey,
       })),
+      serverDownloadBatchId,
     );
     if (!accepting) throw new Error("下载服务正在退出");
     checkIdentity();
@@ -150,6 +154,9 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
         rejected: result.rejected,
         quotaExceeded: quotaResult,
       };
+    }
+    if (serverDownloadBatchId) {
+      for (const task of added) task.serverDownloadBatchId = serverDownloadBatchId;
     }
   }
   repo().enqueue(added); schedule(); return result;
@@ -212,6 +219,7 @@ export async function resumeDownload(taskId: string, retry = false) {
     if (existing) return taskSnapshot(existing);
     const newId=randomUUID(),now=new Date().toISOString();
     const fresh: PersistedDownloadTask={ ...task, taskId:newId,fileId:"",status:"queued",progress:0,receivedBytes:0,totalBytes:0,speedBytesPerSecond:0,
+      serverDownloadTaskId: task.serverDownloadBatchId ? task.serverDownloadTaskId ?? task.taskId : undefined,
       filePath:"",error:"",createdAt:now,updatedAt:now,retryCount:0,pauseReason:"",generation:0,partPath:managedPartPath(newId),extension:"",
       validator:"",validatorKind:"",transferComplete:false,retryAt:0,legacyId:null,candidateIdentity:"",candidateSize:0,assets:[],retainedCandidates:[],
     };
