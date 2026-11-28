@@ -22,9 +22,7 @@ import {
   type TrialMusicSource,
 } from "../../src/musicQuality/musicSourceRuntime";
 import {
-  canFallbackFromMusicService,
   getMusicServiceUrl,
-  resolveMusicServiceBaseUrl,
   searchMusicService,
 } from "./musicServiceClient";
 import { toSourceQualityParams } from "./quality";
@@ -228,7 +226,7 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
       return resolveWyMusicUrl(endpoints, params.id, quality || {});
     case "kw":
       return {
-        url: await resolveKwMusicUrl(endpoints, params.id, quality?.quality, bootstrap),
+        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play" }),
       };
     default: {
       if (isTrialMusicSource(params.source)) {
@@ -461,42 +459,6 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload) {
       return firstString(response?.data?.map((item: { url?: string }) => item.url)) || "";
     default:
       return typeof response?.url === "string" ? response.url : "";
-  }
-}
-
-async function resolveKwMusicUrl(
-  endpoints: Awaited<ReturnType<typeof getRuntimeEndpointsCached>>,
-  id: string,
-  explicitQuality: string | undefined,
-  bootstrap: ReturnType<typeof getCachedBootstrapSync>,
-): Promise<string> {
-  const kuwo = getKuwoRouteConfig(bootstrap);
-  const resolveLegacy = async () => {
-    const res: any = await requestSignedGateway(
-      buildUrl(endpoints.kwProxy, "/song/url", {
-        id,
-        quality: explicitQuality || "exhigh",
-      }),
-    );
-    return typeof res?.url === "string" ? res.url : "";
-  };
-
-  if (kuwo.playbackRoute === "legacy") {
-    return resolveLegacy();
-  }
-  if (kuwo.playbackRoute === "music-service") {
-    return getMusicServiceUrl("kw", id, explicitQuality ?? null, { capability: "play" });
-  }
-  if (!resolveMusicServiceBaseUrl("kw", "play")) {
-    return resolveLegacy();
-  }
-  try {
-    return await getMusicServiceUrl("kw", id, explicitQuality ?? null, { capability: "play" });
-  } catch (error) {
-    if (canFallbackFromMusicService(error)) {
-      return resolveLegacy();
-    }
-    throw error;
   }
 }
 

@@ -264,6 +264,7 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
     if (append) {
       moreLoading.value = true;
     } else {
+      moreLoading.value = false;
       searchLoading.value = true;
       songs[tab] = [];
       pageState[tab] = { page: 1, hasMore: false };
@@ -339,6 +340,7 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
     }
     pageState[tab] = { page: resolvedPage, hasMore: nextHasMore };
   } catch (error: any) {
+    if (seq !== activeSearchSeq) return;
     console.log(error);
     window.$notification.error({
       title: "搜索失败",

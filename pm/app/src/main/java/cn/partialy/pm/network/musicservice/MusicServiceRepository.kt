@@ -8,9 +8,6 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.utils.SongCoverUrl
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -20,7 +17,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import retrofit2.HttpException
 
 internal const val MUSIC_SERVICE_MAX_SEARCH_PAGE = 10_000
 
@@ -163,12 +159,19 @@ internal fun ConfigManager.RuntimeBootstrapState.forMusicService(
 ): ConfigManager.RuntimeBootstrapState? {
     val queuedDownload = acceptedDownload && capability == MusicCapability.DOWNLOAD
     if (localMode || (!queuedDownload && !MusicSourceRuntime.can(source.songType, capability, this))) return null
-    val config = musicSources ?: return takeIf { source.platform in it.musicServiceSources }
-    if (source == MusicServiceSource.KUWO) {
-        if (capability == MusicCapability.SEARCH && config.kuwo?.musicServiceSearch != true) return null
-        if (capability != MusicCapability.SEARCH && MusicSourceRuntime.kuwoPlaybackRoute(this) == "legacy") return null
+    val config = musicSources
+    if (source != MusicServiceSource.KUWO && config == null) {
+        return takeIf { source.platform in it.musicServiceSources }
     }
-    val base = MusicSourceRuntime.serviceBaseUrl(config.sources?.get(source.platform)?.serviceBaseUrl) ?: return null
+    if (source == MusicServiceSource.KUWO && capability == MusicCapability.SEARCH) {
+        val routes = config?.kuwo
+        if (routes != null && !routes.musicServiceSearch &&
+            (routes.playbackRoute != "legacy" || !routes.legacySearch)
+        ) return null
+    }
+    val base = MusicSourceRuntime.serviceBaseUrl(config?.sources?.get(source.platform)?.serviceBaseUrl)
+        ?: (if (source == MusicServiceSource.KUWO) MusicSourceRuntime.serviceBaseUrl(endpoints.msBaseUrl) else null)
+        ?: return null
     return copy(
         endpoints = endpoints.copy(msBaseUrl = base),
         gatewayEndpointPrefixes = gatewayEndpointPrefixes + base,
@@ -237,10 +240,4 @@ internal class MusicServiceException(message: String) : IllegalStateException(me
 private fun <T> MusicServiceResponse<T>.checkedData(): T? {
     if (code != 0 || success != true) throw MusicServiceException("music-service 请求失败（${code ?: "响应格式无效"}）")
     return data
-}
-
-internal fun Throwable.canFallbackFromMusicService(): Boolean = when (this) {
-    is SocketTimeoutException, is SocketException, is UnknownHostException -> true
-    is HttpException -> code() in 500..599
-    else -> false
 }

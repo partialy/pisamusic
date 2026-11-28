@@ -196,7 +196,7 @@
 - PM 搜索、推荐、播放、歌曲操作与下载队列统一查询 `MusicSourceRuntime`。停用后保留已存歌曲和队列条目，在线操作按新能力重新校验。已受理的下载继续用已配置的取链路由。试运行标记独立于功能能力。仅开启该音源的试运行时显示 `音源字母 试运行文案`，`trialLabel` 可按源覆盖。`MusicSourceRuntime.can(..., MusicCapability.DOWNLOAD)` 同时受 `bootstrap.userPermissions.downloadEnabled` 约束：为 `false` 时覆盖所有音源（含 `CLOUD` 网盘），即使音源配置已开启下载也一律隐藏；账号登录、切换或退出时通过 `App.kt` 监听 `AccountSessionStore.onLibraryAccountChanged` 自动调用 `ConfigManager.refreshUserPermissionsInBackground()` 请求 `/api/config/user-permissions` 即时刷新权限与音源能力，无需重启 App。
 - 主搜索的单曲和歌单统一每页 20 条；旧酷我搜索固定每页 10 条，PM 每次读取连续两页，任一页失败可重试同一批。云盘独立搜索同样每页 20 条。
 - 播放和下载的选档、默认音质选择及下载记录名称优先读启动配置 `musicSources.qualities`。取链和历史任务继续使用稳定键，旧 Server 未下发目录时使用本地兼容档位。试听档可选播放。后台修改显示名称时保留音质键，修改取值后新选档使用新键，历史下载仍可按原键恢复。QQ 使用后端目录中的首档作为默认档，目录有多个档位且能力已开启时可选档。可播放、下载上游补录的档位，未定义降档排序的档位只尝试原取值。
-- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器按配置分别显示 W（旧搜索）和 WN（music-service 搜索）。两入口的歌曲统一按后台配置选择旧取链、优先 music-service 或仅 music-service。只有优先模式可在允许回退的网络错误时切回旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
+- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器按配置分别显示 W（旧搜索）和 WN（music-service 搜索）。W 使用原搜索接口，WN 使用 music-service 搜索接口。两个入口的歌曲均由 WN 提供播放与下载地址。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
 - 汽水和咪咕按 `soda`、`migu` 独立开启，标签为 S（绿色）和 M（淡红色）。两者保留原始 `cover`、歌曲与专辑信息。汽水取链使用字符串 `track_id`，咪咕保留复合 ID 和取链所需的版权、资源、歌曲、专辑字段。搜索、播放列表和播放页共用封面地址，保留上游尺寸与查询串。
 - 千千和 5sing 通过独立音源配置启用，标签为千（蓝色）和 5（淡紫色）。千千保留原始封面及大小写敏感的 `tsid`，搜索可跨过一到两个被上游 VIP 过滤的空页。5sing 使用 `songid|songtype` 识别歌曲，列表无封面时经签名详情接口限时、限并发补创作者头像。详情地址仅用于补图，播放按档位另行取链。
 - QQ、汽水、咪咕、千千和 5sing 支持单曲搜索、分页、播放、下载和歌曲收藏。汽水、咪咕、千千、5sing 播放默认优先标准档，显式换档取链成功后才替换当前媒体项。

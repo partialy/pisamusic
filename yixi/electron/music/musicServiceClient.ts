@@ -85,25 +85,10 @@ export function resolveMusicServiceBaseUrl(
   if (localMode || (!queuedDownload && !canMusicSource(source, capability, bootstrap, localMode))) {
     return null;
   }
-  if (source === "kw") {
-    const kuwo = getKuwoRouteConfig(bootstrap);
-    if (capability === "search" && !kuwo.musicServiceSearch) return null;
-    if (capability !== "search" && kuwo.playbackRoute === "legacy") return null;
+  if (source === "kw" && capability === "search" && !getKuwoRouteConfig(bootstrap).musicServiceSearch) {
+    return null;
   }
   return getMusicServiceBaseUrl(source, bootstrap);
-}
-
-export function canFallbackFromMusicService(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const err = error as { status?: number; code?: string; message?: string; cause?: { code?: string } };
-  if (typeof err.status === "number" && err.status >= 500 && err.status <= 599) {
-    return true;
-  }
-  const code = err.code || err.cause?.code || "";
-  if (/^(ECONNRESET|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR_)/i.test(code)) {
-    return true;
-  }
-  return error instanceof TypeError || /fetch failed|network/i.test(err.message || "");
 }
 
 export async function searchMusicService(

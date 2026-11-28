@@ -35,6 +35,10 @@ object MusicSourceRuntime {
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()
+        if (type == SongType.KW && capability in setOf(MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD) &&
+            serviceBaseUrl(box?.sources?.get(id)?.serviceBaseUrl) == null &&
+            serviceBaseUrl(state?.endpoints?.msBaseUrl) == null
+        ) return false
         if (box != null) {
             val source = box.sources?.get(id) ?: return false
             return source.enabled && source.capabilities.orEmpty().contains(capability.key)
@@ -78,8 +82,4 @@ object MusicSourceRuntime {
         ) return null
         return url.newBuilder().encodedPath(url.encodedPath.trimEnd('/') + "/").build().toString()
     }
-
-    internal fun kuwoPlaybackRoute(state: ConfigManager.RuntimeBootstrapState): String =
-        state.musicSources?.kuwo?.playbackRoute ?:
-            if ("kw" in state.musicServiceSources) "prefer-music-service" else "legacy"
 }

@@ -19,7 +19,6 @@ import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.DfidInterceptor
 import cn.partialy.pm.network.kg.KgUrlProxyApiService
 import cn.partialy.pm.network.kw.KwSearchApiService
-import cn.partialy.pm.network.kw.KwUrlProxyApiService
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.network.wy.WyUrlProxyApiService
@@ -249,9 +248,4 @@ object NetworkModule {
         return retrofit.create(KwSearchApiService::class.java)
     }
 
-    @Provides
-    @Singleton
-    fun provideKwUrlProxyApiService(@Named("kw_proxy") retrofit: Retrofit): KwUrlProxyApiService {
-        return retrofit.create(KwUrlProxyApiService::class.java)
-    }
 }

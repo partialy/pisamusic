@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, normalizeMusicSources,
+  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, normalizeMusicSources, restoreMusicSourceDefaults,
   projectLegacyMusicConfig, projectMusicEndpoints,
 } from "./musicSources";
 
@@ -11,13 +11,21 @@ const defaults = () => migrateMusicSources({
   msBaseUrl: `${gateway}/music-service/`,
 }, { enabledSources: ["kw", "soda"] });
 
-test("旧配置迁移保留酷我两个搜索入口和已启用的汽水", () => {
-  const config = defaults();
+test("没有酷我试运行标记时仍下发两个搜索入口，统一通过 WN 取链", () => {
+  const config = migrateMusicSources({ msBaseUrl: `${gateway}/music-service/` }, { enabledSources: ["soda"] });
   assert.deepEqual(projectLegacyMusicConfig(config).enabledSources, ["kw", "soda"]);
   assert.equal(config.kuwo.legacySearch, true);
   assert.equal(config.kuwo.musicServiceSearch, true);
+  assert.equal(config.kuwo.playbackRoute, "music-service");
   assert.equal(effectiveMusicSources(config).sources.migu.enabled, false);
   assert.equal(projectMusicEndpoints(config, { auth: "auth", kgBaseUrl: "stale" }).kgBaseUrl, `${gateway}/kg-service/`);
+  config.kuwo = { legacySearch: true, musicServiceSearch: false, playbackRoute: "legacy" };
+  assert.deepEqual(effectiveMusicSources(restoreMusicSourceDefaults(config)).kuwo, {
+    legacySearch: true, musicServiceSearch: true, playbackRoute: "music-service",
+  });
+  config.serviceBaseUrl = "";
+  assert.equal(effectiveMusicSources(config).kuwo.musicServiceSearch, false);
+  assert.deepEqual(effectiveMusicSources(config).sources.kw.capabilities, ["search", "favorite", "playlist", "share"]);
 });
 
 test("旧后台部分更新保留 W/WN 独立配置和逐源覆盖", () => {
@@ -26,7 +34,7 @@ test("旧后台部分更新保留 W/WN 独立配置和逐源覆盖", () => {
   config.sources.soda.serviceBaseUrl = `${gateway}/soda-fallback/`;
   config.sources.kg.disabledCapabilities = ["download"];
   const next = applyLegacyMusicChanges(config, { kgBaseUrl: `${gateway}/kg-next/` }, { enabledSources: ["soda"] });
-  assert.equal(next.kuwo.playbackRoute, "prefer-music-service");
+  assert.equal(next.kuwo.playbackRoute, "music-service");
   assert.equal(next.sources.soda.serviceBaseUrl, `${gateway}/soda-fallback/`);
   assert.equal(effectiveMusicSources(next).sources.kg.capabilities.includes("download"), false);
 });
@@ -34,7 +42,7 @@ test("旧后台部分更新保留 W/WN 独立配置和逐源覆盖", () => {
 test("独立配置拒绝未知能力及新签名目标，并检查继承地址", () => {
   const config = defaults();
   const invalid = structuredClone(config);
-  invalid.sources.soda.disabledCapabilities = ["download"];
+  invalid.sources.soda.disabledCapabilities = ["share"];
   assert.throws(() => normalizeMusicSources(invalid, config, []));
   invalid.sources.soda.disabledCapabilities = [];
   invalid.sources.soda.serviceBaseUrl = "https://untrusted.example/music/";

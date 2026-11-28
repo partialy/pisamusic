@@ -93,12 +93,16 @@ function newTrialSource(): SourceConfig {
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
+  // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
+  if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
+    config.kuwo.musicServiceSearch = true;
+  }
+  config.kuwo.playbackRoute = "music-service";
   return config;
 }
 
 export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
   const enabled = new Set<string>(legacy.enabledSources);
-  const hasKuwoService = enabled.has("kw");
   return {
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
@@ -108,8 +112,8 @@ export function migrateMusicSources(endpoints: Record<string, string>, legacy: M
       : { ...newTrialSource(), enabled: enabled.has(id) }),
     kuwo: {
       legacySearch: true,
-      musicServiceSearch: hasKuwoService,
-      playbackRoute: hasKuwoService ? "prefer-music-service" : "legacy",
+      musicServiceSearch: true,
+      playbackRoute: "music-service",
     },
   };
 }
@@ -125,16 +129,16 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(capability =>
       !source.disabledCapabilities.includes(capability) &&
       (id !== "qq" || capability !== "quality" || qualities.qq.length > 1) &&
-      (id !== "kw" || config.kuwo.playbackRoute !== "music-service" ||
-        Boolean(serviceBaseUrl) || !["play", "quality", "download"].includes(capability))) : [];
+      (id !== "kw" || Boolean(serviceBaseUrl) || !["play", "quality", "download"].includes(capability))) : [];
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
     sources,
     qualities,
     kuwo: {
-      ...config.kuwo,
+      legacySearch: config.kuwo.legacySearch,
       musicServiceSearch: config.kuwo.musicServiceSearch && Boolean(sources.kw.serviceBaseUrl),
+      playbackRoute: "music-service",
     },
   };
 }
@@ -154,7 +158,7 @@ export function projectLegacyMusicConfig(config: MusicSourcesConfig): MusicServi
   return { enabledSources: MUSIC_SERVICE_SOURCES.filter(id => {
     const source = effective.sources[id];
     if (!source.capabilities.includes("search") || !source.capabilities.includes("play")) return false;
-    if (id === "kw") return effective.kuwo.musicServiceSearch && effective.kuwo.playbackRoute !== "legacy";
+    if (id === "kw") return effective.kuwo.musicServiceSearch;
     return true;
   }) };
 }
@@ -179,7 +183,6 @@ export function applyLegacyMusicChanges(
       if (enabled === projected.includes(id)) continue;
       if (id === "kw") {
         next.kuwo.musicServiceSearch = enabled;
-        next.kuwo.playbackRoute = enabled ? "prefer-music-service" : "legacy";
       } else {
         next.sources[id].enabled = enabled;
       }
@@ -304,7 +307,7 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
         }),
       };
     }),
-    kuwo: { legacySearch: kuwo.legacySearch, musicServiceSearch: kuwo.musicServiceSearch, playbackRoute: route },
+    kuwo: { legacySearch: kuwo.legacySearch, musicServiceSearch: kuwo.musicServiceSearch, playbackRoute: "music-service" },
   };
   validateMusicSourceRoutes(config);
   return config;
@@ -313,7 +316,7 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
 export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {
   for (const id of MANAGED_SERVICE_SOURCES) {
     if (!config.sources[id].enabled) continue;
-    if (id === "kw" && !config.kuwo.musicServiceSearch && config.kuwo.playbackRoute === "legacy") continue;
+    if (id === "kw") continue;
     if (!(config.sources[id].serviceBaseUrl || config.serviceBaseUrl)) {
       throw new MusicSourcesValidationError(`${id} 启用 music-service 路由前请填写服务地址`);
     }
