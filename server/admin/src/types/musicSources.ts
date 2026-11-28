@@ -55,8 +55,28 @@ export type MusicSourcesConfig = {
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, MusicSourceConfig>;
   qualityOverrides?: MusicQualityOverrides;
+  linkCache?: MusicLinkCachePolicy;
   kuwo: { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: "legacy" | "prefer-music-service" | "music-service" };
 };
+export type MusicLinkCachePolicy = {
+  defaultMinutes: number;
+  kgRefreshDays: number;
+  sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
+};
+type MusicLinkCacheCounts = {
+  requests: number;
+  hits: number;
+  misses: number;
+  hitRate: number | null;
+};
+export type MusicLinkCacheTopRow = MusicLinkCacheCounts & {
+  key: string;
+  source: MusicSourceId | "cloud";
+  songId: string;
+  variant: "quality" | "br" | "level";
+  quality: string;
+};
+export type MusicLinkCacheStats = MusicLinkCacheCounts & { top: MusicLinkCacheTopRow[] };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;
   revision: string;
