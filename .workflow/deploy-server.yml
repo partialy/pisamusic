@@ -31,9 +31,10 @@ stages:
     - pnpm config set registry https://registry.npmmirror.com
     - pnpm -v
     - ""
-    - "# 安装依赖并执行生产编译（排除测试文件）+ Admin 构建"
+    - "# 安装依赖并构建 Server、Admin 和 H5"
     - pnpm --dir server install --frozen-lockfile
     - pnpm --dir server/admin install --frozen-lockfile
+    - pnpm --dir server/app-h5 install --frozen-lockfile
     - pnpm --dir server build:release
     - ""
     - "# 打包纯净发布产物"
@@ -41,6 +42,7 @@ stages:
     - mkdir -p /tmp/release-pkg
     - cp -r server/dist /tmp/release-pkg/dist
     - cp -r server/web-admin /tmp/release-pkg/web-admin
+    - cp -r server/web-h5 /tmp/release-pkg/web-h5
     - cp -r server/frontend-html /tmp/release-pkg/frontend-html
     - "[ -d server/static ] && cp -r server/static /tmp/release-pkg/static"
     - "[ -d server/discover ] && cp -r server/discover /tmp/release-pkg/discover"

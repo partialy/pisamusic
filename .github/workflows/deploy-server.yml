@@ -48,13 +48,15 @@ jobs:
           cache-dependency-path: |
             server/pnpm-lock.yaml
             server/admin/pnpm-lock.yaml
+            server/app-h5/pnpm-lock.yaml
 
       - name: Install dependencies
         run: |
           pnpm --dir server install --frozen-lockfile
           pnpm --dir server/admin install --frozen-lockfile
+          pnpm --dir server/app-h5 install --frozen-lockfile
 
-      - name: Build server & admin (production)
+      - name: Build server, admin and H5 (production)
         run: pnpm --dir server build:release
 
       - name: Package release archive
@@ -62,6 +64,7 @@ jobs:
           mkdir -p /tmp/release-pkg
           cp -r server/dist /tmp/release-pkg/dist
           cp -r server/web-admin /tmp/release-pkg/web-admin
+          cp -r server/web-h5 /tmp/release-pkg/web-h5
           cp -r server/frontend-html /tmp/release-pkg/frontend-html
           [ -d server/static ] && cp -r server/static /tmp/release-pkg/static
           [ -d server/discover ] && cp -r server/discover /tmp/release-pkg/discover

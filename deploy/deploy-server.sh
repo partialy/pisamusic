@@ -138,11 +138,12 @@ backup_database() {
 snapshot_current_release() {
   echo "==> [3/6] Snapshotting current release for rollback..."
   mkdir -p "$RELEASE_BACKUP_DIR"
-  for item in dist web-admin frontend-html static discover package.json pnpm-lock.yaml; do
+  for item in dist web-admin web-h5 frontend-html static discover package.json pnpm-lock.yaml; do
     if [ -e "$APP_DIR/$item" ]; then
       cp -a "$APP_DIR/$item" "$RELEASE_BACKUP_DIR/"
     fi
   done
+  mkdir -p "$RELEASE_BACKUP_DIR/web-h5"
   ls -1dt "$BACKUP_ROOT/releases"/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
 }
 
@@ -213,6 +214,10 @@ sync_release_files() {
 
   rsync -a --delete "$src_dir/dist/" "$APP_DIR/dist/"
   rsync -a --delete --exclude='.user.ini' --exclude='.well-known/' "$src_dir/web-admin/" "$APP_DIR/web-admin/"
+  if [ -d "$src_dir/web-h5" ]; then
+    mkdir -p "$APP_DIR/web-h5"
+    rsync -a --delete --exclude='.user.ini' --exclude='.well-known/' "$src_dir/web-h5/" "$APP_DIR/web-h5/"
+  fi
   rsync -a --delete --exclude='.user.ini' --exclude='.well-known/' "$src_dir/frontend-html/" "$APP_DIR/frontend-html/"
 
   if [ -d "$src_dir/static" ]; then
@@ -236,7 +241,7 @@ fix_ownership() {
       chown -R www:www "$APP_DIR/$target"
     fi
   done
-  for target in web-admin frontend-html; do
+  for target in web-admin web-h5 frontend-html; do
     if [ -d "$APP_DIR/$target" ]; then
       find "$APP_DIR/$target" -mindepth 1 ! -name '.user.ini' -exec chown www:www {} + 2>/dev/null || true
       chown www:www "$APP_DIR/$target" 2>/dev/null || true
