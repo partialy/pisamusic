@@ -27,6 +27,9 @@ import { faultReportsRouter } from "./routes/faultReports";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
 import { messagesRouter } from "./routes/messages";
+import { musicLinksRouter } from "./routes/musicLinks";
+import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/cache";
+import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
 import { songDownloadsRouter } from "./routes/songDownloads";
@@ -123,6 +126,7 @@ app.use(
   express.json({ limit: configManager.get("http.faultReportBodyLimit", "5mb") }),
 );
 app.use(express.json({ limit: configManager.get("http.jsonBodyLimit", "1mb") }));
+app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "release-query", getPolicy: () => ({ paths: ["/api/config/releases/history", "/api/config/releases/detail"], windowSeconds: 60, maxRequests: 60 }) }));
@@ -226,6 +230,7 @@ app.use("/api/listening", listeningRouter);
 app.use("/api/messages", messagesRouter);
 app.use("/api/shares", sharesRouter);
 app.use("/api/song-downloads", songDownloadsRouter);
+app.use("/api/music/v2", musicLinksRouter);
 app.use("/api/redemption-codes", redemptionRouter);
 app.use("/api/checkin", checkinRouter);
 app.use("/api/cloud-music", cloudMusicRouter);
@@ -282,6 +287,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 });
 
 const httpServer = createServer(app);
+httpServer.once("close", stopMusicLinkCache);
 
 async function bootstrap(): Promise<void> {
   const db = await initializeDatabase();
@@ -293,11 +299,14 @@ async function bootstrap(): Promise<void> {
     await configManager.initialize();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
+    void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
   };
   registerResumeHook(resumeBusiness);
   if (!readOperationState().maintenance && await isInstallationReady()) await resumeBusiness();
   else setPlaintextPaths([...new Set([...DEFAULT_PLAINTEXT_PATHS, ...MANDATORY_PLAINTEXT_PATHS])]);
   startSyncCleanup();
+  startMusicLinkCache();
+  startMusicLinkCleanup();
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {

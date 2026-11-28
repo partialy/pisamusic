@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { getAppDb } from "../../db/appDb";
+import { bumpCloudMusicCacheRevision } from "../../db/cloudMusicCacheRevision";
 import {
   confirmCloudMusicAsset,
   listCloudMusicTracks,
@@ -372,6 +373,7 @@ export async function removeManualCover(uuid: string): Promise<CloudMusicTrackDt
       SET is_current = 1, updated_at = ?
       WHERE track_uuid = ? AND kind = 'cover-extracted' AND state = 'uploaded' AND deleted_at IS NULL
     `, [now, uuid]);
+    await bumpCloudMusicCacheRevision(db);
   });
 
   const updated = await readCloudMusicTrack(uuid);

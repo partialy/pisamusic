@@ -58,8 +58,19 @@ export type MusicSourcesConfig = {
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, SourceConfig>;
   qualityOverrides?: MusicQualityOverrides;
+  linkCache?: MusicLinkCachePolicy;
   kuwo: KuwoConfig;
 };
+
+export type MusicLinkCachePolicy = {
+  defaultMinutes: number;
+  kgRefreshDays: number;
+  sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
+};
+
+export function defaultMusicLinkCache(): MusicLinkCachePolicy {
+  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 } };
+}
 
 export type PublicMusicSources = {
   sources: Record<MusicSourceId, {
@@ -93,6 +104,7 @@ function newTrialSource(): SourceConfig {
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
+  config.linkCache ??= defaultMusicLinkCache();
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
     config.kuwo.musicServiceSearch = true;
@@ -105,6 +117,7 @@ export function migrateMusicSources(endpoints: Record<string, string>, legacy: M
   const enabled = new Set<string>(legacy.enabledSources);
   return {
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
+    linkCache: defaultMusicLinkCache(),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
       key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key) && value.trim())) },
     sources: sourceMap(id => id === "kg" || id === "wy" || id === "kw"
@@ -271,6 +284,9 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
     ? previous.qualityOverrides : normalizeQualityOverrides(body.qualityOverrides);
   const config: MusicSourcesConfig = {
     ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
+    linkCache: body.linkCache === undefined
+      ? previous.linkCache ?? defaultMusicLinkCache()
+      : normalizeLinkCache(body.linkCache),
     serviceBaseUrl: address(body.serviceBaseUrl, "公共 music-service", previous.serviceBaseUrl),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
       const url = address(value, key, previous.legacyEndpoints[key]);
@@ -311,6 +327,27 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   };
   validateMusicSourceRoutes(config);
   return config;
+}
+
+function normalizeLinkCache(input: unknown): MusicLinkCachePolicy {
+  const policy = record(input);
+  const sources = record(policy.sourceMinutes);
+  const boundedInteger = (value: unknown, max: number, label: string) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > max) {
+      throw new MusicSourcesValidationError(`${label}必须为 1 到 ${max} 之间的整数`);
+    }
+    return value;
+  };
+  const sourceMinutes: MusicLinkCachePolicy["sourceMinutes"] = {};
+  for (const [id, minutes] of Object.entries(sources)) {
+    if ((id !== "cloud" && !isMusicSourceId(id)) || id === "kg") throw new MusicSourcesValidationError("取链缓存含无效音源");
+    sourceMinutes[id] = boundedInteger(minutes, 1440, `${id} 缓存分钟数`);
+  }
+  return {
+    defaultMinutes: boundedInteger(policy.defaultMinutes, 1440, "默认缓存分钟数"),
+    kgRefreshDays: boundedInteger(policy.kgRefreshDays, 90, "酷狗刷新天数"),
+    sourceMinutes,
+  };
 }
 
 export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {

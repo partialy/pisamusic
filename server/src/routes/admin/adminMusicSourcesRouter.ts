@@ -2,9 +2,15 @@ import { Router } from "express";
 import { MusicSourcesValidationError } from "../../config/musicSources";
 import { MusicSourcesConflictError } from "../../db/system/musicSourcesStore";
 import { getAdminMusicSources, updateAdminMusicSources } from "../../services/musicSourcesService";
+import { getMusicLinkStats } from "../../services/musicLinks/stats";
 import { fail, ok } from "../../types/response";
 
 export const adminMusicSourcesRouter = Router();
+
+adminMusicSourcesRouter.get("/cache-stats", async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.json(ok(await getMusicLinkStats()));
+});
 
 adminMusicSourcesRouter.get("/", async (_req, res, next) => {
   try {

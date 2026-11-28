@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
+import { bumpCloudMusicCacheRevision } from "../../db/cloudMusicCacheRevision";
 import {
   confirmCloudMusicAsset,
   createCloudMusicUploadSession as dbCreateUploadSession,
@@ -306,7 +307,11 @@ export async function confirmAsset(uuid: string, kind: CloudMusicAssetKind): Pro
 
   if (kind === "audio") {
     const db = getAppDb();
-    await db.execute(`UPDATE cloud_music_tracks SET upload_state = 'processing', updated_at = ? WHERE uuid = ?`, [Date.now(), uuid]);
+    await db.transaction(async tx => {
+      await tx.execute(`UPDATE cloud_music_tracks SET upload_state = 'processing', updated_at = ? WHERE uuid = ?`, [Date.now(), uuid]);
+      const state = await tx.queryOne<{ status: string }>("SELECT status FROM cloud_music_tracks WHERE uuid = ?", [uuid]);
+      if (state?.status === "active" || state?.status === "disabled") await bumpCloudMusicCacheRevision(tx);
+    });
     const signedUrl = createCloudMusicAssetReadUrl(reserved, 300);
 
     try {

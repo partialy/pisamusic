@@ -31,6 +31,7 @@
 - 网盘音乐（`source: "cloud"`）独立存储与分发，曲库记录与资产分别登记在 SQLite 的 `cloud_music_tracks` 和 `cloud_music_assets` 表，物理文件登记在 `file_records`（`usage_type='cloud-music'`，支持所有者关联）。管理端 `/api/admin/cloud-music/*` 由浏览器本地解析音频标签、内嵌封面与内嵌歌词并直传七牛，服务端 `complete` 仅调用七牛 `stat` 校验对象并接收前端解析的规格与元数据直接入库（无需服务端临时下载文件）；客户端用户投稿 `/api/cloud-music/submit/*` 保持服务端 `stat` 校验与 `music-metadata` 解析。公开检索与详情入口为 `/api/cloud-music/*`，播放及歌词链接签发 1 小时私有签名 URL（`disabled` 曲目不可播）；后台管理支持批量上传队列、状态流转、审核、试听与临时文件一键清理。网盘音乐不参与第三方音乐源聚合。
 - 用户投稿确认以七牛 `stat` 核对对象大小。服务端优先通过七牛源站读取，并以实际流字节数校验完整性。封面按图片文件头同步七牛对象及文件记录的 MIME，歌词确认只登记资产，内容留给后台审核。
 - 管理端 `GET /api/admin/cloud-music/:uuid/lyrics` 只读当前 `isCurrent/uploaded` 歌词资产（允许管理员查看 disabled/pending 曲目），通过七牛私有签名和 HTTPS 域名白名单读取，禁用重定向，15 秒超时和 2 MiB 限额，响应 no-store。`services/cloudMusic/cloudMusicLyricsService.ts` 负责文本与二进制 KRC 解码，也供公开 `lyrics-url?includeText=1` 返回 KRC 文本。管理接口无歌词时返回 404，读取失败返回 502。
+- 网盘公开列表、详情和匿名概览复用内存或 Redis 的 5 分钟缓存。搜索旧版和 v2 共用分页数据，曲目编辑、状态或资产变化与公开缓存版本在同一事务里提交。账号专属概览按实时数据读取。公开 KRC 文本按当前资产及文件版本缓存 1 小时，先校验曲目状态和资产可见性。Admin 私有歌词读取仍走独立链路。
 - 服务端版本发布支持手填直链或后台上传安装包到七牛云。七牛配置使用 `server/.env` 中的 `QINIU_ACCESS_KEY`、`QINIU_SECRET_KEY`、`QINIU_BUCKET`、`QINIU_UPLOAD_URL`、`QINIU_DOMAIN`、`QINIU_DOMAIN_CDN`；`server/.env` 不提交，提交 `server/.env.example` 作为模板。
 - 七牛安装包信息统一保存在 `file_records` 表，发布历史通过 `update_history.release_file_id` 记录文件记录 ID。上传到七牛的安装包对外下载地址必须使用服务端 `/api/config/release-files/:id/download` 入口，由服务端生成七牛私有空间临时签名 URL 后跳转，不要把七牛对象直链直接下发给客户端。删除发布记录关联安装包时只删除七牛对象与文件状态，不删除历史记录；如果当前 Android / PC 发布配置正引用该文件下载地址，需要同步清空下载地址并关闭下载状态。
 - 七牛安装包上传：管理后台通过 `/api/admin/release-files/upload-token` 获取上传凭证，客户端直传七牛后调用 `/api/admin/release-files/complete` 登记文件，再发布版本；删除历史安装包使用 `/api/admin/update-history/:id/release-file`。
@@ -77,7 +78,7 @@
 - Server 支持 `DB_TYPE=SQLITE|MYSQL`（缺省 SQLITE），`PISA_APP_DB_PATH` 指向 SQLite；MySQL 5.7 通过 `MYSQL_URL` 连接，不允许连接失败自动回退 SQLite。Node 版本要求 `>=22.16.0`。
 - 数据库访问层为 `src/db/core/` 的异步 DbClient；Store/Service/Route 必须 await 结果，事务必须绑定同一连接；不再在模块 import 阶段调用未初始化的数据库。
 - `DB_TYPE` 唯一选择运行库；不依赖本机迁移记录、旧 `activatedMysql` 或连接串指纹，也不禁止切回 SQLite。另一引擎仅在复制时需要配置。
-- MySQL 5.7 建表定义在 `src/db/schema/mysql/`，空专用库可直接建表；`schema_migrations` 当前 v12，已有 v1 库先补 v2 安装元数据，再依次进行 v2→v3 官网域名统计、v3→v4 同步日志保留下限、v4→v5 歌单封面资源、v5→v6 歌曲下载统计与配额、v6→v7 反馈归属字段（`feedback.user_id` / `device_kind` / `device_id` 与历史 `serverDeviceId` 回填，`feedbackMigration.ts`）、v7→v8 侧栏菜单、v8→v9 公告投放、v9→v10 VIP 等级与兑换码、v10→v11 用户权限（`user_permissions`，`userPermissionMigration.ts`）、v11→v12 每日签到（`user_checkin_states` / `user_checkin_logs`，`checkinMigration.ts`）增量升级。DDL 意图逐步记账，失败阻断业务启动，同任务可幂等续迁；全部结构校验通过才标记 applied。不在生产启动执行破坏性删表，也不以整包DDL哈希相等代替版本升级。
+- MySQL 5.7 建表定义在 `src/db/schema/mysql/`，空专用库可直接建表；`schema_migrations` 当前 v15，已有 v1 库先补 v2 安装元数据，再依次进行 v2→v3 官网域名统计、v3→v4 同步日志保留下限、v4→v5 歌单封面资源、v5→v6 歌曲下载统计与配额、v6→v7 反馈归属字段（`feedback.user_id` / `device_kind` / `device_id` 与历史 `serverDeviceId` 回填，`feedbackMigration.ts`）、v7→v8 侧栏菜单、v8→v9 公告投放、v9→v10 VIP 等级与兑换码、v10→v11 用户权限（`user_permissions`，`userPermissionMigration.ts`）、v11→v12 每日签到（`user_checkin_states` / `user_checkin_logs`，`checkinMigration.ts`）、v12→v13 播放取链缓存（`music_link_cache`，`musicLinkCacheMigration.ts`）、v13→v14 取链缓存统计（`music_link_cache_stats`）、v14→v15 下载授权（`music_download_plans`）增量升级。DDL 意图逐步记账，失败阻断业务启动，同任务可幂等续迁；全部结构校验通过才标记 applied。不在生产启动执行破坏性删表，也不以整包DDL哈希相等代替版本升级。
 - SQLite 启动升级必须在执行 `CREATE_SQL` 前为已存在的 `feedback` 补齐新索引依赖的列（包含历史 status/processed_at 及 v7 归属字段）；空库由基线建表，索引创建与历史设备回填留在后置迁移，重复启动保持幂等。定向回归见 `src/db/schema/sqlite/feedbackStartup.spec.ts`，不得通过重建旧表或删除数据规避缺列错误。
 - 安装标记为库内 `app_installation`，与Schema账本分离；首管、默认配置和标记事务提交。已有管理员库兼容补标记，无管理员走安装令牌保护的向导；接口为 `/api/setup/status`、`/api/setup/complete`，参见[安装文档](../apidoc/system/setup.md)。
 - 未安装/复制未完成的库禁止业务HTTP和Socket，不开放重新接管失败目标。管理员及用户JWT绑定安装身份，旧token需重新登录；完整副本保留源身份。
@@ -113,6 +114,13 @@
 - Schema v5：`playlist_cover_resources`共用上传会话+资源生命周期行，`playlist_cover_refs`支持同用户多歌单共享；物理账本复用`file_records(playlist-cover)`，token返回前原子登记pending。SQLite appDb/baseline/runner及MySQL5.7增量DDL账本与结构验证全覆盖；复制/恢复纳入新表，历史v4缺新表补空。
 - sync最终胜出项同事务处理权威cover/共享引用，缺字段保留、null解绑、父删释放、no-op验证；资源不可用400，不能任传key。最后解绑或从未引用超过七天、上传token过期后，由既有syncCleanup每日门禁/维护排空有界清理。事务认领deleting+引用复核防并发重引用，612幂等；失败/中断五分钟lease后可重试，保留错误和对象账本。Admin文件删除沿用同一保护。
 - 删除用户先在用户锁事务中清引用、撤销资源/会话owner_user_id，再删除身份；保留资源与file_records以七天回收物理对象，不能用用户FK cascade丢弃回收记录。跨数据库复制不传七牛对象，副本不得与源同时启用维护清理。
+
+## 客户端播放与下载取链 (Schema v13–v15)
+
+- 已开放播放的音源由 `routes/musicLinks.ts` → `services/musicLinks/` 处理。启动配置按平台公布可切换音源，默认不启用。代理沿用音源原有响应结构，Server 移除内部参数后签名请求上游，鉴权及音源能力校验先于缓存读取。见[接口](../apidoc/music/playbackProxy.md)。
+- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。KG 的 `music_link_cache` 按键持久化，SQLite 基线和 MySQL v13 增量迁移同步纳入数据库复制及恢复校验。缓存独立于下载额度流水。
+- 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
+- 下载 v2 先预检并保存批次任务，发放完整且探测可用的 URL 前在同一事务核验任务与权限、扣额度、保存实际档位。发放记录持久，重取不重复扣。停用新版下载灰度只阻止新批次，已有任务保留原发放入口。
 
 ## 歌曲下载统计与配额及兑换码 (Schema v6 / v10)
 

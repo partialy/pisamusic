@@ -1,0 +1,94 @@
+import type { BootstrapConfig } from "../../db/configStore";
+import { musicSourceTrustedEndpoints } from "../../config/musicSources";
+import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
+
+const MIGU_FIELDS = ["album_id", "content_id", "copyright_id", "format_type", "resource_type", "song_id"];
+const OPAQUE_ID = /^[a-zA-Z0-9_:.|\-]{1,191}$/;
+
+export const objectValue = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown, variant: LinkVariant, options: {
+  realIp?: unknown;
+  extra?: unknown;
+} = {}): MusicLinkRequest {
+  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : OPAQUE_ID;
+  const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
+  const mayOmitQuality = source !== "kg" && source !== "wy";
+  if (typeof id !== "string" || !idPattern.test(id) ||
+      !(typeof value === "string" && qualityPattern.test(value)) && !(mayOmitQuality && (value === undefined || value === "")) ||
+      (options.realIp !== undefined && (source !== "wy" || options.realIp !== "116.25.146.177"))) {
+    throw new MusicLinkError(400, "歌曲标识或音质参数无效");
+  }
+  const extra = objectValue(options.extra);
+  const picked: Record<string, string> = {};
+  if (source === "migu") {
+    for (const key of MIGU_FIELDS) {
+      const value = extra[key];
+      if (typeof value === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(value)) picked[key] = value;
+    }
+  }
+  return {
+    source, variant, id: source === "kg" ? id.toLowerCase() : id,
+    value: typeof value === "string" ? value : "",
+    realIp: typeof options.realIp === "string" ? options.realIp : undefined,
+    extra: Object.keys(picked).length ? picked : undefined,
+  };
+}
+
+function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | undefined {
+  const { id, source } = request;
+  switch (source) {
+    case "qq": return { songmid: id };
+    case "soda": return { track_id: id };
+    case "migu": return request.extra;
+    case "qianqian": return { tsid: id };
+    case "fivesing": {
+      const parts = /^([1-9]\d*)\|([a-z]+)$/.exec(id);
+      if (!parts) throw new MusicLinkError(400, "5sing 歌曲标识无效");
+      return { songid: parts[1], songtype: parts[2] };
+    }
+    case "bilibili": {
+      const parts = /^(BV[a-zA-Z0-9]{10})\|([1-9]\d*)$/.exec(id);
+      if (!parts) throw new MusicLinkError(400, "哔哩哔哩歌曲标识无效");
+      return { bvid: parts[1], cid: parts[2] };
+    }
+  }
+}
+
+export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: BootstrapConfig) {
+  const { source, variant, value, id } = request;
+  if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
+  const legacy = source === "kg" || source === "wy";
+  const location = legacy
+    ? bootstrap.endpoints[source === "kg" ? "kgSongUrl" : variant === "level" ? "wySongUrlV1" : "wySongUrl"]
+    : bootstrap.musicSources?.sources[source].serviceBaseUrl;
+  if (!location || !URL.canParse(location)) throw new MusicLinkError(503, "音源取链未配置");
+  const base = new URL(location);
+  if (base.protocol !== "https:" || base.username || base.password) throw new MusicLinkError(503, "音源端点必须使用 HTTPS");
+  const origins = [
+    "https://gateway.partialy.cn", ...musicSourceTrustedEndpoints(bootstrap.endpoints),
+    ...(process.env.MUSIC_SOURCE_GATEWAY_ORIGINS ?? "").split(","),
+  ].flatMap(value => URL.canParse(value.trim()) ? [new URL(value.trim()).origin] : []);
+  if (!origins.includes(base.origin)) throw new MusicLinkError(503, "音源端点未受信");
+  if (legacy) {
+    base.search = "";
+    base.searchParams.set(source === "kg" ? "hash" : "id", id);
+    base.searchParams.set(variant, value);
+    const kgDfid = process.env.MUSIC_LINK_KG_DFID?.trim();
+    if (source === "kg" && kgDfid && /^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid)) base.searchParams.set("dfid", kgDfid);
+    if (request.realIp) base.searchParams.set("realIP", request.realIp);
+    return { url: base, method: "GET", body: "" };
+  }
+  const quality = source === "kw" && value === "exhigh" ? "high" : value;
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  const url = new URL(quality ? "api/v1/lib/song/url/quality" : "api/v1/lib/song/url", base);
+  return {
+    url, method: "POST",
+    body: JSON.stringify({
+      platform: source,
+      song: { id, source: source === "kw" ? "kuwo" : source, extra: musicServiceExtra(request) },
+      ...(quality ? { quality } : {}),
+    }),
+  };
+}
