@@ -125,3 +125,11 @@
       - 网页容器与动态入口：`yixi/src/views/WebPage.vue`、`yixi/src/router/index.ts`、`yixi/src/store/sidebarMenu.ts`、`yixi/src/components/sidebar/SidebarDynamicSections.vue`、`yixi/src/components/sidebar/HeaderGridMenuEntry.vue`
   - **`server/app-h5/`（H5 前端）**
     - `[x]` 已完成：`server/app-h5/src/utils/hostBridge.ts`（`isPcPlatform`）、`server/app-h5/src/components/H5HeaderLayout.tsx`、`server/app-h5/src/pages/` 桌面端宽屏适配。
+
+### 6. 播放与下载取链代理
+
+- Server v2 兼容接口已接入源码，灰度默认关闭。契约见 [播放与下载取链代理](server/apidoc/music/playbackProxy.md)。
+- [x] PM 播放已接入 `pm/app/src/main/java/cn/partialy/pm/player/PlayUrlGetter.kt`，按启动配置选择代理。
+- [x] yixi 播放已接入 `yixi/electron/music/musicService.ts` 和 `yixi/electron/music/playbackLinkClient.ts`。
+- [x] 两端下载已接入预检与按任务取链，由 `DownloadQueueCoordinator.kt` 和 `downloadService.ts` 保存协议身份。旧下载任务沿用原计次协议。
+- 2026-11-28 用户反馈本轮测试已完成。生产灰度状态另行记录。

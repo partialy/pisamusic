@@ -45,6 +45,7 @@
 ## 发布、更新与云盘
 
 - PM 音源能力与取链路由由 Admin 音源配置发布，下发 `bootstrap.musicSources`，并从同一配置生成旧 `bootstrap.endpoints` 和 `bootstrap.musicService.enabledSources`。W（原接口）与 WN（music-service）分别请求搜索，歌曲身份共用 `kw`，播放和下载统一由 WN 取链。PM 使用每源 `trialLabel` 和 `musicSources.qualities` 展示试运行标签及音质。旧客户端可忽略新增字段。新下载在配额事务中先校验音源能力，已受理批次保持幂等。[启动配置协议](../server/apidoc/config/getBootstrap.md)。
+- Android 和 PC 按 `musicLinkProxy` 使用新版播放代理，按 `musicLinkDownload` 预检新下载任务。两种用途共享媒体地址缓存。下载首次发放成功扣次，同任务续传复用授权，旧任务继续走 `/acquire`。见[取链代理](../server/apidoc/music/playbackProxy.md)。
 - 官网发布信息支持 Android / PC 双端配置，推荐接口为 `GET /api/config/releases`；旧 `GET /api/config/check-update` 必须保持 Android 更新信息兼容，不要改成多端结构。
 - PC 自动升级使用 `electron-updater` 的 generic feed，服务端公开 `/api/config/desktop-updates/win32/x64/latest.yml` 和同目录文件下载入口；自动更新资源统一存储在 `file_records` 表，由后台上传 `latest.yml`、安装包 EXE 和可选 blockmap 后启用，不要手写 `latest.yml`。
 - Android 首页第二个 Tab 固定为“云盘”，PC 桌面端左侧导航在“收藏”与“我的”之间固定为“云盘”Tab；双端均通过外层 `server` 的 `/api/cloud-music/*` 浏览、搜索和播放独立 `cloud` 音源；列表分页固定每页 20 条，音质只有 `cloud:default`。`active` 可播放，`disabled` 只允许搜索和查看；客户端实际播放、切歌和下载前即时获取签名 URL，不把临时 URL 写入收藏、歌单、分享、播放状态或持久缓存。云盘歌曲支持一起听，使用 `source=cloud` 与稳定 UUID 作为歌曲身份，各设备独立签发播放地址，房间歌曲及队列不得携带临时播放 URL 或本地路径；LOCAL 音源仍禁止一起听。
