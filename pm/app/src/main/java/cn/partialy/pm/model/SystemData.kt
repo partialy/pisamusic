@@ -22,9 +22,13 @@ data class BootstrapConfigData(
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
     val musicService: BootstrapMusicService? = null,
     val musicSources: BootstrapMusicSources? = null,
+    val musicLinkProxy: BootstrapMusicLinkProxy? = null,
+    val musicLinkDownload: BootstrapMusicLinkProxy? = null,
     val batchDownload: BootstrapBatchDownloadConfig? = null,
     val userPermissions: BootstrapUserPermissions? = null,
 )
+
+data class BootstrapMusicLinkProxy(val android: List<String>? = null)
 
 data class BootstrapUserPermissions(
     val downloadEnabled: Boolean = true,

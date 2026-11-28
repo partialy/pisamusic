@@ -84,7 +84,7 @@ object NetworkModule {
      * - 请求先由加密拦截器改写成 `{isEnc, encData}`，日志再打印密文。
      * - 响应先由日志打印服务端密文信封，最后再交给加密拦截器解密给 Retrofit。
      *
-     * KG/WY/KW 一律不走这条 client。
+     * 音源直连走网关 client，Server 取链代理走系统加密 client。
      */
     @Provides
     @Singleton
@@ -95,6 +95,13 @@ object NetworkModule {
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .addInterceptor(systemServiceEndpointInterceptor)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val proxyDownload = request.url.encodedPath.startsWith("/api/music/v2/") &&
+                    request.url.queryParameter("purpose") == "download"
+                if (proxyDownload) chain.withReadTimeout(65, java.util.concurrent.TimeUnit.SECONDS).proceed(request)
+                else chain.proceed(request)
+            }
             .addInterceptor(encryptionInterceptor)
             .addInterceptor(createHttpLogger())
             .addInterceptor(AuthInterceptor(attachAccountToken = true))

@@ -359,6 +359,8 @@
 
 ## 在线歌单批量操作与下载队列
 
+- 播放根据 `bootstrap.musicLinkProxy.android` 选择新版加密代理，`PlayUrlGetter` 和 music-service 仓库复用原音质与响应结构。下载队列 v5 保留新版批次 ID。新任务按 `musicLinkDownload.android` 走预检和发放时扣次，重启及重签复用持久化任务标识。旧任务继续走原路径。见[跨端契约](../agents/CROSS_MODULE.md)。
+
 - KG/WY 在线歌单 Hero 封面通过 `PlaylistHeroCoverUrl` 生成 500px 优先、原 URL 回退候选；仅处理已识别的平台图片规则，不放大歌曲行缩略图，不把 Hero URL 写回收藏或分享。
 - `OnlinePlaylistBatchActivity` 负责在线歌单歌曲多选，底部固定为“全选 / 反选 / 操作”，操作菜单提供下载、收藏、添加到；复用本地批量管理的歌曲行与选择规则，搜索防抖 150ms，40 条渲染窗口，全选和反选作用于过滤全集，保留筛选外选择。未完整加载时允许手选，禁用全量全选，失败可重试；Intent 只传来源、歌单 ID 和轻量会话引用，重建可重新加载。
 - 单曲与批量添加目标共用 `AddToPlaylistBottomSheet`，支持当前队列、已有自建歌单及新建歌单；新建表单共用 `LocalPlaylistCreateDialog`。超过 100 首添加前确认一次；仅根据实际提交结果清除成功或已存在项的勾选，失败保留。队列追加走 `MusicController.appendSongsLazyWithResult`，保持原顺序且不自动播放。

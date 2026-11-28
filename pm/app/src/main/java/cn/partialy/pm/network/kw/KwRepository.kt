@@ -45,7 +45,7 @@ class KwRepository @Inject constructor(
         // 下载队列已在入队时受理，续传时沿用已受理权限。
         val runtime = snapshot.forMusicService(source, capability, configManager.isLocalMode(),
             acceptedDownload = capability == MusicCapability.DOWNLOAD) ?: return KwUrlResponse()
-        val url = musicServiceRepository.getUrl(source, id, quality, runtime, diagnostic)
+        val url = musicServiceRepository.getUrl(source, id, quality, runtime, diagnostic, usePlaybackProxy = capability == MusicCapability.PLAY)
         return KwUrlResponse(quality = quality, url = url)
     }
 

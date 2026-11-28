@@ -64,15 +64,15 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** 原子发布排队任务，避免重复点击创建双份。 */
-    fun enqueueTask(song: SongInfo, qualityKey: String): DownloadTask? = synchronized(stateLock) {
+    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null): DownloadTask? = synchronized(stateLock) {
         if (!canEnqueue(song, qualityKey)) return@synchronized null
-        createTask(song, qualityKey)
+        createTask(song, qualityKey, taskId, serverBatchId)
     }
 
-    private fun createTask(song: SongInfo, qualityKey: String): DownloadTask {
+    private fun createTask(song: SongInfo, qualityKey: String, taskId: String?, serverBatchId: String?): DownloadTask {
         val now = System.currentTimeMillis()
         val task = DownloadTask(
-            id = UUID.randomUUID().toString(),
+            id = taskId ?: UUID.randomUUID().toString(),
             songId = song.id,
             source = song.type,
             title = song.name,
@@ -92,6 +92,7 @@ class DownloadTaskRepository @Inject constructor(
             updatedAt = now,
             completedAt = null,
             musicServiceExtra = song.musicServiceExtra?.miguPlaybackFields()?.takeIf { song.type == SongType.MIGU },
+            serverDownloadBatchId = serverBatchId,
         )
         publish(task)
         persist(task)
@@ -603,6 +604,7 @@ class DownloadTaskRepository @Inject constructor(
         put("resume_file_modified", resumeFileModified)
         put("pause_reason", pauseReason)
         put("music_service_extra", musicServiceExtra?.let { JSONObject(it).toString() })
+        put("server_download_batch_id", serverDownloadBatchId)
     }
 
     private fun Cursor.toDownloadTask(): DownloadTask {
@@ -646,6 +648,7 @@ class DownloadTaskRepository @Inject constructor(
             resumeResourceIdentity = getNullableString("resume_resource_identity"),
             resumeFileModified = getNullableLong("resume_file_modified"),
             pauseReason = getNullableString("pause_reason"),
+            serverDownloadBatchId = getNullableString("server_download_batch_id"),
             musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
                 runCatching {
                     val data = JSONObject(raw)

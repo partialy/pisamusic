@@ -15,6 +15,9 @@ import cn.partialy.pm.model.pickKgStreamUrl
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.kw.pickUrl
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.api.SystemApiService
+import cn.partialy.pm.network.api.MusicLinkPlayRequest
+import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
@@ -38,6 +41,8 @@ class PlayUrlGetter @Inject constructor(
     private val cloudMusicRepository: CloudMusicRepository,
     private val traceRegistry: PlaybackTraceRegistry,
     private val faultRecorder: PlaybackFaultRecorder,
+    private val systemApi: SystemApiService,
+    private val deviceRequest: DeviceBoundSystemRequest,
 ) {
     internal fun originRouteIdentity(song: SongInfo): String? {
         val runtime = musicServiceRepository.currentRuntime()
@@ -46,8 +51,8 @@ class PlayUrlGetter @Inject constructor(
         if (runtime.musicSources == null) return serviceUrl
         val endpoints = runtime.endpoints
         return when (song.type) {
-            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl).joinToString("|")
-            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1).joinToString("|")
+            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl, "kg" in runtime.musicLinkProxySources).joinToString("|")
+            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1, "wy" in runtime.musicLinkProxySources).joinToString("|")
             else -> serviceUrl
         }
     }
@@ -101,12 +106,10 @@ class PlayUrlGetter @Inject constructor(
             resolveKgPlayUrl(songInfo, choice.quality, diagnostic)
         }
         is DownloadQualityChoice.NeteaseBr -> attempt(songInfo, choice.br.toString(), "PlayUrlGetter.getUrlForChoice.WY.br") { diagnostic ->
-            wyRepository.getSongUrl(songInfo.id, choice.br, diagnostic).getOrThrow().data
-                ?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
+            resolveWyPlayUrl(songInfo.id, diagnostic, bitrate = choice.br)
         }
         is DownloadQualityChoice.NeteaseLevel -> attempt(songInfo, choice.level, "PlayUrlGetter.getUrlForChoice.WY.level") { diagnostic ->
-            wyRepository.getSongUrlV1(songInfo.id, choice.level, diagnostic).getOrThrow().data
-                ?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
+            resolveWyPlayUrl(songInfo.id, diagnostic, level = choice.level)
         }
         is DownloadQualityChoice.Kuwo -> attempt(songInfo, choice.quality, "PlayUrlGetter.getUrlForChoice.KW") { diagnostic ->
             kwRepository.getTrackUrl(songInfo.id, choice.quality, diagnostic).pickUrl().orEmpty()
@@ -134,7 +137,11 @@ class PlayUrlGetter @Inject constructor(
         quality: String,
         diagnostic: PlaybackDiagnosticRequest,
     ): String {
-        val res = kgRepository.getSongUrl(songInfo.id, quality, diagnostic).getOrThrow()
+        val res = if ("kg" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
+            deviceRequest.execute { authorization, token ->
+                systemApi.getKgPlaybackLink(playbackHeaders(authorization, token, diagnostic), songInfo.id, quality)
+            }
+        } else kgRepository.getSongUrl(songInfo.id, quality, diagnostic).getOrThrow()
         if (res.failProcess?.isNotEmpty() == true && res.failProcess.contains("buy")) {
             return "buy"
         }
@@ -170,25 +177,55 @@ class PlayUrlGetter @Inject constructor(
     private suspend fun getWyUrl(songInfo: SongInfo): ResolvedPlayUrl {
         for (level in listOf("jymaster", "hires", "lossless", "exhigh", "standard")) {
             val result = attempt(songInfo, level, "PlayUrlGetter.getWyUrl.level") { diagnostic ->
-                wyRepository.getSongUrlV1(songInfo.id, level, diagnostic).getOrThrow().data
-                    ?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
+                resolveWyPlayUrl(songInfo.id, diagnostic, level = level)
             }
             if (isValidUrl(result.url)) return result
         }
         for (bitrate in listOf(320000, 128000)) {
             val result = attempt(songInfo, bitrate.toString(), "PlayUrlGetter.getWyUrl.bitrate") { diagnostic ->
-                wyRepository.getSongUrl(songInfo.id, bitrate, diagnostic).getOrThrow().data
-                    ?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
+                resolveWyPlayUrl(songInfo.id, diagnostic, bitrate = bitrate)
             }
             if (isValidUrl(result.url)) return result
         }
         return ResolvedPlayUrl("error")
     }
 
+    private suspend fun resolveWyPlayUrl(
+        id: String,
+        diagnostic: PlaybackDiagnosticRequest,
+        level: String? = null,
+        bitrate: Int = 128000,
+    ): String {
+        val result = if ("wy" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
+            deviceRequest.execute { authorization, token ->
+                val headers = playbackHeaders(authorization, token, diagnostic)
+                if (level != null) systemApi.getWyLevelPlaybackLink(headers, id, level)
+                else systemApi.getWyPlaybackLink(headers, id, bitrate)
+            }
+        } else if (level != null) wyRepository.getSongUrlV1(id, level, diagnostic).getOrThrow()
+        else wyRepository.getSongUrl(id, bitrate, diagnostic).getOrThrow()
+        return result.data?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
+    }
+
+    private fun playbackHeaders(authorization: String?, token: String, diagnostic: PlaybackDiagnosticRequest) = buildMap {
+        put("x-pm-device-token", token)
+        if (authorization != null) put("Authorization", authorization)
+        put("X-PM-Playback-Trace-Id", diagnostic.traceId)
+        put("X-PM-Playback-Method", diagnostic.methodName)
+    }
+
     /** 云盘失败不进入第三方播放故障链；临时地址只返回给当次媒体项。 */
     private suspend fun getCloudUrl(songInfo: SongInfo): ResolvedPlayUrl {
         val url = try {
-            cloudMusicRepository.getPlayResource(songInfo.id).url
+            if ("cloud" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
+                deviceRequest.execute { authorization, token ->
+                    val headers = buildMap {
+                        put("x-pm-device-token", token)
+                        if (authorization != null) put("Authorization", authorization)
+                    }
+                    systemApi.getCloudPlaybackLink(headers, MusicLinkPlayRequest(songInfo.id)).url
+                }
+            } else cloudMusicRepository.getPlayResource(songInfo.id).url
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {

@@ -7,6 +7,11 @@ import cn.partialy.pm.download.quota.SongDownloadQuotaResponse
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AndroidStartupResponse
 import cn.partialy.pm.model.BootstrapConfigResponse
+import cn.partialy.pm.model.KgSongUrlResponse
+import cn.partialy.pm.network.wy.WySongUrlResponse
+import cn.partialy.pm.network.musicservice.MusicServiceResponse
+import com.google.gson.JsonObject
+import retrofit2.Response
 import cn.partialy.pm.model.CheckUpdateResponse
 import cn.partialy.pm.model.DiscoverResponse
 import cn.partialy.pm.model.DynamicConfigResponse
@@ -63,6 +68,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.HeaderMap
 import retrofit2.http.PATCH
 import retrofit2.http.Path
 import retrofit2.http.POST
@@ -70,6 +76,55 @@ import retrofit2.http.Query
 import retrofit2.http.Url
 
 interface SystemApiService {
+    @POST("api/music/v2/{source}/song/url?purpose=play")
+    suspend fun getMusicServicePlaybackLink(
+        @Path("source") source: String,
+        @HeaderMap headers: Map<String, String>,
+        @Body body: MusicLinkPlayRequest,
+    ): MusicServiceResponse<String>
+
+    @POST("api/music/v2/cloud/song/url?purpose=play")
+    suspend fun getCloudPlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Body body: MusicLinkPlayRequest,
+    ): CloudMusicSignedResourceDto
+
+    @POST("api/song-downloads/v2/prepare")
+    suspend fun prepareMusicDownloads(
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: SongDownloadAcquireRequest,
+    ): SongDownloadAcquireResponse
+
+    @POST("api/music/v2/{source}/song/url?purpose=download")
+    suspend fun getPreparedDownloadLink(
+        @Path("source") source: String,
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: MusicLinkDownloadRequest,
+    ): Response<JsonObject>
+
+    @GET("api/music/v2/kg/song/url?purpose=play")
+    suspend fun getKgPlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Query("hash") hash: String,
+        @Query("quality") quality: String,
+    ): KgSongUrlResponse
+
+    @GET("api/music/v2/wy/song/url?purpose=play")
+    suspend fun getWyPlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Query("id") id: String,
+        @Query("br") bitrate: Int,
+    ): WySongUrlResponse
+
+    @GET("api/music/v2/wy/song/url/v1?purpose=play")
+    suspend fun getWyLevelPlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Query("id") id: String,
+        @Query("level") level: String,
+    ): WySongUrlResponse
+
     @POST("api/playlist-covers/upload-token")
     suspend fun coverUploadToken(@Header("Authorization") authorization: String,
         @Body body: cn.partialy.pm.playlistcover.CoverTokenRequest): cn.partialy.pm.playlistcover.CoverEnvelope<cn.partialy.pm.playlistcover.CoverToken>

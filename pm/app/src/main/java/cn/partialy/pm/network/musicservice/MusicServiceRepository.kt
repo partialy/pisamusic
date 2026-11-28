@@ -7,6 +7,9 @@ import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.api.MusicLinkPlayRequest
+import cn.partialy.pm.network.api.SystemApiService
+import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.utils.SongCoverUrl
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,6 +45,8 @@ enum class MusicServiceSource(
 @Singleton
 class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
+    private val systemApi: SystemApiService,
+    private val deviceRequest: DeviceBoundSystemRequest,
     private val configManager: ConfigManager,
 ) {
     private val coverRequests = Semaphore(3)
@@ -114,6 +119,7 @@ class MusicServiceRepository @Inject constructor(
         runtime: ConfigManager.RuntimeBootstrapState,
         diagnostic: PlaybackDiagnosticRequest? = null,
         songExtra: Map<String, String>? = null,
+        usePlaybackProxy: Boolean = true,
     ): String {
         val id = songId.trim()
         require(id.isNotBlank() && !configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
@@ -135,7 +141,19 @@ class MusicServiceRepository @Inject constructor(
             ),
             quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
         )
-        val url = api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName).checkedData()
+        val proxyEnabled = usePlaybackProxy && source.platform in runtime.musicLinkProxySources
+        val result = if (proxyEnabled) deviceRequest.execute { authorization, token ->
+            val headers = buildMap {
+                put("x-pm-device-token", token)
+                if (authorization != null) put("Authorization", authorization)
+                if (diagnostic != null) {
+                    put("X-PM-Playback-Trace-Id", diagnostic.traceId)
+                    put("X-PM-Playback-Method", diagnostic.methodName)
+                }
+            }
+            systemApi.getMusicServicePlaybackLink(source.platform, headers, MusicLinkPlayRequest(id, request.quality, request.song.extra))
+        } else api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName)
+        val url = result.checkedData()
         val parsed = url?.toHttpUrlOrNull()
             ?: throw MusicServiceException("music-service 未返回有效播放地址")
         if (source == MusicServiceSource.SODA && parsed.fragment?.startsWith("auth=") == true) {
