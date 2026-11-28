@@ -275,9 +275,19 @@ async function handleRefreshAll() {
 }
 
 async function logout(source: CookieSource) {
-  await clearUserCookie(source);
+  try {
+    await clearUserCookie(source);
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "退出登录失败");
+    return;
+  }
   resetCookieAccountStatus(source);
-  await mineLibrary.clearCandidateCache(source);
+  try {
+    await mineLibrary.clearCandidateCache(source);
+  } catch {
+    window.$message.warning(`${accountMeta[source].name} 已退出登录，歌单缓存清理失败`);
+    return;
+  }
   window.$message.success(`${accountMeta[source].name} 登录 Cookie 已清除`);
 }
 </script>

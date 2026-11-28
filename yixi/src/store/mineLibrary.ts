@@ -132,9 +132,15 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
   }
 
   async function saveCandidateCache(next: ThirdPartyPlaylistCandidateCache) {
-    candidateCache.value = next;
+    // 另一音源的候选列表可能来自响应式状态，跨 contextBridge 前转成普通 DTO。
+    const snapshot: ThirdPartyPlaylistCandidateCache = {
+      kg: normalizeCandidateList("kg", next.kg),
+      wy: normalizeCandidateList("wy", next.wy),
+      updatedAt: next.updatedAt,
+    };
+    candidateCache.value = snapshot;
     candidateCacheLoaded.value = true;
-    await window.electronAPI.setSetting(CANDIDATE_CACHE_SETTING_KEY, next, 1);
+    await window.electronAPI.setSetting(CANDIDATE_CACHE_SETTING_KEY, snapshot, 1);
   }
 
   async function clearCandidateCache(source?: CookieSource) {
