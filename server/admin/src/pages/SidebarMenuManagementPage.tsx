@@ -57,7 +57,7 @@ function createDefaultBuiltinItems(): SidebarBuiltinItem[] {
 const EMPTY_CONFIG: SidebarMenuConfig = {
   builtinItems: createDefaultBuiltinItems(),
   listSections: [],
-  gridSection: { enabled: false, position: "top", items: [] },
+  gridSection: { enabled: false, position: "top", columns: 3, items: [] },
   updatedAt: 0,
 };
 
@@ -130,7 +130,11 @@ export default function SidebarMenuManagementPage() {
         setConfig({
           builtinItems: data.builtinItems?.length ? data.builtinItems : createDefaultBuiltinItems(),
           listSections: data.listSections ?? [],
-          gridSection: data.gridSection ?? { enabled: false, position: "top", items: [] },
+          gridSection: {
+            ...EMPTY_CONFIG.gridSection,
+            ...data.gridSection,
+            columns: data.gridSection?.columns === 4 ? 4 : 3,
+          },
           updatedAt: data.updatedAt ?? 0,
         });
         setDirty(false);
@@ -346,7 +350,7 @@ export default function SidebarMenuManagementPage() {
         message={
           dirty
             ? "当前有未保存的修改，请点击「保存并发布」后客户端才会生效。"
-            : "可管理内置固定项显隐与文案图标、动态横栏多区块及四宫格入口；支持网页链接与 App 原生功能跳转。"
+            : "可管理内置固定项显隐与文案图标、动态横栏多区块及宫格入口，支持网页链接与 App 原生功能跳转。"
         }
         action={
           <Space>
@@ -505,13 +509,14 @@ export default function SidebarMenuManagementPage() {
                   },
                   {
                     key: "grid",
-                    label: `四宫格入口 (${config.gridSection.items.length})`,
+                    label: `宫格入口 (${config.gridSection.items.length})`,
                     children: (
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50/80 p-3">
                           <Space wrap>
-                            <span className="text-sm font-medium">启用四宫格：</span>
+                            <span className="text-sm font-medium">启用宫格</span>
                             <Switch
+                              aria-label="启用宫格"
                               checked={config.gridSection.enabled}
                               onChange={(checked) => {
                                 setDirty(true);
@@ -521,7 +526,24 @@ export default function SidebarMenuManagementPage() {
                                 }));
                               }}
                             />
-                            <span className="ml-2 text-sm font-medium">展示位置：</span>
+                            <span className="ml-2 text-sm font-medium">布局</span>
+                            <Radio.Group
+                              aria-label="宫格布局"
+                              optionType="button"
+                              value={config.gridSection.columns}
+                              onChange={(e) => {
+                                const columns = e.target.value === 4 ? 4 : 3;
+                                setDirty(true);
+                                setConfig((prev) => ({
+                                  ...prev,
+                                  gridSection: { ...prev.gridSection, columns },
+                                }));
+                              }}
+                            >
+                              <Radio.Button value={3}>三宫格</Radio.Button>
+                              <Radio.Button value={4}>四宫格</Radio.Button>
+                            </Radio.Group>
+                            <span className="ml-2 text-sm font-medium">手机侧栏位置</span>
                             <Radio.Group
                               optionType="button"
                               value={config.gridSection.position}
@@ -550,7 +572,7 @@ export default function SidebarMenuManagementPage() {
                               setModalOpen(true);
                             }}
                           >
-                            新增四宫格入口
+                            新增宫格入口
                           </Button>
                         </div>
 

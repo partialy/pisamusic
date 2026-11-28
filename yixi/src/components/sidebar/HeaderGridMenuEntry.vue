@@ -30,7 +30,12 @@
         </n-tooltip>
       </template>
 
-      <div class="grid-menu-panel" role="menu" aria-label="快捷入口四宫格">
+      <div
+        class="grid-menu-panel"
+        :class="{ 'grid-menu-panel--four-columns': sidebarMenuStore.gridColumns === 4 }"
+        role="menu"
+        aria-label="快捷入口"
+      >
         <button
           v-for="item in sidebarMenuStore.gridItems"
           :key="item.id"
@@ -57,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NIcon, NPopover, NTooltip } from "naive-ui";
 import { LayoutGrid } from "lucide-vue-next";
@@ -72,14 +77,14 @@ const router = useRouter();
 const sidebarMenuStore = useSidebarMenuStore();
 const popoverOpen = ref(false);
 
-const popoverStyle = {
-  width: "320px",
+const popoverStyle = computed(() => ({
+  width: sidebarMenuStore.gridColumns === 4 ? "320px" : "246px",
   padding: "12px",
   background: "var(--surface-solid)",
   border: "1px solid var(--border-subtle)",
   borderRadius: "var(--radius-control)",
   boxShadow: "var(--shadow-elevated)",
-};
+}));
 
 function handleItemClick(item: PublicSidebarMenuItem) {
   popoverOpen.value = false;
@@ -137,8 +142,12 @@ function handleItemClick(item: PublicSidebarMenuItem) {
 
 .grid-menu-panel {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+
+.grid-menu-panel--four-columns {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .grid-menu-cell {

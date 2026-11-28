@@ -86,7 +86,7 @@
           <n-icon :component="DebugIcon" class="icon" />
         </template>
       </n-button>
-      <!-- 顶栏四宫格快捷入口（位于定时关闭左侧） -->
+      <!-- 顶栏快捷入口（位于定时关闭左侧） -->
       <HeaderGridMenuEntry />
       <!-- 定时关闭入口（位于设置左侧） -->
       <SleepTimerEntry class="sleep-timer-entry" />

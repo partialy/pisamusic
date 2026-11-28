@@ -1,6 +1,6 @@
 # 获取侧栏动态菜单配置
 
-用于 Android 客户端获取侧栏内置项显隐/覆盖配置、多区块横栏入口与四宫格入口的公开配置（亦会随 `POST /api/config/startup` 冷启动聚合下发）。
+用于客户端获取侧栏内置项显隐与覆盖配置、多区块横栏和宫格入口。Android 与桌面端的冷启动接口也会聚合下发。
 
 - **请求方法**：`GET`
 - **请求路径**：`/api/config/sidebar-menu`
@@ -87,6 +87,7 @@
     "gridSection": {
       "enabled": true,
       "position": "top",
+      "columns": 3,
       "items": [
         {
           "id": "grid-1",
@@ -118,4 +119,5 @@
 - `badgeVersion`：一次性红点版本号，客户端按 `id:badgeVersion` 记录消除状态。
 - `openType`：`web`（带顶栏网页）| `fullscreen_web`（全屏无顶栏网页）| `app_action`（打开 App 原生页面或功能）。
 - `actionKey`：当 `openType = "app_action"` 时生效，支持：`discover`、`announcements`、`check_update`、`feedback`、`scan`、`settings`、`login`、`profile`、`about`、`share_app`、`data_management`、`download_settings`、`playback_settings`。
-- `gridSection.position`：`top`（内置列表上方）| `bottom`（列表最下方）。
+- `gridSection.position` 控制手机侧栏位置。`top` 为内置列表上方，`bottom` 为列表最下方。桌面端从顶栏打开。
+- `gridSection.columns` 为每行列数，可选 `3` 或 `4`。字段缺省时使用三列。

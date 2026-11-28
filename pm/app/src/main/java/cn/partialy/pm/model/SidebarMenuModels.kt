@@ -36,6 +36,7 @@ data class SidebarGridSectionDto(
     val enabled: Boolean = false,
     val position: String = "top",
     val items: List<SidebarMenuItemDto> = emptyList(),
+    val columns: Int = 3,
 )
 
 data class SidebarMenuItemDto(

@@ -113,6 +113,9 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
       if (state.localMode) return [];
       return normalizeGridItems(state.rawConfig);
     },
+    gridColumns(state): 3 | 4 {
+      return state.rawConfig.gridSection?.columns === 4 ? 4 : 3;
+    },
     hasListSections(): boolean {
       return this.listSections.length > 0;
     },
