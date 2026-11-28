@@ -293,6 +293,32 @@ configRouter.get("/h5-preview/verify", async (req, res) => {
   }
 });
 
+configRouter.get("/h5-music-sources", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const { cfg, state } = await blockedResponse();
+    if (state.blocked) {
+      res.status(403).json(fail(state.reason, -233));
+      return;
+    }
+    const config = cfg.bootstrap.musicSources;
+    if (!config) {
+      res.status(503).json(fail("音源配置暂不可用", 503));
+      return;
+    }
+    const sources = Object.entries(config.sources).filter(([, source]) => source.enabled);
+    res.json(ok({
+      sources: Object.fromEntries(sources.map(([id]) => [id, { enabled: true }])),
+      qualities: Object.fromEntries(sources.map(([id]) => [
+        id,
+        (config.qualities[id as keyof typeof config.qualities] ?? []).map(({ key, label }) => ({ key, label })),
+      ])),
+    }));
+  } catch (e) {
+    res.status(500).json(fail(e instanceof Error ? e.message : "读取音质配置失败", 500));
+  }
+});
+
 configRouter.get("/h5-nav", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {

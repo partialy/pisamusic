@@ -80,6 +80,7 @@
 | 获取侧栏动态菜单配置 | `GET` | `/api/config/sidebar-menu` | 无 (加密) | [./config/getSidebarMenu.md](./config/getSidebarMenu.md) |
 | 校验后台 H5 预览令牌 | `GET` | `/api/config/h5-preview/verify` | 无 (明文) | [./businessPages/overview.md](./businessPages/overview.md) |
 | 获取单条动态配置 | `GET` | `/api/config/get` | 无 (明文) | [./config/getDynamicConfig.md](./config/getDynamicConfig.md) |
+| H5 音质说明 | `GET` | `/api/config/h5-music-sources` | 无 (强制明文) | [./config/getH5MusicSources.md](./config/getH5MusicSources.md) |
 | 获取用户服务协议 | `GET` | `/api/config/agreement` | 无 (明文) | [./config/getAgreement.md](./config/getAgreement.md) |
 | 获取隐私政策 | `GET` | `/api/config/privacy-policy` | 无 (明文) | [./config/getPrivacyPolicy.md](./config/getPrivacyPolicy.md) |
 | 获取系统公告列表 | `GET` | `/api/config/announcements` | 无 (明文) | [./config/getAnnouncements.md](./config/getAnnouncements.md) |
