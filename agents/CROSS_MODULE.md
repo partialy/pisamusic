@@ -4,6 +4,8 @@
 
 ## 账号、权益与同步
 
+- PM 和 yixi 系统账号登录入口异步读取 [`login_page_notice`](../server/apidoc/config/getDynamicConfig.md#登录通知)。两端提取首条有效 `title="1"` 条目作为左上角标题，正文最多展示三行，溢出区域可滚动。无有效通知时隐藏该区域。
+
 - Server管理员与用户JWT均绑定当前数据库的 `installationId`。独立安装的数据库隔离登录态，完整复制保留源身份；升级前不带该字段的旧token需要重新登录，用户DTO与同步协议不变。未安装或复制未完成时业务HTTP/Socket返回不可用，安装流程仅由Admin处理，见[首次安装](../server/apidoc/system/setup.md)。
 
 - 手机端与桌面端账号由外层 `server/` 的 `/api/auth/*` 提供服务，支持邮箱/手机号验证码注册、用户名/邮箱/手机号密码登录、邮箱/手机号验证码登录和 7 天 token 刷新。收藏/歌单同步由 `/api/sync/*` 提供服务，使用账号 `Authorization: Bearer <userToken>` 鉴权并按用户隔离数据；两端同步入口均基于账号登录，账号切换时同步游标必须按账号隔离并重新 seed 本地 outbox；旧同步码绑定空间流程已废弃，不要恢复 `/api/sync/spaces*`。
@@ -27,6 +29,11 @@
 - 上行支持可选 `baseVersion`（实体已知最近 `server_version`）与服务端 `serverTime` 对齐的 HLC 时钟：`baseVersion >= item.server_version` 判定为因果快进，并发冲突（`baseVersion < item.server_version`）仍按 `itemKey` 集合独立合并 + LWW 裁决并返回 `appliedItems` / `rejectedItems` / `conflicts`；客户端须将同步水位、实体版本表与本地操作日志持久化到 SQLite（`pm` DB v18 / `yixi` Schema v11），同账号登出保留水位与已 seed 状态（避免重登全量 re-seed 用当前时间复活云端删除），首次 seed 沿用本地持久化历史时间。
 - 服务端兼容旧端 `changes` 字段；旧端无快照能力声明时，日志不足需返回可完整消费的兼容快照。回声过滤只应用于 delta，快照必须包含本设备来源的权威状态。设备标识使用稳定持久化身份，不能以厂商和型号作为去重身份。
 - Android“删除全部数据”只清本机，不删除云端；同时清理本机 pending 并将当前账号游标重置到 0、保持无需重新 seed，下次同步可恢复云端数据。收藏备份 ZIP 继续使用 `loveList.json` 条目，由 SQLite 按需生成，应用不再维护该文件的运行时镜像。
+
+## 发现页与业务 H5
+
+- Admin 通过「系统配置 → 发现页配置」保存页面 URL，业务 H5 与「运营与发布 → 业务页面」保存的 origin 对齐。未配置业务域名时，官方站点下的 `/h5` 可作为默认业务来源。
+- [发现页接口](../server/apidoc/config/getDiscover.md)通过 `businessH5` 标识可接宿主的配置。PM 用来源限定的 WebMessage 通道，yixi 用桌面 WebHost。普通网页和本地模板沿用发现页各自的加载路径。生产客户端仅给 HTTPS 业务页面提供桥接。
 
 ## 公告与专属消息
 
