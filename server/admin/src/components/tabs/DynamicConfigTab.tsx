@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   Button,
   Card,
+  Dropdown,
   Input,
   Modal,
   Popconfirm,
@@ -15,13 +16,19 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
-import { DYNAMIC_CONFIG_TYPE_META, DYNAMIC_CONFIG_TYPE_OPTIONS } from "../../constants/dynamicConfig";
+import {
+  DYNAMIC_CONFIG_PRESETS,
+  DYNAMIC_CONFIG_TYPE_META,
+  DYNAMIC_CONFIG_TYPE_OPTIONS,
+  type DynamicConfigPreset,
+} from "../../constants/dynamicConfig";
 import { ModalTitle } from "../ui/ModalTitle";
 import type { DynamicConfigItem, DynamicConfigType } from "../../types/config";
 
@@ -31,7 +38,8 @@ type Props = {
   items: DynamicConfigItem[];
   themeColor: string;
   loading: boolean;
-  onCreate: () => void;
+  quickAddReady: boolean;
+  onCreate: (preset?: DynamicConfigPreset) => void;
   onEdit: (item: DynamicConfigItem) => void;
   onDelete: (item: DynamicConfigItem) => void;
 };
@@ -45,6 +53,7 @@ export default function DynamicConfigTab({
   items,
   themeColor: _,
   loading,
+  quickAddReady,
   onCreate,
   onEdit,
   onDelete,
@@ -52,6 +61,8 @@ export default function DynamicConfigTab({
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [previewHtmlItem, setPreviewHtmlItem] = useState<DynamicConfigItem | null>(null);
+  const savedIds = new Set(items.map((item) => item.id.toLowerCase()));
+  const availablePresets = DYNAMIC_CONFIG_PRESETS.filter((preset) => !savedIds.has(preset.id));
 
   const filteredItems = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -160,13 +171,26 @@ export default function DynamicConfigTab({
           </div>
         }
         extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={onCreate}
-          >
-            新增配置
-          </Button>
+          <Space>
+            <Dropdown
+              disabled={!quickAddReady}
+              trigger={["click"]}
+              menu={{
+                items: availablePresets.length
+                  ? availablePresets.map(({ id, name }) => ({ key: id, label: `${name}（${id}）` }))
+                  : [{ key: "empty", label: "暂无未配置的预设", disabled: true }],
+                onClick: ({ key }) => {
+                  const preset = availablePresets.find((item) => item.id === key);
+                  if (preset) onCreate(preset);
+                },
+              }}
+            >
+              <Button disabled={!quickAddReady}>快速添加 <DownOutlined /></Button>
+            </Dropdown>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => onCreate()}>
+              新增配置
+            </Button>
+          </Space>
         }
       >
         <div className="mb-4 flex flex-wrap items-center gap-3">

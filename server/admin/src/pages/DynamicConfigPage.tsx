@@ -9,6 +9,7 @@ import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import DynamicConfigTab from "../components/tabs/DynamicConfigTab";
 import DynamicConfigModal from "../components/modals/DynamicConfigModal";
+import type { DynamicConfigPreset } from "../constants/dynamicConfig";
 
 const NEW_DYNAMIC_CONFIG: DynamicConfigItem = {
   id: "",
@@ -20,15 +21,17 @@ const NEW_DYNAMIC_CONFIG: DynamicConfigItem = {
 
 export default function DynamicConfigPage() {
   const { themeColor } = useAdminLayout();
-  const { dynamicConfigs, setDynamicConfigs, dynamicConfigLoading } = useAdminConfigWorkspace();
+  const { dynamicConfigs, setDynamicConfigs, dynamicConfigLoading, hydrated, loadError } = useAdminConfigWorkspace();
 
   const [editingDynamicConfig, setEditingDynamicConfig] = useState<DynamicConfigItem | null>(null);
   const [editingDynamicConfigIsNew, setEditingDynamicConfigIsNew] = useState(true);
   const [dynamicConfigSaving, setDynamicConfigSaving] = useState(false);
 
-  const handleAddDynamicConfig = () => {
+  const handleAddDynamicConfig = (preset?: DynamicConfigPreset) => {
     setEditingDynamicConfigIsNew(true);
-    setEditingDynamicConfig({ ...NEW_DYNAMIC_CONFIG });
+    setEditingDynamicConfig(
+      preset ? { ...NEW_DYNAMIC_CONFIG, id: preset.id, type: preset.type, content: preset.content } : { ...NEW_DYNAMIC_CONFIG },
+    );
   };
 
   const handleEditDynamicConfig = (item: DynamicConfigItem) => {
@@ -79,6 +82,7 @@ export default function DynamicConfigPage() {
         items={dynamicConfigs}
         themeColor={themeColor}
         loading={dynamicConfigLoading}
+        quickAddReady={hydrated && !dynamicConfigLoading && !loadError}
         onCreate={handleAddDynamicConfig}
         onEdit={handleEditDynamicConfig}
         onDelete={(item) => void handleDeleteDynamicConfig(item)}
