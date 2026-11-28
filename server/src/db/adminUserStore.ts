@@ -1,6 +1,7 @@
 import { detachDeletedUserCovers } from "./playlistCoverStore";
 import { deleteSubjectQuotaState } from "./songDownloadStore";
 import { lockSyncUser } from "./syncStore";
+import { deleteUserPermissionInTx } from "./userPermissionStore";
 import { type DbClient as DatabaseSync } from "./core/types";
 import {
   applyVipGrantInTx,
@@ -487,6 +488,7 @@ export async function deleteAdminUser(id: string): Promise<boolean> {
     await lockSyncUser(tx,id);
     await detachDeletedUserCovers(tx,id);
     await deleteSubjectQuotaState(tx, "user", id);
+    await deleteUserPermissionInTx(tx, id);
     const result = await tx.execute("DELETE FROM users WHERE id=?", [id]);
     return result.affectedRows > 0;
   });

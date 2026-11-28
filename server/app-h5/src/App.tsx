@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
+import BoostQuotaPage from "./pages/BoostQuotaPage";
+import CheckinHistoryPage from "./pages/CheckinHistoryPage";
+import CheckinPage from "./pages/CheckinPage";
 import QualityGuidePage from "./pages/QualityGuidePage";
+import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
-import {
-  BoostQuotaPage,
-  GenericPlaceholderPage,
-  QuotaQueryPage,
-  ServiceHomePage,
-} from "./pages/PlaceholderPages";
+import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
-import { verifyEmbeddedHostAccess } from "./utils/hostBridge";
+import { isElectronDesktopHost, useIsPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
 import {
   applyParentPreviewMessage,
   markAdminPreviewAuthorized,
@@ -21,15 +20,39 @@ import {
 
 export default function App() {
   useAppTheme();
+  const isPc = useIsPcPlatform();
 
-  const [nativeHostAllowed] = useState(() => verifyEmbeddedHostAccess().allowed);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isPc) {
+      document.documentElement.setAttribute("data-platform", "pc");
+    } else {
+      document.documentElement.removeAttribute("data-platform");
+    }
+    if (isElectronDesktopHost()) {
+      document.documentElement.setAttribute("data-host", "electron");
+    } else {
+      document.documentElement.removeAttribute("data-host");
+    }
+    applyDocumentTheme(resolveAppDarkMode());
+  }, [isPc]);
+
+  const [nativeHostAllowed, setNativeHostAllowed] = useState<boolean | null>(null);
   const [adminPreviewReq] = useState(() => parseAdminPreviewRequest());
   const [previewVerifyStatus, setPreviewVerifyStatus] = useState<"idle" | "verifying" | "authorized" | "denied">(() =>
-    nativeHostAllowed || !adminPreviewReq.isAdminPreview ? "idle" : "verifying",
+    adminPreviewReq.isAdminPreview ? "verifying" : "idle",
   );
 
   useEffect(() => {
-    if (nativeHostAllowed || !adminPreviewReq.isAdminPreview) return;
+    let active = true;
+    void verifyEmbeddedHostAccess().then(({ allowed }) => {
+      if (active) setNativeHostAllowed(allowed);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (nativeHostAllowed !== false || !adminPreviewReq.isAdminPreview) return;
     const controller = new AbortController();
     setPreviewVerifyStatus("verifying");
 
@@ -68,6 +91,7 @@ export default function App() {
     return () => window.removeEventListener("message", onMessage);
   }, [previewVerifyStatus]);
 
+  if (nativeHostAllowed === null) return null;
   if (!nativeHostAllowed && adminPreviewReq.isAdminPreview) {
     if (previewVerifyStatus === "verifying") {
       return (
@@ -91,18 +115,14 @@ export default function App() {
         <Route path="/quality" element={<QualityGuidePage />} />
         <Route path="/quota" element={<QuotaQueryPage />} />
         <Route path="/boost" element={<BoostQuotaPage />} />
-        <Route
-          path="/checkin"
-          element={<GenericPlaceholderPage title="每日签到" description="签到领取额外下载次数（后续开放）。" />}
-        />
+        <Route path="/checkin" element={<CheckinPage />} />
+        <Route path="/checkin/history" element={<CheckinHistoryPage />} />
         <Route
           path="/activity"
           element={<GenericPlaceholderPage title="活动中心" description="限时活动与福利任务说明（后续开放）。" />}
         />
-        <Route
-          path="/redeem"
-          element={<GenericPlaceholderPage title="兑换码中心" description="输入兑换码领取 VIP 时长或额外下载次数（后续开放）。" />}
-        />
+        <Route path="/redeem" element={<ComingSoonPage title="兑换码中心" />} />
+        <Route path="/contact" element={<ComingSoonPage title="联系作者" />} />
         <Route
           path="/docs"
           element={<GenericPlaceholderPage title="使用文档与常见问题" description="功能指引与常见问题解答（后续开放）。" />}

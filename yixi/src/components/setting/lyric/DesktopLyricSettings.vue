@@ -17,6 +17,17 @@
           @update:value="changeStyle"
         />
       </LyricSettingRow>
+      <LyricSettingRow
+        title="副歌词显示"
+        description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。"
+      >
+        <n-select
+          :value="form.secondaryLyricMode"
+          :options="secondaryLyricOptions"
+          aria-label="桌面歌词副歌词显示"
+          @update:value="(value) => patchImmediately({ secondaryLyricMode: value })"
+        />
+      </LyricSettingRow>
       <n-collapse :key="form.style" class="style-parameters">
         <n-collapse-item :title="`${currentStyleMeta.label}参数`" :name="form.style">
           <LyricStyleParams
@@ -150,6 +161,11 @@ const message = useMessage();
 
 const fontOptions = computed(() => getLyricFontOptions(form.value.fontFamily, true));
 const fpsOptions = LYRIC_FPS_OPTIONS;
+const secondaryLyricOptions = [
+  { label: "翻译", value: "translation" },
+  { label: "音译", value: "romanization" },
+  { label: "关闭", value: "off" },
+];
 const styleSelectOptions = DESKTOP_LYRIC_STYLE_OPTIONS.map((item) => ({
   label: item.label,
   value: item.value,

@@ -9,9 +9,12 @@ import { parseCookieHeader, UserCookieStore } from "./cookieStore";
 import { buildUrl, requestSignedGatewayWithCookie } from "./cookieRequest";
 import type {
   CookieAccountProfile,
+  CookieAutoRefreshState,
+  CookieBatchRefreshResult,
   CookieSource,
   CookieDebugApiResult,
   CookieFileExportResult,
+  CookieLoginValidity,
   CookieRefreshResult,
   KgQrLoginSnapshot,
   KgQrLoginStatus,
@@ -22,7 +25,10 @@ import type {
 const stores: Partial<Record<CookieSource, UserCookieStore>> = {};
 const kgQrSessions = new Map<string, { key: string; expiresAt: number }>();
 const KG_REFRESH_SETTING_KEY = "cookie-kg-refresh-state";
+const COOKIE_AUTO_REFRESH_SETTING_KEY = "cookie-auto-refresh-state";
 const KG_REFRESH_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const AUTO_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let refreshAllInFlight: Promise<CookieBatchRefreshResult> | null = null;
 
 const WY_MOBILE_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
@@ -200,14 +206,231 @@ export async function getCookieAccountProfile(payload: { source: CookieSource })
 
 export async function refreshCookieAccount(payload: { source: CookieSource }): Promise<CookieRefreshResult> {
   if (payload.source === "wy") {
+    return refreshWyCookie();
+  }
+  return refreshKgCookieForce();
+}
+
+async function refreshKgCookieForce(): Promise<CookieRefreshResult> {
+  try {
+    const cookie = getStore("kg").getHeader();
+    if (!cookie) return kgRefreshResult(false, false, "酷狗账号暂未登录");
+    const cookieMap = parseCookieHeader(cookie);
+    const token = cookieMap.get("token") ?? "";
+    const userid = cookieMap.get("userid") ?? "";
+    if (!token || !userid) return kgRefreshResult(false, false, "酷狗 Cookie 缺少 userid 或 token");
+
+    const lastRefreshAt = await finalizeKgLoginSession(token, userid);
+    const profile = await getKgAccountProfile();
+    if (!profile.loggedIn || profile.validity === "expired") {
+      return {
+        source: "kg",
+        success: false,
+        refreshed: true,
+        profile,
+        lastRefreshAt,
+        message: "酷狗登录已过期，请重新登录",
+      };
+    }
+    return {
+      source: "kg",
+      success: true,
+      refreshed: true,
+      profile,
+      lastRefreshAt,
+      message: "酷狗 Cookie 刷新成功",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return kgRefreshResult(false, false, message || "酷狗 Cookie 刷新失败");
+  }
+}
+
+async function refreshWyCookie(): Promise<CookieRefreshResult> {
+  try {
+    const currentCookie = getStore("wy").getHeader();
+    if (!currentCookie || !parseCookieHeader(currentCookie).get("MUSIC_U")) {
+      return {
+        source: "wy",
+        success: false,
+        refreshed: false,
+        message: "网易云账号暂未登录",
+      };
+    }
+    const endpoints = await getRuntimeEndpointsCached();
+    const response = await requestSignedGatewayWithCookie<{ code?: number; cookie?: string }>(
+      buildUrl(endpoints.wyServer, "/login/refresh", { timestamp: Date.now() }),
+      {
+        cookie: currentCookie,
+      },
+    );
+    const body = response.data;
+    if (!response.ok || body?.code !== 200) {
+      const profile = await getWyAccountProfile().catch(() => emptyProfile("wy", true, "expired"));
+      return {
+        source: "wy",
+        success: false,
+        refreshed: false,
+        profile,
+        message: "网易云登录已过期，请重新登录",
+      };
+    }
+    const rawCookie = typeof body?.cookie === "string" ? body.cookie.replace(/;;/g, ";") : "";
+    const refreshedMusicU = parseCookieHeader(rawCookie).get("MUSIC_U") ?? "";
+    if (!refreshedMusicU || refreshedMusicU === "null" || refreshedMusicU === "undefined") {
+      return {
+        source: "wy",
+        success: false,
+        refreshed: false,
+        message: "网易云刷新响应缺少 MUSIC_U，请重新登录",
+      };
+    }
+
+    const mergedMap = parseCookieHeader(currentCookie);
+    mergedMap.set("MUSIC_U", refreshedMusicU);
+    const mergedHeader = [...mergedMap.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+    getStore("wy").replaceCookie(mergedHeader);
+
+    const profile = await getWyAccountProfile();
+    const lastRefreshAt = new Date().toISOString();
+    if (profile.validity === "expired" || !profile.loggedIn) {
+      return {
+        source: "wy",
+        success: false,
+        refreshed: true,
+        profile,
+        lastRefreshAt,
+        message: "网易云登录已过期，请重新登录",
+      };
+    }
+    return {
+      source: "wy",
+      success: true,
+      refreshed: true,
+      profile,
+      lastRefreshAt,
+      message: "网易云 Cookie 刷新成功",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     return {
       source: "wy",
       success: false,
       refreshed: false,
-      message: "网易云账号需要重新打开网页登录",
+      message: message || "网易云 Cookie 刷新失败",
     };
   }
-  return refreshKgCookieIfNeeded("manual");
+}
+
+export function getCookieRefreshState(): CookieAutoRefreshState {
+  const saved = getAppDatabase().getSetting<Partial<CookieAutoRefreshState>>(COOKIE_AUTO_REFRESH_SETTING_KEY)?.value;
+  return {
+    autoRefresh: saved?.autoRefresh === true,
+    refreshing: Boolean(refreshAllInFlight),
+    lastAttemptAt: typeof saved?.lastAttemptAt === "number" && Number.isFinite(saved.lastAttemptAt) ? saved.lastAttemptAt : 0,
+    lastSucceeded: typeof saved?.lastSucceeded === "boolean" ? saved.lastSucceeded : null,
+    lastFailedSources: Array.isArray(saved?.lastFailedSources)
+      ? saved.lastFailedSources.filter((s): s is CookieSource => s === "kg" || s === "wy")
+      : [],
+  };
+}
+
+function saveCookieRefreshState(patch: Partial<CookieAutoRefreshState>): CookieAutoRefreshState {
+  const current = getCookieRefreshState();
+  const next: CookieAutoRefreshState = {
+    autoRefresh: patch.autoRefresh ?? current.autoRefresh,
+    refreshing: Boolean(refreshAllInFlight),
+    lastAttemptAt: patch.lastAttemptAt ?? current.lastAttemptAt,
+    lastSucceeded: patch.lastSucceeded !== undefined ? patch.lastSucceeded : current.lastSucceeded,
+    lastFailedSources: patch.lastFailedSources ?? current.lastFailedSources,
+  };
+  getAppDatabase().setSetting(
+    COOKIE_AUTO_REFRESH_SETTING_KEY,
+    {
+      autoRefresh: next.autoRefresh,
+      lastAttemptAt: next.lastAttemptAt,
+      lastSucceeded: next.lastSucceeded,
+      lastFailedSources: next.lastFailedSources,
+    },
+    1,
+  );
+  return next;
+}
+
+export function setCookieAutoRefresh(enabled: boolean): CookieAutoRefreshState {
+  return saveCookieRefreshState({ autoRefresh: Boolean(enabled) });
+}
+
+export async function refreshAllCookieAccounts(
+  options: { onlyIfDue?: boolean } = {},
+): Promise<CookieBatchRefreshResult> {
+  if (refreshAllInFlight) {
+    return options.onlyIfDue
+      ? {
+          skipped: true,
+          succeeded: getCookieRefreshState().lastSucceeded !== false,
+          failedSources: [],
+          results: [],
+          state: getCookieRefreshState(),
+        }
+      : refreshAllInFlight;
+  }
+
+  const state = getCookieRefreshState();
+  if (options.onlyIfDue) {
+    const elapsed = Date.now() - state.lastAttemptAt;
+    if (!state.autoRefresh || (state.lastAttemptAt > 0 && elapsed <= AUTO_REFRESH_INTERVAL_MS)) {
+      return {
+        skipped: true,
+        succeeded: state.lastSucceeded !== false,
+        failedSources: [],
+        results: [],
+        state,
+      };
+    }
+  }
+
+  const activeSources: CookieSource[] = [];
+  if (getStore("kg").getHeader()) activeSources.push("kg");
+  if (getStore("wy").getHeader() && parseCookieHeader(getStore("wy").getHeader()).get("MUSIC_U")) {
+    activeSources.push("wy");
+  }
+  if (!activeSources.length) {
+    return {
+      skipped: true,
+      succeeded: true,
+      failedSources: [],
+      results: [],
+      state,
+    };
+  }
+
+  const task = (async (): Promise<CookieBatchRefreshResult> => {
+    const settled = await Promise.all(
+      activeSources.map((source) => refreshCookieAccount({ source })),
+    );
+    const failedSources = settled.filter((r) => !r.success).map((r) => r.source);
+    const succeeded = failedSources.length === 0;
+    const nextState = saveCookieRefreshState({
+      lastAttemptAt: Date.now(),
+      lastSucceeded: succeeded,
+      lastFailedSources: failedSources,
+    });
+    return {
+      skipped: false,
+      succeeded,
+      failedSources,
+      results: settled,
+      state: { ...nextState, refreshing: false },
+    };
+  })().finally(() => {
+    if (refreshAllInFlight === task) {
+      refreshAllInFlight = null;
+    }
+  });
+
+  refreshAllInFlight = task;
+  return task;
 }
 
 export async function refreshKgCookieIfNeeded(
@@ -224,7 +447,7 @@ export async function refreshKgCookieIfNeeded(
 
     const state = getKgRefreshState();
     const now = Date.now();
-    if (!shouldRefreshKgCookie(state.lastRefreshAt, now)) {
+    if (trigger !== "manual" && !shouldRefreshKgCookie(state.lastRefreshAt, now)) {
       return kgRefreshResult(true, false, "酷狗 Cookie 刷新成功", state.lastRefreshAt);
     }
 
@@ -347,67 +570,99 @@ export async function exportCookieJsonFiles(): Promise<CookieFileExportResult> {
 
 async function getKgAccountProfile(): Promise<CookieAccountProfile> {
   const cookie = getStore("kg").getHeader();
-  if (!cookie) return emptyProfile("kg");
+  if (!cookie) return emptyProfile("kg", false, "unchecked");
   const cookieMap = parseCookieHeader(cookie);
   const token = cookieMap.get("token") ?? "";
   const userid = cookieMap.get("userid") ?? "";
-  if (!token || !userid) return emptyProfile("kg");
+  if (!token || !userid) return emptyProfile("kg", true, "expired");
 
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGatewayWithCookie<Record<string, unknown>>(
-    buildUrl(endpoints.kgServer, "/user/detail", {}),
-    {
-      store: getStore("kg"),
+  try {
+    const endpoints = await getRuntimeEndpointsCached();
+    const response = await requestSignedGatewayWithCookie<Record<string, unknown>>(
+      buildUrl(endpoints.kgServer, "/user/detail", {}),
+      {
+        store: getStore("kg"),
+      }
+    );
+    const root = objectRecord(response.data) ?? {};
+    const data = objectRecord(root.data) ?? root;
+    const playlistFallback = await getKgProfileFallback(data);
+    const vipType = scalar(data.vip_type) || cookieMap.get("vip_type") || "0";
+    const userId = scalar(data.userid) || scalar(data.user_id) || scalar(data.id) || userid;
+    const nickname = scalar(data.nickname) || scalar(data.username) || scalar(data.user_name) || playlistFallback.nickname;
+    const avatar =
+      scalar(data.arttoy_avatar) ||
+      scalar(data.avatar) ||
+      scalar(data.pic) ||
+      scalar(data.img) ||
+      playlistFallback.avatar;
+    const loggedIn = isKgProfileLoggedIn(root, userId, nickname, avatar);
+
+    return {
+      source: "kg",
+      loggedIn,
+      hasCookie: true,
+      validity: loggedIn ? "valid" : "expired",
+      userId,
+      nickname: nickname || "酷狗用户",
+      avatar,
+      isVip: Number(vipType) > 0,
+      expiresAt: scalar(data.vip_end_time),
+      raw: response.data,
+    };
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    if (status === 502 || status === 401) {
+      return {
+        ...emptyProfile("kg", true, "expired"),
+        userId: userid,
+      };
     }
-  );
-  const root = objectRecord(response.data) ?? {};
-  const data = objectRecord(root.data) ?? root;
-  const playlistFallback = await getKgProfileFallback(data);
-  const vipType = scalar(data.vip_type) || cookieMap.get("vip_type") || "0";
-  const userId = scalar(data.userid) || scalar(data.user_id) || scalar(data.id) || userid;
-  const nickname = scalar(data.nickname) || scalar(data.username) || scalar(data.user_name) || playlistFallback.nickname;
-  const avatar =
-    scalar(data.arttoy_avatar) ||
-    scalar(data.avatar) ||
-    scalar(data.pic) ||
-    scalar(data.img) ||
-    playlistFallback.avatar;
-
-  return {
-    source: "kg",
-    loggedIn: isKgProfileLoggedIn(root, userId, nickname, avatar),
-    userId,
-    nickname: nickname || "酷狗用户",
-    avatar,
-    isVip: Number(vipType) > 0,
-    expiresAt: scalar(data.vip_end_time),
-    raw: response.data,
-  };
+    return {
+      ...emptyProfile("kg", true, "unchecked"),
+      userId: userid,
+    };
+  }
 }
 
 async function getWyAccountProfile(): Promise<CookieAccountProfile> {
   const cookie = getStore("wy").getHeader();
-  if (!cookie || !cookie.includes("MUSIC_U=")) return emptyProfile("wy");
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGatewayWithCookie<WyAccountResponse>(
-    buildUrl(endpoints.wyServer, "/user/account", {}),
-    {
-      store: getStore("wy"),
+  if (!cookie || !cookie.includes("MUSIC_U=")) return emptyProfile("wy", false, "unchecked");
+  try {
+    const endpoints = await getRuntimeEndpointsCached();
+    const response = await requestSignedGatewayWithCookie<WyAccountResponse>(
+      buildUrl(endpoints.wyServer, "/user/account", {}),
+      {
+        store: getStore("wy"),
+      }
+    );
+    const code = Number(response.data?.code ?? 0);
+    const account = response.data?.account;
+    const profile = response.data?.profile;
+    const userId = profile?.userId ?? account?.id ?? "";
+    if (code === 301 || code === 401 || (code === 200 && !userId)) {
+      return emptyProfile("wy", true, "expired");
     }
-  );
-  const account = response.data?.account;
-  const profile = response.data?.profile;
-  const userId = profile?.userId ?? account?.id ?? "";
-  return {
-    source: "wy",
-    loggedIn: response.data?.code === 200 && Boolean(userId),
-    userId: String(userId || ""),
-    nickname: profile?.nickname || account?.userName || "网易云用户",
-    avatar: profile?.avatarUrl || "",
-    isVip: Boolean(account?.vipType || profile?.vipType),
-    expiresAt: profile?.viptypeVersion ? new Date(profile.viptypeVersion).toISOString() : "",
-    raw: response.data,
-  };
+    const loggedIn = code === 200 && Boolean(userId);
+    return {
+      source: "wy",
+      loggedIn,
+      hasCookie: true,
+      validity: loggedIn ? "valid" : "unchecked",
+      userId: String(userId || ""),
+      nickname: profile?.nickname || account?.userName || "网易云用户",
+      avatar: profile?.avatarUrl || "",
+      isVip: Boolean(account?.vipType || profile?.vipType),
+      expiresAt: profile?.viptypeVersion ? new Date(profile.viptypeVersion).toISOString() : "",
+      raw: response.data,
+    };
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    if (status === 301 || status === 401) {
+      return emptyProfile("wy", true, "expired");
+    }
+    return emptyProfile("wy", true, "unchecked");
+  }
 }
 
 async function finalizeKgLoginSession(token: string, userid: string) {
@@ -576,10 +831,16 @@ function kgRefreshResult(
   };
 }
 
-function emptyProfile(source: CookieSource): CookieAccountProfile {
+function emptyProfile(
+  source: CookieSource,
+  hasCookie = false,
+  validity: CookieLoginValidity = "unchecked",
+): CookieAccountProfile {
   return {
     source,
     loggedIn: false,
+    hasCookie,
+    validity,
     userId: "",
     nickname: "",
     avatar: "",

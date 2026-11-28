@@ -3,6 +3,9 @@ package cn.partialy.pm.network.cookie
 import cn.partialy.pm.network.CookieHttpResult
 import cn.partialy.pm.network.CookieRequest
 import cn.partialy.pm.network.CookieSessionHttp
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.model.WyAccountResponse
 import cn.partialy.pm.network.cookie.model.WyPlaylistItem
@@ -155,11 +158,16 @@ class WyCookieRepository @Inject constructor(
     }
 
     /** 新鲜成员身份快照，用于校验分页没有提前结束或漏页。 */
-    suspend fun getPlaylistDetailAuthority(id: String): Result<WyPlaylistDetailAuthorityResponse> = requestJson(
-        path = "playlist/detail",
-        params = mapOf("id" to id, "s" to "0", "timestamp" to System.currentTimeMillis().toString()),
-        type = WyPlaylistDetailAuthorityResponse::class.java,
-    )
+    suspend fun getPlaylistDetailAuthority(id: String): Result<WyPlaylistDetailAuthorityResponse> {
+        if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("网易歌单已停用"))
+        }
+        return requestJson(
+            path = "playlist/detail",
+            params = mapOf("id" to id, "s" to "0", "timestamp" to System.currentTimeMillis().toString()),
+            type = WyPlaylistDetailAuthorityResponse::class.java,
+        )
+    }
 
     /** 分享链接打开前校验元信息，不要求完整歌曲列表或非关键展示字段。 */
     suspend fun getPlaylistMetadata(id: String): Result<WyPlaylistDetailAuthority> {
@@ -187,6 +195,9 @@ class WyCookieRepository @Inject constructor(
         limit: Int? = null,
         offset: Int = 0,
     ): Result<WyPlaylistTrackAllResponse> = withContext(Dispatchers.IO) {
+        if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
+            return@withContext Result.failure(IllegalStateException("网易歌单已停用"))
+        }
         runCatching {
             val params = buildMap {
                 put("id", id)
@@ -230,7 +241,7 @@ class WyCookieRepository @Inject constructor(
         )
 
     suspend fun lyric(id: Long): Result<WyLyricResponse> = requestJson(
-        path = "lyric",
+        path = "lyric/new",
         params = mapOf("id" to id.toString()),
         type = WyLyricResponse::class.java,
     )

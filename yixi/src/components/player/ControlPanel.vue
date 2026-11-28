@@ -18,6 +18,7 @@
         class="ctrl-btn"
         :class="{ collected: isCollected }"
         :title="isCollected ? '已收藏' : '收藏'"
+        :disabled="!canFavoriteCurrent"
         @click="collect.collectSong(currentSong || undefined)"
       >
         <n-icon
@@ -32,7 +33,7 @@
         type="button"
         class="ctrl-btn"
         title="添加到歌单"
-        :disabled="!currentSong"
+        :disabled="!canAddPlaylistCurrent"
         @click="addToPlaylistDialogRef?.open(currentSong || undefined)"
       >
         <n-icon :component="FolderPlus" :size="20" />
@@ -43,7 +44,7 @@
         type="button"
         class="ctrl-btn"
         title="下载歌曲"
-        :disabled="!qualityOptions.length"
+        :disabled="!canDownloadCurrent"
         @click="songDownload.openDownloadDialog(currentSong || undefined)"
       >
         <n-icon :component="DownloadIcon" :size="20" />
@@ -243,6 +244,7 @@ import {
   useListenTogetherStore,
   useEqualizerStore,
   useLyricStore,
+  useRuntimeConfigStore,
   useThemeStore,
 } from "@/store";
 
@@ -292,6 +294,7 @@ const props = withDefaults(
 const collect = useCollectStore();
 const player = useAudioStore();
 const userStore = useUserStore();
+const runtimeConfig = useRuntimeConfigStore();
 const listenTogether = useListenTogetherStore();
 const equalizerStore = useEqualizerStore();
 const lyricStore = useLyricStore();
@@ -385,12 +388,39 @@ const sequenceDrawerStyle = computed(() =>
   )
 );
 
-const qualityOptions = computed(() =>
-  getQualityOptionsForSong(currentSong.value, getQualityAccessLevel(userStore))
-);
+const qualityOptions = computed(() => {
+  const song = currentSong.value;
+  if (!song || !runtimeConfig.can(song.source, "quality")) return [];
+  return getQualityOptionsForSong(
+    song,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+  );
+});
+const canFavoriteCurrent = computed(() => Boolean(
+  currentSong.value
+  && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "favorite")),
+));
+const canAddPlaylistCurrent = computed(() => Boolean(
+  currentSong.value
+  && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "playlist")),
+));
+const canDownloadCurrent = computed(() => Boolean(
+  currentSong.value
+  && currentSong.value.source !== "local"
+  && currentSong.value.playable !== false
+  && runtimeConfig.downloadEnabled
+  && runtimeConfig.can(currentSong.value.source, "download")
+  && getQualityOptionsForSong(
+    currentSong.value,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+    true,
+  ).length > 0,
+));
 const currentQualityKey = computed(() => player.getPreferredQualityKey(currentSong.value?.source) || "");
 const currentQualityOption = computed(() => {
-  return getQualityOption(currentQualityKey.value) || qualityOptions.value[0] || null;
+  return getQualityOption(currentQualityKey.value, runtimeConfig.bootstrapSnapshot) || qualityOptions.value[0] || null;
 });
 
 const handleToggleMode = (key: RepeatMode) => {
@@ -398,7 +428,7 @@ const handleToggleMode = (key: RepeatMode) => {
 };
 
 const handleSwitchQuality = (key: string) => {
-  const option = getQualityOption(key);
+  const option = getQualityOption(key, runtimeConfig.bootstrapSnapshot);
   if (!option) return;
   void player.switchCurrentQuality(option);
 };

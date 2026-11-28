@@ -136,9 +136,9 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
             cn.partialy.pm.ui.dialog.ActionMenuItem(
                 R.drawable.ic_delete_24, getString(R.string.delete), R.color.pm_dialog_danger,
             ) { confirmDeleteSelected() },
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_download_24, getString(R.string.online_batch_download),
-            ) { downloadSelected() },
+            cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.createBatchDownloadMenuItem(this) {
+                downloadSelected()
+            },
             cn.partialy.pm.ui.dialog.ActionMenuItem(
                 R.drawable.ic_playlist_24, getString(R.string.online_batch_add),
             ) { addSelected() },

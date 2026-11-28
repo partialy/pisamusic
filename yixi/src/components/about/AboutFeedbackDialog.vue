@@ -6,6 +6,9 @@
     class="about-feedback-dialog"
     :mask-closable="false"
     @update:show="handleVisibleChange">
+    <template #header-extra>
+      <n-button quaternary size="small" @click="historyVisible = true">反馈记录</n-button>
+    </template>
     <div class="feedback-form">
       <label class="form-field">
         <span>反馈类型</span>
@@ -57,13 +60,17 @@
       </div>
     </div>
   </n-modal>
+  <AboutFeedbackHistoryDialog v-model:show="historyVisible" />
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from "vue";
 import { NButton, NInput, NModal, NSelect, type SelectOption } from "naive-ui";
+import AboutFeedbackHistoryDialog from "./AboutFeedbackHistoryDialog.vue";
 
 defineOptions({ name: "AboutFeedbackDialog" });
+
+const historyVisible = ref(false);
 
 type FeedbackType = "bug" | "suggestion" | "account" | "other";
 

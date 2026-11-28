@@ -4,6 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { EyeOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { fetchSongDownloadRecords } from "../../api/songDownloads";
 import { adminCardClasses } from "../../constants/theme";
+import { downloadSourceOptions } from "../../types/musicSources";
 import type { SongDownloadRecordItem } from "../../types/songDownloads";
 import { resolveSongCoverUrl } from "../../utils/songCover";
 import SongDownloadRecordDetailModal from "./SongDownloadRecordDetailModal";
@@ -150,13 +151,7 @@ export default function SongDownloadRecordsTab() {
             setSource(v);
           }}
           className="w-28"
-          options={[
-            { value: "all", label: "全部音源" },
-            { value: "kg", label: "KG" },
-            { value: "wy", label: "WY" },
-            { value: "kw", label: "KW" },
-            { value: "cloud", label: "Cloud" },
-          ]}
+          options={downloadSourceOptions}
         />
         <Select
           value={platform}

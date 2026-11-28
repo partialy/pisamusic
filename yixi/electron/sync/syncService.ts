@@ -1,4 +1,4 @@
-import { acceptRemotePlaylistCover } from "../playlistCover/coverUploadManager";
+import { acceptRemotePlaylistCover, recoverRejectedCoverResources } from "../playlistCover/coverUploadManager";
 import { captureAccountLibrary, isCurrentLibrary, type AccountLibraryContext } from "../account/accountLibraryContext";
 import { onAccountIdentityChanged } from "../account/accountIdentity";
 import { logicalTrackId, seedAccountLibrary, syncPayload } from "./syncPayload";
@@ -119,19 +119,36 @@ async function runSyncNow(): Promise<SyncState> {
       let pending = context.repo.listSyncOutbox(200) as SyncOutboxRow[];
       const hadPending = pending.length > 0;
       let needsSnapshot = false;
+      let coverRecoveryRounds = 0;
       while (pending.length) {
-        const pushed = await pushSyncChanges(
-          context.token,
-          pending.map((row) => ({
-            opId: row.op_id,
-            itemType: row.item_type,
-            itemKey: row.item_key,
-            action: row.action,
-            payload: row.action === "delete" ? {} : syncPayload(row.item_type, parsePayload(row.payload_json)),
-            clientUpdatedAt: row.created_at,
-            baseVersion: Number(row.base_version) || 0,
-          })),
-        );
+        let pushed: Awaited<ReturnType<typeof pushSyncChanges>>;
+        try {
+          pushed = await pushSyncChanges(
+            context.token,
+            pending.map((row) => ({
+              opId: row.op_id,
+              itemType: row.item_type,
+              itemKey: row.item_key,
+              action: row.action,
+              payload: row.action === "delete" ? {} : syncPayload(row.item_type, parsePayload(row.payload_json)),
+              clientUpdatedAt: row.created_at,
+              baseVersion: Number(row.base_version) || 0,
+            })),
+          );
+        } catch (pushError) {
+          if (
+            (pushError as { code?: number })?.code === 400
+            && coverRecoveryRounds < 2
+            && isCurrentSync(context, generation)
+            && await recoverRejectedCoverResources(context, pending)
+          ) {
+            coverRecoveryRounds += 1;
+            if (!isCurrentSync(context, generation)) return getSyncState();
+            pending = context.repo.listSyncOutbox(200) as SyncOutboxRow[];
+            continue;
+          }
+          throw pushError;
+        }
         if (!isCurrentSync(context, generation)) return getSyncState();
         if (typeof pushed.serverTime === "number") {
           db.syncState.updateServerClock(state.userId, pushed.serverTime);

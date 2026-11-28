@@ -1,14 +1,19 @@
 import { readonly, reactive } from "vue";
 import {
   getCookieAccountProfile,
+  getCookieRefreshState,
   getUserCookie,
+  refreshAllCookieAccounts,
+  setCookieAutoRefresh,
   type CookieAccountProfile,
+  type CookieAutoRefreshState,
+  type CookieLoginValidity,
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
 type AccountStatus = Pick<
   CookieAccountProfile,
-  "source" | "loggedIn" | "userId" | "nickname" | "avatar" | "isVip"
+  "source" | "loggedIn" | "hasCookie" | "validity" | "userId" | "nickname" | "avatar" | "isVip"
 >;
 
 const accounts = reactive<Record<CookieSource, AccountStatus>>({
@@ -21,22 +26,67 @@ const loading = reactive<Record<CookieSource, boolean>>({
   wy: false,
 });
 
+const refreshState = reactive<CookieAutoRefreshState>({
+  autoRefresh: false,
+  refreshing: false,
+  lastAttemptAt: 0,
+  lastSucceeded: null,
+  lastFailedSources: [],
+});
+
 let initialized = false;
 
 export function useCookieAccountStatus() {
   if (!initialized) {
     initialized = true;
     void refreshAllCookieAccountStatus();
+    void loadCookieRefreshState();
   }
 
   return {
     accounts: readonly(accounts),
     loading: readonly(loading),
+    refreshState: readonly(refreshState),
     refreshCookieAccountStatus,
     refreshAllCookieAccountStatus,
+    loadCookieRefreshState,
+    setCookieAutoRefreshState,
+    refreshAllCookies,
     setCookieAccountStatus,
     resetCookieAccountStatus,
   };
+}
+
+async function loadCookieRefreshState() {
+  try {
+    const state = await getCookieRefreshState();
+    Object.assign(refreshState, state);
+    return state;
+  } catch {
+    return refreshState;
+  }
+}
+
+async function setCookieAutoRefreshState(enabled: boolean) {
+  const state = await setCookieAutoRefresh(enabled);
+  Object.assign(refreshState, state);
+  return state;
+}
+
+async function refreshAllCookies() {
+  refreshState.refreshing = true;
+  try {
+    const res = await refreshAllCookieAccounts();
+    Object.assign(refreshState, res.state);
+    for (const item of res.results) {
+      if (item.profile) {
+        setCookieAccountStatus(item.profile);
+      }
+    }
+    return res;
+  } finally {
+    refreshState.refreshing = false;
+  }
 }
 
 async function refreshAllCookieAccountStatus() {
@@ -77,9 +127,13 @@ function resetCookieAccountStatus(source: CookieSource) {
 }
 
 function normalizeProfile(profile: CookieAccountProfile): AccountStatus {
+  const hasCookie = profile.hasCookie ?? profile.loggedIn;
+  const validity: CookieLoginValidity = profile.validity ?? (profile.loggedIn ? "valid" : "unchecked");
   return {
     source: profile.source,
     loggedIn: profile.loggedIn,
+    hasCookie,
+    validity,
     userId: profile.userId,
     nickname: profile.nickname,
     avatar: profile.avatar,
@@ -91,6 +145,8 @@ function createEmptyStatus(source: CookieSource): AccountStatus {
   return {
     source,
     loggedIn: false,
+    hasCookie: false,
+    validity: "unchecked",
     userId: "",
     nickname: "",
     avatar: "",
@@ -101,7 +157,9 @@ function createEmptyStatus(source: CookieSource): AccountStatus {
 function createCookieOnlyProfile(source: CookieSource): CookieAccountProfile {
   return {
     ...createEmptyStatus(source),
-    loggedIn: true,
+    loggedIn: false,
+    hasCookie: true,
+    validity: "unchecked",
     expiresAt: "",
   };
 }

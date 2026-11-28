@@ -1,6 +1,7 @@
 import type { Announcement } from "../../src/types/announcement";
 import type { AccountAuthResult } from "../../src/types/account";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
+import type { PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 
 export type ApiResponse<T> = {
   msg: string;
@@ -14,10 +15,60 @@ export type GatewaySignConfig = {
   as: string;
 };
 
+export type BootstrapBatchDownloadConfig = {
+  standardMax: number;
+  vipLevelMax: Record<string, number>;
+};
+
+export type BootstrapUserPermissions = {
+  downloadEnabled: boolean;
+};
+
+export type BootstrapMusicQuality = {
+  key: string;
+  value: string;
+  label: string;
+  rank: number;
+  downloadable: boolean;
+};
+
+export type BootstrapMusicSource = {
+  enabled: boolean;
+  trial: boolean;
+  capabilities?: string[];
+  serviceBaseUrl?: string | null;
+  trialLabel?: string | null;
+};
+
+export type BootstrapKuwoRoutes = {
+  legacySearch: boolean;
+  musicServiceSearch: boolean;
+  playbackRoute?: string | null;
+};
+
+export type BootstrapMusicSources = {
+  sources?: Record<string, BootstrapMusicSource>;
+  kuwo?: BootstrapKuwoRoutes | null;
+  qualities?: Record<string, BootstrapMusicQuality[]>;
+};
+
+export type BootstrapMusicService = {
+  enabledSources?: string[];
+};
+
+export type UserPermissionsRefreshData = {
+  downloadEnabled: boolean;
+  musicSources?: BootstrapMusicSources;
+};
+
 export type BootstrapConfig = {
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
+  musicService?: BootstrapMusicService;
+  musicSources?: BootstrapMusicSources;
+  batchDownload?: BootstrapBatchDownloadConfig;
+  userPermissions?: BootstrapUserPermissions;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: {
@@ -59,12 +110,36 @@ export type FeedbackImagePayload = {
   data: ArrayBuffer;
 };
 
+export type FeedbackType = "bug" | "suggestion" | "account" | "other";
+export type FeedbackStatus = "pending" | "processed";
+
 export type FeedbackPayload = {
-  feedback_type: "bug" | "suggestion" | "account" | "other";
+  feedback_type: FeedbackType;
   description: string;
   contact?: string;
   device?: Record<string, unknown>;
   images?: FeedbackImagePayload[];
+};
+
+export type ClientFeedbackItem = {
+  id: string;
+  createdAt: string;
+  feedbackType: FeedbackType;
+  description: string;
+  contact: string | null;
+  status: FeedbackStatus;
+  processedAt: string | null;
+  imageCount: number;
+  firstImageUrl: string | null;
+  images: string[];
+};
+
+export type ClientFeedbackListResult = {
+  list: ClientFeedbackItem[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
 };
 
 export type RuntimeEndpoints = {
@@ -125,6 +200,7 @@ export type DesktopStartupAgreement = {
 export type DesktopStartupResult = {
   serverTime?: number;
   bootstrap: BootstrapConfig;
+  userPermissions?: BootstrapUserPermissions;
   update: DesktopReleaseInfo | null;
   agreement: DesktopStartupAgreement;
   device: DesktopDeviceReportResult;
@@ -134,4 +210,5 @@ export type DesktopStartupResult = {
     session: AccountAuthResult | null;
   };
   unreadMessages: DirectMessageUnreadPage;
+  sidebarMenu?: PublicSidebarMenuConfig;
 };

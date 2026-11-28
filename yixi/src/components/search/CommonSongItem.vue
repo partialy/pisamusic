@@ -55,7 +55,11 @@
       </div>
     </div>
     <div class="collect">
-      <n-button text title="收藏" @click.stop="collect.collectSong(song)">
+      <n-button
+        text
+        :title="canFavorite ? '收藏' : '当前音源不支持收藏'"
+        :disabled="!canFavorite"
+        @click.stop="collect.collectSong(song)">
         <n-icon
           :component="CollectIcon"
           :color="collect.containsSong(song) ? '#ff5d6c' : 'var(--text-secondary)'"
@@ -89,7 +93,8 @@ import { defaultSongCover, formatDuration, getSongCover } from "@/utils/common";
 import { NImage, NButton, NIcon, NTag, NCheckbox } from "naive-ui";
 import { Playing } from "../playList";
 import { AddToPlaylist, CollectIcon, NextPlayIcon, PlayStatic } from "@/icons";
-import { useCollectStore } from "@/store";
+import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { useCollectStore, useRuntimeConfigStore } from "@/store";
 
 const props = defineProps<{
   active: boolean;
@@ -102,12 +107,18 @@ const props = defineProps<{
 const isHover = ref(false);
 const metadataCover = ref("");
 const collect = useCollectStore();
+const runtimeConfig = useRuntimeConfigStore();
 
-const isDisabled = computed(() => props.song.playable === false);
-const sourceDisplayLabel = computed(() => {
-  if (props.song.source === "cloud") return "C";
-  return props.song.source.toUpperCase();
-});
+const isDisabled = computed(() =>
+  props.song.playable === false
+  || (props.song.source !== "local" && !runtimeConfig.can(props.song.source, "play")),
+);
+const canFavorite = computed(() =>
+  props.song.source === "local" || runtimeConfig.can(props.song.source, "favorite"),
+);
+const sourceDisplayLabel = computed(() =>
+  getSourceTagLabel(props.song.source, props.song.showKuwoMusicServiceLabel),
+);
 
 const coverUrl = computed(() => {
   if (props.song.source === "local") return metadataCover.value || defaultSongCover;
@@ -138,7 +149,7 @@ const handleDblClick = () => {
 
 const play = () => {
   if (isDisabled.value) {
-    window.$message?.info?.("该歌曲已禁用，无法播放");
+    window.$message?.info?.("该歌曲暂不可播放");
     return;
   }
   emit("play", props.song);
@@ -146,7 +157,7 @@ const play = () => {
 
 const nextPlay = () => {
   if (isDisabled.value) {
-    window.$message?.info?.("该歌曲已禁用，无法播放");
+    window.$message?.info?.("该歌曲暂不可播放");
     return;
   }
   emit("nextPlay", props.song);
@@ -154,28 +165,13 @@ const nextPlay = () => {
 
 const add = () => {
   if (isDisabled.value) {
-    window.$message?.info?.("该歌曲已禁用，无法添加");
+    window.$message?.info?.("该歌曲暂不可添加");
     return;
   }
   emit("add", props.song);
 };
 
-const handleTagColor = (source: string) => {
-  switch (source) {
-    case "cloud":
-      return "var(--color-source-cloud)";
-    case "kg":
-      return "var(--color-primary)";
-    case "wy":
-      return "red";
-    case "qq":
-      return "green";
-    case "kw":
-      return "orange";
-    default:
-      return "gray";
-  }
-};
+const handleTagColor = (source: string) => getSourceTagColor(source);
 
 watch(
   () => props.song.filePath || props.song.urlParam,

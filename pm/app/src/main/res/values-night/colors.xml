@@ -73,6 +73,9 @@
     <color name="song_tag_kg_border">#66B1FF</color>
     <color name="song_tag_kg_fill">#1A2F4A</color>
     <color name="song_tag_kg_text">#79BBFF</color>
+    <color name="song_tag_qq_border">#81C48C</color>
+    <color name="song_tag_qq_fill">#233C2A</color>
+    <color name="song_tag_qq_text">#ACE2AF</color>
     <color name="song_tag_kw_border">#EEBE77</color>
     <color name="song_tag_kw_fill">#3A3020</color>
     <color name="song_tag_kw_text">#F0C78A</color>
@@ -224,4 +227,16 @@
     <color name="splash_local_btn_bg">#801E293B</color>
     <color name="splash_local_btn_stroke">#80334155</color>
     <color name="splash_local_btn_text">#64748B</color>
+    <color name="song_tag_soda_border">#79C596</color>
+    <color name="song_tag_soda_fill">#23392D</color>
+    <color name="song_tag_soda_text">#A8E8BC</color>
+    <color name="song_tag_migu_border">#DF909A</color>
+    <color name="song_tag_migu_fill">#43292E</color>
+    <color name="song_tag_migu_text">#FFC0C8</color>
+    <color name="song_tag_qianqian_border">#8AB8F0</color>
+    <color name="song_tag_qianqian_fill">#263A51</color>
+    <color name="song_tag_qianqian_text">#B8DAFF</color>
+    <color name="song_tag_fivesing_border">#C5A5EB</color>
+    <color name="song_tag_fivesing_fill">#392B4C</color>
+    <color name="song_tag_fivesing_text">#E1CCFF</color>
 </resources>

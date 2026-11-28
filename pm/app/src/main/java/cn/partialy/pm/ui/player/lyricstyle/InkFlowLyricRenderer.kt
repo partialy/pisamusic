@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Shader
@@ -84,6 +85,7 @@ internal class InkFlowLyricRenderer : LyricEffectRenderer {
         val gradientSpan = (featherPx * 2f).coerceAtLeast(1f)
 
         paint.clearShadowLayer()
+        paint.color = Color.WHITE
         paint.shader = shader
         for (run in runs) {
             val localScanX = run.x + (scanX - run.logicalX)

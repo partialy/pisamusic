@@ -87,23 +87,49 @@ export async function writeAudioMetadata(
   options: AudioMetadataWriteOptions
 ): Promise<AudioMetadataWriteResult> {
   const warnings: string[] = [];
-  // 原生普通标签写入会重序列化 USLT（连语言字段也会改变），关闭歌词时恢复原帧。
-  const preserveMp3Lyrics = path.extname(filePath).toLowerCase() === ".mp3"
-    && (!options.embedLyrics || !metadata.lyrics);
-  const originalLyrics = preserveMp3Lyrics
-    ? parseId3Tag(await readFile(filePath)).frames.filter(frame => frame.id === "USLT") : null;
-  await writeBaseTags(filePath, metadata, options);
-  if (originalLyrics) {
-    const parsed = parseId3Tag(await readFile(filePath));
-    await writeFile(filePath, Buffer.concat([
-      buildId3v23Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalLyrics]), parsed.audio,
-    ]));
-  }
+  const extension = path.extname(filePath).toLowerCase();
+  const protectM4aContainer = extension === ".m4a" || extension === ".mp4" || extension === ".aac";
+  const backup = protectM4aContainer ? await readFile(filePath) : null;
 
-  const pmInfo = formatPmInfo(metadata.source, metadata.songId);
-  if ((options.embedLyrics && metadata.lyrics) || (options.customFields !== "preserve" && Boolean(pmInfo))) {
-    const customResult = await writeFormatSpecificMetadata(filePath, metadata, options);
-    warnings.push(...customResult.warnings);
+  try {
+    // 原生普通标签写入会重序列化 USLT（连语言字段也会改变），关闭歌词时恢复原帧。
+    const preserveMp3Lyrics = extension === ".mp3"
+      && (!options.embedLyrics || !metadata.lyrics);
+    const originalLyrics = preserveMp3Lyrics
+      ? parseId3Tag(await readFile(filePath)).frames.filter(frame => frame.id === "USLT") : null;
+    await writeBaseTags(filePath, metadata, options);
+    if (originalLyrics) {
+      const parsed = parseId3Tag(await readFile(filePath));
+      await writeFile(filePath, Buffer.concat([
+        buildId3v23Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalLyrics]), parsed.audio,
+      ]));
+    }
+
+    const pmInfo = formatPmInfo(metadata.source, metadata.songId);
+    if ((options.embedLyrics && metadata.lyrics) || (options.customFields !== "preserve" && Boolean(pmInfo))) {
+      const customResult = await writeFormatSpecificMetadata(filePath, metadata, options);
+      warnings.push(...customResult.warnings);
+    }
+
+    if (protectM4aContainer && backup) {
+      const parsedAfter = await parseFile(filePath, { skipCovers: true, duration: true });
+      if (
+        !parsedAfter.format.container
+        || !parsedAfter.format.codec
+        || !(parsedAfter.format.duration && parsedAfter.format.duration > 0)
+      ) {
+        throw new Error("MP4/M4A 元数据写入后音频校验失败");
+      }
+    }
+  } catch (error) {
+    if (backup) {
+      await writeFile(filePath, backup).catch(() => undefined);
+      return {
+        ok: false,
+        warnings: [error instanceof Error ? error.message : String(error)],
+      };
+    }
+    throw error;
   }
 
   return {

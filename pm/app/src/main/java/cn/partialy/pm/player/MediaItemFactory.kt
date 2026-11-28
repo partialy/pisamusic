@@ -1,5 +1,7 @@
 package cn.partialy.pm.player
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
@@ -41,8 +43,8 @@ class MediaItemFactory(
     fun playbackQualityKeyOf(song: SongInfo): String {
         if (song.type == SongType.LOCAL) return "local"
         if (song.type == SongType.CLOUD) return "cloud:default"
-        val choice = savedPlaybackQualityChoice(song)
-        return choice?.toPlaybackQualityKey() ?: "auto"
+        val quality = savedPlaybackQualityChoice(song)?.toPlaybackQualityKey() ?: "auto"
+        return playUrlGetter.cacheQualityKey(song, quality)
     }
 
     private fun savedPlaybackQualityChoice(song: SongInfo): DownloadQualityChoice? {
@@ -66,23 +68,30 @@ class MediaItemFactory(
      * 因此只能在真正准备播放或切换音质时使用。
      */
     suspend fun createMediaItem(song: SongInfo): MediaItem {
-        require(song.availableForPlayback) { "song is disabled" }
+        require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
         val choice = savedPlaybackQualityChoice(song)
-        val qualityKey = choice?.toPlaybackQualityKey() ?: "auto"
+        val quality = choice?.toPlaybackQualityKey() ?: "auto"
+        val qualityKey = playUrlGetter.cacheQualityKey(song, quality)
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW -> playbackMediaCache.mediaItem(song, qualityKey)
+            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE ->
+                playbackMediaCache.mediaItem(song, qualityKey)
         }
     }
 
-    /**
-     * 构造稳定队列项。Cloud 只登记不含临时地址的占位项，切到该曲目前再由
-     * PlayerEngine 通过 [createMediaItem] 刷新，避免整批队列长期持有过期签名。
-     */
+    internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return true
+        val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
+        return key == playUrlGetter.cacheQualityKey(song, key)
+    }
+
+    internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
+
+    /** 云盘和试运行音源先登记占位项，在实际播放时刷新地址或检查音源开关。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD) {
+        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial || !isSourceEnabled(song)) {
             createPlaceholderMediaItem(song)
         } else {
             createMediaItem(song)
@@ -93,14 +102,16 @@ class MediaItemFactory(
         song: SongInfo,
         choice: DownloadQualityChoice,
     ): MediaItem {
-        require(song.availableForPlayback) { "song is disabled" }
+        require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
+        require(MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) { "quality selection is disabled" }
         if (!choice.matchesSongType(song.type)) {
             throw IllegalArgumentException("quality does not match song type")
         }
         if (song.type == SongType.CLOUD) {
             return buildCloudMediaItem(song, choice)
         }
-        val qualityKey = choice.toPlaybackQualityKey()
+        val qualityKey = playUrlGetter.cacheQualityKey(song, choice.toPlaybackQualityKey())
+        if (choice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
         return playbackMediaCache.mediaItem(song, qualityKey)
     }
 

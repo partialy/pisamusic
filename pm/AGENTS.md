@@ -31,8 +31,10 @@
 - 单元测试：`.\gradlew.bat testDebugUnitTest`
 - 清理：`.\gradlew.bat clean`
 - macOS / Linux 可使用 `./gradlew ...`
+- Windows 下 `gradlew.bat` 的 Launcher 和 Daemon 均使用 `D:/Application/Java/JDK17`。Android Studio 的 Gradle JDK 选 `GRADLE_LOCAL_JAVA_HOME`，项目本地 `.gradle/config.properties` 的 `java.home` 也指向该目录。Gradle 设置脚本会校验实际运行的 JDK，避免以其他 JDK 编译。日常构建沿用 Wrapper 与项目 JVM 参数，以复用 Daemon。
 - 构建使用 JDK 17、Gradle 8.13、AGP 8.13.2、Kotlin 2.3.10，`compileSdk = 36`。Hilt 注解处理走 KSP2，启用独立聚合任务以便增量处理，处理器类路径的 Kotlin 元数据读取器跟随编译器版本。Glide 使用常规 API，无需注解处理器。
-- 构建资源默认在 `gradle.properties` 配置：Gradle / Kotlin daemon 堆上限各 4GB、Gradle Metaspace 上限 1GB，开启项目间并行和本地构建缓存，worker 上限 8；这些是上限而非预分配。当前为单 `app` 模块，项目间并行收益有限；低内存设备可通过用户级 Gradle 配置覆盖，日常构建不要先执行 `clean`，以保留增量输出。
+- 构建资源默认在 `gradle.properties` 配置：Gradle / Kotlin daemon 堆上限各 4GB、Gradle Metaspace 上限 1GB，开启项目间并行、本地构建缓存与 Gradle 配置缓存（`org.gradle.configuration-cache=true`），关闭无用的 Jetifier（`android.enableJetifier=false`），worker 上限 8；这些是上限而非预分配。当前为单 `app` 模块，项目间并行收益有限；低内存设备可通过用户级 Gradle 配置覆盖，日常构建不要先执行 `clean`，以保留增量输出。
+- Debug 包配置（`app/build.gradle.kts`）：`applicationIdSuffix = ".debug"`（包名 `cn.partialy.pm.debug`），显式关闭混淆、资源压缩与 PNG 压缩（`isMinifyEnabled = false`、`isShrinkResources = false`、`isCrunchPngs = false`、`isJniDebuggable = false`、`isPseudoLocalesEnabled = false`）以最大化构建速度；`release` 配置保持不变（包名 `cn.partialy.pm`，开启混淆与资源压缩）。
 
 后端环境：
 
@@ -43,6 +45,8 @@
 - `SYSTEM_SERVICE_BASE_URL` 由 `app/build.gradle.kts` 按 build type 注入。
 
 ## Android 架构
+
+- 首页推荐、云盘和歌单广场的手动下拉刷新同时请求 `POST /api/config/startup`，由 `MainStartupCoordinator` 合并并发刷新，沿用当前服务节点和运行时配置直至新配置生效。侧栏、音源能力和当前账号 VIP 状态随快照更新。协议、升级、专属消息和未读公告复用冷启动的呈现顺序，无需进入启动页。本地模式跳过请求，普通网络错误保留当前配置。
 
 - 启动升级、网络异常 Sheet 和错误/协议弹窗禁止点击遮罩、返回或拖动关闭，只能通过按钮执行启动分支；页面销毁仍主动释放。`SplashActivity` 采用原生 XML + Canvas 音柱（`SplashEqualizerView`）配合 `Theme.App.Splash` 渐变首帧（不再使用 WebView）；Release 下 `ServiceDiscoveryManager` 使用 SWR（优先读取 `ServiceDiscoveryPrefs` 缓存发起启动请求，失败或无缓存再同步拉取与探活，并在成功后后台刷新缓存），在 `SplashActivity.onCreate` 发起唯一 1 次加密 `POST /api/config/startup`（聚合设备上报、配置、更新、协议、公告、专属消息及账号静默刷新），完成后把快照暂存至 `StartupSnapshotStore` 并无延迟立即进入 `MainActivity`，由 `ui/home/MainStartupCoordinator` 优先消费内存快照零等待按需弹窗（快照缺失时自动回退单接口兜底）。遇到设备封禁或服务停用（`-233`）时不弹原生弹窗，立即带横向转场动画跳转全屏无返回按钮的 `ServiceInterceptActivity`（Edge-to-Edge 全屏、按 `insets / density` 注入 `--android-status-bar-height` / `--android-navigation-bar-height` CSS 变量、挂载 `window.AndroidIntercept` JSBridge，系统返回键仅通知 `window.onAndroidBackPressed` 且默认不关闭页面，当前默认加载占位 `https://example.com`）。通用加载层 `ui/dialog/PmLoadingDialog` 暂不接业务：全屏黑色透明遮罩与深色居中卡片、旋转 `ic_modal_loading_24`、默认“正在加载中...”，句柄支持主动关闭，默认 15 秒超时后关闭并经 `PmMessage.error` 提示“加载超时”。计时和动画随关闭/宿主销毁清理，后台暂停动画；只管理 UI，不隐式取消业务任务。调用约定见[组件索引](components.md)。
 - 轮廓输入框统一引用 `res/values/dimens.xml` 中的 `pm_text_input_corner_radius`（12dp）；M3 和 MaterialComponents 分别继承 `Widget.Pm.TextInput.Outlined.*` 样式，不覆盖各页面的描边、背景和错误提示。
@@ -58,7 +62,7 @@
 
 
 - 自建本地歌单创建弹窗 `LocalPlaylistCreateDialog` 统一用于“我的”与添加到歌单；仅输入名称（非空、最多 50 字符），默认描述为空，未指定封面时使用 `default_music_cover.webp` 按深浅色主题回退。用户主动新增歌曲时，以去重、校验后**最后一首实际新增歌曲**的合法 HTTP(S) 封面更新歌单；最后一首为本地音源或无有效封面则保留原封面，不回退更早歌曲。允许覆盖手动选择的封面，删除/排序/同步下行不触发；在线转本地继续采用原歌单封面。曲目、封面及同步 outbox 在 SQLite 同一事务内写入，成功后才清理不再引用的 App 私有旧封面。创建入口使用 `ic_new_local_playlist.webp`，编辑页封面选择功能不受影响。
-- 普通本地歌单（含在线转本地副本）的更多菜单在详情下方提供“编辑”，进入 `PlaylistEditActivity`；系统“我的收藏”和 KG/WY 在线歌单不显示编辑。`ui/playlistedit/PlaylistEditViewModel` 使用 SavedStateHandle 保存名称、描述与封面草稿，复用 `updateLocalPlaylistMeta()` 和 playlistsFlow 刷新；名称必填最多 50 字符，描述可空最多 500 字符。封面支持模板、默认或系统图片选择，ImageDecoder 校正方向并规范化为最长边 1024px JPEG；临时图仅预览，提交时生成独立持久图，数据库成功后才清理无引用旧图，失败保留草稿。自定义图只保证本设备使用，不新增上传接口；跨设备无法读取时回退默认封面。分享详情页本地封面和网络封面统一复用 PlaylistCoverRequestBinder，公开分享不接受本地文件路径。
+- 普通本地歌单（含在线转本地副本）的更多菜单在详情下方提供“编辑”，进入 `PlaylistEditActivity`；系统“我的收藏”和 KG/WY 在线歌单不显示编辑。`ui/playlistedit/PlaylistEditViewModel` 使用 SavedStateHandle 保存名称、描述与封面草稿，复用 `updateLocalPlaylistMeta()` 和 playlistsFlow 刷新；名称必填最多 50 字符，描述可空最多 500 字符。封面支持模板、默认或系统图片选择，ImageDecoder 校正方向并规范化为最长边 1024px JPEG；临时图仅预览，提交时生成独立持久图，数据库成功后才清理无引用旧图，失败保留草稿。本地自建歌单支持本机保存并经 `PlaylistCoverUploadManager` 异步上传至账号空间，未登录或跨设备远端资源失效时回退本机副本或默认封面。分享详情页本地封面和网络封面统一复用 PlaylistCoverRequestBinder，公开分享不接受本地文件路径。
 
 - 侧栏“链接导入”位于账号歌单导入与定时关闭之间，始终可用且不要求第三方账号登录；`PlaylistLinkImportDialog` 复用 `PmSlotDialog` 与 M3 多行输入框，仅主动点击尾部按钮时读取剪贴板最新文本并替换输入，不自动提交。`PlaylistShareLinkParser` 只解析网易 `music.163.com` 的普通、移动端及 hash 路由歌单链接（支持完整分享文案与转义链接），同时支持酷狗 `m.kugou.com` / `www.kugou.com` / `kugou.com` 的 `/songlist/gcid_...` 链接：按 z 分隔的 35 进制字段还原候选 `collection_*` ID（尾段首位还原末字段，其余两位不用于 ID），只取主链接的分享副本身份，不用 `src_cid` 替代；多链接按文本顺序只处理首个有效的受支持歌单，短链接暂不支持。打开前由 `WyCookieRepository.getPlaylistMetadata` / `KgRepository.getPlaylistMetadata` 获取元信息并校验精确身份与可访问性，成功进入原 `WyPlaylistDetailActivity` / `PlaylistDetailActivity`，不自动收藏或创建本地歌单；失败保留输入，关闭弹窗取消请求。
 
@@ -115,9 +119,10 @@
 - `PlayerEngine` 默认使用 Media3 原生音频渲染器；只有宽声场处理确实启用时才接入 `AudioEffectsRenderersFactory`，音频渲染异常时应回退到原生渲染器并对当前歌曲重试一次。
 - `MediaItemFactory` 创建延迟解析的 `MediaItem`。
 - `PlayUrlGetter` 负责 KG / WY / KW / LOCAL 播放地址解析和音质降级。
-- PisaMusic 系统账号 VIP 仅由外层 `server` 的公开 `vip` / `vipExpiresAt` 下发并由 `AccountSessionStore` 内部保存；它与 `MusicCookieManager` 管理的 KG / WY 第三方账号及其 VIP 完全分离。除“我的”页可在邮箱下为有效 VIP 显示金色纯到期时间标签外，Android 其他页面、侧拉栏、弹窗均不得展示系统 VIP 文案或标识。
-- KG / WY 的下载、手动切换播放音质及已保存播放音质必须统一经 `MusicQualityAccessPolicy`：音质选择器始终展示当前音源的完整原始档位；游客仅可使用原有普通档位，其余禁用并标记“需登录”，点击后关闭选择器并进入 PisaMusic `LoginActivity`；普通系统账号仍仅可使用 WY 四档与 KG 三档，其余高级音质禁用并标记“联系作者解锁”，点击后关闭选择器并进入已预选“账号相关”的 `FeedbackActivity`，提示用户填写需求并提交审核；有效系统 VIP 可使用完整原始档位，KW / LOCAL 维持原行为。未配置播放音质时 KG 默认 `kg:128`、WY 默认 `wy-br:128000`（第一档，VIP 亦不再走 `"auto"`），退出登录、后台关闭或到期时，`MediaItemFactory` 必须将越权已保存音质回退到第一档或 KW 原默认；不得绕过策略直接取链。
-- 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey` 并按 `MusicQualityAccessPolicy` 校验回退；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中；设为固定音质且当前系统账号有权使用时，单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队，权限不足时回退弹出音质确认弹窗并提示重新选择/登录解锁。
+- PisaMusic 系统账号 VIP 仅由外层 `server` 的公开 `vip` / `vipExpiresAt` / `vipLevel` 下发并由 `AccountSessionStore` 内部保存（`vipLevel` 仅用于内部本地权益匹配如批量下载上限）；它与 `MusicCookieManager` 管理的 KG / WY 第三方账号及其 VIP 完全分离。除“我的”页可在邮箱下为有效 VIP 显示金色纯到期时间标签外，Android 其他页面、侧拉栏、弹窗均不得展示系统 VIP 等级或标识。
+- 听歌与下载音质不再区分游客 / 普通用户 / VIP：`MusicQualityAccessPolicy` 对全部音源全量开放完整原始档位，不再禁用或附加“需登录 / 联系作者解锁”角标。未配置播放音质时 KG 仍默认 `kg:128`、WY 默认 `wy-br:128000`（第一档），CLOUD 默认 `cloud:default`，KW 维持空值沿用自动选档；保存值仅校验与音源类型匹配。
+- 批量下载由启动配置 `bootstrap.batchDownload`（`ConfigManager.getBatchDownloadPolicy()`，持久化至 `BootstrapRuntimeCache`）结合 `BatchDownloadPolicy` 本地校验：未登录用户禁止批量下载，三类批量管理页操作菜单中的“下载”项置灰，点击提示“该功能需登录使用”并跳转 `LoginActivity`（单曲下载仍走游客下载配额）；已登录用户按过滤本地/不可播/去重后的实际需下载数（`plan.validCount`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出拦截并提示“为防止触发接口限流，单次下载最多n首！”，超过 100 首且未超当前 VIP 上限时保留二次确认。
+- 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。
 - Mini 播放器封面必须通过 `SongCoverUrl.getSongCoverData(...)` 加载，确保本地歌曲优先显示 `embeddedCoverArt`，不要只走远程封面 URL。
 - 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地/已下载行及其更多菜单均不展示下载、分享。
@@ -187,8 +192,21 @@
 - 首页推荐顶部三张功能卡固定为云盘共享音乐空间、每日推荐、雷达歌单；第一张点击后切换到首页第二个“云盘”Tab，三张卡片使用无内嵌文字的简约底图并由布局统一叠字。卡片固定为 `128dp × 170dp`，横向间距 `10dp`，横向列表约露出半张第三卡；卡片 elevation 固定 `1dp`，底部使用 `80dp`、顶部全透明的渐变羽化层承载标题/描述，避免恢复为大面积硬黑遮罩；“今日推荐”左上使用动态 `M-d 周X` 日期标签，不得恢复为纯图片或静态日期。云盘 Hero 副标题统一为“宝藏歌曲&珍藏歌曲共享”。
 - 一起听支持 `CLOUD`（`source=cloud`、`id/urlParam=UUID`）创建房间、共享队列、切歌、播放/暂停、进度同步与结束续播；仅拒绝 LOCAL。房间及队列只传稳定元数据、空 `url`，接收设备通过 `MusicController.playLatest` → `MediaItemFactory` → `CloudMusicRepository` 临播放签发自己的 URL，不共享或持久化签名地址。非房间播放拖动进度直接 Seek，不经过一起听协议检查。
 - KG / WY 已登录且本地存在对应 Cookie 时，非播放 URL 的数据接口（搜索、推荐、歌单、歌词等）必须优先走 `KugouCookieRepository` / `WyCookieRepository` 的 Cookie 请求，失败后回退匿名 Retrofit；唯一例外是 KG `search/suggest` 搜索提示词，为保证输入变化时能取消底层 OkHttp Call，固定使用匿名 Retrofit `suspend` 接口。播放和下载 URL 仍只走现有 `KgUrlProxyApiService` / `WyUrlProxyApiService` 代理链路，不带 Cookie。
+- 音源运行时以 `bootstrap.musicSources` 为准，读取启用、试运行、能力和逐源地址。旧 Server 缺该字段时继续读取 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources`。地址和开关随启动快照缓存，PM 共用网关签名与 `res-dec=1`，保留地址路径前缀。
+- PM 搜索、推荐、播放、歌曲操作与下载队列统一查询 `MusicSourceRuntime`。停用后保留已存歌曲和队列条目，在线操作按新能力重新校验。已受理的下载继续用已配置的取链路由。试运行标记独立于功能能力。仅开启该音源的试运行时显示 `音源字母 试运行文案`，`trialLabel` 可按源覆盖。`MusicSourceRuntime.can(..., MusicCapability.DOWNLOAD)` 同时受 `bootstrap.userPermissions.downloadEnabled` 约束：为 `false` 时覆盖所有音源（含 `CLOUD` 网盘），即使音源配置已开启下载也一律隐藏；账号登录、切换或退出时通过 `App.kt` 监听 `AccountSessionStore.onLibraryAccountChanged` 自动调用 `ConfigManager.refreshUserPermissionsInBackground()` 请求 `/api/config/user-permissions` 即时刷新权限与音源能力，无需重启 App。
+- 主搜索的单曲和歌单统一每页 20 条；旧酷我搜索固定每页 10 条，PM 每次读取连续两页，任一页失败可重试同一批。云盘独立搜索同样每页 20 条。
+- 播放和下载的选档、默认音质选择及下载记录名称优先读启动配置 `musicSources.qualities`。取链和历史任务继续使用稳定键，旧 Server 未下发目录时使用本地兼容档位。试听档可选播放。后台修改显示名称时保留音质键，修改取值后新选档使用新键，历史下载仍可按原键恢复。QQ 使用后端目录中的首档作为默认档，目录有多个档位且能力已开启时可选档。可播放、下载上游补录的档位，未定义降档排序的档位只尝试原取值。
+- 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器按配置分别显示 W（旧搜索）和 WN（music-service 搜索）。两入口的歌曲统一按后台配置选择旧取链、优先 music-service 或仅 music-service。只有优先模式可在允许回退的网络错误时切回旧取链。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
+- 汽水和咪咕按 `soda`、`migu` 独立开启，标签为 S（绿色）和 M（淡红色）。两者保留原始 `cover`、歌曲与专辑信息。汽水取链使用字符串 `track_id`，咪咕保留复合 ID 和取链所需的版权、资源、歌曲、专辑字段。搜索、播放列表和播放页共用封面地址，保留上游尺寸与查询串。
+- 千千和 5sing 通过独立音源配置启用，标签为千（蓝色）和 5（淡紫色）。千千保留原始封面及大小写敏感的 `tsid`，搜索可跨过一到两个被上游 VIP 过滤的空页。5sing 使用 `songid|songtype` 识别歌曲，列表无封面时经签名详情接口限时、限并发补创作者头像。详情地址仅用于补图，播放按档位另行取链。
+- QQ、汽水、咪咕、千千和 5sing 支持单曲搜索、分页、播放、下载和歌曲收藏。汽水、咪咕、千千、5sing 播放默认优先标准档，显式换档取链成功后才替换当前媒体项。
+- 下载走既有配额、批量上限与支持断点续传的队列。取链复用 music-service 播放地址接口，已受理任务在续传和刷新地址时沿用原音质。音质选择按音源完整音频档位提供，QQ 使用现有标准档。汽水试听片段只在播放页提供。
+- 哔哩哔哩（B，粉色）保留原封面，以 `bvid|cid` 标识分 P 音轨，支持搜索、播放、标准／高／低档、下载和收藏。B 站 CDN 的播放和下载请求都带站点 Referer，已验证档位的 MPEG-4 音轨按 M4A 保存。Apple Music（A，红色）保留原封面，支持搜索、试听档及收藏，下载入口隐藏。Spotify 的搜索接口当前返回超时，PM 暂无入口。
+- 歌曲收藏沿用 SQLite 与账号同步。咪咕的稳定取链字段随收藏快照和下载任务保存，任务库 v4 增量补列；地址在实际播放或下载时重新获取。试运行音源的歌词、添加到歌单、分享、一起听及听歌上报仍待接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
+- 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
+- 发现页收到 `businessH5=true` 时，`DiscoverH5Bridge` 按业务页面 origin 注册 WebMessage 通道，只接受来自主框架 H5 路径的调用。复用 WebHost 的脱敏账号、配额和加密代理，只从当前可见的发现页发起原生登录，登录返回后同步账号状态。正式包使用 HTTPS，WebView 不支持 WebMessage 时走发现页错误处理。
 
 安全与加密：
 
@@ -209,7 +227,8 @@
 - 中文注释保持可读性，避免无意义注释。
 - 单文件尽量不超过 1000 行；大型 Activity、Fragment、Adapter、工具类要拆分。
 - 新增音乐源时，需要同时包含模型、API、Repository、搜索映射、播放地址解析和 UI 来源标识。
-- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W 方块标签，不展示“小蓝 / 小红 / 小黄”。
+- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q / S / M / 千 / 5 标签，不展示“小蓝 / 小红 / 小黄”。
+- 搜索的单曲和歌单结果复用尾部药丸分页项。滚动到尾部与点按加载更多共用 ViewModel 的在途请求门闩，成功后推进页码，失败保留已见结果并由尾部按钮重试。实际向下滚动才触发自动分页，首屏内容不足时也可手动加载。
 - 保持系统后端 Retrofit client 与第三方音乐源 client 分离，不要把系统 AES-GCM 拦截器混入 KG / WY / KW。
 
 ## 验证要求
@@ -434,5 +453,12 @@
 - `SidebarMenuRepository` 通过 `POST /api/config/startup`（携带 `sidebarMenuSchemaVersion=2`）聚合字段 `sidebarMenu` 及兜底接口 `GET /api/config/sidebar-menu?schemaVersion=2` 同步配置，快照与已消除一次性红点（`"$id:$badgeVersion"`）持久化于 `AppConfigStore`（namespace `sidebar_menu`）；离线或主动进入本地模式时，4 个内置固定项回退默认全显示与默认样式，动态区块与四宫格全部隐藏。
 - `main_drawer_content.xml` 内置固定顺序为「导入歌单 → 链接导入 → 定时关闭 → 主题外观」（已移除原列表的检查更新与系统公告），底部固定吸底栏提供「设置 / 扫码 / 反馈」三按钮。`DrawerQuickActions` 仅管理 `drawerThemeRow` 主题切换；`DrawerDynamicMenusController`（`ui/drawer/`）负责：1）应用 4 个内置固定项的显示/隐藏、名称覆盖与自定义图标（`SidebarIconBinder.bindBuiltinIcon`）；2）在 `drawerDynamicListSectionContainer` 依次渲染多个有序动态横栏区块（有标题显示小字标题，无标题自动渲染 16dp 边距分割线）；3）在 `drawerGridTopCard` / `drawerGridBottomCard` 渲染一行 4 列的四宫格入口。`SidebarIconBinder` 支持 `default`/`none`/`image`/`svg`（替换 `currentColor` 适配主题色）/`preset`（`SidebarPresetIconRegistry`）；入口点击同时支持 `web`、`fullscreen_web` 与 13 项 `app_action` 原生页面/功能跳转（`discover`、`announcements`、`check_update`、`feedback`、`scan`、`settings`、`login`、`profile`、`about`、`share_app`、`data_management`、`download_settings`、`playback_settings`）。
 - 首页（`MainActivity`）、发现页（`DiscoverFragment`）、我的页（`MineFragment`）左上角三条杠按钮外层叠加红点，仅当存在未消除的 `dot_once` 入口且非本地模式时显示。
-- `WebContentActivity`（有原生顶栏）、`FullscreenWebContentActivity`（无顶栏全屏 Edge-to-Edge，注入 `--status-bar-height` / `--navigation-bar-height` 及其 `--android-*` 兼容变量）与 `WyWebPlaylistLoginActivity` 统一接入 `ui/web/WebPageErrorOverlayController`：主框架网络/HTTP(>=400)/SSL 错误时隐藏原 `WebView` 并动态覆盖加载 `assets/error/error.html`，通过 `AndroidWebHost`（`hasHeaderBar` / `isDarkMode` / `reload` / `close` / `getSafeAreaInsets` / `verifyHostAccess`）适配顶栏、深浅色、防直开动态签名验证（`WebHostBridgeSecurity`）、关闭与加载态无闪烁重试（加载完成后才切回并销毁报错 WebView）；`DiscoverFragment` 与原生列表报错页 `LocalGenericErrorWebViewController`（`web/load_error.html`）暂保持独立不接入。
+- `WebContentActivity`（有原生顶栏）、`FullscreenWebContentActivity`（无顶栏全屏 Edge-to-Edge，注入 `--status-bar-height` / `--navigation-bar-height` 及其 `--android-*` 兼容变量）与 `WyWebPlaylistLoginActivity` 统一接入 `ui/web/WebPageErrorOverlayController`：主框架网络/HTTP(>=400)/SSL 错误时隐藏原 `WebView` 并动态覆盖加载 `assets/error/error.html`，通过 `AndroidWebHost`（`hasHeaderBar` / `isDarkMode` / `reload` / `close` / `getSafeAreaInsets` / `verifyHostAccess` / `getUserProfile` / `fetchDownloadQuota` / `requestSystemApi` / `openLogin`）适配顶栏、深浅色、防直开动态签名验证（`WebHostBridgeSecurity`）、脱敏账号摘要/配额查询（`WebHostAccountQuotaBridge` 配合 `SongDownloadQuotaRepository.queryCurrentQuota()`）、通用受控白名单系统加密接口代理（`WebHostSystemApiProxy` 复用 `@Named("system_okhttp")` 自动加解密与 401 刷新，登录态变更通过 `onResume` 派发 `pmAuthChanged`）、关闭与加载态无闪烁重试（加载完成后才切回并销毁报错 WebView）；`DiscoverFragment` 的错误展示沿用 `LocalGenericErrorWebViewController`（`web/load_error.html`）。
 - 列表行采用类歌曲列表排布（`item_feedback_history.xml`）：左侧 40dp 缩略图（无图时使用反馈类型图标居中 + 浅色圆角底占位）、中间上类型下描述、右侧上时间（今日 `HH:mm`，非今日 `yyyy-MM-dd`）下线条药丸状态（未处理橙色 / 已处理绿色）。点击单条打开 `FeedbackDetailBottomSheet` 展示类型、状态、反馈时间、处理时间（已处理时）、联系方式（空显示「未填写」）、描述与图片附件（点击复用 `dialog_image_preview.xml` 全屏放大预览）。
+
+## 歌词翻译与音译共用槽位（2026-11-27）
+
+- 数据源与解析：`WyApiService` / `WyCookieRepository` 升级为 `lyric/new`，`WyLyricResponse` 补齐 `tlyric`、`romalrc`、`ytlrc`、`yromalrc`；`LyricParser` 与 `SecondaryLyricAligner` 统一解码 KG KRC 头部 `[language:<base64>]`（`type == 1` 翻译、`type == 0` 音译并清洗英文占位空格），对 WY 副歌词采用 `50ms` 精确优先 + `800ms` 不抢占相邻行的两阶段时间戳对齐（跳过 JSON 元信息行）。
+- 本地缓存兼容：`LyricRepository` 为 `SongType.WY` 使用 `PM_WY_LYRIC_V1:` 前缀 JSON 打包（`source` 带 `_v2` 后缀）存入既有 `lyric_index` / 缓存文件，不动 SQLite 表结构；命中无 `_v2` 标记的旧 WY 缓存时自动联网刷新升级。
+- 状态与切换入口：偏好持久化由 `LyricDisplayPrefs.getSecondaryLyricMode / setSecondaryLyricMode` 管理（`TRANSLATION` / `ROMANIZATION` / `OFF`，默认翻译；缺失所选项时智能回退，显式 `OFF` 跨歌保持）；设置面板 `LyricSettingsSheet` 与 preview 同步支持配置和预览；歌词页右下角 `SecondaryLyricToggleView` 提供线条态双轨竖向药丸（上 `音`/下 `译`）或单轨圆形开关（关闭呈 `60%` 次级色，激活呈 `100%` 纯白，无副歌词自动隐藏）。
+- 多视图对齐：副歌词统一比主词小 `1sp`（下限 `11sp`）、保留宽松垂直间距，非当前行保持未唱色，当前行跟随主词进度平滑染色且不叠加弹跳/海浪/打字机等主词动效。完整歌词页 `AccompanistLyricsHost`（`AccompanistAlignedLine`）、自绘 `KaraokeLyricsView`（默认 + 6 款特效，由 `KaraokeLyricLayoutEngine.measureRowDualLayout` 与 `SecondaryLyricCanvasDrawer` 协同）、`LyricsAdapter` 全部适配；封面页 `CompactLyricsView` 在开启且存在可用副歌词时切换为单组「主词 + 副词」（类桌面歌词），关闭或无副歌词保持 3 行主词滚动；状态栏歌词 `StatusBarLyricView` 保持单行主词不变。

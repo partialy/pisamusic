@@ -26,6 +26,14 @@ import {
   wordScale,
 } from "./lyricAnimation";
 import { computeStaticIdleWakeDelayMs, FrameRateLimiter } from "./frameScheduler";
+import {
+  computeAlignedLineProgress,
+  computeDualLineVerticalMetrics,
+  drawDesktopSecondaryLine,
+  getSecondaryColorLuminance,
+  getSecondaryText,
+  resolveEffectiveSecondaryMode,
+} from "./secondaryLyric";
 
 export interface LyricRenderRuntime {
   now(): number;
@@ -36,33 +44,7 @@ export interface LyricRenderRuntime {
 }
 
 export function getRelativeLuminance(color: string): number {
-  if (!color || typeof color !== "string") return 1;
-  let r = 255;
-  let g = 255;
-  let b = 255;
-
-  const hexMatch = color.trim().match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
-  if (hexMatch) {
-    r = parseInt(hexMatch[1], 16);
-    g = parseInt(hexMatch[2], 16);
-    b = parseInt(hexMatch[3], 16);
-  } else {
-    const shortHex = color.trim().match(/^#([0-9a-f])([0-9a-f])([0-9a-f])/i);
-    if (shortHex) {
-      r = parseInt(shortHex[1] + shortHex[1], 16);
-      g = parseInt(shortHex[2] + shortHex[2], 16);
-      b = parseInt(shortHex[3] + shortHex[3], 16);
-    } else {
-      const rgbMatch = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-      if (rgbMatch) {
-        r = parseInt(rgbMatch[1], 10);
-        g = parseInt(rgbMatch[2], 10);
-        b = parseInt(rgbMatch[3], 10);
-      }
-    }
-  }
-
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return getSecondaryColorLuminance(color);
 }
 
 export class LyricCanvasRenderer {
@@ -370,25 +352,51 @@ export class LyricCanvasRenderer {
       this.cameraX = targetCameraX;
     }
 
-    const baselineY = Math.round(this.cssHeight / 2 + this.setting.fontSize * 0.35);
+    const secondaryMode = resolveEffectiveSecondaryMode(lines, this.setting.secondaryLyricMode);
+    const currentSecondaryText = getSecondaryText(lines, this.currentLineIndex, secondaryMode);
+    const oldSecondaryText = inLineTransition
+      ? getSecondaryText(lines, this.previousLineIndex, secondaryMode)
+      : "";
+    const hasSecondary = Boolean(currentSecondaryText || oldSecondaryText);
+    const metrics = computeDualLineVerticalMetrics(
+      this.cssHeight,
+      this.setting.fontSize,
+      hasSecondary,
+    );
 
     if (inLineTransition) {
       const oldLayout = this.getLineLayout(this.previousLineIndex);
       this.drawSingleLine(
         oldLayout,
         Infinity,
-        baselineY + transition.oldLine.y,
+        metrics.mainBaselineY + transition.oldLine.y,
         transition.oldLine.alpha,
         transition.oldLine.scale,
       );
+      if (oldSecondaryText) {
+        drawDesktopSecondaryLine(this.ctx, {
+          text: oldSecondaryText,
+          progress: 1,
+          baselineY: metrics.subBaselineY + transition.oldLine.y,
+          subSize: metrics.subSize,
+          cssWidth: this.cssWidth,
+          fontFamily: this.setting.fontFamily,
+          fontWeight: this.setting.fontWeight,
+          autoOutline: this.setting.autoOutline,
+          baseColor: this.setting.textColor,
+          highlightColor: this.setting.highlightColor,
+          alpha: transition.oldLine.alpha,
+          scale: transition.oldLine.scale,
+        });
+      }
     }
 
     const newLineAlpha = inLineTransition
       ? transition.newLine.alpha
       : 1;
     const newLineY = inLineTransition
-      ? baselineY + transition.newLine.y
-      : baselineY;
+      ? metrics.mainBaselineY + transition.newLine.y
+      : metrics.mainBaselineY;
     const newLineScale = inLineTransition
       ? transition.newLine.scale
       : 1;
@@ -400,6 +408,35 @@ export class LyricCanvasRenderer {
       newLineAlpha,
       newLineScale,
     );
+
+    if (currentSecondaryText) {
+      const subY = inLineTransition
+        ? metrics.subBaselineY + transition.newLine.y
+        : metrics.subBaselineY;
+      const isWordMode = this.lyric.kind === "word" && currentLayout.runs.length > 1;
+      const currentProgress = computeAlignedLineProgress(
+        currentLayout.runs,
+        currentLayout.startTimeMs,
+        currentLayout.endTimeMs,
+        currentLayout.totalWidth,
+        currentPosMs,
+        isWordMode,
+      );
+      drawDesktopSecondaryLine(this.ctx, {
+        text: currentSecondaryText,
+        progress: currentProgress,
+        baselineY: subY,
+        subSize: metrics.subSize,
+        cssWidth: this.cssWidth,
+        fontFamily: this.setting.fontFamily,
+        fontWeight: this.setting.fontWeight,
+        autoOutline: this.setting.autoOutline,
+        baseColor: this.setting.textColor,
+        highlightColor: this.setting.highlightColor,
+        alpha: newLineAlpha,
+        scale: newLineScale,
+      });
+    }
 
     const currentLine = lines[this.currentLineIndex];
     const activeStartMs = currentLayout.runs[0]?.startTimeMs ?? currentLine.startTimeMs;

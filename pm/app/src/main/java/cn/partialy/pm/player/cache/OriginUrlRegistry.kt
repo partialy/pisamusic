@@ -12,11 +12,13 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val MUSIC_SERVICE_CACHE_SEPARATOR = "|ms="
+
 /** 取链所需的稳定描述；源站 URL 不属于描述的一部分。 */
 data class OriginUrlDescriptor(
     val song: SongInfo,
     val qualityKey: String,
-    val qualityChoice: DownloadQualityChoice? = playbackQualityChoiceFromKey(qualityKey),
+    val qualityChoice: DownloadQualityChoice? = playbackQualityChoiceFromKey(qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)),
 )
 
 /**
@@ -27,14 +29,23 @@ data class OriginUrlDescriptor(
 @Singleton
 class OriginUrlRegistry private constructor(
     private val resolver: suspend (OriginUrlDescriptor) -> String,
+    private val routeIdentity: (OriginUrlDescriptor) -> Any?,
     private val nowMillis: () -> Long,
     private val ttlMillis: Long,
 ) {
     @Inject
     constructor(playUrlGetter: PlayUrlGetter) : this(
         resolver = { descriptor ->
-            playUrlGetter.getUrl(descriptor.song, descriptor.qualityChoice).url
+            if (playUrlGetter.cacheQualityKey(descriptor.song, descriptor.qualityKey) != descriptor.qualityKey) {
+                throw IOException("音源地址已变更，请重新加载")
+            }
+            playUrlGetter.getUrl(
+                descriptor.song,
+                descriptor.qualityChoice,
+                allowFallback = descriptor.qualityChoice !is DownloadQualityChoice.MusicService,
+            ).url
         },
+        routeIdentity = { descriptor -> playUrlGetter.originRouteIdentity(descriptor.song) },
         nowMillis = System::currentTimeMillis,
         ttlMillis = DEFAULT_TTL_MILLIS,
     )
@@ -42,11 +53,12 @@ class OriginUrlRegistry private constructor(
     internal constructor(
         resolver: suspend (OriginUrlDescriptor) -> String,
         nowMillis: () -> Long,
-    ) : this(resolver, nowMillis, DEFAULT_TTL_MILLIS)
+    ) : this(resolver, { null }, nowMillis, DEFAULT_TTL_MILLIS)
 
     private data class ResolvedOrigin(
         val url: String,
         val resolvedAt: Long,
+        val route: Any?,
     )
 
     private val descriptors = ConcurrentHashMap<String, OriginUrlDescriptor>()
@@ -63,10 +75,10 @@ class OriginUrlRegistry private constructor(
     suspend fun resolve(cacheKey: String): String {
         val descriptor = descriptors[cacheKey]
             ?: throw IOException("origin descriptor is not registered for cache key: $cacheKey")
-        resolvedOrigins[cacheKey]?.takeIf(::isFresh)?.let { return it.url }
+        resolvedOrigins[cacheKey]?.takeIf { isReusable(it, descriptor) }?.let { return it.url }
 
         return resolutionLocks.getOrPut(cacheKey) { Mutex() }.withLock {
-            resolvedOrigins[cacheKey]?.takeIf(::isFresh)?.let { return@withLock it.url }
+            resolvedOrigins[cacheKey]?.takeIf { isReusable(it, descriptor) }?.let { return@withLock it.url }
             resolveAndStore(cacheKey, descriptor)
         }
     }
@@ -81,7 +93,7 @@ class OriginUrlRegistry private constructor(
             ?: throw IOException("origin descriptor is not registered for cache key: $cacheKey")
         return resolutionLocks.getOrPut(cacheKey) { Mutex() }.withLock {
             resolvedOrigins[cacheKey]
-                ?.takeIf(::isFresh)
+                ?.takeIf { isReusable(it, descriptor) }
                 ?.takeIf { it.url != rejectedUrl }
                 ?.let { return@withLock it.url }
             resolveAndStore(cacheKey, descriptor)
@@ -99,17 +111,19 @@ class OriginUrlRegistry private constructor(
         cacheKey: String,
         descriptor: OriginUrlDescriptor,
     ): String {
+        val route = routeIdentity(descriptor)
         val resolvedUrl = resolver(descriptor).requireHttpUrl()
         resolvedOrigins[cacheKey] = ResolvedOrigin(
             url = resolvedUrl,
             resolvedAt = nowMillis(),
+            route = route,
         )
         return resolvedUrl
     }
 
-    private fun isFresh(origin: ResolvedOrigin): Boolean {
+    private fun isReusable(origin: ResolvedOrigin, descriptor: OriginUrlDescriptor): Boolean {
         val age = nowMillis() - origin.resolvedAt
-        return age >= 0L && age < ttlMillis
+        return age >= 0L && age < ttlMillis && origin.route == routeIdentity(descriptor)
     }
 
     private fun String.requireHttpUrl(): String {

@@ -14,6 +14,7 @@
     "test:listen-together": "pnpm build && node --test dist/db/listenTogetherHistoryStore.spec.js dist/services/adminListenTogetherService.spec.js",
     "test:direct-messages": "pnpm build && node --test dist/services/directMessageService.spec.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "dev-all": "concurrently --kill-others --names server,admin,h5 \"pnpm dev\" \"pnpm --dir admin dev --strictPort\" \"pnpm --dir app-h5 dev --strictPort\"",
     "build": "tsc -p tsconfig.json",
     "build:prod": "tsc -p tsconfig.build.json",
     "build:release": "pnpm build:prod && pnpm --dir admin build && pnpm --dir app-h5 build",
@@ -53,6 +54,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^1.4.12",
     "@types/node": "^25.5.2",
+    "concurrently": "^9.2.5",
     "ts-node-dev": "^2.0.0",
     "typescript": "^6.0.2"
   }

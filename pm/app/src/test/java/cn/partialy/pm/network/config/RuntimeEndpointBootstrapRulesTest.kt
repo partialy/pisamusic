@@ -3,11 +3,14 @@ package cn.partialy.pm.network.config
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapConfigResponse
 import cn.partialy.pm.model.BootstrapEndpoints
+import cn.partialy.pm.model.BootstrapMusicService
 import cn.partialy.pm.model.GatewaySignConfig
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.discovery.CachedDiscoveryDocument
 import cn.partialy.pm.network.discovery.ServiceDiscoveryCache
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
+import cn.partialy.pm.ui.drawer.NoOpSidebarMenuCache
+import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -104,18 +107,29 @@ class RuntimeEndpointBootstrapRulesTest {
     @Test
     fun `cached bootstrap restores runtime state immediately when skipping online startup`() {
         val cache = FakeBootstrapRuntimeCache()
-        cache.saveBootstrap(bootstrapResponse().data)
+        val data = bootstrapResponse().data
+        cache.saveBootstrap(data.copy(
+            endpoints = data.endpoints.copy(msBaseUrl = "https://music.example.com/music-service"),
+            musicService = BootstrapMusicService(listOf("kw", "qq", "other")),
+        ))
         val manager = discoveryManager { documentJson(version = 2, bootstrapPath = "/api/bootstrap-v2") }
         val configManager = ConfigManager(
             systemApiService = systemApiService { error("unexpected network call") },
             serviceDiscoveryManager = manager,
             startupSnapshotStore = StartupSnapshotStore(),
             bootstrapRuntimeCache = cache,
+            sidebarMenuRepository = SidebarMenuRepository(NoOpSidebarMenuCache()),
         )
 
         assertTrue(configManager.restoreCachedRuntimeIfNeeded())
         assertEquals("https://kg.example.com/", configManager.getEndpoints().kgBaseUrl)
         assertEquals("bootstrap-secret", configManager.getGatewaySign().secret)
+        val state = configManager.getRuntimeBootstrapState()
+        assertEquals("https://music.example.com/music-service/", state.endpoints.msBaseUrl)
+        assertEquals(setOf("kw", "qq"), state.musicServiceSources)
+
+        configManager.enterLocalMode()
+        assertTrue(configManager.getRuntimeBootstrapState().musicServiceSources.isEmpty())
     }
 
     @Test
@@ -129,6 +143,7 @@ class RuntimeEndpointBootstrapRulesTest {
             serviceDiscoveryManager = manager,
             startupSnapshotStore = StartupSnapshotStore(),
             bootstrapRuntimeCache = cache,
+            sidebarMenuRepository = SidebarMenuRepository(NoOpSidebarMenuCache()),
         )
 
         val restored = configManager.restoreCachedRuntimeIfNeeded()
@@ -149,6 +164,7 @@ class RuntimeEndpointBootstrapRulesTest {
             serviceDiscoveryManager = manager,
             startupSnapshotStore = StartupSnapshotStore(),
             bootstrapRuntimeCache = cache,
+            sidebarMenuRepository = SidebarMenuRepository(NoOpSidebarMenuCache()),
         )
         assertTrue(!configManager.restoreCachedRuntimeIfNeeded())
 
@@ -171,6 +187,7 @@ class RuntimeEndpointBootstrapRulesTest {
             serviceDiscoveryManager = manager,
             startupSnapshotStore = StartupSnapshotStore(),
             bootstrapRuntimeCache = cache,
+            sidebarMenuRepository = SidebarMenuRepository(NoOpSidebarMenuCache()),
         )
 
         configManager.ensureBootstrapReadyIfNeeded()

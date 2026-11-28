@@ -23,6 +23,7 @@ export type TrackSnapshot = {
   /** 明确毫秒；仅可信生产者填写，不由旧 duration 猜测单位。 */
   durationMs?: number;
   filePath?: string;
+  musicServiceExtra?: Record<string, string>;
   [key: string]: unknown;
 };
 

@@ -25,19 +25,22 @@ const announcementVisible = ref(false);
 const confirmedIds = ref<string[]>([]);
 const {
   directMessagesSettled,
+  hotRefreshVersion,
   canScheduleAnnouncement,
   setAnnouncementVisible,
 } = useStartupPopupGate();
+const hotRefreshPending = ref(false);
 
 const autoPopupScheduler = new AnnouncementAutoPopupScheduler({
   delayMs: 2000,
   isEligible: () => (
     canScheduleAnnouncement()
-    && sessionStorage.getItem(AUTO_POPUP_SESSION_KEY) !== "1"
+    && (hotRefreshPending.value || sessionStorage.getItem(AUTO_POPUP_SESSION_KEY) !== "1")
   ),
   load: loadLatestAnnouncement,
   onError: (error) => {
     // 与原有行为一致：本次会话的自动公告只尝试一次。
+    hotRefreshPending.value = false;
     sessionStorage.setItem(AUTO_POPUP_SESSION_KEY, "1");
     showLimitedWarning("公告加载失败");
     void window.electronAPI.reportError(error, {
@@ -62,6 +65,7 @@ async function loadLatestAnnouncement(): Promise<(() => void) | null> {
 
   return () => {
     confirmedIds.value = nextConfirmedIds;
+    hotRefreshPending.value = false;
     sessionStorage.setItem(AUTO_POPUP_SESSION_KEY, "1");
     announcement.value = nextAnnouncement;
     announcementVisible.value = Boolean(nextAnnouncement);
@@ -96,6 +100,14 @@ function clearAnnouncement() {
 watch(directMessagesSettled, () => {
   autoPopupScheduler.reconcile();
 }, { immediate: true });
+
+watch(hotRefreshVersion, (version) => {
+  if (version <= 0) return;
+  hotRefreshPending.value = true;
+  if (directMessagesSettled.value) {
+    autoPopupScheduler.reconcile();
+  }
+});
 
 onBeforeUnmount(() => {
   autoPopupScheduler.stop();

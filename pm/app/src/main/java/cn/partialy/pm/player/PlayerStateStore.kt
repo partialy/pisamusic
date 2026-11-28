@@ -55,6 +55,7 @@ data class PersistedSong(
     val album: String? = null,
     val duration: Int? = null,
     val playable: Boolean = true,
+    val musicServiceExtra: Map<String, String>? = null,
 )
 
 fun PersistedSong.toSongInfo(): SongInfo {
@@ -68,6 +69,7 @@ fun PersistedSong.toSongInfo(): SongInfo {
         album = album,
         duration = duration,
         playable = playable,
+        musicServiceExtra = musicServiceExtra,
     )
 }
 
@@ -80,5 +82,6 @@ fun SongInfo.toPersistedSong(): PersistedSong = PersistedSong(
     album = album,
     duration = duration,
     playable = playable,
+    musicServiceExtra = musicServiceExtra,
 )
 

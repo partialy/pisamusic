@@ -2,6 +2,7 @@ package cn.partialy.pm.utils
 
 import android.content.Context
 import android.graphics.Color
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.LyricAlignment
 import cn.partialy.pm.ui.player.LyricDisplayStyle
 
@@ -17,6 +18,7 @@ object LyricDisplayPrefs {
     private const val KEY_INACTIVE_OPACITY_PERCENT = "inactive_opacity_percent"
     private const val KEY_ALIGNMENT = "alignment"
     private const val KEY_USE_WORD_LYRIC = "use_word_lyric"
+    private const val KEY_SECONDARY_LYRIC_MODE = "secondary_lyric_mode"
     private const val KEY_NORMAL_PRESETS = "normal_presets"
     private const val KEY_CURRENT_PRESETS = "current_presets"
 
@@ -83,6 +85,13 @@ object LyricDisplayPrefs {
 
     fun setUseWordLyricEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_USE_WORD_LYRIC, enabled).apply()
+    }
+
+    fun getSecondaryLyricMode(context: Context): SecondaryLyricMode =
+        SecondaryLyricMode.fromPref(prefs(context).getString(KEY_SECONDARY_LYRIC_MODE, null))
+
+    fun setSecondaryLyricMode(context: Context, mode: SecondaryLyricMode) {
+        prefs(context).edit().putString(KEY_SECONDARY_LYRIC_MODE, mode.prefValue).apply()
     }
 
     fun getNormalColorRgbPresets(context: Context): List<Int> {

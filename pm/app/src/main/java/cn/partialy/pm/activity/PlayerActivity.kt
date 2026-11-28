@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -56,7 +59,7 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
-import cn.partialy.pm.model.MusicQualityAccessPolicy
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -119,6 +122,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var mediaIndexDb: LocalMediaIndexDbStore
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var lyricRepository: LyricRepository
+    @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
 
@@ -290,6 +294,7 @@ class PlayerActivity : BaseDownloadActivity() {
             LyricSettingsSheet.show(this) {
                 lyricsAdapter.applyStyleFromPrefs(this@PlayerActivity)
                 applyLyricDisplayMode()
+                updateCompactLyrics(currentPlaybackPositionMs())
                 updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
             }
         }
@@ -324,7 +329,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.loveButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.let { song ->
+                musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.FAVORITE) }?.let { song ->
                     loveManager.toggleLikeStatus(song)
                     syncLoveButton(song)
                 }
@@ -341,7 +346,8 @@ class PlayerActivity : BaseDownloadActivity() {
 
         binding.downloadButton.setOnClickListener {
             lifecycleScope.launch {
-                musicController.currentSong.value?.let { song -> onDownloadClick(song) }
+                musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }
+                    ?.let { song -> onDownloadClick(song) }
             }
         }
 
@@ -384,18 +390,20 @@ class PlayerActivity : BaseDownloadActivity() {
             return
         }
 
+        if (!MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) return
+
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = MusicQualityAccessPolicy.optionsFor(song.type, access)
+            val options = playbackOptionsForSongType(song.type)
             if (options.isEmpty()) {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = effectivePlaybackQualityChoice(
-                context = this@PlayerActivity,
-                type = song.type,
-                access = access,
-            )?.toPlaybackQualityKey()
+            val currentQualityKey = if (song.type.isPlaybackTrial) {
+                musicController.currentTrialQualityKey()
+            } else {
+                effectivePlaybackQualityChoice(this@PlayerActivity, song.type, access)?.toPlaybackQualityKey()
+            }
             val selected = showDownloadQualityPicker(
                 context = this@PlayerActivity,
                 songSubtitle = getString(R.string.common_song_subtitle, song.artist, song.name),
@@ -408,12 +416,7 @@ class PlayerActivity : BaseDownloadActivity() {
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
-            val latestAccess = readMusicQualityAccessState()
-            val stillAllowed = MusicQualityAccessPolicy.isChoiceAllowed(
-                song.type,
-                selected.choice,
-                latestAccess,
-            )
+            val stillAllowed = playbackOptionsForSongType(song.type).any { it.choice == selected.choice }
             if (!stillAllowed) {
                 PmMessage.warning(this@PlayerActivity, getString(R.string.download_quality_unavailable_reselect))
                 return@launch
@@ -421,8 +424,13 @@ class PlayerActivity : BaseDownloadActivity() {
 
             PmMessage.info(this@PlayerActivity, R.string.toast_playback_quality_switching)
             val success = musicController.switchCurrentSongQuality(selected.choice)
-            if (success) PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
-            else PmMessage.error(this@PlayerActivity, R.string.toast_playback_quality_failed)
+            if (success) {
+                PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
+            } else {
+                val message = if (!song.type.isPlaybackTrial) R.string.toast_playback_quality_failed
+                    else R.string.toast_music_service_quality_unavailable
+                PmMessage.error(this@PlayerActivity, message)
+            }
         }
     }
 
@@ -471,10 +479,13 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
-            musicController.currentSong.collectLatest { song ->
+            combine(musicController.currentSong, configManager.runtimeChanges) { song, _ -> song }.collectLatest { song ->
                 lyricLoadJob?.cancel()
                 lyricLoadJob = null
 
+                binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
+                binding.downloadButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) View.VISIBLE else View.GONE
+                binding.qualityButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                         ?.setCurrentPlayingSong(null)
@@ -1075,6 +1086,11 @@ class PlayerActivity : BaseDownloadActivity() {
                 lyricCenterSeekIndex = -1
             }
         }
+        pages.lyrics.secondaryLyricToggle.onSelectMode = { mode ->
+            LyricDisplayPrefs.setSecondaryLyricMode(this, mode)
+            applyLyricDisplayMode()
+            updateCompactLyrics(currentPlaybackPositionMs())
+        }
         pages.lyrics.lyricsRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@PlayerActivity)
             adapter = lyricsAdapter
@@ -1378,6 +1394,15 @@ class PlayerActivity : BaseDownloadActivity() {
     private fun applyLyricDisplayMode() {
         val effectConfig = LyricEffectConfigRepository.read(this)
         lyricStyleId = effectConfig.styleId
+        val secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this)
+        val effectiveSecondaryMode = lyricContent.resolveEffectiveSecondaryMode(secondaryMode)
+        pages.lyrics.secondaryLyricToggle.bind(
+            hasTranslation = lyricContent.hasTranslation,
+            hasRomanization = lyricContent.hasRomanization,
+            effectiveMode = effectiveSecondaryMode,
+        )
+        lyricsAdapter.setSecondaryMode(secondaryMode)
+
         val position = currentPlaybackPositionMs()
         // TXT 只有展示用的时间轴，与加载和无歌词提示一并沿用原生显示。
         val timedLyrics = lyricContent.lines.takeIf {
@@ -1389,6 +1414,7 @@ class PlayerActivity : BaseDownloadActivity() {
             timedLyrics,
             useWordTiming = timedLyrics != null && LyricDisplayPrefs.isUseWordLyricEnabled(this),
             config = effectConfig.accompanist,
+            secondaryMode = secondaryMode,
         )
         pages.lyrics.karaokeLyricsView.visibility = if (usingAccompanist) View.GONE else View.VISIBLE
         pages.lyrics.lyricsRecyclerView.visibility = View.GONE
@@ -1406,6 +1432,7 @@ class PlayerActivity : BaseDownloadActivity() {
             isPlaying = musicController.isPlaying.value,
             style = LyricDisplayPrefs.readStyle(this),
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(this),
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
     }
 
@@ -1451,6 +1478,7 @@ class PlayerActivity : BaseDownloadActivity() {
             isPlaying = musicController.isPlaying.value,
             effectConfig = effectConfig,
             useWordTiming = useWordTiming,
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
     }
 

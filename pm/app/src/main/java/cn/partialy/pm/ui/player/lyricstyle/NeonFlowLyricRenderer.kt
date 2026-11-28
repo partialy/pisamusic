@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Shader
@@ -88,6 +89,7 @@ internal class NeonFlowLyricRenderer : LyricEffectRenderer {
                 run.x + sungWidth,
                 run.baselineY + paint.textSize * 0.8f,
             )
+            paint.color = Color.WHITE
             paint.shader = shader
             paint.setShadowLayer(glowRadius, 0f, 0f, colorWithAlpha(style.colorMidArgb, 0.58f))
             canvas.drawText(run.text, run.x, run.baselineY, paint)
@@ -100,6 +102,7 @@ internal class NeonFlowLyricRenderer : LyricEffectRenderer {
                 tipMatrix.setScale(tipSpanPx, 1f)
                 tipMatrix.postTranslate(tipX - tipSpanPx + 2f * frame.density, 0f)
                 tipShader.setLocalMatrix(tipMatrix)
+                paint.color = Color.WHITE
                 paint.shader = tipShader
                 canvas.drawText(run.text, run.x, run.baselineY, paint)
             }

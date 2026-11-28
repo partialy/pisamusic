@@ -11,13 +11,22 @@ import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
-import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.kw.KwRepository
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.musicservice.MUSIC_SERVICE_MAX_SEARCH_PAGE
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.search.*
 import cn.partialy.pm.network.wy.WyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -30,6 +39,8 @@ class SearchViewModel @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyRepository,
     private val kwRepository: KwRepository,
+    private val musicServiceRepository: MusicServiceRepository,
+    private val configManager: ConfigManager,
 ) : AndroidViewModel(application) {
 
     private val _searchResults = MutableLiveData<List<SearchTrackRow>>()
@@ -65,8 +76,8 @@ class SearchViewModel @Inject constructor(
     private val _searchHistory = MutableLiveData<List<String>>()
     val searchHistory: LiveData<List<String>> = _searchHistory
 
-    private val _searchSource = MutableLiveData(SongType.KG)
-    val searchSource: LiveData<SongType> = _searchSource
+    private val _searchSource = MutableLiveData(SearchSource.KG)
+    internal val searchSource: LiveData<SearchSource> = _searchSource
 
     private val maxHistorySize = 20
 
@@ -74,24 +85,79 @@ class SearchViewModel @Inject constructor(
     private var moreLoading = false
     private var isLastPage = false
 
-    private var kgPage = 1
-    private var wyPage = 1
-    private var kwPage = 1
+    private var songPage = 1
+    private var searchJob: Job? = null
+    private var searchGeneration = 0
+    private var musicSearchRuntime: ConfigManager.RuntimeBootstrapState? = null
 
     private var playlistPage = 1
     private var playlistTotal = 0
     private var playlistLastPage = false
     private var playlistKeyword = ""
     private var playlistMoreLoading = false
+    private var playlistSearchJob: Job? = null
+    private var playlistSearchGeneration = 0
     private var suggestionJob: Job? = null
 
     fun currentSearchKeyword(): String = currentKeyword
 
-    fun setSearchSource(type: SongType) {
-        if (_searchSource.value == type) return
+    init {
+        viewModelScope.launch {
+            var previous: ConfigManager.RuntimeBootstrapState? = null
+            configManager.runtimeChanges.collect { state ->
+                if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state)) {
+                    suggestionJob?.cancel()
+                    _suggestions.value = emptyList()
+                    _hotSearchKeywords.value = emptyList()
+                }
+                val selected = _searchSource.value
+                refreshSearchSources()
+                if (previous != null && selected != null && selected == _searchSource.value) {
+                    if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
+                }
+                previous = state
+            }
+        }
+    }
+
+    internal fun availableSearchSources(): List<SearchSource> {
+        val runtime = configManager.getRuntimeBootstrapState()
+        return SearchSource.entries.filter { source ->
+            val service = source.musicServiceSource
+            if (service != null) musicServiceRepository.runtimeFor(service, MusicCapability.SEARCH) != null
+            else MusicSourceRuntime.can(source.songType, MusicCapability.SEARCH, runtime, configManager.isLocalMode()) &&
+                (source != SearchSource.KW || runtime.musicSources?.kuwo?.legacySearch != false)
+        }
+    }
+
+    fun refreshSearchSources() {
+        val current = _searchSource.value
+        val available = availableSearchSources()
+        if (current in available) return
+        val replacement = available.firstOrNull()
+        if (replacement != null) {
+            setSearchSource(replacement)
+        } else {
+            ++searchGeneration
+            searchJob?.cancel()
+            suggestionJob?.cancel()
+            moreLoading = false
+            isLastPage = true
+            _suggestions.value = emptyList()
+            _searchResults.value = emptyList()
+            _isLoadingMore.value = false
+            _isLoading.value = false
+            _searchFailed.value = false
+            resetPlaylistSearchState()
+            _searchSource.value = null
+        }
+    }
+
+    internal fun setSearchSource(source: SearchSource) {
+        if (source !in availableSearchSources() || _searchSource.value == source) return
         suggestionJob?.cancel()
         suggestionJob = null
-        _searchSource.value = type
+        _searchSource.value = source
         _suggestions.value = emptyList()
         if (currentKeyword.isNotEmpty()) {
             search(currentKeyword, isNewSearch = true, recordHistory = false)
@@ -101,6 +167,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun loadHotSearchKeywords() {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) return
         viewModelScope.launch {
             try {
                 val result = kgRepository.getHotSongs()
@@ -119,11 +186,11 @@ class SearchViewModel @Inject constructor(
     fun getSuggestions(keyword: String) {
         suggestionJob?.cancel()
         suggestionJob = null
-        if (keyword.isBlank()) {
+        if (keyword.isBlank() || !MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) {
             _suggestions.value = emptyList()
             return
         }
-        if (_searchSource.value != SongType.KG) {
+        if (_searchSource.value != SearchSource.KG) {
             _suggestions.value = emptyList()
             return
         }
@@ -141,13 +208,16 @@ class SearchViewModel @Inject constructor(
      * @param recordHistory 为 false 时用于切换音源后的自动刷新，避免重复写入历史
      */
     fun search(keyword: String, isNewSearch: Boolean = true, recordHistory: Boolean = true) {
+        val source = _searchSource.value?.takeIf { it in availableSearchSources() } ?: return
         // 加载更多时避免重入；新关键词搜索必须允许打断上一次请求
-        if (!isNewSearch && moreLoading) return
+        if (!isNewSearch && (moreLoading || isLastPage)) return
+        moreLoading = true
 
         if (isNewSearch) {
-            kgPage = 1
-            wyPage = 1
-            kwPage = 1
+            searchGeneration++
+            searchJob?.cancel()
+            songPage = 1
+            musicSearchRuntime = null
             isLastPage = false
             currentKeyword = keyword
             _searchFailed.value = false
@@ -158,43 +228,34 @@ class SearchViewModel @Inject constructor(
             }
         }
 
-        if (isLastPage) return
-
-        _isLoading.value = isNewSearch
-        _isLoadingMore.value = !isNewSearch
-        moreLoading = true
-
-        viewModelScope.launch {
+        val firstLoad = isNewSearch || _searchResults.value.isNullOrEmpty()
+        _isLoading.value = firstLoad
+        _isLoadingMore.value = !firstLoad
+        val generation = searchGeneration
+        searchJob = viewModelScope.launch {
             try {
-                val success = when (_searchSource.value ?: SongType.KG) {
+                val service = source.musicServiceSource
+                val success = if (service != null) {
+                    searchMusicService(service, keyword, isNewSearch)
+                } else when (source.songType) {
                     SongType.KG -> searchKg(keyword, isNewSearch)
                     SongType.WY -> searchWy(keyword, isNewSearch)
-                    SongType.KW -> searchKw(keyword, isNewSearch)
-                    SongType.CLOUD -> {
-                        _searchResults.value = emptyList()
-                        isLastPage = true
-                        true
-                    }
-                    SongType.LOCAL -> {
-                        _searchResults.value = emptyList()
-                        isLastPage = true
-                        true
-                    }
+                    SongType.KW -> searchLegacyKw(keyword, isNewSearch)
+                    else -> error("未配置搜索音源：$source")
                 }
-                if (success) {
-                    _searchFailed.value = false
-                } else if (isNewSearch) {
-                    _searchFailed.value = true
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                if (isNewSearch) {
-                    _searchFailed.value = true
-                }
+                ensureActive()
+                _searchFailed.value = !success
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                _searchFailed.value = true
             } finally {
-                _isLoadingMore.value = false
-                _isLoading.value = false
-                moreLoading = false
+                if (generation == searchGeneration) {
+                    moreLoading = false
+                    _isLoadingMore.value = false
+                    _isLoading.value = false
+                }
             }
         }
     }
@@ -209,57 +270,110 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun searchKg(keyword: String, isNewSearch: Boolean): Boolean {
-        val result = kgRepository.searchSong(keyword, kgPage)
+        val result = kgRepository.searchSong(keyword, songPage, pagesize = SEARCH_PAGE_SIZE)
+        coroutineContext.ensureActive()
         result.onSuccess { response ->
             val rows = response.lists.map { it.toSearchTrackRow() }
             mergeRows(isNewSearch, rows)
-            kgPage++
+            songPage++
             isLastPage = response.lists.isEmpty()
-        }
-        result.onFailure {
-            isLastPage = true
         }
         return result.isSuccess
     }
 
     private suspend fun searchWy(keyword: String, isNewSearch: Boolean): Boolean {
-        val limit = WY_PAGE_LIMIT
-        val offset = (wyPage - 1) * limit
+        val limit = SEARCH_PAGE_SIZE
+        val offset = (songPage - 1) * limit
         val result = wyRepository.cloudSearch(keyword, limit, offset)
+        coroutineContext.ensureActive()
         result.onSuccess { songs ->
             val rows = songs.mapNotNull { it.toSearchTrackRow() }
             mergeRows(isNewSearch, rows)
-            wyPage++
+            songPage++
             isLastPage = songs.size < limit || songs.isEmpty()
         }
-        result.onFailure {
-            isLastPage = true
-        }
         return result.isSuccess
     }
 
-    private suspend fun searchKw(keyword: String, isNewSearch: Boolean): Boolean {
-        val result = kwRepository.search(keyword, kwPage)
-        result.onSuccess { list ->
-            val rows = list.mapNotNull { it.toSearchTrackRow() }
-            mergeRows(isNewSearch, rows)
-            kwPage++
-            // 酷我 /search 仅有 page，无 size；以空页作为末页，勿用固定条数推断
-            isLastPage = list.isEmpty()
+    private suspend fun searchLegacyKw(keyword: String, isNewSearch: Boolean): Boolean {
+        // 旧酷我接口固定 10 条，把连续两个上游页合并为一页，失败时重试同一组。
+        val pagesPerLoad = SEARCH_PAGE_SIZE / LEGACY_KW_PAGE_SIZE
+        val firstPage = (songPage - 1) * pagesPerLoad + 1
+        val rows = mutableListOf<SearchTrackRow>()
+        var reachedEnd = false
+        for (page in firstPage until firstPage + pagesPerLoad) {
+            val songs = kwRepository.search(keyword, page).getOrThrow()
+            coroutineContext.ensureActive()
+            if (songs.isEmpty()) {
+                reachedEnd = true
+                break
+            }
+            rows += songs.mapNotNull { it.toSearchTrackRow() }
         }
-        result.onFailure {
-            isLastPage = true
-        }
-        return result.isSuccess
+        mergeRows(isNewSearch || songPage == 1, rows)
+        songPage++
+        isLastPage = reachedEnd
+        return true
     }
 
-    fun loadMoreResults() {
-        if (!moreLoading && !isLastPage && currentKeyword.isNotEmpty()) {
+    private suspend fun searchMusicService(source: MusicServiceSource, keyword: String, isNewSearch: Boolean): Boolean {
+        val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.SEARCH) ?: return false
+        val firstPage = isNewSearch || runtime != musicSearchRuntime
+        var page = if (firstPage) 1 else songPage
+        // 千千在上游分页后过滤 VIP 歌曲，尝试跨过空页再判断搜索结束。
+        val lastProbePage = if (source == MusicServiceSource.QIANQIAN) {
+            (page + 2).coerceAtMost(MUSIC_SERVICE_MAX_SEARCH_PAGE)
+        } else page
+        var rows = musicServiceRepository.search(source, keyword, page, SEARCH_PAGE_SIZE, runtime)
+        while (rows.isEmpty() && page < lastProbePage) {
+            rows = musicServiceRepository.search(source, keyword, ++page, SEARCH_PAGE_SIZE, runtime)
+        }
+        coroutineContext.ensureActive()
+        musicSearchRuntime = runtime
+        val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
+        _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        songPage = page + 1
+        isLastPage = rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        return true
+    }
+
+    internal fun songPageRequestKey(): Pair<Int, Int> = searchGeneration to songPage
+
+    internal fun playlistPageRequestKey(): Pair<Int, Int> = playlistSearchGeneration to playlistPage
+
+    internal fun songPageFooterState(): SearchPageFooterState = footerState(
+        hasResults = !_searchResults.value.isNullOrEmpty(),
+        lastPage = isLastPage,
+        loading = _isLoadingMore.value == true,
+        failed = _searchFailed.value == true,
+    )
+
+    internal fun playlistPageFooterState(): SearchPageFooterState = footerState(
+        hasResults = !_searchPlaylistResults.value.isNullOrEmpty(),
+        lastPage = playlistLastPage,
+        loading = _isPlaylistLoadingMore.value == true,
+        failed = _playlistSearchFailed.value == true,
+    )
+
+    private fun footerState(hasResults: Boolean, lastPage: Boolean, loading: Boolean, failed: Boolean): SearchPageFooterState =
+        when {
+            !hasResults || lastPage -> SearchPageFooterState.HIDDEN
+            loading -> SearchPageFooterState.LOADING
+            failed -> SearchPageFooterState.RETRY
+            else -> SearchPageFooterState.READY
+        }
+
+    fun loadMoreResults(fromButton: Boolean = false) {
+        if (!moreLoading && !isLastPage && currentKeyword.isNotEmpty() &&
+            (fromButton || _searchFailed.value != true)
+        ) {
             search(currentKeyword, isNewSearch = false, recordHistory = false)
         }
     }
 
     private fun resetPlaylistSearchState() {
+        playlistSearchGeneration++
+        playlistSearchJob?.cancel()
         playlistPage = 1
         playlistTotal = 0
         playlistLastPage = false
@@ -272,27 +386,16 @@ class SearchViewModel @Inject constructor(
     }
 
     fun searchPlaylist(keyword: String, isNewSearch: Boolean = true) {
-        if (playlistMoreLoading) return
+        if (!isNewSearch && playlistMoreLoading) return
         if (isNewSearch) {
-            if (keyword.isEmpty()) {
-                playlistKeyword = ""
-                playlistPage = 1
-                playlistTotal = 0
-                playlistLastPage = false
-                _playlistSearchFailed.value = false
-                _searchPlaylistResults.value = emptyList()
-                return
-            }
-            playlistPage = 1
-            playlistTotal = 0
-            playlistLastPage = false
+            resetPlaylistSearchState()
+            if (keyword.isEmpty()) return
             playlistKeyword = keyword
-            _playlistSearchFailed.value = false
-            _searchPlaylistResults.value = emptyList()
         } else if (playlistKeyword.isEmpty()) {
             return
         }
-        if (_searchSource.value == SongType.KW) {
+        val source = _searchSource.value
+        if (source == null || source !in availableSearchSources() || !source.supportsPlaylistSearch) {
             playlistLastPage = true
             _isPlaylistLoading.value = false
             _isPlaylistLoadingMore.value = false
@@ -302,20 +405,23 @@ class SearchViewModel @Inject constructor(
         if (playlistLastPage) return
 
         playlistMoreLoading = true
-        _isPlaylistLoading.value = isNewSearch
-        _isPlaylistLoadingMore.value = !isNewSearch
-        viewModelScope.launch {
+        val firstLoad = isNewSearch || _searchPlaylistResults.value.isNullOrEmpty()
+        _isPlaylistLoading.value = firstLoad
+        _isPlaylistLoadingMore.value = !firstLoad
+        val generation = playlistSearchGeneration
+        playlistSearchJob = viewModelScope.launch {
             try {
-                val pageSize = PLAYLIST_PAGE_LIMIT
-                val result = when (_searchSource.value ?: SongType.KG) {
-                    SongType.KG -> kgRepository.searchPlaylist(playlistKeyword, playlistPage, pageSize)
-                    SongType.WY -> wyRepository.cloudSearchPlaylist(
+                val pageSize = SEARCH_PAGE_SIZE
+                val result = when (source) {
+                    SearchSource.KG -> kgRepository.searchPlaylist(playlistKeyword, playlistPage, pageSize)
+                    SearchSource.WY -> wyRepository.cloudSearchPlaylist(
                         keywords = playlistKeyword,
                         limit = pageSize,
                         offset = (playlistPage - 1) * pageSize,
                     )
                     else -> null
                 }
+                ensureActive()
                 if (result == null) {
                     playlistLastPage = true
                     if (isNewSearch) {
@@ -336,28 +442,26 @@ class SearchViewModel @Inject constructor(
                         (playlistTotal > 0 && newList.size >= playlistTotal)
                     _playlistSearchFailed.value = false
                 }
-                result.onFailure {
-                    playlistLastPage = true
-                    if (isNewSearch) {
-                        _playlistSearchFailed.value = true
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                playlistLastPage = true
-                if (isNewSearch) {
-                    _playlistSearchFailed.value = true
-                }
+                result.onFailure { _playlistSearchFailed.value = true }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                _playlistSearchFailed.value = true
             } finally {
-                playlistMoreLoading = false
-                _isPlaylistLoading.value = false
-                _isPlaylistLoadingMore.value = false
+                if (generation == playlistSearchGeneration) {
+                    playlistMoreLoading = false
+                    _isPlaylistLoading.value = false
+                    _isPlaylistLoadingMore.value = false
+                }
             }
         }
     }
 
-    fun loadMorePlaylistResults() {
-        if (!playlistMoreLoading && !playlistLastPage && playlistKeyword.isNotEmpty()) {
+    fun loadMorePlaylistResults(fromButton: Boolean = false) {
+        if (!playlistMoreLoading && !playlistLastPage && playlistKeyword.isNotEmpty() &&
+            (fromButton || _playlistSearchFailed.value != true)
+        ) {
             searchPlaylist(playlistKeyword, isNewSearch = false)
         }
     }
@@ -449,7 +553,7 @@ class SearchViewModel @Inject constructor(
     companion object {
         private const val HISTORY_KEY_LEGACY = "history"
         private const val HISTORY_KEY_ORDERED = "history_ordered"
-        private const val WY_PAGE_LIMIT = 30
-        private const val PLAYLIST_PAGE_LIMIT = 30
+        private const val SEARCH_PAGE_SIZE = 20
+        private const val LEGACY_KW_PAGE_SIZE = 10
     }
 }

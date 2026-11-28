@@ -1,10 +1,15 @@
 import { normalizeCoverOriginal } from "./songCoverUrl";
+import {
+  ALL_SONG_SOURCES,
+  sanitizeMusicServiceExtra,
+  type AllSongSource,
+} from "@/musicQuality/musicSourceRuntime";
 import type { Song } from "@/types/song";
 
-type SongSource = Song["source"];
+type SongSource = AllSongSource;
 type SongInput = Record<string, unknown> | Partial<Song> | null | undefined;
 
-const songSources: SongSource[] = ["kg", "qq", "wy", "kw", "local", "cloud"];
+const songSources: readonly SongSource[] = ALL_SONG_SOURCES;
 
 export function normalizeSong(input: SongInput): Song {
   const raw = (input ?? {}) as Record<string, unknown>;
@@ -48,6 +53,11 @@ export function normalizeSong(input: SongInput): Song {
 
   if (typeof raw.vip === "boolean") song.vip = raw.vip;
   if (typeof raw.playable === "boolean") song.playable = raw.playable;
+  if (typeof raw.showKuwoMusicServiceLabel === "boolean") {
+    song.showKuwoMusicServiceLabel = raw.showKuwoMusicServiceLabel;
+  }
+  const musicServiceExtra = sanitizeMusicServiceExtra(source, raw.musicServiceExtra);
+  if (musicServiceExtra) song.musicServiceExtra = musicServiceExtra;
 
   const filePath = toStringValue(raw.filePath);
   if (filePath) song.filePath = filePath;

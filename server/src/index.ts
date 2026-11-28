@@ -18,6 +18,7 @@ import { adminRouter } from "./routes/admin";
 import { analyticsRouter } from "./routes/analytics";
 import { announcementsRouter } from "./routes/announcements";
 import { authRouter } from "./routes/auth";
+import { checkinRouter } from "./routes/checkin";
 import { cloudMusicRouter } from "./routes/cloudMusic";
 import { configRouter } from "./routes/config";
 import { deviceRouter } from "./routes/device";
@@ -126,6 +127,7 @@ app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () =
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "release-query", getPolicy: () => ({ paths: ["/api/config/releases/history", "/api/config/releases/detail"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "redemption-redeem", getPolicy: () => ({ paths: ["/api/redemption-codes/redeem"], windowSeconds: 60, maxRequests: 20 }) }));
+app.use(createIpRateLimitMiddleware({ group: "checkin-submit", getPolicy: () => ({ paths: ["/api/checkin"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 
@@ -144,6 +146,7 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/api/config/download/*",
   "/api/config/discover",
   "/api/config/h5-preview/verify",
+  "/api/config/h5-nav",
   "/api/config/agreement",
   "/api/config/service-agreement",
   "/api/config/privacy-policy",
@@ -176,6 +179,7 @@ const MANDATORY_PLAINTEXT_PATHS = [
   "/api/config/download/*",
   "/api/config/discover",
   "/api/config/h5-preview/verify",
+  "/api/config/h5-nav",
   "/api/analytics/site-visit",
   "/api/analytics/page-view",
   "/api/cloud-music/tracks/*/cover",
@@ -221,6 +225,7 @@ app.use("/api/messages", messagesRouter);
 app.use("/api/shares", sharesRouter);
 app.use("/api/song-downloads", songDownloadsRouter);
 app.use("/api/redemption-codes", redemptionRouter);
+app.use("/api/checkin", checkinRouter);
 app.use("/api/cloud-music", cloudMusicRouter);
 app.use("/api/web/music", webMusicRouter);
 

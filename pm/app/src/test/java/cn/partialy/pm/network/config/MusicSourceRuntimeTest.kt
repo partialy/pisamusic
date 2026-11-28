@@ -1,0 +1,138 @@
+package cn.partialy.pm.network.config
+
+import cn.partialy.pm.model.BootstrapKuwoRoutes
+import cn.partialy.pm.model.BootstrapMusicQuality
+import cn.partialy.pm.model.BootstrapMusicSource
+import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.model.BootstrapUserPermissions
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.qualityOptionsForSongType
+import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.network.musicservice.MusicServiceSource
+import cn.partialy.pm.network.musicservice.forMusicService
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MusicSourceRuntimeTest {
+    private val legacy = ConfigManager.RuntimeBootstrapState(
+        endpoints = ConfigManager.createUnavailableEndpoints().copy(msBaseUrl = "https://gateway.partialy.cn/default/"),
+        gatewaySign = ConfigManager.RuntimeGatewaySign("test", "test"),
+        gatewayEndpointPrefixes = setOf("https://gateway.partialy.cn/default/"),
+        musicServiceSources = setOf("kw", "soda"),
+    )
+
+    @Test
+    fun legacyBootstrapRetainsItsPreviousBehavior() {
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, legacy))
+        assertEquals("prefer-music-service", MusicSourceRuntime.kuwoPlaybackRoute(legacy))
+        assertEquals(legacy, legacy.forMusicService(MusicServiceSource.KUWO, MusicCapability.SEARCH))
+        assertNull(legacy.forMusicService(MusicServiceSource.MIGU, MusicCapability.PLAY))
+    }
+
+    @Test
+    fun perSourceAddressAndKuwoSearchAreIndependentFromPlayback() {
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            sources = mapOf(
+                "kw" to BootstrapMusicSource(true, false, listOf("search", "play"), "https://gateway.partialy.cn/kuwo"),
+                "soda" to BootstrapMusicSource(true, true, listOf("search", "play"), "https://other.test/soda"),
+            ),
+            kuwo = BootstrapKuwoRoutes(true, false, "music-service"),
+        ))
+        assertNull(state.forMusicService(MusicServiceSource.KUWO, MusicCapability.SEARCH))
+        assertEquals("https://gateway.partialy.cn/kuwo/",
+            state.forMusicService(MusicServiceSource.KUWO, MusicCapability.PLAY)?.endpoints?.msBaseUrl)
+        val soda = requireNotNull(state.forMusicService(MusicServiceSource.SODA, MusicCapability.SEARCH))
+        assertEquals("https://other.test/soda/", soda.endpoints.msBaseUrl)
+        assertTrue("https://other.test/soda/" in soda.gatewayEndpointPrefixes)
+        assertEquals(state.gatewaySign, soda.gatewaySign)
+        assertNull(state.forMusicService(MusicServiceSource.SODA, MusicCapability.SEARCH, localMode = true))
+    }
+
+    @Test
+    fun effectiveCapabilitiesOverrideLegacyFlagsWithoutDisablingLocalTracks() {
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            sources = mapOf(
+                "kg" to BootstrapMusicSource(true, false, listOf("search", "play"), null),
+                "soda" to BootstrapMusicSource(false, true, emptyList(), null),
+            ),
+            kuwo = null,
+        ))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state))
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state))
+        assertFalse(MusicSourceRuntime.can(SongType.SODA, MusicCapability.PLAY, state))
+        assertTrue(MusicSourceRuntime.can(SongType.LOCAL, MusicCapability.PLAY, state, localMode = true))
+    }
+
+    @Test
+    fun trialLabelOnlyAppearsWhenEnabledForThatSource() {
+        val sources = mapOf(
+            "soda" to BootstrapMusicSource(true, true, listOf("search"), null, "123"),
+            "migu" to BootstrapMusicSource(true, false, listOf("search"), null, "xyz"),
+            "qq" to BootstrapMusicSource(true, true, listOf("search"), null),
+        )
+        val state = legacy.copy(musicSources = BootstrapMusicSources(sources, null))
+        assertEquals("123", MusicSourceRuntime.trialLabel(SongType.SODA, "试运行", state))
+        assertNull(MusicSourceRuntime.trialLabel(SongType.MIGU, "试运行", state))
+        assertEquals("试运行", MusicSourceRuntime.trialLabel(SongType.QQ, "试运行", state))
+    }
+
+    @Test
+    fun configuredQualityUsesItsLabelAndRetainsRequestKey() {
+        val tiers = listOf(
+            BootstrapMusicQuality("soda:higher", "higher", "后台音质", 2, true),
+            BootstrapMusicQuality("soda:preview", "preview", "短试听", 0, false),
+            BootstrapMusicQuality("soda:standard", "high", "不一致的配置", 1, true),
+            BootstrapMusicQuality("kg:128", "128", "其他音源", 0, true),
+        )
+        val playback = qualityOptionsForSongType(SongType.SODA, forDownload = false, configured = tiers)
+        val downloads = qualityOptionsForSongType(SongType.SODA, forDownload = true, configured = tiers)
+        assertEquals(listOf("后台音质", "短试听"), playback.map { it.label })
+        assertEquals(listOf("soda:higher"), downloads.map { it.choice.toPlaybackQualityKey() })
+        assertTrue(qualityOptionsForSongType(SongType.KG, forDownload = true, configured = emptyList()).isEmpty())
+    }
+
+    @Test
+    fun acceptedDownloadsKeepConfiguredRoutesWhenNewDownloadsAreDisabled() {
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            sources = mapOf(
+                "kw" to BootstrapMusicSource(false, false, emptyList(), "https://gateway.partialy.cn/kuwo/"),
+                "migu" to BootstrapMusicSource(true, true, listOf("play", "favorite"), "https://gateway.partialy.cn/migu/"),
+            ),
+            kuwo = BootstrapKuwoRoutes(true, false, "music-service"),
+        ))
+        assertNull(state.forMusicService(MusicServiceSource.KUWO, MusicCapability.DOWNLOAD))
+        assertEquals("https://gateway.partialy.cn/kuwo/", state.forMusicService(
+            MusicServiceSource.KUWO, MusicCapability.DOWNLOAD, acceptedDownload = true,
+        )?.endpoints?.msBaseUrl)
+        assertNull(state.forMusicService(MusicServiceSource.MIGU, MusicCapability.DOWNLOAD))
+        assertTrue(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.FAVORITE, state))
+        assertEquals("https://gateway.partialy.cn/migu/", state.forMusicService(
+            MusicServiceSource.MIGU, MusicCapability.DOWNLOAD, acceptedDownload = true,
+        )?.endpoints?.msBaseUrl)
+    }
+
+    @Test
+    fun userDownloadPermissionOverridesAllSourcesIncludingCloud() {
+        val state = legacy.copy(
+            musicSources = BootstrapMusicSources(
+                sources = mapOf(
+                    "kg" to BootstrapMusicSource(true, false, listOf("search", "play", "download"), null),
+                    "qq" to BootstrapMusicSource(true, true, listOf("search", "play", "download"), "https://gateway.partialy.cn/qq/"),
+                ),
+                kuwo = null,
+            ),
+            userPermissions = BootstrapUserPermissions(downloadEnabled = false),
+        )
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state))
+        assertFalse(MusicSourceRuntime.can(SongType.QQ, MusicCapability.DOWNLOAD, state))
+        assertFalse(MusicSourceRuntime.can(SongType.CLOUD, MusicCapability.DOWNLOAD, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY, state))
+        assertTrue(MusicSourceRuntime.can(SongType.CLOUD, MusicCapability.PLAY, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state.copy(
+            userPermissions = BootstrapUserPermissions(downloadEnabled = true),
+        )))
+    }
+}

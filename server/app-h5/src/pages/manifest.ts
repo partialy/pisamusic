@@ -28,6 +28,9 @@ export type H5PageManifestDocument = {
 
 export const H5_PAGE_MANIFEST_SCHEMA_VERSION = 1;
 export const H5_BASE_PATH = "/h5";
+export const QUALITY_GUIDE_SUBTITLE = "KG和WY相对稳定，其他源偶尔会失败，建议优先使用稳定的源";
+export const BOOST_PAGE_TITLE = "提升配额";
+export const BOOST_PAGE_SUBTITLE = "获取更多下载限额";
 
 export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
@@ -46,7 +49,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     key: "quota-rules",
     path: "/quota-rules",
     title: "下载配额说明",
-    subtitle: "了解游客与注册用户的下载次数及额外次数抵扣规则",
+    subtitle: "了解下载次数及额外次数规则",
     category: "quota",
     status: "ready",
     recommendedOpenMode: "fullscreen_web",
@@ -57,8 +60,8 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
     key: "quality",
     path: "/quality",
-    title: "音质解锁与使用说明",
-    subtitle: "查看各音源音质与码率在游客、登录、解锁状态下的使用权限",
+    title: "音质说明",
+    subtitle: QUALITY_GUIDE_SUBTITLE,
     category: "quality",
     status: "ready",
     recommendedOpenMode: "fullscreen_web",
@@ -70,9 +73,9 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     key: "quota",
     path: "/quota",
     title: "下载配额查询",
-    subtitle: "查看当前设备或登录账号的剩余下载额度与周期刷新情况",
+    subtitle: "查看当前登录账号的剩余下载额度与周期刷新情况",
     category: "quota",
-    status: "placeholder",
+    status: "ready",
     recommendedOpenMode: "fullscreen_web",
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
@@ -81,10 +84,10 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
     key: "boost",
     path: "/boost",
-    title: "提升下载配额与音质",
-    subtitle: "了解永久额外次数与高音质权益获取方式（占位页面）",
+    title: BOOST_PAGE_TITLE,
+    subtitle: BOOST_PAGE_SUBTITLE,
     category: "quota",
-    status: "placeholder",
+    status: "ready",
     recommendedOpenMode: "fullscreen_web",
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
@@ -94,9 +97,9 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     key: "checkin",
     path: "/checkin",
     title: "每日签到",
-    subtitle: "每日签到领取额外下载次数（规划中占位页）",
+    subtitle: "每日签到领取额外下载次数与连续签到奖励",
     category: "activity",
-    status: "placeholder",
+    status: "ready",
     recommendedOpenMode: "fullscreen_web",
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
@@ -125,6 +128,18 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 70,
+  },
+  {
+    key: "contact",
+    path: "/contact",
+    title: "联系作者",
+    subtitle: "联系方式将在此页面开放。",
+    category: "docs",
+    status: "placeholder",
+    recommendedOpenMode: "fullscreen_web",
+    recommendedShowHeaderBar: false,
+    supportsMockUser: false,
+    sortOrder: 75,
   },
   {
     key: "docs",

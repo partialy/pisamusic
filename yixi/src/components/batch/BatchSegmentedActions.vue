@@ -76,7 +76,7 @@
         v-else
         type="button"
         class="batch-segment"
-        :class="{ 'is-primary': action.primary }"
+        :class="{ 'is-primary': action.primary, 'is-dimmed': action.dimmed }"
         :disabled="action.disabled || action.loading"
         :title="action.label"
         :aria-label="action.label"
@@ -113,6 +113,7 @@ export interface SegmentedActionItem {
   iconColor?: string;
   active?: boolean;
   disabled?: boolean;
+  dimmed?: boolean;
   loading?: boolean;
   primary?: boolean;
   spinIcon?: boolean;
@@ -208,6 +209,10 @@ const emit = defineEmits<{
 .batch-segment:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.batch-segment.is-dimmed {
+  opacity: 0.45;
 }
 
 .batch-segment-icon {

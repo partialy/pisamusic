@@ -86,9 +86,10 @@ class AccountAssistActivity : BaseActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.accountAssistRoot) { view, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(0, 0, 0, maxOf(navigationBar.bottom, ime.bottom))
+            view.setPadding(0, top, 0, maxOf(navigationBar.bottom, ime.bottom))
             insets
         }
         ViewCompat.requestApplyInsets(binding.accountAssistRoot)

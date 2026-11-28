@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { generalEndpoints } from "../types/musicSources";
 import type { GatewaySignConfig } from "../types/config";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
@@ -11,7 +12,6 @@ export default function SystemConfigPage() {
     appConfigServer,
     updateSection,
     updateEndpoint,
-    replaceEndpoints,
     updateGatewaySign,
     saveConfigSections,
   } = useAdminConfigWorkspace();
@@ -40,10 +40,8 @@ export default function SystemConfigPage() {
     [appConfig, appConfigServer],
   );
 
-  const endpointsDirty = useMemo(
-    () => JSON.stringify(appConfig.bootstrap.endpoints) !== JSON.stringify(appConfigServer.bootstrap.endpoints),
-    [appConfig.bootstrap.endpoints, appConfigServer.bootstrap.endpoints],
-  );
+  const endpoints = generalEndpoints(appConfig.bootstrap.endpoints);
+  const endpointsDirty = JSON.stringify(endpoints) !== JSON.stringify(generalEndpoints(appConfigServer.bootstrap.endpoints));
 
   const gatewaySignDirty = useMemo(
     () =>
@@ -63,7 +61,6 @@ export default function SystemConfigPage() {
         availability: appConfig.availability,
         email: appConfig.email,
         bootstrap: {
-          ...appConfigServer.bootstrap,
           version: appConfig.bootstrap.version,
           updatedAt: appConfig.bootstrap.updatedAt,
           updater: appConfig.bootstrap.updater,
@@ -76,7 +73,11 @@ export default function SystemConfigPage() {
 
   const handleSaveEndpoints = async () => {
     await saveConfigSections(
-      { bootstrap: { ...appConfigServer.bootstrap, endpoints: appConfig.bootstrap.endpoints } },
+      {
+        bootstrap: {
+          endpoints,
+        },
+      },
       setEndpointsSaving,
       "保存接口配置失败",
     );
@@ -95,7 +96,7 @@ export default function SystemConfigPage() {
     setGatewaySignSaving(true);
     try {
       await saveConfigSections(
-        { bootstrap: { ...appConfigServer.bootstrap, gatewaySign: payload } },
+        { bootstrap: { gatewaySign: payload } },
         setGatewaySignSaving,
         "保存失败",
       );
@@ -114,7 +115,7 @@ export default function SystemConfigPage() {
 
   return (
     <SystemTab
-      config={appConfig}
+      config={{ ...appConfig, bootstrap: { ...appConfig.bootstrap, endpoints } }}
       themeColor={themeColor}
       systemDirty={systemDirty}
       systemSaving={systemSaving}
@@ -125,7 +126,6 @@ export default function SystemConfigPage() {
       discoverDirty={discoverDirty}
       discoverSaving={discoverSaving}
       updateEndpoint={updateEndpoint}
-      replaceEndpoints={replaceEndpoints}
       updateGatewaySign={updateGatewaySign}
       updateSection={updateSection}
       onSaveSystem={() => void handleSaveSystem()}

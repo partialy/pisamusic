@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseFile } from "music-metadata";
 import { getAppDataPath } from "../core/appPaths";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
+import { musicServiceMediaHeaders } from "../../src/musicQuality/musicSourceRuntime";
 import { inferAudioExtension } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
 export class DownloadFailure extends Error {
@@ -57,7 +58,10 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     const actual = await readPartSize(task.taskId);
     const canRange = actual > 0 && actual === task.receivedBytes && task.totalBytes > actual && Boolean(task.validator && task.validatorKind);
     let offset = canRange ? actual : 0;
-    const headers: Record<string,string> = { "Accept-Encoding": "identity" };
+    const headers: Record<string, string> = {
+      "Accept-Encoding": "identity",
+      ...musicServiceMediaHeaders(task.source, url),
+    };
     if (offset) { headers.Range = `bytes=${offset}-`; headers["If-Range"] = task.validator; }
     const request = () => fetch(url, { headers, signal });
     let response = await request();
@@ -81,7 +85,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     if ((encoding && encoding !== "identity") || /(?:text\/|json|xml|html)/i.test(contentType)) {
       await response.body?.cancel(); throw new DownloadFailure("服务器返回非原始音频内容");
     }
-    task.extension = inferAudioExtension(url, contentType, task.qualityKey);
+    task.extension = inferAudioExtension(url, contentType, task.qualityKey, task.source);
     task.partPath = part;
     task.totalBytes = offset ? task.totalBytes : Number(response.headers.get("content-length")) || 0;
     task.receivedBytes = offset;

@@ -21,19 +21,34 @@ data class SongInfo(
     val localSyncId: String? = null,
     /** 已知生产者明确提供的毫秒时长；未知旧值不推断。 */
     val durationMs: Long? = null,
+    /** 试运行音源重新取链所需的上游标识，不包含临时地址。 */
+    val musicServiceExtra: Map<String, String>? = null,
 ) {
     val availableForPlayback: Boolean get() = playable && !(type == SongType.LOCAL &&
         cn.partialy.pm.sync.LocalSyncTrackStore.isSyncId(id))
 }
 
-/** 音源：酷狗 / 网易 / 酷我 / 网盘 / 本地 */
+/** 歌曲音源与本机播放身份。 */
 enum class SongType {
     KG,
     WY,
     KW,
     CLOUD,
     LOCAL,
+    QQ,
+    SODA,
+    MIGU,
+    QIANQIAN,
+    FIVESING,
+    BILIBILI,
+    APPLE,
     ;
+
+    /** 经 music-service 接入并按独立能力开关运行的音源。 */
+    val isPlaybackTrial: Boolean get() = when (this) {
+        QQ, SODA, MIGU, QIANQIAN, FIVESING, BILIBILI, APPLE -> true
+        else -> false
+    }
 
     companion object
 }

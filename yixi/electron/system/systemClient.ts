@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { app, dialog } from "electron";
-import { beginAuthAttempt, currentAuthAttempt, identityRevision, publishAccountIdentity } from "../account/accountIdentity";
+import { app, BrowserWindow, dialog } from "electron";
+import { beginAuthAttempt, currentAuthAttempt, identityRevision, onAccountIdentityChanged, publishAccountIdentity } from "../account/accountIdentity";
 import { getAppDatabase } from "../database";
 import { logDebugRequest } from "../utils/requestDebug";
 import { decrypt, encrypt, randomFullKey } from "./encryption";
@@ -16,6 +16,8 @@ import type {
   AboutInfo,
   ApiResponse,
   BootstrapConfig,
+  ClientFeedbackItem,
+  ClientFeedbackListResult,
   DesktopDeviceReportRequest,
   DesktopDeviceReportResult,
   DesktopReleaseInfo,
@@ -25,8 +27,14 @@ import type {
   RuntimeEndpoints,
   StartupServiceState,
   TextContentConfig,
+  UserPermissionsRefreshData,
 } from "./types";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
+import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
+import {
+  registerTrustedH5OriginsFromAnnouncements,
+  registerTrustedH5OriginsFromSidebarMenu,
+} from "../webHost/webHostService";
 import type { FaultReportRequest, FaultReportSubmitData } from "../faultReport/types";
 
 const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
@@ -38,6 +46,7 @@ const BOOTSTRAP_CACHE_KEY = "desktop-bootstrap-cache";
 const STARTUP_AGREEMENT_SETTING_KEY = "startup-user-agreement";
 const STARTUP_SNAPSHOT_TTL_MS = 30_000;
 const ANNOUNCEMENT_VERSION = 2;
+const SIDEBAR_MENU_SCHEMA_VERSION = 2;
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
@@ -57,6 +66,7 @@ type DesktopStartupSnapshot = {
   accountConsumed: boolean;
   unreadMessages: DirectMessageUnreadPage | null;
   unreadConsumed: boolean;
+  sidebarMenu: PublicSidebarMenuConfig | null;
 };
 
 let cachedBootstrap: BootstrapConfig | null = null;
@@ -69,6 +79,122 @@ let startupServiceState: StartupServiceState = {
   reason: "",
   deviceId: "",
 };
+let skipNextIdentityPermissionRevision = -1;
+let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
+let userPermissionsInFlightRevision = -1;
+let startupRefreshInFlight: Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }> | null = null;
+let runtimeHooksInitialized = false;
+let onRuntimeServiceBlocked: ((message: string) => void) | null = null;
+
+function notifyRuntimeConfigChanged() {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send("system:runtime-config-changed");
+    }
+  }
+}
+
+export function initSystemRuntimeHooks(options: { onBlocked?: (message: string) => void } = {}) {
+  if (options.onBlocked) {
+    onRuntimeServiceBlocked = options.onBlocked;
+  }
+  if (runtimeHooksInitialized) return;
+  runtimeHooksInitialized = true;
+  onAccountIdentityChanged(() => {
+    const currentRevision = identityRevision();
+    if (currentRevision === skipNextIdentityPermissionRevision) {
+      skipNextIdentityPermissionRevision = -1;
+      return;
+    }
+    if (!startupServiceState.localMode) {
+      void refreshUserPermissions();
+    }
+  });
+}
+
+export function getCachedBootstrapSync(): BootstrapConfig | null {
+  return readBootstrapCacheFromDb();
+}
+
+export function isDownloadPermissionEnabled(): boolean {
+  return readBootstrapCacheFromDb()?.userPermissions?.downloadEnabled !== false;
+}
+
+export async function refreshUserPermissions(): Promise<BootstrapConfig | null> {
+  if (startupServiceState.localMode) return readBootstrapCacheFromDb();
+  const requestedRevision = identityRevision();
+  if (userPermissionsInFlight && userPermissionsInFlightRevision === requestedRevision) {
+    return userPermissionsInFlight;
+  }
+  const session = getAccountSession();
+  let task!: Promise<BootstrapConfig | null>;
+  task = (async () => {
+    try {
+      const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
+        method: "GET",
+        token: session.loggedIn && session.token ? session.token : null,
+        recordFailure: false,
+      });
+      const data = unwrapResponse(response);
+      if (requestedRevision !== identityRevision()) {
+        return readBootstrapCacheFromDb();
+      }
+      const current = readBootstrapCacheFromDb();
+      if (!current) return null;
+      const next: BootstrapConfig = {
+        ...current,
+        userPermissions: { downloadEnabled: data.downloadEnabled !== false },
+        ...(data.musicSources ? { musicSources: data.musicSources } : {}),
+      };
+      persistBootstrapCache(next);
+      if (startupSnapshot) {
+        startupSnapshot.bootstrap = next;
+      }
+      notifyRuntimeConfigChanged();
+      return next;
+    } catch (error) {
+      if (error instanceof SystemServiceBlockedError) {
+        onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
+      }
+      return readBootstrapCacheFromDb();
+    } finally {
+      if (userPermissionsInFlight === task) {
+        userPermissionsInFlight = null;
+        userPermissionsInFlightRevision = -1;
+      }
+    }
+  })();
+  userPermissionsInFlight = task;
+  userPermissionsInFlightRevision = requestedRevision;
+  return task;
+}
+
+export async function refreshDesktopStartupFromUi(): Promise<{
+  refreshed: boolean;
+  skipped?: boolean;
+  blocked?: boolean;
+}> {
+  if (startupServiceState.localMode) {
+    return { refreshed: false, skipped: true };
+  }
+  if (startupRefreshInFlight) return startupRefreshInFlight;
+  startupRefreshInFlight = (async () => {
+    try {
+      await executeDesktopStartup();
+      notifyRuntimeConfigChanged();
+      return { refreshed: true };
+    } catch (error) {
+      if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
+        onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
+        return { refreshed: false, blocked: true };
+      }
+      return { refreshed: false };
+    } finally {
+      startupRefreshInFlight = null;
+    }
+  })();
+  return startupRefreshInFlight;
+}
 
 export class SystemServiceBlockedError extends Error {
   readonly code = -233;
@@ -159,6 +285,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     body: {
       device: buildDesktopDeviceReport(),
       announcementVersion: ANNOUNCEMENT_VERSION,
+      sidebarMenuSchemaVersion: SIDEBAR_MENU_SCHEMA_VERSION,
       ...(agreementVersion !== undefined ? { agreementVersion } : {}),
       unreadMessageLimit: 20,
     },
@@ -171,32 +298,41 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     throw new DesktopDeviceLockedError(result.device);
   }
 
-  persistBootstrapCache(result.bootstrap);
+  const nextBootstrap: BootstrapConfig = result.userPermissions && !result.bootstrap.userPermissions
+    ? { ...result.bootstrap, userPermissions: result.userPermissions }
+    : result.bootstrap;
+  persistBootstrapCache(nextBootstrap);
   deviceMessageToken = result.device.messageToken;
 
   if (revision === identityRevision() && attempt === currentAuthAttempt()) {
     if (result.account.status === "refreshed" && result.account.session) {
+      skipNextIdentityPermissionRevision = identityRevision() + 1;
       saveAccountSession(result.account.session);
     } else if (result.account.status === "expired" && session.loggedIn) {
+      skipNextIdentityPermissionRevision = identityRevision() + 1;
       clearAccountSession();
     }
   }
 
   startupSnapshot = {
     receivedAt: Date.now(),
-    bootstrap: result.bootstrap,
+    bootstrap: nextBootstrap,
     update: result.update ?? null,
     announcements: Array.isArray(result.announcements) ? result.announcements : [],
     accountConsumed: false,
     unreadMessages: result.unreadMessages ?? null,
     unreadConsumed: false,
+    sidebarMenu: result.sidebarMenu ?? null,
   };
+    registerTrustedH5OriginsFromAnnouncements(startupSnapshot.announcements);
+  registerTrustedH5OriginsFromSidebarMenu(startupSnapshot.sidebarMenu);
 
   startupServiceState = {
     localMode: false,
     reason: "",
     deviceId: result.device.id,
   };
+  notifyRuntimeConfigChanged();
 
   return result;
 }
@@ -294,7 +430,32 @@ export async function getAnnouncements(options: { forceRefresh?: boolean } = {})
     type: "pc",
   });
   const response = await requestSystem<Announcement[]>(`/api/config/announcements?${query}`);
-  return unwrapResponse(response);
+  const list = unwrapResponse(response);
+  registerTrustedH5OriginsFromAnnouncements(list);
+  return list;
+}
+
+export async function getSidebarMenu(
+  options: { forceRefresh?: boolean } = {},
+): Promise<PublicSidebarMenuConfig> {
+  if (startupServiceState.localMode) {
+    return createEmptySidebarMenuConfig();
+  }
+  if (
+    !options.forceRefresh &&
+    startupSnapshot?.sidebarMenu &&
+    Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS
+  ) {
+    registerTrustedH5OriginsFromSidebarMenu(startupSnapshot.sidebarMenu);
+    return startupSnapshot.sidebarMenu;
+  }
+  const query = new URLSearchParams({
+    schemaVersion: String(SIDEBAR_MENU_SCHEMA_VERSION),
+  });
+  const response = await requestSystem<PublicSidebarMenuConfig>(`/api/config/sidebar-menu?${query}`);
+  const config = unwrapResponse(response);
+  registerTrustedH5OriginsFromSidebarMenu(config);
+  return config;
 }
 
 export async function markAnnouncementRead(id: string): Promise<AnnouncementReadResult> {
@@ -331,6 +492,82 @@ export async function getPrivacyPolicy() {
   return unwrapResponse(response);
 }
 
+async function resolveOptionalFeedbackDeviceToken(): Promise<string> {
+  const cached = deviceMessageToken?.trim();
+  if (cached) return cached;
+  if (startupServiceState.localMode) return "";
+  try {
+    return (await refreshDesktopDeviceMessageToken()).trim();
+  } catch {
+    return "";
+  }
+}
+
+async function resolveFeedbackIdentityHeaders() {
+  const session = getAccountSession();
+  const token = session.loggedIn && session.token ? session.token.trim() : null;
+  const deviceToken = await resolveOptionalFeedbackDeviceToken();
+  return { token, deviceToken };
+}
+
+function normalizeFeedbackItem(item: ClientFeedbackItem): ClientFeedbackItem {
+  return {
+    ...item,
+    firstImageUrl: item.firstImageUrl ? resolveSystemAssetUrl(item.firstImageUrl) : null,
+    images: Array.isArray(item.images)
+      ? item.images.map((url) => resolveSystemAssetUrl(url)).filter(Boolean)
+      : [],
+  };
+}
+
+async function requestFeedbackSystem<T>(path: string): Promise<T> {
+  const { token, deviceToken } = await resolveFeedbackIdentityHeaders();
+  if (!token && !deviceToken) {
+    throw new Error("当前缺少账号或设备身份，请联网或登录后重试");
+  }
+  let response = await requestSystem<T>(path, {
+    method: "GET",
+    token,
+    headers: deviceToken ? { "x-pm-device-token": deviceToken } : undefined,
+  });
+  if (response.code === 401 && deviceToken && !startupServiceState.localMode) {
+    try {
+      const refreshedDeviceToken = (await refreshDesktopDeviceMessageToken()).trim();
+      if (refreshedDeviceToken) {
+        response = await requestSystem<T>(path, {
+          method: "GET",
+          token,
+          headers: { "x-pm-device-token": refreshedDeviceToken },
+        });
+      }
+    } catch {
+      // 保留原始 401 响应给 unwrapResponse 抛出清晰提示
+    }
+  }
+  return unwrapResponse(response);
+}
+
+export async function listMyFeedback(options: { offset?: number; limit?: number } = {}): Promise<ClientFeedbackListResult> {
+  const offset = Math.max(0, Math.trunc(options.offset ?? 0));
+  const limit = Math.min(50, Math.max(1, Math.trunc(options.limit ?? 20)));
+  const data = await requestFeedbackSystem<ClientFeedbackListResult>(
+    `/api/feedback?offset=${offset}&limit=${limit}`,
+  );
+  return {
+    ...data,
+    list: Array.isArray(data.list) ? data.list.map(normalizeFeedbackItem) : [],
+  };
+}
+
+export async function getMyFeedbackDetail(id: string): Promise<ClientFeedbackItem> {
+  const cleanId = id.trim();
+  if (!cleanId) throw new Error("无效的反馈 ID");
+  const item = await requestFeedbackSystem<ClientFeedbackItem>(
+    `/api/feedback/${encodeURIComponent(cleanId)}`,
+  );
+  return normalizeFeedbackItem(item);
+}
+
 export async function submitFeedback(payload: FeedbackPayload) {
   const form = new FormData();
   form.set("feedback_type", payload.feedback_type);
@@ -341,9 +578,14 @@ export async function submitFeedback(payload: FeedbackPayload) {
     form.append("images", new Blob([image.data], { type: image.type }), image.name);
   });
   const url = new URL("/api/feedback", getApiBaseUrl());
+  const { token, deviceToken } = await resolveFeedbackIdentityHeaders();
+  const identityHeaders: Record<string, string> = {};
+  if (token) identityHeaders.authorization = `Bearer ${token}`;
+  if (deviceToken) identityHeaders["x-pm-device-token"] = deviceToken;
+
   let recorded = false;
   try {
-    const requestHeaders = createEncryptionHeaders();
+    const requestHeaders = mergeRequestHeaders(createEncryptionHeaders(), identityHeaders);
     logDebugRequest({
       scope: "system:feedback",
       method: "POST",
@@ -840,7 +1082,10 @@ export async function requestSignedGateway<T>(
         response: safeParseRaw(raw, raw || null),
         errorMessage: response.statusText || `gateway request failed: ${response.status}`,
       });
-      throw new Error(response.statusText || `gateway request failed: ${response.status}`);
+      throw Object.assign(
+        new Error(response.statusText || `gateway request failed: ${response.status}`),
+        { status: response.status },
+      );
     }
     const parsed = parseGatewayResponseRaw<T>(response, raw);
     const businessError = getExplicitGatewayBusinessError(parsed);
@@ -1168,6 +1413,7 @@ function emptyAccountSession(): AccountSession {
       createdAt: 0,
       vip: false,
       vipExpiresAt: null,
+      vipLevel: 1,
     },
   };
 }
@@ -1181,6 +1427,8 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
     typeof user.vipExpiresAt === "number" && Number.isFinite(user.vipExpiresAt) && user.vipExpiresAt > 0
       ? user.vipExpiresAt
       : null;
+  const rawVipLevel = Number(user.vipLevel);
+  const vipLevel = Number.isInteger(rawVipLevel) && rawVipLevel >= 1 ? rawVipLevel : 1;
 
   return {
     ...result,
@@ -1195,6 +1443,7 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       createdAt: Number(user.createdAt || 0),
       vip: isVip,
       vipExpiresAt,
+      vipLevel,
     },
   };
 }

@@ -24,14 +24,19 @@ import androidx.annotation.Keep
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFullscreenWebContentBinding
+import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
+import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
+import dagger.hilt.android.AndroidEntryPoint
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.Locale
+import javax.inject.Inject
 
 /**
  * 全屏无顶栏 WebView：
@@ -40,12 +45,20 @@ import java.util.Locale
  * - 挂载 `window.AndroidWebHost`（`navigateBack` / `close` / `getSafeAreaInsets` / `hasHeaderBar` / `isDarkMode`）；
  * - 系统返回优先调 `window.onAndroidBackPressed()`，仅当其明确返回 `true` 时交由网页接管，否则执行 `navigateBackOrFinish()`。
  */
+@AndroidEntryPoint
 class FullscreenWebContentActivity : BaseActivity() {
+
+    @Inject
+    lateinit var songDownloadQuotaRepository: SongDownloadQuotaRepository
+
+    @Inject
+    lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
 
     private lateinit var binding: ActivityFullscreenWebContentBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var statusBarCssPx: Float = 0f
     private var navigationBarCssPx: Float = 0f
+    private var lastAuthSnapshot: Pair<Boolean, String>? = null
 
     private fun currentIsDarkMode(): Boolean {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -168,9 +181,22 @@ class FullscreenWebContentActivity : BaseActivity() {
             }
         }
         wv.addJavascriptInterface(FullscreenWebJsBridge(this), JS_INTERFACE_NAME)
+        lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
         wv.loadUrl(initialUrl)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::binding.isInitialized) return
+        val current = WebHostAccountQuotaBridge.authSnapshot(this)
+        if (lastAuthSnapshot != null && lastAuthSnapshot != current) {
+            lastAuthSnapshot = current
+            WebHostAccountQuotaBridge.dispatchAuthChanged(this, binding.fullscreenWebView)
+        } else {
+            lastAuthSnapshot = current
+        }
     }
 
     internal fun injectSafeAreaCssVariables() {
@@ -232,6 +258,30 @@ class FullscreenWebContentActivity : BaseActivity() {
         } else {
             finish()
         }
+    }
+
+    internal fun getUserProfileJson(): String = WebHostAccountQuotaBridge.buildUserProfileJson(this)
+
+    internal fun fetchDownloadQuotaAsync(callbackId: String?) {
+        if (!::binding.isInitialized) return
+        WebHostAccountQuotaBridge.fetchQuotaAsync(this, binding.fullscreenWebView, songDownloadQuotaRepository, callbackId)
+    }
+
+    internal fun requestSystemApiAsync(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        if (!::binding.isInitialized) return
+        WebHostAccountQuotaBridge.requestSystemApiAsync(
+            this,
+            binding.fullscreenWebView,
+            webHostSystemApiProxy,
+            callbackId,
+            method,
+            path,
+            bodyJson,
+        )
+    }
+
+    internal fun openNativeLogin() {
+        LoginActivity.start(this)
     }
 
     internal fun buildSafeAreaJson(): String {
@@ -330,5 +380,28 @@ private class FullscreenWebJsBridge(activity: FullscreenWebContentActivity) {
     @JavascriptInterface
     fun getSafeAreaInsets(): String {
         return ref.get()?.buildSafeAreaJson() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun getUserProfile(): String {
+        return ref.get()?.getUserProfileJson() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun fetchDownloadQuota(callbackId: String?) {
+        ref.get()?.fetchDownloadQuotaAsync(callbackId)
+    }
+
+    @JavascriptInterface
+    fun requestSystemApi(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
+    }
+
+    @JavascriptInterface
+    fun openLogin() {
+        val a = ref.get() ?: return
+        a.runOnUiThread {
+            if (!a.isFinishing && !a.isDestroyed) a.openNativeLogin()
+        }
     }
 }

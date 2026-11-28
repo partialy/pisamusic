@@ -2,6 +2,7 @@ package cn.partialy.pm.listen
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSource
 
 data class ListenTogetherConfigResponse(
     val msg: String = "",
@@ -247,8 +248,14 @@ class ListenTogetherApiException(
     val errorMsg: String? = null,
 ) : RuntimeException(message)
 
+internal fun SongInfo.supportsListenTogether(): Boolean =
+    type != SongType.LOCAL && !type.isPlaybackTrial
+
+internal fun ListenTogetherSong.supportsListenTogether(): Boolean =
+    SongType.fromCanonicalSource(source).let { it != SongType.LOCAL && !it.isPlaybackTrial }
+
 fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong {
-    require(type != SongType.LOCAL) { "local songs are not supported by listen together" }
+    require(supportsListenTogether()) { "song source is not supported by listen together: $type" }
     return ListenTogetherSong(
         id = id,
         source = type.name.lowercase(),
@@ -263,7 +270,7 @@ fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong 
 }
 
 fun ListenTogetherSong.toSongInfo(): SongInfo? {
-    if (source.equals("local", ignoreCase = true)) return null
+    if (!supportsListenTogether()) return null
     return SongInfo(
         id = id.ifBlank { urlParam },
         type = when (source.lowercase()) {
@@ -292,7 +299,7 @@ fun ListenTogetherSong.toSongRef(): ListenTogetherSongRef =
     ListenTogetherSongRef(source = source.lowercase(), id = id)
 
 fun SongInfo.toListenTogetherSongRef(): ListenTogetherSongRef? =
-    if (type == SongType.LOCAL) null else ListenTogetherSongRef(source = type.name.lowercase(), id = id)
+    if (supportsListenTogether()) ListenTogetherSongRef(source = type.name.lowercase(), id = id) else null
 
 fun ListenTogetherRoom.targetPosition(nowMs: Long = System.currentTimeMillis()): Long {
     if (status != ListenTogetherRoom.STATUS_PLAYING) return position.coerceAtLeast(0L)

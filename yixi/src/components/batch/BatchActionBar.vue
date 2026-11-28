@@ -23,15 +23,21 @@ import { CheckCheck, CircleCheck, FlipHorizontal2, Heart, Download, ListPlus, Tr
 import { LoadingIcon } from "@/icons";
 import BatchSegmentedActions from "./BatchSegmentedActions.vue";
 import type { Song } from "@/types/song";
-import { useCollectStore, useListenTogetherStore } from "@/store";
+import { useCollectStore, useListenTogetherStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { runBatchAction, type BatchResult } from "@/batch/BatchActionCoordinator";
+import { planBatchDownloads } from "@/batch/BatchDownloadPlanner";
+import { resolveBatchDownloadMaxCount } from "@/batch/batchDownloadPolicy";
+import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
 import BatchDownloadDialog from "./BatchDownloadDialog.vue";
 const props = withDefaults(defineProps<{ songs: Song[]; context?: "songs" | "favorites" | "playlist" | "local" | "download"; canRemove?: boolean; refreshLoading?: boolean; disabled?: boolean; preparing?: boolean; prepareDone?: boolean }>(), { context: "songs", canRemove: false, preparing: false, prepareDone: false });
 const emit = defineEmits<{ selectAll: []; invert: []; exit: []; remove: [songs: Song[]]; refresh: []; busy: [value: boolean] }>();
 const collector = useCollectStore(), listenTogether = useListenTogetherStore(), commands = usePlaybackCommands();
+const user = useUserStore(), runtimeConfig = useRuntimeConfigStore();
+const { openAccountLogin } = useAccountLoginDialog();
 const playlistDialog = ref<InstanceType<typeof AddToPlaylistDialog>>();
 const downloadDialog = ref<InstanceType<typeof BatchDownloadDialog>>();
 const busy = ref(false), result = ref<BatchResult | null>(null);
@@ -41,12 +47,20 @@ const actions = computed(() => {
   const disabled = busy.value || props.disabled || props.preparing;
   const selectedDisabled = disabled || !props.songs.length;
   const local = props.context === "local" || props.context === "download";
-  const items: { key: string; label: string; icon: Component; disabled?: boolean; loading?: boolean }[] = [];
+  const items: { key: string; label: string; icon: Component; disabled?: boolean; dimmed?: boolean; loading?: boolean }[] = [];
   if (local) items.push({ key: "refresh", label: "刷新", icon: RefreshCw, disabled, loading: props.refreshLoading });
   items.push({ key: "selectAll", label: "全选", icon: CheckCheck, disabled }, { key: "invert", label: "反选", icon: FlipHorizontal2, disabled });
   if (local || props.context === "favorites") items.push({ key: "remove", label: "移除", icon: Trash2, disabled: selectedDisabled });
   else items.push({ key: "favorite", label: "收藏", icon: Heart, disabled: selectedDisabled });
-  if (!local) items.push({ key: "download", label: "下载", icon: Download, disabled: selectedDisabled });
+  if (!local && runtimeConfig.downloadEnabled) {
+    items.push({
+      key: "download",
+      label: "下载",
+      icon: Download,
+      disabled: user.isLogin ? selectedDisabled : disabled,
+      dimmed: !user.isLogin,
+    });
+  }
   items.push({ key: "add", label: "添加到", icon: ListPlus, disabled: selectedDisabled });
   if (props.canRemove && !local && props.context !== "favorites") items.push({ key: "remove", label: "移除", icon: Trash2, disabled: selectedDisabled });
   items.push({ key: busy.value ? "stop" : "exit", label: busy.value ? "停止后续操作" : "退出", icon: busy.value ? Square : X, disabled: props.disabled });
@@ -103,6 +117,30 @@ async function confirmUnfavorite() {
     onAfterLeave: () => { unfavoriteDialog = undefined; },
   });
 }
+function openBatchDownload() {
+  if (!runtimeConfig.downloadEnabled) {
+    window.$message.warning("当前账号暂无下载权限");
+    return;
+  }
+  const maxBatchCount = resolveBatchDownloadMaxCount(user, runtimeConfig.batchDownloadPolicy);
+  if (maxBatchCount === null) {
+    window.$message.warning("该功能需登录使用");
+    openAccountLogin();
+    return;
+  }
+  if (!props.songs.length) return;
+  const targets = snapshot();
+  const plan = planBatchDownloads(targets, {
+    bootstrap: runtimeConfig.bootstrapSnapshot,
+    localMode: runtimeConfig.localMode,
+    access: getQualityAccessLevel(user),
+  });
+  if (plan.count > maxBatchCount) {
+    window.$message.warning(`为防止触发接口限流，单次下载最多${maxBatchCount}首！`);
+    return;
+  }
+  void downloadDialog.value?.open(targets);
+}
 function perform(action: string) {
   if (action === "stop") { controller?.abort(); return; }
   if (action === "exit") { if (!props.disabled) emit("exit"); return; }
@@ -110,8 +148,8 @@ function perform(action: string) {
   if (action === "selectAll") emit("selectAll");
   else if (action === "invert") emit("invert");
   else if (action === "refresh") emit("refresh");
+  else if (action === "download") openBatchDownload();
   else if (!props.songs.length) return;
-  else if (action === "download") void downloadDialog.value?.open(snapshot());
   else if (action === "add" || action === "playlist") void playlistDialog.value?.openMany(snapshot(), { includeQueue: true });
   else if ((action === "remove" && props.context === "favorites") || action === "unfavorite") void confirmUnfavorite();
   else if (action === "remove" && props.canRemove) emit('remove', snapshot());

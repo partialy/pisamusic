@@ -3,6 +3,7 @@ import { StartupPopupArbitrator } from "./startupPopupArbitration";
 
 const directMessagesSettled = ref(false);
 const announcementVisible = ref(false);
+const hotRefreshVersion = ref(0);
 const arbitrator = new StartupPopupArbitrator();
 
 export function useStartupPopupGate() {
@@ -16,11 +17,17 @@ export function useStartupPopupGate() {
     announcementVisible.value = visible;
   }
 
+  function triggerStartupPopupHotRefresh() {
+    hotRefreshVersion.value += 1;
+  }
+
   return {
     directMessagesSettled: readonly(directMessagesSettled),
     announcementVisible: readonly(announcementVisible),
+    hotRefreshVersion: readonly(hotRefreshVersion),
     setDirectMessagesSettled,
     setAnnouncementVisible,
+    triggerStartupPopupHotRefresh,
     canScheduleAnnouncement: () => arbitrator.canScheduleAnnouncement(),
     canPresentDirectMessages: () => arbitrator.canPresentDirectMessages(),
   };

@@ -21,6 +21,8 @@ import {
   upsertAdminUser,
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
+import { MUSIC_SERVICE_SOURCES, MusicServiceConfigError, parseMusicServiceEnabledSources } from "../../config/musicServiceConfig";
+import { MusicSourcesValidationError } from "../../config/musicSources";
 import { getPlaintextPaths, setPlaintextPaths } from "../../middleware/encryption";
 import { getAdminJwtSecret } from "../../middleware/requireAdminJwt";
 import { fail, ok } from "../../types/response";
@@ -201,9 +203,13 @@ function normalizeEndpointRecord(
   input: unknown,
 ): { ok: true; value: Record<string, string> } | { ok: false; msg: string } {
   if (!isRecord(input)) return { ok: false, msg: "bootstrap.endpoints 必须是字符串字典" };
-  const endpoints: Record<string, string> = {};
+  const endpoints: Record<string, string> = Object.create(null);
   for (const [key, rawValue] of Object.entries(input)) {
     if (!key.trim()) return { ok: false, msg: "bootstrap.endpoints 不能包含空 key" };
+    if (key === "msBaseUrl" && typeof rawValue === "string" && !rawValue.trim()) {
+      endpoints[key] = "";
+      continue;
+    }
     const value = normalizeRequiredString(rawValue, `bootstrap.endpoints.${key}`, 1000);
     if (!value.ok) return value;
     endpoints[key] = value.value;
@@ -228,6 +234,11 @@ function normalizeBootstrap(input: unknown): { ok: true; value: Partial<Bootstra
     const endpoints = normalizeEndpointRecord(input.endpoints);
     if (!endpoints.ok) return endpoints;
     bootstrap.endpoints = endpoints.value;
+  }
+  if ("musicService" in input) {
+    const enabledSources = parseMusicServiceEnabledSources(isRecord(input.musicService) ? input.musicService.enabledSources : undefined);
+    if (!enabledSources) return { ok: false, msg: `bootstrap.musicService.enabledSources 必须是数组，且只允许 ${MUSIC_SERVICE_SOURCES.join("、")}` };
+    bootstrap.musicService = { enabledSources };
   }
   if ("gatewaySign" in input) {
     const gatewaySign = normalizeGatewaySignPayload(input.gatewaySign);
@@ -423,6 +434,7 @@ adminSystemRouter.post("/app-config-sections", async (req, res) => {
     if (!result.ok) return res.status(400).json(fail(result.msg, 400));
     return res.json(ok(await saveAppConfigSections(result.value), "配置已保存"));
   } catch (e) {
+    if (e instanceof MusicServiceConfigError || e instanceof MusicSourcesValidationError) return res.status(400).json(fail(e.message, 400));
     const message = e instanceof Error ? e.message : "保存配置失败";
     return res.status(500).json(fail(message, 500));
   }

@@ -1,6 +1,13 @@
 <template>
   <div class="login-card">
-    <p class="login-subtitle">账号同步收藏与歌单</p>
+    <fieldset v-if="hasLoginNotice" class="login-notice">
+      <legend>{{ loginNoticeTitle }}</legend>
+      <div v-if="loginNoticeSegments.length" class="login-notice-text" role="region" :aria-label="loginNoticeTitle" tabindex="0"><span
+        v-for="(segment, index) in loginNoticeSegments"
+        :key="index"
+        :style="{ color: segment.color, fontWeight: segment.bold ? 700 : undefined }"
+      >{{ segment.text }}</span></div>
+    </fieldset>
 
     <n-tabs v-model:value="mode" animated type="segment" class="login-tabs">
       <n-tab-pane name="password" tab="密码登录">
@@ -82,7 +89,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { h, reactive, ref } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { NButton, NForm, NFormItem,  NInput, NTabPane, NTabs } from "naive-ui";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
@@ -96,6 +103,23 @@ const loading = ref(false);
 const codeSending = ref<Purpose | "">("");
 const codeCountdown = ref(0);
 const registerCountdown = ref(0);
+const loginNotice = ref<Awaited<ReturnType<typeof window.electronAPI.getLoginPageNotice>>>(null);
+const loginNoticeTitle = computed(() => loginNotice.value?.title || "登录通知");
+const loginNoticeSegments = computed(() => loginNotice.value?.segments ?? []);
+const hasLoginNotice = computed(() => Boolean(loginNotice.value?.title)
+  || loginNoticeSegments.value.some((segment) => segment.text.trim()));
+let active = true;
+
+onMounted(async () => {
+  try {
+    const notice = await window.electronAPI.getLoginPageNotice();
+    if (active) loginNotice.value = notice;
+  } catch {
+    // 公告不可用时仍可登录。
+  }
+});
+
+onBeforeUnmount(() => { active = false; });
 
 const passwordForm = reactive({
   identifier: "",
@@ -243,10 +267,33 @@ function errorMessage(error: unknown, fallback: string) {
   padding: 8px 2px 0;
 }
 
-.login-subtitle {
+.login-notice {
   margin: 0 0 16px;
+  min-inline-size: 0;
+  padding: 2px 12px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+}
+
+.login-notice legend {
+  max-inline-size: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-muted);
+  font-size: 12px;
+}
+
+.login-notice-text {
+  max-block-size: 60px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--text-primary);
   font-size: 13px;
+  line-height: 20px;
 }
 
 .login-tabs {

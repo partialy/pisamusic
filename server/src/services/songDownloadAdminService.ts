@@ -10,10 +10,16 @@ import {
   type AdminQuotaStateItem,
 } from "../db/songDownloadAdminStore";
 import {
+  DEFAULT_VIP_BATCH_LIMIT,
+  MAX_BATCH_LIMIT,
+  MIN_BATCH_LIMIT,
   getDefaultQuotaLimits,
   getGuestQuotaLimits,
   getRegisterGiftExtraCount,
+  getStandardBatchLimit,
   getStandardQuotaLimits,
+  getVipBatchLimitsMap,
+  isSongDownloadSource,
   listVipTiers,
   saveVipTiers,
   type QuotaLimits,
@@ -63,7 +69,7 @@ export async function getAdminSongDownloadOverview(daysRaw: unknown) {
 
 export async function getAdminTopDownloadedSongs(query: Record<string, unknown>) {
   const days = parseDays(query.days ?? 30, true);
-  const source = typeof query.source === "string" && ["all", "kg", "wy", "kw", "cloud"].includes(query.source)
+  const source = typeof query.source === "string" && isSongDownloadSource(query.source)
     ? query.source
     : "all";
   const { offset, limit } = parsePagination(query.offset, query.limit, 20);
@@ -73,7 +79,7 @@ export async function getAdminTopDownloadedSongs(query: Record<string, unknown>)
 export async function getAdminSongDownloadRecords(query: Record<string, unknown>) {
   const { offset, limit } = parsePagination(query.offset, query.limit, 20);
   const keyword = typeof query.keyword === "string" ? query.keyword.trim() : "";
-  const source = typeof query.source === "string" && ["all", "kg", "wy", "kw", "cloud"].includes(query.source)
+  const source = typeof query.source === "string" && isSongDownloadSource(query.source)
     ? query.source
     : "all";
   const platform = typeof query.platform === "string" && ["all", "android", "desktop"].includes(query.platform)
@@ -206,9 +212,17 @@ export async function saveAdminDefaultQuotaLimits(body: unknown): Promise<QuotaL
   return getDefaultQuotaLimits();
 }
 
+function parseBatchLimit(value: unknown, fieldName: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < MIN_BATCH_LIMIT || value > MAX_BATCH_LIMIT) {
+    throw new SongDownloadValidationError(`${fieldName} 必须为 ${MIN_BATCH_LIMIT}~${MAX_BATCH_LIMIT} 的整数`);
+  }
+  return value;
+}
+
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  standardBatchLimit: number;
   registerGiftExtraCount: number;
   vipTiers: VipTierConfig[];
 };
@@ -217,6 +231,7 @@ export async function getAdminTierPolicies(): Promise<AdminTierPoliciesPayload> 
   return {
     guest: getGuestQuotaLimits(),
     standard: getStandardQuotaLimits(),
+    standardBatchLimit: getStandardBatchLimit(),
     registerGiftExtraCount: getRegisterGiftExtraCount(),
     vipTiers: await listVipTiers(),
   };
@@ -247,6 +262,11 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
   const stdMonthly = parseNullableLimit(s.monthly, "standard.monthly");
   const stdTotal = parseNullableLimit(s.total, "standard.total");
 
+  const standardBatchLimit =
+    obj.standardBatchLimit === undefined
+      ? getStandardBatchLimit()
+      : parseBatchLimit(obj.standardBatchLimit, "standardBatchLimit");
+
   const giftCount = Number(obj.registerGiftExtraCount ?? 0);
   if (!Number.isInteger(giftCount) || giftCount < 0 || giftCount > 1000000) {
     throw new SongDownloadValidationError("registerGiftExtraCount 必须是 0~1000000 的整数");
@@ -256,6 +276,8 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     throw new SongDownloadValidationError("vipTiers 必须包含 1~50 个 VIP 档位");
   }
 
+  const existingVipBatchLimits = getVipBatchLimitsMap();
+  const nextVipBatchLimits: Record<string, number> = {};
   const seenLevels = new Set<number>();
   const vipTiers: Array<{
     level: number;
@@ -281,6 +303,11 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     }
     seenLevels.add(level);
     const name = typeof t.name === "string" ? t.name.trim().slice(0, 64) : "";
+    const batchLimit =
+      t.batchLimit === undefined
+        ? (existingVipBatchLimits[String(level)] ?? existingVipBatchLimits["1"] ?? DEFAULT_VIP_BATCH_LIMIT)
+        : parseBatchLimit(t.batchLimit, `vipTiers[${i}].batchLimit`);
+    nextVipBatchLimits[String(level)] = batchLimit;
     vipTiers.push({
       level,
       name: name || `VIP ${level}档`,
@@ -303,6 +330,8 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     { key: "songDownload.standardWeeklyLimit", value: stdWeekly === null ? -1 : stdWeekly },
     { key: "songDownload.standardMonthlyLimit", value: stdMonthly === null ? -1 : stdMonthly },
     { key: "songDownload.standardTotalLimit", value: stdTotal === null ? -1 : stdTotal },
+    { key: "songDownload.standardBatchLimit", value: standardBatchLimit },
+    { key: "songDownload.vipBatchLimits", value: nextVipBatchLimits },
     { key: "songDownload.registerGiftExtraCount", value: giftCount },
   ]);
   await saveVipTiers(vipTiers);

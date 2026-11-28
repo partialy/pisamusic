@@ -374,6 +374,16 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/searchTrackEmptyView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/search_track_empty"
+            android:textColor="@color/text_secondary"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/searchPlaylistEmptyView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -394,14 +404,6 @@
             android:id="@+id/searchErrorWebView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone" />
-
-        <ProgressBar
-            android:id="@+id/loadMoreProgressBar"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="center_horizontal|bottom"
-            android:layout_marginBottom="16dp"
             android:visibility="gone" />
 
     </FrameLayout>

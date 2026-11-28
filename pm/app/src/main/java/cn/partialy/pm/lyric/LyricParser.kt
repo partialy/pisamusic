@@ -1,5 +1,17 @@
 package cn.partialy.pm.lyric
 
+enum class SecondaryLyricMode(val prefValue: String) {
+    TRANSLATION("translation"),
+    ROMANIZATION("romanization"),
+    OFF("off"),
+    ;
+
+    companion object {
+        fun fromPref(raw: String?): SecondaryLyricMode =
+            values().firstOrNull { it.prefValue == raw } ?: TRANSLATION
+    }
+}
+
 enum class LyricFormat {
     NONE,
     LRC,
@@ -17,12 +29,20 @@ data class LyricLine(
     val words: List<LyricWord>,
     val startTime: Long,
     val endTime: Long,
+    val translatedText: String? = null,
+    val romanText: String? = null,
 ) {
     val lineText: String
         get() = words.joinToString(separator = "") { it.word }
 
     val hasWordTiming: Boolean
         get() = words.size > 1 || words.any { it.startTime != startTime || it.endTime != endTime }
+
+    fun secondaryText(mode: SecondaryLyricMode): String? = when (mode) {
+        SecondaryLyricMode.TRANSLATION -> translatedText?.trim()?.takeIf { it.isNotEmpty() }
+        SecondaryLyricMode.ROMANIZATION -> romanText?.trim()?.takeIf { it.isNotEmpty() }
+        SecondaryLyricMode.OFF -> null
+    }
 
     companion object {
         fun message(text: String): LyricLine =
@@ -40,6 +60,8 @@ data class RawLyric(
     val text: String,
     val format: LyricFormat,
     val source: String,
+    val translatedText: String? = null,
+    val romanText: String? = null,
 )
 
 data class LyricContent(
@@ -54,6 +76,19 @@ data class LyricContent(
 
     val hasWordTiming: Boolean
         get() = hasLyrics && lines.any { it.hasWordTiming }
+
+    val hasTranslation: Boolean
+        get() = hasLyrics && lines.any { !it.translatedText.isNullOrBlank() }
+
+    val hasRomanization: Boolean
+        get() = hasLyrics && lines.any { !it.romanText.isNullOrBlank() }
+
+    val hasSecondaryLyric: Boolean
+        get() = hasTranslation || hasRomanization
+
+    fun resolveEffectiveSecondaryMode(preferred: SecondaryLyricMode): SecondaryLyricMode =
+        if (!hasLyrics) SecondaryLyricMode.OFF
+        else LyricParser.resolveEffectiveSecondaryMode(lines, preferred)
 
     val displayLines: List<LyricLine>
         get() = if (lines.isNotEmpty()) lines else listOf(LyricLine.message(placeholderText ?: NO_LYRIC_TEXT))
@@ -105,7 +140,10 @@ object LyricParser {
         if (text.isBlank() || text == LyricContent.ERROR_TEXT || text == LyricContent.NO_LYRIC_TEXT) {
             return LyricContent.noLyrics()
         }
-        val lines = parseByFormat(text, raw.format)
+        var lines = parseByFormat(text, raw.format)
+        if (lines.isNotEmpty() && (!raw.translatedText.isNullOrBlank() || !raw.romanText.isNullOrBlank())) {
+            lines = SecondaryLyricAligner.attachSecondaryLrc(lines, raw.translatedText, raw.romanText)
+        }
         return if (lines.isEmpty()) {
             LyricContent.noLyrics()
         } else {
@@ -116,6 +154,55 @@ object LyricParser {
                 lines = lines,
             )
         }
+    }
+
+    fun hasSecondaryTracks(lines: List<LyricLine>): Pair<Boolean, Boolean> {
+        var hasTrans = false
+        var hasRoma = false
+        for (line in lines) {
+            if (!hasTrans && !line.translatedText.isNullOrBlank()) hasTrans = true
+            if (!hasRoma && !line.romanText.isNullOrBlank()) hasRoma = true
+            if (hasTrans && hasRoma) break
+        }
+        return hasTrans to hasRoma
+    }
+
+    fun resolveEffectiveSecondaryMode(
+        lines: List<LyricLine>,
+        preferred: SecondaryLyricMode,
+    ): SecondaryLyricMode {
+        if (preferred == SecondaryLyricMode.OFF || lines.isEmpty()) return SecondaryLyricMode.OFF
+        val (hasTrans, hasRoma) = hasSecondaryTracks(lines)
+        return when (preferred) {
+            SecondaryLyricMode.TRANSLATION -> when {
+                hasTrans -> SecondaryLyricMode.TRANSLATION
+                hasRoma -> SecondaryLyricMode.ROMANIZATION
+                else -> SecondaryLyricMode.OFF
+            }
+            SecondaryLyricMode.ROMANIZATION -> when {
+                hasRoma -> SecondaryLyricMode.ROMANIZATION
+                hasTrans -> SecondaryLyricMode.TRANSLATION
+                else -> SecondaryLyricMode.OFF
+            }
+            SecondaryLyricMode.OFF -> SecondaryLyricMode.OFF
+        }
+    }
+
+    internal fun parseLrcEntries(lrc: String): List<TimedSecondaryEntry> {
+        val entries = mutableListOf<TimedSecondaryEntry>()
+        normalizeNewlines(lrc).lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("{")) return@forEach
+            val match = lrcLineRegex.matchEntire(line) ?: return@forEach
+            val lyricText = match.groupValues[2].trim()
+            if (lyricText.isEmpty()) return@forEach
+            lrcTimeTagRegex.findAll(match.groupValues[1]).forEach { tag ->
+                val time = parseTimestamp(tag.groupValues[1])
+                if (time >= 0L) entries += TimedSecondaryEntry(time, lyricText)
+            }
+        }
+        entries.sortBy { it.timeMs }
+        return entries
     }
 
     fun parseBest(rawText: String, source: String = "unknown"): LyricContent {
@@ -140,38 +227,38 @@ object LyricParser {
     }
 
     fun parseLrc(lrc: String): List<LyricLine> {
-        data class Entry(val time: Long, val text: String)
-
-        val entries = mutableListOf<Entry>()
-        normalizeNewlines(lrc).lineSequence().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty()) return@forEach
-            val match = lrcLineRegex.matchEntire(line) ?: return@forEach
-            val lyricText = match.groupValues[2].trim()
-            if (lyricText.isEmpty()) return@forEach
-            lrcTimeTagRegex.findAll(match.groupValues[1]).forEach { tag ->
-                val time = parseTimestamp(tag.groupValues[1])
-                if (time >= 0L) entries += Entry(time, lyricText)
-            }
-        }
-
-        entries.sortBy { it.time }
+        val entries = parseLrcEntries(lrc)
         return entries.mapIndexed { index, entry ->
-            val endTime = entries.getOrNull(index + 1)?.time ?: (entry.time + LAST_LINE_FALLBACK_DURATION_MS)
+            val endTime = entries.getOrNull(index + 1)?.timeMs ?: (entry.timeMs + LAST_LINE_FALLBACK_DURATION_MS)
             LyricLine(
-                words = listOf(LyricWord(entry.time, endTime, entry.text)),
-                startTime = entry.time,
-                endTime = endTime.coerceAtLeast(entry.time + 1L),
+                words = listOf(LyricWord(entry.timeMs, endTime, entry.text)),
+                startTime = entry.timeMs,
+                endTime = endTime.coerceAtLeast(entry.timeMs + 1L),
             )
         }
     }
 
-    fun parseKrc(krc: String): List<LyricLine> =
-        normalizeNewlines(krc)
-            .lineSequence()
-            .mapNotNull(::parseKrcLine)
-            .sortedBy { it.startTime }
-            .toList()
+    fun parseKrc(krc: String): List<LyricLine> {
+        val normalized = normalizeNewlines(krc)
+        val tracks = SecondaryLyricAligner.extractKrcLanguageTracks(normalized)
+        val lines = mutableListOf<LyricLine>()
+        var rawTimedLineIndex = 0
+        normalized.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@forEach
+            val header = krcHeaderRegex.find(line) ?: return@forEach
+            // 无论该计时行是否包含有效字块，都需要与 [language:...] lyricContent 数组下标严格对齐
+            val langIndex = rawTimedLineIndex
+            rawTimedLineIndex += 1
+            val parsed = parseKrcLineBody(line, header) ?: return@forEach
+            lines += parsed.copy(
+                translatedText = tracks.translatedLine(langIndex),
+                romanText = tracks.romanLine(langIndex),
+            )
+        }
+        lines.sortBy { it.startTime }
+        return lines
+    }
 
     fun parseYrc(yrc: String): List<LyricLine> =
         normalizeNewlines(yrc)
@@ -211,10 +298,7 @@ object LyricParser {
             LyricFormat.NONE -> emptyList()
         }
 
-    private fun parseKrcLine(raw: String): LyricLine? {
-        val line = raw.trim()
-        if (line.isEmpty()) return null
-        val header = krcHeaderRegex.find(line) ?: return null
+    private fun parseKrcLineBody(line: String, header: MatchResult): LyricLine? {
         val lineStart = header.groupValues[1].toLongOrNull() ?: return null
         val lineDuration = header.groupValues[2].toLongOrNull() ?: return null
         val wordsPart = line.substring(header.value.length)

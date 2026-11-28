@@ -334,6 +334,10 @@ class MainActivity : BaseDownloadActivity() {
         applyTopLevelContainerVisibility(currentTopLevelDestination)
     }
 
+    internal fun closeDiscoverContent() {
+        if (isDiscoverContentActive()) showHomeContent()
+    }
+
     /**
      * 首页顶栏为浅色背景（或深色模式下为深底）：与 [MineFragment] 内根据滚动切换的状态栏样式区分开，
      * 从「我的」返回时必须按当前主题恢复，否则浅色主题下会残留白色状态栏图标。
@@ -401,6 +405,10 @@ class MainActivity : BaseDownloadActivity() {
             setupClicks()
             startObserving(this@MainActivity)
         }
+    }
+
+    internal fun refreshStartupFromHome() {
+        startupCoordinator?.refreshFromHome()
     }
 
     override fun onResume() {

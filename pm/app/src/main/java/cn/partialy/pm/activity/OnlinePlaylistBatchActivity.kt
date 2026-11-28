@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -154,17 +156,22 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         if (busy) return
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty()) return
-        cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.show(this, songs, listOf(
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_download_24, getString(R.string.online_batch_download),
-            ) { downloadSelected() },
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_love_24, getString(R.string.online_batch_favorite),
-            ) { favoriteSelected() },
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_playlist_24, getString(R.string.online_batch_add),
-            ) { addSelected() },
-        ))
+        val actions = buildList {
+            if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }) {
+                add(
+                    cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.createBatchDownloadMenuItem(
+                        this@OnlinePlaylistBatchActivity,
+                    ) { downloadSelected() },
+                )
+            }
+            if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.FAVORITE) }) {
+                add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_love_24, getString(R.string.online_batch_favorite)) { favoriteSelected() })
+            }
+            if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.PLAYLIST) }) {
+                add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_playlist_24, getString(R.string.online_batch_add)) { addSelected() })
+            }
+        }
+        if (actions.isNotEmpty()) cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.show(this, songs, actions)
     }
 
     private fun addSelected() {

@@ -14,9 +14,11 @@ class DownloadQualityFallbackTest {
             downloadQualityCandidates(SongType.KG, DownloadQualityChoice.Kugou("320"), regular))
     }
 
-    @Test fun restrictedChoiceCannotBeUsedEvenAsFirstCandidate() {
-        assertTrue(downloadQualityCandidates(SongType.KG, DownloadQualityChoice.Kugou("flac"), regular).isEmpty())
-        assertTrue(downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("hires"), guest).isEmpty())
+    @Test fun losslessChoicesAreAvailableRegardlessOfAccount() {
+        val flac = DownloadQualityChoice.Kugou("flac")
+        val hires = DownloadQualityChoice.NeteaseLevel("hires")
+        assertEquals(flac, downloadQualityCandidates(SongType.KG, flac, regular).first())
+        assertEquals(hires, downloadQualityCandidates(SongType.WY, hires, guest).first())
     }
 
     @Test fun wyStandardCanUseEquivalentBitrateEndpointWithoutUpgrade() {
@@ -24,11 +26,13 @@ class DownloadQualityFallbackTest {
             downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("standard"), guest))
     }
 
-    @Test fun wyRegularFallbackStillObeysAccountPolicy() {
-        val candidates = downloadQualityCandidates(SongType.WY, DownloadQualityChoice.NeteaseLevel("exhigh"), regular)
-        assertEquals(DownloadQualityChoice.NeteaseLevel("exhigh"), candidates.first())
-        assertFalse(candidates.contains(DownloadQualityChoice.NeteaseBr(320_000)))
-        assertTrue(candidates.all { MusicQualityAccessPolicy.isChoiceAllowed(SongType.WY, it, regular) })
+    @Test fun wyExhighFallbackUsesEquivalentBitrateForAllAccountStates() {
+        val requested = DownloadQualityChoice.NeteaseLevel("exhigh")
+        val candidates = downloadQualityCandidates(SongType.WY, requested, guest)
+        assertEquals(requested, candidates.first())
+        assertTrue(candidates.contains(DownloadQualityChoice.NeteaseBr(320_000)))
+        assertEquals(candidates, downloadQualityCandidates(SongType.WY, requested, regular))
+        assertEquals(candidates, downloadQualityCandidates(SongType.WY, requested, vip))
     }
 
     @Test fun vipFallsBackOnlyAtOrBelowRequestedRank() {
@@ -58,6 +62,17 @@ class DownloadQualityFallbackTest {
             DownloadQualityChoice.NeteaseBr(320_000), 192_000, null))
     }
 
+    @Test fun newLevelIsKeptWhenProviderReportsTheSameLevel() {
+        val requested = DownloadQualityChoice.NeteaseLevel("newlevel")
+        assertEquals(requested, reportedWyDownloadChoice(requested, 1_411_000, "newlevel"))
+        assertEquals(requested, reportedWyDownloadChoice(requested, 1_411_000, null))
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun newLevelDoesNotAcceptAnUnrelatedReportedLevel() {
+        reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("newlevel"), 320_000, "exhigh")
+    }
+
     @Test(expected = DownloadResolutionException::class)
     fun responseLevelCannotUpgradeRequestedQuality() {
         reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("lossless"), 2_304_000, "hires")
@@ -66,5 +81,28 @@ class DownloadQualityFallbackTest {
     @Test(expected = DownloadResolutionException::class)
     fun responseBitrateCannotUpgradeStandard() {
         reportedWyDownloadChoice(DownloadQualityChoice.NeteaseLevel("standard"), 320_000, null)
+    }
+
+    @Test fun customKuwoQualityIsKeptWhenReportedMatchesOrIsBlank() {
+        val requested = DownloadQualityChoice.Kuwo("master")
+        assertEquals(requested, reportedKwDownloadChoice(requested, "master"))
+        assertEquals(requested, reportedKwDownloadChoice(requested, null))
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun customKuwoQualityRejectsUnrelatedReportedQuality() {
+        reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("master"), "standard")
+    }
+
+    @Test fun builtinKuwoQualityAllowsDowngradeAndRejectsUpgrade() {
+        assertEquals(
+            DownloadQualityChoice.Kuwo("standard"),
+            reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("exhigh"), "standard"),
+        )
+    }
+
+    @Test(expected = DownloadResolutionException::class)
+    fun builtinKuwoQualityRejectsUpgrade() {
+        reportedKwDownloadChoice(DownloadQualityChoice.Kuwo("standard"), "lossless")
     }
 }

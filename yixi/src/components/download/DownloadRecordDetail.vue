@@ -5,7 +5,7 @@
       <template v-if="detail">
         <div class="detail-heading">
           <n-image class="detail-cover" :src="coverUrl" :fallback-src="defaultCover" :width="76" :height="76" object-fit="cover" />
-          <div class="heading-main"><h3>{{ detail.task.name || detail.task.songId }}</h3><p>{{ detail.file?.payload.singer || detail.task.singer || '未知歌手' }}</p><n-tag size="small" :type="detail.task.source === 'wy' ? 'error' : detail.task.source === 'kw' ? 'warning' : 'info'">{{ sourceLabel(detail.task.source) }}</n-tag> · {{ statusLabel(detail.task.status) }}</div>
+          <div class="heading-main"><h3>{{ detail.task.name || detail.task.songId }}</h3><p>{{ detail.file?.payload.singer || detail.task.singer || '未知歌手' }}</p><n-tag size="small" :bordered="false" :color="{ textColor: getSourceTagColor(detail.task.source), borderColor: getSourceTagColor(detail.task.source), color: 'transparent' }">{{ sourceLabel(detail.task.source) }}</n-tag> · {{ statusLabel(detail.task.status) }}</div>
         </div>
         <n-alert v-if="detail.file && !detail.stat.exists" type="warning" :bordered="false">文件不存在或不可读取：{{ detail.stat.error }}</n-alert>
         <dl class="detail-fields"><template v-for="field in fields" :key="field.label"><dt>{{ field.label }}</dt><dd><button class="copy-field" :title="'点击复制' + field.label" @click="copy(field.value)">{{ field.value }}</button></dd></template></dl>
@@ -28,6 +28,7 @@ import { FolderOpen, Info, RefreshCw, Wrench } from "lucide-vue-next";
 import defaultCover from "@/assets/images/default-cover.png";
 import AppModal from "@/components/common/AppModal.vue";
 import { getSongCover } from "@/utils/common";
+import { getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import type { DownloadFileDetail, DownloadFileTarget } from "@/types/download";
 import { getDownloadFileDetail, openDownloadDirectory, repairDownloadFile, revealDownloadFile } from "@/utils/api/downloadAPI";
 import { formatBytes, formatDate, metadataLabel, qualityLabel, sourceLabel, statusLabel } from "./downloadPresentation";

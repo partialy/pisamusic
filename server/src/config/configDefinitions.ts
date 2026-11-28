@@ -1009,6 +1009,88 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 0 && v <= 1000000 ? null : "必须为 0~1000000 的整数"),
   },
   {
+    key: "songDownload.standardBatchLimit",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "注册用户单次批量下载上限",
+    description: "已注册普通用户单次批量下载允许的最大歌曲数（客户端本地校验）",
+    type: "number",
+    defaultValue: 10,
+    unit: "首",
+    min: 1,
+    max: 5000,
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => parseNumberInRange(v, 1, 5000, 10),
+    validate: (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5000 ? null : "必须为 1~5000 的整数"),
+  },
+  {
+    key: "songDownload.vipBatchLimits",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "VIP 各档单次批量下载上限",
+    description: "按 VIP 等级映射单次批量下载上限（如 {\"1\": 100}，由歌曲下载策略页统一维护）",
+    type: "json",
+    defaultValue: { "1": 100 },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => {
+      const result: Record<string, number> = { "1": 100 };
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        for (const [k, rawVal] of Object.entries(v as Record<string, unknown>)) {
+          const level = Number(k);
+          const limit = Number(rawVal);
+          if (
+            Number.isInteger(level) &&
+            level >= 1 &&
+            level <= 1000 &&
+            Number.isInteger(limit) &&
+            limit >= 1 &&
+            limit <= 5000
+          ) {
+            result[String(level)] = limit;
+          }
+        }
+      }
+      return result;
+    },
+    validate: (v) => {
+      if (!v || typeof v !== "object" || Array.isArray(v)) {
+        return "VIP 批量下载上限必须是等级映射对象";
+      }
+      const entries = Object.entries(v as Record<string, unknown>);
+      if (entries.length === 0 || entries.length > 50) {
+        return "VIP 批量下载上限映射必须包含 1~50 个档位";
+      }
+      let hasLevel1 = false;
+      for (const [k, rawVal] of entries) {
+        const level = Number(k);
+        const limit = Number(rawVal);
+        if (!Number.isInteger(level) || level < 1 || level > 1000) {
+          return `VIP 等级 ${k} 不合法`;
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+          return `VIP ${level}档单次批量下载上限必须为 1~5000 的整数`;
+        }
+        if (level === 1) hasLevel1 = true;
+      }
+      return hasLevel1 ? null : "必须保留 VIP 1档 单次批量下载上限";
+    },
+  },
+  {
+    key: "userPermission.downloadDefaultEnabled",
+    group: "song_download",
+    groupLabel: "用户权限",
+    label: "全局默认允许下载",
+    description: "全局一键控制下载总开关（对全部音源含网盘生效，账号单独配置优先；由后台【用户权限】维护）",
+    type: "boolean",
+    defaultValue: true,
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => (typeof v === "boolean" ? v : v === "false" || v === 0 || v === "0" ? false : Boolean(v ?? true)),
+    validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
+  },
+  {
     key: "businessPages.domain",
     group: "http",
     groupLabel: "HTTP 与请求安全",
@@ -1036,6 +1118,52 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
         return "请输入合法的域名 origin（如 https://h5.example.com）";
       }
     },
+  },
+  {
+    key: "businessPages.nav",
+    group: "http",
+    groupLabel: "HTTP 与请求安全",
+    label: "H5 右上角导航页面开关配置",
+    description: "控制内嵌 H5 顶栏右上角导航总开关及各业务页面显隐枚举，由后台【业务页面】维护",
+    type: "json",
+    defaultValue: {
+      enabled: true,
+      pageSwitches: {},
+      updatedAt: 0,
+    },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? (v as ConfigJsonValue)
+        : { enabled: true, pageSwitches: {}, updatedAt: 0 },
+    validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "H5 导航配置必须是对象"),
+  },
+  {
+    key: "checkin.config",
+    group: "song_download",
+    groupLabel: "每日签到",
+    label: "每日签到规则与 7 天连签奖励配置",
+    description: "由后台【运营与发布 → 签到管理】维护",
+    type: "json",
+    defaultValue: {
+      enabled: true,
+      maxAccountsPerDevicePerDay: 2,
+      rulesNote: "每日签到可领取永久额外下载次数，连续签到满 7 天可获额外好礼；若中途断签，将从第 1 天重新累计。",
+      rewards: [
+        { day: 1, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },
+        { day: 2, rewardType: "extra_quota", extraQuota: 2, vipDays: 0, vipLevel: 1, label: "2 次下载" },
+        { day: 3, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+        { day: 4, rewardType: "extra_quota", extraQuota: 3, vipDays: 0, vipLevel: 1, label: "3 次下载" },
+        { day: 5, rewardType: "extra_quota", extraQuota: 4, vipDays: 0, vipLevel: 1, label: "4 次下载" },
+        { day: 6, rewardType: "extra_quota", extraQuota: 5, vipDays: 0, vipLevel: 1, label: "5 次下载" },
+        { day: 7, rewardType: "extra_quota", extraQuota: 10, vipDays: 0, vipLevel: 1, label: "10 次下载" },
+      ],
+    },
+    adminVisible: false,
+    adminEditable: true,
+    parse: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as ConfigJsonValue) : {}),
+    validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "签到配置必须是对象"),
   },
 ] as const;
 

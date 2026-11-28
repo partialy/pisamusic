@@ -9,6 +9,7 @@ export type MediaCacheTrack = {
   quality?: string;
   br?: number;
   level?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 export type MediaCachePolicy = {

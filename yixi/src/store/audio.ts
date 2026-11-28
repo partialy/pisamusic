@@ -12,6 +12,8 @@ import { useUserStore } from "./user";
 import { useSleepTimerStore } from "./sleepTimer";
 import { useLowPowerStore } from "./lowPower";
 import { useEqualizerStore } from "./equalizerStore";
+import { useRuntimeConfigStore } from "./runtimeConfig";
+import { ALL_SONG_SOURCES } from "@/musicQuality/musicSourceRuntime";
 import { listeningPlaybackAdapter } from "@/listening/listeningPlaybackAdapter";
 import { reportError } from "@/utils/errorReporter";
 import { showLimitedWarning } from "@/utils/limitedMessage";
@@ -78,6 +80,7 @@ export const useAudioStore = defineStore("audio", () => {
   const userStore = useUserStore();
   const lowPowerStore = useLowPowerStore();
   const equalizerStore = useEqualizerStore();
+  const runtimeConfig = useRuntimeConfigStore();
   const currentAccessLevel = () => getQualityAccessLevel(userStore);
   // State (状态)
   const player = ref<Howl | null>(null); // Howl音频播放器实例
@@ -284,6 +287,10 @@ export const useAudioStore = defineStore("audio", () => {
         if (requestGeneration !== playRequestGeneration) return;
         if (!isSongPlayable(song)) {
           window.$message?.info?.(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲不可播放");
+          return;
+        }
+        if (song.source !== "local" && !runtimeConfig.can(song.source, "play")) {
+          window.$message?.info?.("当前音源暂不可播放");
           return;
         }
         if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
@@ -571,12 +578,12 @@ export const useAudioStore = defineStore("audio", () => {
 
   const switchCurrentQuality = async (option: MusicQualityOption) => {
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || option.source !== song.source) {
+    if (!song || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
       window.$message.warning("当前歌曲不支持切换音质");
       return false;
     }
     const access = currentAccessLevel();
-    if (!isQualityKeyAllowed(option.source, option.key, access)) {
+    if (!isQualityKeyAllowed(option.source, option.key, access, runtimeConfig.bootstrapSnapshot)) {
       window.$message.warning("当前音质需要更高权限");
       return false;
     }
@@ -616,12 +623,15 @@ export const useAudioStore = defineStore("audio", () => {
     if (!source || !isQualitySource(source)) return undefined;
     const access = currentAccessLevel();
     const saved = qualityPreference.value[source];
-    return normalizeQualityKeyForAccess(source, saved, access);
+    if (!saved && source !== "kg" && source !== "wy" && source !== "cloud") {
+      return undefined;
+    }
+    return normalizeQualityKeyForAccess(source, saved, access, runtimeConfig.bootstrapSnapshot);
   };
 
   const setPreferredQualityKey = async (source: QualitySource, qualityKey: string) => {
     const access = currentAccessLevel();
-    if (!isQualityKeyAllowed(source, qualityKey, access)) {
+    if (!isQualityKeyAllowed(source, qualityKey, access, runtimeConfig.bootstrapSnapshot)) {
       return;
     }
     const nextPreference: PlaybackQualityPreference = {
@@ -920,9 +930,9 @@ export const useAudioStore = defineStore("audio", () => {
 
   const normalizeQualityPreference = (value?: PlaybackQualityPreference | null): PlaybackQualityPreference => {
     const next: PlaybackQualityPreference = {};
-    (["kg", "wy", "kw"] as QualitySource[]).forEach((source) => {
+    (ALL_SONG_SOURCES.filter(isQualitySource) as QualitySource[]).forEach((source) => {
       const key = value?.[source];
-      if (key && isKnownQualityKey(source, key)) next[source] = key;
+      if (key && isKnownQualityKey(source, key, runtimeConfig.bootstrapSnapshot)) next[source] = key;
     });
     return next;
   };

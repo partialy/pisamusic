@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.model.MusicQualityAccessPolicy
+import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -79,7 +81,10 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                         sleepTimerManager.presets.value.joinToString(" / "),
                     ),
                 ),
-            ),
+            ).filter { item ->
+                val type = (item as? SubSettingsItem.Option)?.sourceTag
+                type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
+            },
         ),
     )
 
@@ -106,9 +111,10 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         formatQualityOptionLabel(this, type, effectivePlaybackQualityChoice(this, type))
 
     private fun showDefaultPlaybackQualityPicker(type: SongType) {
+        if (!MusicSourceRuntime.can(type, MusicCapability.QUALITY)) return
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = MusicQualityAccessPolicy.optionsFor(type, access)
+            val options = playbackOptionsForSongType(type)
             val currentChoice = effectivePlaybackQualityChoice(this@PlaybackSettingsActivity, type, access)
             val selected = showDownloadQualityPicker(
                 context = this@PlaybackSettingsActivity,

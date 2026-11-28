@@ -23,6 +23,8 @@ data class CanonicalSong(
     val favoritedAt: Long? = null,
     val durationMs: Long? = null,
     val localSyncId: String? = null,
+    /** 咪咕重取链接使用的曲目字段。 */
+    val musicServiceExtra: Map<String, String>? = null,
 )
 
 data class CanonicalCoverSize(
@@ -64,6 +66,13 @@ fun SongType.toCanonicalSource(): String = when (this) {
     SongType.KG -> "kg"
     SongType.WY -> "wy"
     SongType.KW -> "kw"
+    SongType.QQ -> "qq"
+    SongType.SODA -> "soda"
+    SongType.MIGU -> "migu"
+    SongType.QIANQIAN -> "qianqian"
+    SongType.FIVESING -> "fivesing"
+    SongType.BILIBILI -> "bilibili"
+    SongType.APPLE -> "apple"
     SongType.CLOUD -> "cloud"
     SongType.LOCAL -> "local"
 }
@@ -72,6 +81,13 @@ fun SongType.Companion.fromCanonicalSource(source: String): SongType =
     when (source.trim().lowercase()) {
         "wy" -> SongType.WY
         "kw" -> SongType.KW
+        "qq" -> SongType.QQ
+        "soda" -> SongType.SODA
+        "migu" -> SongType.MIGU
+        "qianqian" -> SongType.QIANQIAN
+        "fivesing" -> SongType.FIVESING
+        "bilibili" -> SongType.BILIBILI
+        "apple" -> SongType.APPLE
         "cloud" -> SongType.CLOUD
         "local" -> SongType.LOCAL
         else -> SongType.KG
@@ -104,6 +120,7 @@ fun SongInfo.toCanonicalSong(): CanonicalSong =
         playable = playable,
         durationMs = durationMs,
         localSyncId = localSyncId,
+        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { type == SongType.MIGU },
     )
 
 fun CanonicalSong.toSongInfo(): SongInfo =
@@ -118,7 +135,15 @@ fun CanonicalSong.toSongInfo(): SongInfo =
         playable = if (source == "local" && cn.partialy.pm.sync.LocalSyncTrackStore.isSyncId(id)) false else playable ?: true,
         durationMs = durationMs,
         localSyncId = localSyncId,
+        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { source == "migu" },
     )
+
+internal val miguPlaybackFieldNames = setOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")
+private val miguPlaybackFieldValue = Regex("[a-zA-Z0-9_-]{1,191}")
+
+internal fun Map<String, String>.miguPlaybackFields(): Map<String, String>? =
+    filter { (key, value) -> key in miguPlaybackFieldNames && miguPlaybackFieldValue.matches(value) }
+        .takeIf { it.isNotEmpty() }
 
 fun CollectedPlaylist.toCanonicalPlaylist(): CanonicalPlaylist =
     CanonicalPlaylist(

@@ -34,6 +34,21 @@ class RuntimeEndpointInterceptorTest {
     }
 
     @Test
+    fun `music-service joins its prefix and blocks unavailable requests`() {
+        var current = endpoints.copy(msBaseUrl = "https://music.example.com/music-service/")
+        val interceptor = RuntimeEndpointInterceptor(endpointProvider = { current })
+        val request = "${RuntimeEndpointKind.MS.placeholderBaseUrl}api/v1/lib/song/search?platform=kw&page=2"
+        assertEquals(
+            "https://music.example.com/music-service/api/v1/lib/song/search?platform=kw&page=2",
+            execute(interceptor, request),
+        )
+
+        current = ConfigManager.createUnavailableEndpoints()
+        val result = runCatching { execute(interceptor, request) }
+        assertEquals("music-service 地址不可用", result.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun `absolute url does not use retrofit placeholder endpoint`() {
         val interceptor = RuntimeEndpointInterceptor(endpointProvider = { endpoints })
         val result = execute(interceptor, "https://cdn.example.com/audio/file.mp3?token=abc")

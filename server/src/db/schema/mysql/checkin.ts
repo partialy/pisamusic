@@ -1,0 +1,65 @@
+import type { SchemaTable } from "../types";
+
+export const checkinTables: readonly SchemaTable[] = [
+  {
+    name: "user_checkin_states",
+    columns: [
+      { name: "user_id", type: "VARCHAR(64)", nullable: false, sqliteType: "TEXT" },
+      { name: "current_streak", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "0" },
+      { name: "cycle_day", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "0" },
+      { name: "total_days", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "0" },
+      { name: "last_checkin_day", type: "VARCHAR(32)", nullable: false, sqliteType: "TEXT", default: "''" },
+      { name: "updated_at", type: "BIGINT", nullable: false, sqliteType: "INTEGER" },
+    ],
+    primaryKey: ["user_id"],
+    createSql: `CREATE TABLE \`user_checkin_states\` (
+  \`user_id\` VARCHAR(64) NOT NULL,
+  \`current_streak\` BIGINT NOT NULL DEFAULT 0,
+  \`cycle_day\` BIGINT NOT NULL DEFAULT 0,
+  \`total_days\` BIGINT NOT NULL DEFAULT 0,
+  \`last_checkin_day\` VARCHAR(32) NOT NULL DEFAULT '',
+  \`updated_at\` BIGINT NOT NULL,
+  PRIMARY KEY (\`user_id\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC`,
+    foreignSql: [],
+  },
+  {
+    name: "user_checkin_logs",
+    columns: [
+      { name: "id", type: "VARCHAR(64)", nullable: false, sqliteType: "TEXT" },
+      { name: "user_id", type: "VARCHAR(64)", nullable: false, sqliteType: "TEXT" },
+      { name: "checkin_day", type: "VARCHAR(32)", nullable: false, sqliteType: "TEXT" },
+      { name: "streak_days", type: "BIGINT", nullable: false, sqliteType: "INTEGER" },
+      { name: "cycle_day", type: "BIGINT", nullable: false, sqliteType: "INTEGER" },
+      { name: "reward_type", type: "VARCHAR(32)", nullable: false, sqliteType: "TEXT" },
+      { name: "extra_quota_granted", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "0" },
+      { name: "vip_days_granted", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "0" },
+      { name: "vip_level_granted", type: "BIGINT", nullable: false, sqliteType: "INTEGER", default: "1" },
+      { name: "device_kind", type: "VARCHAR(32)", nullable: false, sqliteType: "TEXT", default: "'unknown'" },
+      { name: "device_id", type: "VARCHAR(191)", nullable: false, sqliteType: "TEXT", default: "''" },
+      { name: "client_ip", type: "VARCHAR(128)", nullable: false, sqliteType: "TEXT", default: "''" },
+      { name: "created_at", type: "BIGINT", nullable: false, sqliteType: "INTEGER" },
+    ],
+    primaryKey: ["id"],
+    createSql: `CREATE TABLE \`user_checkin_logs\` (
+  \`id\` VARCHAR(64) NOT NULL,
+  \`user_id\` VARCHAR(64) NOT NULL,
+  \`checkin_day\` VARCHAR(32) NOT NULL,
+  \`streak_days\` BIGINT NOT NULL,
+  \`cycle_day\` BIGINT NOT NULL,
+  \`reward_type\` VARCHAR(32) NOT NULL,
+  \`extra_quota_granted\` BIGINT NOT NULL DEFAULT 0,
+  \`vip_days_granted\` BIGINT NOT NULL DEFAULT 0,
+  \`vip_level_granted\` BIGINT NOT NULL DEFAULT 1,
+  \`device_kind\` VARCHAR(32) NOT NULL DEFAULT 'unknown',
+  \`device_id\` VARCHAR(191) NOT NULL DEFAULT '',
+  \`client_ip\` VARCHAR(128) NOT NULL DEFAULT '',
+  \`created_at\` BIGINT NOT NULL,
+  PRIMARY KEY (\`id\`),
+  UNIQUE KEY \`ux_user_checkin_logs_user_day\` (\`user_id\`, \`checkin_day\`),
+  KEY \`idx_user_checkin_logs_day_device\` (\`checkin_day\`, \`device_kind\`, \`device_id\`),
+  KEY \`idx_user_checkin_logs_created\` (\`created_at\`, \`id\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC`,
+    foreignSql: [],
+  },
+];

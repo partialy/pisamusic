@@ -105,6 +105,10 @@ data class WyLyricResponse(
     val code: Int? = null,
     val lrc: WyLrcDto? = null,
     val yrc: WyLrcDto? = null,
+    val tlyric: WyLrcDto? = null,
+    val romalrc: WyLrcDto? = null,
+    val ytlrc: WyLrcDto? = null,
+    val yromalrc: WyLrcDto? = null,
 )
 
 data class WyLrcDto(

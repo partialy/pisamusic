@@ -30,8 +30,10 @@ import {
   buildAdminPreviewIframeUrl,
   buildH5BusinessUrl,
   fetchBusinessPagesManifest,
+  fetchBusinessPagesNavConfig,
   issueAdminPreviewToken,
   saveBusinessDomainConfig,
+  saveBusinessPagesNavConfig,
 } from "../api/businessPages";
 import { BusinessDomainReplaceModal } from "../components/businessPages/BusinessDomainReplaceModal";
 import { adminCardClasses } from "../constants/theme";
@@ -39,6 +41,7 @@ import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import type {
   AdminPreviewTokenResult,
   BusinessPagesManifestResult,
+  H5NavConfig,
   H5PageManifestItem,
   MockUserPresetKey,
 } from "../types/businessPages";
@@ -46,6 +49,14 @@ import type {
 const { Text } = Typography;
 
 type ViewportPreset = "phone_390" | "phone_360" | "desktop";
+
+function resolvePageNavEnabled(
+  page: H5PageManifestItem,
+  config: { pageSwitches: Record<string, boolean> },
+): boolean {
+  const configured = config.pageSwitches[page.key];
+  return typeof configured === "boolean" ? configured : page.status === "ready";
+}
 
 const CATEGORY_OPTIONS = [
   { label: "全部", value: "all" },
@@ -91,6 +102,17 @@ export default function BusinessPagesPage() {
   const [iframeVersion, setIframeVersion] = useState(0);
   const [replaceModalOpen, setReplaceModalOpen] = useState(false);
 
+  const [savedNavConfig, setSavedNavConfig] = useState<H5NavConfig>({
+    enabled: true,
+    pageSwitches: {},
+    updatedAt: 0,
+  });
+  const [navDraft, setNavDraft] = useState<{ enabled: boolean; pageSwitches: Record<string, boolean> }>({
+    enabled: true,
+    pageSwitches: {},
+  });
+  const [savingNav, setSavingNav] = useState(false);
+
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const loadWorkspace = useCallback(async (domainOverride?: string) => {
@@ -98,9 +120,10 @@ export default function BusinessPagesPage() {
     setManifestError("");
     setTokenError("");
     try {
-      const [manifestData, tokenData] = await Promise.all([
+      const [manifestData, tokenData, navData] = await Promise.all([
         fetchBusinessPagesManifest(domainOverride !== undefined ? { domain: domainOverride } : undefined),
         issueAdminPreviewToken(),
+        fetchBusinessPagesNavConfig(),
       ]);
       setManifest(manifestData);
       setSavedDomain(manifestData.domain);
@@ -108,6 +131,8 @@ export default function BusinessPagesPage() {
         setDomainInput(manifestData.domain);
       }
       setPreviewTokenInfo(tokenData);
+      setSavedNavConfig(navData);
+      setNavDraft({ enabled: navData.enabled, pageSwitches: { ...navData.pageSwitches } });
       setSelectedKey((prev) =>
         manifestData.pages.some((p) => p.key === prev) ? prev : manifestData.pages[0]?.key ?? "",
       );
@@ -128,6 +153,19 @@ export default function BusinessPagesPage() {
     () => (manifest?.domain || manifest?.effectiveOrigin || "").trim(),
     [manifest],
   );
+
+  const enabledNavCount = useMemo(() => {
+    const pages = manifest?.pages ?? [];
+    return pages.filter((page) => resolvePageNavEnabled(page, navDraft)).length;
+  }, [manifest, navDraft]);
+
+  const navDirty = useMemo(() => {
+    if (navDraft.enabled !== savedNavConfig.enabled) return true;
+    const pages = manifest?.pages ?? [];
+    return pages.some(
+      (page) => resolvePageNavEnabled(page, navDraft) !== resolvePageNavEnabled(page, savedNavConfig),
+    );
+  }, [manifest, navDraft, savedNavConfig]);
 
   const filteredPages = useMemo(() => {
     const pages = manifest?.pages ?? [];
@@ -161,8 +199,9 @@ export default function BusinessPagesPage() {
       theme: previewTheme,
       nativeHeader,
       mockUserPreset,
+      platform: viewport === "desktop" ? "pc" : "mobile",
     });
-  }, [selectedPage, effectiveOrigin, previewTokenInfo, previewTheme, nativeHeader, mockUserPreset]);
+  }, [selectedPage, effectiveOrigin, previewTokenInfo, previewTheme, nativeHeader, mockUserPreset, viewport]);
 
   const pushPreviewContext = useCallback(() => {
     const win = iframeRef.current?.contentWindow;
@@ -175,17 +214,42 @@ export default function BusinessPagesPage() {
           theme: previewTheme,
           nativeHeader,
           mockUserPreset,
+          platform: viewport === "desktop" ? "pc" : "mobile",
+          navConfig: savedNavConfig,
         },
         targetOrigin,
       );
     } catch {
       // 忽略无效域名
     }
-  }, [effectiveOrigin, previewTheme, nativeHeader, mockUserPreset]);
+  }, [effectiveOrigin, previewTheme, nativeHeader, mockUserPreset, viewport, savedNavConfig]);
 
   useEffect(() => {
     pushPreviewContext();
   }, [pushPreviewContext]);
+
+  const handleSaveNavConfig = async () => {
+    const pages = manifest?.pages ?? [];
+    if (pages.length === 0) return;
+    setSavingNav(true);
+    try {
+      const normalizedSwitches: Record<string, boolean> = { ...navDraft.pageSwitches };
+      for (const page of pages) {
+        normalizedSwitches[page.key] = resolvePageNavEnabled(page, navDraft);
+      }
+      const saved = await saveBusinessPagesNavConfig({
+        enabled: navDraft.enabled,
+        pageSwitches: normalizedSwitches,
+      });
+      setSavedNavConfig(saved);
+      setNavDraft({ enabled: saved.enabled, pageSwitches: { ...saved.pageSwitches } });
+      void message.success("导航配置已保存");
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : "保存导航配置失败");
+    } finally {
+      setSavingNav(false);
+    }
+  };
 
   const handleSaveDomain = async () => {
     setSavingDomain(true);
@@ -323,6 +387,30 @@ export default function BusinessPagesPage() {
           }
         >
           <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-700/70 dark:bg-slate-900/50">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium text-slate-700 dark:text-slate-200">右上角导航</span>
+                <Switch
+                  size="small"
+                  checked={navDraft.enabled}
+                  onChange={(checked) => setNavDraft((prev) => ({ ...prev, enabled: checked }))}
+                />
+                <Tag color={navDraft.enabled ? "blue" : "default"} className="!mr-0">
+                  {navDraft.enabled ? `已开 ${enabledNavCount}/${manifest?.pages.length ?? 0}` : "已隐藏"}
+                </Tag>
+              </div>
+              <Button
+                size="small"
+                type="primary"
+                icon={<SaveOutlined />}
+                loading={savingNav}
+                disabled={!navDirty || !manifest?.pages.length}
+                onClick={() => void handleSaveNavConfig()}
+              >
+                保存导航
+              </Button>
+            </div>
+
             <Input
               allowClear
               value={search}
@@ -350,6 +438,7 @@ export default function BusinessPagesPage() {
                 {filteredPages.map((page) => {
                   const selected = selectedPage?.key === page.key;
                   const fullUrl = effectiveOrigin ? buildH5BusinessUrl(effectiveOrigin, page.path) : `/h5/#${page.path}`;
+                  const pageNavChecked = resolvePageNavEnabled(page, navDraft);
                   return (
                     <div
                       key={page.key}
@@ -393,7 +482,31 @@ export default function BusinessPagesPage() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <Tooltip
+                            title={
+                              navDraft.enabled
+                                ? pageNavChecked
+                                  ? "点击在 H5 右上角导航中隐藏此页"
+                                  : "点击在 H5 右上角导航中显示此页"
+                                : "右上角导航总开关已关闭"
+                            }
+                          >
+                            <span className="inline-flex items-center gap-1 pr-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              <span>导航</span>
+                              <Switch
+                                size="small"
+                                checked={pageNavChecked}
+                                disabled={!navDraft.enabled}
+                                onChange={(checked) =>
+                                  setNavDraft((prev) => ({
+                                    ...prev,
+                                    pageSwitches: { ...prev.pageSwitches, [page.key]: checked },
+                                  }))
+                                }
+                              />
+                            </span>
+                          </Tooltip>
                           <Tooltip title="复制客户端完整地址">
                             <Button
                               size="small"
@@ -498,10 +611,17 @@ export default function BusinessPagesPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-slate-500 dark:text-slate-400">模拟原生顶栏</span>
-                    <Switch size="small" checked={nativeHeader} onChange={setNativeHeader} />
-                  </div>
+                  <Tooltip title={viewport === "desktop" ? "PC 桌面端已使用 yixi 原生风格页头，无移动端原生顶栏" : ""}>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400">模拟原生顶栏</span>
+                      <Switch
+                        size="small"
+                        disabled={viewport === "desktop"}
+                        checked={viewport === "desktop" ? false : nativeHeader}
+                        onChange={setNativeHeader}
+                      />
+                    </div>
+                  </Tooltip>
 
                   <div className="flex items-center gap-1.5 text-xs">
                     <UserOutlined className="text-slate-400" />
@@ -534,7 +654,7 @@ export default function BusinessPagesPage() {
                       title={`H5 Preview - ${selectedPage.title}`}
                       src={previewIframeUrl}
                       onLoad={pushPreviewContext}
-                      className="h-[680px] w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-black shadow-sm"
+                      className="h-[720px] w-full min-w-[780px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-black shadow-sm"
                     />
                   ) : (
                     <div

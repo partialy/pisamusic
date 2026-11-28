@@ -2,6 +2,7 @@ import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "
 import type { AppShareResult } from "./appShare";
 import type {
   AccountUser,
+  LoginPageNotice,
   PublicAccountSession as AccountSession,
 } from "./account";
 import type {
@@ -25,9 +26,9 @@ import type {
   DesktopLyricSnapshot,
 } from "./desktopLyric";
 
-type MusicSource = "kg" | "wy" | "kw" | "qq" | string;
-type SearchableMusicSource = "kg" | "wy" | "kw";
-type PlayableMusicSource = SearchableMusicSource | "local";
+type MusicSource = import("../musicQuality/musicSourceRuntime").OnlineMusicSource | "local" | string;
+type SearchableMusicSource = Exclude<import("../musicQuality/musicSourceRuntime").OnlineMusicSource, "cloud">;
+type PlayableMusicSource = import("../musicQuality/musicSourceRuntime").AllSongSource;
 
 type WindowLyricSettingValue =
   | DesktopLyricSettingV2
@@ -64,6 +65,8 @@ type TrackSnapshot = {
   duration?: number;
   durationMs?: number;
   filePath?: string;
+  showKuwoMusicServiceLabel?: boolean;
+  musicServiceExtra?: Record<string, string>;
 };
 
 type PlaylistSource = "kg" | "wy" | "kw" | "qq" | "local";
@@ -211,10 +214,51 @@ type UserCloudSongItem = {
   updatedAt: string;
 };
 
+type BootstrapUserPermissions = {
+  downloadEnabled: boolean;
+};
+
+type BootstrapMusicQuality = {
+  key: string;
+  value: string;
+  label: string;
+  rank: number;
+  downloadable: boolean;
+};
+
+type BootstrapMusicSource = {
+  enabled: boolean;
+  trial: boolean;
+  capabilities?: string[];
+  serviceBaseUrl?: string | null;
+  trialLabel?: string | null;
+};
+
+type BootstrapKuwoRoutes = {
+  legacySearch: boolean;
+  musicServiceSearch: boolean;
+  playbackRoute?: string | null;
+};
+
+type BootstrapMusicSources = {
+  sources?: Record<string, BootstrapMusicSource>;
+  kuwo?: BootstrapKuwoRoutes | null;
+  qualities?: Record<string, BootstrapMusicQuality[]>;
+};
+
 type BootstrapConfig = {
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
+  musicService?: {
+    enabledSources?: string[];
+  };
+  musicSources?: BootstrapMusicSources;
+  batchDownload?: {
+    standardMax: number;
+    vipLevelMax: Record<string, number>;
+  };
+  userPermissions?: BootstrapUserPermissions;
   gatewaySign?: {
     secret: string;
     as: string;
@@ -296,12 +340,36 @@ type FeedbackImagePayload = {
   data: ArrayBuffer;
 };
 
+type FeedbackType = "bug" | "suggestion" | "account" | "other";
+type FeedbackStatus = "pending" | "processed";
+
 type FeedbackPayload = {
-  feedback_type: "bug" | "suggestion" | "account" | "other";
+  feedback_type: FeedbackType;
   description: string;
   contact?: string;
   device?: Record<string, unknown>;
   images?: FeedbackImagePayload[];
+};
+
+type ClientFeedbackItem = {
+  id: string;
+  createdAt: string;
+  feedbackType: FeedbackType;
+  description: string;
+  contact: string | null;
+  status: FeedbackStatus;
+  processedAt: string | null;
+  imageCount: number;
+  firstImageUrl: string | null;
+  images: string[];
+};
+
+type ClientFeedbackListResult = {
+  list: ClientFeedbackItem[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
 };
 
 
@@ -450,6 +518,7 @@ type MusicSearchParams = {
   keywords: string;
   page?: number;
   pageSize?: number;
+  searchRoute?: "legacy" | "music-service";
 };
 
 type MusicSuggestParams = {
@@ -513,16 +582,17 @@ type DynamicCoverParams = {
 };
 
 type MusicUrlParams = {
-  source: SearchableMusicSource;
+  source: SearchableMusicSource | "cloud";
   id: string;
   qualityKey?: string;
   quality?: string;
   br?: number;
   level?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 type MusicLyricParams = {
-  source: SearchableMusicSource;
+  source: PlayableMusicSource;
   id?: string;
   hash?: string;
 };
@@ -530,6 +600,10 @@ type MusicLyricParams = {
 type MusicLyricResult = {
   krc: string;
   lrc: string;
+  tlyric?: string;
+  romalrc?: string;
+  ytlrc?: string;
+  yromalrc?: string;
 };
 
 type DownloadTrackResult = {
@@ -565,10 +639,13 @@ type DownloadRecordItem = {
 };
 
 type CookieSource = "kg" | "wy";
+type CookieLoginValidity = "valid" | "expired" | "unchecked";
 
 type CookieAccountProfile = {
   source: CookieSource;
   loggedIn: boolean;
+  hasCookie: boolean;
+  validity: CookieLoginValidity;
   userId: string;
   nickname: string;
   avatar: string;
@@ -584,6 +661,22 @@ type CookieRefreshResult = {
   message: string;
   profile?: CookieAccountProfile;
   lastRefreshAt?: string;
+};
+
+type CookieAutoRefreshState = {
+  autoRefresh: boolean;
+  refreshing: boolean;
+  lastAttemptAt: number;
+  lastSucceeded: boolean | null;
+  lastFailedSources: CookieSource[];
+};
+
+type CookieBatchRefreshResult = {
+  skipped: boolean;
+  succeeded: boolean;
+  failedSources: CookieSource[];
+  results: CookieRefreshResult[];
+  state: CookieAutoRefreshState;
 };
 
 type KgQrLoginSnapshot = {
@@ -689,7 +782,14 @@ type ElectronIpcApi = {
   openDevTools: () => void;
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
   openAnnouncementAction: (action: import("./announcement").AnnouncementWebAction) => Promise<boolean>;
-  getDiscoverPage: () => Promise<string>;
+  getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
+  prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
+  syncWebHostTheme: (theme: boolean | import("./sidebarMenu").WebHostThemeState) => Promise<boolean>;
+  resolveWebHostH5Url: (routePath: string) => Promise<string>;
+  onWebHostOpenLogin: (callback: () => void) => () => void;
+  onWebHostNavigateBack: (callback: () => void) => () => void;
+  onWebHostSetTitle: (callback: (title: string) => void) => () => void;
+  onWebHostOpenInApp: (callback: (payload: import("./sidebarMenu").WebHostOpenRoutePayload) => void) => () => void;
   notifyStartupReady: () => void;
   getUpdaterState: () => Promise<UpdaterState>;
   checkForUpdates: (options?: { manual?: boolean }) => Promise<UpdaterState>;
@@ -735,15 +835,22 @@ type ElectronIpcApi = {
 
   getAppVersion: () => Promise<string>;
   getBootstrapConfig: () => Promise<BootstrapConfig>;
+  getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
+  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }>;
+  refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
+  onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
   getAnnouncements: (options?: { forceRefresh?: boolean }) => Promise<Announcement[]>;
+  getSidebarMenu: (options?: { forceRefresh?: boolean }) => Promise<import("./sidebarMenu").PublicSidebarMenuConfig>;
   markAnnouncementRead: (id: string) => Promise<AnnouncementReadResult>;
   getAboutInfo: () => Promise<AboutInfo>;
   getAppShare: () => Promise<AppShareResult>;
   getServiceAgreement: () => Promise<TextContentConfig>;
   getPrivacyPolicy: () => Promise<TextContentConfig>;
   submitFeedback: (payload: FeedbackPayload) => Promise<{ id: string; createdAt: string }>;
+  listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
+  getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;
   getAccountSession: () => Promise<AccountSession>;
   uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
@@ -804,6 +911,9 @@ type ElectronIpcApi = {
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
   refreshCookieAccount: (payload: { source: CookieSource }) => Promise<CookieRefreshResult>;
+  getCookieRefreshState: () => Promise<CookieAutoRefreshState>;
+  setCookieAutoRefresh: (enabled: boolean) => Promise<CookieAutoRefreshState>;
+  refreshAllCookieAccounts: () => Promise<CookieBatchRefreshResult>;
   getCookieDebugUserInfo: (source: CookieSource) => Promise<CookieDebugApiResult>;
   exportCookieFiles: () => Promise<CookieFileExportResult>;
   getCookieUserPlaylists: <T = any>(payload: {

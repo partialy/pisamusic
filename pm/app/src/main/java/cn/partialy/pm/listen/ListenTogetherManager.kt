@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSource
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.PlaylistSetResult
@@ -88,7 +89,7 @@ class ListenTogetherManager @Inject constructor(
             emitMessage(text(R.string.listen_together_create_need_song), ListenTogetherMessageType.WARNING)
             return
         }
-        if (song.type == SongType.LOCAL) {
+        if (!song.supportsListenTogether()) {
             emitUnsupportedSong(song)
             return
         }
@@ -271,12 +272,12 @@ class ListenTogetherManager @Inject constructor(
 
     fun requestQueueSong(song: SongInfo) {
         if (!guardControl()) return
-        if (song.type == SongType.LOCAL && _state.value.enabled) {
-            emitUnsupportedSong(song)
-            return
-        }
         if (_state.value.room == null) {
             musicController.play(song)
+            return
+        }
+        if (!song.supportsListenTogether()) {
+            emitUnsupportedSong(song)
             return
         }
         val transitionId = beginTransition() ?: return
@@ -506,7 +507,7 @@ class ListenTogetherManager @Inject constructor(
                 if (lastSongKey == key) return@collect
                 lastSongKey = key
                 if (song == null || !shouldEmitLocalPlayback()) return@collect
-                if (song.type == SongType.LOCAL) {
+                if (!song.supportsListenTogether()) {
                     emitUnsupportedSong(song)
                     return@collect
                 }
@@ -530,7 +531,7 @@ class ListenTogetherManager @Inject constructor(
                 if (previous == null || previous == playing || !shouldEmitLocalPlayback()) return@collect
                 val room = _state.value.room ?: return@collect
                 val song = musicController.currentSong.value ?: return@collect
-                if (song.type == SongType.LOCAL) return@collect
+                if (!song.supportsListenTogether()) return@collect
                 if (playing) {
                     socketClient.emitPlay(
                         roomId = room.roomId,
@@ -577,7 +578,7 @@ class ListenTogetherManager @Inject constructor(
         transitionId: String,
         queueItemId: String?,
     ) {
-        if (song.type == SongType.LOCAL) {
+        if (!song.supportsListenTogether()) {
             emitUnsupportedSong(song)
             return
         }
@@ -603,9 +604,9 @@ class ListenTogetherManager @Inject constructor(
         if (!state.isHost || state.queue.items.isNotEmpty()) return
         val currentSong = musicController.currentSong.value
         val songs = musicController.playList.value
-            .filter { it.type != SongType.LOCAL }
+            .filter { it.supportsListenTogether() }
             .toMutableList()
-        if (currentSong != null && currentSong.type != SongType.LOCAL) {
+        if (currentSong != null && currentSong.supportsListenTogether()) {
             val exists = songs.any { it.type == currentSong.type && it.id == currentSong.id }
             if (!exists) songs.add(0, currentSong)
         }
@@ -626,7 +627,7 @@ class ListenTogetherManager @Inject constructor(
         val state = _state.value
         if (!state.isHost) return
         val selected = result.songs.getOrNull(result.startIndex) ?: return
-        if (selected.type == SongType.LOCAL) {
+        if (!selected.supportsListenTogether()) {
             emitUnsupportedSong(selected)
             return
         }
@@ -643,7 +644,7 @@ class ListenTogetherManager @Inject constructor(
         val queue = replaceHostPlaylistQueue(
             previous = state.queue,
             songs = result.songs.filter {
-                it.type != SongType.LOCAL && it.playable
+                it.supportsListenTogether() && it.playable
             }.map { it.toListenTogetherSong() },
             selected = selected.toListenTogetherSong(),
             userId = state.currentUserId,
@@ -714,7 +715,7 @@ class ListenTogetherManager @Inject constructor(
         transitionId: String,
         source: PlaybackControlSource = PlaybackControlSource.LISTEN_TOGETHER,
     ) {
-        if (song.type == SongType.LOCAL) {
+        if (!song.supportsListenTogether()) {
             emitUnsupportedSong(song)
             return
         }
@@ -1014,11 +1015,13 @@ class ListenTogetherManager @Inject constructor(
         }
         pendingSnapshotChunks[chunk.chunkIndex] = chunk.items
         if (pendingSnapshotChunks.size < pendingSnapshotChunkCount) return
-        val items = (0 until pendingSnapshotChunkCount).flatMap { pendingSnapshotChunks[it].orEmpty() }
+        val items = (0 until pendingSnapshotChunkCount)
+            .flatMap { pendingSnapshotChunks[it].orEmpty() }
+            .filter { it.song.supportsListenTogether() }
         _state.value = _state.value.copy(
             queue = ListenTogetherQueueState(
                 queueVersion = chunk.queueVersion,
-                currentItemId = chunk.currentItemId,
+                currentItemId = chunk.currentItemId?.takeIf { id -> items.any { it.queueItemId == id } },
                 items = items,
                 syncing = false,
                 snapshotId = null,
@@ -1039,13 +1042,14 @@ class ListenTogetherManager @Inject constructor(
             pendingSnapshotChunks.clear()
         }
         val currentQueue = _state.value.queue
+        val items = delta.items.filter { it.song.supportsListenTogether() }
         val retainedCurrentItemId = currentQueue.currentItemId
-            ?.takeIf { currentId -> delta.items.any { it.queueItemId == currentId } }
+            ?.takeIf { currentId -> items.any { it.queueItemId == currentId } }
         _state.value = _state.value.copy(
             queue = ListenTogetherQueueState(
                 queueVersion = delta.queueVersion,
                 currentItemId = retainedCurrentItemId,
-                items = delta.items,
+                items = items,
                 syncing = false,
                 snapshotId = null,
             ),
@@ -1128,7 +1132,7 @@ class ListenTogetherManager @Inject constructor(
         }
         if (activeHostTransitionId != null || hostPlaybackJob?.isActive == true) return
         val song = musicController.currentSong.value ?: return
-        if (song.type == SongType.LOCAL) return
+        if (!song.supportsListenTogether()) return
         val position = musicController.currentPosition.value.coerceAtLeast(0L)
         if (musicController.isPlaying.value) {
             socketClient.emitPlay(
@@ -1476,10 +1480,10 @@ class ListenTogetherManager @Inject constructor(
     }
 
     private fun emitUnsupportedSource(source: String?) {
-        val message = if (source.equals("local", ignoreCase = true)) {
-            R.string.listen_together_local_unsupported
-        } else {
-            R.string.listen_together_song_sync_failed
+        val message = when {
+            source.equals("local", ignoreCase = true) -> R.string.listen_together_local_unsupported
+            SongType.fromCanonicalSource(source.orEmpty()).isPlaybackTrial -> R.string.music_service_trial_playback_only
+            else -> R.string.listen_together_song_sync_failed
         }
         emitMessage(text(message), ListenTogetherMessageType.WARNING)
     }

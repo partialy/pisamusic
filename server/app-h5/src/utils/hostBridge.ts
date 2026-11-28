@@ -1,30 +1,75 @@
+import { useEffect, useState } from "react";
+import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "./previewBridge";
+import type { DownloadQuotaSnapshot, QuotaDimension } from "./quotaFormat";
+import { createDiscoverHostBridge, type DiscoverHostChannel } from "./discoverHostBridge";
+
+export type DesktopHostTheme = {
+  isDark: boolean;
+  surfaceScheme: "light" | "dark";
+  colorScheme: "light" | "dark";
+  backgroundMode: "color" | "image";
+  imageTone: "light" | "dark";
+  accentColor: string;
+};
+
+export type HostUserProfile = {
+  isLoggedIn: boolean;
+  userId: string;
+  username: string;
+  maskedEmail: string;
+  maskedPhone: string;
+  avatarUrl: string;
+  vip?: boolean;
+  vipExpiresAt?: number | null;
+};
+
 export type HostBridge = {
   isDarkMode?: () => boolean;
+  getHostTheme?: () => DesktopHostTheme | string | null;
   hasHeaderBar?: () => boolean;
+  setTitle?: (title: string) => void;
   close?: () => void;
   navigateBack?: () => void;
   getSafeAreaInsets?: () => string;
-  verifyHostAccess?: (nonce: string) => string;
+  verifyHostAccess?: (nonce: string) => string | Promise<string>;
+  getUserProfile?: () => string | HostUserProfile | Promise<string | HostUserProfile>;
+  fetchDownloadQuota?: (callbackId?: string) => void | string | unknown | Promise<unknown>;
+  requestSystemApi?: (
+    callbackId: string,
+    method: string,
+    path: string,
+    bodyJson?: string,
+  ) => void | string | unknown | Promise<unknown>;
+  openLogin?: () => void;
 };
 
 declare global {
   interface Window {
     AndroidWebHost?: HostBridge;
+    PisaDiscoverHost?: DiscoverHostChannel;
     PisaDesktopHost?: HostBridge;
     NativeBridge?: HostBridge;
     AndroidBridge?: HostBridge;
     pmApplyAppTheme?: (isDark: boolean) => void;
+    pmApplyDesktopTheme?: (theme: DesktopHostTheme) => void;
+    __pisaDesktopHandleBack?: () => boolean;
+    __pmBridgeCallback?: (callbackId: string, payload: string) => void;
   }
 }
 
 const HOST_CHALLENGE_SALT = "pisa-h5-host-guard-v1";
 const HOST_SIG_PREFIX = "pmh5:";
+let discoverHostBridge: HostBridge | undefined;
 
 export function getHostBridge(): HostBridge | null {
   if (typeof window === "undefined") return null;
+  if (!discoverHostBridge && window.PisaDiscoverHost) {
+    discoverHostBridge = createDiscoverHostBridge(window.PisaDiscoverHost);
+  }
   return (
     window.AndroidWebHost ||
     window.PisaDesktopHost ||
+    discoverHostBridge ||
     window.NativeBridge ||
     window.AndroidBridge ||
     null
@@ -45,6 +90,61 @@ export function readUrlQueryParam(name: string): string | null {
     // 忽略格式异常 URL
   }
   return null;
+}
+
+/** 是否为 Electron 桌面端内嵌宿主（存在 PisaDesktopHost）。 */
+export function isElectronDesktopHost(): boolean {
+  return typeof window !== "undefined" && Boolean(window.PisaDesktopHost);
+}
+
+/** 是否为 PC 桌面端（优先后台预览切换 -> URL 参数 platform=pc -> PisaDesktopHost）。 */
+export function isPcPlatform(): boolean {
+  if (typeof window === "undefined") return false;
+  const preview = getAdminPreviewState();
+  if (preview.authorized && preview.platform) {
+    return preview.platform === "pc";
+  }
+  const platform = readUrlQueryParam("platform")?.trim().toLowerCase();
+  if (platform === "pc" || platform === "desktop") return true;
+  if (platform === "mobile") return false;
+  return Boolean(window.PisaDesktopHost);
+}
+
+/** 响应式判断当前是否处于 PC 桌面端视图（响应 Admin 预览实时切换）。 */
+export function useIsPcPlatform(): boolean {
+  const [isPc, setIsPc] = useState<boolean>(() => isPcPlatform());
+
+  useEffect(() => {
+    const sync = () => setIsPc(isPcPlatform());
+    sync();
+    window.addEventListener(PREVIEW_CONTEXT_EVENT, sync);
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener(PREVIEW_CONTEXT_EVENT, sync);
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
+
+  return isPc;
+}
+
+/** 向宿主同步当前页面标题（对齐 AndroidWebHost.setTitle 与 PisaDesktopHost.setTitle）。 */
+export function requestHostSetTitle(title: string) {
+  const clean = title.trim();
+  if (!clean) return;
+  if (typeof document !== "undefined") {
+    document.title = clean;
+  }
+  try {
+    const bridge = getHostBridge();
+    if (bridge && typeof bridge.setTitle === "function") {
+      bridge.setTitle(clean);
+    }
+  } catch {
+    // 忽略宿主桥接异常
+  }
 }
 
 /** 宿主是否已经渲染了原生顶栏。默认 false（即无原生顶栏，需展示 H5 自绘返回键）。 */
@@ -80,6 +180,15 @@ export function requestHostBackOrClose(canGoBackInRouter: boolean, onRouterBack:
   if (window.history.length > 1) {
     window.history.back();
   }
+}
+
+export function requestHostClose() {
+  const bridge = getHostBridge();
+  if (typeof bridge?.close === "function") {
+    bridge.close();
+    return;
+  }
+  window.close();
 }
 
 /** 若客户端已通过 getSafeAreaInsets 提供数值但尚未写入 CSS 变量，则兜底同步一次。 */
@@ -211,7 +320,7 @@ export type HostVerificationResult = {
  * - DEV 环境直接放行以便调试；
  * - 生产环境下校验 AndroidWebHost / PisaDesktopHost 是否存在且能正确响应动态挑战签名。
  */
-export function verifyEmbeddedHostAccess(): HostVerificationResult {
+export async function verifyEmbeddedHostAccess(): Promise<HostVerificationResult> {
   if (import.meta.env.DEV) {
     return { allowed: true, reason: "dev" };
   }
@@ -225,7 +334,7 @@ export function verifyEmbeddedHostAccess(): HostVerificationResult {
   try {
     const nonce = generateNonce();
     const expected = computeExpectedHostSignature(nonce);
-    const actual = String(bridge.verifyHostAccess(nonce) ?? "").trim();
+    const actual = String(await bridge.verifyHostAccess(nonce) ?? "").trim();
     if (actual === expected) {
       return { allowed: true, reason: "verified" };
     }
@@ -233,4 +342,216 @@ export function verifyEmbeddedHostAccess(): HostVerificationResult {
     // 异常视为验证失败
   }
   return { allowed: false, reason: "signature_mismatch" };
+}
+
+type PendingBridgeCallback = {
+  resolve: (raw: string) => void;
+  reject: (err: Error) => void;
+  timerId: number;
+};
+
+const pendingBridgeCallbacks = new Map<string, PendingBridgeCallback>();
+let callbackSeq = 0;
+
+if (typeof window !== "undefined") {
+  window.__pmBridgeCallback = (callbackId: string, payload: string) => {
+    const entry = pendingBridgeCallbacks.get(callbackId);
+    if (!entry) return;
+    pendingBridgeCallbacks.delete(callbackId);
+    window.clearTimeout(entry.timerId);
+    entry.resolve(payload);
+  };
+}
+
+function parseJsonOrValue(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeUserProfile(raw: unknown): HostUserProfile | null {
+  const parsed = parseJsonOrValue(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  const isLoggedIn = Boolean(record.isLoggedIn);
+  return {
+    isLoggedIn,
+    userId: typeof record.userId === "string" ? record.userId : "",
+    username: typeof record.username === "string" ? record.username : "",
+    maskedEmail: typeof record.maskedEmail === "string" ? record.maskedEmail : "",
+    maskedPhone: typeof record.maskedPhone === "string" ? record.maskedPhone : "",
+    avatarUrl: typeof record.avatarUrl === "string" ? record.avatarUrl : "",
+    vip: typeof record.vip === "boolean" ? record.vip : undefined,
+    vipExpiresAt: typeof record.vipExpiresAt === "number" ? record.vipExpiresAt : null,
+  };
+}
+
+function normalizeQuotaDimension(raw: unknown): QuotaDimension {
+  const record = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const limit = typeof record.limit === "number" && Number.isFinite(record.limit) ? record.limit : null;
+  const used = typeof record.used === "number" && Number.isFinite(record.used) ? record.used : 0;
+  const remaining =
+    typeof record.remaining === "number" && Number.isFinite(record.remaining)
+      ? record.remaining
+      : limit !== null
+        ? Math.max(0, limit - used)
+        : null;
+  return { limit, used, remaining };
+}
+
+function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
+  const parsed = parseJsonOrValue(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("配额响应格式无效");
+  }
+  const obj = parsed as Record<string, unknown>;
+  if ("ok" in obj) {
+    if (obj.ok !== true) {
+      throw new Error(typeof obj.error === "string" && obj.error ? obj.error : "查询下载配额失败");
+    }
+    return normalizeQuotaSnapshot(obj.data);
+  }
+  return {
+    subjectType: obj.subjectType === "user" ? "user" : "device",
+    subjectKey: typeof obj.subjectKey === "string" ? obj.subjectKey : "",
+    isGuest: Boolean(obj.isGuest),
+    overrideEnabled: Boolean(obj.overrideEnabled),
+    extraRemaining: typeof obj.extraRemaining === "number" && Number.isFinite(obj.extraRemaining) ? obj.extraRemaining : 0,
+    daily: normalizeQuotaDimension(obj.daily),
+    weekly: normalizeQuotaDimension(obj.weekly),
+    monthly: normalizeQuotaDimension(obj.monthly),
+    total: normalizeQuotaDimension(obj.total),
+  };
+}
+
+/** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
+export async function getHostUserProfile(): Promise<HostUserProfile | null> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.getUserProfile !== "function") return null;
+  try {
+    const result = await bridge.getUserProfile();
+    return normalizeUserProfile(result);
+  } catch {
+    return null;
+  }
+}
+
+/** 统一调度宿主异步回调或 Promise 直返，并管理超时清理。 */
+async function invokeBridgeCallback(
+  prefix: string,
+  timeoutMs: number,
+  timeoutMessage: string,
+  invoker: (callbackId: string) => unknown,
+): Promise<unknown> {
+  const callbackId = `${prefix}_${Date.now()}_${++callbackSeq}`;
+  let timerId = 0;
+
+  const callbackPromise = new Promise<string>((resolve, reject) => {
+    timerId = window.setTimeout(() => {
+      pendingBridgeCallbacks.delete(callbackId);
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+    pendingBridgeCallbacks.set(callbackId, { resolve, reject, timerId });
+  });
+
+  try {
+    const directReturn = invoker(callbackId);
+    if (directReturn !== undefined && directReturn !== null) {
+      pendingBridgeCallbacks.delete(callbackId);
+      window.clearTimeout(timerId);
+      return await directReturn;
+    }
+    return await callbackPromise;
+  } catch (err) {
+    pendingBridgeCallbacks.delete(callbackId);
+    window.clearTimeout(timerId);
+    throw err;
+  }
+}
+
+/** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<DownloadQuotaSnapshot> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.fetchDownloadQuota !== "function") {
+    throw new Error("当前宿主暂不支持配额查询");
+  }
+
+  try {
+    const resolved = await invokeBridgeCallback("quota", timeoutMs, "查询下载配额超时，请重试", (callbackId) =>
+      bridge.fetchDownloadQuota!(callbackId),
+    );
+    return normalizeQuotaSnapshot(resolved);
+  } catch (err) {
+    throw err instanceof Error ? err : new Error("查询下载配额失败");
+  }
+}
+
+/** 通过宿主通用加密代理请求受控系统 API（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+export async function requestHostSystemApi<T = unknown>(options: {
+  method: "GET" | "POST";
+  path: string;
+  body?: unknown;
+  timeoutMs?: number;
+}): Promise<T> {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.requestSystemApi !== "function") {
+    throw new Error("当前宿主暂不支持系统接口代理");
+  }
+
+  const bodyJson = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  const resolved = await invokeBridgeCallback(
+    "sysapi",
+    options.timeoutMs ?? 15_000,
+    "请求超时，请稍后重试",
+    (callbackId) => bridge.requestSystemApi!(callbackId, options.method, options.path, bodyJson),
+  );
+
+  const parsed = parseJsonOrValue(resolved);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("接口响应格式无效");
+  }
+  const envelope = parsed as Record<string, unknown>;
+  if ("ok" in envelope) {
+    const body = parseJsonOrValue(envelope.body);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const apiRes = body as Record<string, unknown>;
+      if ("success" in apiRes) {
+        if (apiRes.success === true) {
+          return apiRes.data as T;
+        }
+        throw new Error(typeof apiRes.msg === "string" && apiRes.msg ? apiRes.msg : "请求失败");
+      }
+      if (envelope.ok === true) return body as T;
+    }
+    if (envelope.ok !== true) {
+      throw new Error(typeof envelope.error === "string" && envelope.error ? envelope.error : "网络请求失败");
+    }
+    return body as T;
+  }
+
+  if ("success" in envelope) {
+    if (envelope.success === true) {
+      return envelope.data as T;
+    }
+    throw new Error(typeof envelope.msg === "string" && envelope.msg ? envelope.msg : "请求失败");
+  }
+
+  return parsed as T;
+}
+
+/** 请求宿主客户端打开原生登录界面。 */
+export function requestHostLogin(): boolean {
+  const bridge = getHostBridge();
+  if (!bridge || typeof bridge.openLogin !== "function") return false;
+  try {
+    bridge.openLogin();
+    return true;
+  } catch {
+    return false;
+  }
 }

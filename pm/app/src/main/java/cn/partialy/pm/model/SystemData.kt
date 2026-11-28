@@ -20,6 +20,31 @@ data class BootstrapConfigData(
     val updatedAt: Long? = null,
     val endpoints: BootstrapEndpoints,
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
+    val musicService: BootstrapMusicService? = null,
+    val musicSources: BootstrapMusicSources? = null,
+    val batchDownload: BootstrapBatchDownloadConfig? = null,
+    val userPermissions: BootstrapUserPermissions? = null,
+)
+
+data class BootstrapUserPermissions(
+    val downloadEnabled: Boolean = true,
+)
+
+data class UserPermissionsRefreshData(
+    val downloadEnabled: Boolean = true,
+    val musicSources: BootstrapMusicSources? = null,
+)
+
+data class UserPermissionsResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: UserPermissionsRefreshData? = null,
+)
+
+data class BootstrapBatchDownloadConfig(
+    val standardMax: Int? = null,
+    val vipLevelMax: Map<String, Int>? = null,
 )
 
 data class BootstrapEndpoints(
@@ -30,6 +55,37 @@ data class BootstrapEndpoints(
     val kgSongUrl: String,
     val wySongUrl: String,
     val wySongUrlV1: String,
+    val msBaseUrl: String? = null,
+)
+
+data class BootstrapMusicService(val enabledSources: List<String>? = null)
+
+data class BootstrapMusicSources(
+    val sources: Map<String, BootstrapMusicSource>?,
+    val kuwo: BootstrapKuwoRoutes?,
+    val qualities: Map<String, List<BootstrapMusicQuality>>? = null,
+)
+
+data class BootstrapMusicQuality(
+    val key: String?,
+    val value: String?,
+    val label: String?,
+    val rank: Int?,
+    val downloadable: Boolean?,
+)
+
+data class BootstrapMusicSource(
+    val enabled: Boolean,
+    val trial: Boolean,
+    val capabilities: List<String>?,
+    val serviceBaseUrl: String?,
+    val trialLabel: String? = null,
+)
+
+data class BootstrapKuwoRoutes(
+    val legacySearch: Boolean,
+    val musicServiceSearch: Boolean,
+    val playbackRoute: String?,
 )
 
 data class GatewaySignConfig(
@@ -54,6 +110,7 @@ data class DiscoverResponse(
 data class DiscoverInfo(
     val url: String,
     val updatedAt: Long,
+    val businessH5: Boolean = false,
 )
 
 data class UpdateInfo(

@@ -1,70 +1,107 @@
 <template>
-  <section class="tw-grid tw-grid-cols-2 tw-gap-4 account-grid">
-    <article
-      v-for="item in accountItems"
-      :key="item.source"
-      class="account-card tw-rounded-2xl tw-border tw-bg-white/80 tw-p-5 tw-backdrop-blur-xl tw-transition-all tw-duration-300 tw-ease-out"
-      :style="{ '--source-color': item.color }">
-      <div class="tw-flex tw-items-start tw-justify-between tw-gap-4">
-        <div class="tw-flex tw-min-w-0 tw-items-center tw-gap-4">
-          <div class="avatar-wrap">
-            <img class="account-avatar" :src="item.profile.avatar || defaultAvatar" alt="" />
-            <span class="source-badge">
-              <n-icon :component="item.icon" />
-            </span>
-          </div>
-          <div class="tw-min-w-0">
-            <div class="tw-flex tw-items-center tw-gap-2">
-              <h2 class="account-title">{{ item.name }}</h2>
-              <n-tag :bordered="false" round size="small" :color="item.tagColor">
-                {{ item.profile.loggedIn ? (item.profile.isVip ? "VIP" : "已登录") : "未登录" }}
-              </n-tag>
-            </div>
-            <p class="account-name text-line-1">{{ item.profile.nickname || "等待登录" }}</p>
-            <p class="account-meta text-line-1">
-              {{ item.profile.userId ? `用户 ID：${item.profile.userId}` : item.emptyText }}
-            </p>
-          </div>
-        </div>
+  <section class="account-section">
+    <div class="refresh-toolbar">
+      <div class="refresh-summary">
+        <span class="refresh-title">自动刷新</span>
+        <span class="refresh-meta">{{ lastRefreshSummary }}</span>
       </div>
-      <div class="tw-mt-5 tw-flex tw-flex-wrap tw-gap-2">
-        <n-button secondary round @click="openLogin(item.source)">
-          <template #icon>
-            <n-icon :component="LogIn" />
-          </template>
-          登录
-        </n-button>
+      <div class="refresh-controls">
+        <label class="auto-refresh-toggle">
+          <span>24 小时自动刷新</span>
+          <n-switch
+            :value="refreshState.autoRefresh"
+            size="small"
+            :disabled="refreshState.refreshing"
+            @update:value="handleToggleAutoRefresh" />
+        </label>
         <n-button
-          type="primary"
           secondary
           round
-          :loading="actionLoading[item.source]"
-          @click="refreshAccount(item.source)">
+          size="small"
+          :loading="refreshState.refreshing"
+          @click="handleRefreshAll">
           <template #icon>
             <n-icon :component="RefreshCw" />
           </template>
-          刷新
-        </n-button>
-        <n-button
-          type="error"
-          secondary
-          round
-          :disabled="!item.profile.loggedIn"
-          @click="logout(item.source)">
-          <template #icon>
-            <n-icon :component="LogOut" />
-          </template>
-          退出
+          刷新全部
         </n-button>
       </div>
-    </article>
+    </div>
+
+    <div class="tw-grid tw-grid-cols-2 tw-gap-4 account-grid">
+      <article
+        v-for="item in accountItems"
+        :key="item.source"
+        class="account-card tw-rounded-2xl tw-border tw-bg-white/80 tw-p-5 tw-backdrop-blur-xl tw-transition-all tw-duration-300 tw-ease-out"
+        :style="{ '--source-color': item.color }">
+        <div class="tw-flex tw-items-start tw-justify-between tw-gap-4">
+          <div class="tw-flex tw-min-w-0 tw-items-center tw-gap-4">
+            <div class="avatar-wrap">
+              <img class="account-avatar" :src="item.profile.avatar || defaultAvatar" alt="" />
+              <span class="source-badge">
+                <n-icon :component="item.icon" />
+              </span>
+            </div>
+            <div class="tw-min-w-0">
+              <div class="tw-flex tw-items-center tw-gap-2">
+                <h2 class="account-title">{{ item.name }}</h2>
+                <n-tag
+                  :bordered="false"
+                  round
+                  size="small"
+                  :type="item.profile.validity === 'expired' ? 'warning' : 'default'"
+                  :color="item.profile.validity === 'expired' ? undefined : item.tagColor">
+                  {{ statusTagText(item.profile) }}
+                </n-tag>
+              </div>
+              <p class="account-name text-line-1">
+                {{ item.profile.nickname || (item.profile.hasCookie ? (item.profile.validity === "expired" ? "登录已过期" : "待校验登录状态") : "等待登录") }}
+              </p>
+              <p class="account-meta text-line-1">
+                {{ item.profile.userId ? `用户 ID：${item.profile.userId}` : (item.profile.validity === "expired" ? "请点击刷新或重新登录" : item.emptyText) }}
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="tw-mt-5 tw-flex tw-flex-wrap tw-gap-2">
+          <n-button secondary round @click="openLogin(item.source)">
+            <template #icon>
+              <n-icon :component="LogIn" />
+            </template>
+            登录
+          </n-button>
+          <n-button
+            type="primary"
+            secondary
+            round
+            :loading="actionLoading[item.source] || refreshState.refreshing"
+            @click="refreshAccount(item.source)">
+            <template #icon>
+              <n-icon :component="RefreshCw" />
+            </template>
+            刷新
+          </n-button>
+          <n-button
+            type="error"
+            secondary
+            round
+            :disabled="!item.profile.loggedIn && !item.profile.hasCookie"
+            @click="logout(item.source)">
+            <template #icon>
+              <n-icon :component="LogOut" />
+            </template>
+            退出
+          </n-button>
+        </div>
+      </article>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, h, reactive } from "vue";
 import { LogIn, LogOut, RefreshCw } from "lucide-vue-next";
-import { NButton, NIcon, NTag } from "naive-ui";
+import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
 import KGLogin from "@/components/setting/account/KGLogin.vue";
 import WYLogin from "@/components/setting/account/WYLogin.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
@@ -82,9 +119,12 @@ import {
 const mineLibrary = useMineLibraryStore();
 const {
   accounts,
+  refreshState,
   refreshCookieAccountStatus,
   setCookieAccountStatus,
   resetCookieAccountStatus,
+  setCookieAutoRefreshState,
+  refreshAllCookies,
 } = useCookieAccountStatus();
 
 function syncAfterThirdPartyLogin(source: CookieSource) {
@@ -113,6 +153,24 @@ const accountMeta = {
     emptyText: "登录后显示网易云歌单、红心和每日推荐",
   },
 };
+
+const lastRefreshSummary = computed(() => {
+  if (!refreshState.lastAttemptAt) return "尚未执行自动/批量刷新";
+  const timeText = new Date(refreshState.lastAttemptAt).toLocaleString("zh-CN", { hour12: false });
+  if (refreshState.lastSucceeded === true) return `上次刷新：${timeText}（成功）`;
+  if (refreshState.lastSucceeded === false) {
+    const failed = refreshState.lastFailedSources.map((s) => s.toUpperCase()).join(" / ");
+    return `上次刷新：${timeText}（部分失败${failed ? `：${failed}` : ""}）`;
+  }
+  return `上次尝试：${timeText}`;
+});
+
+function statusTagText(profile: { loggedIn: boolean; hasCookie: boolean; validity: string; isVip: boolean }) {
+  if (profile.validity === "expired") return "已过期";
+  if (profile.loggedIn) return profile.isVip ? "VIP" : "已登录";
+  if (profile.hasCookie) return "待校验";
+  return "未登录";
+}
 
 const accountItems = computed(() =>
   (["kg", "wy"] as CookieSource[]).map((source) => {
@@ -154,23 +212,31 @@ function openLogin(source: CookieSource) {
 }
 
 async function refreshAccount(source: CookieSource) {
-  if (source === "wy") {
-    openLogin("wy");
+  const current = accounts[source];
+  if (!current.hasCookie && !current.loggedIn) {
+    openLogin(source);
     return;
   }
 
   actionLoading[source] = true;
   try {
     const result = await refreshCookieAccount(source);
+    if (result.profile) {
+      setCookieAccountStatus(result.profile);
+    } else {
+      await refreshCookieAccountStatus(source);
+    }
+
     if (!result.success) {
-      window.$message.info(result.message || "酷狗账号暂未登录");
+      window.$message.warning(result.message || `${accountMeta[source].name} 登录已过期，请重新登录`);
+      if (accounts[source].validity === "expired" || !accounts[source].hasCookie) {
+        openLogin(source);
+      }
       return;
     }
 
-    if (result.profile) setCookieAccountStatus(result.profile);
-    await refreshCookieAccountStatus(source);
     syncAfterThirdPartyLogin(source);
-    window.$message.success(result.message || "酷狗 Cookie 刷新成功");
+    window.$message.success(result.message || `${accountMeta[source].name} Cookie 刷新成功`);
   } catch (error) {
     window.$message.error(error instanceof Error ? error.message : "账号 Cookie 刷新失败");
   } finally {
@@ -178,15 +244,103 @@ async function refreshAccount(source: CookieSource) {
   }
 }
 
+async function handleToggleAutoRefresh(enabled: boolean) {
+  try {
+    await setCookieAutoRefreshState(enabled);
+    window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "设置保存失败");
+  }
+}
+
+async function handleRefreshAll() {
+  try {
+    const res = await refreshAllCookies();
+    if (!res.results.length) {
+      window.$message.info("当前没有已保存的三方账号 Cookie");
+      return;
+    }
+    if (res.succeeded) {
+      for (const entry of res.results) {
+        syncAfterThirdPartyLogin(entry.source);
+      }
+      window.$message.success("全部三方账号 Cookie 刷新成功");
+    } else {
+      const failed = res.failedSources.map((s) => s.toUpperCase()).join(" / ");
+      window.$message.warning(`部分账号刷新失败（${failed}），请检查或重新登录`);
+    }
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "批量刷新失败");
+  }
+}
+
 async function logout(source: CookieSource) {
-  await clearUserCookie(source);
+  try {
+    await clearUserCookie(source);
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "退出登录失败");
+    return;
+  }
   resetCookieAccountStatus(source);
-  await mineLibrary.clearCandidateCache(source);
+  try {
+    await mineLibrary.clearCandidateCache(source);
+  } catch {
+    window.$message.warning(`${accountMeta[source].name} 已退出登录，歌单缓存清理失败`);
+    return;
+  }
   window.$message.success(`${accountMeta[source].name} 登录 Cookie 已清除`);
 }
 </script>
 
 <style scoped lang="scss">
+.account-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.refresh-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.refresh-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.refresh-title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.refresh-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.refresh-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.auto-refresh-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
 .account-grid {
   min-width: 0;
 }

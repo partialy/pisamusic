@@ -86,6 +86,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 发现" },
       },
       {
+        path: "web",
+        name: "WebPage",
+        component: () => import("../views/WebPage.vue"),
+        meta: { title: "PisaMusic" },
+      },
+      {
         path: "setting",
         name: "Setting",
         component: () => import("../views/setting.vue"),

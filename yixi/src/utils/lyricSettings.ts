@@ -1,10 +1,12 @@
 import { getDefaultBackgroundConfig, normalizeBackgroundConfig, type PlayerBackgroundConfig } from "@/playerBackground/backgroundConfig";
 import { getDefaultPlayerLyricStyles, isPlayerLyricStyle, normalizePlayerLyricStyles, type PlayerLyricStyleId, type PlayerLyricStyleConfigMap } from "@/lyricStyles/playerLyricConfig";
+import type { SecondaryLyricMode } from "@/utils/common/LyricParser";
 import { normalizeLyricFps, type LyricFpsOption } from "@/utils/frameRateLimiter";
 export interface LyricSetting {
   style: PlayerLyricStyleId;
   styles: PlayerLyricStyleConfigMap;
   useKRC: boolean;
+  secondaryLyricMode: SecondaryLyricMode;
   alignPosition: number;
   alignAnchor: "top" | "center" | "bottom";
   pureLyricMode: boolean;
@@ -30,6 +32,7 @@ export const getDefaultLyricSetting = (): LyricSetting => ({
   style: "amlyric",
   styles: getDefaultPlayerLyricStyles(),
   useKRC: true,
+  secondaryLyricMode: "translation",
   pureLyricMode: false,
   immersiveMode: false,
   autoCollapsePlayQueue: false,
@@ -62,6 +65,13 @@ export function normalizeLyricSetting(input: unknown): LyricSetting {
     if (typeof value === "string" && value.trim()) setting[key] = value;
   }
   setting.style = isPlayerLyricStyle(source.style) ? source.style : source.useAMLyric === false ? "default" : "amlyric";
+  if (
+    source.secondaryLyricMode === "off" ||
+    source.secondaryLyricMode === "translation" ||
+    source.secondaryLyricMode === "romanization"
+  ) {
+    setting.secondaryLyricMode = source.secondaryLyricMode;
+  }
   setting.styles = normalizePlayerLyricStyles(source.styles, source);
   setting.background = normalizeBackgroundConfig(source.background, source);
   if (source.alignAnchor === "top" || source.alignAnchor === "center" || source.alignAnchor === "bottom") {

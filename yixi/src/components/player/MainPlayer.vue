@@ -112,17 +112,60 @@
             <ControlPanel class="control-panel" :controls-active="isMouseActive" v-show="isMouseActive" />
         </Transition>
 
-        <!-- 右侧垂直居中：歌词设置按钮 -->
+        <!-- 右侧垂直居中：副歌词切换与歌词设置按钮 -->
         <Transition name="lyric-setting-slide" mode="default">
-            <div
-                v-show="isMouseActive"
-                class="lyric-setting-entry-btn"
-                title="歌词设置"
-                @click="showLyricSettingModal = true"
-            >
-                <n-icon :size="20" class="btn-icon">
-                    <Settings />
-                </n-icon>
+            <div v-show="isMouseActive" class="lyric-side-actions">
+                <template v-if="showLyric && lyricStore.hasSecondaryLyric">
+                    <!-- 同时支持音译和翻译：上下分半药丸二选一 -->
+                    <div
+                        v-if="lyricStore.hasTranslation && lyricStore.hasRomanization"
+                        class="lyric-secondary-pill"
+                        :class="{ 'is-off': lyricStore.effectiveSecondaryLyricMode === 'off' }"
+                    >
+                        <button
+                            type="button"
+                            class="pill-half"
+                            :class="{ 'is-active': lyricStore.effectiveSecondaryLyricMode === 'romanization' }"
+                            title="音译（点击开启/关闭）"
+                            @click="lyricStore.toggleSecondaryLyricMode('romanization')"
+                        >
+                            <span>音</span>
+                        </button>
+                        <div class="pill-divider"></div>
+                        <button
+                            type="button"
+                            class="pill-half"
+                            :class="{ 'is-active': lyricStore.effectiveSecondaryLyricMode === 'translation' }"
+                            title="翻译（点击开启/关闭）"
+                            @click="lyricStore.toggleSecondaryLyricMode('translation')"
+                        >
+                            <span>译</span>
+                        </button>
+                    </div>
+                    <!-- 仅支持单一：圆形按钮 -->
+                    <button
+                        v-else
+                        type="button"
+                        class="lyric-side-btn lyric-secondary-btn"
+                        :class="{
+                            'is-active': lyricStore.effectiveSecondaryLyricMode !== 'off',
+                            'is-off': lyricStore.effectiveSecondaryLyricMode === 'off',
+                        }"
+                        :title="singleSecondaryTitle"
+                        @click="lyricStore.toggleSecondaryLyricMode(singleSecondaryTarget)"
+                    >
+                        <span class="secondary-label">{{ singleSecondaryLabel }}</span>
+                    </button>
+                </template>
+                <div
+                    class="lyric-side-btn lyric-setting-entry-btn"
+                    title="歌词设置"
+                    @click="showLyricSettingModal = true"
+                >
+                    <n-icon :size="20" class="btn-icon">
+                        <Settings />
+                    </n-icon>
+                </div>
             </div>
         </Transition>
 
@@ -166,6 +209,21 @@ const toggleLyricVisibility = () => {
 
 const AMLyricView = computed(() => {
     return Boolean(currentSong.value?.id && lyricStore.hasLyric && lyricStore.setting.style === 'amlyric')
+})
+
+const singleSecondaryTarget = computed<"translation" | "romanization">(() => {
+    return lyricStore.hasTranslation ? 'translation' : 'romanization'
+})
+
+const singleSecondaryLabel = computed(() => {
+    return singleSecondaryTarget.value === 'translation' ? '译' : '音'
+})
+
+const singleSecondaryTitle = computed(() => {
+    const name = singleSecondaryTarget.value === 'translation' ? '翻译' : '音译'
+    return lyricStore.effectiveSecondaryLyricMode === 'off'
+        ? `${name}已关闭（点击开启）`
+        : `${name}已开启（点击关闭）`
 })
 
 const { coverUrl, onCoverError } = useSongCoverUrl(currentSong, 1024)
@@ -360,46 +418,157 @@ onBeforeUnmount(() => {
     left: 0;
     z-index: 100;
 
-    .lyric-setting-entry-btn {
+    .lyric-side-actions {
         position: fixed;
         right: 24px;
         top: 50%;
         transform: translateY(-50%);
         z-index: 102;
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
         display: flex;
+        flex-direction: column;
         align-items: center;
-        justify-content: center;
-        background: rgba(255, 255, 255, 0.12);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-        cursor: pointer;
-        user-select: none;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        gap: 12px;
 
-        .btn-icon {
-            color: rgba(255, 255, 255, 0.85);
-            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
-        }
+        .lyric-secondary-pill {
+            width: 42px;
+            padding: 3px;
+            border-radius: 999px;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 2px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+            box-sizing: border-box;
+            user-select: none;
+            transition: opacity 0.25s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 
-        &:hover {
-            background: rgba(255, 255, 255, 0.26);
-            border-color: rgba(255, 255, 255, 0.45);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
-            transform: translateY(-50%) scale(1.08);
+            .pill-half {
+                height: 34px;
+                padding: 0;
+                border: none;
+                outline: none;
+                border-radius: 999px;
+                background: transparent;
+                color: rgba(255, 255, 255, 0.56);
+                font-size: 13px;
+                font-weight: 600;
+                line-height: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
 
-            .btn-icon {
-                color: #ffffff;
-                transform: rotate(60deg);
+                &:hover {
+                    background: rgba(255, 255, 255, 0.14);
+                    color: rgba(255, 255, 255, 0.92);
+                }
+
+                &:active {
+                    transform: scale(0.94);
+                }
+
+                &.is-active {
+                    background: rgba(255, 255, 255, 0.26);
+                    color: #ffffff;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+                }
+            }
+
+            .pill-divider {
+                height: 1px;
+                margin: 0 7px;
+                background: rgba(255, 255, 255, 0.14);
+                pointer-events: none;
+            }
+
+            &.is-off {
+                opacity: 0.3;
+
+                .pill-half {
+                    background: transparent;
+                    color: rgba(255, 255, 255, 0.72);
+                }
+
+                &:hover {
+                    opacity: 0.65;
+                }
             }
         }
 
-        &:active {
-            transform: translateY(-50%) scale(0.96);
+        .lyric-side-btn {
+            width: 42px;
+            height: 42px;
+            padding: 0;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+
+            .btn-icon,
+            .secondary-label {
+                color: rgba(255, 255, 255, 0.85);
+                transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease, opacity 0.2s ease;
+            }
+
+            .secondary-label {
+                font-size: 14px;
+                font-weight: 600;
+                line-height: 1;
+            }
+
+            &.is-active {
+                background: rgba(255, 255, 255, 0.24);
+                border-color: rgba(255, 255, 255, 0.42);
+
+                .secondary-label {
+                    color: #ffffff;
+                }
+            }
+
+            &.is-off {
+                opacity: 0.3;
+
+                .secondary-label {
+                    color: rgba(255, 255, 255, 0.72);
+                }
+
+                &:hover {
+                    opacity: 0.65;
+                }
+            }
+
+            &:hover {
+                background: rgba(255, 255, 255, 0.26);
+                border-color: rgba(255, 255, 255, 0.45);
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+                transform: scale(1.08);
+
+                .btn-icon,
+                .secondary-label {
+                    color: #ffffff;
+                }
+
+                .btn-icon {
+                    transform: rotate(60deg);
+                }
+            }
+
+            &:active {
+                transform: scale(0.96);
+            }
         }
 
         // 进入从右往左滑入，退出从左往右滑出

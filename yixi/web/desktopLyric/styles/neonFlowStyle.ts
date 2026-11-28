@@ -1,11 +1,21 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class NeonFlowLyricRenderer extends DesktopLyricCanvasBase {
   protected override getEmptyColor(): string {
     return this.setting.styles.neon.unlitColor;
+  }
+
+  protected override getSecondaryStyle(): SecondaryLineStyle {
+    const style = this.setting.styles.neon;
+    return {
+      baseColor: style.unlitColor,
+      highlightColor: style.colorMid,
+      highlightColors: [style.colorStart, style.colorMid, style.colorEnd],
+    };
   }
 
   protected override renderFrame(params: {

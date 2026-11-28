@@ -17,6 +17,13 @@
         <nav id="controller" aria-label="桌面歌词控制">
           <button class="btn" id="size-down" title="减小字号" aria-label="减小字号"><span>A-</span></button>
           <button class="btn" id="size-up" title="增大字号" aria-label="增大字号"><span>A+</span></button>
+          <div id="secondary-controls" class="secondary-controls" style="display: none;">
+            <div id="secondary-pill" class="secondary-pill" role="group" aria-label="副歌词切换" style="display: none;">
+              <button class="secondary-pill-half" id="secondary-roma-btn" type="button" title="音译" aria-label="显示音译" aria-pressed="false">音</button>
+              <button class="secondary-pill-half" id="secondary-trans-btn" type="button" title="翻译" aria-label="显示翻译" aria-pressed="false">译</button>
+            </div>
+            <button class="btn secondary-single" id="secondary-single-btn" type="button" title="翻译" aria-label="切换副歌词" aria-pressed="false" style="display: none;">译</button>
+          </div>
           <button class="btn" id="prev-btn" title="上一首" aria-label="上一首">
             <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3.75a.75.75 0 0 1 1.5 0v16.5a.75.75 0 0 1-1.5 0zm18 1.003c0-1.408-1.578-2.24-2.74-1.444L7.763 10.503a1.75 1.75 0 0 0-.01 2.88l10.499 7.302c1.16.807 2.749-.024 2.749-1.437z"/></svg>
           </button>

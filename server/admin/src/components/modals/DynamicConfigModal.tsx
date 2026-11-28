@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Alert,
   Button,
@@ -13,9 +14,15 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
+import { DYNAMIC_CONFIG_TYPE_META, DYNAMIC_CONFIG_TYPE_OPTIONS } from "../../constants/dynamicConfig";
 import { ModalTitle } from "../ui/ModalTitle";
 import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
-import type { DynamicConfigItem, DynamicConfigType } from "../../types/config";
+import type { DynamicConfigItem } from "../../types/config";
+import DynamicConfigArrayFields, {
+  readArrayFormValues,
+  serializeArrayFormValues,
+  type ArrayFormValues,
+} from "./DynamicConfigArrayFields";
 
 type Props = {
   editing: DynamicConfigItem;
@@ -24,15 +31,8 @@ type Props = {
   saving: boolean;
   onClose: () => void;
   onChange: (next: DynamicConfigItem) => void;
-  onSave: () => void;
+  onSave: (next: DynamicConfigItem) => void;
 };
-
-const TYPE_OPTIONS: Array<{ value: DynamicConfigType; label: string; hint: string }> = [
-  { value: "string", label: "字符串 (string)", hint: "通用纯文本配置" },
-  { value: "number", label: "数字 (number)", hint: "保存为文本，服务端校验为有限数值" },
-  { value: "url", label: "URL 链接 (url)", hint: "仅允许完整的 http/https 链接" },
-  { value: "html", label: "HTML 片段 (html)", hint: "富文本片段，支持样式与标签渲染" },
-];
 
 export default function DynamicConfigModal({
   editing,
@@ -42,7 +42,9 @@ export default function DynamicConfigModal({
   onChange,
   onSave,
 }: Props) {
-  const selectedTypeOption = TYPE_OPTIONS.find((option) => option.value === editing.type);
+  const [form] = Form.useForm<ArrayFormValues>();
+  const [initialValues] = useState(() => readArrayFormValues(editing));
+  const selectedTypeOption = DYNAMIC_CONFIG_TYPE_META[editing.type];
   const contentPlaceholder =
     editing.type === "url"
       ? "https://example.com/path"
@@ -73,14 +75,25 @@ export default function DynamicConfigModal({
           key="save"
           type="primary"
           loading={saving}
-          onClick={onSave}
+          onClick={() => form.submit()}
         >
           保存配置
         </Button>,
       ]}
       destroyOnClose
     >
-      <Form layout="vertical" component={false}>
+      <Form<ArrayFormValues>
+        form={form}
+        layout="vertical"
+        component={false}
+        initialValues={initialValues}
+        onFinish={(values) => {
+          const content = editing.type === "object_array" || editing.type === "string_array"
+            ? serializeArrayFormValues(editing.type, values, editing.id.trim() === "gain_method")
+            : editing.content;
+          onSave({ ...editing, content });
+        }}
+      >
         <div className={MODAL_BODY_SCROLL_CLASS}>
           <Form.Item
             label="配置 ID"
@@ -103,10 +116,7 @@ export default function DynamicConfigModal({
                 value={editing.type}
                 onChange={(val) => onChange({ ...editing, type: val })}
                 className="w-full"
-                options={TYPE_OPTIONS.map((item) => ({
-                  label: item.label,
-                  value: item.value,
-                }))}
+                options={DYNAMIC_CONFIG_TYPE_OPTIONS}
               />
             </Form.Item>
             {selectedTypeOption && (
@@ -119,7 +129,9 @@ export default function DynamicConfigModal({
             )}
           </div>
 
-          {editing.type === "html" ? (
+          {editing.type === "object_array" || editing.type === "string_array" ? (
+            <DynamicConfigArrayFields type={editing.type} gainMethod={editing.id.trim() === "gain_method"} />
+          ) : editing.type === "html" ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Form.Item
                 label={

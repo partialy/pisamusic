@@ -3,6 +3,7 @@ package cn.partialy.pm.network.api
 import cn.partialy.pm.appshare.AppShareResponse
 import cn.partialy.pm.download.quota.SongDownloadAcquireRequest
 import cn.partialy.pm.download.quota.SongDownloadAcquireResponse
+import cn.partialy.pm.download.quota.SongDownloadQuotaResponse
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AndroidStartupResponse
 import cn.partialy.pm.model.BootstrapConfigResponse
@@ -94,8 +95,19 @@ interface SystemApiService {
         @Body body: SongDownloadAcquireRequest,
     ): SongDownloadAcquireResponse
 
+    @GET("api/song-downloads/quota")
+    suspend fun getSongDownloadQuota(
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-token") deviceToken: String,
+    ): SongDownloadQuotaResponse
+
     @GET
     suspend fun getBootstrapConfig(@Url path: String): BootstrapConfigResponse
+
+    @GET("api/config/user-permissions")
+    suspend fun getUserPermissions(
+        @Header("Authorization") authorization: String?,
+    ): cn.partialy.pm.model.UserPermissionsResponse
 
     @POST("api/config/startup")
     suspend fun androidStartup(

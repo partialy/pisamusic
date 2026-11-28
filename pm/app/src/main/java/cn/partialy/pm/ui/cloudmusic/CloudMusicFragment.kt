@@ -124,7 +124,10 @@ class CloudMusicFragment : Fragment() {
             viewModel.retryFirstPage()
         }
 
-        cloudMusicSwipeRefresh.setOnRefreshListener(viewModel::refresh)
+        cloudMusicSwipeRefresh.setOnRefreshListener {
+            (activity as? MainActivity)?.refreshStartupFromHome()
+            viewModel.refresh()
+        }
     }
 
     private fun observeState() {

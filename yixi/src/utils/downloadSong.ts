@@ -1,5 +1,6 @@
 import type { DownloadSongInput } from "../types/download";
 import type { TrackSnapshot } from "../../electron/database/types";
+import { sanitizeMusicServiceExtra } from "../musicQuality/musicSourceRuntime";
 const text = (value: unknown) => typeof value === "string" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 /** 下载快照只保留取链身份和元数据，不携带播放 URL、本机路径或任意嵌套对象。 */
 export function toSafeDownloadSong(input: DownloadSongInput): TrackSnapshot {
@@ -11,6 +12,8 @@ export function toSafeDownloadSong(input: DownloadSongInput): TrackSnapshot {
   if (typeof input.durationMs === "number" && Number.isSafeInteger(input.durationMs) && input.durationMs >= 0) song.durationMs=input.durationMs;
   for (const key of ["d_cover","lyric","krc"] as const) { const value=text(input[key]); if (value) song[key]=value; }
   if (typeof input.vip === "boolean") song.vip=input.vip;
+  const musicServiceExtra = sanitizeMusicServiceExtra(source, input.musicServiceExtra);
+  if (musicServiceExtra) song.musicServiceExtra = musicServiceExtra;
   if (input.coverSize && typeof input.coverSize === "object") {
     const covers: Record<string,string>={};
     for (const key of ["s","m","l","xl"]) { const value=text((input.coverSize as Record<string,unknown>)[key]); if (value) covers[key]=value; }

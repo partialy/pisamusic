@@ -50,6 +50,18 @@
               <span v-else class="lyric-text" :style="getLineTextStyle(item.index)">
                 {{ item.text }}
               </span>
+              <div v-if="item.secondaryText" class="lyric-secondary">
+                <template v-if="currentIndex === item.index">
+                  <span
+                    v-for="(ch, chIdx) in item.secondaryChars"
+                    :key="chIdx"
+                    class="secondary-char"
+                    :style="getSecondaryCharStyle(item.index, item.line, item.endTime, chIdx, item.secondaryChars.length)">{{ ch }}</span>
+                </template>
+                <span v-else class="secondary-plain" :style="getSecondaryPlainStyle()">
+                  {{ item.secondaryText }}
+                </span>
+              </div>
               <span
                 v-if="lyricStore.setting.showTime"
                 class="time"
@@ -67,7 +79,7 @@
 <script setup lang="ts">
 import { useAudioStore, useLyricStore } from "@/store";
 import { formatDuration } from "@/utils/common";
-import type { LyricWord } from "@/utils/common/LyricParser";
+import type { LyricLine, LyricWord } from "@/utils/common/LyricParser";
 import {
   findLyricLineIndex,
   getLyricLineEndTime,
@@ -80,6 +92,7 @@ import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
+import { colorWithAlpha } from "@/lyricStyles/lyricEffectDrawing";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
 
 const playerStore = useAudioStore();
@@ -128,15 +141,26 @@ let anchorTimeMs = currentTimeMs.value;
 let anchorRafTimeMs = 0;
 let rafId: number | null = null;
 
-const displayLyrics = computed(() =>
-  lyricStore.preferredLyrics.map((line, index) => ({
-    index,
-    line,
-    text: getLyricLineText(line),
-    time: line.startTime / 1000,
-    endTime: getLyricLineEndTime(lyricStore.preferredLyrics, index),
-  }))
-);
+const displayLyrics = computed(() => {
+  const mode = lyricStore.effectiveSecondaryLyricMode;
+  return lyricStore.preferredLyrics.map((line, index) => {
+    const secondaryText =
+      mode === "translation"
+        ? line.translatedLyric?.trim() || ""
+        : mode === "romanization"
+          ? line.romanLyric?.trim() || ""
+          : "";
+    return {
+      index,
+      line,
+      text: getLyricLineText(line),
+      secondaryText,
+      secondaryChars: secondaryText ? Array.from(secondaryText) : [],
+      time: line.startTime / 1000,
+      endTime: getLyricLineEndTime(lyricStore.preferredLyrics, index),
+    };
+  });
+});
 
 const currentIndex = computed(() =>
   findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value)
@@ -198,6 +222,157 @@ const getLineTextStyle = (index: number) => ({
     : lyricStore.setting.styles.default.textColor,
   textShadow: lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none",
 });
+
+const getLineProgress = (index: number, line: LyricLine, endTimeMs: number): number => {
+  if (currentIndex.value !== index) return 0;
+
+  if (useWordProgress.value && line.words.length > 1) {
+    let totalWeight = 0;
+    let sungWeight = 0;
+    for (const word of line.words) {
+      const weight = Math.max(1, word.word.length);
+      totalWeight += weight;
+      const start = Number(word.startTime || 0);
+      const end = Number(word.endTime || start);
+      if (currentTimeMs.value >= end) {
+        sungWeight += weight;
+      } else if (currentTimeMs.value > start) {
+        const dur = Math.max(1, end - start);
+        sungWeight += weight * Math.min(1, (currentTimeMs.value - start) / dur);
+      }
+    }
+    return totalWeight > 0 ? Math.max(0, Math.min(1, sungWeight / totalWeight)) : 0;
+  }
+
+  const startTime = Number(line.startTime || 0);
+  const duration = Math.max(1, endTimeMs - startTime);
+  return Math.max(0, Math.min(1, (currentTimeMs.value - startTime) / duration));
+};
+
+const parseRgbChannels = (color: string): [number, number, number] | null => {
+  const trimmed = color.trim();
+  const hex = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1];
+  if (hex) {
+    if (hex.length === 3) {
+      return [
+        parseInt(hex[0] + hex[0], 16),
+        parseInt(hex[1] + hex[1], 16),
+        parseInt(hex[2] + hex[2], 16),
+      ];
+    }
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgb = trimmed.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i);
+  if (rgb) {
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  }
+  return null;
+};
+
+const interpolateGradientColor = (colors: string[], ratio: number, fallback: string): string => {
+  if (colors.length === 0) return fallback;
+  if (colors.length === 1) return colors[0];
+  const clamped = Math.max(0, Math.min(1, ratio));
+  const scaled = clamped * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(scaled));
+  const t = scaled - index;
+  const c0 = parseRgbChannels(colors[index]);
+  const c1 = parseRgbChannels(colors[index + 1]);
+  if (!c0 || !c1) return colors[Math.round(scaled)] ?? fallback;
+  const r = Math.round(c0[0] + (c1[0] - c0[0]) * t);
+  const g = Math.round(c0[1] + (c1[1] - c0[1]) * t);
+  const b = Math.round(c0[2] + (c1[2] - c0[2]) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
+const resolveSecondaryColors = (
+  charIndex = 0,
+  totalChars = 1,
+): { baseColor: string; activeColor: string } => {
+  const styleId = lyricStore.setting.style;
+  const styles = lyricStore.setting.styles;
+  const ratio = totalChars > 1 ? charIndex / (totalChars - 1) : 0.5;
+  switch (styleId) {
+    case "typewriter":
+      return {
+        baseColor: colorWithAlpha(styles.typewriter.textColor, 0.45),
+        activeColor: styles.typewriter.textColor,
+      };
+    case "ink":
+      return {
+        baseColor: styles.ink.unlitColor,
+        activeColor: interpolateGradientColor(
+          [styles.ink.highlightStartColor, styles.ink.highlightTipColor],
+          ratio,
+          styles.ink.highlightStartColor,
+        ),
+      };
+    case "bounce":
+      return {
+        baseColor: styles.bounce.unlitColor,
+        activeColor: styles.bounce.sungColor,
+      };
+    case "spotlight":
+      return {
+        baseColor: styles.spotlight.unlitColor,
+        activeColor: styles.spotlight.sungColor,
+      };
+    case "neon":
+      return {
+        baseColor: styles.neon.unlitColor,
+        activeColor: interpolateGradientColor(
+          [styles.neon.colorStart, styles.neon.colorMid, styles.neon.colorEnd],
+          ratio,
+          styles.neon.colorMid,
+        ),
+      };
+    case "ocean":
+      return {
+        baseColor: styles.ocean.unlitColor,
+        activeColor: styles.ocean.sungColor,
+      };
+    default:
+      return {
+        baseColor: styles.default.textColor,
+        activeColor: styles.default.highlightColor,
+      };
+  }
+};
+
+const getSecondaryPlainStyle = () => ({
+  color: effectStyle.value ? effectTextColor.value : lyricStore.setting.styles.default.textColor,
+  textShadow: lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none",
+});
+
+const getSecondaryCharStyle = (
+  index: number,
+  line: LyricLine,
+  endTimeMs: number,
+  charIndex: number,
+  totalChars: number
+) => {
+  const { baseColor, activeColor } = resolveSecondaryColors(charIndex, totalChars);
+  const textShadow = lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none";
+  const progress = getLineProgress(index, line, endTimeMs);
+  const charProgress = Math.max(0, Math.min(1, progress * totalChars - charIndex));
+
+  if (charProgress <= 0) {
+    return { color: baseColor, textShadow };
+  }
+  if (charProgress >= 1) {
+    return { color: activeColor, textShadow };
+  }
+  const percent = charProgress * 100;
+  return {
+    color: "transparent",
+    textShadow,
+    backgroundImage: `linear-gradient(to right, ${activeColor} ${percent}%, ${baseColor} ${percent}%)`,
+  };
+};
 
 const getWordStyle = (index: number, word: LyricWord) => {
   const baseColor = lyricStore.setting.styles.default.textColor;
@@ -324,7 +499,7 @@ watch(
 );
 
 watch(
-  () => [lyricStore.setting.style, lyricStore.setting.showTime, lyricStore.setting.alignPosition, lyricStore.setting.alignAnchor, lyricStore.setting.pureLyricMode, lyricStore.setting.lyricFontSize, lyricStore.setting.lyricFont, lyricStore.setting.lyricFontWeight],
+  () => [lyricStore.setting.style, lyricStore.effectiveSecondaryLyricMode, lyricStore.setting.showTime, lyricStore.setting.alignPosition, lyricStore.setting.alignAnchor, lyricStore.setting.pureLyricMode, lyricStore.setting.lyricFontSize, lyricStore.setting.lyricFont, lyricStore.setting.lyricFontWeight],
   refreshLayout,
   { flush: "post" }
 );
@@ -453,7 +628,35 @@ const handleWheel = () => {
     overflow-wrap: anywhere;
   }
 
-  &.show-time .lyric-text {
+  .lyric-secondary {
+    display: block;
+    max-width: 100%;
+    margin-top: 0.38em;
+    font-size: max(calc(1em - 1px), 11px);
+    font-weight: inherit;
+    line-height: 1.45;
+    opacity: 1;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    transition: opacity 0.2s ease;
+
+    .secondary-char {
+      display: inline;
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+
+    .secondary-plain {
+      transition: color 0.2s ease;
+    }
+  }
+
+  &.pure .lyric-secondary {
+    margin-inline: auto;
+  }
+
+  &.show-time .lyric-text,
+  &.show-time .lyric-secondary {
     max-width: calc(100% - 96px);
   }
 

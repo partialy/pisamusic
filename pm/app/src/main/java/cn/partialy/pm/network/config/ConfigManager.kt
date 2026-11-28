@@ -1,6 +1,7 @@
 package cn.partialy.pm.network.config
 
 import android.util.Log
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.model.AboutInfo
 import cn.partialy.pm.model.AccountAuthResult
@@ -19,8 +20,11 @@ import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.model.AgreementInfo
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
+import cn.partialy.pm.model.AndroidStartupResponse
+import cn.partialy.pm.model.BatchDownloadPolicy
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
+import cn.partialy.pm.model.BootstrapUserPermissions
 import cn.partialy.pm.model.DeviceReportRequest
 import cn.partialy.pm.model.DeviceReportResult
 import cn.partialy.pm.model.DynamicConfigInfo
@@ -38,7 +42,9 @@ import cn.partialy.pm.network.discovery.ServiceDiscoverySnapshot
 import cn.partialy.pm.network.gateway.GatewaySignRuntime
 import cn.partialy.pm.ui.drawer.NoOpSidebarMenuCache
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import cn.partialy.pm.model.BootstrapMusicSources
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -96,6 +102,7 @@ class ConfigManager @Inject constructor(
         val kgSongUrl: String,
         val wySongUrl: String,
         val wySongUrlV1: String,
+        val msBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
     )
 
     data class RuntimeGatewaySign(
@@ -107,6 +114,10 @@ class ConfigManager @Inject constructor(
         val endpoints: RuntimeEndpoints,
         val gatewaySign: RuntimeGatewaySign,
         val gatewayEndpointPrefixes: Set<String>,
+        val musicServiceSources: Set<String> = emptySet(),
+        val musicSources: BootstrapMusicSources? = null,
+        val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
+        val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
     )
 
     internal data class RuntimeUrlTarget(
@@ -128,26 +139,29 @@ class ConfigManager @Inject constructor(
     @Volatile
     private var processFreshBootstrapCompleted = false
 
-    private val runtimeBootstrapState = AtomicReference(
+    private val runtimeBootstrapState = MutableStateFlow(
         createUnavailableState(),
     )
 
+    internal val runtimeChanges = runtimeBootstrapState.asStateFlow()
+
     init {
-        GatewaySignRuntime.bind(runtimeBootstrapState::get)
+        GatewaySignRuntime.bind { runtimeBootstrapState.value }
     }
 
-    internal fun getEndpoints(): RuntimeEndpoints = runtimeBootstrapState.get().endpoints
-    internal fun getGatewaySign(): RuntimeGatewaySign = runtimeBootstrapState.get().gatewaySign
+    internal fun getEndpoints(): RuntimeEndpoints = runtimeBootstrapState.value.endpoints
+    internal fun getGatewaySign(): RuntimeGatewaySign = runtimeBootstrapState.value.gatewaySign
     internal fun captureRuntimeState(): RuntimeBootstrapState {
-        val current = runtimeBootstrapState.get()
+        val current = runtimeBootstrapState.value
         if (current.endpoints.kgBaseUrl == UNAVAILABLE_MUSIC_BASE && !localMode && !startupBootstrapActive) {
             restoreCachedRuntimeIfNeeded()
-            return runtimeBootstrapState.get()
+            return runtimeBootstrapState.value
         }
         return current
     }
     internal fun getRuntimeBootstrapState(): RuntimeBootstrapState = captureRuntimeState()
-    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.get().endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
+    fun getBatchDownloadPolicy(): BatchDownloadPolicy = captureRuntimeState().batchDownloadPolicy
+    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
     fun hasFreshBootstrapInProcess(): Boolean = processFreshBootstrapCompleted
 
     internal fun kgSongTarget(): RuntimeUrlTarget = runtimeTarget(RuntimeEndpoints::kgSongUrl)
@@ -162,7 +176,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = true
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(false)
-        runtimeBootstrapState.set(createUnavailableState())
+        runtimeBootstrapState.value = createUnavailableState()
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(false)
     }
@@ -173,7 +187,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = false
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(true)
-        runtimeBootstrapState.set(createUnavailableState())
+        runtimeBootstrapState.value = createUnavailableState()
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(true)
     }
@@ -190,13 +204,13 @@ class ConfigManager @Inject constructor(
             if (isRuntimeAvailable()) return true
             if (bootstrapRuntimeCache.readExplicitLocalMode()) {
                 localMode = true
-                runtimeBootstrapState.set(createUnavailableState())
+                runtimeBootstrapState.value = createUnavailableState()
                 return false
             }
             val cached = bootstrapRuntimeCache.readBootstrap() ?: return false
             val state = runCatching { cached.toRuntimeBootstrapState() }.getOrNull() ?: return false
             serviceDiscoveryManager.prepareCachedOriginSync()
-            runtimeBootstrapState.set(state)
+            runtimeBootstrapState.value = state
             return true
         }
     }
@@ -268,10 +282,7 @@ class ConfigManager @Inject constructor(
     }
 
     private suspend fun refreshBootstrapConfigLocked() {
-        val attemptGeneration = synchronized(runtimeStateLock) {
-            check(!localMode) { "本地模式禁止刷新在线配置" }
-            runtimeGeneration
-        }
+        val attemptGeneration = onlineRuntimeGeneration()
         val discoverySnapshot = refreshServiceDiscovery()
         val bootstrapPath = discoverySnapshot.document.desktop.bootstrapPath.trimStart('/')
         val response = systemCall("配置下发失败") {
@@ -307,6 +318,17 @@ class ConfigManager @Inject constructor(
         )
     }
 
+    /** 首页主动刷新直接消费返回值，沿用当前运行时配置直到新快照发布。 */
+    suspend fun refreshStartupBootstrap(
+        request: AndroidStartupRequest,
+        bearerToken: String?,
+    ): AndroidStartupData = bootstrapMutex.withLock {
+        val attemptGeneration = onlineRuntimeGeneration()
+        val discoverySnapshot = serviceDiscoveryManager.currentSnapshot()
+        val response = requestStartup(request, bearerToken)
+        applyStartupResponse(discoverySnapshot, attemptGeneration, response)
+    }
+
     /**
      * 进程跳过启动页恢复（如后台回收后直接重建 Activity）时的静默校验：
      * - 只在当前进程尚未完成新鲜校验、未处于主动本地模式且非启动页冷启动流程时执行；
@@ -337,20 +359,13 @@ class ConfigManager @Inject constructor(
         refreshDiscoveryInBackground: Boolean,
         saveSnapshotForNotices: Boolean,
     ): AndroidStartupData {
-        val attemptGeneration = synchronized(runtimeStateLock) {
-            check(!localMode) { "本地模式禁止刷新在线配置" }
-            runtimeGeneration
-        }
-        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
-
+        val attemptGeneration = onlineRuntimeGeneration()
         val cachedSnapshot = serviceDiscoveryManager.prepareCachedOriginForStartup()
         var usedSnapshot = cachedSnapshot ?: refreshServiceDiscovery()
         var hitCache = cachedSnapshot != null
 
         val response = try {
-            systemCall("启动配置读取失败") {
-                systemApiService.androidStartup(authorization, request)
-            }
+            requestStartup(request, bearerToken)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // 若命中了服务停用(-233)等明确业务错误，或本轮已使用最新 discovery，直接向上抛出。
@@ -359,19 +374,12 @@ class ConfigManager @Inject constructor(
             }
             usedSnapshot = refreshServiceDiscovery()
             hitCache = false
-            systemCall("启动配置读取失败") {
-                systemApiService.androidStartup(authorization, request)
-            }
+            requestStartup(request, bearerToken)
         }
 
-        if (!response.success || response.code != 0) {
-            throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
-        }
-
-        publishBootstrapData(usedSnapshot, attemptGeneration, response.data.bootstrap)
-        sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
+        val data = applyStartupResponse(usedSnapshot, attemptGeneration, response)
         if (saveSnapshotForNotices) {
-            startupSnapshotStore.save(response.data)
+            startupSnapshotStore.save(data)
         }
 
         if (hitCache && refreshDiscoveryInBackground) {
@@ -379,7 +387,79 @@ class ConfigManager @Inject constructor(
                 runCatching { serviceDiscoveryManager.refresh() }
             }
         }
+        return data
+    }
+
+    private fun onlineRuntimeGeneration(): Long = synchronized(runtimeStateLock) {
+        check(!localMode) { "本地模式禁止刷新在线配置" }
+        runtimeGeneration
+    }
+
+    private suspend fun requestStartup(
+        request: AndroidStartupRequest,
+        bearerToken: String?,
+    ): AndroidStartupResponse {
+        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+        return systemCall("启动配置读取失败") {
+            systemApiService.androidStartup(authorization, request)
+        }
+    }
+
+    private suspend fun applyStartupResponse(
+        discoverySnapshot: ServiceDiscoverySnapshot,
+        attemptGeneration: Long,
+        response: AndroidStartupResponse,
+    ): AndroidStartupData {
+        if (!response.success || response.code != 0) {
+            throw ApiException(response.code, response.msg.ifBlank { "启动配置读取失败" })
+        }
+        val mergedBootstrap = response.data.userPermissions?.let {
+            response.data.bootstrap.copy(userPermissions = it)
+        } ?: response.data.bootstrap
+        publishBootstrapData(discoverySnapshot, attemptGeneration, mergedBootstrap)
+        sidebarMenuRepository.updateFromServer(response.data.sidebarMenu)
         return response.data
+    }
+
+    suspend fun refreshUserPermissions(bearerToken: String?) {
+        if (localMode || !isRuntimeAvailable()) return
+        val attemptGeneration = synchronized(runtimeStateLock) {
+            if (localMode || !isRuntimeAvailable()) return
+            runtimeGeneration
+        }
+        val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
+        val response = systemCall("用户权限读取失败") {
+            systemApiService.getUserPermissions(authorization)
+        }
+        if (!response.success || response.code != 0 || response.data == null) {
+            throw ApiException(response.code, response.msg.ifBlank { "用户权限读取失败" })
+        }
+        val payload = response.data
+        val nextPermissions = BootstrapUserPermissions(downloadEnabled = payload.downloadEnabled)
+        synchronized(runtimeStateLock) {
+            if (localMode || runtimeGeneration != attemptGeneration) return
+            val current = runtimeBootstrapState.value
+            val nextSources = payload.musicSources ?: current.musicSources
+            runtimeBootstrapState.value = current.copy(
+                userPermissions = nextPermissions,
+                musicSources = nextSources,
+            )
+            bootstrapRuntimeCache.readBootstrap()?.let { cached ->
+                bootstrapRuntimeCache.saveBootstrap(
+                    cached.copy(
+                        userPermissions = nextPermissions,
+                        musicSources = payload.musicSources ?: cached.musicSources,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun refreshUserPermissionsInBackground(bearerToken: String?) {
+        if (localMode) return
+        backgroundScope.launch {
+            runCatching { refreshUserPermissions(bearerToken) }
+        }
     }
 
     suspend fun refreshSidebarMenu() {
@@ -403,7 +483,7 @@ class ConfigManager @Inject constructor(
         val discoveryAccepted = serviceDiscoveryManager.publishIfCurrent(discoverySnapshot) {
             synchronized(runtimeStateLock) {
                 if (!localMode && runtimeGeneration == attemptGeneration) {
-                    runtimeBootstrapState.set(nextState)
+                    runtimeBootstrapState.value = nextState
                     processFreshBootstrapCompleted = true
                     startupBootstrapActive = false
                     bootstrapRuntimeCache.saveBootstrap(bootstrapData)
@@ -427,6 +507,13 @@ class ConfigManager @Inject constructor(
                 .map(String::trim)
                 .filter(String::isNotEmpty)
                 .toSet(),
+            musicSources = musicSources,
+            musicServiceSources = if (endpoints.msBaseUrl == UNAVAILABLE_MUSIC_BASE) emptySet() else
+                musicService?.enabledSources.orEmpty().toSet().intersect(
+                    MusicServiceSource.entries.map { it.platform }.toSet(),
+                ),
+            batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
+            userPermissions = userPermissions ?: BootstrapUserPermissions(),
         )
     }
 
@@ -651,6 +738,7 @@ class ConfigManager @Inject constructor(
             kgSongUrl = kgSong,
             wySongUrl = wySong,
             wySongUrlV1 = wySongV1,
+            msBaseUrl = MusicSourceRuntime.serviceBaseUrl(msBaseUrl) ?: UNAVAILABLE_MUSIC_BASE,
         )
     }
 
@@ -662,7 +750,7 @@ class ConfigManager @Inject constructor(
         kgSongUrl,
         wySongUrl,
         wySongUrlV1,
-    )
+    ) + listOfNotNull(msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE })
 
     private fun runtimeTarget(
         urlSelector: (RuntimeEndpoints) -> String,

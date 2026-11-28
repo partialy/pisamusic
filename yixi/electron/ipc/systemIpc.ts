@@ -1,8 +1,10 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
+import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
 import {
   getAnnouncements,
+  getSidebarMenu,
   markAnnouncementRead,
   getAboutInfo,
   changeAccountPassword,
@@ -14,6 +16,8 @@ import {
   getRuntimeEndpointsFresh,
   getServiceAgreement,
   waitForStartupServiceState,
+  refreshDesktopStartupFromUi,
+  refreshUserPermissions,
   loginAccountByCode,
   loginAccountByPassword,
   refreshAccountSession,
@@ -22,6 +26,8 @@ import {
   sendAccountEmailCode,
   sendProfileEmailCode,
   submitFeedback,
+  listMyFeedback,
+  getMyFeedbackDetail,
   uploadAccountAvatar,
   updateAccountProfile,
 } from "../system/systemClient";
@@ -45,8 +51,25 @@ export function setupSystemIpc() {
     return getBootstrap();
   });
 
+  ipcMain.handle("system:get-login-page-notice", () => getLoginPageNotice());
+
   ipcMain.handle("system:get-startup-service-state", () => {
     return waitForStartupServiceState();
+  });
+
+  ipcMain.handle("system:refresh-user-permissions", async () => {
+    return refreshUserPermissions();
+  });
+
+  ipcMain.handle("system:refresh-desktop-startup", async () => {
+    const res = await refreshDesktopStartupFromUi();
+    if (res.refreshed) {
+      const current = publicAccountSession();
+      if (current.loggedIn) void getListeningManager().onAccountSessionReady(current.user.id);
+      else getListeningManager().onAccountLogout();
+      getDirectMessageManager().onAccountSessionChanged();
+    }
+    return res;
   });
 
   ipcMain.handle("system:get-runtime-endpoints", (_event, fresh?: boolean) => {
@@ -57,6 +80,13 @@ export function setupSystemIpc() {
     "system:get-announcements",
     (_event, options?: { forceRefresh?: boolean }) => {
       return getAnnouncements(options);
+    },
+  );
+
+  ipcMain.handle(
+    "system:get-sidebar-menu",
+    (_event, options?: { forceRefresh?: boolean }) => {
+      return getSidebarMenu(options);
     },
   );
 
@@ -80,6 +110,17 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:submit-feedback", (_event, payload: FeedbackPayload) => {
     return submitFeedback(payload);
+  });
+
+  ipcMain.handle(
+    "system:list-feedback",
+    (_event, payload?: { offset?: number; limit?: number }) => {
+      return listMyFeedback(payload);
+    },
+  );
+
+  ipcMain.handle("system:get-feedback-detail", (_event, id: string) => {
+    return getMyFeedbackDetail(id);
   });
 
   ipcMain.handle("account:session", () => publicAccountSession());

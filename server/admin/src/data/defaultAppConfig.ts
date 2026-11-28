@@ -22,10 +22,12 @@ export const defaultAppConfig: AppConfigJson = {
       wyBaseUrl: "https://gateway.partialy.cn/wy-service/",
       proxyBaseUrl: "https://gateway.partialy.cn/proxy-service/",
       kwBaseUrl: "https://gateway.partialy.cn/proxy-service/proxy/kw/",
+      msBaseUrl: "https://gateway.partialy.cn/music-service/",
       kgSongUrl: "https://gateway.partialy.cn/proxy-service/proxy/kg/song/url",
       wySongUrl: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url",
       wySongUrlV1: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url/v1",
     },
+    musicService: { enabledSources: [] },
     gatewaySign: {
       secret: "partialypartialypartialypartialy",
       as: "yixivip",

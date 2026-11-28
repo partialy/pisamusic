@@ -6,7 +6,9 @@ import {
   createAdminPreviewSessionToken,
   getBusinessPagesManifest,
   readBusinessDomain,
+  readH5NavConfig,
   saveBusinessDomain,
+  saveH5NavConfig,
 } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
@@ -30,6 +32,27 @@ adminBusinessPagesRouter.put("/config", async (req, res) => {
       return res.status(400).json(fail(e.message, 400));
     }
     const message = e instanceof Error ? e.message : "保存业务域名失败";
+    return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminBusinessPagesRouter.get("/nav", (_req, res) => {
+  try {
+    return res.json(ok(readH5NavConfig()));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取导航配置失败";
+    return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminBusinessPagesRouter.put("/nav", async (req, res) => {
+  try {
+    return res.json(ok(await saveH5NavConfig(req.body), "导航配置已保存"));
+  } catch (e) {
+    if (e instanceof BusinessPagesValidationError) {
+      return res.status(400).json(fail(e.message, 400));
+    }
+    const message = e instanceof Error ? e.message : "保存导航配置失败";
     return res.status(500).json(fail(message, 500));
   }
 });

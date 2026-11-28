@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@heroui/react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import {
   hasNativeHeaderBar,
   requestHostBackOrClose,
+  requestHostClose,
+  requestHostSetTitle,
   syncInitialSafeAreaFromBridge,
 } from "../utils/hostBridge";
 import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "../utils/previewBridge";
+import H5PageMenu from "./H5PageMenu";
 
 function resolveNativeHeaderBar(): boolean {
   const preview = getAdminPreviewState();
@@ -21,7 +28,9 @@ type H5HeaderLayoutProps = {
   title: string;
   subtitle?: string;
   headerRight?: ReactNode;
-  /** 可选随滚动吸顶/嵌入进磨砂 Header 的组件（如药丸 SearchField / Tabs） */
+  headerRightOnScroll?: ReactNode;
+  hideLargeHeader?: boolean;
+  scrollFadeThreshold?: number;
   stickySlot?: ReactNode | ((stuck: boolean) => ReactNode);
   children: ReactNode;
 };
@@ -32,6 +41,9 @@ export default function H5HeaderLayout({
   title,
   subtitle,
   headerRight,
+  headerRightOnScroll,
+  hideLargeHeader = false,
+  scrollFadeThreshold = 44,
   stickySlot,
   children,
 }: H5HeaderLayoutProps) {
@@ -43,7 +55,10 @@ export default function H5HeaderLayout({
   );
   const [scrollY, setScrollY] = useState(0);
   const [isStuck, setIsStuck] = useState(false);
-  const stickySentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    requestHostSetTitle(title);
+  }, [title]);
 
   useEffect(() => {
     syncInitialSafeAreaFromBridge();
@@ -82,8 +97,9 @@ export default function H5HeaderLayout({
     const onScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       setScrollY(y);
-      if (stickySentinelRef.current) {
-        const rect = stickySentinelRef.current.getBoundingClientRect();
+      const sentinel = document.getElementById("h5-sticky-sentinel");
+      if (sentinel) {
+        const rect = sentinel.getBoundingClientRect();
         const headerBottom = getSafeTopPx() + TOP_BAR_HEIGHT;
         setIsStuck(rect.top <= headerBottom + 2);
       }
@@ -93,12 +109,14 @@ export default function H5HeaderLayout({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const headerOpacity = Math.min(1, Math.max(0, scrollY / 44));
-  const titleOpacity = Math.min(1, Math.max(0, (scrollY - 20) / 28));
+  const fadeSpan = Math.max(16, scrollFadeThreshold);
+  const titleStart = Math.max(12, Math.round(fadeSpan * 0.42));
+  const titleRange = Math.max(16, fadeSpan - titleStart);
+  const headerOpacity = Math.min(1, Math.max(0, scrollY / fadeSpan));
+  const titleOpacity = Math.min(1, Math.max(0, (scrollY - titleStart) / titleRange));
   const canRouterBack = location.key !== "default" && window.history.length > 1;
   const frostedActive = headerOpacity > 0.04 || isStuck;
 
-  // 使用纯 RGBA 插值替代 color-mix，确保各版本 WebView 均能流畅渲染透明->磨砂渐变
   const glassRgb = isDark ? "23, 25, 29" : "254, 254, 254";
   const borderRgb = isDark ? "46, 51, 61" : "230, 232, 236";
   const currentAlpha = isStuck ? 0.86 : Number((headerOpacity * 0.86).toFixed(3));
@@ -114,7 +132,6 @@ export default function H5HeaderLayout({
 
   return (
     <div className="min-h-dvh w-full overflow-x-clip bg-background text-foreground">
-      {/* 顶部固定磨砂 HeaderBar：初始透明，下划逐渐显露并在吸顶区合并 */}
       <header
         className="fixed inset-x-0 top-0 z-40 transition-colors duration-200"
         style={{
@@ -129,21 +146,29 @@ export default function H5HeaderLayout({
           className="mx-auto flex max-w-xl items-center justify-between gap-2 px-3"
           style={{ height: `${TOP_BAR_HEIGHT}px` }}
         >
-          <div className="flex min-w-0 items-center gap-1">
-            {!nativeHeader ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            {!nativeHeader && (
               <Button
                 isIconOnly
                 size="sm"
                 variant="ghost"
                 aria-label="返回"
                 onPress={handleBack}
-                className="h-9 w-9 shrink-0 rounded-full text-foreground"
+                className="size-11 shrink-0 rounded-full text-foreground"
               >
                 <ChevronLeft className="h-5 w-5" />
               </Button>
-            ) : (
-              <div className="w-1" aria-hidden />
             )}
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="关闭页面"
+              onPress={requestHostClose}
+              className="size-11 shrink-0 rounded-full text-foreground"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </Button>
             <span
               className="truncate text-[16px] font-semibold tracking-tight text-foreground transition-opacity duration-150"
               style={{ opacity: nativeHeader ? Math.max(0.92, titleOpacity) : titleOpacity }}
@@ -152,38 +177,52 @@ export default function H5HeaderLayout({
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">{headerRight}</div>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerRight}
+            {headerRightOnScroll ? (
+              <div
+                className="flex shrink-0 items-center transition-opacity duration-150"
+                style={{
+                  opacity: titleOpacity,
+                  pointerEvents: titleOpacity > 0.2 ? "auto" : "none",
+                }}
+                aria-hidden={titleOpacity <= 0.2}
+              >
+                {headerRightOnScroll}
+              </div>
+            ) : null}
+            <H5PageMenu />
+          </div>
         </div>
       </header>
 
-      {/* 主内容：避让状态栏与 Header 高度，直铺 App 风格排版 */}
       <main
         className="mx-auto w-full max-w-xl overflow-x-clip pb-8 h5-safe-bottom"
         style={{
           paddingTop: `calc(max(env(safe-area-inset-top, 0px), var(--status-bar-height, 0px)) + ${TOP_BAR_HEIGHT + 4}px)`,
         }}
       >
-        <section className="px-4 pb-2.5 pt-1">
-          <h1
-            className="text-[22px] leading-tight font-bold tracking-tight text-foreground transition-opacity duration-150"
-            style={{ opacity: Math.max(0, 1 - titleOpacity * 0.85) }}
-          >
-            {title}
-          </h1>
-          {subtitle ? (
-            <p className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</p>
-          ) : null}
-        </section>
+        {!hideLargeHeader ? (
+          <section className="px-4 pb-2.5 pt-1">
+            <h1
+              className="text-[22px] leading-tight font-bold tracking-tight text-foreground transition-opacity duration-150"
+              style={{ opacity: Math.max(0, 1 - titleOpacity * 0.85) }}
+            >
+              {title}
+            </h1>
+            {subtitle ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</p> : null}
+          </section>
+        ) : null}
 
         {stickySlot ? (
           <>
-            <div ref={stickySentinelRef} className="h-px w-full" aria-hidden />
+            <div id="h5-sticky-sentinel" className="h-px w-full" aria-hidden />
             <div
               className="sticky z-30 px-4 transition-all duration-200"
               style={{
                 top: `calc(max(env(safe-area-inset-top, 0px), var(--status-bar-height, 0px)) + ${TOP_BAR_HEIGHT}px)`,
                 paddingTop: isStuck ? "4px" : "2px",
-                paddingBottom: isStuck ? "10px" : "10px",
+                paddingBottom: "10px",
                 backgroundColor: isStuck ? `rgba(${glassRgb}, 0.86)` : "transparent",
                 backdropFilter: isStuck ? "blur(20px) saturate(180%)" : "none",
                 WebkitBackdropFilter: isStuck ? "blur(20px) saturate(180%)" : "none",

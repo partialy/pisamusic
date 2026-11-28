@@ -49,7 +49,6 @@ export interface AdminConfigWorkspaceContextValue {
     value: AppConfigJson[K][F],
   ) => void;
   updateEndpoint: (field: string, value: string) => void;
-  replaceEndpoints: (endpoints: Record<string, string>) => void;
   updateGatewaySign: (field: keyof GatewaySignConfig, value: string) => void;
   saveConfigSections: (
     payload: AppConfigSectionsPayload,
@@ -133,16 +132,6 @@ export function AdminConfigWorkspaceProvider({ children }: { children: ReactNode
     }));
   }, []);
 
-  const replaceEndpoints = useCallback((endpoints: Record<string, string>) => {
-    setAppConfig((prev) => ({
-      ...prev,
-      bootstrap: {
-        ...prev.bootstrap,
-        endpoints,
-      },
-    }));
-  }, []);
-
   const updateGatewaySign = useCallback((field: keyof GatewaySignConfig, value: string) => {
     setAppConfig((prev) => ({
       ...prev,
@@ -208,7 +197,6 @@ export function AdminConfigWorkspaceProvider({ children }: { children: ReactNode
         refreshRemote,
         updateSection,
         updateEndpoint,
-        replaceEndpoints,
         updateGatewaySign,
         saveConfigSections,
         exportPayload,

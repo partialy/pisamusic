@@ -22,6 +22,7 @@ data class ActionMenuItem(
     @DrawableRes val iconRes: Int,
     val text: CharSequence,
     @ColorRes val colorRes: Int? = null,
+    val dimmed: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -69,6 +70,9 @@ object ActionMenuBottomSheet {
             icon.setColorFilter(color)
             text.text = item.text
             text.setTextColor(color)
+            val contentAlpha = if (item.dimmed) 0.42f else 1f
+            icon.alpha = contentAlpha
+            text.alpha = contentAlpha
             row.setOnClickListener {
                 selectedAction = item.onClick
                 dialog.dismiss()

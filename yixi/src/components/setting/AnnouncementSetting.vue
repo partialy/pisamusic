@@ -33,6 +33,7 @@
       :show="detailVisible"
       :announcement="selectedAnnouncement"
       :confirm="handleConfirmed"
+      @update:show="detailVisible = $event"
       @after-leave="clearSelectedAnnouncement" />
   </section>
 </template>

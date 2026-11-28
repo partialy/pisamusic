@@ -49,6 +49,7 @@ export default defineConfig({
           index: resolve(__dirname, "electron/preload.ts"),
           "desktop-lyric": resolve(__dirname, "electron/desktopLyric/preload.ts"),
           "startup-window": resolve(__dirname, "electron/startup/preload.ts"),
+          "web-host": resolve(__dirname, "electron/webHost/preload.ts"),
         },
         output: {
           entryFileNames: "[name].cjs",

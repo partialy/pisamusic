@@ -26,13 +26,13 @@
     </div>
     <template #footer>
       <template v-if="song || playlist">
-        <n-button round type="primary" @click="song ? playSong() : openPlaylistPage()">
+        <n-button round type="primary" :disabled="song ? !canPlaySong : false" @click="song ? playSong() : openPlaylistPage()">
           <template #icon><n-icon :component="song ? Play : ListMusic" /></template>
           {{ song ? '立即播放' : '打开歌单' }}
         </n-button>
-        <n-button round secondary @click="toggleCollect"><template #icon><n-icon :component="CollectIcon" :color="collected ? '#ff5d6c' : 'var(--text-secondary)'" /></template>{{ collected ? '取消收藏' : '收藏' }}</n-button>
-        <n-button v-if="song" round secondary @click="openDownload"><template #icon><n-icon :component="Download" /></template>下载</n-button>
-        <n-button round secondary @click="openShareDialog"><template #icon><n-icon :component="Share2" /></template>分享</n-button>
+        <n-button v-if="canFavoriteItem" round secondary @click="toggleCollect"><template #icon><n-icon :component="CollectIcon" :color="collected ? '#ff5d6c' : 'var(--text-secondary)'" /></template>{{ collected ? '取消收藏' : '收藏' }}</n-button>
+        <n-button v-if="canDownloadSong" round secondary @click="openDownload"><template #icon><n-icon :component="Download" /></template>下载</n-button>
+        <n-button v-if="canShareItem" round secondary @click="openShareDialog"><template #icon><n-icon :component="Share2" /></template>分享</n-button>
       </template>
       <n-button round @click="closeMediaDetail"><template #icon><n-icon :component="X" /></template>关闭</n-button>
     </template>
@@ -51,7 +51,10 @@ import AppModal from './AppModal.vue';
 import ShareDialog from './ShareDialog.vue';
 import DownloadSongDialog from '@/components/player/DownloadSongDialog.vue';
 import type { CommonPlaylist, Song } from '@/types/song';
-import { useCollectStore, useMineLibraryStore } from '@/store';
+import { useCollectStore, useMineLibraryStore, useRuntimeConfigStore, useUserStore } from '@/store';
+import { getSourceDisplayName } from '@/musicQuality/musicSourceRuntime';
+import { getQualityOptionsForSong } from '@/utils/musicQuality';
+import { getQualityAccessLevel } from '@/musicQuality/musicQualityPolicy';
 import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
 import { useSongDownload } from '@/composables/useSongDownload';
 import { defaultSongCover, formatDuration, getSongCover } from '@/utils/common';
@@ -64,6 +67,8 @@ import { mediaDetailRequest, closeMediaDetail } from '@/share/mediaDetailRoute';
 const router = useRouter();
 const collector = useCollectStore();
 const mineLibrary = useMineLibraryStore();
+const runtimeConfig = useRuntimeConfigStore();
+const userStore = useUserStore();
 const playbackCommands = usePlaybackCommands();
 const songDownload = useSongDownload();
 const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
@@ -82,6 +87,29 @@ const displayPlaylist = computed(() => playlist.value?.source === 'local' && !sh
   ? mineLibrary.localPlaylists.find(item => item.id === playlist.value?.id) || playlist.value : playlist.value);
 const collected = computed(() => song.value ? collector.containsSong(song.value)
   : displayPlaylist.value ? collector.containsPlaylist(displayPlaylist.value) : false);
+const canPlaySong = computed(() => Boolean(
+  song.value
+  && song.value.playable !== false
+  && (song.value.source === 'local' || runtimeConfig.can(song.value.source, 'play')),
+));
+const canFavoriteItem = computed(() => {
+  if (!song.value) return true;
+  return song.value.source === 'local' || runtimeConfig.can(song.value.source, 'favorite');
+});
+const canDownloadSong = computed(() => Boolean(
+  song.value
+  && song.value.source !== 'local'
+  && song.value.playable !== false
+  && runtimeConfig.downloadEnabled
+  && runtimeConfig.can(song.value.source, 'download')
+  && getQualityOptionsForSong(
+    song.value,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+    true,
+  ).length > 0,
+));
+const canShareItem = computed(() => !song.value || runtimeConfig.can(song.value.source, 'share'));
 const coverUrl = computed(() => {
   if (song.value) return localCover.value || getSongCover(song.value, 720);
   if (displayPlaylist.value?.source === 'local') return getPlaylistCover(displayPlaylist.value, 720);
@@ -105,7 +133,7 @@ const metaItems = computed(() => {
   if (shareRecord.value) fields.push({ label: '访问次数', value: `${shareRecord.value.accessCount} 次` });
   else if (song.value || playlist.value) {
     const source = song.value?.source || playlist.value?.source || '';
-    fields.push({ label: '来源', value: source === 'local' ? '本地' : source.toUpperCase() });
+    fields.push({ label: '来源', value: getSourceDisplayName(source, song.value?.showKuwoMusicServiceLabel) });
   }
   return fields;
 });

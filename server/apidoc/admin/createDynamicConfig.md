@@ -22,8 +22,10 @@
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
 | `id` | `string` | 是 | 配置 ID（1-120 字符，仅支持字母、数字、点号、下划线、短横线） |
-| `type` | `string` | 是 | 固定为 `html`、`string`、`number` 或 `url` |
-| `content` | `string` | 是 | 配置内容（≤ 50000 字符；`number` 类型必须可转换为合法数字；`url` 类型必须为合法 http/https 链接） |
+| `type` | `string` | 是 | `html`、`string`、`number`、`url`、`object_array` 或 `string_array` |
+| `content` | `string` | 是 | 最多 50000 字符。数字须为有限值，链接须为完整的 HTTP 或 HTTPS 地址。数组传 JSON 文本 |
+
+`object_array` 的每项是一个由非空键和字符串值组成的对象，例如 `[{"title":"签到"}]`。 `string_array` 的每项为字符串，例如 `["签到","兑换码"]`。两种类型都支持空数组，后台表单自动生成 JSON。特殊配置 `gain_method` 的字段要求见[提升配额获取方式](../config/getDynamicConfig.md#提升配额获取方式)。
 
 ### 请求示例
 
@@ -59,4 +61,4 @@
 ### 常见错误响应
 
 - `409 动态配置已存在`
-- `400 type 仅支持 html、string、number、url`
+- `400 配置类型或内容格式无效`

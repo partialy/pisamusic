@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun AccompanistLyricsViewport(
     lyrics: SyncedLyrics,
+    secondaryTexts: List<String?> = emptyList(),
     config: AccompanistLyricConfig,
     textStyle: TextStyle,
     currentPosition: () -> Int,
@@ -179,7 +180,15 @@ internal fun AccompanistLyricsViewport(
                             blendMode = blendMode,
                         ) {
                             AccompanistAlignedLine(
-                                line, config.alignment, textStyle, textMeasurer, textColor, blendMode, { readPosition() },
+                                line = line,
+                                alignment = config.alignment,
+                                textStyle = textStyle,
+                                measurer = textMeasurer,
+                                color = textColor,
+                                blendMode = blendMode,
+                                currentPosition = { readPosition() },
+                                secondaryText = secondaryTexts.getOrNull(index),
+                                focused = active,
                             )
                         }
                     }

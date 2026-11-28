@@ -65,10 +65,19 @@ export function getWyCoverUrl(item: SongCoverInput, fallback = "") {
 export function getSongCoverUrl(song: SongCoverInput, size = 240, fallback = "") {
   if (song.source === "local") return fallback;
   const legacy = asRecord(song.coverSize);
-  const cover = song.cover || toStringValue(legacy?.xl) || toStringValue(legacy?.l) || toStringValue(legacy?.m) || toStringValue(legacy?.s);
+  const rawCover = song.cover || toStringValue(legacy?.xl) || toStringValue(legacy?.l) || toStringValue(legacy?.m) || toStringValue(legacy?.s);
+  const cover = rawCover.startsWith("//") ? `https:${rawCover}` : rawCover;
   if (song.source === "kg") return getKgImageUrl(cover, size, fallback);
-  if (song.source === "wy") return getWyCoverSizeUrl(getWyCoverUrl(song).cover, size, fallback);
+  if (song.source === "wy") return getWyCoverSizeUrl(getWyCoverUrl({ ...song, cover }).cover, size, fallback);
+  if (song.source === "kw") return getKwCoverSizeUrl(cover, size, fallback);
   return cover || fallback;
+}
+
+export function getKwCoverSizeUrl(url?: string, size = 240, fallback = "") {
+  if (!url) return fallback;
+  const normalized = url.startsWith("//") ? `https:${url}` : url;
+  const pixels = normalizeCoverSize(size);
+  return normalized.replace(/(\/wmvpic\/)\d+(\/)/i, `$1${pixels}$2`);
 }
 export function getSongCoverCandidates(song: SongCoverInput, size = 1024): string[] {
   const candidates = COVER_SIZES.filter(value => value <= normalizeCoverSize(size))

@@ -1,11 +1,22 @@
 import type { DesktopLyricLine } from "../../../src/types/desktopLyric";
+import { colorWithAlpha } from "../../../src/lyricStyles/lyricEffectDrawing";
 import { desktopEffectLayout } from "../../../src/lyricStyles/desktopEffectLayout";
 import { drawLyricStyleEffect } from "../../../src/lyricStyles/lyricStyleEffects";
+import type { SecondaryLineStyle } from "../secondaryLyric";
 import { DesktopLyricCanvasBase, type AlignedLineLayout } from "./shared";
 
 export class TypewriterLyricRenderer extends DesktopLyricCanvasBase {
   protected override getEmptyColor(): string {
     return this.setting.styles.typewriter.textColor;
+  }
+
+  protected override getSecondaryStyle(): SecondaryLineStyle {
+    const style = this.setting.styles.typewriter;
+    return {
+      baseColor: colorWithAlpha(style.textColor, 0.45),
+      highlightColor: style.textColor,
+      highlightColors: [style.textColor, style.latestGlowColor],
+    };
   }
 
   protected override renderFrame(params: {

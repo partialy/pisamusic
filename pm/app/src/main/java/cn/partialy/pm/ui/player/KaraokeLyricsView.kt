@@ -12,6 +12,8 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import cn.partialy.pm.lyric.LyricLine
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeBrowseController
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeLyricLayoutEngine
 import cn.partialy.pm.ui.player.lyricstyle.LyricCascadeScrollController
@@ -20,6 +22,8 @@ import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRenderFrame
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRendererRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
+import cn.partialy.pm.ui.player.lyricstyle.RowDualLayout
+import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -55,6 +59,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private var style: LyricDisplayStyle = LyricDisplayStyle.DEFAULT
     private var effectConfig: LyricEffectConfig = LyricEffectConfig.DEFAULT
     private var useWordTiming: Boolean = true
+    private var secondaryMode: SecondaryLyricMode = SecondaryLyricMode.TRANSLATION
+    private var effectiveSecondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF
 
     private var anchorPositionMs: Long = 0L
     private var anchorUptimeMs: Long = 0L
@@ -153,6 +159,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         renderers.releaseAll()
         lines = emptyList()
         currentIndex = -1
+        effectiveSecondaryMode = SecondaryLyricMode.OFF
         cascadeScroll.reset(-1)
         invalidate()
     }
@@ -172,15 +179,17 @@ class KaraokeLyricsView @JvmOverloads constructor(
         animateTransitions: Boolean = true,
         effectConfig: LyricEffectConfig = this.effectConfig,
         useWordTiming: Boolean = true,
+        secondaryMode: SecondaryLyricMode = this.secondaryMode,
     ) {
         val normalizedEffect = effectConfig.normalized()
         val linesChanged = this.lines !== lines
         val styleChanged = this.style != style
         val effectChanged = this.effectConfig != normalizedEffect
         val wordModeChanged = this.useWordTiming != useWordTiming
+        val secondaryChanged = this.secondaryMode != secondaryMode
         val oldSize = this.style.textSizeSp
 
-        if (linesChanged || styleChanged || effectChanged) {
+        if (linesChanged || styleChanged || effectChanged || secondaryChanged) {
             layoutEngine.clearCache()
         }
         if (effectChanged) {
@@ -191,6 +200,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
         this.style = style
         this.effectConfig = normalizedEffect
         this.useWordTiming = useWordTiming
+        this.secondaryMode = secondaryMode
+        this.effectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
 
         if (linesChanged) {
             cascadeScroll.reset(-1)
@@ -251,7 +262,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         }
 
         // 播放中常规 100ms 校准不额外打断 Choreographer 限帧节奏，仅在关键状态变化或暂停时立即重绘。
-        if (!isPlaying || !wasPlaying || linesChanged || lineChanged || styleChanged || effectChanged || wordModeChanged || jumped) {
+        if (!isPlaying || !wasPlaying || linesChanged || lineChanged || styleChanged || effectChanged || wordModeChanged || secondaryChanged || jumped) {
             invalidate()
         }
     }
@@ -302,6 +313,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val maxTextWidth = currentMaxTextWidth()
         if (maxTextWidth <= 0) return
 
+        val density = resources.displayMetrics.density
+        val scaledDensity = resources.displayMetrics.scaledDensity
         val currentTextSize = currentTextSizePx()
         val normalTextSize = normalTextSizePx()
         val rowStride = rowStride()
@@ -310,7 +323,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val selectedExtraPadding = renderer.extraVerticalPaddingPx(
             config = effectConfig,
             textSizePx = currentTextSize,
-            density = resources.displayMetrics.density,
+            density = density,
         )
 
         val isBrowsingMode = browseController.isBrowsing
@@ -362,6 +375,9 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 wrappedLineGapPx = wrappedLineGap(),
                 lyricRowGapPx = lyricRowGap(),
                 selectedExtraVerticalPaddingPx = selectedExtraPadding,
+                effectiveSecondaryMode = effectiveSecondaryMode,
+                density = density,
+                scaledDensity = scaledDensity,
             )
             if (baseline < -rowStride * 2f || baseline > height + rowStride * 2f) continue
 
@@ -373,13 +389,27 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 val elapsedMs = max(0L, positionMs - line.startTime)
                 val wordMode = useWordTiming && line.hasWordTiming
 
+                val activeBlock = layoutEngine.measureRowDualLayout(
+                    paint = paint,
+                    line = line,
+                    isSelected = true,
+                    currentTextSize = currentTextSize,
+                    normalTextSize = normalTextSize,
+                    maxTextWidth = maxTextWidth,
+                    wrappedLineGapPx = wrappedLineGap(),
+                    effectiveSecondaryMode = effectiveSecondaryMode,
+                    density = density,
+                    scaledDensity = scaledDensity,
+                )
+                val mainCenterBaseline = baseline + activeBlock.mainCenterShiftY
+
                 paint.textSize = currentTextSize
                 paint.isFakeBoldText = style.currentLineBold
                 val layout = layoutEngine.buildCurrentLineEffectLayout(
                     paint = paint,
                     line = line,
                     lineEndMs = lineEndMs,
-                    centerBaseline = baseline,
+                    centerBaseline = mainCenterBaseline,
                     maxTextWidth = maxTextWidth,
                     viewWidth = width,
                     paddingLeft = paddingLeft,
@@ -398,25 +428,39 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     durationMs = lineDurationMs,
                     wordMode = wordMode,
                     showProgress = showProgress,
-                    centerBaseline = baseline,
+                    centerBaseline = mainCenterBaseline,
                     maxTextWidth = maxTextWidth,
                     viewWidth = width,
                     viewHeight = height,
                     paddingLeft = paddingLeft,
                     paddingRight = paddingRight,
                     wrappedLineGapPx = wrappedLineGap(),
-                    density = resources.displayMetrics.density,
+                    density = density,
                 )
 
                 val minScale = if (currentTextSize > 0f) normalTextSize / currentTextSize else 1f
                 val scale = minScale + (1f - minScale) * emphasis
-                if (!isBrowsingMode && abs(scale - 1f) > 0.002f) {
+                val needScale = !isBrowsingMode && abs(scale - 1f) > 0.002f
+                paint.shader = null
+                paint.clearShadowLayer()
+                paint.color = Color.WHITE
+                if (needScale) {
                     canvas.save()
                     canvas.scale(scale, scale, pivotX, baseline)
-                    renderer.drawCurrentLine(canvas, frame)
+                }
+                renderer.drawCurrentLine(canvas, frame)
+                drawSelectedSecondary(
+                    canvas = canvas,
+                    block = activeBlock,
+                    line = line,
+                    lineEndMs = lineEndMs,
+                    baseline = baseline,
+                    maxTextWidth = maxTextWidth,
+                    wordMode = wordMode,
+                    showProgress = showProgress,
+                )
+                if (needScale) {
                     canvas.restore()
-                } else {
-                    renderer.drawCurrentLine(canvas, frame)
                 }
             } else {
                 drawNormalLine(
@@ -428,9 +472,54 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     currentTextSize = currentTextSize,
                     normalTextSize = normalTextSize,
                     pivotX = pivotX,
+                    density = density,
+                    scaledDensity = scaledDensity,
                 )
             }
         }
+    }
+
+    private fun drawSelectedSecondary(
+        canvas: Canvas,
+        block: RowDualLayout,
+        line: LyricLine,
+        lineEndMs: Long,
+        baseline: Float,
+        maxTextWidth: Int,
+        wordMode: Boolean,
+        showProgress: Boolean,
+    ) {
+        if (block.secondarySegments.isEmpty()) return
+        paint.textSize = block.secondaryTextSizePx
+        paint.isFakeBoldText = style.currentLineBold
+        val progress = if (showProgress) {
+            SecondaryLyricCanvasDrawer.computeMainLineProgress(
+                line = line,
+                lineEndMs = lineEndMs,
+                positionMs = positionMs,
+                wordMode = wordMode,
+            )
+        } else {
+            0f
+        }
+        val palette = SecondaryLyricCanvasDrawer.resolvePalette(style, effectConfig)
+        SecondaryLyricCanvasDrawer.drawSecondarySegments(
+            canvas = canvas,
+            paint = paint,
+            layoutEngine = layoutEngine,
+            segments = block.secondarySegments,
+            topBaseline = baseline + block.secondaryTopShiftY,
+            lineHeight = block.secondaryLineHeightPx,
+            maxTextWidth = maxTextWidth,
+            viewWidth = width,
+            viewHeight = height,
+            paddingLeft = paddingLeft,
+            paddingRight = paddingRight,
+            alignment = style.alignment,
+            palette = palette,
+            progress = progress,
+            showProgress = showProgress,
+        )
     }
 
     private fun drawNormalLine(
@@ -442,19 +531,28 @@ class KaraokeLyricsView @JvmOverloads constructor(
         currentTextSize: Float,
         normalTextSize: Float,
         pivotX: Float,
+        density: Float,
+        scaledDensity: Float,
     ) {
         val clampedEmphasis = emphasis.coerceIn(0f, 1f)
-        paint.textSize = normalTextSize
-        paint.isFakeBoldText = style.currentLineBold && clampedEmphasis >= 0.5f
-        paint.shader = null
-        paint.clearShadowLayer()
+        val block = layoutEngine.measureRowDualLayout(
+            paint = paint,
+            line = line,
+            isSelected = false,
+            currentTextSize = currentTextSize,
+            normalTextSize = normalTextSize,
+            maxTextWidth = maxTextWidth,
+            wrappedLineGapPx = wrappedLineGap(),
+            effectiveSecondaryMode = effectiveSecondaryMode,
+            density = density,
+            scaledDensity = scaledDensity,
+        )
         val normalColor = style.resolvedNormalColor()
-        paint.color = if (clampedEmphasis > 0.002f) {
+        val lineColor = if (clampedEmphasis > 0.002f) {
             blendArgb(normalColor, resolveEmphasisColor(), clampedEmphasis)
         } else {
             normalColor
         }
-        val segments = layoutEngine.wrapText(paint, line.lineText, maxTextWidth)
         val maxScale = if (normalTextSize > 0f) currentTextSize / normalTextSize else 1f
         val scale = 1f + (maxScale - 1f) * emphasis.coerceAtLeast(0f)
         val needScale = abs(scale - 1f) > 0.002f
@@ -462,11 +560,18 @@ class KaraokeLyricsView @JvmOverloads constructor(
             canvas.save()
             canvas.scale(scale, scale, pivotX, baseline)
         }
+
+        val scaleRatio = if (currentTextSize > 0f) normalTextSize / currentTextSize else 1f
+        paint.textSize = normalTextSize
+        paint.isFakeBoldText = style.currentLineBold && clampedEmphasis >= 0.5f
+        paint.shader = null
+        paint.clearShadowLayer()
+        paint.color = lineColor
         layoutEngine.drawWrappedSegmentsCentered(
             paint = paint,
-            segments = segments,
-            centerBaseline = baseline,
-            wrappedLineGapPx = wrappedLineGap(),
+            segments = block.mainSegments,
+            centerBaseline = baseline + block.mainCenterShiftY,
+            wrappedLineGapPx = wrappedLineGap() * scaleRatio,
         ) { segment, segmentBaseline ->
             val x = layoutEngine.lineX(
                 paint = paint,
@@ -479,6 +584,25 @@ class KaraokeLyricsView @JvmOverloads constructor(
             )
             canvas.drawText(segment.text, x, segmentBaseline, paint)
         }
+
+        if (block.secondarySegments.isNotEmpty()) {
+            paint.textSize = block.secondaryTextSizePx
+            paint.color = normalColor
+            block.secondarySegments.forEachIndexed { subIndex, segment ->
+                val subBaseline = baseline + block.secondaryTopShiftY + subIndex * block.secondaryLineHeightPx
+                val x = layoutEngine.lineX(
+                    paint = paint,
+                    text = segment.text,
+                    maxTextWidth = maxTextWidth,
+                    viewWidth = width,
+                    paddingLeft = paddingLeft,
+                    paddingRight = paddingRight,
+                    alignment = style.alignment,
+                )
+                canvas.drawText(segment.text, x, subBaseline, paint)
+            }
+        }
+
         if (needScale) {
             canvas.restore()
         }

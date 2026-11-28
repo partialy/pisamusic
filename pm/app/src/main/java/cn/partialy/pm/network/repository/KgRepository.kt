@@ -26,6 +26,8 @@ import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.KgUrlProxyApiService
 import cn.partialy.pm.network.cache.Cache
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import java.util.Locale
@@ -151,6 +153,9 @@ class KgRepository @Inject constructor(
         categoryId: Int = 0,
         page: Int = 1,
     ): Result<TopPlaylistPageResult> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+        }
         return try {
             val response = cookieFirst(
                 operationName = "kg top/playlist page",
@@ -194,6 +199,9 @@ class KgRepository @Inject constructor(
     }
 
     suspend fun getPlaylistTags(): Result<List<KgPlaylistTagParent>> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+        }
         return try {
             val response = cookieFirst(
                 operationName = "kg playlist/tags",
@@ -217,6 +225,9 @@ class KgRepository @Inject constructor(
 
     /** 歌单详情：/playlist/detail?ids=...（可逗号分隔多个） */
     suspend fun getPlaylistDetail(ids: List<String>): Result<KgPlaylistDetailApiResponse> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+        }
         val normalized = ids.map { it.trim() }.filter { it.isNotEmpty() }
         if (normalized.isEmpty()) {
             return Result.failure(IllegalArgumentException("ids is empty"))
@@ -257,6 +268,9 @@ class KgRepository @Inject constructor(
         page: Int = 1,
         pagesize: Int = 30,
     ): Result<KgPlaylistTrackAllApiResponse> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+        }
         val pid = id.trim()
         if (pid.isEmpty()) return Result.failure(IllegalArgumentException("id is empty"))
         return try {
@@ -306,7 +320,7 @@ class KgRepository @Inject constructor(
         pagesize: Int = 20
     ): Result<SearchSongResponse> {
         return try {
-            val cacheKey = "searchSong_${keyword}_${page}_${pagesize}"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|searchSong_${keyword}_${page}_${pagesize}"
             cache.get<SearchSongResponse>(cacheKey)?.let {
                 return Result.success(it)
             }
@@ -331,6 +345,9 @@ class KgRepository @Inject constructor(
         page: Int = 1,
         pagesize: Int = 20,
     ): Result<SearchPlaylistResponse> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+        }
         return try {
             val data = cookieFirst(
                 operationName = "kg search special",
@@ -492,7 +509,7 @@ class KgRepository @Inject constructor(
         val kw = keywords.trim()
         if (kw.isEmpty()) return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
         return try {
-            val cacheKey = "kg_lyric_kw_$kw"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|kg_lyric_kw_$kw"
             cache.get<RawLyric>(cacheKey)?.let { return Result.success(it) }
             val response = cookieFirst(
                 operationName = "kg search/lyric keywords",
@@ -516,7 +533,7 @@ class KgRepository @Inject constructor(
         val kw = keywords.trim()
         if (kw.isEmpty()) return Result.success(LyricVariants())
         return try {
-            val cacheKey = "kg_lyric_variants_kw_$kw"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|kg_lyric_variants_kw_$kw"
             cache.get<LyricVariants>(cacheKey)?.let { return Result.success(it) }
             val response = cookieFirst(
                 operationName = "kg search/lyric keywords",
@@ -541,10 +558,34 @@ class KgRepository @Inject constructor(
         if (krc != null && LyricParser.parseContent(krc).hasWordTiming) return Result.success(krc)
 
         val lrc = requestLyric(id, accesskey, LyricFormat.LRC, "lrc", "network_kg_lrc")
-        return Result.success(
-            lrc?.takeIf { LyricParser.parseContent(it).hasLyrics }
-                ?: RawLyric("", LyricFormat.NONE, "network_kg_empty"),
-        )
+        if (lrc != null && LyricParser.parseContent(lrc).hasLyrics) {
+            // 若 KRC 含 [language:...] 翻译/音译但无逐字时间轴，保留副歌词供 LRC 对齐
+            val krcParsed = krc?.let(LyricParser::parseContent)
+            if (krcParsed != null && krcParsed.hasSecondaryLyric) {
+                return Result.success(
+                    lrc.copy(
+                        translatedText = krcParsed.lines.joinToString("\n") { line ->
+                            "[%02d:%02d.%03d]%s".format(
+                                line.startTime / 60_000L,
+                                (line.startTime % 60_000L) / 1000L,
+                                line.startTime % 1000L,
+                                line.translatedText.orEmpty(),
+                            )
+                        }.takeIf { krcParsed.hasTranslation },
+                        romanText = krcParsed.lines.joinToString("\n") { line ->
+                            "[%02d:%02d.%03d]%s".format(
+                                line.startTime / 60_000L,
+                                (line.startTime % 60_000L) / 1000L,
+                                line.startTime % 1000L,
+                                line.romanText.orEmpty(),
+                            )
+                        }.takeIf { krcParsed.hasRomanization },
+                    ),
+                )
+            }
+            return Result.success(lrc)
+        }
+        return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
     }
 
     private suspend fun requestLyricVariants(id: String, accesskey: String): Result<LyricVariants> {
@@ -586,7 +627,7 @@ class KgRepository @Inject constructor(
 
     suspend fun getHotSongs(): Result<HotSearchResponse> {
         return try {
-            val cacheKey = "hotSongs"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|hotSongs"
             cache.get<HotSearchResponse>(cacheKey)?.let {
                 return Result.success(it)
             }
@@ -605,7 +646,7 @@ class KgRepository @Inject constructor(
 
     suspend fun getNewSongs(): Result<NewSongResponse> {
         return try {
-            val cacheKey = "newSongs"
+            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|newSongs"
             cache.get<NewSongResponse>(cacheKey)?.let {
                 return Result.success(it)
             }

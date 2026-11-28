@@ -24,6 +24,7 @@ object AccountSessionStore {
     private const val KEY_CREATED_AT = "created_at"
     private const val KEY_VIP = "vip"
     private const val KEY_VIP_EXPIRES_AT = "vip_expires_at"
+    private const val KEY_VIP_LEVEL = "vip_level"
 
     data class Session(
         val token: String,
@@ -54,6 +55,7 @@ object AccountSessionStore {
                 vip = sp.getBoolean(KEY_VIP, false),
                 vipExpiresAt = sp.getLong(KEY_VIP_EXPIRES_AT, 0L)
                     .takeIf { sp.contains(KEY_VIP_EXPIRES_AT) },
+                vipLevel = sp.getInt(KEY_VIP_LEVEL, 1).coerceAtLeast(1),
             ),
         )
     }
@@ -73,6 +75,7 @@ object AccountSessionStore {
             .putString(KEY_AVATAR_URL, result.user.avatarUrl.ifBlank { result.user.avatar })
             .putLong(KEY_CREATED_AT, result.user.createdAt)
             .putBoolean(KEY_VIP, result.user.vip)
+            .putInt(KEY_VIP_LEVEL, result.user.vipLevel.coerceAtLeast(1))
             .apply {
                 result.user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }
                     ?: remove(KEY_VIP_EXPIRES_AT)
@@ -94,6 +97,7 @@ object AccountSessionStore {
             .putString(KEY_AVATAR_URL, user.avatarUrl.ifBlank { user.avatar })
             .putLong(KEY_CREATED_AT, user.createdAt)
             .putBoolean(KEY_VIP, user.vip)
+            .putInt(KEY_VIP_LEVEL, user.vipLevel.coerceAtLeast(1))
             .apply {
                 user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }
                     ?: remove(KEY_VIP_EXPIRES_AT)

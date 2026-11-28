@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   Button,
   Card,
+  Dropdown,
   Input,
   Modal,
   Popconfirm,
@@ -15,12 +16,19 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
+import {
+  DYNAMIC_CONFIG_PRESETS,
+  DYNAMIC_CONFIG_TYPE_META,
+  DYNAMIC_CONFIG_TYPE_OPTIONS,
+  type DynamicConfigPreset,
+} from "../../constants/dynamicConfig";
 import { ModalTitle } from "../ui/ModalTitle";
 import type { DynamicConfigItem, DynamicConfigType } from "../../types/config";
 
@@ -30,28 +38,22 @@ type Props = {
   items: DynamicConfigItem[];
   themeColor: string;
   loading: boolean;
-  onCreate: () => void;
+  quickAddReady: boolean;
+  onCreate: (preset?: DynamicConfigPreset) => void;
   onEdit: (item: DynamicConfigItem) => void;
   onDelete: (item: DynamicConfigItem) => void;
 };
 
 function typeTag(type: DynamicConfigType) {
-  switch (type) {
-    case "html":
-      return <Tag color="orange">HTML 片段</Tag>;
-    case "number":
-      return <Tag color="blue">数字</Tag>;
-    case "url":
-      return <Tag color="green">URL 链接</Tag>;
-    default:
-      return <Tag color="geekblue">字符串</Tag>;
-  }
+  const { color, label } = DYNAMIC_CONFIG_TYPE_META[type] ?? DYNAMIC_CONFIG_TYPE_META.string;
+  return <Tag color={color}>{label}</Tag>;
 }
 
 export default function DynamicConfigTab({
   items,
   themeColor: _,
   loading,
+  quickAddReady,
   onCreate,
   onEdit,
   onDelete,
@@ -59,6 +61,8 @@ export default function DynamicConfigTab({
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [previewHtmlItem, setPreviewHtmlItem] = useState<DynamicConfigItem | null>(null);
+  const savedIds = new Set(items.map((item) => item.id.toLowerCase()));
+  const availablePresets = DYNAMIC_CONFIG_PRESETS.filter((preset) => !savedIds.has(preset.id));
 
   const filteredItems = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -167,13 +171,26 @@ export default function DynamicConfigTab({
           </div>
         }
         extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={onCreate}
-          >
-            新增配置
-          </Button>
+          <Space>
+            <Dropdown
+              disabled={!quickAddReady}
+              trigger={["click"]}
+              menu={{
+                items: availablePresets.length
+                  ? availablePresets.map(({ id, name }) => ({ key: id, label: `${name}（${id}）` }))
+                  : [{ key: "empty", label: "暂无未配置的预设", disabled: true }],
+                onClick: ({ key }) => {
+                  const preset = availablePresets.find((item) => item.id === key);
+                  if (preset) onCreate(preset);
+                },
+              }}
+            >
+              <Button disabled={!quickAddReady}>快速添加 <DownOutlined /></Button>
+            </Dropdown>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => onCreate()}>
+              新增配置
+            </Button>
+          </Space>
         }
       >
         <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -189,13 +206,10 @@ export default function DynamicConfigTab({
           <Select
             value={typeFilter}
             onChange={(val) => setTypeFilter(val)}
-            className="w-36"
+            className="w-56"
             options={[
               { label: "全部类型", value: "all" },
-              { label: "字符串 (string)", value: "string" },
-              { label: "数字 (number)", value: "number" },
-              { label: "URL 链接 (url)", value: "url" },
-              { label: "HTML 片段 (html)", value: "html" },
+              ...DYNAMIC_CONFIG_TYPE_OPTIONS,
             ]}
           />
 

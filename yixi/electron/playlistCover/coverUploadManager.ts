@@ -7,7 +7,7 @@ import { getAppDatabase } from "../database";
 import { scheduleLibrarySync } from "../sync/syncService";
 import type { PlaylistSnapshot, UserPlaylistItem } from "../database/types";
 import { authorizeImportedCoverAsset, coverAssetPath, coverAssetPreview } from "./coverAssets";
-import { completeCover, requestCoverToken, uploadCoverFile, type CoverReady } from "./coverClient";
+import { completeCover, queryCoverResource, requestCoverToken, uploadCoverFile, type CoverReady } from "./coverClient";
 import { PLAYLIST_COVER_PRESETS, type PlaylistCoverStatus, type PlaylistEditInput, type PlaylistLocalCoverView } from "../../src/types/playlistCover";
 import { PLAYLIST_COVER_JOBS_KEY as KEY, playlistCoverFingerprint as fingerprint } from "./coverState";
 let stopping = false;
@@ -40,7 +40,7 @@ export function decoratePlaylist(context: AccountLibraryContext, item: UserPlayl
   return { ...item, payload: { ...item.payload, coverLocalPreview: preview || undefined, coverUploadStatus: { state: job.state, message: preview ? job.message : "本机封面副本缺失，可恢复默认或重新选择", canRetry: !!job.userId && !!preview } } };
 }
 function metadata(input: PlaylistEditInput) {
-  if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 40 || typeof input.desc !== "string" || input.desc.length > 160 || !Array.isArray(input.tags) || input.tags.length > 3) throw new Error("请检查歌单标题、描述和标签");
+  if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 50 || typeof input.desc !== "string" || input.desc.length > 500 || !Array.isArray(input.tags) || input.tags.length > 3) throw new Error("请检查歌单标题、描述和标签");
   const tags = input.tags.map(tag => { if (typeof tag.name !== "string" || !tag.name.trim() || tag.name.length > 12) throw new Error("标签格式无效"); return { id: tag.name.trim(), name: tag.name.trim() }; });
   return { name: input.name.trim(), desc: input.desc.trim(), tags };
 }
@@ -169,4 +169,63 @@ export function importUnassociatedPlaylistCovers(context: AccountLibraryContext,
     authorizeImportedCoverAsset(previous.assetId, context.scope.accountId);
     put({ userId: context.scope.accountId, playlistId: mapping.importedId, editGeneration: randomUUID(), expectedLocalCover: fingerprint(copy.payload), assetId: previous.assetId, editedAt: Date.parse(copy.updatedAt), state: "queued", message: "已导入本机封面，等待上传", attempts: 0, nextAt: 0 });
   }
+}
+
+export async function recoverRejectedCoverResources(
+  context: AccountLibraryContext,
+  pending: { op_id: string; item_type: string; item_key: string; action: string; payload_json: string }[],
+): Promise<boolean> {
+  if (!context.scope.accountId || !isCurrentLibrary(context)) return false;
+  const rejected: { opId: string; playlistId: string; resourceId: string }[] = [];
+  for (const row of pending) {
+    if (row.item_type !== "user_playlist" || row.action !== "upsert") continue;
+    let payload: { coverResource?: { resourceId?: unknown } | null } | null = null;
+    try { payload = JSON.parse(row.payload_json) as { coverResource?: { resourceId?: unknown } | null }; } catch { continue; }
+    const resourceId = typeof payload?.coverResource?.resourceId === "string" ? payload.coverResource.resourceId.trim() : "";
+    if (!resourceId) continue;
+    try {
+      await queryCoverResource(context, resourceId);
+    } catch (error) {
+      if ((error as { code?: number })?.code === 400) {
+        const playlistId = row.item_key.startsWith("local:") ? row.item_key.slice("local:".length) : row.item_key;
+        rejected.push({ opId: row.op_id, playlistId, resourceId });
+      }
+    }
+  }
+  if (!rejected.length || !isCurrentLibrary(context)) return false;
+  let recovered = false;
+  let requeued = false;
+  getAppDatabase().applySyncTransaction(() => {
+    if (!isCurrentLibrary(context)) return;
+    for (const item of rejected) {
+      const playlist = currentPlaylist(context, item.playlistId);
+      if (playlist?.payload.coverResource?.resourceId === item.resourceId) {
+        const previous = jobs()[keyOf(context.scope.accountId, item.playlistId)];
+        const matchedJob = previous && previous.userId === context.scope.accountId && previous.expectedLocalCover === fingerprint(playlist.payload);
+        let hasLocalCopy = false;
+        if (matchedJob) {
+          try {
+            coverAssetPath(previous.assetId, context.scope.accountId);
+            hasLocalCopy = true;
+          } catch { hasLocalCopy = false; }
+        }
+        const updated = context.repo.updateUserPlaylist(item.playlistId, { cover: "", coverResource: null, coverPreset: null });
+        if (matchedJob && hasLocalCopy) {
+          put({ ...previous, editGeneration: randomUUID(), editedAt: Date.parse(updated.updatedAt), expectedLocalCover: fingerprint(updated.payload), state: "queued", attempts: 0, nextAt: 0, ready: undefined, uploadId: undefined, uploaded: undefined, message: "封面资源已失效，等待使用本机副本重新上传" });
+          requeued = true;
+        } else if (previous) {
+          forget(context.scope.accountId, item.playlistId);
+        }
+        recovered = true;
+      } else {
+        context.repo.removeSyncOps([item.opId]);
+        recovered = true;
+      }
+    }
+  });
+  if (recovered) {
+    notifyPlaylistCoverChanged();
+    if (requeued) wakeCoverUploads();
+  }
+  return recovered;
 }

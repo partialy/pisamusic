@@ -57,7 +57,7 @@
         circle
         class="middle-action"
         title="收藏"
-        :disabled="!currentSong"
+        :disabled="!canFavoriteCurrent"
         @click="collect.collectSong(currentSong || undefined)">
         <template #icon>
           <n-icon
@@ -72,7 +72,7 @@
         circle
         class="middle-action"
         title="下载"
-        :disabled="!qualityOptions.length"
+        :disabled="!canDownloadCurrent"
         @click="songDownload.openDownloadDialog(currentSong || undefined)">
         <template #icon>
           <n-icon :component="DownloadIcon" size="22px" />
@@ -131,11 +131,16 @@
         </div>
       </n-popover>
       <!-- 播放列表 -->
-      <n-button quaternary circle @click="showSequence = true">
-        <template #icon>
-          <n-icon :component="PlayListIcon" :size="24"></n-icon>
-        </template>
-      </n-button>
+      <div class="playlist-badge-wrapper">
+        <n-button quaternary circle @click="showSequence = true">
+          <template #icon>
+            <n-icon :component="PlayListIcon" :size="24"></n-icon>
+          </template>
+        </n-button>
+        <span v-if="playlist.length > 0" class="playlist-count-badge">
+          {{ playlist.length > 999 ? "999+" : playlist.length }}
+        </span>
+      </div>
       <n-drawer
         :style="{
           '--n-color': 'var(--surface-solid)',
@@ -169,7 +174,7 @@ import {
   NPopover,
 } from "naive-ui";
 import { storeToRefs } from "pinia";
-import { useAudioStore, useLyricStore, useUserStore } from "@/store";
+import { useAudioStore, useLyricStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { PlayControlBtn, PlaySequence, VolumePanel } from ".";
 import { debounce, defaultSongCover, formatDuration } from '@/utils/common';
 import { EMPTY_LYRIC_TEXT, getLyricLineText } from "@/utils/lyricLine";
@@ -209,6 +214,7 @@ import { useThemeStore } from "@/store/theme";
 const player = useAudioStore();
 const themeStore = useThemeStore();
 const userStore = useUserStore();
+const runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
 const { openQualityUnlockFeedback } = useQualityUnlockFeedback();
 const playbackCommands = usePlaybackCommands();
@@ -218,16 +224,39 @@ const collect = useCollectStore();
 const songDownload = useSongDownload();
 
 const commonStore = useCommonStore();
-const { currentTime, duration, currentSong, isPlaying, volume, repeatMode } =
+const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playlist } =
   storeToRefs(player);
 const { visible: desktop } = storeToRefs(desktopLyric);
 
-const qualityOptions = computed(() =>
-  getQualityOptionsForSong(currentSong.value, getQualityAccessLevel(userStore))
-);
+const qualityOptions = computed(() => {
+  const song = currentSong.value;
+  if (!song || !runtimeConfig.can(song.source, "quality")) return [];
+  return getQualityOptionsForSong(
+    song,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+  );
+});
+const canFavoriteCurrent = computed(() => Boolean(
+  currentSong.value
+  && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "favorite")),
+));
+const canDownloadCurrent = computed(() => Boolean(
+  currentSong.value
+  && currentSong.value.source !== "local"
+  && currentSong.value.playable !== false
+  && runtimeConfig.downloadEnabled
+  && runtimeConfig.can(currentSong.value.source, "download")
+  && getQualityOptionsForSong(
+    currentSong.value,
+    getQualityAccessLevel(userStore),
+    runtimeConfig.bootstrapSnapshot,
+    true,
+  ).length > 0,
+));
 const currentQualityKey = computed(() => player.getPreferredQualityKey(currentSong.value?.source) || "");
 const currentQualityOption = computed(() => {
-  return getQualityOption(currentQualityKey.value) || qualityOptions.value[0] || null;
+  return getQualityOption(currentQualityKey.value, runtimeConfig.bootstrapSnapshot) || qualityOptions.value[0] || null;
 });
 const { coverUrl: imgSrc } = useSongCoverUrl(currentSong);
 
@@ -271,7 +300,7 @@ const handleToggleMode = (key: RepeatMode) => {
 };
 
 const handleSwitchQuality = (key: string) => {
-  const option = getQualityOption(key);
+  const option = getQualityOption(key, runtimeConfig.bootstrapSnapshot);
   if (!option) return;
   void player.switchCurrentQuality(option);
 };
@@ -475,6 +504,30 @@ const handleSeek = debounce((val: number) => {
     .time {
       font-size: 14px;
       color: var(--color-text-secondary);
+    }
+
+    .playlist-badge-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .playlist-count-badge {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 8px;
+      background: var(--color-primary);
+      color: var(--text-on-accent);
+      font-size: 10px;
+      line-height: 16px;
+      text-align: center;
+      font-weight: 600;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
     }
   }
 

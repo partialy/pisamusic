@@ -1,5 +1,6 @@
 package cn.partialy.pm.network.config
 
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,6 +39,10 @@ class RuntimeEndpointInterceptor internal constructor(
         var runtimeState = originalRequest.tag(ConfigManager.RuntimeBootstrapState::class.java)
             ?: runtimeStateProvider?.invoke()
         var endpoints = runtimeState?.endpoints ?: endpointProvider()
+
+        if (endpoint == RuntimeEndpointKind.MS && endpoints.isUnavailableHost(endpoint)) {
+            throw IOException("music-service 地址不可用")
+        }
 
         if ((endpoint != null && endpoints.isUnavailableHost(endpoint)) ||
             originalRequest.url.host == UNAVAILABLE_HOST
@@ -105,6 +110,7 @@ internal enum class RuntimeEndpointKind(
     WY("wy.runtime.invalid", ConfigManager.RuntimeEndpoints::wyBaseUrl),
     PROXY("proxy.runtime.invalid", ConfigManager.RuntimeEndpoints::proxyBaseUrl),
     KW("kw.runtime.invalid", ConfigManager.RuntimeEndpoints::kwBaseUrl),
+    MS("ms.runtime.invalid", ConfigManager.RuntimeEndpoints::msBaseUrl),
     ;
 
     val placeholderBaseUrl: String = "https://$placeholderHost/"

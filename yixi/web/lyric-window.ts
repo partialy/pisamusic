@@ -2,11 +2,16 @@ import type {
   DesktopLyricBounds,
   DesktopLyricClockSync,
   DesktopLyricPayload,
+  DesktopLyricSecondaryMode,
   DesktopLyricSettingV2,
   DesktopLyricSnapshot,
   DesktopLyricStyleId,
 } from "../src/types/desktopLyric";
 import { isDesktopLyricStyleId } from "../src/desktopLyric/desktopLyricDefaults";
+import {
+  getSecondaryCapabilities,
+  resolveEffectiveSecondaryMode,
+} from "./desktopLyric/secondaryLyric";
 import {
   createDesktopLyricRenderer,
   type IDesktopLyricRenderer,
@@ -23,6 +28,11 @@ const pauseBtn = document.getElementById("pause-btn") as HTMLElement;
 const lockBtn = document.getElementById("lock-btn") as HTMLElement;
 const lockIcon = document.getElementById("lock-icon") as HTMLElement;
 const unlockIcon = document.getElementById("unlock-icon") as HTMLElement;
+const secondaryControls = document.getElementById("secondary-controls") as HTMLElement | null;
+const secondaryPill = document.getElementById("secondary-pill") as HTMLElement | null;
+const secondaryRomaBtn = document.getElementById("secondary-roma-btn") as HTMLButtonElement | null;
+const secondaryTransBtn = document.getElementById("secondary-trans-btn") as HTMLButtonElement | null;
+const secondarySingleBtn = document.getElementById("secondary-single-btn") as HTMLButtonElement | null;
 
 const initialStyleParam = new URLSearchParams(window.location.search).get("style");
 let activeStyleId: DesktopLyricStyleId = isDesktopLyricStyleId(initialStyleParam)
@@ -78,6 +88,67 @@ function updateLowPower(active: boolean) {
   document.body.classList.toggle("low-power", Boolean(active));
 }
 
+function getEffectiveSecondaryMode(): DesktopLyricSecondaryMode {
+  const preferred: DesktopLyricSecondaryMode = latestSetting?.secondaryLyricMode ?? "translation";
+  return resolveEffectiveSecondaryMode(latestLyric?.lines, preferred);
+}
+
+function updateSecondaryControls() {
+  if (!secondaryControls || !secondaryPill || !secondaryRomaBtn || !secondaryTransBtn || !secondarySingleBtn) {
+    return;
+  }
+  const { hasTranslation, hasRomanization } = getSecondaryCapabilities(latestLyric?.lines);
+  if (!hasTranslation && !hasRomanization) {
+    secondaryControls.style.display = "none";
+    secondaryPill.style.display = "none";
+    secondarySingleBtn.style.display = "none";
+    return;
+  }
+
+  secondaryControls.style.display = "inline-flex";
+  const effective = getEffectiveSecondaryMode();
+  const isOff = effective === "off";
+
+  if (hasTranslation && hasRomanization) {
+    secondaryPill.style.display = "inline-flex";
+    secondarySingleBtn.style.display = "none";
+    secondaryPill.classList.toggle("is-off", isOff);
+
+    const romaActive = effective === "romanization";
+    const transActive = effective === "translation";
+    secondaryRomaBtn.classList.toggle("is-active", romaActive);
+    secondaryTransBtn.classList.toggle("is-active", transActive);
+    secondaryRomaBtn.setAttribute("aria-pressed", String(romaActive));
+    secondaryTransBtn.setAttribute("aria-pressed", String(transActive));
+    secondaryRomaBtn.title = romaActive ? "关闭音译" : "切换为音译";
+    secondaryTransBtn.title = transActive ? "关闭翻译" : "切换为翻译";
+    return;
+  }
+
+  secondaryPill.style.display = "none";
+  secondarySingleBtn.style.display = "inline-flex";
+  const onlyMode: DesktopLyricSecondaryMode = hasTranslation ? "translation" : "romanization";
+  const label = onlyMode === "translation" ? "译" : "音";
+  const name = onlyMode === "translation" ? "翻译" : "音译";
+  const active = effective === onlyMode;
+
+  secondarySingleBtn.textContent = label;
+  secondarySingleBtn.classList.toggle("is-active", active);
+  secondarySingleBtn.classList.toggle("is-off", !active);
+  secondarySingleBtn.setAttribute("aria-pressed", String(active));
+  secondarySingleBtn.title = active ? `关闭${name}` : `开启${name}`;
+  secondarySingleBtn.setAttribute("aria-label", active ? `关闭${name}` : `开启${name}`);
+}
+
+function applySecondaryMode(nextMode: DesktopLyricSecondaryMode) {
+  if (latestSetting) {
+    latestSetting = { ...latestSetting, secondaryLyricMode: nextMode };
+    renderer.setSetting(latestSetting);
+  }
+  updateSecondaryControls();
+  bridge?.setSecondaryMode(nextMode);
+}
+
 function applySnapshot(snapshot: DesktopLyricSnapshot) {
   if (!snapshot) return;
   latestSetting = snapshot.setting;
@@ -90,6 +161,7 @@ function applySnapshot(snapshot: DesktopLyricSnapshot) {
   renderer.syncClock(snapshot.clock);
   updateLocked(snapshot.setting.locked);
   updatePlaying(snapshot.clock.isPlaying);
+  updateSecondaryControls();
 }
 
 // Hover interaction
@@ -143,6 +215,30 @@ document.getElementById("size-up")?.addEventListener("click", (e) => {
 document.getElementById("size-down")?.addEventListener("click", (e) => {
   e.stopPropagation();
   bridge?.adjustFontSize(-2);
+});
+
+secondaryRomaBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const nextMode: DesktopLyricSecondaryMode =
+    getEffectiveSecondaryMode() === "romanization" ? "off" : "romanization";
+  applySecondaryMode(nextMode);
+});
+
+secondaryTransBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const nextMode: DesktopLyricSecondaryMode =
+    getEffectiveSecondaryMode() === "translation" ? "off" : "translation";
+  applySecondaryMode(nextMode);
+});
+
+secondarySingleBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const { hasTranslation, hasRomanization } = getSecondaryCapabilities(latestLyric?.lines);
+  if (!hasTranslation && !hasRomanization) return;
+  const onlyMode: DesktopLyricSecondaryMode = hasTranslation ? "translation" : "romanization";
+  const nextMode: DesktopLyricSecondaryMode =
+    getEffectiveSecondaryMode() === "off" ? onlyMode : "off";
+  applySecondaryMode(nextMode);
 });
 
 // Pointer-based Drag & Resize
@@ -301,12 +397,14 @@ if (bridge) {
       ensureRendererForStyle(setting.style);
       renderer.setSetting(setting);
       updateLocked(setting.locked);
+      updateSecondaryControls();
     }),
   );
   unsubs.push(
     bridge.onLyric((lyric: DesktopLyricPayload) => {
       latestLyric = lyric;
       renderer.setLyric(lyric);
+      updateSecondaryControls();
     }),
   );
   unsubs.push(

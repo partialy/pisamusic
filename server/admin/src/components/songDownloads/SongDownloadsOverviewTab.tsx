@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { fetchSongDownloadOverview, fetchTopDownloadedSongs } from "../../api/songDownloads";
 import { adminCardClasses } from "../../constants/theme";
+import { downloadSourceOptions } from "../../types/musicSources";
 import type { SongDownloadOverviewStats, TopDownloadedSongItem } from "../../types/songDownloads";
 import { resolveSongCoverUrl } from "../../utils/songCover";
 
@@ -209,13 +210,7 @@ export default function SongDownloadsOverviewTab({ themeColor }: { themeColor: s
                 setTopSource(v);
               }}
               className="w-32"
-              options={[
-                { value: "all", label: "全部音源" },
-                { value: "kg", label: "酷狗 (KG)" },
-                { value: "wy", label: "网易云 (WY)" },
-                { value: "kw", label: "酷我 (KW)" },
-                { value: "cloud", label: "网盘 (Cloud)" },
-              ]}
+              options={downloadSourceOptions}
             />
           </Space>
         }

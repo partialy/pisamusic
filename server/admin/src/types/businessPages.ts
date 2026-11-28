@@ -32,6 +32,12 @@ export type AdminPreviewTokenResult = {
   expiresAt: number;
 };
 
+export type H5NavConfig = {
+  enabled: boolean;
+  pageSwitches: Record<string, boolean>;
+  updatedAt: number;
+};
+
 export type BusinessDomainReplaceDiffItem = {
   module: BusinessDomainReplaceTarget;
   location: string;

@@ -30,13 +30,16 @@ const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
 const FeedbackManagementPage = lazy(() => import("./pages/FeedbackManagementPage"));
 const FaultReportsPage = lazy(() => import("./pages/FaultReportsPage"));
 const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
+const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
 const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
+const UserPermissionsPage = lazy(() => import("./pages/UserPermissionsPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const BusinessPagesPage = lazy(() => import("./pages/BusinessPagesPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
+const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
 const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
 const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
@@ -102,10 +105,12 @@ export default function App() {
               <Route path="/dashboard" element={<DashboardRoute />} />
               <Route path="/api-docs" element={<ApiDocsPage />} />
               <Route path="/users" element={<UserManagementPage />} />
+              <Route path="/user-permissions" element={<UserPermissionsPage />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
               <Route path="/devices" element={<DevicesPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
+              <Route path="/music-sources" element={<MusicSourcesPage />} />
               <Route path="/song-downloads" element={<SongDownloadsPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
               <Route path="/listen-together" element={<ListenTogetherManagementPage />} />
@@ -117,6 +122,7 @@ export default function App() {
               <Route path="/business-pages" element={<BusinessPagesPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
+              <Route path="/checkin" element={<CheckinManagementPage />} />
               <Route path="/feedback" element={<FeedbackManagementPage />} />
               <Route path="/fault-reports" element={<FaultReportsPage />} />
               <Route path="/system" element={<SystemConfigPage />} />

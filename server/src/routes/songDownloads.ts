@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { getClientIp } from "../middleware/clientIp";
+import { SongDownloadPermissionDeniedError, SongDownloadSourceDisabledError } from "../db/songDownloadStore";
 import { deviceMessageIdentityFromRequest } from "../middleware/deviceMessageToken";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import {
@@ -41,6 +42,9 @@ songDownloadsRouter.post("/acquire", async (req: Request, res: Response) => {
     });
     return res.json(ok(result));
   } catch (error) {
+    if (error instanceof SongDownloadPermissionDeniedError || error instanceof SongDownloadSourceDisabledError) {
+      return res.status(403).json(fail(error.message, 403));
+    }
     if (error instanceof SongDownloadValidationError) {
       return res.status(error.statusCode).json(fail(error.message, error.statusCode));
     }

@@ -11,8 +11,10 @@ import {
   readReleaseFileById,
   shouldBlock,
 } from "../db/configStore";
-import { readDynamicConfigById } from "../db/dynamicConfigStore";
-import { tokenFromRequest } from "../middleware/requireUserJwt";
+import { readPublicDynamicConfig } from "../services/dynamicConfigService";
+import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
+import { resolveUserPermissions } from "../db/userPermissionStore";
+import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
 import { createPrivateQiniuDownloadUrl } from "../services/qiniuReleaseFiles";
 import { readPublicAnnouncements } from "../services/announcementService";
 import { AnnouncementDeliveryError } from "../services/announcementDelivery";
@@ -31,7 +33,7 @@ import {
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
-import { verifyH5PreviewToken } from "../services/businessPagesService";
+import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
 export const configRouter = Router();
@@ -106,9 +108,32 @@ configRouter.get("/bootstrap", async (_req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(cfg.bootstrap));
+    const permissions = await resolveUserPermissions(null);
+    res.json(ok(applyUserPermissionsToBootstrap(cfg.bootstrap, permissions)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
+configRouter.get("/user-permissions", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
+  try {
+    const rawToken = tokenFromRequest(req);
+    const user = rawToken ? await verifyUserToken(rawToken) : null;
+    if (rawToken && !user) {
+      res.status(401).json(fail("账号登录已失效，请重新登录", 401));
+      return;
+    }
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.json(fail(state.reason, -233));
+      return;
+    }
+    res.json(ok(await getPublicUserPermissionsPayload(user?.id ?? null)));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取用户权限失败";
     res.status(500).json(fail(message, 500));
   }
 });
@@ -235,7 +260,7 @@ configRouter.get("/discover", async (_req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(cfg.discover));
+    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url) }));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -268,6 +293,16 @@ configRouter.get("/h5-preview/verify", async (req, res) => {
   }
 });
 
+configRouter.get("/h5-nav", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.json(ok(readH5NavConfig()));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取 H5 导航配置失败";
+    res.status(500).json(fail(message, 500));
+  }
+});
+
 configRouter.get("/get", async (_req, res) => {
   try {
     const { state } = (await blockedResponse());
@@ -280,18 +315,12 @@ configRouter.get("/get", async (_req, res) => {
       res.status(400).json(fail("id 不能为空", 400));
       return;
     }
-    const item = (await readDynamicConfigById(id));
+    const item = await readPublicDynamicConfig(id);
     if (!item) {
       res.status(404).json(fail("配置不存在", 404));
       return;
     }
-    res.json(
-      ok({
-        id: item.id,
-        type: item.type,
-        content: item.content,
-      }),
-    );
+    res.json(ok(item));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));

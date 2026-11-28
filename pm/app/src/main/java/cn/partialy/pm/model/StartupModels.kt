@@ -39,4 +39,5 @@ data class AndroidStartupData(
     val account: StartupAccountPayload = StartupAccountPayload(),
     val unreadMessages: DirectMessageUnreadPage = DirectMessageUnreadPage(),
     val sidebarMenu: SidebarMenuConfigDto? = null,
+    val userPermissions: BootstrapUserPermissions? = null,
 )

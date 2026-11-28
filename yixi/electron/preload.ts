@@ -51,6 +51,15 @@ const windowIpc = {
   openAnnouncementAction: (action: import("../src/types/announcement").AnnouncementWebAction) =>
     ipcRenderer.invoke("window:open-announcement-action", cloneIpcPayload(action)),
   getDiscoverPage: () => ipcRenderer.invoke("discover:get-page"),
+  prepareWebHostPage: (url: string) => ipcRenderer.invoke("webhost:prepare-page", url),
+  syncWebHostTheme: (theme: boolean | import("../src/types/sidebarMenu").WebHostThemeState) =>
+    ipcRenderer.invoke("webhost:sync-theme", cloneIpcPayload(theme)),
+  resolveWebHostH5Url: (routePath: string) => ipcRenderer.invoke("webhost:resolve-h5-url", routePath),
+  onWebHostOpenLogin: (callback: () => void) => on("webhost:open-login", callback),
+  onWebHostNavigateBack: (callback: () => void) => on("webhost:navigate-back", callback),
+  onWebHostSetTitle: (callback: (title: string) => void) => on("webhost:set-title", callback),
+  onWebHostOpenInApp: (callback: (payload: import("../src/types/sidebarMenu").WebHostOpenRoutePayload) => void) =>
+    on("webhost:open-in-app", callback),
   onHideWindow: (cb: () => void) => on("window:hide", cb),
   onWindowMaximized: (callback: () => void) => on("window:maximized", callback),
   onWindowUnmaximized: (callback: () => void) => on("window:unmaximized", callback),
@@ -257,11 +266,17 @@ const libraryIpc = {
 const systemIpc = {
   getAppVersion: () => ipcRenderer.invoke("system:get-app-version"),
   getBootstrapConfig: () => ipcRenderer.invoke("system:get-bootstrap"),
+  getLoginPageNotice: () => ipcRenderer.invoke("system:get-login-page-notice"),
   getStartupServiceState: () => ipcRenderer.invoke("system:get-startup-service-state"),
+  refreshDesktopStartup: () => ipcRenderer.invoke("system:refresh-desktop-startup"),
+  refreshUserPermissions: () => ipcRenderer.invoke("system:refresh-user-permissions"),
+  onRuntimeConfigChanged: (callback: () => void) => on("system:runtime-config-changed", callback),
   getRuntimeEndpoints: (fresh?: boolean) =>
     ipcRenderer.invoke("system:get-runtime-endpoints", fresh),
   getAnnouncements: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("system:get-announcements", options),
+  getSidebarMenu: (options?: { forceRefresh?: boolean }) =>
+    ipcRenderer.invoke("system:get-sidebar-menu", options),
   markAnnouncementRead: (id: string) => ipcRenderer.invoke("system:mark-announcement-read", id),
   getAboutInfo: () => ipcRenderer.invoke("system:get-about-info"),
   getAppShare: () => ipcRenderer.invoke("system:get-app-share"),
@@ -279,6 +294,10 @@ const systemIpc = {
       data: ArrayBuffer;
     }[];
   }) => ipcRenderer.invoke("system:submit-feedback", payload),
+  listFeedback: (payload?: { offset?: number; limit?: number }) =>
+    ipcRenderer.invoke("system:list-feedback", cloneIpcPayload(payload ?? {})),
+  getFeedbackDetail: (id: string) =>
+    ipcRenderer.invoke("system:get-feedback-detail", id),
 };
 
 const accountIpc = {
@@ -329,10 +348,11 @@ const shareIpc = {
 
 const musicApiIpc = {
   searchMusic: (payload: {
-    source: "kg" | "wy" | "kw";
+    source: string;
     keywords: string;
     page?: number;
     pageSize?: number;
+    searchRoute?: "legacy" | "music-service";
   }) => ipcRenderer.invoke("music:search", cloneIpcPayload(payload)),
   searchSuggest: (payload: { source?: "wy"; keywords: string }) =>
     ipcRenderer.invoke("music:search-suggest", cloneIpcPayload(payload)),
@@ -375,17 +395,18 @@ const musicApiIpc = {
   getDynamicCover: (payload: { source: "wy"; id: string | number }) =>
     ipcRenderer.invoke("music:dynamic-cover", cloneIpcPayload(payload)),
   resolveMusicUrl: (payload: {
-    source: "kg" | "wy" | "kw";
+    source: string;
     id: string;
     qualityKey?: string;
     quality?: string;
     br?: number;
     level?: string;
+    musicServiceExtra?: Record<string, string>;
   }) => ipcRenderer.invoke("music:resolve-url", cloneIpcPayload(payload)),
   resolvePlayableUrl: (track: any) =>
     ipcRenderer.invoke("music:resolve-playable-url", cloneIpcPayload(track)),
   fetchLyrics: (payload: {
-    source: "kg" | "wy" | "kw";
+    source: string;
     id?: string;
     hash?: string;
   }) => ipcRenderer.invoke("music:fetch-lyrics", cloneIpcPayload(payload)),
@@ -407,6 +428,10 @@ const cookieApiIpc = {
     ipcRenderer.invoke("cookie:account-profile", cloneIpcPayload(payload)),
   refreshCookieAccount: (payload: { source: "kg" | "wy" }) =>
     ipcRenderer.invoke("cookie:refresh-account", cloneIpcPayload(payload)),
+  getCookieRefreshState: () => ipcRenderer.invoke("cookie:refresh-state"),
+  setCookieAutoRefresh: (enabled: boolean) =>
+    ipcRenderer.invoke("cookie:set-auto-refresh", Boolean(enabled)),
+  refreshAllCookieAccounts: () => ipcRenderer.invoke("cookie:refresh-all"),
   getCookieDebugUserInfo: (source: "kg" | "wy") =>
     ipcRenderer.invoke("cookie:debug-user-info", source),
   exportCookieFiles: () => ipcRenderer.invoke("cookie:export-files"),

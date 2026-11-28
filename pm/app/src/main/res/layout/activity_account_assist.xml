@@ -11,7 +11,7 @@
     <ImageButton
         android:id="@+id/accountAssistBackButton"
         style="@style/Widget.Pm.PageLeadingAction"
-        android:layout_marginTop="36dp"
+        android:layout_marginTop="4dp"
         android:contentDescription="@string/account_login_back"
         android:src="@drawable/ic_back_24"
         app:layout_constraintStart_toStartOf="parent"

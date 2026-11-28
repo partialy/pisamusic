@@ -2,6 +2,18 @@ import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
+import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
+import {
+  applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, musicSourceTrustedEndpoints,
+  normalizeMusicSources, projectLegacyMusicConfig, projectMusicEndpoints, type PublicMusicSources,
+} from "../../config/musicSources";
+import { MUSIC_SERVICE_SOURCES_KEY, readMusicServiceConfig, readStoredMusicSources, writeMusicSources } from "./musicSourcesStore";
+import {
+  DEFAULT_STANDARD_BATCH_LIMIT,
+  DEFAULT_VIP_BATCH_LIMIT,
+  getBatchDownloadPolicyConfig,
+  type BatchDownloadPolicyConfig,
+} from "../songDownloadStore";
 
 export type AppUpdate = {
   latestVersion: string;
@@ -50,10 +62,16 @@ export type EmailConfig = {
   providers: EmailProviderConfig[];
 };
 
+import type { PublicUserPermissions } from "../userPermissionStore";
+
 export type BootstrapConfig = {
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
+  musicService: MusicServiceConfig;
+  musicSources?: PublicMusicSources;
+  batchDownload?: BatchDownloadPolicyConfig;
+  userPermissions?: PublicUserPermissions;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -133,6 +151,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     endpoints: {
       auth: "https://gateway.partialy.cn/auth-service",
       music: "https://gateway.partialy.cn/music-service",
+      msBaseUrl: "https://gateway.partialy.cn/music-service/",
       stream: "https://gateway.partialy.cn/stream-service",
       account: "https://gateway.partialy.cn/account-service",
       config: "https://pm.hs.partialy.cn/api/config/get",
@@ -171,6 +190,11 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       cloudMusicUserSubmit: "https://pm.hs.partialy.cn/api/cloud-music/submit",
       cloudMusicUserHistory: "https://pm.hs.partialy.cn/api/cloud-music/submit/history",
       cloudMusicUserResubmit: "https://pm.hs.partialy.cn/api/cloud-music/submit/resubmit",
+    },
+    musicService: { enabledSources: [] },
+    batchDownload: {
+      standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
+      vipLevelMax: { "1": DEFAULT_VIP_BATCH_LIMIT },
     },
     gatewaySign: {
       secret: "gateway-sign-secret",
@@ -432,6 +456,13 @@ export async function replaceAppConfigWithDb(db: DbTransaction, config: AppConfi
       [key, value, index],
     );
   }
+  // 启动配置的内部记录，保持与端点在同一事务内提交。
+  await db.execute(
+    db.dialect === "mysql"
+      ? "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_at = VALUES(updated_at)"
+      : "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+    [MUSIC_SERVICE_SOURCES_KEY, "music-service 试运行音源", JSON.stringify(config.bootstrap.musicService.enabledSources), now],
+  );
 
   await replaceContentPage(db, "agreement", config.agreement);
   await replaceContentPage(db, "privacy", config.privacy);
@@ -642,10 +673,13 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
         updater_startup_delay: number;
       }
     | undefined;
-  const endpoints = (await db.query(
+  const endpointRows = (await db.query(
     "SELECT `key`, value FROM bootstrap_endpoints ORDER BY sort_order ASC, `key` ASC",
     [],
   )) as { key: string; value: string }[];
+  const endpoints = Object.fromEntries(endpointRows.map((row) => [row.key, row.value]));
+  const legacyMusicService = await readMusicServiceConfig(db, endpoints.msBaseUrl);
+  const managedSources = await readStoredMusicSources(db) ?? migrateMusicSources(endpoints, legacyMusicService);
   const pages = (await db.query("SELECT code, title, content, version FROM content_pages", [])) as {
     code: string;
     title: string;
@@ -733,7 +767,10 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     bootstrap: {
       version: settings?.bootstrap_version ?? DEFAULT_APP_CONFIG.bootstrap.version,
       updatedAt: settings?.bootstrap_updated_at ?? DEFAULT_APP_CONFIG.bootstrap.updatedAt,
-      endpoints: Object.fromEntries(endpoints.map((row) => [row.key, row.value])),
+      endpoints: projectMusicEndpoints(managedSources, endpoints),
+      musicService: projectLegacyMusicConfig(managedSources),
+      musicSources: effectiveMusicSources(managedSources),
+      batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
         as: settings?.gateway_as ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.as ?? "",
@@ -789,7 +826,13 @@ export async function saveAppConfigSectionsWithDb(
   db: DbTransaction,
   sections: EditableAppConfigSections,
 ): Promise<AppConfig> {
+  if (db.dialect === "mysql") await db.queryOne("SELECT id FROM app_settings WHERE id = 1 FOR UPDATE");
   const current = await readAppConfigWithDb(db);
+  const updatedEndpoints = sections.bootstrap?.endpoints;
+  const currentMsBaseUrl = current.bootstrap.endpoints.msBaseUrl;
+  const endpoints = updatedEndpoints && updatedEndpoints.msBaseUrl === undefined && currentMsBaseUrl !== undefined
+    ? { ...updatedEndpoints, msBaseUrl: currentMsBaseUrl }
+    : updatedEndpoints ?? current.bootstrap.endpoints;
   const next: AppConfig = {
     ...current,
     availability: sections.availability ?? current.availability,
@@ -797,7 +840,7 @@ export async function saveAppConfigSectionsWithDb(
     bootstrap: {
       ...current.bootstrap,
       ...(sections.bootstrap ?? {}),
-      endpoints: sections.bootstrap?.endpoints ?? current.bootstrap.endpoints,
+      endpoints,
       gatewaySign: sections.bootstrap?.gatewaySign ?? current.bootstrap.gatewaySign,
       updater: {
         desktop: normalizeDesktopUpdaterConfig(
@@ -819,6 +862,17 @@ export async function saveAppConfigSectionsWithDb(
     about: sections.about ?? current.about,
     discover: sections.discover ?? current.discover,
   };
+  if (sections.bootstrap?.endpoints || sections.bootstrap?.musicService) {
+    const previous = await readStoredMusicSources(db) ?? migrateMusicSources(current.bootstrap.endpoints, current.bootstrap.musicService);
+    const requested = applyLegacyMusicChanges(previous, sections.bootstrap.endpoints, sections.bootstrap.musicService);
+    const music = normalizeMusicSources(requested, previous, musicSourceTrustedEndpoints(current.bootstrap.endpoints));
+    if (sections.bootstrap.musicService || sections.bootstrap.endpoints?.msBaseUrl !== undefined) {
+      validateMusicServiceConfig(music.serviceBaseUrl, { enabledSources: sections.bootstrap.musicService?.enabledSources ?? [] });
+    }
+    await writeMusicSources(db, music);
+    next.bootstrap.endpoints = projectMusicEndpoints(music, endpoints);
+    next.bootstrap.musicService = projectLegacyMusicConfig(music);
+  }
   await replaceAppConfigWithDb(db, next);
   return await readAppConfigWithDb(db);
 }

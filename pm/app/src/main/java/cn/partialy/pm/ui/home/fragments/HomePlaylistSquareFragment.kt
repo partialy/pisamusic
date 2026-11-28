@@ -9,6 +9,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.databinding.FragmentHomePlaylistSquareBinding
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
@@ -47,6 +48,7 @@ class HomePlaylistSquareFragment : Fragment() {
 
     private fun setupRefresh() {
         binding.swipeRefreshLayout.setOnRefreshListener {
+            (activity as? MainActivity)?.refreshStartupFromHome()
             viewModel.refresh()
         }
     }

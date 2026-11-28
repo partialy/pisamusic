@@ -1,20 +1,40 @@
 import { randomUUID } from "node:crypto";
 import { configManager } from "../config/configManager";
+import { effectiveMusicSources, isMusicSourceId, migrateMusicSources, type MusicSourceId } from "../config/musicSources";
 import { getBeijingPeriodKeys, type BeijingPeriodKeys } from "../utils/beijingTime";
 import { getAppDb } from "./appDb";
 import type { DbClient, DbTransaction } from "./core/types";
+import { readMusicServiceConfig, readStoredMusicSources } from "./system/musicSourcesStore";
+import { resolveUserPermissions } from "./userPermissionStore";
+
+export class SongDownloadSourceDisabledError extends Error {}
+export class SongDownloadPermissionDeniedError extends Error {}
 
 export type SongDownloadSubjectType = "user" | "device";
-export type SongDownloadSource = "kg" | "wy" | "kw" | "cloud";
+export type SongDownloadSource = MusicSourceId | "cloud";
+
+export function isSongDownloadSource(source: string): source is SongDownloadSource {
+  return source === "cloud" || isMusicSourceId(source);
+}
 export type SongDownloadPlatform = "android" | "desktop";
 export type SongDownloadTierSource = "override" | "vip" | "standard" | "guest";
-export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge";
+export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge" | "daily_checkin";
 
 export type QuotaLimits = {
   daily: number | null;
   weekly: number | null;
   monthly: number | null;
   total: number | null;
+};
+
+export const DEFAULT_STANDARD_BATCH_LIMIT = 10;
+export const DEFAULT_VIP_BATCH_LIMIT = 100;
+export const MIN_BATCH_LIMIT = 1;
+export const MAX_BATCH_LIMIT = 5000;
+
+export type BatchDownloadPolicyConfig = {
+  standardMax: number;
+  vipLevelMax: Record<string, number>;
 };
 
 export type VipTierConfig = {
@@ -24,6 +44,7 @@ export type VipTierConfig = {
   weekly: number | null;
   monthly: number | null;
   total: number | null;
+  batchLimit: number;
   updatedAt: number;
 };
 
@@ -143,29 +164,83 @@ export function getRegisterGiftExtraCount(): number {
   return Math.trunc(val);
 }
 
+function clampBatchLimit(raw: unknown, fallback: number): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  const intVal = Math.trunc(num);
+  if (intVal < MIN_BATCH_LIMIT || intVal > MAX_BATCH_LIMIT) return fallback;
+  return intVal;
+}
+
+export function getStandardBatchLimit(): number {
+  return clampBatchLimit(configManager.get("songDownload.standardBatchLimit", DEFAULT_STANDARD_BATCH_LIMIT), DEFAULT_STANDARD_BATCH_LIMIT);
+}
+
+export function getVipBatchLimitsMap(): Record<string, number> {
+  const raw = configManager.get<Record<string, unknown>>("songDownload.vipBatchLimits", { "1": DEFAULT_VIP_BATCH_LIMIT });
+  const result: Record<string, number> = { "1": DEFAULT_VIP_BATCH_LIMIT };
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      const level = Number(key);
+      const limit = Number(value);
+      if (
+        Number.isInteger(level) &&
+        level >= 1 &&
+        level <= 1000 &&
+        Number.isInteger(limit) &&
+        limit >= MIN_BATCH_LIMIT &&
+        limit <= MAX_BATCH_LIMIT
+      ) {
+        result[String(level)] = limit;
+      }
+    }
+  }
+  return result;
+}
+
+export function getBatchDownloadPolicyConfig(): BatchDownloadPolicyConfig {
+  return {
+    standardMax: getStandardBatchLimit(),
+    vipLevelMax: getVipBatchLimitsMap(),
+  };
+}
+
 /** 兼容旧调用名称，当前映射到游客兜底限制。 */
 export function getDefaultQuotaLimits(): QuotaLimits {
   return getGuestQuotaLimits();
 }
 
-function mapVipTierRow(row: VipTierRow): VipTierConfig {
+function mapVipTierRow(row: VipTierRow, vipBatchLimits: Record<string, number>): VipTierConfig {
+  const level = Number(row.level);
+  const fallbackLimit = vipBatchLimits["1"] ?? DEFAULT_VIP_BATCH_LIMIT;
   return {
-    level: Number(row.level),
-    name: row.name || `VIP ${row.level}档`,
+    level,
+    name: row.name || `VIP ${level}档`,
     daily: row.daily_limit === null ? null : Math.max(0, Number(row.daily_limit)),
     weekly: row.weekly_limit === null ? null : Math.max(0, Number(row.weekly_limit)),
     monthly: row.monthly_limit === null ? null : Math.max(0, Number(row.monthly_limit)),
     total: row.total_limit === null ? null : Math.max(0, Number(row.total_limit)),
+    batchLimit: vipBatchLimits[String(level)] ?? fallbackLimit,
     updatedAt: Number(row.updated_at) || 0,
   };
 }
 
 export async function listVipTiers(db: DbClient | DbTransaction = getAppDb()): Promise<VipTierConfig[]> {
+  const vipBatchLimits = getVipBatchLimitsMap();
   const rows = await db.query<VipTierRow>("SELECT * FROM song_download_vip_tiers ORDER BY level ASC");
   if (!rows.length) {
-    return [{ level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, updatedAt: 0 }];
+    return [{
+      level: 1,
+      name: "VIP 1档",
+      daily: null,
+      weekly: null,
+      monthly: null,
+      total: null,
+      batchLimit: vipBatchLimits["1"] ?? DEFAULT_VIP_BATCH_LIMIT,
+      updatedAt: 0,
+    }];
   }
-  return rows.map(mapVipTierRow);
+  return rows.map((row) => mapVipTierRow(row, vipBatchLimits));
 }
 
 export async function saveVipTiers(tiers: Array<{
@@ -471,6 +546,26 @@ export async function acquireDownloadQuotaTx(
         requiredCount,
         quota: computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap),
       };
+    }
+
+    const permissions = await resolveUserPermissions(input.userId, tx);
+    if (!permissions.downloadEnabled) {
+      throw new SongDownloadPermissionDeniedError("当前账号暂无下载权限");
+    }
+
+    let sources = await readStoredMusicSources(tx);
+    if (!sources && input.items.some(({ source }) => !["kg", "wy", "kw", "cloud"].includes(source))) {
+      const endpoint = await tx.queryOne<{ value: string }>(
+        "SELECT value FROM bootstrap_endpoints WHERE `key` = ?", ["msBaseUrl"],
+      );
+      const msBaseUrl = endpoint?.value ?? "";
+      sources = migrateMusicSources({ msBaseUrl }, await readMusicServiceConfig(tx, msBaseUrl));
+    }
+    if (sources) {
+      const effective = effectiveMusicSources(sources).sources;
+      const blocked = input.items.find(({ source }) => source !== "cloud" &&
+        !effective[source].capabilities.includes("download"));
+      if (blocked) throw new SongDownloadSourceDisabledError(`音源 ${blocked.source} 暂不支持下载`);
     }
 
     // 2. 加锁读取配额行（MySQL 提前 INSERT IGNORE 确保排他锁）

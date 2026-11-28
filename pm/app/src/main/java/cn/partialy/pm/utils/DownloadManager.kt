@@ -2,6 +2,7 @@ package cn.partialy.pm.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import cn.partialy.pm.network.musicservice.musicServiceMediaHeaders
 import android.os.Handler
 import android.os.Looper
 import cn.partialy.pm.R
@@ -163,6 +164,7 @@ class DownloadManager private constructor(private val context: Context) {
             album,
             lyric,
             sourceInfo,
+            musicServiceMediaHeaders(songInfo.type, url),
             javaCallback,
         )
     }

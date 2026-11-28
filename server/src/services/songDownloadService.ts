@@ -3,11 +3,11 @@ import type { PublicUser } from "../db/userStore";
 import {
   acquireDownloadQuotaTx,
   getDownloadQuotaSnapshot,
+  isSongDownloadSource,
   type SongDownloadAcquireItemInput,
   type SongDownloadAcquireResult,
   type SongDownloadPlatform,
   type SongDownloadQuotaSnapshot,
-  type SongDownloadSource,
   type SongDownloadSubjectType,
 } from "../db/songDownloadStore";
 
@@ -21,7 +21,6 @@ export class SongDownloadValidationError extends Error {
   }
 }
 
-const VALID_SOURCES = new Set<SongDownloadSource>(["kg", "wy", "kw", "cloud"]);
 const CLIENT_BATCH_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const MAX_BATCH_ITEMS = 5000;
 
@@ -81,8 +80,8 @@ export async function acquireSongDownloads(params: {
     if (!isRecord(raw)) {
       throw new SongDownloadValidationError(`items[${i}] 必须是对象`);
     }
-    const source = clipText(raw.source, 32) as SongDownloadSource;
-    if (!VALID_SOURCES.has(source)) {
+    const source = clipText(raw.source, 32);
+    if (!isSongDownloadSource(source)) {
       throw new SongDownloadValidationError(`items[${i}].source 不受支持`);
     }
     const songId = clipText(raw.songId, 191);

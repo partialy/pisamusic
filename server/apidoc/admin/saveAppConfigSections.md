@@ -25,12 +25,16 @@
 | :--- | :--- | :--- | :--- |
 | `availability` | `object` | 否 | 服务可用性开关与停机维护说明 |
 | `email` | `object` | 否 | 邮件网关 URL、当前 provider 与 providers 列表 |
-| `bootstrap` | `object` | 否 | 启动端点、网关验签密钥与 PC 自动更新配置 |
+| `bootstrap` | `object` | 否 | 启动端点、PM music-service 试运行、网关验签密钥与 PC 自动更新配置 |
 | `releases` | `object` | 否 | Android / PC 双端当前发布配置 |
 | `agreement` | `object` | 否 | 服务协议 `{ title, content }`；`content` 为纯文本，支持 `\\n` 换行，提交的 `version` 会被忽略并由服务端按实际变化递增 |
 | `privacy` | `object` | 否 | 隐私政策 `{ title, content }`；`content` 为纯文本，支持 `\\n` 换行 |
 | `about` | `object` | 否 | 关于软件信息 |
 | `discover` | `object` | 否 | 发现页配置 `{ url, updatedAt }` |
+
+`bootstrap.musicService.enabledSources` 是旧后台兼容字段，接受 `kw`、`qq`、`soda`、`migu`。旧端点和开关更新仍经过音源配置校验，逐源覆盖和能力配置由[音源配置接口](./musicSources.md)维护。
+
+`bootstrap.endpoints` 仍按整组提交，修改地址时需一并保留其他端点。省略 `msBaseUrl` 时保留原值，提交空字符串可清除地址，且须确保两种音源均关闭。
 
 ### 请求示例
 

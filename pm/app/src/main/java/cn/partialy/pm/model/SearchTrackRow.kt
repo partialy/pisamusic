@@ -1,7 +1,7 @@
 package cn.partialy.pm.model
 
 /**
- * 搜索单曲列表统一行模型（酷狗 / 网易 / 酷我）。
+ * 搜索单曲列表统一行模型。
  */
 data class SearchTrackRow(
     val stableId: String,
@@ -10,9 +10,11 @@ data class SearchTrackRow(
     val coverUrl: String,
     val durationSec: Int?,
     val source: SongType,
-    /** KG: hash；WY/KW: 数字 id 字符串 */
+    /** 音源原生播放标识。 */
     val playRef: String,
     val album: String? = null,
+    val showKuwoMusicServiceLabel: Boolean = false,
+    val musicServiceExtra: Map<String, String>? = null,
 ) {
     fun toSongInfo(): SongInfo = SongInfo(
         id = playRef,
@@ -23,5 +25,7 @@ data class SearchTrackRow(
         album = album,
         lyric = null,
         duration = durationSec,
+        durationMs = durationSec?.toLong()?.times(1000L),
+        musicServiceExtra = musicServiceExtra,
     )
 }

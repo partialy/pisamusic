@@ -1,4 +1,5 @@
 export type CookieSource = "kg" | "wy";
+export type CookieLoginValidity = "valid" | "expired" | "unchecked";
 
 export type CookieEntry = {
   name: string;
@@ -14,6 +15,8 @@ export type CookieFileData = {
 export type CookieAccountProfile = {
   source: CookieSource;
   loggedIn: boolean;
+  hasCookie: boolean;
+  validity: CookieLoginValidity;
   userId: string;
   nickname: string;
   avatar: string;
@@ -29,6 +32,22 @@ export type CookieRefreshResult = {
   message: string;
   profile?: CookieAccountProfile;
   lastRefreshAt?: string;
+};
+
+export type CookieAutoRefreshState = {
+  autoRefresh: boolean;
+  refreshing: boolean;
+  lastAttemptAt: number;
+  lastSucceeded: boolean | null;
+  lastFailedSources: CookieSource[];
+};
+
+export type CookieBatchRefreshResult = {
+  skipped: boolean;
+  succeeded: boolean;
+  failedSources: CookieSource[];
+  results: CookieRefreshResult[];
+  state: CookieAutoRefreshState;
 };
 
 export type KgQrLoginSnapshot = {

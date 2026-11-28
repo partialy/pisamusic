@@ -29,6 +29,8 @@ import {
   issueUserAuthToken,
   type UserAuthTokenResult,
 } from "./userTokenService";
+import { resolveUserPermissions, type PublicUserPermissions } from "../db/userPermissionStore";
+import { applyUserPermissionsToBootstrap } from "./userPermissionService";
 
 export class StartupServiceBlockedError extends Error {
   readonly code = -233;
@@ -57,6 +59,7 @@ export type AndroidStartupResult = {
   account: StartupAccountPayload;
   unreadMessages: DirectMessageUnreadPage;
   sidebarMenu: PublicSidebarMenuConfig;
+  userPermissions: PublicUserPermissions;
 };
 
 export type DesktopStartupResult = {
@@ -68,6 +71,8 @@ export type DesktopStartupResult = {
   announcements: Announcement[];
   account: StartupAccountPayload;
   unreadMessages: DirectMessageUnreadPage;
+  sidebarMenu: PublicSidebarMenuConfig;
+  userPermissions: PublicUserPermissions;
 };
 
 export type ExecuteStartupInput = {
@@ -145,7 +150,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     }, true),
   ]);
 
-  const [account, unreadMessages] = await Promise.all([
+  const [account, unreadMessages, userPermissions] = await Promise.all([
     resolveAccountPayload(rawToken, authedUser),
     listUnreadForIdentity(
       {
@@ -154,10 +159,13 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
       },
       body.unreadMessageLimit ?? body.directMessageLimit,
     ),
+    resolveUserPermissions(authedUser?.id ?? null),
   ]);
 
   return {
     cfg,
+    bootstrap: applyUserPermissionsToBootstrap(cfg.bootstrap, userPermissions),
+    userPermissions,
     device,
     announcements,
     account,
@@ -190,7 +198,7 @@ export async function executeAndroidStartup(
   };
 
   return {
-    bootstrap: common.cfg.bootstrap,
+    bootstrap: common.bootstrap,
     update,
     agreement: common.agreement,
     device: common.device,
@@ -198,6 +206,7 @@ export async function executeAndroidStartup(
     account: common.account,
     unreadMessages: common.unreadMessages,
     sidebarMenu,
+    userPermissions: common.userPermissions,
   };
 }
 
@@ -208,11 +217,16 @@ export async function executeAndroidStartup(
 export async function executeDesktopStartup(
   input: ExecuteDesktopStartupInput,
 ): Promise<DesktopStartupResult> {
-  const common = await executeStartupCommon({
-    input,
-    deviceKind: "desktop",
-    reportDevice: reportDesktopDevice,
-  });
+  const body = asObject(input.rawBody);
+  const schemaVersion = parseSidebarMenuSchemaVersion(body.sidebarMenuSchemaVersion);
+  const [common, sidebarMenu] = await Promise.all([
+    executeStartupCommon({
+      input,
+      deviceKind: "desktop",
+      reportDevice: reportDesktopDevice,
+    }),
+    readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
+  ]);
 
   const desktopRelease = common.cfg.releases.desktop;
   const update: ReleaseInfo = {
@@ -222,13 +236,15 @@ export async function executeDesktopStartup(
 
   return {
     serverTime: Date.now(),
-    bootstrap: common.cfg.bootstrap,
+    bootstrap: common.bootstrap,
     update,
     agreement: common.agreement,
     device: common.device,
     announcements: common.announcements,
     account: common.account,
     unreadMessages: common.unreadMessages,
+    sidebarMenu,
+    userPermissions: common.userPermissions,
   };
 }
 

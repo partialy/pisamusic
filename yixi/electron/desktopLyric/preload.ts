@@ -4,6 +4,7 @@ import type {
   DesktopLyricClockSync,
   DesktopLyricControlAction,
   DesktopLyricPayload,
+  DesktopLyricSecondaryMode,
   DesktopLyricSettingV2,
   DesktopLyricSnapshot,
   DesktopLyricWindowBridge,
@@ -19,6 +20,9 @@ const desktopLyricWindowBridge: DesktopLyricWindowBridge = {
   },
   setLocked: (locked: boolean) => {
     ipcRenderer.send("desktop-lyric-window:set-locked", locked);
+  },
+  setSecondaryMode: (mode: DesktopLyricSecondaryMode) => {
+    ipcRenderer.send("desktop-lyric-window:set-secondary-mode", mode);
   },
   adjustFontSize: (delta: -2 | 2) => {
     ipcRenderer.send("desktop-lyric-window:adjust-font-size", delta);

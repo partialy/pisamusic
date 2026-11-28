@@ -83,6 +83,7 @@
   --field-shadow: none;
   --header-glass-bg: rgba(254, 254, 254, 0.86);
   --header-border-color: rgba(230, 232, 236, 0.9);
+  --calendar-outside: #c4c8d0;
   --status-bar-height: 0px;
   --navigation-bar-height: 0px;
 }
@@ -166,6 +167,11 @@
   --field-shadow: none;
   --header-glass-bg: rgba(23, 25, 29, 0.86);
   --header-border-color: rgba(46, 51, 61, 0.9);
+  --calendar-outside: #484d58;
+}
+
+.text-calendar-outside {
+  color: var(--calendar-outside);
 }
 
 html,
@@ -254,3 +260,230 @@ body {
 .h5-safe-bottom {
   padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--navigation-bar-height, 0px)) + 28px);
 }
+
+/* 音质说明的 Tabs 通过横向触控滚动，隐藏组件自带的滚动按钮和滚动条。 */
+.h5-scrollable-tabs .tabs__list-container__scroll-prev,
+.h5-scrollable-tabs .tabs__list-container__scroll-next {
+  display: none;
+}
+
+.h5-scrollable-tabs .tabs__list-container__scroller {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.h5-scrollable-tabs .tabs__list-container__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* PM 音源标签静态角标色板（亮/暗主题均采用静态色值，兼容旧 WebView） */
+.h5-source-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 5px;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+:root,
+.light,
+[data-theme="light"] {
+  --source-kg-border: #66b1ff;
+  --source-kg-bg: #ecf5ff;
+  --source-kg-fg: #1d6fd6;
+
+  --source-wy-border: #f89898;
+  --source-wy-bg: #fef0f0;
+  --source-wy-fg: #c93b3b;
+
+  --source-qq-border: #76be83;
+  --source-qq-bg: #edf8ef;
+  --source-qq-fg: #26783b;
+
+  --source-migu-border: #da868c;
+  --source-migu-bg: #fcecee;
+  --source-migu-fg: #9c3d49;
+
+  --source-soda-border: #63ac83;
+  --source-soda-bg: #e5f4eb;
+  --source-soda-fg: #23714b;
+
+  --source-fivesing-border: #ac92cb;
+  --source-fivesing-bg: #f4ecfa;
+  --source-fivesing-fg: #69498e;
+
+  --source-bilibili-border: #dd85ae;
+  --source-bilibili-bg: #fdedf5;
+  --source-bilibili-fg: #a03367;
+
+  --source-apple-border: #de717a;
+  --source-apple-bg: #fdebed;
+  --source-apple-fg: #a9243b;
+
+  --source-spotify-border: #5bb97d;
+  --source-spotify-bg: #e7f7ed;
+  --source-spotify-fg: #197a41;
+}
+
+.dark,
+[data-theme="dark"] {
+  --source-kg-border: #66b1ff;
+  --source-kg-bg: #1a2f4a;
+  --source-kg-fg: #79bbff;
+
+  --source-wy-border: #f89898;
+  --source-wy-bg: #3a2424;
+  --source-wy-fg: #fab6b6;
+
+  --source-qq-border: #81c48c;
+  --source-qq-bg: #233c2a;
+  --source-qq-fg: #ace2af;
+
+  --source-migu-border: #df909a;
+  --source-migu-bg: #3b2227;
+  --source-migu-fg: #ffc0c8;
+
+  --source-soda-border: #79c596;
+  --source-soda-bg: #1c3829;
+  --source-soda-fg: #a8e8bc;
+
+  --source-fivesing-border: #c5a5eb;
+  --source-fivesing-bg: #2f243d;
+  --source-fivesing-fg: #e1ccff;
+
+  --source-bilibili-border: #f094be;
+  --source-bilibili-bg: #3c2130;
+  --source-bilibili-fg: #ffbbd8;
+
+  --source-apple-border: #f88393;
+  --source-apple-bg: #3d2127;
+  --source-apple-fg: #ffacb7;
+
+  --source-spotify-border: #68d391;
+  --source-spotify-bg: #193826;
+  --source-spotify-fg: #9ae6b4;
+}
+
+.h5-source-badge--kg {
+  border-color: var(--source-kg-border);
+  background-color: var(--source-kg-bg);
+  color: var(--source-kg-fg);
+}
+
+.h5-source-badge--wy {
+  border-color: var(--source-wy-border);
+  background-color: var(--source-wy-bg);
+  color: var(--source-wy-fg);
+}
+
+.h5-source-badge--qq {
+  border-color: var(--source-qq-border);
+  background-color: var(--source-qq-bg);
+  color: var(--source-qq-fg);
+}
+
+.h5-source-badge--migu {
+  border-color: var(--source-migu-border);
+  background-color: var(--source-migu-bg);
+  color: var(--source-migu-fg);
+}
+
+.h5-source-badge--soda {
+  border-color: var(--source-soda-border);
+  background-color: var(--source-soda-bg);
+  color: var(--source-soda-fg);
+}
+
+.h5-source-badge--fivesing {
+  border-color: var(--source-fivesing-border);
+  background-color: var(--source-fivesing-bg);
+  color: var(--source-fivesing-fg);
+}
+
+.h5-source-badge--bilibili {
+  border-color: var(--source-bilibili-border);
+  background-color: var(--source-bilibili-bg);
+  color: var(--source-bilibili-fg);
+}
+
+.h5-source-badge--apple {
+  border-color: var(--source-apple-border);
+  background-color: var(--source-apple-bg);
+  color: var(--source-apple-fg);
+}
+
+.h5-source-badge--spotify {
+  border-color: var(--source-spotify-border);
+  background-color: var(--source-spotify-bg);
+  color: var(--source-spotify-fg);
+}
+
+/* H5 右上角导航浮动卡片：右上角锚点缩放 + 渐显/渐隐微动画（全量静态色值） */
+.h5-nav-card {
+  transform-origin: top right;
+  background-color: var(--overlay);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(18, 18, 18, 0.12), 0 2px 8px rgba(18, 18, 18, 0.06);
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.84);
+  transition:
+    opacity 150ms cubic-bezier(0.4, 0, 1, 1),
+    transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.dark .h5-nav-card,
+[data-theme="dark"] .h5-nav-card {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.h5-nav-card[data-state="open"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h5-nav-card,
+  .h5-nav-card[data-state="open"] {
+    transform: none;
+    transition: opacity 120ms linear;
+  }
+}
+
+/* PC 桌面端内嵌容器专属微调（不影响移动端视图） */
+[data-platform="pc"] button:not(:disabled),
+[data-platform="pc"] a {
+  cursor: pointer;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgba(128, 134, 148, 0.28);
+}
+
+[data-platform="pc"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 148, 0.45);
+}
+
+@import "./desktop/desktopTheme.css";

@@ -161,6 +161,16 @@ export class DesktopLyricManager {
       }
     });
 
+    ipcMain.on("desktop-lyric-window:set-secondary-mode", (event, mode: unknown) => {
+      if (
+        !this.isLyricWindowSender(event.sender) ||
+        (mode !== "off" && mode !== "translation" && mode !== "romanization")
+      ) {
+        return;
+      }
+      this.patchSetting({ secondaryLyricMode: mode });
+    });
+
     ipcMain.on("desktop-lyric-window:adjust-font-size", (event, delta: unknown) => {
       if (!this.isLyricWindowSender(event.sender) || (delta !== -2 && delta !== 2)) return;
       this.patchSetting({ fontSize: this.currentSetting.fontSize + delta });

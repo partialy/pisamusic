@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import type { AnnouncementWebAction } from "../../src/types/announcement";
+import { isTrustedPisaH5UrlString } from "../webHost/webHostService";
 
 let registered = false;
 
@@ -60,6 +61,11 @@ export function setupWindowIpc(getMainWindow: () => BrowserWindow | null) {
       return true;
     }
 
+    if (isTrustedPisaH5UrlString(url)) {
+      getMainWindow()?.webContents.send("webhost:open-in-app", { url, title: "PisaMusic" });
+      return true;
+    }
+
     const win = new BrowserWindow({
       width: 1120,
       height: 760,
@@ -91,6 +97,13 @@ export function setupWindowIpc(getMainWindow: () => BrowserWindow | null) {
       if (!url) throw new Error("公告跳转仅支持 HTTPS 链接");
       if (action.openMode === "browser") {
         await shell.openExternal(url);
+        return true;
+      }
+      if (isTrustedPisaH5UrlString(url)) {
+        getMainWindow()?.webContents.send("webhost:open-in-app", {
+          url,
+          title: action.label?.trim() || "PisaMusic",
+        });
         return true;
       }
       return openAnnouncementWindow(url, getMainWindow, action.showHeaderBar !== false);

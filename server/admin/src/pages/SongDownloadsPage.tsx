@@ -24,7 +24,7 @@ export default function SongDownloadsPage() {
           },
           {
             key: "quota",
-            label: "配额策略与用量",
+            label: "配额用量明细",
             children: <SongDownloadQuotaTab />,
           },
         ]}

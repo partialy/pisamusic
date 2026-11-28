@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.sp
 import cn.partialy.pm.lyric.LyricLine
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.lyricstyle.AccompanistLyricConfig
 import com.mocharealm.accompanist.lyrics.core.model.SyncedLyrics
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
@@ -24,6 +26,7 @@ import kotlinx.coroutines.isActive
 
 internal class AccompanistLyricsHost(private val view: ComposeView, private val preview: Boolean = false) {
     private var document by mutableStateOf<SyncedLyrics?>(null)
+    private var secondaryTexts by mutableStateOf<List<String?>>(emptyList())
     private var renderingEnabled by mutableStateOf(false)
     private var playbackRunning by mutableStateOf(false)
     private var positionMs by mutableIntStateOf(0)
@@ -31,15 +34,27 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
     private var contentInstalled = false
     private var sourceLines: List<LyricLine>? = null
     private var useWordTiming = false
+    private var secondaryMode = SecondaryLyricMode.TRANSLATION
 
     var readPositionMs: (() -> Long)? = null
     var onSeek: ((Long) -> Unit)? = null
 
-    fun bind(lines: List<LyricLine>?, useWordTiming: Boolean, config: AccompanistLyricConfig): Boolean {
-        if (sourceLines !== lines || this.useWordTiming != useWordTiming) {
+    fun bind(
+        lines: List<LyricLine>?,
+        useWordTiming: Boolean,
+        config: AccompanistLyricConfig,
+        secondaryMode: SecondaryLyricMode = this.secondaryMode,
+    ): Boolean {
+        val linesChanged = sourceLines !== lines || this.useWordTiming != useWordTiming
+        val modeChanged = this.secondaryMode != secondaryMode
+        if (linesChanged) {
             sourceLines = lines
             this.useWordTiming = useWordTiming
             document = lines?.toAccompanistLyrics(useWordTiming)
+        }
+        if (linesChanged || modeChanged) {
+            this.secondaryMode = secondaryMode
+            secondaryTexts = lines?.buildSecondaryTexts(secondaryMode).orEmpty()
         }
         styleConfig = config
         val hasLyrics = document != null
@@ -89,6 +104,7 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
                     )
                     AccompanistLyricsViewport(
                         lyrics = lyrics,
+                        secondaryTexts = secondaryTexts,
                         config = config,
                         textStyle = textStyle,
                         currentPosition = { positionMs },
@@ -97,6 +113,17 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
                 }
             }
         }
+    }
+}
+
+private fun List<LyricLine>.buildSecondaryTexts(preferred: SecondaryLyricMode): List<String?> {
+    val effective = LyricParser.resolveEffectiveSecondaryMode(this, preferred)
+    if (effective == SecondaryLyricMode.OFF) return mapNotNull { line ->
+        if (line.lineText.isBlank()) null else null
+    }
+    return mapNotNull { line ->
+        if (line.lineText.isBlank()) return@mapNotNull null
+        line.secondaryText(effective)
     }
 }
 

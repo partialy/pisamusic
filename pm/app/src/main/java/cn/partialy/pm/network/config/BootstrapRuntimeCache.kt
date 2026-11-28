@@ -2,9 +2,15 @@ package cn.partialy.pm.network.config
 
 import android.content.Context
 import android.content.SharedPreferences
+import cn.partialy.pm.model.BootstrapBatchDownloadConfig
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
+import cn.partialy.pm.model.BootstrapMusicService
+import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.model.BootstrapUserPermissions
+import com.google.gson.Gson
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -46,6 +52,7 @@ class BootstrapRuntimePrefs private constructor(
                 kgSongUrl = endpointsObj.optString("kgSongUrl").trim(),
                 wySongUrl = endpointsObj.optString("wySongUrl").trim(),
                 wySongUrlV1 = endpointsObj.optString("wySongUrlV1").trim(),
+                msBaseUrl = endpointsObj.optString("msBaseUrl").trim().takeIf(String::isNotEmpty),
             )
             if (!endpoints.hasAllHttpUrls()) return@synchronized null
             val signObj = root.optJSONObject("gatewaySign")
@@ -53,11 +60,42 @@ class BootstrapRuntimePrefs private constructor(
                 secret = signObj?.optString("secret").orEmpty().ifBlank { DEFAULT_SECRET },
                 `as` = signObj?.optString("as").orEmpty().ifBlank { DEFAULT_AS },
             )
+            val batchDownloadObj = root.optJSONObject("batchDownload")
+            val batchDownload = batchDownloadObj?.let { obj ->
+                val standardMax = if (obj.has("standardMax") && !obj.isNull("standardMax")) obj.optInt("standardMax") else null
+                val vipLevelObj = obj.optJSONObject("vipLevelMax")
+                val vipLevelMax = vipLevelObj?.let { levels ->
+                    buildMap {
+                        val keys = levels.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val value = levels.optInt(key, -1)
+                            if (value > 0) put(key, value)
+                        }
+                    }
+                }
+                BootstrapBatchDownloadConfig(
+                    standardMax = standardMax,
+                    vipLevelMax = vipLevelMax,
+                )
+            }
             BootstrapConfigData(
                 version = root.optString("version").takeIf { it.isNotBlank() },
                 updatedAt = if (root.has("updatedAt") && !root.isNull("updatedAt")) root.optLong("updatedAt") else null,
                 endpoints = endpoints,
                 gatewaySign = sign,
+                musicService = root.optJSONObject("musicService")?.optJSONArray("enabledSources")?.let { sources ->
+                    BootstrapMusicService((0 until sources.length()).mapNotNull { sources.opt(it) as? String })
+                },
+                musicSources = root.optJSONObject("musicSources")?.let {
+                    Gson().fromJson(it.toString(), BootstrapMusicSources::class.java)
+                },
+                batchDownload = batchDownload,
+                userPermissions = root.optJSONObject("userPermissions")?.let { obj ->
+                    BootstrapUserPermissions(
+                        downloadEnabled = obj.optBoolean("downloadEnabled", true),
+                    )
+                },
             )
         }.getOrNull()
     }
@@ -77,8 +115,35 @@ class BootstrapRuntimePrefs private constructor(
                     put("kgSongUrl", data.endpoints.kgSongUrl.trim())
                     put("wySongUrl", data.endpoints.wySongUrl.trim())
                     put("wySongUrlV1", data.endpoints.wySongUrlV1.trim())
+                    data.endpoints.msBaseUrl?.let { put("msBaseUrl", it.trim()) }
                 },
             )
+            data.musicService?.let {
+                put("musicService", JSONObject().put("enabledSources", JSONArray(it.enabledSources.orEmpty())))
+            }
+            data.musicSources?.let { put("musicSources", JSONObject(Gson().toJson(it))) }
+            data.batchDownload?.let { batch ->
+                put(
+                    "batchDownload",
+                    JSONObject().apply {
+                        batch.standardMax?.let { put("standardMax", it) }
+                        batch.vipLevelMax?.let { map ->
+                            put(
+                                "vipLevelMax",
+                                JSONObject().apply {
+                                    map.forEach { (k, v) -> put(k, v) }
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            data.userPermissions?.let { permissions ->
+                put(
+                    "userPermissions",
+                    JSONObject().put("downloadEnabled", permissions.downloadEnabled),
+                )
+            }
             put(
                 "gatewaySign",
                 JSONObject().apply {

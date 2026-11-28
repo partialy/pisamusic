@@ -8,6 +8,7 @@ export type AccountUser = {
   createdAt: number;
   vip: boolean;
   vipExpiresAt: number | null;
+  vipLevel?: number;
 };
 
 export type AccountAuthResult = {
@@ -41,3 +42,13 @@ export function isSystemVipActive(
     user.vipExpiresAt > now
   );
 }
+export type LoginNoticeSegment = {
+  text: string;
+  bold: boolean;
+  color?: string;
+};
+
+export type LoginPageNotice = {
+  title?: string;
+  segments: LoginNoticeSegment[];
+};

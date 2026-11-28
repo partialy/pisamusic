@@ -1,5 +1,7 @@
 package cn.partialy.pm.network.kw
 
+import cn.partialy.pm.network.config.ConfigManager
+import retrofit2.http.Tag
 import retrofit2.http.GET
 import retrofit2.http.Query
 
@@ -12,5 +14,6 @@ interface KwSearchApiService {
     suspend fun search(
         @Query("keywords") keywords: String,
         @Query("page") page: Int = 1,
+        @Tag runtime: ConfigManager.RuntimeBootstrapState? = null,
     ): KwSearchResponse
 }

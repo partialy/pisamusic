@@ -136,6 +136,15 @@
             android:layout_height="match_parent"
             android:paddingHorizontal="24dp"
             android:visibility="gone" />
+
+        <cn.partialy.pm.ui.player.SecondaryLyricToggleView
+            android:id="@+id/secondaryLyricToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>
 

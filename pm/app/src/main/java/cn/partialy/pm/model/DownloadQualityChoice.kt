@@ -1,10 +1,12 @@
 package cn.partialy.pm.model
 
+import android.content.Context
 import androidx.annotation.StringRes
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.R
 
 /**
- * 下载前选择的音质；与 [downloadOptionsForSongType] 及各 Repository 取链参数对应。
+ * 播放或下载使用的音质；可下载档位由 [downloadOptionsForSongType] 定义。
  * 网易分两类：song/url + br、[song/url/v1 + level](WyUrlProxyApiService)。
  */
 sealed class DownloadQualityChoice {
@@ -19,6 +21,11 @@ sealed class DownloadQualityChoice {
     /** 酷我 /url quality */
     data class Kuwo(val quality: String) : DownloadQualityChoice()
 
+    /** music-service 播放接口使用的音质。 */
+    data class MusicService(val type: SongType, val quality: String) : DownloadQualityChoice() {
+        constructor(type: SongType, quality: MusicServicePlaybackQuality) : this(type, quality.wireValue)
+    }
+
     /** 网盘歌曲由服务端按原始文件签发唯一播放地址。 */
     object CloudDefault : DownloadQualityChoice()
 }
@@ -28,13 +35,17 @@ data class DownloadQualityOption(
     val choice: DownloadQualityChoice,
     val enabled: Boolean = true,
     @StringRes val badgeRes: Int? = null,
-)
+    val label: String? = null,
+) {
+    fun displayLabel(context: Context): String = label ?: context.getString(labelRes)
+}
 
 fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
     is DownloadQualityChoice.Kugou -> "kg:$quality"
     is DownloadQualityChoice.NeteaseBr -> "wy-br:$br"
     is DownloadQualityChoice.NeteaseLevel -> "wy-level:$level"
     is DownloadQualityChoice.Kuwo -> "kw:$quality"
+    is DownloadQualityChoice.MusicService -> "${type.toCanonicalSource()}:$quality"
     DownloadQualityChoice.CloudDefault -> "cloud:default"
 }
 
@@ -44,8 +55,11 @@ fun DownloadQualityChoice.matchesSongType(type: SongType): Boolean = when (this)
     is DownloadQualityChoice.NeteaseLevel,
     -> type == SongType.WY
     is DownloadQualityChoice.Kuwo -> type == SongType.KW
+    is DownloadQualityChoice.MusicService -> this.type == type && type.isPlaybackTrial && qualityValuePattern.matches(quality)
     DownloadQualityChoice.CloudDefault -> type == SongType.CLOUD
 }
+
+private val qualityValuePattern = Regex("[a-z0-9_]{1,32}")
 
 fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     if (key.isNullOrBlank()) return null
@@ -53,9 +67,16 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     if (separator <= 0 || separator == key.lastIndex) return null
     val prefix = key.substring(0, separator)
     val value = key.substring(separator + 1)
+    if (!qualityValuePattern.matches(value)) return null
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
+        "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple" -> {
+            val type = SongType.fromCanonicalSource(prefix)
+            DownloadQualityChoice.MusicService(type, value).takeUnless {
+                value == "preview" && type != SongType.SODA && type != SongType.APPLE
+            }
+        }
         "wy-br" -> value.toIntOrNull()?.let { DownloadQualityChoice.NeteaseBr(it) }
         "wy-level" -> DownloadQualityChoice.NeteaseLevel(value)
         "cloud" -> DownloadQualityChoice.CloudDefault.takeIf { value == "default" }
@@ -63,12 +84,47 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     }
 }
 
-fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> = when (type) {
+fun playbackOptionsForSongType(type: SongType): List<DownloadQualityOption> =
+    qualityOptionsForSongType(type, forDownload = false)
+
+fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> =
+    qualityOptionsForSongType(type, forDownload = true)
+
+internal fun qualityOptionsForSongType(
+    type: SongType,
+    forDownload: Boolean,
+    configured: List<BootstrapMusicQuality>? = MusicSourceRuntime.qualityTiers(type),
+): List<DownloadQualityOption> {
+    if (configured != null) {
+        return configured.mapNotNull { tier ->
+            val key = tier.key ?: return@mapNotNull null
+            val choice = playbackQualityChoiceFromKey(key) ?: return@mapNotNull null
+            val label = tier.label?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            if (choice.toPlaybackQualityKey() != key || tier.value != key.substringAfter(':') ||
+                !choice.matchesSongType(type) || (forDownload && (tier.downloadable != true || !choice.canDownload(type)))) {
+                return@mapNotNull null
+            }
+            DownloadQualityOption(labelRes = 0, choice = choice, label = label)
+        }.distinctBy { it.choice }
+    }
+    return if (type.isPlaybackTrial) {
+        MusicServicePlaybackQuality.catalog(type)
+            .map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(type, it)) }
+            .filter { !forDownload || it.choice.canDownload(type) }
+    } else legacyQualityOptions(type)
+}
+
+/** 历史已受理任务仍按稳定键解析，试听档始终不能下载。 */
+fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
+    matchesSongType(type) && (this !is DownloadQualityChoice.MusicService ||
+        (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
+
+private fun legacyQualityOptions(type: SongType): List<DownloadQualityOption> = when (type) {
     SongType.KG -> kgDownloadOptions
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
-    SongType.LOCAL -> emptyList()
+    else -> emptyList()
 }
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */

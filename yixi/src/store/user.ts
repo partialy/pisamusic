@@ -16,6 +16,7 @@ function emptyUser(): PMUserInfo {
     createdAt: 0,
     vip: false,
     vipExpiresAt: null,
+    vipLevel: 1,
   };
 }
 

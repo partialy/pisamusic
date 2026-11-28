@@ -15,12 +15,14 @@ export type VipTierConfig = {
   weekly: number | null;
   monthly: number | null;
   total: number | null;
+  batchLimit: number;
   updatedAt?: number;
 };
 
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  standardBatchLimit: number;
   registerGiftExtraCount: number;
   vipTiers: VipTierConfig[];
 };

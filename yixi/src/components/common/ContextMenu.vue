@@ -29,7 +29,9 @@ import {
   SingerIcon,
 } from "@/icons";
 import { Download, Info, Share2, SquarePen, Trash2 } from "lucide-vue-next";
-import { useCollectStore } from "@/store";
+import { useCollectStore, useRuntimeConfigStore, useUserStore } from "@/store";
+import { getQualityOptionsForSong } from "@/utils/musicQuality";
+import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { renderIcon } from "@/utils/common";
 import { fetchAllPlaylistTracks } from "@/utils/playlistTracks";
 import ShareDialog from "@/components/common/ShareDialog.vue";
@@ -41,6 +43,8 @@ const y = ref(0);
 const show = ref(false);
 const options = ref<DropdownOption[]>([]);
 const collector = useCollectStore();
+const userStore = useUserStore();
+const runtimeConfig = useRuntimeConfigStore();
 const playbackCommands = usePlaybackCommands();
 const router = useRouter();
 const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
@@ -81,6 +85,17 @@ const openContextMenu = (
 };
 
 const createSongOptions = (song: Song) => {
+  const canPlay = song.playable !== false && (song.source === "local" || runtimeConfig.can(song.source, "play"));
+  const canFavorite = song.source === "local" || runtimeConfig.can(song.source, "favorite");
+  const canPlaylist = song.source === "local" || runtimeConfig.can(song.source, "playlist");
+  const canShare = runtimeConfig.can(song.source, "share");
+  const canDownload =
+    props.showDownload
+    && song.source !== "local"
+    && runtimeConfig.downloadEnabled
+    && runtimeConfig.can(song.source, "download")
+    && getQualityOptionsForSong(song, getQualityAccessLevel(userStore), runtimeConfig.bootstrapSnapshot, true).length > 0;
+
   const songOptions: DropdownOption[] = [
     {
       label: song.name,
@@ -99,9 +114,9 @@ const createSongOptions = (song: Song) => {
     { type: "divider", key: "divider" },
     {
       label: "播放",
-      disabled: song.playable === false,
+      disabled: !canPlay,
       props: {
-        title: song.playable === false ? "该歌曲已禁用" : "播放",
+        title: !canPlay ? "该歌曲不可播放" : "播放",
         onClick: () => {
           playbackCommands.playSingle(song);
         },
@@ -111,9 +126,9 @@ const createSongOptions = (song: Song) => {
     },
     {
       label: "下一首播放",
-      disabled: song.playable === false,
+      disabled: !canPlay,
       props: {
-        title: song.playable === false ? "该歌曲已禁用" : "下一首播放",
+        title: !canPlay ? "该歌曲不可播放" : "下一首播放",
         onClick: () => {
           playbackCommands.playNext(song);
         },
@@ -121,7 +136,10 @@ const createSongOptions = (song: Song) => {
       icon: renderIcon(NextPlayIcon, {}, { size: 24 }),
       key: "nextplay",
     },
-    {
+  ];
+
+  if (canShare) {
+    songOptions.push({
       label: "分享",
       props: {
         title: "分享",
@@ -129,8 +147,11 @@ const createSongOptions = (song: Song) => {
       },
       icon: renderIcon(Share2, {}, { size: 22 }),
       key: "share",
-    },
-    {
+    });
+  }
+
+  if (canFavorite) {
+    songOptions.push({
       label: collector.containsSong(song) ? "取消收藏" : "添加到收藏",
       props: {
         title: collector.containsSong(song) ? "取消收藏" : "添加到收藏",
@@ -149,8 +170,11 @@ const createSongOptions = (song: Song) => {
         { size: 24, color: collector.containsSong(song) ? "#ff5d6c" : "var(--text-secondary)" }
       ),
       key: "collect",
-    },
-    {
+    });
+  }
+
+  if (canPlaylist) {
+    songOptions.push({
       label: "添加到歌单",
       props: {
         title: "添加到歌单",
@@ -158,24 +182,25 @@ const createSongOptions = (song: Song) => {
       },
       icon: renderIcon(PlaylistAdd, {}, { size: 24 }),
       key: "add-to-mine-playlist",
-    },
-    {
-      label: "添加到播放队列",
-      disabled: song.playable === false,
-      props: {
-        title: song.playable === false ? "该歌曲已禁用" : "添加到播放队列",
-        onClick: async () => {
-          if (await playbackCommands.appendToPlaylist([song])) {
-            window.$message.success(`已将 ${song.name} 添加到播放队列`);
-          }
-        },
-      },
-      icon: renderIcon(AddToPlaylist, {}, { size: 24 }),
-      key: "add",
-    },
-  ];
+    });
+  }
 
-  if (props.showDownload && song.source !== "local") {
+  songOptions.push({
+    label: "添加到播放队列",
+    disabled: !canPlay,
+    props: {
+      title: !canPlay ? "该歌曲不可播放" : "添加到播放队列",
+      onClick: async () => {
+        if (await playbackCommands.appendToPlaylist([song])) {
+          window.$message.success(`已将 ${song.name} 添加到播放队列`);
+        }
+      },
+    },
+    icon: renderIcon(AddToPlaylist, {}, { size: 24 }),
+    key: "add",
+  });
+
+  if (canDownload) {
     songOptions.push({
       label: "下载",
       disabled: song.playable === false,

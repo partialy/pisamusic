@@ -9,6 +9,7 @@ import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.ComposeView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 
@@ -28,6 +29,7 @@ class LyricPreviewController(
     private var style = LyricDisplayStyle.DEFAULT
     private var effectConfig = LyricEffectConfig.DEFAULT
     private var useWordLyrics = false
+    private var secondaryMode = SecondaryLyricMode.TRANSLATION
     private val useAccompanistRenderer: Boolean
         get() = accompanist != null && effectConfig.styleId == LyricEffectStyleId.ACCOMPANIST
     private val useKaraokeRenderer: Boolean
@@ -83,26 +85,33 @@ class LyricPreviewController(
         style: LyricDisplayStyle,
         useWordLyrics: Boolean,
         effectConfig: LyricEffectConfig = this.effectConfig,
+        secondaryMode: SecondaryLyricMode = this.secondaryMode,
     ) {
         if (released) return
         val normalizedEffect = effectConfig.normalized()
         val styleChanged = this.style != style
         val modeChanged = this.useWordLyrics != useWordLyrics
         val effectChanged = this.effectConfig != normalizedEffect
+        val secondaryChanged = this.secondaryMode != secondaryMode
         val prevUseKaraoke = useKaraokeRenderer
         val prevUseAccompanist = useAccompanistRenderer
         this.style = style
         this.useWordLyrics = useWordLyrics
         this.effectConfig = normalizedEffect
+        this.secondaryMode = secondaryMode
         val rendererChanged = prevUseKaraoke != useKaraokeRenderer
-        if (styleChanged) adapter.setDisplayStyle(style)
-        if (modeChanged || styleChanged || effectChanged || rendererChanged) needsKaraokeBind = true
+        if (styleChanged || secondaryChanged) {
+            adapter.setDisplayStyle(style)
+            adapter.setSecondaryMode(secondaryMode)
+        }
+        if (modeChanged || styleChanged || effectChanged || rendererChanged || secondaryChanged) needsKaraokeBind = true
         if (rendererChanged) karaokeLyrics?.stopAnimations()
         if (prevUseAccompanist || useAccompanistRenderer) {
             accompanist?.bind(
                 LyricPreviewSamples.lines.takeIf { useAccompanistRenderer },
                 useWordLyrics,
                 normalizedEffect.accompanist,
+                secondaryMode = secondaryMode,
             )
         }
         updateRendererVisibility()
@@ -180,6 +189,7 @@ class LyricPreviewController(
                 animateTransitions = animationsEnabled,
                 effectConfig = effectConfig,
                 useWordTiming = useWordLyrics,
+                secondaryMode = secondaryMode,
             )
             needsKaraokeBind = false
         }

@@ -34,8 +34,10 @@
       "version": "1.0.0",
       "updatedAt": 1700000000000,
       "endpoints": {
-        "kw_search": "https://gateway.partialy.cn/kw/search"
+        "kw_search": "https://gateway.partialy.cn/kw/search",
+        "msBaseUrl": "https://gateway.partialy.cn/music-service/"
       },
+      "musicService": { "enabledSources": [] },
       "gatewaySign": {
         "secret": "gateway_sign_secret_key",
         "as": "pmsign"

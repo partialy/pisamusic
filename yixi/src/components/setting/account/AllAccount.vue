@@ -1,5 +1,33 @@
 <template>
   <div class="account-con">
+    <section class="refresh-toolbar">
+      <div class="refresh-summary">
+        <span class="refresh-title">凭证刷新策略</span>
+        <span class="refresh-meta">{{ lastRefreshSummary }}</span>
+      </div>
+      <div class="refresh-controls">
+        <label class="auto-refresh-toggle">
+          <span>24 小时自动刷新</span>
+          <n-switch
+            :value="refreshState.autoRefresh"
+            size="small"
+            :disabled="refreshState.refreshing"
+            @update:value="handleToggleAutoRefresh" />
+        </label>
+        <n-button
+          secondary
+          round
+          size="small"
+          :loading="refreshState.refreshing"
+          @click="handleRefreshAll">
+          <template #icon>
+            <n-icon :component="Refresh" />
+          </template>
+          刷新全部
+        </n-button>
+      </div>
+    </section>
+
     <section v-for="item in accounts" :key="item.source" class="account-card">
       <div class="account-main">
         <div class="account-avatar-wrap">
@@ -15,14 +43,17 @@
               size="tiny"
               round
               :bordered="false"
-              :color="{ color: item.loggedIn ? `${item.color}18` : 'rgba(120, 126, 138, 0.16)', textColor: item.loggedIn ? item.color : '#7d838c' }">
-              {{ item.loggedIn ? (item.isVip ? "VIP" : "已登录") : "未登录" }}
+              :type="item.validity === 'expired' ? 'warning' : 'default'"
+              :color="item.validity === 'expired'
+                ? undefined
+                : { color: item.loggedIn ? `${item.color}18` : 'rgba(120, 126, 138, 0.16)', textColor: item.loggedIn ? item.color : '#7d838c' }">
+              {{ statusTagText(item) }}
             </n-tag>
           </div>
-          <div class="account-name">{{ item.nickname || "暂未登录" }}</div>
+          <div class="account-name">{{ item.nickname || (item.hasCookie ? (item.validity === 'expired' ? '登录已过期' : '待校验登录状态') : '暂未登录') }}</div>
           <div class="account-meta">
             <span v-if="item.userId">用户 ID：{{ item.userId }}</span>
-            <span v-else>登录后可获取账号资料与歌单</span>
+            <span v-else>{{ item.validity === "expired" ? "请点击刷新或重新登录" : "登录后可获取账号资料与歌单" }}</span>
           </div>
         </div>
       </div>
@@ -34,13 +65,13 @@
           </template>
           登录
         </n-button>
-        <n-button type="primary" secondary round :loading="item.loading" @click="refreshAccount(item.source)">
+        <n-button type="primary" secondary round :loading="item.loading || refreshState.refreshing" @click="refreshAccount(item.source)">
           <template #icon>
             <n-icon :component="Refresh" />
           </template>
           刷新
         </n-button>
-        <n-button type="error" secondary round :disabled="!item.loggedIn" @click="logout(item.source)">
+        <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
           <template #icon>
             <n-icon :component="LogOutOutline" />
           </template>
@@ -52,9 +83,9 @@
 </template>
 
 <script setup lang="ts">
-import { h, onMounted, reactive } from "vue";
+import { computed, h, onMounted, reactive } from "vue";
 import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
-import { NButton, NIcon, NTag } from "naive-ui";
+import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
 import KGLogin from "./KGLogin.vue";
 import WYLogin from "./WYLogin.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
@@ -66,6 +97,7 @@ import {
   getCookieAccountProfile,
   refreshCookieAccount,
   type CookieAccountProfile,
+  type CookieLoginValidity,
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
@@ -78,10 +110,17 @@ type AccountCard = {
   userId: string;
   isVip: boolean;
   loggedIn: boolean;
+  hasCookie: boolean;
+  validity: CookieLoginValidity;
   loading: boolean;
 };
 
-const { setCookieAccountStatus } = useCookieAccountStatus();
+const {
+  refreshState,
+  setCookieAccountStatus,
+  setCookieAutoRefreshState,
+  refreshAllCookies,
+} = useCookieAccountStatus();
 
 const accounts = reactive<AccountCard[]>([
   {
@@ -93,6 +132,8 @@ const accounts = reactive<AccountCard[]>([
     userId: "",
     isVip: false,
     loggedIn: false,
+    hasCookie: false,
+    validity: "unchecked",
     loading: false,
   },
   {
@@ -104,9 +145,29 @@ const accounts = reactive<AccountCard[]>([
     userId: "",
     isVip: false,
     loggedIn: false,
+    hasCookie: false,
+    validity: "unchecked",
     loading: false,
   },
 ]);
+
+const lastRefreshSummary = computed(() => {
+  if (!refreshState.lastAttemptAt) return "尚未执行自动/批量刷新";
+  const timeText = new Date(refreshState.lastAttemptAt).toLocaleString("zh-CN", { hour12: false });
+  if (refreshState.lastSucceeded === true) return `上次刷新：${timeText}（成功）`;
+  if (refreshState.lastSucceeded === false) {
+    const failed = refreshState.lastFailedSources.map((s) => s.toUpperCase()).join(" / ");
+    return `上次刷新：${timeText}（部分失败${failed ? `：${failed}` : ""}）`;
+  }
+  return `上次尝试：${timeText}`;
+});
+
+function statusTagText(item: AccountCard) {
+  if (item.validity === "expired") return "已过期";
+  if (item.loggedIn) return item.isVip ? "VIP" : "已登录";
+  if (item.hasCookie) return "待校验";
+  return "未登录";
+}
 
 function openLogin(source: CookieSource) {
   const component = source === "kg" ? KGLogin : WYLogin;
@@ -136,7 +197,7 @@ async function loadProfile(source: CookieSource) {
   try {
     const profile = await getCookieAccountProfile(source);
     applyProfile(profile);
-    if (!profile.loggedIn) {
+    if (!profile.hasCookie && !profile.loggedIn) {
       window.$message.info(`${item.name}暂未登录`);
     }
   } catch (error) {
@@ -147,21 +208,27 @@ async function loadProfile(source: CookieSource) {
 }
 
 async function refreshAccount(source: CookieSource) {
-  if (source === "wy") {
-    openLogin("wy");
+  const item = findAccount(source);
+  if (!item.hasCookie && !item.loggedIn) {
+    openLogin(source);
     return;
   }
 
-  const item = findAccount(source);
   item.loading = true;
   try {
     const result = await refreshCookieAccount(source);
-    if (result.success) {
-      window.$message.success(result.message || "酷狗 Cookie 刷新成功");
-      if (result.profile) applyProfile(result.profile);
-      await loadProfile(source);
+    if (result.profile) {
+      applyProfile(result.profile);
     } else {
-      window.$message.info(result.message || `${item.name}暂未登录`);
+      await loadProfile(source);
+    }
+    if (result.success) {
+      window.$message.success(result.message || `${item.name} Cookie 刷新成功`);
+    } else {
+      window.$message.warning(result.message || `${item.name} 登录已过期，请重新登录`);
+      if (item.validity === "expired" || !item.hasCookie) {
+        openLogin(source);
+      }
     }
   } catch (error) {
     window.$message.error(error instanceof Error ? error.message : "账号 Cookie 刷新失败");
@@ -170,11 +237,43 @@ async function refreshAccount(source: CookieSource) {
   }
 }
 
+async function handleToggleAutoRefresh(enabled: boolean) {
+  try {
+    await setCookieAutoRefreshState(enabled);
+    window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "设置保存失败");
+  }
+}
+
+async function handleRefreshAll() {
+  try {
+    const res = await refreshAllCookies();
+    for (const entry of res.results) {
+      if (entry.profile) applyProfile(entry.profile);
+    }
+    if (!res.results.length) {
+      window.$message.info("当前没有已保存的三方账号 Cookie");
+      return;
+    }
+    if (res.succeeded) {
+      window.$message.success("全部三方账号 Cookie 刷新成功");
+    } else {
+      const failed = res.failedSources.map((s) => s.toUpperCase()).join(" / ");
+      window.$message.warning(`部分账号刷新失败（${failed}），请检查或重新登录`);
+    }
+  } catch (error) {
+    window.$message.error(error instanceof Error ? error.message : "批量刷新失败");
+  }
+}
+
 async function logout(source: CookieSource) {
   await clearUserCookie(source);
   applyProfile({
     source,
     loggedIn: false,
+    hasCookie: false,
+    validity: "unchecked",
     userId: "",
     nickname: "",
     avatar: "",
@@ -187,6 +286,8 @@ async function logout(source: CookieSource) {
 function applyProfile(profile: CookieAccountProfile) {
   const item = findAccount(profile.source);
   item.loggedIn = profile.loggedIn;
+  item.hasCookie = profile.hasCookie ?? profile.loggedIn;
+  item.validity = profile.validity ?? (profile.loggedIn ? "valid" : "unchecked");
   item.nickname = profile.nickname;
   item.avatar = profile.avatar;
   item.userId = profile.userId;
@@ -211,6 +312,49 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.refresh-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-card-bg);
+}
+
+.refresh-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.refresh-title {
+  color: var(--color-text-default);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.refresh-meta {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.refresh-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.auto-refresh-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-default);
+  font-size: 13px;
 }
 
 .account-card {

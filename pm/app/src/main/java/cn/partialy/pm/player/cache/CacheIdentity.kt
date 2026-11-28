@@ -15,7 +15,7 @@ object CacheIdentity {
         qualityKey: String,
     ): PlaybackCacheIdentity {
         val normalizedSource = normalizeRequired(source, "source")
-        val normalizedSongId = normalizeRequired(songId, "songId")
+        val normalizedSongId = normalizeSongId(normalizedSource, songId)
         val normalizedQuality = qualityKey.trim()
             .lowercase(Locale.ROOT)
             .ifBlank { DEFAULT_QUALITY_KEY }
@@ -33,6 +33,12 @@ object CacheIdentity {
             cacheKey = cacheKey,
             logicalUri = URI.create("$LOGICAL_URI_PREFIX$cacheKey"),
         )
+    }
+
+    internal fun normalizeSongId(source: String, songId: String): String {
+        val id = songId.trim()
+        require(id.isNotEmpty()) { "songId must not be blank" }
+        return if (source == "qq" || source == "migu" || source == "qianqian") id else id.lowercase(Locale.ROOT)
     }
 
     private fun normalizeRequired(value: String, fieldName: String): String {

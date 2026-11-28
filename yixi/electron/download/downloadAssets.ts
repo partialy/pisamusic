@@ -3,9 +3,15 @@ import { access, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getAppDatabase } from "../database";
 import type { TrackSnapshot } from "../database/types";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { fetchLyrics } from "../music/musicService";
 import { getCurrentQualityAccessLevel } from "../music/qualityAccess";
 import { normalizeQualityKeyForAccess } from "../../src/musicQuality/musicQualityPolicy";
+import {
+  canMusicSource,
+  isAllSongSource,
+  type OnlineMusicSource,
+} from "../../src/musicQuality/musicSourceRuntime";
 import { getSongCoverCandidates } from "../../src/utils/songCoverUrl";
 import { normalizeDownloadSettings } from "../../src/utils/downloadSettings";
 import { buildDownloadLyrics, selectDownloadLyrics } from "./downloadLyrics";
@@ -27,14 +33,32 @@ export async function processDownloadAssets(filePath: string, cacheRoot: string,
 }
 export { toSafeDownloadSong as normalizeSong } from "../../src/utils/downloadSong";
 
-export function normalizeSource(source: string) {
-  if (source === "kg" || source === "wy" || source === "kw") return source;
-  throw new Error("当前歌曲来源暂不支持下载");
+export function normalizeSource(
+  source: string,
+  options: { acceptedDownload?: boolean } = {},
+): OnlineMusicSource {
+  if (!isAllSongSource(source) || source === "local" || source === "apple") {
+    throw new Error("当前歌曲来源暂不支持下载");
+  }
+  if (options.acceptedDownload) {
+    return source;
+  }
+  const bootstrap = getCachedBootstrapSync();
+  const localMode = Boolean(getStartupServiceState().localMode);
+  if (!canMusicSource(source, "download", bootstrap, localMode)) {
+    throw new Error("当前歌曲来源暂不支持下载");
+  }
+  return source;
 }
 
-export function normalizeQualityKey(source: "kg" | "wy" | "kw", qualityKey?: string) {
+export function normalizeQualityKey(source: OnlineMusicSource, qualityKey?: string) {
   const access = getCurrentQualityAccessLevel();
-  return normalizeQualityKeyForAccess(source, qualityKey, access);
+  const bootstrap = getCachedBootstrapSync();
+  const normalized = normalizeQualityKeyForAccess(source, qualityKey, access, bootstrap, true);
+  if (!normalized) {
+    throw new Error("当前歌曲暂无可下载音质");
+  }
+  return normalized;
 }
 
 export function normalizeDirectory(directory: string) {
@@ -75,11 +99,17 @@ export async function createUniqueBaseName(directory: string, baseName: string, 
 }
 
 async function buildDownloadMetadata(song: TrackSnapshot, source: string, qualityKey: string, options: ReturnType<typeof getDownloadMetadataOptions>) {
+  const bootstrap = getCachedBootstrapSync();
+  const localMode = Boolean(getStartupServiceState().localMode);
+  const canFetchLyrics = (source === "cloud" || canMusicSource(source, "lyrics", bootstrap, localMode))
+    && (options.embedDownloadLyrics || options.downloadLyricsMode !== "off");
   const [lyrics, cover] = await Promise.all([
-    options.embedDownloadLyrics || options.downloadLyricsMode !== "off" ? fetchLyrics({ source: source as "kg" | "wy" | "kw", id: song.id, hash: toStringValue(song.urlParam) }).catch(() => ({
-      krc: "",
-      lrc: "",
-    })) : Promise.resolve({ krc: "", lrc: "" }),
+    canFetchLyrics
+      ? fetchLyrics({ source: source as OnlineMusicSource, id: song.id, hash: toStringValue(song.urlParam) }).catch(() => ({
+          krc: "",
+          lrc: "",
+        }))
+      : Promise.resolve({ krc: "", lrc: "" }),
     options.embedDownloadCover ? fetchCover(song).catch(() => null) : Promise.resolve(null),
   ]);
   const lyricAssets = buildDownloadLyrics(source, lyrics, { lyric: toStringValue(song.lyric), krc: toStringValue(song.krc) });
@@ -172,7 +202,32 @@ export async function fetchCover(song: TrackSnapshot): Promise<CoverAsset | null
   return null;
 }
 
-export function inferAudioExtension(url: string, contentType: string | null, qualityKey: string) {
+export function safeAudioExtension(raw?: string | null): string | undefined {
+  const normalized = raw?.trim().toLowerCase().replace(/^\./, "") ?? "";
+  return [
+    "mp3",
+    "flac",
+    "wav",
+    "m4a",
+    "aac",
+    "ogg",
+    "opus",
+    "ape",
+    "wma",
+    "aiff",
+  ].includes(normalized)
+    ? normalized
+    : undefined;
+}
+
+export function inferAudioExtension(
+  url: string,
+  contentType: string | null,
+  qualityKey: string,
+  source?: string,
+) {
+  if (source === "bilibili") return "m4a";
+
   const content = contentType?.toLowerCase() ?? "";
   if (content.includes("flac")) return "flac";
   if (content.includes("mpeg") || content.includes("mp3")) return "mp3";
@@ -181,28 +236,35 @@ export function inferAudioExtension(url: string, contentType: string | null, qua
   if (content.includes("ogg")) return "ogg";
   if (content.includes("wav")) return "wav";
 
-  const pathname = safeUrlPathname(url).toLowerCase();
-  const match = pathname.match(/\.([a-z0-9]{2,5})$/);
-  if (match?.[1]) return normalizeExtension(match[1]);
-  if (qualityKey.includes("flac") || qualityKey.includes("lossless") || qualityKey.includes("hires")) {
+  try {
+    const parsed = new URL(url);
+    const queryFormat = parsed.searchParams.get("format")?.trim().toLowerCase();
+    if (queryFormat === "mp4") return "m4a";
+    const safeQuery = safeAudioExtension(queryFormat);
+    if (safeQuery) return safeQuery;
+    const pathname = parsed.pathname.toLowerCase();
+    if (pathname.endsWith(".m4s")) return "m4a";
+    const match = pathname.match(/\.([a-z0-9]{2,5})$/);
+    if (match?.[1]) return normalizeExtension(match[1]);
+  } catch {
+    // ignore URL parse error
+  }
+
+  const normalizedKey = qualityKey.toLowerCase();
+  if (normalizedKey.includes("master") || normalizedKey.includes("hires") || normalizedKey.includes("lossless") || normalizedKey.includes("flac")) {
     return "flac";
   }
+  if (normalizedKey.includes("spatial")) return "m4a";
+  if (normalizedKey.endsWith(":low")) return source === "qianqian" ? "aac" : "mp3";
+  if (source === "soda") return "m4a";
   return "mp3";
 }
 
 function normalizeExtension(extension: string) {
   if (["ogg", "wav", "aac", "opus", "wma"].includes(extension)) return extension;
-  if (extension === "m4a" || extension === "mp4") return "m4a";
+  if (extension === "m4a" || extension === "mp4" || extension === "m4s") return "m4a";
   if (extension === "flac") return "flac";
   return "mp3";
-}
-
-function safeUrlPathname(url: string) {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return "";
-  }
 }
 
 async function fileExists(filePath: string) {

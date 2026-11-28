@@ -1,6 +1,11 @@
 import { getAppDb } from "./appDb";
 
-export type DynamicConfigType = "html" | "string" | "number" | "url";
+export const DYNAMIC_CONFIG_TYPES = ["html", "string", "number", "url", "object_array", "string_array"] as const;
+export type DynamicConfigType = (typeof DYNAMIC_CONFIG_TYPES)[number];
+
+export function isDynamicConfigType(value: unknown): value is DynamicConfigType {
+  return DYNAMIC_CONFIG_TYPES.some((type) => type === value);
+}
 
 export type DynamicConfigItem = {
   id: string;
@@ -18,22 +23,10 @@ type DynamicConfigRow = {
   updated_at: number;
 };
 
-function normalizeDynamicConfigType(type: string): DynamicConfigType {
-  switch (type) {
-    case "html":
-    case "number":
-    case "url":
-      return type;
-    default:
-      return "string";
-  }
-}
-
-function mapDynamicConfig(row?: DynamicConfigRow): DynamicConfigItem | null {
-  if (!row) return null;
+function mapDynamicConfig(row: DynamicConfigRow): DynamicConfigItem {
   return {
     id: row.id,
-    type: normalizeDynamicConfigType(row.type),
+    type: isDynamicConfigType(row.type) ? row.type : "string",
     content: row.content,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -43,19 +36,13 @@ function mapDynamicConfig(row?: DynamicConfigRow): DynamicConfigItem | null {
 export async function listDynamicConfigs(): Promise<DynamicConfigItem[]> {
   const db = getAppDb();
   const rows = (await db.query("SELECT id, type, content, created_at, updated_at FROM dynamic_configs ORDER BY updated_at DESC, id ASC", [])) as DynamicConfigRow[];
-  return rows.map((row) => ({
-    id: row.id,
-    type: normalizeDynamicConfigType(row.type),
-    content: row.content,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+  return rows.map(mapDynamicConfig);
 }
 
 export async function readDynamicConfigById(id: string): Promise<DynamicConfigItem | null> {
   const db = getAppDb();
   const row = (await db.queryOne("SELECT id, type, content, created_at, updated_at FROM dynamic_configs WHERE id = ?", [id])) as DynamicConfigRow | undefined;
-  return mapDynamicConfig(row);
+  return row ? mapDynamicConfig(row) : null;
 }
 
 export async function saveDynamicConfig(input: {

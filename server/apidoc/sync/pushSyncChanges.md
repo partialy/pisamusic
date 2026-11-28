@@ -31,6 +31,8 @@
 | `changes[].clientUpdatedAt` | `string` | 否 | 客户端发生变更的 ISO 时间字符串 |
 | `changes[].baseVersion` | `number \| null` | 否 | 可选；客户端已知的该实体最近 `server_version`，用于判断因果快进或并发冲突 |
 
+咪咕的 `favorite_song` 可携带可选字段 `payload.musicServiceExtra`。只接受 `content_id`、`resource_type`、`format_type`、`copyright_id`、`song_id`、`album_id`，值为稳定标识字符串。旧客户端省略该字段时保留服务端原值。
+
 ### 请求示例
 
 ```json

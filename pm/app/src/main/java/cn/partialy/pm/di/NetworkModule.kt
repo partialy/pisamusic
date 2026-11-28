@@ -20,6 +20,7 @@ import cn.partialy.pm.network.kg.DfidInterceptor
 import cn.partialy.pm.network.kg.KgUrlProxyApiService
 import cn.partialy.pm.network.kw.KwSearchApiService
 import cn.partialy.pm.network.kw.KwUrlProxyApiService
+import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.network.wy.WyUrlProxyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
@@ -211,6 +212,22 @@ object NetworkModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(WyUrlProxyApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideMusicServiceApi(okHttpClient: OkHttpClient): MusicServiceApi {
+        val client = okHttpClient.newBuilder().apply {
+            interceptors().removeAll { it is HttpLoggingInterceptor }
+            followRedirects(false)
+            followSslRedirects(false)
+        }.build()
+        return Retrofit.Builder()
+            .baseUrl(RuntimeEndpointKind.MS.placeholderBaseUrl)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(MusicServiceApi::class.java)
     }
 
     @Provides

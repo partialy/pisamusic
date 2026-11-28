@@ -1,81 +1,192 @@
 <template>
-  <section class="discover-page" aria-label="发现" :aria-busy="loading">
+  <section class="discover-page" aria-label="发现" :aria-busy="loading || retrying">
     <webview
       v-if="source"
+      :key="source"
       ref="page"
       class="discover-webview"
-      :class="{ 'is-loading': loading }"
+      :class="{ 'is-loading': loading || failed }"
       :src="source"
-      partition="pisa-discover" />
+      :partition="isBusinessH5 ? 'pisa-webhost' : 'pisa-discover'" />
 
-    <div v-if="loading" class="discover-status" role="status">
+    <div v-if="loading && !failed" class="discover-status" role="status">
       <n-spin size="small" />
       <span>正在加载发现页</span>
     </div>
-    <div v-else-if="failed" class="discover-status">
-      <span role="alert">发现页加载失败</span>
-      <n-button secondary @click="loadPage">重试</n-button>
-    </div>
+
+    <WebViewErrorOverlay
+      v-if="failed"
+      :title="failureInfo.title"
+      :detail="failureInfo.detail"
+      :retrying="retrying"
+      @retry="retryPage" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { NButton, NSpin } from "naive-ui";
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { NSpin } from "naive-ui";
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import WebViewErrorOverlay from "@/components/common/WebViewErrorOverlay.vue";
+import { describeWebViewFailure, type WebViewFailureInfo } from "@/utils/webViewError";
+
+type DiscoverWebviewElement = HTMLElement & {
+  reload?: () => void;
+  loadURL?: (url: string) => Promise<void>;
+};
 
 defineOptions({ name: "Discover" });
 
-const page = useTemplateRef<HTMLElement>("page");
+const page = useTemplateRef<DiscoverWebviewElement>("page");
+const route = useRoute();
+const router = useRouter();
+const { openAccountLogin } = useAccountLoginDialog();
 const source = ref("");
+const isBusinessH5 = ref(false);
 const loading = ref(true);
 const failed = ref(false);
+const retrying = ref(false);
+const crashed = ref(false);
+const pendingAttemptFailed = ref(false);
+const failureInfo = ref<WebViewFailureInfo>(describeWebViewFailure({}));
 let loadGeneration = 0;
+let activeLoadTimeout: number | null = null;
+let stopOpenLogin: (() => void) | undefined;
+let stopNavigateBack: (() => void) | undefined;
 
-async function loadPage() {
-  const generation = ++loadGeneration;
-  source.value = "";
-  failed.value = false;
-  loading.value = true;
-  try {
-    const url = await window.electronAPI.getDiscoverPage();
-    if (generation === loadGeneration) source.value = url;
-  } catch {
-    if (generation === loadGeneration) showError();
+function clearActiveTimeout() {
+  if (activeLoadTimeout !== null) {
+    window.clearTimeout(activeLoadTimeout);
+    activeLoadTimeout = null;
   }
 }
 
-function showError() {
-  failed.value = true;
-  loading.value = false;
+function armLoadTimeout(generation: number) {
+  clearActiveTimeout();
+  activeLoadTimeout = window.setTimeout(() => {
+    if (generation !== loadGeneration) return;
+    showError({ kind: "timeout" });
+  }, 20_000);
+}
+
+async function loadPage(keepOverlayForRetry = false) {
+  const generation = ++loadGeneration;
+  clearActiveTimeout();
+  pendingAttemptFailed.value = false;
+  if (!keepOverlayForRetry) {
+    source.value = "";
+    failed.value = false;
+    retrying.value = false;
+    loading.value = true;
+  }
+  try {
+    const prepared = await window.electronAPI.getDiscoverPage();
+    if (generation !== loadGeneration) return;
+    crashed.value = false;
+    isBusinessH5.value = prepared.trustedHost;
+    source.value = prepared.url;
+    armLoadTimeout(generation);
+  } catch (error) {
+    if (generation === loadGeneration) {
+      showError({
+        kind: "prepare",
+        message: error instanceof Error ? error.message : "发现页加载失败",
+      });
+    }
+  }
+}
+
+async function retryPage() {
+  if (retrying.value) return;
+  const webview = page.value;
+  if (webview && source.value && !crashed.value) {
+    const generation = ++loadGeneration;
+    retrying.value = true;
+    pendingAttemptFailed.value = false;
+    armLoadTimeout(generation);
+    try {
+      if (typeof webview.loadURL === "function") {
+        await webview.loadURL(source.value);
+      } else {
+        webview.reload?.();
+      }
+      return;
+    } catch {
+      // 原位重载失败时回退到重新拉取地址
+    }
+  }
+
+  retrying.value = true;
   source.value = "";
+  await nextTick();
+  await loadPage(true);
+}
+
+function showError(input: Parameters<typeof describeWebViewFailure>[0]) {
+  clearActiveTimeout();
+  pendingAttemptFailed.value = true;
+  failureInfo.value = describeWebViewFailure(input);
+  failed.value = true;
+  retrying.value = false;
+  loading.value = false;
+  if (input.kind === "crash") {
+    crashed.value = true;
+    source.value = "";
+  }
 }
 
 watch(page, (webview, _, onCleanup) => {
   if (!webview) return;
   const handlers = new AbortController();
   const options = { signal: handlers.signal };
-  const timeout = window.setTimeout(showError, 20_000);
   webview.addEventListener("did-finish-load", () => {
-    window.clearTimeout(timeout);
-    loading.value = false;
+    clearActiveTimeout();
+    if (!pendingAttemptFailed.value) {
+      failed.value = false;
+      retrying.value = false;
+      loading.value = false;
+    }
   }, options);
   webview.addEventListener("did-fail-load", (event) => {
-    const { isMainFrame, errorCode } = event as Event & { isMainFrame: boolean; errorCode: number };
-    if (isMainFrame && errorCode !== -3) showError();
+    const { isMainFrame, errorCode, errorDescription } = event as Event & {
+      isMainFrame: boolean;
+      errorCode: number;
+      errorDescription?: string;
+    };
+    if (isMainFrame && errorCode !== -3) {
+      showError({ kind: "network", errorCode, errorDescription });
+    }
   }, options);
   webview.addEventListener("did-navigate", (event) => {
-    if ((event as Event & { httpResponseCode: number }).httpResponseCode >= 400) showError();
+    const code = (event as Event & { httpResponseCode: number }).httpResponseCode;
+    if (code >= 400) {
+      showError({ kind: "http", httpStatusCode: code });
+    }
   }, options);
-  webview.addEventListener("render-process-gone", showError, options);
+  webview.addEventListener("render-process-gone", () => {
+    showError({ kind: "crash" });
+  }, options);
   onCleanup(() => {
-    window.clearTimeout(timeout);
+    clearActiveTimeout();
     handlers.abort();
   });
 });
 
-onMounted(loadPage);
+onMounted(() => {
+  stopOpenLogin = window.electronAPI.onWebHostOpenLogin(() => {
+    if (route.path === "/discover" && isBusinessH5.value) openAccountLogin();
+  });
+  stopNavigateBack = window.electronAPI.onWebHostNavigateBack(() => {
+    if (route.path === "/discover" && isBusinessH5.value) void router.push("/");
+  });
+  void loadPage();
+});
 onBeforeUnmount(() => {
   loadGeneration += 1;
+  clearActiveTimeout();
+  stopOpenLogin?.();
+  stopNavigateBack?.();
 });
 </script>
 

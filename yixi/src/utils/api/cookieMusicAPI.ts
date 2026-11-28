@@ -1,10 +1,13 @@
 import { reportError } from "@/utils/errorReporter";
 
 export type CookieSource = "kg" | "wy";
+export type CookieLoginValidity = "valid" | "expired" | "unchecked";
 
 export type CookieAccountProfile = {
   source: CookieSource;
   loggedIn: boolean;
+  hasCookie: boolean;
+  validity: CookieLoginValidity;
   userId: string;
   nickname: string;
   avatar: string;
@@ -20,6 +23,22 @@ export type CookieRefreshResult = {
   message: string;
   profile?: CookieAccountProfile;
   lastRefreshAt?: string;
+};
+
+export type CookieAutoRefreshState = {
+  autoRefresh: boolean;
+  refreshing: boolean;
+  lastAttemptAt: number;
+  lastSucceeded: boolean | null;
+  lastFailedSources: CookieSource[];
+};
+
+export type CookieBatchRefreshResult = {
+  skipped: boolean;
+  succeeded: boolean;
+  failedSources: CookieSource[];
+  results: CookieRefreshResult[];
+  state: CookieAutoRefreshState;
 };
 
 export type KgQrLoginSnapshot = {
@@ -94,6 +113,24 @@ export function getCookieAccountProfile(source: CookieSource) {
 export function refreshCookieAccount(source: CookieSource) {
   return invokeCookieApi("refreshCookieAccount", { source }, () =>
     window.electronAPI.refreshCookieAccount({ source })
+  );
+}
+
+export function getCookieRefreshState() {
+  return invokeCookieApi("getCookieRefreshState", {}, () =>
+    window.electronAPI.getCookieRefreshState()
+  );
+}
+
+export function setCookieAutoRefresh(enabled: boolean) {
+  return invokeCookieApi("setCookieAutoRefresh", { enabled }, () =>
+    window.electronAPI.setCookieAutoRefresh(enabled)
+  );
+}
+
+export function refreshAllCookieAccounts() {
+  return invokeCookieApi("refreshAllCookieAccounts", {}, () =>
+    window.electronAPI.refreshAllCookieAccounts()
   );
 }
 

@@ -74,7 +74,7 @@
 
 ### 3. 设置 - 意见反馈「反馈记录」页面与身份归属同步
 
-- **状态**：`[ ] 待适配`（`server/` 与 `pm/` 已完成，`yixi/` 待适配）
+- **状态**：`[x] 已完成`（`server/`、`pm/`、`yixi/` 均已适配）
 - **背景与原因**：服务端 Schema v7 已为 `feedback` 表新增 `user_id`、`device_kind`、`device_id` 归属字段与查询索引（兼容回填历史 `device_json.serverDeviceId`），并新增客户端查询接口 `GET /api/feedback` 与 `GET /api/feedback/:id`（支持账号 JWT 与设备凭证 `x-pm-device-token` 单独或联合查询，不可删除）。`pm` Android 端已在「设置 → 意见反馈」右上角新增「反馈记录」入口及独立记录页、详情 Sheet 与大图预览，提交反馈时同步附带可选账号与设备凭证。
 - **服务端接口**：
   - 提交反馈（增强归属）：`POST /api/feedback`（支持可选 `Authorization` 与 `x-pm-device-token` 请求头，文档见 [submitFeedback.md](server/apidoc/feedback/submitFeedback.md)）
@@ -87,10 +87,10 @@
       - 历史列表与详情 Sheet：`pm/app/src/main/java/cn/partialy/pm/activity/FeedbackHistoryActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackHistoryAdapter.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackDetailBottomSheet.kt`
       - 网络与数据层：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`、`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackHistoryRepository.kt`
   - **`yixi/`（PC Electron / Vue）**
-    - `[ ]` 意见反馈记录与身份归属待适配：
-      - 主进程客户端：`yixi/electron/system/systemClient.ts`（`submitFeedback` 补充附带可选账号 `Authorization` 与桌面端设备 `x-pm-device-token`；新增 `getMyFeedbackHistory` / `getMyFeedbackDetail` 请求方法）
+    - `[x]` 意见反馈记录与身份归属已适配：
+      - 主进程客户端：`yixi/electron/system/systemClient.ts`（`submitFeedback` 附带可选账号 `Authorization` 与桌面端设备 `x-pm-device-token`；新增 `listMyFeedback` / `getMyFeedbackDetail` 请求方法并补齐 401 设备凭证刷新重试与图片地址归一化）
       - 预加载与类型：`yixi/electron/preload.ts`、`yixi/electron/ipc/systemIpc.ts`、`yixi/src/types/electron.d.ts`
-      - 设置页与弹窗/记录视图：`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/components/about/AboutFeedbackDialog.vue`（增加「反馈记录」入口、记录列表展示处理状态/时间、详情查看、图片放大预览，不支持删除）
+      - 设置页与弹窗/记录视图：`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/components/about/AboutFeedbackDialog.vue`、`yixi/src/components/about/AboutFeedbackHistoryDialog.vue`（增加「反馈记录」入口、分页列表展示状态/时间/缩略图、详情弹窗与大图预览，不支持删除）
 
 ---
 
@@ -102,3 +102,26 @@
   - `yixi/`：`yixi/src/types/download.ts`、`yixi/src/utils/downloadQuotaFormat.ts`、`yixi/src/components/download/DownloadQuotaExceededModal.vue`（展示 `extraRemaining`，游客展示提示并通过 `useAccountLoginDialog` 拉起登录弹窗）
 - **客户端兑换码 UI 入口 (`[ ] 待后续实现`)**：
   - 服务端已提供 `POST /api/redemption-codes/redeem`，并已在 `server/app-h5/` 预留 `/h5/#/redeem` 等骨架路由，待后续 H5 页面实装后在两端接入。
+
+---
+
+### 5. H5 业务页（`/h5/#/quota` 配额查询、`/h5/#/checkin` 每日签到）宿主桥接适配
+
+- **状态**：`[x] 已全端完成`（`pm/`、`yixi/` 与 `server/app-h5/` 均已完成）
+- **背景与原因**：`server/app-h5/` 已上线 `/quota`（下载配额查询）与 `/checkin`（每日签到）业务页，通过 `hostBridge.ts` 统一消费宿主桥接（不直接向网页暴露 JWT 或未打码联系方式），支持脱敏用户信息、登录重定向回流与通用系统加密接口代理；桌面端内嵌打开时自动携带 `platform=pc` 并适配桌面宽屏双栏布局。
+- **宿主桥接契约（`window.AndroidWebHost` / `window.PisaDesktopHost`）**：
+  - `getUserProfile()`：返回脱敏用户摘要 JSON（或 Promise）：`{ isLoggedIn, userId, username, maskedEmail, maskedPhone, avatarUrl, vip, vipExpiresAt }`
+  - `fetchDownloadQuota(callbackId?)`：代理请求加密接口 `GET /api/song-downloads/quota`，支持通过 `window.__pmBridgeCallback(callbackId, json)` 回调或直接返回 Promise
+  - `requestSystemApi(callbackId, method, path, bodyJson?)`：通用受控白名单系统加密接口代理（允许 `GET` / `POST` 与 `/api/checkin`、`/api/redemption-codes`、`/api/song-downloads` 前缀），自动附带加密与设备/账号凭证并在 401 时刷新重试，支持 `__pmBridgeCallback` 或直接返回 Promise
+  - `openLogin()`：拉起客户端登录界面，登录态变更后向页面派发 `window.dispatchEvent(new CustomEvent('pmAuthChanged', { detail: { isLoggedIn, userId } }))`
+- **涉及客户端与模块路径**：
+  - **`pm/`（Android / Kotlin）**
+    - `[x]` 已完成：
+      - 接口与仓库：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getSongDownloadQuota`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaModels.kt`（`SongDownloadQuotaResponse`）、`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaRepository.kt`（`queryCurrentQuota`）
+      - WebView 桥接：`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostAccountQuotaBridge.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/web/WebHostSystemApiProxy.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/FullscreenWebContentActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/WebContentActivity.kt`
+  - **`yixi/`（PC Electron / Vue）**
+    - `[x]` 已完成：
+      - 主进程服务与 IPC：`yixi/electron/webHost/webHostService.ts`、`yixi/electron/webHost/preload.ts`、`yixi/electron/ipc/webHostIpc.ts`、`yixi/electron/main.ts`、`yixi/electron.vite.config.ts`
+      - 网页容器与动态入口：`yixi/src/views/WebPage.vue`、`yixi/src/router/index.ts`、`yixi/src/store/sidebarMenu.ts`、`yixi/src/components/sidebar/SidebarDynamicSections.vue`、`yixi/src/components/sidebar/HeaderGridMenuEntry.vue`
+  - **`server/app-h5/`（H5 前端）**
+    - `[x]` 已完成：`server/app-h5/src/utils/hostBridge.ts`（`isPcPlatform`）、`server/app-h5/src/components/H5HeaderLayout.tsx`、`server/app-h5/src/pages/` 桌面端宽屏适配。

@@ -1,6 +1,7 @@
 import type { LyricFpsOption } from "../utils/frameRateLimiter";
 
 export type DesktopLyricKind = "word" | "line";
+export type DesktopLyricSecondaryMode = "off" | "translation" | "romanization";
 export type DesktopLyricControlAction = "play" | "pause" | "prev" | "next" | "close" | "restore-main";
 
 export type DesktopLyricStyleId =
@@ -26,6 +27,8 @@ export interface DesktopLyricLine {
   endTimeMs: number;
   text: string;
   words: DesktopLyricWord[];
+  translatedText?: string;
+  romanText?: string;
 }
 
 export interface DesktopLyricBounds {
@@ -130,6 +133,7 @@ export interface DesktopLyricSettingV2 {
   autoOutline: boolean;
   fps: LyricFpsOption;
   style: DesktopLyricStyleId;
+  secondaryLyricMode: DesktopLyricSecondaryMode;
   styles: DesktopLyricStyleConfigMap;
   /** 默认样式兼容字段，与 styles.default 保持同步 */
   textColor: string;
@@ -169,6 +173,7 @@ export interface DesktopLyricWindowBridge {
   ready(): void;
   control(action: DesktopLyricControlAction): void;
   setLocked(locked: boolean): void;
+  setSecondaryMode(mode: DesktopLyricSecondaryMode): void;
   adjustFontSize(delta: -2 | 2): void;
   requestBounds(bounds: DesktopLyricBounds): void;
   onSnapshot(callback: (snapshot: DesktopLyricSnapshot) => void): () => void;

@@ -35,7 +35,7 @@ interface WyApiService {
         @Query("limit") limit: Int? = null,
     ): WyPersonalizedNewSongResponse
 
-    @GET("lyric")
+    @GET("lyric/new")
     suspend fun lyric(
         @Query("id") id: Long,
     ): WyLyricResponse

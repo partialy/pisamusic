@@ -50,8 +50,9 @@ export async function requestSignedGatewayWithCookie<T>(
     options.store.updateFromHeader(mergedCookie);
   }
   if (!response.ok) {
-    throw new Error(
-      `${response.status} ${response.statusText || "gateway request failed"}${raw ? `: ${raw}` : ""}`
+    throw Object.assign(
+      new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw ? `: ${raw}` : ""}`),
+      { status: response.status },
     );
   }
   return {

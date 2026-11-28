@@ -2,6 +2,18 @@ import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { applyDirectApiEndpoints } from "@/utils/api/directAPI";
 import { applyProxyApiEndpoints } from "@/utils/api/proxyAPI";
+import {
+  normalizeBatchDownloadPolicy,
+  type BatchDownloadPolicy,
+} from "@/batch/batchDownloadPolicy";
+import {
+  canMusicSource,
+  getKuwoRouteConfig,
+  getMusicSourceTrialLabel,
+  type BootstrapConfigLike,
+  type BootstrapMusicSources,
+  type MusicCapability,
+} from "@/musicQuality/musicSourceRuntime";
 
 type RuntimeEndpoints = {
   kgServer: string;
@@ -13,6 +25,7 @@ type RuntimeEndpoints = {
 };
 
 let pendingRefresh: Promise<RuntimeEndpoints | null> | null = null;
+let runtimeListenerRegistered = false;
 
 export const useRuntimeConfigStore = defineStore("runtimeConfig", {
   state: () => ({
@@ -20,18 +33,77 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     loading: false,
     error: "",
     endpoints: null as RuntimeEndpoints | null,
+    batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
+    downloadEnabled: true,
+    localMode: false,
+    musicSources: null as BootstrapMusicSources | null,
+    musicServiceEnabledSources: [] as string[],
+    msBaseUrl: "",
     isDev: true,
   }),
+  getters: {
+    bootstrapSnapshot(state): BootstrapConfigLike {
+      return {
+        endpoints: state.msBaseUrl ? { msBaseUrl: state.msBaseUrl } : {},
+        musicService: { enabledSources: state.musicServiceEnabledSources },
+        musicSources: state.musicSources ?? undefined,
+        userPermissions: { downloadEnabled: state.downloadEnabled },
+      };
+    },
+  },
   actions: {
+    ensureRuntimeListener() {
+      if (runtimeListenerRegistered) return;
+      runtimeListenerRegistered = true;
+      electronAPI.onRuntimeConfigChanged?.(() => {
+        void this.refresh(false);
+      });
+    },
+
+    can(source: string | null | undefined, capability: MusicCapability): boolean {
+      return canMusicSource(source, capability, this.bootstrapSnapshot, this.localMode);
+    },
+
+    trialLabel(source: string | null | undefined, defaultLabel = "试运行"): string | null {
+      return getMusicSourceTrialLabel(source, this.bootstrapSnapshot, defaultLabel);
+    },
+
+    kuwoRoutes() {
+      return getKuwoRouteConfig(this.bootstrapSnapshot);
+    },
+
+    applyBootstrap(bootstrap: (BootstrapConfigLike & { batchDownload?: { standardMax?: number; vipLevelMax?: Record<string, number> } | null }) | null | undefined) {
+      if (!bootstrap) return;
+      if (bootstrap.batchDownload) {
+        this.batchDownloadPolicy = normalizeBatchDownloadPolicy(bootstrap.batchDownload);
+      }
+      this.downloadEnabled = bootstrap.userPermissions?.downloadEnabled !== false;
+      this.musicSources = bootstrap.musicSources ?? null;
+      this.musicServiceEnabledSources = Array.isArray(bootstrap.musicService?.enabledSources)
+        ? [...bootstrap.musicService.enabledSources]
+        : [];
+      const msBase = typeof bootstrap.endpoints?.msBaseUrl === "string"
+        ? bootstrap.endpoints.msBaseUrl.trim()
+        : "";
+      this.msBaseUrl = msBase;
+    },
+
     async refresh(force = false) {
+      this.ensureRuntimeListener();
       if (pendingRefresh) return pendingRefresh;
       this.loading = true;
       this.error = "";
       pendingRefresh = (async () => {
         try {
           const endpoints = await electronAPI.getRuntimeEndpoints(force);
-          const isDev = await electronAPI.isDevelopmentRuntime();
+          const [isDev, bootstrap, startupState] = await Promise.all([
+            electronAPI.isDevelopmentRuntime(),
+            electronAPI.getBootstrapConfig().catch(() => null),
+            electronAPI.getStartupServiceState?.().catch(() => null),
+          ]);
+          this.localMode = Boolean(startupState?.localMode);
           this.applyEndpoints(endpoints);
+          this.applyBootstrap(bootstrap);
           this.loaded = true;
           this.isDev = isDev;
           return endpoints;

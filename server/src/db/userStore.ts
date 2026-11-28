@@ -31,6 +31,7 @@ export type PublicUser = {
   avatarUrl: string;
   vip: boolean;
   vipExpiresAt: number | null;
+  vipLevel: number;
   createdAt: number;
   lastLoginAt: number | null;
 };
@@ -291,6 +292,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     avatarUrl,
     vip: user.vipEnabled && user.vipExpiresAt != null && user.vipExpiresAt > Date.now(),
     vipExpiresAt: user.vipExpiresAt,
+    vipLevel: user.vipLevel,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
   };

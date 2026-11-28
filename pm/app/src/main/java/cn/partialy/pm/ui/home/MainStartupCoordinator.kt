@@ -14,6 +14,7 @@ import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
 import cn.partialy.pm.model.AndroidStartupData
+import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AnnouncementItem
 import cn.partialy.pm.model.DeviceReportResult
 import cn.partialy.pm.model.StartupAccountPayload
@@ -29,7 +30,9 @@ import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.AppUpdateInstaller
 import cn.partialy.pm.utils.AppVersionComparator
 import cn.partialy.pm.utils.ServerDevicePrefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -42,6 +45,7 @@ import kotlin.coroutines.resume
  * 主界面启动任务与按需弹窗协调器：
  * - 优先消费 [StartupSnapshotStore] 中由启动页聚合接口拉回的内存快照（零等待按需弹窗）；
  * - 若未命中快照（异常恢复等场景），自动降级回单接口兜底；
+ * - 首页手动下拉直接消费重新获取的聚合快照，复用同一套弹窗顺序；
  * - 按序编排主界面启动弹窗：协议校验（仅未同意或版本变更）-> 版本升级 Sheet -> 专属消息 -> 未读公告。
  */
 class MainStartupCoordinator(
@@ -53,6 +57,7 @@ class MainStartupCoordinator(
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
 ) {
     private var startupTriggered = false
+    private var startupJob: Job? = null
     private var latestDownloadUrl: String = ""
     private var latestOfficialUrl: String = ""
     private var updateSheetHandle: SplashActionBottomSheet.Handle? = null
@@ -84,16 +89,16 @@ class MainStartupCoordinator(
             startupSnapshotStore.clear()
         }
 
-        if (snapshot != null) {
-            applyStartupSnapshot(snapshot, skipStartupNotices)
-            return
-        }
-
-        if (!isLocalMode()) {
+        if (snapshot == null && !isLocalMode()) {
             refreshAccountSessionIfNeeded()
         }
 
-        activity.lifecycleScope.launch {
+        startupJob = activity.lifecycleScope.launch {
+            if (snapshot != null) {
+                applyAccountPayload(snapshot.account)
+                presentStartupSnapshot(snapshot, skipStartupNotices)
+                return@launch
+            }
             if (!checkAgreementOnStartup()) return@launch
             if (isLocalMode()) return@launch
 
@@ -107,29 +112,75 @@ class MainStartupCoordinator(
         }
     }
 
-    private fun applyStartupSnapshot(snapshot: AndroidStartupData, skipStartupNotices: Boolean) {
-        applyAccountPayload(snapshot.account)
-
-        activity.lifecycleScope.launch {
-            if (!checkSnapshotAgreement(snapshot)) return@launch
-
-            if (snapshot.device.isCurrentlyLocked()) {
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    ServiceInterceptActivity.startForDeviceLocked(
-                        activity = activity,
-                        report = snapshot.device,
-                        message = snapshot.device.lockedMessage(activity),
+    fun refreshFromHome() {
+        if (isLocalMode() || configManager.isLocalMode() || startupJob?.isActive == true) return
+        startupJob = activity.lifecycleScope.launch {
+            val requestedSession = AccountSessionStore.read(activity)
+            val snapshot = try {
+                withContext(Dispatchers.IO) {
+                    configManager.refreshStartupBootstrap(
+                        request = AndroidStartupRequest(
+                            device = DeviceInfoCollector.build(activity),
+                            agreementVersion = StartupAgreementPrefs.readAcceptedVersion(activity),
+                        ),
+                        bearerToken = requestedSession.token.takeIf { requestedSession.loggedIn },
                     )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (!isLocalMode() && !configManager.isLocalMode()) {
+                    if (error.isServiceUnavailable()) {
+                        navigateToServiceUnavailableIntercept(error)
+                    } else {
+                        PmMessage.error(activity, R.string.home_startup_refresh_failed)
+                    }
                 }
                 return@launch
             }
-
-            if (!presentUpdateIfNewer(snapshot.update)) return@launch
-
-            if (!skipStartupNotices && !activity.isFinishing && !activity.isDestroyed) {
-                directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
-                showUnreadAnnouncements(snapshot.announcements)
+            if (isLocalMode() || configManager.isLocalMode() || activity.isFinishing || activity.isDestroyed) {
+                return@launch
             }
+
+            ServerDevicePrefs.saveReportIdentity(activity, snapshot.device.id, snapshot.device.messageToken)
+            val accountGeneration = synchronized(AccountSessionStore.libraryBoundary) {
+                val currentSession = AccountSessionStore.read(activity)
+                if (currentSession.token != requestedSession.token || currentSession.user.id != requestedSession.user.id) {
+                    null
+                } else {
+                    applyAccountPayload(snapshot.account)
+                    AccountSessionStore.libraryGeneration
+                }
+            }
+            presentStartupSnapshot(snapshot, skipStartupNotices = false) {
+                accountGeneration == AccountSessionStore.libraryGeneration
+            }
+        }
+    }
+
+    private suspend fun presentStartupSnapshot(
+        snapshot: AndroidStartupData,
+        skipStartupNotices: Boolean,
+        canShowDirectMessages: () -> Boolean = { true },
+    ) {
+        if (snapshot.device.isCurrentlyLocked()) {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                ServiceInterceptActivity.startForDeviceLocked(
+                    activity = activity,
+                    report = snapshot.device,
+                    message = snapshot.device.lockedMessage(activity),
+                )
+            }
+            return
+        }
+
+        if (!checkSnapshotAgreement(snapshot)) return
+        if (!presentUpdateIfNewer(snapshot.update)) return
+        if (!skipStartupNotices && !activity.isFinishing && !activity.isDestroyed) {
+            if (canShowDirectMessages()) {
+                directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
+            }
+            showUnreadAnnouncements(snapshot.announcements)
         }
     }
 
@@ -170,6 +221,7 @@ class MainStartupCoordinator(
     }
 
     fun onDestroy() {
+        startupJob?.cancel()
         appUpdateInstaller.destroy()
         updateSheetHandle?.dismiss()
         updateSheetHandle = null

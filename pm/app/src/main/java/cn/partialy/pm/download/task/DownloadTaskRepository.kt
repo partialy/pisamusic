@@ -10,6 +10,7 @@ import cn.partialy.pm.download.AudioFileTransaction
 import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.miguPlaybackFields
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 
 @Singleton
 class DownloadTaskRepository @Inject constructor(
@@ -89,6 +91,7 @@ class DownloadTaskRepository @Inject constructor(
             createdAt = now,
             updatedAt = now,
             completedAt = null,
+            musicServiceExtra = song.musicServiceExtra?.miguPlaybackFields()?.takeIf { song.type == SongType.MIGU },
         )
         publish(task)
         persist(task)
@@ -599,7 +602,7 @@ class DownloadTaskRepository @Inject constructor(
         put("resume_resource_identity", resumeResourceIdentity)
         put("resume_file_modified", resumeFileModified)
         put("pause_reason", pauseReason)
-
+        put("music_service_extra", musicServiceExtra?.let { JSONObject(it).toString() })
     }
 
     private fun Cursor.toDownloadTask(): DownloadTask {
@@ -643,7 +646,12 @@ class DownloadTaskRepository @Inject constructor(
             resumeResourceIdentity = getNullableString("resume_resource_identity"),
             resumeFileModified = getNullableLong("resume_file_modified"),
             pauseReason = getNullableString("pause_reason"),
-
+            musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
+                runCatching {
+                    val data = JSONObject(raw)
+                    data.keys().asSequence().associateWith { data.getString(it) }.miguPlaybackFields()
+                }.getOrNull()
+            },
         )
     }
 

@@ -132,4 +132,5 @@ data class AccountUser(
     val lastLoginAt: Long? = null,
     val vip: Boolean = false,
     val vipExpiresAt: Long? = null,
+    val vipLevel: Int = 1,
 )

@@ -25,23 +25,36 @@ import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWebContentBinding
+import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
+import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
+import dagger.hilt.android.AndroidEntryPoint
 import java.lang.ref.WeakReference
+import javax.inject.Inject
 
 /**
  * 带原生顶栏 WebView：H5 可调用 `AndroidWebHost.navigateBack()` / `close()` / `setTitle()`：
  * 若 WebView 有历史则 [WebView.goBack]，否则关闭 Activity。
  * 启动：[start] 传入 http(s) 链接，用于公告、活动等。
  */
+@AndroidEntryPoint
 class WebContentActivity : BaseActivity() {
+
+    @Inject
+    lateinit var songDownloadQuotaRepository: SongDownloadQuotaRepository
+
+    @Inject
+    lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
 
     private lateinit var binding: ActivityWebContentBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var jsCustomTitleLocked = false
+    private var lastAuthSnapshot: Pair<Boolean, String>? = null
 
     private fun currentIsDarkMode(): Boolean {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -175,9 +188,22 @@ class WebContentActivity : BaseActivity() {
             }
         }
         wv.addJavascriptInterface(WebContentJsBridge(this), JS_INTERFACE_NAME)
+        lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
         wv.loadUrl(initialUrl)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::binding.isInitialized) return
+        val current = WebHostAccountQuotaBridge.authSnapshot(this)
+        if (lastAuthSnapshot != null && lastAuthSnapshot != current) {
+            lastAuthSnapshot = current
+            WebHostAccountQuotaBridge.dispatchAuthChanged(this, binding.webContentWebView)
+        } else {
+            lastAuthSnapshot = current
+        }
     }
 
     internal fun setPageTitleFromJs(title: String?) {
@@ -198,6 +224,30 @@ class WebContentActivity : BaseActivity() {
         } else {
             finish()
         }
+    }
+
+    internal fun getUserProfileJson(): String = WebHostAccountQuotaBridge.buildUserProfileJson(this)
+
+    internal fun fetchDownloadQuotaAsync(callbackId: String?) {
+        if (!::binding.isInitialized) return
+        WebHostAccountQuotaBridge.fetchQuotaAsync(this, binding.webContentWebView, songDownloadQuotaRepository, callbackId)
+    }
+
+    internal fun requestSystemApiAsync(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        if (!::binding.isInitialized) return
+        WebHostAccountQuotaBridge.requestSystemApiAsync(
+            this,
+            binding.webContentWebView,
+            webHostSystemApiProxy,
+            callbackId,
+            method,
+            path,
+            bodyJson,
+        )
+    }
+
+    internal fun openNativeLogin() {
+        LoginActivity.start(this)
     }
 
     internal fun isDarkMode(): Boolean = currentIsDarkMode()
@@ -305,6 +355,29 @@ private class WebContentJsBridge(activity: WebContentActivity) {
         val a = ref.get() ?: return
         a.runOnUiThread {
             if (!a.isFinishing && !a.isDestroyed) a.setPageTitleFromJs(title)
+        }
+    }
+
+    @JavascriptInterface
+    fun getUserProfile(): String {
+        return ref.get()?.getUserProfileJson() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun fetchDownloadQuota(callbackId: String?) {
+        ref.get()?.fetchDownloadQuotaAsync(callbackId)
+    }
+
+    @JavascriptInterface
+    fun requestSystemApi(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
+        ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
+    }
+
+    @JavascriptInterface
+    fun openLogin() {
+        val a = ref.get() ?: return
+        a.runOnUiThread {
+            if (!a.isFinishing && !a.isDestroyed) a.openNativeLogin()
         }
     }
 }

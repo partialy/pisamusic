@@ -1,0 +1,321 @@
+import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
+import {
+  effectiveMusicQualityCatalog, isMusicQualityValueEditable, MUSIC_QUALITY_CATALOG, parseCustomMusicQualitySlot,
+  type MusicQualityOverrides, type MusicQualityTier,
+} from "./musicQualityCatalog";
+
+const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
+const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
+export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES] as const;
+export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
+export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
+export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
+
+const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
+export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
+  kg: stable,
+  wy: stable,
+  kw: ["search", "play", "quality", "download", "favorite", "playlist", "share"],
+  qq: ["search", "play", "quality", "download", "favorite"],
+  soda: ["search", "play", "quality", "download", "favorite"],
+  migu: ["search", "play", "quality", "download", "favorite"],
+  qianqian: ["search", "play", "quality", "download", "favorite"],
+  fivesing: ["search", "play", "quality", "download", "favorite"],
+  bilibili: ["search", "play", "quality", "download", "favorite"],
+  apple: ["search", "play", "quality", "favorite"],
+  spotify: [],
+};
+
+export const MUSIC_LEGACY_ENDPOINTS = [
+  "kgBaseUrl", "wyBaseUrl", "kwBaseUrl", "proxyBaseUrl", "kgSongUrl", "wySongUrl", "wySongUrlV1",
+  "kgProxyUrl", "wyProxyUrl", "kwProxyUrl",
+] as const;
+export const MUSIC_ENDPOINT_KEYS: ReadonlySet<string> = new Set([...MUSIC_LEGACY_ENDPOINTS, "msBaseUrl"]);
+const defaultLegacyEndpoints: Record<string, string> = {
+  kgBaseUrl: "https://gateway.partialy.cn/kg-service/",
+  wyBaseUrl: "https://gateway.partialy.cn/wy-service/",
+  proxyBaseUrl: "https://gateway.partialy.cn/proxy-service/",
+  kwBaseUrl: "https://gateway.partialy.cn/proxy-service/proxy/kw/",
+  kgSongUrl: "https://gateway.partialy.cn/proxy-service/proxy/kg/song/url",
+  wySongUrl: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url",
+  wySongUrlV1: "https://gateway.partialy.cn/proxy-service/proxy/wy/song/url/v1",
+};
+
+const KUWO_ROUTES = ["legacy", "prefer-music-service", "music-service"] as const;
+type KuwoRoute = typeof KUWO_ROUTES[number];
+export const MUSIC_TRIAL_LABEL_MAX_LENGTH = 16;
+type SourceConfig = {
+  enabled: boolean;
+  trial: boolean;
+  trialLabel?: string;
+  disabledCapabilities: MusicCapability[];
+  serviceBaseUrl?: string;
+};
+type KuwoConfig = { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: KuwoRoute };
+
+export type MusicSourcesConfig = {
+  serviceBaseUrl: string;
+  legacyEndpoints: Record<string, string>;
+  sources: Record<MusicSourceId, SourceConfig>;
+  qualityOverrides?: MusicQualityOverrides;
+  kuwo: KuwoConfig;
+};
+
+export type PublicMusicSources = {
+  sources: Record<MusicSourceId, {
+    enabled: boolean;
+    trial: boolean;
+    trialLabel?: string;
+    capabilities: MusicCapability[];
+    serviceBaseUrl?: string;
+  }>;
+  qualities: Record<MusicSourceId | "cloud", readonly MusicQualityTier[]>;
+  kuwo: KuwoConfig;
+};
+
+export class MusicSourcesValidationError extends Error {}
+
+function sourceMap<T>(resolve: (id: MusicSourceId) => T): Record<MusicSourceId, T> {
+  return Object.fromEntries(MUSIC_SOURCE_IDS.map(id => [id, resolve(id)])) as Record<MusicSourceId, T>;
+}
+
+export function isMusicSourceId(id: string): id is MusicSourceId {
+  return MUSIC_SOURCE_IDS.some(source => source === id);
+}
+
+export function musicSourceTrustedEndpoints(endpoints: Record<string, string>): string[] {
+  return ["auth", "music", "stream", "account"].map(key => endpoints[key] ?? "");
+}
+
+function newTrialSource(): SourceConfig {
+  return { enabled: false, trial: true, disabledCapabilities: [] };
+}
+
+export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
+  for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
+  return config;
+}
+
+export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
+  const enabled = new Set<string>(legacy.enabledSources);
+  const hasKuwoService = enabled.has("kw");
+  return {
+    serviceBaseUrl: endpoints.msBaseUrl ?? "",
+    legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
+      key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key) && value.trim())) },
+    sources: sourceMap(id => id === "kg" || id === "wy" || id === "kw"
+      ? { enabled: true, trial: false, disabledCapabilities: [] }
+      : { ...newTrialSource(), enabled: enabled.has(id) }),
+    kuwo: {
+      legacySearch: true,
+      musicServiceSearch: hasKuwoService,
+      playbackRoute: hasKuwoService ? "prefer-music-service" : "legacy",
+    },
+  };
+}
+
+export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSources {
+  const qualities = effectiveMusicQualityCatalog(config.qualityOverrides);
+  const sources = sourceMap(id => {
+    const source = config.sources[id];
+    const usesService = id !== "kg" && id !== "wy";
+    const serviceBaseUrl = usesService ? source.serviceBaseUrl || config.serviceBaseUrl : undefined;
+    const onlyService = usesService && id !== "kw";
+    const enabled = source.enabled && (!onlyService || Boolean(serviceBaseUrl));
+    const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(capability =>
+      !source.disabledCapabilities.includes(capability) &&
+      (id !== "qq" || capability !== "quality" || qualities.qq.length > 1) &&
+      (id !== "kw" || config.kuwo.playbackRoute !== "music-service" ||
+        Boolean(serviceBaseUrl) || !["play", "quality", "download"].includes(capability))) : [];
+    return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
+  });
+  return {
+    sources,
+    qualities,
+    kuwo: {
+      ...config.kuwo,
+      musicServiceSearch: config.kuwo.musicServiceSearch && Boolean(sources.kw.serviceBaseUrl),
+    },
+  };
+}
+
+export function projectMusicEndpoints(config: MusicSourcesConfig, endpoints: Record<string, string>): Record<string, string> {
+  return {
+    ...Object.fromEntries(Object.entries(endpoints).filter(([key]) => !MUSIC_ENDPOINT_KEYS.has(key))),
+    ...defaultLegacyEndpoints,
+    ...Object.fromEntries(Object.entries(config.legacyEndpoints).filter(([, url]) => url.trim())),
+    msBaseUrl: config.serviceBaseUrl,
+  };
+}
+
+export function projectLegacyMusicConfig(config: MusicSourcesConfig): MusicServiceConfig {
+  const effective = effectiveMusicSources(config);
+  if (!config.serviceBaseUrl) return { enabledSources: [] };
+  return { enabledSources: MUSIC_SERVICE_SOURCES.filter(id => {
+    const source = effective.sources[id];
+    if (!source.capabilities.includes("search") || !source.capabilities.includes("play")) return false;
+    if (id === "kw") return effective.kuwo.musicServiceSearch && effective.kuwo.playbackRoute !== "legacy";
+    return true;
+  }) };
+}
+
+export function applyLegacyMusicChanges(
+  config: MusicSourcesConfig,
+  endpoints?: Record<string, string>,
+  legacy?: MusicServiceConfig,
+): MusicSourcesConfig {
+  const current = projectMusicEndpoints(config, {});
+  const next = structuredClone(config);
+  for (const key of MUSIC_LEGACY_ENDPOINTS) {
+    if (endpoints?.[key] !== undefined && endpoints[key] !== current[key]) {
+      next.legacyEndpoints[key] = endpoints[key];
+    }
+  }
+  if (endpoints?.msBaseUrl !== undefined) next.serviceBaseUrl = endpoints.msBaseUrl;
+  if (legacy) {
+    const projected = projectLegacyMusicConfig(config).enabledSources;
+    for (const id of MUSIC_SERVICE_SOURCES) {
+      const enabled = legacy.enabledSources.includes(id);
+      if (enabled === projected.includes(id)) continue;
+      if (id === "kw") {
+        next.kuwo.musicServiceSearch = enabled;
+        next.kuwo.playbackRoute = enabled ? "prefer-music-service" : "legacy";
+      } else {
+        next.sources[id].enabled = enabled;
+      }
+    }
+  }
+  return next;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new MusicSourcesValidationError("音源配置必须是对象");
+  }
+  return value as Record<string, unknown>;
+}
+
+function normalizeQualityOverrides(input: unknown): MusicQualityOverrides | undefined {
+  const defaults = Object.values(MUSIC_QUALITY_CATALOG).flat();
+  const overrides: MusicQualityOverrides = {};
+  for (const [key, raw] of Object.entries(record(input))) {
+    const entry = defaults.find(tier => tier.key === key);
+    const custom = entry ? undefined : parseCustomMusicQualitySlot(key);
+    if (!entry && !custom) throw new MusicSourcesValidationError(`未知音质档位 ${key}`);
+    const override = record(raw);
+    if (Object.keys(override).some(field => field !== "label" && field !== "value")) {
+      throw new MusicSourcesValidationError(`${key} 仅支持修改显示名称和取值`);
+    }
+    const label = override.label === undefined ? entry?.label ?? ""
+      : typeof override.label === "string" ? override.label.trim() : "";
+    const value = override.value === undefined ? entry?.value ?? ""
+      : typeof override.value === "string" ? override.value.trim() : "";
+    if (custom && !label && !value && [override.label, override.value].every(field =>
+      field === undefined || typeof field === "string")) continue;
+    if (!label || label.length > 32 || /[\x00-\x1F\x7F]/.test(label)) {
+      throw new MusicSourcesValidationError(`${key} 显示名称须为 1 到 32 个字符的单行文本`);
+    }
+    if (!/^[a-z0-9_]{1,32}$/.test(value)
+      || (value !== entry?.value && ((entry && !isMusicQualityValueEditable(entry)) || value === "preview"))
+      || ((key.startsWith("wy-br:") || custom?.row === "wy-br")
+        && (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647))
+      || ((key.startsWith("wy-level:") || custom?.row === "wy-level") && !/^[a-z]/.test(value))) {
+      throw new MusicSourcesValidationError(`${key} 音质取值无效`);
+    }
+    if (label !== entry?.label || value !== entry?.value) {
+      overrides[key] = {
+        ...(label === entry?.label ? {} : { label }),
+        ...(value === entry?.value ? {} : { value }),
+      };
+    }
+  }
+  for (const [source, tiers] of Object.entries(effectiveMusicQualityCatalog(overrides))) {
+    if (new Set(tiers.map(tier => tier.key)).size !== tiers.length) {
+      throw new MusicSourcesValidationError(`${source} 音质取值重复`);
+    }
+  }
+  return Object.keys(overrides).length ? overrides : undefined;
+}
+
+export function normalizeMusicSources(input: unknown, previous: MusicSourcesConfig, trustedEndpoints: string[]): MusicSourcesConfig {
+  const body = record(input);
+  const sources = record(body.sources);
+  const legacy = record(body.legacyEndpoints);
+  const kuwo = record(body.kuwo);
+  const route = KUWO_ROUTES.find(value => value === kuwo.playbackRoute);
+  if (!route || typeof kuwo.legacySearch !== "boolean" || typeof kuwo.musicServiceSearch !== "boolean") {
+    throw new MusicSourcesValidationError("酷我搜索开关或取链路由无效");
+  }
+  if (Object.keys(sources).some(id => !isMusicSourceId(id)) ||
+    Object.keys(legacy).some(key => !MUSIC_LEGACY_ENDPOINTS.some(field => field === key))) {
+    throw new MusicSourcesValidationError("存在未知音源或端点");
+  }
+
+  const trustedOrigins = new Set(["https://gateway.partialy.cn"]);
+  for (const value of [...trustedEndpoints, ...(process.env.MUSIC_SOURCE_GATEWAY_ORIGINS ?? "").split(",")]) {
+    if (isMusicServiceBaseUrl(value.trim())) trustedOrigins.add(new URL(value.trim()).origin);
+  }
+  function address(value: unknown, field: string, old?: string): string {
+    if (typeof value !== "string") throw new MusicSourcesValidationError(`${field} 地址必须是字符串`);
+    const url = value.trim();
+    if (!url || url === old) return url;
+    if (!isMusicServiceBaseUrl(url) || !trustedOrigins.has(new URL(url).origin)) {
+      throw new MusicSourcesValidationError(`${field} 必须使用已信任的 HTTPS 网关地址`);
+    }
+    return url;
+  }
+  const qualityOverrides = body.qualityOverrides === undefined
+    ? previous.qualityOverrides : normalizeQualityOverrides(body.qualityOverrides);
+  const config: MusicSourcesConfig = {
+    ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
+    serviceBaseUrl: address(body.serviceBaseUrl, "公共 music-service", previous.serviceBaseUrl),
+    legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
+      const url = address(value, key, previous.legacyEndpoints[key]);
+      return url ? [[key, url]] : [];
+    })) },
+    sources: sourceMap(id => {
+      if (!Object.prototype.hasOwnProperty.call(sources, id) && MATRIX_ONLY_SOURCES.some(source => source === id)) {
+        return previous.sources[id];
+      }
+      const source = record(sources[id]);
+      const disabled = source.disabledCapabilities;
+      if (typeof source.enabled !== "boolean" || typeof source.trial !== "boolean" || !Array.isArray(disabled) ||
+          disabled.some(value => !MUSIC_SOURCE_CAPABILITIES[id].some(capability => capability === value))) {
+        throw new MusicSourcesValidationError(`${id} 开关或能力配置无效`);
+      }
+      if ((id === "kg" || id === "wy") && source.serviceBaseUrl) {
+        throw new MusicSourcesValidationError(`${id} 请配置现有适配器端点`);
+      }
+      let trialLabel = previous.sources[id].trialLabel;
+      if (source.trialLabel !== undefined) {
+        if (typeof source.trialLabel !== "string" || source.trialLabel.trim().length > MUSIC_TRIAL_LABEL_MAX_LENGTH ||
+          /[\x00-\x1F\x7F]/.test(source.trialLabel)) {
+          throw new MusicSourcesValidationError(`${id} 试运行标签文案须为单行且不超过 ${MUSIC_TRIAL_LABEL_MAX_LENGTH} 字符`);
+        }
+        trialLabel = source.trialLabel.trim() || undefined;
+      }
+      return {
+        enabled: source.enabled,
+        trial: source.trial,
+        ...(trialLabel === undefined ? {} : { trialLabel }),
+        disabledCapabilities: MUSIC_SOURCE_CAPABILITIES[id].filter(capability => disabled.includes(capability)),
+        ...(source.serviceBaseUrl === undefined ? {} : {
+          serviceBaseUrl: address(source.serviceBaseUrl, id, previous.sources[id].serviceBaseUrl) || undefined,
+        }),
+      };
+    }),
+    kuwo: { legacySearch: kuwo.legacySearch, musicServiceSearch: kuwo.musicServiceSearch, playbackRoute: route },
+  };
+  validateMusicSourceRoutes(config);
+  return config;
+}
+
+export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {
+  for (const id of MANAGED_SERVICE_SOURCES) {
+    if (!config.sources[id].enabled) continue;
+    if (id === "kw" && !config.kuwo.musicServiceSearch && config.kuwo.playbackRoute === "legacy") continue;
+    if (!(config.sources[id].serviceBaseUrl || config.serviceBaseUrl)) {
+      throw new MusicSourcesValidationError(`${id} 启用 music-service 路由前请填写服务地址`);
+    }
+  }
+}

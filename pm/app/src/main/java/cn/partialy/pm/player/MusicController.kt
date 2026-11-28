@@ -1,5 +1,7 @@
 package cn.partialy.pm.player
 
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -272,7 +274,9 @@ class MusicController @Inject constructor(
 
     /** 下一首播放：添加到插播队列（FIFO） */
     fun addPlayNext(songInfo: SongInfo) {
-        if (songInfo.availableForPlayback) playlistManager.addPlayNext(songInfo)
+        if (songInfo.availableForPlayback && MusicSourceRuntime.can(songInfo.type, MusicCapability.PLAY)) {
+            playlistManager.addPlayNext(songInfo)
+        }
     }
 
     fun removeFromPlayList(songInfo: SongInfo) = playlistManager.removeFromPlayList(songInfo)
@@ -294,6 +298,8 @@ class MusicController @Inject constructor(
         SettingsPrefs.setAudioCoexistenceMode(context, mode)
         engine.applyAudioCoexistenceMode(mode)
     }
+
+    fun currentTrialQualityKey(): String? = engine.currentTrialQualityKey()
 
     suspend fun switchCurrentSongQuality(choice: DownloadQualityChoice): Boolean =
         engine.switchCurrentSongQuality(choice)

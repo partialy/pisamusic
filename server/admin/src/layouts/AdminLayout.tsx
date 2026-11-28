@@ -19,6 +19,7 @@ import {
   ApiOutlined,
   BgColorsOutlined,
   BugOutlined,
+  CalendarOutlined,
   CloudUploadOutlined,
   ControlOutlined,
   CustomerServiceOutlined,
@@ -40,6 +41,7 @@ import {
   ReloadOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
+  SafetyOutlined,
   SettingOutlined,
   ShareAltOutlined,
   SlidersOutlined,
@@ -143,6 +145,7 @@ export default function AdminLayout() {
         label: "用户中心",
         children: [
           { key: "users", icon: <UserOutlined />, label: "用户管理" },
+          { key: "userPermissions", icon: <SafetyOutlined />, label: "用户权限" },
           { key: "verificationCodes", icon: <KeyOutlined />, label: "验证码记录" },
           { key: "listeningLevels", icon: <TrophyOutlined />, label: "听歌等级" },
           { key: "devices", icon: <DesktopOutlined />, label: "设备管理" },
@@ -154,6 +157,7 @@ export default function AdminLayout() {
         label: "曲库与资源",
         children: [
           { key: "cloudMusic", icon: <CustomerServiceOutlined />, label: "网盘音乐" },
+          { key: "musicSources", icon: <CustomerServiceOutlined />, label: "音源配置" },
           { key: "songDownloads", icon: <DownloadOutlined />, label: "歌曲下载" },
           { key: "shares", icon: <ShareAltOutlined />, label: "分享管理" },
           { key: "listenTogether", icon: <TeamOutlined />, label: "一起听管理" },
@@ -173,6 +177,7 @@ export default function AdminLayout() {
           { key: "businessPages", icon: <MobileOutlined />, label: "业务页面" },
           { key: "content", icon: <FileTextOutlined />, label: "内容与协议" },
           { key: "redemptionCodes", icon: <GiftOutlined />, label: "兑换码管理" },
+          { key: "checkin", icon: <CalendarOutlined />, label: "签到管理" },
         ],
       },
       {

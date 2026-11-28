@@ -4,9 +4,10 @@
     title="公告"
     :icon="Megaphone"
     :width="680"
-    :closable="false"
-    :mask-closable="false"
-    :close-on-esc="false"
+    :closable="!automatic"
+    :mask-closable="!automatic"
+    :close-on-esc="!automatic"
+    @update:show="emit('update:show', $event)"
     @after-leave="emit('afterLeave')">
     <div class="announcement-detail-body">
       <div class="announcement-detail-meta">
@@ -87,6 +88,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  "update:show": [value: boolean];
   afterLeave: [];
 }>();
 
@@ -100,7 +102,8 @@ const confirmLabel = computed(() => {
 });
 const gotoAction = computed(() => {
   const action = parseAnnouncementAction(props.announcement?.gotoAction);
-  return props.announcement?.showGotoButton && (action.type === "url" || action.type === "page")
+  return props.announcement?.showGotoButton
+    && (action.type === "url" || action.type === "page" || action.type === "protocol")
     ? action
     : { type: "none" as const };
 });
