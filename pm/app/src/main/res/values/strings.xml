@@ -841,6 +841,7 @@
     <string name="account_login_email_title">邮箱登录</string>
     <string name="account_login_phone_title">手机登录</string>
     <string name="account_login_subtitle">收藏、歌单与桌面端自动同步</string>
+    <string name="account_login_notice_label">登录通知</string>
     <string name="account_login_identifier_hint">用户名、手机号或邮箱</string>
     <string name="account_login_email_hint">邮箱</string>
     <string name="account_login_phone_hint">手机号</string>

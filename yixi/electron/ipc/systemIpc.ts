@@ -1,5 +1,6 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
+import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
 import {
   getAnnouncements,
@@ -49,6 +50,8 @@ export function setupSystemIpc() {
   ipcMain.handle("system:get-bootstrap", () => {
     return getBootstrap();
   });
+
+  ipcMain.handle("system:get-login-page-notice", () => getLoginPageNotice());
 
   ipcMain.handle("system:get-startup-service-state", () => {
     return waitForStartupServiceState();

@@ -266,6 +266,7 @@ const libraryIpc = {
 const systemIpc = {
   getAppVersion: () => ipcRenderer.invoke("system:get-app-version"),
   getBootstrapConfig: () => ipcRenderer.invoke("system:get-bootstrap"),
+  getLoginPageNotice: () => ipcRenderer.invoke("system:get-login-page-notice"),
   getStartupServiceState: () => ipcRenderer.invoke("system:get-startup-service-state"),
   refreshDesktopStartup: () => ipcRenderer.invoke("system:refresh-desktop-startup"),
   refreshUserPermissions: () => ipcRenderer.invoke("system:refresh-user-permissions"),

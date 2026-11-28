@@ -52,6 +52,19 @@ GET /api/config/get?id=listen_together_max_people HTTP/1.1
 | `type` | `string` | 数据类型，见本页开头 |
 | `content` | `string` | 配置内容。数组类型返回 JSON 文本，客户端解析后得到数组 |
 
+### 登录通知
+
+PM 系统账号登录页和 yixi 登录弹窗读取 `login_page_notice`，配置类型为 `object_array`。按数组顺序渲染纯文本片段。 `bold` 用字符串 `"1"` 加粗，`color` 支持 `#RRGGBB` 或 `default`，`lineBreaksAfter` 用整数字符串表示片段后的换行数（客户端最多应用 8 个连续换行）。缺失、空配置或请求失败时隐藏通知。
+
+`title` 使用字符串 `"0"` 或 `"1"`。第一条标记为 `"1"` 且正文非空的片段提取为左上角标签，其余片段按原顺序作为正文。无有效标题时使用「登录通知」，旧配置可省略该字段。
+
+```json
+[
+  { "text": "登录须知", "title": "1", "bold": "0", "color": "default", "lineBreaksAfter": "0" },
+  { "text": "请使用已注册的账号登录。", "title": "0", "bold": "0", "color": "default", "lineBreaksAfter": "0" }
+]
+```
+
 ### 提升配额获取方式
 
 H5 提升配额页通过 `GET /api/config/get?id=gain_method` 读取 `object_array`。每个对象的 `title` 为显示名称，`icon` 支持 `checkin`、`redeem`、`contact`、`link`，`target` 填已登记的 H5 页面路径。列表按数组顺序显示。

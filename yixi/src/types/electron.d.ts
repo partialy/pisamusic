@@ -2,6 +2,7 @@ import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "
 import type { AppShareResult } from "./appShare";
 import type {
   AccountUser,
+  LoginPageNotice,
   PublicAccountSession as AccountSession,
 } from "./account";
 import type {
@@ -834,6 +835,7 @@ type ElectronIpcApi = {
 
   getAppVersion: () => Promise<string>;
   getBootstrapConfig: () => Promise<BootstrapConfig>;
+  getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
   refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;

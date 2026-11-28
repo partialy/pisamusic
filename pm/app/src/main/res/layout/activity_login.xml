@@ -12,7 +12,7 @@
     <ImageButton
         android:id="@+id/accountLoginBackButton"
         style="@style/Widget.Pm.PageLeadingAction"
-        android:layout_marginTop="36dp"
+        android:layout_marginTop="4dp"
         android:contentDescription="@string/account_login_back"
         android:src="@drawable/ic_back_24"
         app:tint="@color/account_login_text_primary"
@@ -31,6 +31,33 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/accountLoginBackButton"
         app:layout_constraintVertical_bias="0.43">
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/accountLoginNoticeLayout"
+            style="@style/Widget.Pm.TextInput.Outlined.MaterialComponents"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="18dp"
+            android:hint="@string/account_login_notice_label"
+            android:textColorHint="@color/account_login_text_hint"
+            android:visibility="gone"
+            app:boxBackgroundColor="@color/account_login_field_bg"
+            app:boxStrokeColor="@color/account_text_input_stroke"
+            app:expandedHintEnabled="false"
+            app:hintTextColor="@color/account_text_input_stroke">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/accountLoginNoticeText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:cursorVisible="false"
+                android:gravity="start|top"
+                android:inputType="textMultiLine"
+                android:maxLines="3"
+                android:scrollbars="vertical"
+                android:textColor="@color/account_login_text_primary"
+                android:textSize="13sp" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

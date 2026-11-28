@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.text.InputType
+import android.text.method.ScrollingMovementMethod
 import android.view.View
 import android.widget.ImageButton
 import androidx.core.content.ContextCompat
@@ -24,6 +25,7 @@ import cn.partialy.pm.directmessage.DirectMessageCoordinator
 import cn.partialy.pm.model.AccountAuthResult
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.ui.account.formatLoginPageNotice
 import cn.partialy.pm.ui.widget.LoadingTextButtonRenderer
 import cn.partialy.pm.listening.ListeningManager
 import cn.partialy.pm.sync.SyncManager
@@ -31,6 +33,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -64,6 +68,32 @@ class LoginActivity : BaseActivity() {
         sendCodeLoading = LoadingTextButtonRenderer(binding.accountLoginSendCodeButton, binding.accountLoginSendCodeLoading)
         bindActions()
         applyMode(LoginMode.PASSWORD)
+        loadLoginNotice()
+    }
+
+    private fun loadLoginNotice() {
+        binding.accountLoginNoticeText.apply {
+            keyListener = null
+            showSoftInputOnFocus = false
+            movementMethod = ScrollingMovementMethod.getInstance()
+        }
+        lifecycleScope.launch {
+            val notice = try {
+                withTimeoutOrNull(5_000) {
+                    val config = configManager.getDynamicConfigInfo("login_page_notice")
+                    if (config.type == "object_array") formatLoginPageNotice(config.content) else null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (notice != null && (notice.title != null || notice.body.isNotBlank()) && !isFinishing) {
+                binding.accountLoginNoticeLayout.hint = notice.title ?: getString(R.string.account_login_notice_label)
+                binding.accountLoginNoticeText.setText(notice.body)
+                binding.accountLoginNoticeLayout.visibility = View.VISIBLE
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -83,9 +113,10 @@ class LoginActivity : BaseActivity() {
             isAppearanceLightNavigationBars = !isNight
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.accountLoginRoot) { view, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(0, 0, 0, maxOf(navigationBar.bottom, ime.bottom))
+            view.setPadding(0, top, 0, maxOf(navigationBar.bottom, ime.bottom))
             insets
         }
         ViewCompat.requestApplyInsets(binding.accountLoginRoot)

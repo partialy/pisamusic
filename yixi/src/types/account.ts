@@ -42,3 +42,13 @@ export function isSystemVipActive(
     user.vipExpiresAt > now
   );
 }
+export type LoginNoticeSegment = {
+  text: string;
+  bold: boolean;
+  color?: string;
+};
+
+export type LoginPageNotice = {
+  title?: string;
+  segments: LoginNoticeSegment[];
+};
