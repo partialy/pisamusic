@@ -20,7 +20,6 @@ import {
 import dayjs from "dayjs";
 import type { AppConfigJson, GatewaySignConfig } from "../../types/config";
 import { EmailProviderEditor } from "./EmailProviderEditor";
-import EndpointDomainReplaceForm from "./EndpointDomainReplaceForm";
 import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 
 const { Text } = Typography;
@@ -36,7 +35,6 @@ type Props = {
   discoverDirty: boolean;
   discoverSaving: boolean;
   updateEndpoint: (field: string, value: string) => void;
-  replaceEndpoints: (endpoints: Record<string, string>) => void;
   updateGatewaySign: (field: keyof GatewaySignConfig, value: string) => void;
   updateSection: <K extends keyof AppConfigJson, F extends keyof AppConfigJson[K]>(
     section: K,
@@ -61,7 +59,6 @@ export default function SystemTab({
   discoverDirty,
   discoverSaving,
   updateEndpoint,
-  replaceEndpoints,
   updateGatewaySign,
   updateSection,
   onSaveSystem,
@@ -424,12 +421,6 @@ export default function SystemTab({
           }
         >
           <div className="space-y-4">
-            <EndpointDomainReplaceForm
-              endpoints={config.bootstrap.endpoints}
-              themeColor=""
-              onReplace={replaceEndpoints}
-            />
-
             <div className="space-y-3">
               {Object.entries(config.bootstrap.endpoints).map(([key, value]) => (
                 <div key={key}>

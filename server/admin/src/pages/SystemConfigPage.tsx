@@ -12,7 +12,6 @@ export default function SystemConfigPage() {
     appConfigServer,
     updateSection,
     updateEndpoint,
-    replaceEndpoints,
     updateGatewaySign,
     saveConfigSections,
   } = useAdminConfigWorkspace();
@@ -127,7 +126,6 @@ export default function SystemConfigPage() {
       discoverDirty={discoverDirty}
       discoverSaving={discoverSaving}
       updateEndpoint={updateEndpoint}
-      replaceEndpoints={replaceEndpoints}
       updateGatewaySign={updateGatewaySign}
       updateSection={updateSection}
       onSaveSystem={() => void handleSaveSystem()}
