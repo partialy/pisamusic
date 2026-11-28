@@ -1,9 +1,7 @@
 import { Button } from "@heroui/react";
 import { CalendarCheck2, Download } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
-import DesktopCheckinHistoryPage from "../desktop/pages/DesktopCheckinHistoryPage";
 import { formatCheckinTime, useCheckinHistory } from "../hooks/useCheckinHistory";
-import { useIsPcPlatform } from "../utils/hostBridge";
 
 function MobileCheckinHistoryPage() {
   const {
@@ -107,7 +105,4 @@ function MobileCheckinHistoryPage() {
   );
 }
 
-export default function CheckinHistoryPage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopCheckinHistoryPage /> : <MobileCheckinHistoryPage />;
-}
+export default MobileCheckinHistoryPage;

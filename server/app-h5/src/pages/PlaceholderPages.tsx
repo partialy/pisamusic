@@ -2,10 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
-import DesktopPlaceholderPages from "../desktop/pages/DesktopPlaceholderPagesRef";
-import DesktopServiceHomePage from "../desktop/pages/DesktopServiceHomePage";
 import { useServiceHome } from "../hooks/useServiceHome";
-import { useIsPcPlatform } from "../utils/hostBridge";
 import { useAdminPreviewContext } from "../utils/previewBridge";
 
 function MobileServiceHomePage() {
@@ -58,10 +55,7 @@ function MobileServiceHomePage() {
   );
 }
 
-export function ServiceHomePage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopServiceHomePage /> : <MobileServiceHomePage />;
-}
+export { MobileServiceHomePage as ServiceHomePage };
 
 export function GenericPlaceholderPage({
   title,
@@ -70,13 +64,9 @@ export function GenericPlaceholderPage({
   title: string;
   description: string;
 }) {
-  const isPc = useIsPcPlatform();
   const navigate = useNavigate();
   const { isPreview, profile } = useAdminPreviewContext();
 
-  if (isPc) {
-    return <DesktopPlaceholderPages.Generic title={title} description={description} />;
-  }
 
   return (
     <H5HeaderLayout title={title} subtitle={description}>
@@ -106,10 +96,6 @@ export function GenericPlaceholderPage({
 }
 
 export function ComingSoonPage({ title }: { title: string }) {
-  const isPc = useIsPcPlatform();
-  if (isPc) {
-    return <DesktopPlaceholderPages.ComingSoon title={title} />;
-  }
 
   return (
     <H5HeaderLayout title={title} hideLargeHeader>

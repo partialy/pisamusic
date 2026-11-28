@@ -1,16 +1,14 @@
-import { CalendarCheck2, Check, Download, Gauge, History } from "lucide-react";
+import { CalendarCheck2, Check, Download, History } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import UserAvatar from "../../components/UserAvatar";
+import DesktopAvatar from "../components/DesktopAvatar";
 import {
   CN_DAY_LABELS,
   WEEKDAY_LABELS,
   formatDetailReward,
   useCheckin,
 } from "../../hooks/useCheckin";
-import DesktopButtonGroup from "../components/DesktopButtonGroup";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
 
 export default function DesktopCheckinPage() {
   const navigate = useNavigate();
@@ -35,36 +33,17 @@ export default function DesktopCheckinPage() {
   } = useCheckin();
 
   return (
-    <DesktopShell
-      title="每日签到"
-      subtitle="每日签到领取永久额外下载次数或 VIP 时长，连签满 7 天享额外好礼"
-      actions={
-        <DesktopButtonGroup
-          ariaLabel="签到快捷入口"
-          items={[
-            {
-              key: "quota",
-              label: isLoggedIn ? `额外次数 ${status?.extraRemaining ?? 0}` : "查看配额",
-              icon: <Gauge className="h-3.5 w-3.5" />,
-            },
-            {
-              key: "history",
-              label: isLoggedIn ? `签到记录 (${status?.totalDays ?? 0})` : "签到记录",
-              icon: <History className="h-3.5 w-3.5" />,
-            },
-          ]}
-          onSelect={(key) => {
-            if (key === "quota") navigate({ pathname: "/quota", search });
-            else if (key === "history") navigate({ pathname: "/checkin/history", search });
-          }}
-        />
-      }
-    >
+    <>
+      <div className="flex justify-end">
+        <DesktopPillButton variant="secondary" icon={<History className="h-3.5 w-3.5" />} onClick={() => navigate({ pathname: "/checkin/history", search })}>
+          签到记录{isLoggedIn ? ` (${status?.totalDays ?? 0})` : ""}
+        </DesktopPillButton>
+      </div>
       {/* 顶部用户状态栏 */}
       <DesktopCard>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <UserAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={48} />
+            <DesktopAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={48} />
             <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[16.5px] font-bold text-[var(--yixi-text-primary)]">
@@ -309,6 +288,6 @@ export default function DesktopCheckinPage() {
           </div>
         </div>
       )}
-    </DesktopShell>
+    </>
   );
 }

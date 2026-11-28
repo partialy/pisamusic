@@ -2,9 +2,7 @@ import { Button } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import H5HeaderLayout from "../components/H5HeaderLayout";
-import DesktopBoostQuotaPage from "../desktop/pages/DesktopBoostQuotaPage";
 import { useBoostQuota } from "../hooks/useBoostQuota";
-import { useIsPcPlatform } from "../utils/hostBridge";
 import { BOOST_PAGE_SUBTITLE, BOOST_PAGE_TITLE } from "./manifest";
 
 function MobileBoostQuotaPage() {
@@ -49,7 +47,4 @@ function MobileBoostQuotaPage() {
   );
 }
 
-export default function BoostQuotaPage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopBoostQuotaPage /> : <MobileBoostQuotaPage />;
-}
+export default MobileBoostQuotaPage;

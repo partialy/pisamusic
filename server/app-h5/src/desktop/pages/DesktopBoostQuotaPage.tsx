@@ -1,10 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBoostQuota } from "../../hooks/useBoostQuota";
-import { BOOST_PAGE_SUBTITLE, BOOST_PAGE_TITLE } from "../../pages/manifest";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
 
 export default function DesktopBoostQuotaPage() {
   const navigate = useNavigate();
@@ -12,7 +10,7 @@ export default function DesktopBoostQuotaPage() {
   const { state, methods, retry } = useBoostQuota();
 
   return (
-    <DesktopShell title={BOOST_PAGE_TITLE} subtitle={BOOST_PAGE_SUBTITLE}>
+    <>
       <DesktopCard title="获取方式" description="选择以下可用渠道获取更多下载限额或永久额外次数。">
         {state.status === "loading" ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -57,6 +55,6 @@ export default function DesktopBoostQuotaPage() {
           <p className="m-0 text-[13px] text-[var(--yixi-text-secondary)]">暂无获取方式</p>
         )}
       </DesktopCard>
-    </DesktopShell>
+    </>
   );
 }

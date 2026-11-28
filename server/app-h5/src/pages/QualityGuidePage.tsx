@@ -3,14 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Button, Tabs } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
-import DesktopQualityGuidePage from "../desktop/pages/DesktopQualityGuidePage";
 import { useQualityGuide, type QualityTabKey } from "../hooks/useQualityGuide";
-import { useIsPcPlatform } from "../utils/hostBridge";
 import { QUALITY_GUIDE_SUBTITLE } from "./manifest";
 
 function MobileQualityGuidePage() {
   const navigate = useNavigate();
-  const { sourceTab, setSourceTab, sources, tabs, currentSource } = useQualityGuide();
+  const { sourceTab, setSourceTab, sources, tabs, currentSource, loading, error, reload } = useQualityGuide();
   const tabsRootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -51,7 +49,9 @@ function MobileQualityGuidePage() {
       }
     >
       <section className="space-y-2 pb-20">
-        {sourceTab === "all" ? (
+        {loading ? <p className="text-muted text-sm">正在加载音源配置…</p> : error ? (
+          <div className="space-y-2 text-sm text-danger"><p>{error}</p><Button size="sm" variant="secondary" onPress={reload}>重新加载</Button></div>
+        ) : sourceTab === "all" ? (
           <>
             <div className="flex items-center justify-between">
               <h2 className="text-[14px] font-semibold text-muted">音源标签说明</h2>
@@ -89,10 +89,10 @@ function MobileQualityGuidePage() {
             </div>
 
             <div className="divide-y divide-separator border-t border-b border-separator">
+              {currentSource.qualities.length === 0 && <p className="py-3 text-sm text-muted">暂无可选音质档位</p>}
               {currentSource.qualities.map((quality) => (
                 <div key={quality.id} className="space-y-0.5 py-3">
                   <div className="text-[14px] font-medium text-foreground">{quality.label}</div>
-                  <p className="m-0 text-[12px] leading-relaxed text-muted">{quality.description}</p>
                 </div>
               ))}
             </div>
@@ -125,7 +125,4 @@ function MobileQualityGuidePage() {
   );
 }
 
-export default function QualityGuidePage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopQualityGuidePage /> : <MobileQualityGuidePage />;
-}
+export default MobileQualityGuidePage;

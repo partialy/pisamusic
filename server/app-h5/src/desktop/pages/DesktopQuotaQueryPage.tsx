@@ -1,18 +1,10 @@
-import { BookOpen, RefreshCw, TrendingUp } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import UserAvatar from "../../components/UserAvatar";
+import DesktopAvatar from "../components/DesktopAvatar";
 import { useQuotaQuery } from "../../hooks/useQuotaQuery";
-import { formatNextResetLabel } from "../../utils/quotaFormat";
-import DesktopButtonGroup from "../components/DesktopButtonGroup";
+import { formatNextResetLabel, getQuotaMeterColor } from "../../utils/quotaFormat";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
-
-function getQuotaMeterColor(remaining: number, limit: number): string {
-  if (remaining <= 0) return "var(--danger)";
-  if (limit > 0 && remaining / limit <= 0.15) return "var(--warning)";
-  return "var(--yixi-primary)";
-}
 
 function getQuotaTextColor(remaining: number, limit: number): string {
   if (remaining <= 0) return "text-[var(--danger)]";
@@ -38,32 +30,19 @@ export default function DesktopQuotaQueryPage() {
   } = useQuotaQuery({ autoPromptLogin: true });
 
   return (
-    <DesktopShell
-      title="下载配额查询"
-      subtitle="查看当前账号的周期下载限额、重置时间与永久额外次数"
-      actions={
-        <DesktopButtonGroup
-          ariaLabel="配额页面快捷操作"
-          items={[
-            ...(!isPreview && isLoggedIn
-              ? [{ key: "refresh", label: loading ? "刷新中…" : "刷新", icon: <RefreshCw className="h-3.5 w-3.5" />, disabled: loading }]
-              : []),
-            { key: "rules", label: "配额说明", icon: <BookOpen className="h-3.5 w-3.5" /> },
-            { key: "boost", label: "提升配额", icon: <TrendingUp className="h-3.5 w-3.5" />, active: true },
-          ]}
-          onSelect={(key) => {
-            if (key === "refresh") void reload();
-            else if (key === "rules") navigate({ pathname: "/quota-rules", search });
-            else if (key === "boost") navigate({ pathname: "/boost", search });
-          }}
-        />
-      }
-    >
+    <>
+      {!isPreview && isLoggedIn && (
+        <div className="flex justify-end">
+          <DesktopPillButton variant="secondary" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading} onClick={() => void reload()}>
+            {loading ? "刷新中…" : "刷新"}
+          </DesktopPillButton>
+        </div>
+      )}
       {/* 顶部账号信息卡 */}
       <DesktopCard>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <UserAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={50} />
+            <DesktopAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={50} />
             <div className="min-w-0 space-y-0.5">
               <div className="truncate text-[17px] font-bold text-[var(--yixi-text-primary)]">{displayName}</div>
               <div className="truncate text-[12.5px] text-[var(--yixi-text-secondary)]">
@@ -154,7 +133,7 @@ export default function DesktopQuotaQueryPage() {
                           className="h-full rounded-full transition-[width] duration-300"
                           style={{
                             width: `${remainingPercent}%`,
-                            backgroundColor: getQuotaMeterColor(remaining, limit),
+                            backgroundColor: getQuotaMeterColor(remainingPercent, "var(--yixi-primary)"),
                           }}
                         />
                       </div>
@@ -206,10 +185,9 @@ export default function DesktopQuotaQueryPage() {
                   </DesktopPillButton>
                 </div>
               </div>
-            </DesktopCard>
-
-            <DesktopCard title="常见问题与说明">
-              <div className="flex flex-wrap gap-2">
+              <div className="mt-3 space-y-2 border-t border-[var(--yixi-border)] pt-3">
+                <h3 className="m-0 text-[13px] font-semibold text-[var(--yixi-text-primary)]">常见问题与说明</h3>
+                <div className="flex flex-wrap gap-2">
                 <DesktopPillButton
                   variant="secondary"
                   size="sm"
@@ -224,11 +202,12 @@ export default function DesktopQuotaQueryPage() {
                 >
                   查看音质说明
                 </DesktopPillButton>
+                </div>
               </div>
             </DesktopCard>
           </div>
         </div>
       ) : null}
-    </DesktopShell>
+    </>
   );
 }

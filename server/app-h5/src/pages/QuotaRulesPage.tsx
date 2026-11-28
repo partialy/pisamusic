@@ -9,9 +9,7 @@ import {
   UserX,
 } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
-import DesktopQuotaRulesPage from "../desktop/pages/DesktopQuotaRulesPage";
 import { QUOTA_FAQ_ITEMS } from "../hooks/useQuotaRulesNotice";
-import { useIsPcPlatform } from "../utils/hostBridge";
 import QuotaRulesNotice from "./QuotaRulesNotice";
 
 function MobileQuotaRulesPage() {
@@ -139,7 +137,4 @@ function MobileQuotaRulesPage() {
   );
 }
 
-export default function QuotaRulesPage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopQuotaRulesPage /> : <MobileQuotaRulesPage />;
-}
+export default MobileQuotaRulesPage;

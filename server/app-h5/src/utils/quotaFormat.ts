@@ -20,6 +20,13 @@ export type QuotaPeriodKey = "daily" | "weekly" | "monthly" | "total";
 
 const BEIJING_OFFSET_MS = 8 * 3600_000;
 
+export function getQuotaMeterColor(percent: number, blue = "var(--accent)"): string {
+  if (percent <= 20) return "var(--danger)";
+  if (percent <= 50) return "var(--warning)";
+  if (percent <= 80) return blue;
+  return "var(--success)";
+}
+
 export function maskEmail(raw?: string | null): string {
   const clean = (raw ?? "").trim();
   if (!clean) return "";

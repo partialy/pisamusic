@@ -2,7 +2,6 @@ import { CalendarCheck2, Download, RefreshCw } from "lucide-react";
 import { formatCheckinTime, useCheckinHistory } from "../../hooks/useCheckinHistory";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
 
 export default function DesktopCheckinHistoryPage() {
   const {
@@ -20,26 +19,13 @@ export default function DesktopCheckinHistoryPage() {
   } = useCheckinHistory();
 
   return (
-    <DesktopShell
-      title="签到记录"
-      subtitle={isLoggedIn ? `累计已签到 ${total} 次，展示每次获得的实际奖励` : "登录后查看个人历史签到流水"}
-      backTo="/checkin"
-      backLabel="返回签到"
-      hideNavStrip
-      actions={
-        !isPreview && isLoggedIn ? (
-          <DesktopPillButton
-            variant="secondary"
-            size="sm"
-            icon={<RefreshCw className="h-3.5 w-3.5" />}
-            disabled={loading}
-            onClick={() => void reload()}
-          >
-            刷新
-          </DesktopPillButton>
-        ) : null
-      }
-    >
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] text-[var(--yixi-text-secondary)]">{isLoggedIn ? `累计已签到 ${total} 次` : "登录后查看签到流水"}</span>
+        {!isPreview && isLoggedIn && (
+          <DesktopPillButton variant="secondary" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading} onClick={() => void reload()}>刷新</DesktopPillButton>
+        )}
+      </div>
       <DesktopCard>
         {loading ? (
           <div className="space-y-3">
@@ -131,6 +117,6 @@ export default function DesktopCheckinHistoryPage() {
           </div>
         )}
       </DesktopCard>
-    </DesktopShell>
+    </>
   );
 }
