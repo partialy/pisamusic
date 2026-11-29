@@ -16,13 +16,13 @@
 
 - 菜单与页面结构（2026-11-29 起）采用三级：一级分组 → 二级子组 → 页面。顶层入口为「仪表盘 / 接口文档 / 任务中心」，一级分组为「用户与账号 / 内容与资源 / 运营与增长 / 数据与监测 / 系统与安全」。分组、子组与路由统一定义在 `src/router/adminRoutes.tsx`，菜单渲染在 `src/layouts/AdminLayout.tsx`，路由挂载在 `src/App.tsx`；新增页面必须同步三处。
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、下载配额策略 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
-- 内容与资源：资源与文件（音源配置 `/music-sources`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
+- 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`）；下载与使用（歌曲下载 `/song-downloads`）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
 - 系统与安全：应用基础（应用可用性 `/system/availability`、邮件服务 `/system/email`、启动与更新 `/system/bootstrap`、反馈表单配置 `/system/feedback-form`、发现页配置 `/system/discover`）；网关与安全（网关与端点 `/system/gateway`、加密白名单 `/encryption`、加密解密工具 `/decrypt-tool`）；运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、数据迁移 `/database-migration`）。
 - 任务中心 `/tasks` 聚合网盘上传与版本发布队列，右下角悬浮状态条保留且共用同一 Context。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
-- 「曲库与资源 → 音源配置」提供取链缓存设置。默认热点 TTL 10 分钟，WY 15 分钟，音源覆盖留空继承通用值。KG 持久化刷新独立按天设置，默认 7 天。配置随现有音源保存接口提交。
-- 「查看缓存统计」弹窗展示累计取链请求、命中次数、命中率和按独立缓存键排列的 Top 10。支持手动刷新，只展示歌曲标识和音质等统计字段。
+- 「内容与资源 → 资源与文件 → 缓存管理」（`/music-cache`，页面 `MusicCacheManagementPage.tsx` + `components/musicCache/`）集中管理取链缓存。顶部为缓存策略：默认热点 TTL 10 分钟、KG 持久化刷新 7 天，音源覆盖留空继承默认值，网盘可独立设置；配置仍随音源保存接口 `PUT /api/admin/music-sources` 提交，因此保存时会带上完整音源配置与 `revision`，版本冲突按 409 提示。中部为统计图表：命中率与取链趋势（24 小时按小时、7 天按 6 小时、30 天按天）、分音源命中率、累计 Top 10；统计口径只含进入缓存流程的取链请求，直链探测通过才计为命中，未命中即触发一次真实取链。底部为内存缓存明细：一次拉取当前进程全部条目（含尚未命中的新写入）后前端分页，支持搜索、单条失效、多选删除与全部清空，删除会同时清理进程内存、Redis 共享层与 `music_link_cache` 持久层；多实例部署时列表只反映当前实例，Redis 键数量为 SCAN 概览值（上限 5000，60 秒缓存）。
+- 音源配置页只保留「缓存管理」跳转入口，不再内嵌缓存策略与统计弹窗。
 - 网盘签名音频按当前资产版本缓存，可独立覆盖通用 TTL，统计显示为「网盘」。
 
 - 管理接口继续使用现有管理员 JWT 与加密请求链路；字段及规则以 [API 索引](../apidoc/index.md)及对应模块文档为准。

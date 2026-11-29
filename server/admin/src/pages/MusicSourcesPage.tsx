@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, ConfigProvider, Input, InputNumber, Space, Spin, Switch, Table, Typography } from "antd";
+import { Alert, Button, Card, ConfigProvider, Input, Space, Spin, Switch, Table, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
+import { useNavigate } from "react-router-dom";
 import { requestMusicSources, saveMusicSources } from "../api/musicSources";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
 import MusicQualityCatalogTable from "../components/musicSources/MusicQualityCatalogTable";
-import MusicLinkCacheStatsDialog from "../components/musicSources/MusicLinkCacheStatsDialog";
 import {
   musicCapabilityLabels, musicEndpointKeys, musicSourceIds, musicSourceNames, type MusicCapability, type MusicSourceConfig,
   type MusicSourceId, type MusicSourcesConfig, type MusicSourcesResponse,
@@ -28,6 +28,7 @@ function addresses(config: MusicSourcesConfig): Record<string, string> {
 }
 
 export default function MusicSourcesPage() {
+  const navigate = useNavigate();
   const [baseline, setBaseline] = useState<MusicSourcesResponse>();
   const [draft, setDraft] = useState<MusicSourcesConfig>();
   const [attempt, setAttempt] = useState(0);
@@ -54,14 +55,6 @@ export default function MusicSourcesPage() {
 
   const availableSources = musicSourceIds.filter(id => draft.sources[id] && baseline.supported[id]);
   const changed = JSON.stringify(draft) !== JSON.stringify(baseline.config);
-  const linkCache = draft.linkCache;
-  function updateSourceCache(id: MusicSourceId | "cloud", minutes: number | null) {
-    if (!draft || !linkCache) return;
-    const sourceMinutes = { ...linkCache.sourceMinutes };
-    if (minutes === null) delete sourceMinutes[id];
-    else sourceMinutes[id] = minutes;
-    setDraft({ ...draft, linkCache: { ...linkCache, sourceMinutes } });
-  }
   const updateSource = (id: MusicSourceId, patch: Partial<MusicSourceConfig>) => {
     setDraft({ ...draft, sources: { ...draft.sources, [id]: { ...draft.sources[id], ...patch } } });
   };
@@ -90,6 +83,7 @@ export default function MusicSourcesPage() {
   return <ConfigProvider componentDisabled={saving}>
     <Space direction="vertical" size="middle" className="w-full">
       <Card title="音源配置" extra={<Space>
+        <Button onClick={() => navigate("/music-cache")}>缓存管理</Button>
         <Button onClick={() => setAttempt(value => value + 1)}>重新加载</Button>
         <Button type="primary" icon={<SaveOutlined />} disabled={!changed} loading={saving}
           onClick={() => void save(draft, baseline.revision)}>保存音源配置</Button>
@@ -103,40 +97,12 @@ export default function MusicSourcesPage() {
           <label className="block">旧版共用代理地址
             <Input value={draft.legacyEndpoints.proxyBaseUrl ?? ""} onChange={event => updateLegacy("proxyBaseUrl", event.target.value)} />
           </label>
-          {linkCache && <section aria-label="取链缓存">
-            <div className="mb-2">
-              <Space wrap>
-                <Typography.Text strong>取链缓存</Typography.Text>
-                <MusicLinkCacheStatsDialog />
-              </Space>
-            </div>
-            <Space wrap size="middle">
-              <label>默认缓存（分钟）{" "}
-                <InputNumber min={1} max={1440} precision={0} value={linkCache.defaultMinutes}
-                  onChange={value => value !== null && setDraft({ ...draft, linkCache: { ...linkCache, defaultMinutes: value } })} />
-              </label>
-              <label>酷狗持久化刷新（天）{" "}
-                <InputNumber min={1} max={90} precision={0} value={linkCache.kgRefreshDays}
-                  onChange={value => value !== null && setDraft({ ...draft, linkCache: { ...linkCache, kgRefreshDays: value } })} />
-              </label>
-              <label>网盘取链缓存（分钟）{" "}
-                <InputNumber min={1} max={1440} precision={0} value={linkCache.sourceMinutes.cloud ?? null}
-                  placeholder={String(linkCache.defaultMinutes)} onChange={value => updateSourceCache("cloud", value)} />
-              </label>
-            </Space>
-          </section>}
         </Space>
       </Card>
       <Card title="能力矩阵">
         <Table<MusicSourceId> size="small" rowKey={id => id} pagination={false} dataSource={availableSources}
           scroll={{ x: 960 }}
           expandable={{ expandedRowRender: id => <Space direction="vertical" className="w-full">
-            {linkCache && id !== "kg" && <label>取链缓存（分钟）{" "}
-              <InputNumber min={1} max={1440} precision={0} value={linkCache.sourceMinutes[id] ?? null}
-                placeholder={String(linkCache.defaultMinutes)}
-                onChange={value => updateSourceCache(id, value)} />
-              <Typography.Text type="secondary"> 留空继承默认值</Typography.Text>
-            </label>}
             {legacyKeys[id]?.map(key => <label key={key} className="block">{key}
               <Input value={draft.legacyEndpoints[key] ?? ""} onChange={event => updateLegacy(key, event.target.value)} />
             </label>)}

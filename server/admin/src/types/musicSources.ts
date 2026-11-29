@@ -63,20 +63,6 @@ export type MusicLinkCachePolicy = {
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
 };
-type MusicLinkCacheCounts = {
-  requests: number;
-  hits: number;
-  misses: number;
-  hitRate: number | null;
-};
-export type MusicLinkCacheTopRow = MusicLinkCacheCounts & {
-  key: string;
-  source: MusicSourceId | "cloud";
-  songId: string;
-  variant: "quality" | "br" | "level";
-  quality: string;
-};
-export type MusicLinkCacheStats = MusicLinkCacheCounts & { top: MusicLinkCacheTopRow[] };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;
   revision: string;

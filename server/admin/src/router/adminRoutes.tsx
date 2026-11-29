@@ -12,6 +12,7 @@ export type AdminRouteKey =
   | "devices"
   | "messages"
   | "musicSources"
+  | "musicCache"
   | "cloudMusic"
   | "files"
   | "shares"
@@ -221,6 +222,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "musicSources",
     path: "/music-sources",
     title: "音源配置",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
+    key: "musicCache",
+    path: "/music-cache",
+    title: "缓存管理",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,
