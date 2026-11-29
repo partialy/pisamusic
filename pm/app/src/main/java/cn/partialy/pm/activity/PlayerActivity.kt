@@ -1514,6 +1514,7 @@ class PlayerActivity : BaseDownloadActivity() {
             effectConfig = effectConfig,
             useWordTiming = useWordTiming,
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
+            interludeFormat = lyricContent.format,
         )
     }
 
