@@ -36,6 +36,28 @@ export async function removePersistentMusicLink(key: string, entry: MusicLinkEnt
     [key, JSON.stringify(entry)]);
 }
 
+/** 后台手动失效：按缓存键直接删除持久层记录，不校验内容版本。 */
+export async function deletePersistentMusicLinks(keys: readonly string[]): Promise<number> {
+  if (keys.length === 0) return 0;
+  const db = getAppDb();
+  let deleted = 0;
+  for (let index = 0; index < keys.length; index += 200) {
+    const chunk = keys.slice(index, index + 200);
+    const result = await db.execute(
+      "DELETE FROM music_link_cache WHERE cache_key IN (" + chunk.map(() => "?").join(",") + ")", chunk,
+    );
+    deleted += Number(result.affectedRows ?? 0);
+  }
+  return deleted;
+}
+
+export async function clearPersistentMusicLinks(): Promise<number> {
+  const db = getAppDb();
+  const before = await db.queryOne<{ total: number | string }>("SELECT COUNT(*) AS total FROM music_link_cache");
+  await db.execute("DELETE FROM music_link_cache");
+  return Number(before?.total ?? 0);
+}
+
 export async function recentPersistentMusicLinks(limit: number) {
   const rows = await getAppDb().query<CacheRow>(
     "SELECT cache_key,response_json,accessed_at FROM music_link_cache ORDER BY accessed_at DESC, cache_key LIMIT ?", [limit],

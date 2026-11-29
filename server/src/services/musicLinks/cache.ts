@@ -141,3 +141,96 @@ export async function withMusicLinkRefreshLock<T>(key: string, action: () => Pro
   } while (Date.now() < deadline);
   throw new Error("取链正在刷新");
 }
+
+export type LocalMusicLinkSnapshot = { key: string; entry: MusicLinkEntry; until: number };
+
+/** 后台排查用：返回当前进程内存缓存的浅快照，过期条目也保留，由调用方标记状态。 */
+export function snapshotLocalMusicLinks(): LocalMusicLinkSnapshot[] {
+  return [...local.entries()].map(([key, value]) => ({ key, entry: value.entry, until: value.until }));
+}
+
+export function localMusicLinkCapacity(): number {
+  return HOT_LIMIT;
+}
+
+export function deleteLocalMusicLinks(keys: readonly string[]): number {
+  let removed = 0;
+  for (const key of keys) if (local.delete(key)) removed += 1;
+  return removed;
+}
+
+export function clearLocalMusicLinks(): number {
+  const size = local.size;
+  local.clear();
+  return size;
+}
+
+export function sharedMusicCacheReady(): boolean {
+  return Boolean(redis?.isReady);
+}
+
+async function deleteSharedKeys(keys: readonly string[]): Promise<number> {
+  let deleted = 0;
+  for (let index = 0; index < keys.length; index += 200) {
+    const chunk = keys.slice(index, index + 200).map(key => PREFIX + key);
+    const count = await redisCommand(client => client.del(chunk));
+    deleted += Number(count ?? 0);
+  }
+  return deleted;
+}
+
+/** 删除指定缓存键（含 Redis 共享层），返回实际删除的键数量。 */
+export function deleteSharedMusicLinks(keys: readonly string[]): Promise<number> {
+  return deleteSharedKeys(keys);
+}
+
+/** 分批 SCAN 共享缓存键；达到上限即停止，避免大库阻塞 Redis。 */
+export async function scanSharedMusicLinkKeys(maxKeys: number): Promise<{ keys: string[]; truncated: boolean }> {
+  if (!redis?.isReady) return { keys: [], truncated: false };
+  const keys: string[] = [];
+  let cursor = "0";
+  let rounds = 0;
+  do {
+    const page = await redisCommand(client => client.scan(cursor, { MATCH: PREFIX + "*", COUNT: 500 }));
+    if (!page) return { keys, truncated: true };
+    cursor = page.cursor;
+    for (const key of page.keys) {
+      if (!key.startsWith(PREFIX + "lock:")) keys.push(key.slice(PREFIX.length));
+      if (keys.length >= maxKeys) return { keys, truncated: true };
+    }
+    rounds += 1;
+  } while (cursor !== "0" && rounds < 200);
+  return { keys, truncated: cursor !== "0" };
+}
+
+/** 共享层键数量概览，同样受扫描上限保护。 */
+export async function countSharedMusicLinkKeys(maxKeys: number): Promise<{ keys: number; truncated: boolean }> {
+  if (!redis?.isReady) return { keys: 0, truncated: false };
+  const scanned = await scanSharedMusicLinkKeys(maxKeys);
+  return { keys: scanned.keys.length, truncated: scanned.truncated };
+}
+
+/** 清空共享层缓存，返回删除数量；未配置 Redis 时返回 0。 */
+export async function clearSharedMusicLinks(maxKeys = 20000): Promise<{ deleted: number; truncated: boolean }> {
+  if (!redis?.isReady) return { deleted: 0, truncated: false };
+  let deleted = 0;
+  let cursor = "0";
+  let rounds = 0;
+  let truncated = false;
+  do {
+    const page = await redisCommand(client => client.scan(cursor, { MATCH: PREFIX + "*", COUNT: 500 }));
+    if (!page) return { deleted, truncated: true };
+    cursor = page.cursor;
+    const keys = page.keys.filter(key => !key.startsWith(PREFIX + "lock:"));
+    if (keys.length) {
+      const count = await redisCommand(client => client.del(keys));
+      deleted += Number(count ?? 0);
+    }
+    rounds += 1;
+    if (deleted >= maxKeys) {
+      truncated = true;
+      break;
+    }
+  } while (cursor !== "0" && rounds < 200);
+  return { deleted, truncated };
+}

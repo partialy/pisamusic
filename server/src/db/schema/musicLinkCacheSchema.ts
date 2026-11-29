@@ -22,4 +22,12 @@ CREATE TABLE IF NOT EXISTS music_download_plans (
     issued_json TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS music_link_cache_stats_hourly (
+    hour_bucket INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    requests INTEGER NOT NULL,
+    hits INTEGER NOT NULL,
+    PRIMARY KEY (hour_bucket, source)
+);
+CREATE INDEX IF NOT EXISTS idx_music_link_cache_stats_hourly_bucket ON music_link_cache_stats_hourly (hour_bucket);
 `;
