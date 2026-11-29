@@ -748,7 +748,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     private fun wrappedLineGap() = dp(8f)
 
-    private fun lyricRowGap() = dp(16f)
+    // 行间距适度加大，让级联弹簧的单行位移与错峰波浪更明显
+    private fun lyricRowGap() = dp(24f)
 
     private fun dp(value: Float) = value * resources.displayMetrics.density
 
