@@ -14,6 +14,7 @@ import cn.partialy.pm.player.diagnostic.PlaybackControlSource
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.fault.PlaybackFaultRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,7 @@ class MusicController @Inject constructor(
     playbackFaultRecorder: PlaybackFaultRecorder,
     playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     audioEffectsManager: AudioEffectsManager,
+    loveManager: LoveManager,
 ) {
     private val factory = MediaItemFactory(context, playbackMediaCache, playUrlGetter)
     private val playlistManager = PlaylistManager(factory)
@@ -87,8 +89,13 @@ class MusicController @Inject constructor(
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
             onSongEnded = { songEndedInterceptor?.invoke() == true },
+            isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
+            toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
         )
         engine.init()
+        playbackScope.launch {
+            loveManager.loveListFlow.collect { engine.onFavoriteListChanged() }
+        }
     }
 
     /** 供播放页、一起听和播放确认读取当前播放器；MediaSession 由 MusicService 托管 */
