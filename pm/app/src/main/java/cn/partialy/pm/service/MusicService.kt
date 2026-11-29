@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import cn.partialy.pm.R
@@ -45,11 +44,7 @@ class MusicService : MediaSessionService() {
         super.onCreate()
         createNotificationChannel()
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setNotificationId(NOTIFICATION_ID)
-                .setChannelId(CHANNEL_ID)
-                .setChannelName(R.string.app_name)
-                .build()
+            PmMediaNotificationProvider(this, NOTIFICATION_ID, CHANNEL_ID)
                 .apply { setSmallIcon(R.drawable.ic_pm_icon) }
         )
         musicController.mediaSession?.let(::attachSession)
