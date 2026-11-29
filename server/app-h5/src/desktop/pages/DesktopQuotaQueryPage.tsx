@@ -31,14 +31,7 @@ export default function DesktopQuotaQueryPage() {
 
   return (
     <>
-      {!isPreview && isLoggedIn && (
-        <div className="flex justify-end">
-          <DesktopPillButton variant="secondary" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading} onClick={() => void reload()}>
-            {loading ? "刷新中…" : "刷新"}
-          </DesktopPillButton>
-        </div>
-      )}
-      {/* 顶部账号信息卡 */}
+      {/* 顶部账号信息卡（右侧放刷新与登录入口） */}
       <DesktopCard>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
@@ -51,11 +44,18 @@ export default function DesktopQuotaQueryPage() {
             </div>
           </div>
 
-          {!isLoggedIn && !isPreview ? (
-            <DesktopPillButton variant="primary" onClick={() => triggerLogin()}>
-              去登录
-            </DesktopPillButton>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-2">
+            {!isPreview && isLoggedIn ? (
+              <DesktopPillButton variant="secondary" icon={<RefreshCw className="h-3.5 w-3.5" />} disabled={loading} onClick={() => void reload()}>
+                {loading ? "刷新中…" : "刷新"}
+              </DesktopPillButton>
+            ) : null}
+            {!isLoggedIn && !isPreview ? (
+              <DesktopPillButton variant="primary" onClick={() => triggerLogin()}>
+                去登录
+              </DesktopPillButton>
+            ) : null}
+          </div>
         </div>
       </DesktopCard>
 

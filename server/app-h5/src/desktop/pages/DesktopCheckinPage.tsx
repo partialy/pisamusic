@@ -34,12 +34,7 @@ export default function DesktopCheckinPage() {
 
   return (
     <>
-      <div className="flex justify-end">
-        <DesktopPillButton variant="secondary" icon={<History className="h-3.5 w-3.5" />} onClick={() => navigate({ pathname: "/checkin/history", search })}>
-          签到记录{isLoggedIn ? ` (${status?.totalDays ?? 0})` : ""}
-        </DesktopPillButton>
-      </div>
-      {/* 顶部用户状态栏 */}
+      {/* 顶部用户状态栏（右侧放签到记录与登录入口） */}
       <DesktopCard>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
@@ -63,11 +58,20 @@ export default function DesktopCheckinPage() {
             </div>
           </div>
 
-          {!isLoggedIn && !isPreview ? (
-            <DesktopPillButton variant="primary" size="sm" onClick={() => triggerLogin()}>
-              去登录
+          <div className="flex shrink-0 items-center gap-2">
+            <DesktopPillButton
+              variant="secondary"
+              icon={<History className="h-3.5 w-3.5" />}
+              onClick={() => navigate({ pathname: "/checkin/history", search })}
+            >
+              签到记录{isLoggedIn ? ` (${status?.totalDays ?? 0})` : ""}
             </DesktopPillButton>
-          ) : null}
+            {!isLoggedIn && !isPreview ? (
+              <DesktopPillButton variant="primary" size="sm" onClick={() => triggerLogin()}>
+                去登录
+              </DesktopPillButton>
+            ) : null}
+          </div>
         </div>
       </DesktopCard>
 
