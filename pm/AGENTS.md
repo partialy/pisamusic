@@ -115,7 +115,8 @@
 - 歌词设置继续使用 `LyricDisplayPrefs` 即时保存及原播放器刷新回调；`LyricSettingsStepper` 统一数字输入与长按，字号 12–30sp、放大增量 2–8sp，非法输入恢复最后有效值，失焦/完成/关闭提交，松手、边界或离开界面停止长按。
 
 
-- `MusicController` 是 UI 和 Service 使用的统一播放器门面，也是 App 级播放单例；`MusicService` 只负责前台通知、MediaSessionService 承载和状态栏歌词，不在 `onDestroy()` 中释放播放器。只有明确的应用级退出 / 进程级清理流程才调用 `MusicController.release()`。
+- `MusicController` 是 UI 和 Service 使用的统一播放器门面，也是 App 级播放单例；`MusicService` 只负责托管 `PlayerEngine` 的 `MediaSession`（`addSession()` + `setSessionActivity()` 指向 `PlayerActivity`）、发布系统媒体通知和状态栏歌词，不在 `onDestroy()` 中释放播放器。只有明确的应用级退出 / 进程级清理流程才调用 `MusicController.release()`。
+- 媒体通知由 Media3 默认 `DefaultMediaNotificationProvider` 发布（沿用通知 id 13 与 `music_channel` 渠道、小图标 `ic_pm_icon`），标题/歌手/封面取自 `MediaItem.MediaMetadata`，上一首/下一首取自 `Player` 命令；禁止恢复手写 `PlayerNotificationManager` 或自行 `startForeground()`。会话 id 固定为 `PisamusicMusicSession`，播放器因音频渲染器策略重建时由 Service 侧同步替换托管会话；媒体会话通知本身豁免 Android 13+ 的通知权限，工程内不要依赖通知权限保证播放通知可见。
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
 - `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。

@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionResult
@@ -268,8 +269,11 @@ class PlayerEngine(
                 )
             },
         )
+        // 会话 id 固定，不随播放器重建变化，避免系统侧把它当成新会话而丢失媒体卡片和续播状态；
+        // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
         mediaSession = MediaSession.Builder(context, requireNotNull(externalControlPlayer))
-            .setId("MusicSession-${System.currentTimeMillis()}")
+            .setId(SESSION_ID)
+            .setBitmapLoader(DataSourceBitmapLoader(context))
             .setCallback(sessionCallback)
             .build()
         onPlayerChanged(player)
@@ -1642,6 +1646,7 @@ class PlayerEngine(
 
     private companion object {
         private const val TAG = "PlayerEngine"
+        private const val SESSION_ID = "PisamusicMusicSession"
         private const val CONTROL_CONTEXT_TTL_MS = 2_000L
         private const val MAX_HANDLED_PAUSE_REQUEST_IDS = 32
         private const val PROGRESS_UPDATE_INTERVAL_MS = 160L

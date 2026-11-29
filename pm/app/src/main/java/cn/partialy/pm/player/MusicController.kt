@@ -91,7 +91,7 @@ class MusicController @Inject constructor(
         engine.init()
     }
 
-    /** 供 MusicService 通知栏绑定 */
+    /** 供播放页、一起听和播放确认读取当前播放器；MediaSession 由 MusicService 托管 */
     val exoPlayer: ExoPlayer? get() = engine.exoPlayer
     val externalControlPlayer: Player? get() = engine.externalControlPlayer
     val mediaSession: MediaSession? get() = engine.mediaSession
