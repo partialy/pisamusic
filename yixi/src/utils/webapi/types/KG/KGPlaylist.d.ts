@@ -13,6 +13,7 @@ export interface KGPlaylistData {
     list_info: List_info;
 }
 export interface KGPlaylistSongs {
+  mixsongid?: number | string;
     mvdata: Array<Mvdata>;
     hash: string;
     brief?: any;

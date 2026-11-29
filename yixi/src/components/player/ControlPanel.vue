@@ -49,6 +49,18 @@
       >
         <n-icon :component="DownloadIcon" :size="20" />
       </button>
+      <button
+        ref="commentsButton"
+        type="button"
+        class="ctrl-btn"
+        title="查看评论"
+        aria-label="查看评论"
+        :aria-expanded="commentsOpen"
+        :disabled="!commentsOpen && currentSong?.source !== 'kg' && currentSong?.source !== 'wy'"
+        @click="emit('toggleComments')"
+      >
+        <n-icon :component="MessageSquareText" :size="20" />
+      </button>
     </div>
 
     <!-- 中间播放主控区 + 进度条 -->
@@ -234,7 +246,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NPopover, NIcon, NDrawer, NSlider } from "naive-ui";
-import { FolderPlus, Download as DownloadIcon, Sliders as EqualizerIcon } from "lucide-vue-next";
+import { FolderPlus, Download as DownloadIcon, MessageSquareText, Sliders as EqualizerIcon } from "lucide-vue-next";
 import {
   useCommonStore,
   useAudioStore,
@@ -285,11 +297,16 @@ import { buildPlayerQueueDrawerStyle } from "@/playerBackground/playerGlassStyle
 const props = withDefaults(
   defineProps<{
     controlsActive?: boolean;
+    commentsOpen?: boolean;
   }>(),
   {
     controlsActive: true,
   }
 );
+
+const emit = defineEmits<{ toggleComments: [] }>();
+const commentsButton = ref<HTMLButtonElement>();
+defineExpose({ focusComments: () => commentsButton.value?.focus({ preventScroll: true }) });
 
 const collect = useCollectStore();
 const player = useAudioStore();

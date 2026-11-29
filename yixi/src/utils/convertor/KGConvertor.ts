@@ -15,6 +15,7 @@ import { normalizePlaylist } from "../playlist";
 const convertKGSearchSong = (item: KGSearchSong): Song => {
   return {
     id: item.FileHash,
+    kgMixSongId: item.MixSongID ? String(item.MixSongID) : undefined,
     urlParam: item.SQ?.Hash || item.HQ?.Hash || item.FileHash,
     name: item.OriSongName + (item.Suffix ?? item.Suffix),
     singer: item.SingerName,
@@ -61,6 +62,7 @@ const convertKGPlaylistSong = (item: KGPlaylistSongs): Song => {
   return {
     id: item.hash,
     urlParam: item.hash,
+    kgMixSongId: item.mixsongid ? String(item.mixsongid) : undefined,
     name: item.name?.includes("-") ? item.name.split("-")[1].trim() : item.name,
     singer: item.singerinfo.map((s) => s.name).join("、"),
     album: item.albuminfo.name,

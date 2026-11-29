@@ -883,6 +883,8 @@ type ElectronIpcApi = {
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
+  listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
+  resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
   getWyPersonalizedNewSongs: <T = any>(payload?: WyPersonalizedNewSongParams) => Promise<T>;
   getKgDailyRecommend: <T = any>(platform?: string) => Promise<T>;

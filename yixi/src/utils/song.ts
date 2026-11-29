@@ -42,6 +42,9 @@ export function normalizeSong(input: SongInput): Song {
   const size = normalizeSize(raw.size);
   if (size) song.size = size;
 
+  const kgMixSongId = toStringValue(raw.kgMixSongId);
+  if (source === "kg" && /^[1-9][0-9]{0,18}$/.test(kgMixSongId)) song.kgMixSongId = kgMixSongId;
+
   const dCover = toStringValue(raw.d_cover);
   if (dCover) song.d_cover = dCover;
 
