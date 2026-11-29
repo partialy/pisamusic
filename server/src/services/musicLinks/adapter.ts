@@ -56,13 +56,7 @@ function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | 
   }
 }
 
-export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: BootstrapConfig) {
-  const { source, variant, value, id } = request;
-  if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
-  const legacy = source === "kg" || source === "wy";
-  const location = legacy
-    ? bootstrap.endpoints[source === "kg" ? "kgSongUrl" : variant === "level" ? "wySongUrlV1" : "wySongUrl"]
-    : bootstrap.musicSources?.sources[source].serviceBaseUrl;
+function trustedMusicEndpoint(location: string | undefined, bootstrap: BootstrapConfig): URL {
   if (!location || !URL.canParse(location)) throw new MusicLinkError(503, "音源取链未配置");
   const base = new URL(location);
   if (base.protocol !== "https:" || base.username || base.password) throw new MusicLinkError(503, "音源端点必须使用 HTTPS");
@@ -71,12 +65,28 @@ export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: Boots
     ...(process.env.MUSIC_SOURCE_GATEWAY_ORIGINS ?? "").split(","),
   ].flatMap(value => URL.canParse(value.trim()) ? [new URL(value.trim()).origin] : []);
   if (!origins.includes(base.origin)) throw new MusicLinkError(503, "音源端点未受信");
+  return base;
+}
+
+export function buildKgRegistrationTarget(bootstrap: BootstrapConfig) {
+  const base = trustedMusicEndpoint(bootstrap.endpoints.kgBaseUrl, bootstrap);
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  return { url: new URL("register/dev", base), method: "GET", body: "" };
+}
+
+export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: BootstrapConfig, kgDfid?: string) {
+  const { source, variant, value, id } = request;
+  if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
+  const legacy = source === "kg" || source === "wy";
+  const location = legacy
+    ? bootstrap.endpoints[source === "kg" ? "kgSongUrl" : variant === "level" ? "wySongUrlV1" : "wySongUrl"]
+    : bootstrap.musicSources?.sources[source].serviceBaseUrl;
+  const base = trustedMusicEndpoint(location, bootstrap);
   if (legacy) {
     base.search = "";
     base.searchParams.set(source === "kg" ? "hash" : "id", id);
     base.searchParams.set(variant, value);
-    const kgDfid = process.env.MUSIC_LINK_KG_DFID?.trim();
-    if (source === "kg" && kgDfid && /^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid)) base.searchParams.set("dfid", kgDfid);
+    if (source === "kg" && kgDfid) base.searchParams.set("dfid", kgDfid);
     if (request.realIp) base.searchParams.set("realIP", request.realIp);
     return { url: base, method: "GET", body: "" };
   }

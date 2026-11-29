@@ -18,6 +18,8 @@ WY 支持 yixi 现有的固定 `realIP` 请求参数，并按该参数隔离缓�
 
 KG 使用 SQLite/MySQL 持久缓存，默认 7 天按需刷新。热点层可用内存或通过 `MUSIC_LINK_REDIS_URL` 启用 Redis。设 `MUSIC_LINK_KG_PERSISTENCE=0` 时 KG 只使用热点层。CDN 新主机须确认后加入 `MUSIC_LINK_MEDIA_HOSTS`。Admin 的「音源配置」可调整刷新周期及热点 TTL，WY 默认为 15 分钟，通用默认为 10 分钟。逐源设置在该源接入代理后生效。
 
+KG 需要回源时，Server 签名请求 `kgBaseUrl` 下的 `GET register/dev`，读取 `data.dfid`，并在签名取链请求前追加查询参数 `dfid`。播放和下载共用这条设备注册记录，端点及签名配置相同时可跨重启复用。可用的 `MUSIC_LINK_KG_DFID` 优先于自动注册。注册失败时本次取链失败，下载不扣次。客户端无需提供 `dfid`。
+
 ## 新版下载计次
 
 1. 平台需在 `MUSIC_LINK_PROXY_PLATFORMS` 和 `MUSIC_LINK_DOWNLOAD_PLATFORMS` 中同时启用。启动配置 `musicLinkDownload` 为客户端公布可预检的音源。两个开关默认留空。

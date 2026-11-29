@@ -8,12 +8,13 @@ import {
   cleanPersistentMusicLinks, readPersistentMusicLink, recentPersistentMusicLinks, removePersistentMusicLink, writePersistentMusicLink,
 } from "../../db/musicLinkCacheStore";
 import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
-import { buildMusicLinkTarget, objectValue } from "./adapter";
+import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./adapter";
 import { signGatewayUrl } from "../gatewaySigner";
 import {
   combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
+import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMedia, trustedMusicMediaUrl } from "./mediaProbe";
 import { recordMusicLinkStats } from "./stats";
 import { MusicLinkError, type LinkPurpose, type LinkSource, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
@@ -138,7 +139,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
     throw new MusicLinkError(403, "音源暂不支持此用途");
   }
   const audioFile = source === "cloud" ? await getPublicAudioFile(request.id) : undefined;
-  const target = source === "cloud" ? undefined : buildMusicLinkTarget(request, bootstrap);
+  const kgDfid = source === "kg" ? configuredKgDfid() : undefined;
+  const target = source === "cloud" ? undefined : buildMusicLinkTarget(request, bootstrap, kgDfid);
   const signing = bootstrap.gatewaySign;
   if (target && !signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const key = createHash("sha256").update(JSON.stringify(audioFile
@@ -148,6 +150,16 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   const usePersistent = source === "kg" && process.env.MUSIC_LINK_KG_PERSISTENCE !== "0";
   const ttl = usePersistent ? policy.kgRefreshDays * DAY : source === "kg" ? HOT_KG_MS : (policy.sourceMinutes[source] ?? policy.defaultMinutes) * MINUTE;
   const hotTtl = source === "kg" ? HOT_KG_MS : ttl;
+
+  async function fetchLink(upstream: NonNullable<typeof target>) {
+    if (source !== "kg" || kgDfid) return fetchUpstream(source, upstream, signing!);
+    const registration = buildKgRegistrationTarget(bootstrap);
+    const dfid = await resolveKgDfid(registration.url, signing!, () => fetchUpstream(source, registration, signing!));
+    // 自动注册的 dfid 只随回源请求发送，已有链接仍按原键读取和探测。
+    const url = new URL(upstream.url);
+    url.searchParams.set("dfid", dfid);
+    return fetchUpstream(source, { ...upstream, url }, signing!);
+  }
 
   async function lookup() {
     const hot = await readHotMusicLink(key);
@@ -178,7 +190,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
           await removeHotMusicLink(key, stale);
           if (usePersistent) await persistent("remove", () => removePersistentMusicLink(key, stale));
         }
-        const response = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchUpstream(source, target!, signing!);
+        const response = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
         const mediaUrl = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
         if (!mediaUrl) {
           if (cached && response.status < 400) throw new MusicLinkError(502, "音源刷新未返回可用链接");
