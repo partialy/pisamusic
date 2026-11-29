@@ -22,11 +22,14 @@ import type {
   DesktopDeviceReportResult,
   DesktopReleaseInfo,
   DesktopStartupResult,
+  FeedbackFormConfig,
   FeedbackPayload,
+  FeedbackRepliesMarkReadPayload,
   GatewaySignConfig,
   RuntimeEndpoints,
   StartupServiceState,
   TextContentConfig,
+  UnreadFeedbackReplies,
   UserPermissionsRefreshData,
 } from "./types";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
@@ -66,6 +69,8 @@ type DesktopStartupSnapshot = {
   accountConsumed: boolean;
   unreadMessages: DirectMessageUnreadPage | null;
   unreadConsumed: boolean;
+  unreadFeedbackReplies: UnreadFeedbackReplies | null;
+  unreadFeedbackRepliesConsumed: boolean;
   sidebarMenu: PublicSidebarMenuConfig | null;
 };
 
@@ -288,6 +293,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
       sidebarMenuSchemaVersion: SIDEBAR_MENU_SCHEMA_VERSION,
       ...(agreementVersion !== undefined ? { agreementVersion } : {}),
       unreadMessageLimit: 20,
+      unreadFeedbackReplyLimit: 20,
     },
     signal: options.signal,
     recordFailure: !options.signal?.aborted,
@@ -322,6 +328,8 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     accountConsumed: false,
     unreadMessages: result.unreadMessages ?? null,
     unreadConsumed: false,
+    unreadFeedbackReplies: result.unreadFeedbackReplies ?? null,
+    unreadFeedbackRepliesConsumed: false,
     sidebarMenu: result.sidebarMenu ?? null,
   };
     registerTrustedH5OriginsFromAnnouncements(startupSnapshot.announcements);
@@ -492,22 +500,13 @@ export async function getPrivacyPolicy() {
   return unwrapResponse(response);
 }
 
-async function resolveOptionalFeedbackDeviceToken(): Promise<string> {
-  const cached = deviceMessageToken?.trim();
-  if (cached) return cached;
-  if (startupServiceState.localMode) return "";
-  try {
-    return (await refreshDesktopDeviceMessageToken()).trim();
-  } catch {
-    return "";
-  }
-}
-
-async function resolveFeedbackIdentityHeaders() {
+/** 返回裸账号 token；requestSystem 会统一补 "Bearer " 前缀，这里不能重复拼接 */
+function requireFeedbackToken(): string {
   const session = getAccountSession();
-  const token = session.loggedIn && session.token ? session.token.trim() : null;
-  const deviceToken = await resolveOptionalFeedbackDeviceToken();
-  return { token, deviceToken };
+  if (!session.loggedIn || !session.token?.trim()) {
+    throw new Error("请先登录后再使用意见反馈");
+  }
+  return session.token.trim();
 }
 
 function normalizeFeedbackItem(item: ClientFeedbackItem): ClientFeedbackItem {
@@ -517,34 +516,38 @@ function normalizeFeedbackItem(item: ClientFeedbackItem): ClientFeedbackItem {
     images: Array.isArray(item.images)
       ? item.images.map((url) => resolveSystemAssetUrl(url)).filter(Boolean)
       : [],
+    replyImages: Array.isArray(item.replyImages)
+      ? item.replyImages.map((url) => resolveSystemAssetUrl(url)).filter(Boolean)
+      : [],
   };
 }
 
-async function requestFeedbackSystem<T>(path: string): Promise<T> {
-  const { token, deviceToken } = await resolveFeedbackIdentityHeaders();
-  if (!token && !deviceToken) {
-    throw new Error("当前缺少账号或设备身份，请联网或登录后重试");
-  }
-  let response = await requestSystem<T>(path, {
-    method: "GET",
-    token,
-    headers: deviceToken ? { "x-pm-device-token": deviceToken } : undefined,
+/** 记录查询与已读全部要求登录，401 时刷新一次账号 Token 后重试 */
+async function requestFeedbackSystem<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
+  const call = () => requestSystem<T>(path, {
+    method: options.method ?? "GET",
+    token: requireFeedbackToken(),
+    body: options.body,
   });
-  if (response.code === 401 && deviceToken && !startupServiceState.localMode) {
-    try {
-      const refreshedDeviceToken = (await refreshDesktopDeviceMessageToken()).trim();
-      if (refreshedDeviceToken) {
-        response = await requestSystem<T>(path, {
-          method: "GET",
-          token,
-          headers: { "x-pm-device-token": refreshedDeviceToken },
-        });
-      }
-    } catch {
-      // 保留原始 401 响应给 unwrapResponse 抛出清晰提示
-    }
+  let response = await call();
+  if (response.code === 401) {
+    const refreshed = await refreshAccountTokenOnce();
+    if (refreshed) response = await call();
   }
   return unwrapResponse(response);
+}
+
+async function refreshAccountTokenOnce(): Promise<boolean> {
+  const session = getAccountSession();
+  if (!session.loggedIn || !session.token) return false;
+  try {
+    // 复用统一账号刷新链路（含身份版本校验与失败清理）
+    const refreshed = await refreshAccountSession({ forceNetwork: true });
+    return refreshed.loggedIn;
+  } catch {
+    // 刷新失败时保留原始 401，由调用方提示重新登录
+    return false;
+  }
 }
 
 export async function listMyFeedback(options: { offset?: number; limit?: number } = {}): Promise<ClientFeedbackListResult> {
@@ -568,24 +571,50 @@ export async function getMyFeedbackDetail(id: string): Promise<ClientFeedbackIte
   return normalizeFeedbackItem(item);
 }
 
+export async function getFeedbackFormConfig(): Promise<FeedbackFormConfig> {
+  const response = await requestSystem<FeedbackFormConfig>("/api/config/feedback-form");
+  return unwrapResponse(response);
+}
+
+export async function markFeedbackRepliesRead(payload: FeedbackRepliesMarkReadPayload = { all: true }): Promise<number> {
+  const data = await requestFeedbackSystem<{ marked: number }>("/api/feedback/replies/mark-read", {
+    method: "POST",
+    body: payload,
+  });
+  return Number(data?.marked) || 0;
+}
+
+/** 启动快照中按当前账号下发的未读回复；consume=true 时标记为已消费 */
+export function takeStartupUnreadFeedbackReplies(consume = false): UnreadFeedbackReplies | null {
+  if (!startupSnapshot || !startupSnapshot.unreadFeedbackReplies) return null;
+  if (startupSnapshot.unreadFeedbackRepliesConsumed) return null;
+  if (Date.now() - startupSnapshot.receivedAt > STARTUP_SNAPSHOT_TTL_MS) return null;
+  const data = startupSnapshot.unreadFeedbackReplies;
+  if (consume) startupSnapshot.unreadFeedbackRepliesConsumed = true;
+  return {
+    total: Number(data.total) || 0,
+    limit: Number(data.limit) || 20,
+    items: Array.isArray(data.items) ? [...data.items] : [],
+  };
+}
+
 export async function submitFeedback(payload: FeedbackPayload) {
+  // 提交前必须登录，凭证在 main 侧读取，renderer 不接触 token
+  const authorization = `Bearer ${requireFeedbackToken()}`;
+  const config = await getFeedbackFormConfig().catch(() => null);
   const form = new FormData();
   form.set("feedback_type", payload.feedback_type);
   form.set("description", payload.description);
-  if (payload.contact) form.set("contact", payload.contact);
+  if (payload.remark?.trim()) form.set("remark", payload.remark.trim());
   form.set("device", JSON.stringify(payload.device ?? {}));
-  normalizeFeedbackImages(payload.images).forEach((image) => {
+  normalizeFeedbackImages(payload.images, config).forEach((image) => {
     form.append("images", new Blob([image.data], { type: image.type }), image.name);
   });
-  const url = new URL("/api/feedback", getApiBaseUrl());
-  const { token, deviceToken } = await resolveFeedbackIdentityHeaders();
-  const identityHeaders: Record<string, string> = {};
-  if (token) identityHeaders.authorization = `Bearer ${token}`;
-  if (deviceToken) identityHeaders["x-pm-device-token"] = deviceToken;
+  const url = new URL("/api/feedback/v2", getApiBaseUrl());
 
   let recorded = false;
   try {
-    const requestHeaders = mergeRequestHeaders(createEncryptionHeaders(), identityHeaders);
+    const requestHeaders = mergeRequestHeaders(createEncryptionHeaders(), { authorization });
     logDebugRequest({
       scope: "system:feedback",
       method: "POST",
@@ -643,15 +672,27 @@ export async function submitDesktopFaultReport(body: FaultReportRequest) {
   return unwrapResponse(response);
 }
 
-function normalizeFeedbackImages(images: FeedbackPayload["images"]) {
-  const allowedMimes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const FEEDBACK_ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const DEFAULT_FEEDBACK_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_FEEDBACK_MAX_IMAGES = 3;
+
+function normalizeFeedbackImages(
+  images: FeedbackPayload["images"],
+  config: FeedbackFormConfig | null,
+) {
+  const maxBytes = config?.maxImageBytes && config.maxImageBytes > 0
+    ? config.maxImageBytes
+    : DEFAULT_FEEDBACK_MAX_IMAGE_BYTES;
+  const maxCount = config?.maxImages && config.maxImages > 0
+    ? config.maxImages
+    : DEFAULT_FEEDBACK_MAX_IMAGES;
   return (images ?? [])
     .filter((image) => {
       if (!image?.data || !image.name || !image.type) return false;
-      if (!allowedMimes.has(image.type)) return false;
-      return image.size > 0 && image.size <= 5 * 1024 * 1024;
+      if (!FEEDBACK_ALLOWED_MIMES.has(image.type)) return false;
+      return image.size > 0 && image.size <= maxBytes;
     })
-    .slice(0, 3);
+    .slice(0, maxCount);
 }
 
 async function reportDesktopDevice() {
@@ -728,6 +769,7 @@ function invalidateStartupSnapshotSessionCaches() {
   if (!startupSnapshot) return;
   startupSnapshot.accountConsumed = true;
   startupSnapshot.unreadConsumed = true;
+  startupSnapshot.unreadFeedbackRepliesConsumed = true;
 }
 
 export function saveAccountSession(result: AccountAuthResult): AccountSession {

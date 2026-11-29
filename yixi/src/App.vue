@@ -30,6 +30,8 @@
             </div>
             <ImportUnassociatedLibrary :logged-in="userStore.isLogin" auto-prompt :show-entry="false" />
             <AppDirectMessagePopup :ready="directMessageReady" :online="directMessageOnline" />
+            <AppFeedbackReplyPopup :ready="directMessageReady" :online="directMessageOnline" />
+            <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
           </n-modal-provider>
         </n-message-provider>
       </n-notification-provider>
@@ -56,6 +58,12 @@ const ImportUnassociatedLibrary = defineAsyncComponent(
 );
 const AppDirectMessagePopup = defineAsyncComponent(
   () => import("./components/directMessage/AppDirectMessagePopup.vue")
+);
+const AppFeedbackReplyPopup = defineAsyncComponent(
+  () => import("./components/feedback/AppFeedbackReplyPopup.vue")
+);
+const AboutFeedbackHistoryDialog = defineAsyncComponent(
+  () => import("./components/about/AboutFeedbackHistoryDialog.vue")
 );
 
 import {
@@ -92,6 +100,7 @@ import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
 import { setupDesktopLyricBridge } from "./desktopLyric/desktopLyricBridge";
 import { setupLyricPlaybackBridge } from "./desktopLyric/lyricPlaybackBridge";
 import AppDialogHost from "./components/common/AppDialogHost.vue";
+import { useFeedbackHistoryDialog } from "./composables/useFeedbackHistoryDialog";
 const player = useAudioStore();
 const commonStore = useCommonStore();
 const collector = useCollectStore();
@@ -122,6 +131,7 @@ const sidebarMenuStore = useSidebarMenuStore();
 const userStore = useUserStore();
 const router = useRouter();
 const directMessageReady = ref(false);
+const { historyVisible: feedbackHistoryVisible } = useFeedbackHistoryDialog();
 const directMessageOnline = ref(false);
 // 初始化
 commonStore.hidePlayer();

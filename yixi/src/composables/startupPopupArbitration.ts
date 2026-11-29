@@ -1,9 +1,18 @@
+/**
+ * 启动弹窗优先级：专属消息 > 反馈回复 > 公告。
+ * 反馈回复必须等专属消息流程结束，公告必须等两者都结束。
+ */
 export class StartupPopupArbitrator {
   private directMessagesSettled = false;
+  private feedbackReplySettled = false;
   private announcementVisible = false;
 
   setDirectMessagesSettled(settled: boolean) {
     this.directMessagesSettled = settled;
+  }
+
+  setFeedbackReplySettled(settled: boolean) {
+    this.feedbackReplySettled = settled;
   }
 
   setAnnouncementVisible(visible: boolean) {
@@ -11,11 +20,15 @@ export class StartupPopupArbitrator {
   }
 
   canScheduleAnnouncement() {
-    return this.directMessagesSettled && !this.announcementVisible;
+    return this.directMessagesSettled && this.feedbackReplySettled && !this.announcementVisible;
   }
 
   canPresentDirectMessages() {
     return !this.announcementVisible;
+  }
+
+  canPresentFeedbackReply() {
+    return this.directMessagesSettled && !this.announcementVisible;
   }
 }
 

@@ -112,13 +112,28 @@ export type FeedbackImagePayload = {
   data: ArrayBuffer;
 };
 
-export type FeedbackType = "bug" | "suggestion" | "account" | "other";
-export type FeedbackStatus = "pending" | "processed";
+/** 反馈类型由后端配置下发，历史记录可能保留已移除的类型值 */
+export type FeedbackType = string;
+/** `processed` 文案为「已关闭」 */
+export type FeedbackStatus = "pending" | "replied" | "processed";
+
+export type FeedbackFormTypeOption = {
+  value: string;
+  label: string;
+  hint: string;
+};
+
+export type FeedbackFormConfig = {
+  types: FeedbackFormTypeOption[];
+  maxDescriptionLength: number;
+  maxImageBytes: number;
+  maxImages: number;
+};
 
 export type FeedbackPayload = {
   feedback_type: FeedbackType;
   description: string;
-  contact?: string;
+  remark?: string;
   device?: Record<string, unknown>;
   images?: FeedbackImagePayload[];
 };
@@ -131,9 +146,32 @@ export type ClientFeedbackItem = {
   contact: string | null;
   status: FeedbackStatus;
   processedAt: string | null;
+  remark: string | null;
+  replyContent: string | null;
+  replyImages: string[];
+  repliedAt: string | null;
+  replyRead: boolean;
   imageCount: number;
   firstImageUrl: string | null;
   images: string[];
+};
+
+export type UnreadFeedbackReplyItem = {
+  id: string;
+  feedbackType: FeedbackType;
+  replyPreview: string;
+  repliedAt: string;
+};
+
+export type UnreadFeedbackReplies = {
+  total: number;
+  limit: number;
+  items: UnreadFeedbackReplyItem[];
+};
+
+export type FeedbackRepliesMarkReadPayload = {
+  all?: boolean;
+  ids?: string[];
 };
 
 export type ClientFeedbackListResult = {
@@ -212,5 +250,6 @@ export type DesktopStartupResult = {
     session: AccountAuthResult | null;
   };
   unreadMessages: DirectMessageUnreadPage;
+  unreadFeedbackReplies?: UnreadFeedbackReplies;
   sidebarMenu?: PublicSidebarMenuConfig;
 };

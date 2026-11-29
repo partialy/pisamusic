@@ -56,8 +56,9 @@
 
 - `src/components/setting/about/AboutSetting.vue` 负责桌面端关于内容，并嵌入设置页“关于”Tab；设置页 Tab 由 `/setting?tab=<name>` 驱动，右上角“设置 → 关于”和旧 `/about` 地址必须统一进入 `/setting?tab=about`，不得恢复独立关于页。当前版本通过 main 侧 `system:get-app-version` 读取 Electron `app.getVersion()`，服务端关于信息通过 `system:get-about-info` 请求 `/api/config/about`；renderer 不直接拼接或请求 server 地址。
 - 开发环境的“模拟检查更新”走 `updater:simulate-check`，只用于未打包运行时触发有更新提示，不影响正式 `electron-updater` 下载和安装流程。
-- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示，反馈表单通过 `system:submit-feedback` 提交 `/api/feedback`。
-- 反馈图片由 renderer 读取为可序列化二进制后交给 main 侧组装 `FormData`，最多 3 张，格式限定 JPEG/PNG/WebP，单张不超过 5MB；不要让 renderer 直接持有反馈接口 URL。
+- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示。反馈提交走 `system:submit-feedback` → `POST /api/feedback/v2`，表单类型/字数/图片限制由 `system:get-feedback-form`（`GET /api/config/feedback-form`）下发，字段固定为「类型 / 描述 / 图片 / 备注」，已移除联系方式。
+- 反馈提交与记录查询都要求登录：`useFeedbackLoginGate` 在提交、顶栏入口与关于页记录入口统一用 `openAccountLogin()` 登录后继续原意图；main 侧 `requireFeedbackAuthorization()` 负责读取账号 token，renderer 不接触 baseURL/token。
+- 反馈图片由 renderer 读取为可序列化二进制后交给 main 侧组装 `FormData`，数量与单张大小按配置校验（默认 3 张 / 5MB），格式限定 JPEG/PNG/WebP；不要让 renderer 直接持有反馈接口 URL。
 
 ## 歌曲/歌单详情与分享规则补充
 
@@ -553,6 +554,8 @@
 - **music-service 路由与协议**：`electron/music/musicServiceClient.ts` 接入酷我 `W`（旧接口 2×10 合并翻页至 20 条/页）与 `WN`（`music-service`），两个搜索入口分别请求，播放与下载统一走 WN（`exhigh` 自动映射 `high`）；千千空页向后探查最多 2 页，5sing 3 并发 3.5 秒预算补拉创作者头像封面，咪咕仅持久化/同步 `MIGU_EXTRA_KEYS` 6 个合法字段，搜索分页统一为 20 条/页。
 - **下载、播放缓存与 B 站兼容**：`electron/download/downloadUrlResolver.ts` 独立负责 `cloud`（即时取链，`cloud:default`）、KG/WY/KW 与可下载试运行音源下载取链（与 `PlayUrlGetter` / `MediaCache` 隔离）；`main.ts` 在 `session.defaultSession.webRequest.onBeforeSendHeaders`、且 `mediaCacheManager.ts` 与 `downloadTransfer.ts` 均对 `*.bilivideo.{com,cn,net}` 自动注入 `Referer: https://www.bilibili.com/`；`audioPlaybackPolicy.ts` 为 `.m4s` 及无后缀流媒体提供 Howler format hint；`audioMetadataWriter.ts` 对 `.m4a/.mp4/.aac`（如 B 站 DASH fMP4）写入前后备份并在 `parseFile` 校验失败时无损回滚降级为侧车。
 - **媒体缓存键与安全边界**：`cacheKey.ts` 保留 `songId` 原始大小写（区分 B 站 `BV...|cid`）并为酷我/试运行音源混入路由与 `serviceBaseUrl` 指纹；`canShareSong` 与 `listenTogetherSong.ts` 严格限制仅 `LISTEN_TOGETHER_ALLOWED_SOURCES`（`kg/qq/wy/kw/cloud`）可进入一起听；`search.vue` 改用短标签 + `trialLabel` 的紧凑 `n-select` 音源下拉框（全局音源显示统一使用短标签，不展示平台中文全称），所有新试运行源严格按能力矩阵裁剪播放/选档/下载/收藏/加歌单/分享入口。
-- **意见反馈记录与身份归属**：`systemClient.ts` 的 `submitFeedback` 附带可选账号 `Authorization` 与设备 `x-pm-device-token`；新增 `system:list-feedback`（`GET /api/feedback` 分页）与 `system:get-feedback-detail`（`GET /api/feedback/:id`，含 401 设备凭证刷新一次重试与图片地址归一化）；`AboutSetting.vue` 与 `AboutFeedbackDialog.vue` 均提供「反馈记录」入口，由 `AboutFeedbackHistoryDialog.vue` 展示只读记录列表、详情及大图预览。
+- **意见反馈双向闭环（2026-11-29 重构）**：`systemClient.ts` 的 `submitFeedback` 改走 `POST /api/feedback/v2` 并强制账号 `Authorization`；记录查询 `system:list-feedback` / `system:get-feedback-detail` 仅用账号 JWT（401 刷新一次账号 Token 后重试，`normalizeFeedbackItem` 同时归一化 `replyImages` 绝对地址）。新增 `system:get-feedback-form`（配置下发）、`system:mark-feedback-replies-read`（`{ all: true }`）与 `system:take-unread-feedback-replies`（快照 peek/consume，30s TTL + 账号切换失效）。
+- **反馈未读提醒**：启动聚合 `unreadFeedbackReplies` 写入 `src/store/feedbackUnread.ts`（唯一状态源）；`AppFeedbackReplyPopup.vue` 在专属消息之后、公告之前汇总弹一次（进程内只出示一次，关闭不标已读），点「查看」打开 `AboutFeedbackHistoryDialog` 并标记已读。顶栏在 `HeaderGridMenuEntry` 与 `SleepTimerEntry` 之间按 `total > 0` 条件渲染 `FeedbackUnreadEntry.vue`，无未读完全不渲染。
+- **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；打开时即清红点并异步 `mark-read`。
 - **三方账号校验与 24h 自动刷新**：`cookieService.ts` 对 KG（502/无效状态）与 WY（`/user/account` `code=301/401` 或空 `userId`）区分 `valid / expired / unchecked`（过期与断网均不删 Cookie）；手动 KG 刷新强制执行 `/login/token`，WY 刷新调用 `/login/refresh` 并仅合并响应 `data.cookie` 中的 `MUSIC_U`；新增 24 小时自动刷新开关与尝试时间/结果持久化（`cookie-auto-refresh-state`），`main.ts` 显窗后执行到点自动刷新，`AllAccount.vue` 与 `MineAccountCards.vue` 展示失效标签、单源刷新与自动刷新状态栏。
 - **内嵌网页错误覆盖页与原位重试**：`WebPage.vue` 与 `Discover.vue` 统一接入 `src/utils/webViewError.ts` 与 `src/components/common/WebViewErrorOverlay.vue`（严格使用主题语义变量）；网络、HTTP >= 400 或 20s 超时故障时保留 `<webview>` 挂载并以覆盖页遮罩展示原因，重试期间维持覆盖页可见并原位导航/重载，直至 `did-finish-load` 成功（过滤 `pendingAttemptFailed` 避免 Chromium 错误页闪回）再平滑显露内容。

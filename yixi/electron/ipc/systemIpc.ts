@@ -28,6 +28,9 @@ import {
   submitFeedback,
   listMyFeedback,
   getMyFeedbackDetail,
+  getFeedbackFormConfig,
+  markFeedbackRepliesRead,
+  takeStartupUnreadFeedbackReplies,
   uploadAccountAvatar,
   updateAccountProfile,
 } from "../system/systemClient";
@@ -35,7 +38,7 @@ import { closeListenTogetherSocket } from "../listenTogether/listenTogetherServi
 import { onAccountLogout } from "../sync/syncService";
 import { getListeningManager } from "../listening";
 import { getDirectMessageManager } from "../directMessage/directMessageService";
-import type { FeedbackPayload } from "../system/types";
+import type { FeedbackPayload, FeedbackRepliesMarkReadPayload } from "../system/types";
 
 let registered = false;
 
@@ -122,6 +125,17 @@ export function setupSystemIpc() {
   ipcMain.handle("system:get-feedback-detail", (_event, id: string) => {
     return getMyFeedbackDetail(id);
   });
+
+  ipcMain.handle("system:get-feedback-form", () => getFeedbackFormConfig());
+
+  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload?: FeedbackRepliesMarkReadPayload) => {
+    return markFeedbackRepliesRead(payload);
+  });
+
+  ipcMain.handle(
+    "system:take-unread-feedback-replies",
+    (_event, consume?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume)),
+  );
 
   ipcMain.handle("account:session", () => publicAccountSession());
   ipcMain.handle("account:upload-avatar", async () => {

@@ -283,9 +283,9 @@ const systemIpc = {
   getServiceAgreement: () => ipcRenderer.invoke("system:get-service-agreement"),
   getPrivacyPolicy: () => ipcRenderer.invoke("system:get-privacy-policy"),
   submitFeedback: (payload: {
-    feedback_type: "bug" | "suggestion" | "account" | "other";
+    feedback_type: string;
     description: string;
-    contact?: string;
+    remark?: string;
     device?: Record<string, unknown>;
     images?: {
       name: string;
@@ -298,6 +298,11 @@ const systemIpc = {
     ipcRenderer.invoke("system:list-feedback", cloneIpcPayload(payload ?? {})),
   getFeedbackDetail: (id: string) =>
     ipcRenderer.invoke("system:get-feedback-detail", id),
+  getFeedbackFormConfig: () => ipcRenderer.invoke("system:get-feedback-form"),
+  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) =>
+    ipcRenderer.invoke("system:mark-feedback-replies-read", cloneIpcPayload(payload ?? { all: true })),
+  takeUnreadFeedbackReplies: (consume = false) =>
+    ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
 };
 
 const accountIpc = {

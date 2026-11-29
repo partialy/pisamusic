@@ -100,7 +100,7 @@
           </div>
         </div>
         <div class="feedback-actions">
-          <n-button round secondary @click="feedbackHistoryVisible = true">反馈记录</n-button>
+          <n-button round secondary @click="openHistory">反馈记录</n-button>
           <n-button round secondary @click="openFeedback">提交反馈</n-button>
         </div>
       </div>
@@ -159,7 +159,6 @@
       :content="contentDialog.content"
       :loading="contentDialog.loading"
     />
-    <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
     <n-modal
       v-model:show="updateDialogVisible"
       class="update-modal"
@@ -221,17 +220,23 @@ import {
   Share2,
 } from "lucide-vue-next";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
-import AboutFeedbackHistoryDialog from "@/components/about/AboutFeedbackHistoryDialog.vue";
 import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
+import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
+import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNotes";
 
 defineOptions({ name: "AboutSetting" });
 const { openAppShare } = useAppShareDialog();
 const { openFeedbackDialog } = useFeedbackDialog();
-const feedbackHistoryVisible = ref(false);
+const { openFeedbackHistory } = useFeedbackHistoryDialog();
+const { requireLogin: requireFeedbackLogin } = useFeedbackLoginGate();
+// 记录页要求登录，未登录先弹登录，登录成功后直接打开记录
+function openHistory() {
+  requireFeedbackLogin(() => openFeedbackHistory());
+}
 
 type LocalUpdaterState = Awaited<ReturnType<ElectronIpc["getUpdaterState"]>>;
 type AboutInfo = Awaited<ReturnType<ElectronIpc["getAboutInfo"]>>;
