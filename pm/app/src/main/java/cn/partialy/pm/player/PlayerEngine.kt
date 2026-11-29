@@ -854,7 +854,7 @@ class PlayerEngine(
         return listOf(
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_FAVORITE,
-                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
+                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_notification_love_outline_24,
                 label = context.getString(
                     if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite
                 ),
@@ -886,7 +886,7 @@ class PlayerEngine(
             ),
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_LYRIC,
-                icon = if (lyricEnabled) R.drawable.ic_lyric_eabled_24 else R.drawable.ic_lyric_disabled_24,
+                icon = if (lyricEnabled) R.drawable.ic_notification_lyric_enabled_24 else R.drawable.ic_notification_lyric_disabled_24,
                 label = context.getString(
                     if (lyricEnabled) R.string.notification_action_hide_lyric
                     else R.string.notification_action_show_lyric
