@@ -1,15 +1,11 @@
-import { bgPresets } from "../constants/theme";
-
 const STORAGE_KEY = "pisa-admin-theme";
 
 export type StoredTheme = {
   themeColor: string;
-  bgIndex: number;
 };
 
 const defaultTheme: StoredTheme = {
   themeColor: "#1677ff",
-  bgIndex: 0,
 };
 
 function isHexColor(s: string): boolean {
@@ -24,14 +20,7 @@ export function loadTheme(): StoredTheme {
     const o = JSON.parse(raw) as Record<string, unknown>;
     const themeColor =
       typeof o.themeColor === "string" && isHexColor(o.themeColor) ? o.themeColor : defaultTheme.themeColor;
-    const bgIndex =
-      typeof o.bgIndex === "number" &&
-      Number.isInteger(o.bgIndex) &&
-      o.bgIndex >= 0 &&
-      o.bgIndex < bgPresets.length
-        ? o.bgIndex
-        : defaultTheme.bgIndex;
-    return { themeColor, bgIndex };
+    return { themeColor };
   } catch {
     return defaultTheme;
   }

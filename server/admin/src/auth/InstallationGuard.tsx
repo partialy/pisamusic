@@ -3,8 +3,7 @@ import { Alert, Button, Card, Form, Input, Spin, Typography, message } from "ant
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { completeInstallation, fetchInstallationStatus, type InstallationStatus, type SetupInput } from "../api/setup";
 import { clearStoredToken } from "./token";
-import { adminCardClasses, bgPresets } from "../constants/theme";
-import { loadTheme } from "../utils/themeStorage";
+import { adminCardClasses } from "../constants/theme";
 
 const INSTALLATION_KEY = "pisa-admin-installation";
 
@@ -24,7 +23,6 @@ export default function InstallationGuard({ children }: { children: ReactNode })
   const [setupError, setSetupError] = useState<string>();
   const location = useLocation();
   const navigate = useNavigate();
-  const theme = loadTheme();
   const refresh = async () => {
     setLoading(true); setError(undefined);
     try {
@@ -70,7 +68,7 @@ export default function InstallationGuard({ children }: { children: ReactNode })
     }
     finally { setSubmitting(false); }
   };
-  return <div className={`min-h-dvh flex items-center justify-center p-5 bg-gradient-to-br ${bgPresets[theme.bgIndex].base} ${bgPresets[theme.bgIndex].darkBase}`}>
+  return <div className="min-h-dvh flex items-center justify-center p-5 bg-white dark:bg-slate-950">
     <Card bordered={false} className={`${adminCardClasses} w-full max-w-lg`}>
       <Typography.Title level={3}>PisaAdmin · 首次初始化</Typography.Title>
       {loading ? <Spin tip="正在检查安装状态…"><div className="h-24" /></Spin>

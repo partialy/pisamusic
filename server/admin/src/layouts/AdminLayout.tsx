@@ -53,7 +53,7 @@ import {
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
 import dayjs from "dayjs";
-import { bgPresets, colorPresets, getAdminThemeConfig } from "../constants/theme";
+import { colorPresets, getAdminThemeConfig } from "../constants/theme";
 import { loadTheme, saveTheme } from "../utils/themeStorage";
 import { usePrefersDark } from "../hooks/usePrefersDark";
 import { useAuth } from "../auth/AuthContext";
@@ -109,7 +109,6 @@ export default function AdminLayout() {
   const activeReleaseTask = releaseTasks.find((item) => item.state === "running") ?? releaseTasks.find((item) => item.state === "queued");
 
   const [themeColor, setThemeColor] = useState(initialTheme.themeColor);
-  const [bgIndex, setBgIndex] = useState(initialTheme.bgIndex);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
@@ -145,8 +144,8 @@ export default function AdminLayout() {
   }, [currentRoute.groupKey, currentRoute.subGroupKey]);
 
   useEffect(() => {
-    saveTheme({ themeColor, bgIndex });
-  }, [themeColor, bgIndex]);
+    saveTheme({ themeColor });
+  }, [themeColor]);
 
   const registerPageActions = useCallback((actions: AdminPageActions | null) => {
     setPageActions(actions);
@@ -345,27 +344,6 @@ export default function AdminLayout() {
     <div className="w-64 p-2 space-y-4">
       <div>
         <Text strong className="text-xs text-slate-500 uppercase tracking-wider block mb-2">
-          背景色调
-        </Text>
-        <div className="grid grid-cols-4 gap-2">
-          {bgPresets.map((bg, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                setBgIndex(idx);
-                saveTheme({ themeColor, bgIndex: idx });
-              }}
-              className={`h-7 rounded-lg border-2 transition-all ${
-                bgIndex === idx ? "border-slate-800 scale-110 shadow-sm" : "border-transparent hover:scale-105"
-              } bg-gradient-to-r ${bg.base}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <Text strong className="text-xs text-slate-500 uppercase tracking-wider block mb-2">
           主色调 (Theme Color)
         </Text>
         <div className="grid grid-cols-4 gap-2">
@@ -375,7 +353,7 @@ export default function AdminLayout() {
               type="button"
               onClick={() => {
                 setThemeColor(color);
-                saveTheme({ themeColor: color, bgIndex });
+                saveTheme({ themeColor: color });
               }}
               className={`h-7 rounded-lg border-2 transition-all ${
                 themeColor === color ? "border-slate-800 scale-110 shadow-sm" : "border-transparent hover:scale-105"
@@ -399,7 +377,7 @@ export default function AdminLayout() {
               value={colorPresets.includes(themeColor) ? "#ffffff" : themeColor}
               onChange={(e) => {
                 setThemeColor(e.target.value);
-                saveTheme({ themeColor: e.target.value, bgIndex });
+                saveTheme({ themeColor: e.target.value });
               }}
               className="absolute inset-[-10px] w-12 h-12 opacity-0 cursor-pointer"
             />
@@ -497,20 +475,8 @@ export default function AdminLayout() {
     >
       <AdminLayoutContext.Provider value={{ themeColor, registerPageActions }}>
         <div className="relative min-h-dvh w-full font-sans text-slate-800 dark:text-slate-100">
-          {/* Background Gradients */}
-          <div
-            className={`fixed inset-0 z-[-1] bg-gradient-to-br ${bgPresets[bgIndex].base} ${bgPresets[bgIndex].darkBase} transition-colors duration-700`}
-          >
-            <div
-              className={`absolute top-[-10%] left-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob1} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_8s_ease-in-out_infinite] transition-colors duration-700`}
-            />
-            <div
-              className={`absolute top-[20%] right-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob2} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_10s_ease-in-out_infinite_reverse] transition-colors duration-700`}
-            />
-            <div
-              className={`absolute bottom-[-20%] left-[20%] w-96 h-96 ${bgPresets[bgIndex].blob3} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_9s_ease-in-out_infinite] transition-colors duration-700`}
-            />
-          </div>
+          {/* 纯色背景：浅色纯白、深色纯深，无渐变光斑 */}
+          <div className="fixed inset-0 z-[-1] bg-white dark:bg-slate-950" />
 
           <Layout className="min-h-dvh bg-transparent">
             {/* Mobile Drawer Navigation */}
