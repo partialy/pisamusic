@@ -22,7 +22,18 @@ const VerificationCodesTab = lazy(() => import("./components/tabs/VerificationCo
 const ListeningLevelsTab = lazy(() => import("./components/tabs/ListeningLevelsTab"));
 const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab"));
 
-const SystemConfigPage = lazy(() => import("./pages/SystemConfigPage"));
+const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
+const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
+const VipOperationsPage = lazy(() => import("./pages/users/VipOperationsPage"));
+const MessagesPage = lazy(() => import("./pages/users/MessagesPage"));
+const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
+const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
+const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
+const SystemEmailPage = lazy(() => import("./pages/system/SystemEmailPage"));
+const SystemBootstrapPage = lazy(() => import("./pages/system/SystemBootstrapPage"));
+const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
+const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
+const DecryptToolPage = lazy(() => import("./pages/system/DecryptToolPage"));
 const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
 const AppSharePage = lazy(() => import("./pages/AppSharePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
@@ -33,7 +44,6 @@ const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
 const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
-const UserPermissionsPage = lazy(() => import("./pages/UserPermissionsPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
@@ -104,33 +114,48 @@ export default function App() {
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardRoute />} />
               <Route path="/api-docs" element={<ApiDocsPage />} />
+              <Route path="/tasks" element={<TaskCenterPage />} />
+
               <Route path="/users" element={<UserManagementPage />} />
-              <Route path="/user-permissions" element={<UserPermissionsPage />} />
+              <Route path="/user-assets" element={<UserAssetsPage />} />
+              <Route path="/vip-operations" element={<VipOperationsPage />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
+              <Route path="/download-permissions" element={<DownloadPermissionsPage />} />
+              <Route path="/download-quota" element={<DownloadQuotaPage />} />
               <Route path="/devices" element={<DevicesPage />} />
-              <Route path="/cloud-music" element={<CloudMusicRoute />} />
+              <Route path="/messages" element={<MessagesPage />} />
+
               <Route path="/music-sources" element={<MusicSourcesPage />} />
-              <Route path="/song-downloads" element={<SongDownloadsPage />} />
+              <Route path="/cloud-music" element={<CloudMusicRoute />} />
+              <Route path="/files" element={<FileManagementPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
               <Route path="/listen-together" element={<ListenTogetherManagementPage />} />
-              <Route path="/files" element={<FileManagementPage />} />
-              <Route path="/website-records" element={<WebsiteRecordsRoute />} />
+
               <Route path="/updates" element={<UpdateManagementPage />} />
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
+              <Route path="/content" element={<ContentManagementPage />} />
+              <Route path="/app-share" element={<AppSharePage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
               <Route path="/business-pages" element={<BusinessPagesPage />} />
-              <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
+
+              <Route path="/website-records" element={<WebsiteRecordsRoute />} />
+              <Route path="/app-share-records" element={<AppShareRecordsPage />} />
+              <Route path="/song-downloads" element={<SongDownloadsPage />} />
               <Route path="/feedback" element={<FeedbackManagementPage />} />
               <Route path="/fault-reports" element={<FaultReportsPage />} />
-              <Route path="/system" element={<SystemConfigPage />} />
-              <Route path="/app-share" element={<AppSharePage />} />
-              <Route path="/app-share-records" element={<AppShareRecordsPage />} />
+
+              <Route path="/system/availability" element={<SystemAvailabilityPage />} />
+              <Route path="/system/email" element={<SystemEmailPage />} />
+              <Route path="/system/bootstrap" element={<SystemBootstrapPage />} />
+              <Route path="/system/discover" element={<SystemDiscoverPage />} />
+              <Route path="/system/gateway" element={<SystemGatewayPage />} />
+              <Route path="/encryption" element={<EncryptionPage />} />
+              <Route path="/decrypt-tool" element={<DecryptToolPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />
               <Route path="/runtime-config" element={<RuntimeConfigRoute />} />
-              <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/database-migration" element={<DatabaseMigrationPage />} />
             </Route>
           </Route>

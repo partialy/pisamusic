@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
-import { Spin, Tabs, message } from "antd";
-import { fetchTierPolicies, saveTierPolicies } from "../api/songDownloads";
-import TierPoliciesSection from "../components/songDownloads/TierPoliciesSection";
-import UserDownloadPermissionsTab from "../components/userPermissions/UserDownloadPermissionsTab";
-import type { AdminTierPoliciesPayload } from "../types/songDownloads";
+import { Spin, message } from "antd";
+import { fetchTierPolicies, saveTierPolicies } from "../../api/songDownloads";
+import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
+import type { AdminTierPoliciesPayload } from "../../types/songDownloads";
 
 const DEFAULT_TIER_POLICIES: AdminTierPoliciesPayload = {
   guest: { daily: 2, weekly: 10, monthly: 30, total: 30 },
   standard: { daily: 10, weekly: 100, monthly: 1000, total: null },
   standardBatchLimit: 10,
   registerGiftExtraCount: 10,
-  vipTiers: [{ level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 }],
+  vipTiers: [
+    { level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 },
+  ],
 };
 
-function DownloadPoliciesTab() {
+export default function DownloadQuotaPage() {
   const [policies, setPolicies] = useState<AdminTierPoliciesPayload>(DEFAULT_TIER_POLICIES);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -53,27 +54,5 @@ function DownloadPoliciesTab() {
       onChange={setPolicies}
       onSave={() => void handleSave()}
     />
-  );
-}
-
-export default function UserPermissionsPage() {
-  return (
-    <div className="space-y-4">
-      <Tabs
-        defaultActiveKey="permissions"
-        items={[
-          {
-            key: "permissions",
-            label: "下载权限",
-            children: <UserDownloadPermissionsTab />,
-          },
-          {
-            key: "policies",
-            label: "下载配额策略",
-            children: <DownloadPoliciesTab />,
-          },
-        ]}
-      />
-    </div>
   );
 }

@@ -23,7 +23,7 @@ const TARGET_OPTIONS: Array<{ label: string; value: BusinessDomainReplaceTarget 
   { label: "侧栏菜单与九宫格", value: "sidebar" },
   { label: "系统公告（旧版跳转 / V2 前往动作 / 高亮块）", value: "announcements" },
   { label: "动态配置（type = url）", value: "dynamic_configs" },
-  { label: "系统配置（发现页 discover.url）", value: "discover" },
+  { label: "发现页配置（discover.url）", value: "discover" },
 ];
 
 const MODULE_LABELS: Record<BusinessDomainReplaceTarget, string> = {
