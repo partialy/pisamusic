@@ -74,7 +74,8 @@
 
 ### 3. 设置 - 意见反馈「反馈记录」页面与身份归属同步
 
-- **状态**：`[x] 已完成`（`server/`、`pm/`、`yixi/` 均已适配）
+- **状态**：`[x] 已完成`（`server/`、`pm/`、`yixi/` 均已适配；后续登录强制与 v2 提交见第 7 条）
+- **备注**：本条的「账号或设备凭证二选一」与匿名提交约定已被第 7 条替换，服务端现强制账号 JWT，旧端调用将返回 401。
 - **背景与原因**：服务端 Schema v7 已为 `feedback` 表新增 `user_id`、`device_kind`、`device_id` 归属字段与查询索引（兼容回填历史 `device_json.serverDeviceId`），并新增客户端查询接口 `GET /api/feedback` 与 `GET /api/feedback/:id`（支持账号 JWT 与设备凭证 `x-pm-device-token` 单独或联合查询，不可删除）。`pm` Android 端已在「设置 → 意见反馈」右上角新增「反馈记录」入口及独立记录页、详情 Sheet 与大图预览，提交反馈时同步附带可选账号与设备凭证。
 - **服务端接口**：
   - 提交反馈（增强归属）：`POST /api/feedback`（支持可选 `Authorization` 与 `x-pm-device-token` 请求头，文档见 [submitFeedback.md](server/apidoc/feedback/submitFeedback.md)）
@@ -133,3 +134,35 @@
 - [x] yixi 播放已接入 `yixi/electron/music/musicService.ts` 和 `yixi/electron/music/playbackLinkClient.ts`。
 - [x] 两端下载已接入预检与按任务取链，由 `DownloadQueueCoordinator.kt` 和 `downloadService.ts` 保存协议身份。旧下载任务沿用原计次协议。
 - 2026-11-28 用户反馈本轮测试已完成。生产灰度状态另行记录。
+
+---
+
+### 7. 意见反馈双向闭环（v2 提交 + 后台一次性回复 + 未读回复提醒）
+
+- **状态**：`[x] 已完成`（`server/`、`server/admin/`、`pm/`、`yixi/` 均已适配；不做旧端兼容，随强制更新全量生效）
+- **背景与原因**：反馈从「单向提交 + 后台改状态」升级为「配置驱动表单 + 全入口强制登录 + 后台一次性回复 + 未读回传」。表单类型与字数/图片限制由后端 `feedback_form` 配置下发，提交与查询统一走账号 JWT，设备字段仅用于排查。
+- **服务端接口**：
+  - 反馈表单配置（公开）：`GET /api/config/feedback-form`
+  - 提交反馈 v2：`POST /api/feedback/v2`（强制 User JWT，multipart：`feedback_type/description/remark/device/images`）
+  - 旧提交路径：`POST /api/feedback`（保留但改为强制登录，`contact` 忽略）
+  - 我的反馈记录：`GET /api/feedback`、`GET /api/feedback/:id`（改为仅账号 JWT，DTO 新增 `remark/replyContent/replyImages/repliedAt/replyRead`，状态新增 `replied`）
+  - 标记回复已读：`POST /api/feedback/replies/mark-read`（`{ all: true }` 或 `{ ids: [] }`）
+  - 启动聚合追加字段：`POST /api/config/startup`、`POST /api/config/desktop-startup` 的 `unreadFeedbackReplies { total, limit, items }`
+  - 管理端：`GET/PUT /api/admin/feedback-form`、`POST /api/admin/feedback/:id/reply`、`POST /api/admin/feedback/:id/reply-images/upload-token|complete`、列表 `hasReply` 筛选、`PATCH /api/admin/feedback/:id/status` 仅接受 `pending/processed`
+  - 文档索引：[feedback/submitFeedbackV2.md](server/apidoc/feedback/submitFeedbackV2.md)、[feedback/markFeedbackRepliesRead.md](server/apidoc/feedback/markFeedbackRepliesRead.md)、[config/getFeedbackForm.md](server/apidoc/config/getFeedbackForm.md)
+- **涉及客户端与模块路径**：
+  - **`server/`（后端）**
+    - `[x]` 配置服务与接口：`server/src/services/feedbackFormConfigService.ts`、`server/src/routes/admin/adminFeedbackConfig.ts`、`server/src/routes/config.ts`
+    - `[x]` 数据与状态机：`server/src/db/feedbackStore.ts`、`server/src/db/appDb.ts`、`server/src/db/schema/sqlite/legacyMigrations.ts`、`server/src/db/schema/mysql/tables2.ts`、`server/src/db/schema/feedbackReplyMigration.ts`（v16）、`server/src/db/schema/runner.ts`
+    - `[x]` 接口与回复图：`server/src/routes/feedback.ts`、`server/src/routes/adminFeedback.ts`、`server/src/services/feedbackReplyImageService.ts`、`server/src/services/qiniuReleaseFiles.ts`、`server/src/services/startupService.ts`
+  - **`server/admin/`（管理后台）**
+    - `[x]` 配置页与菜单：`server/admin/src/pages/system/SystemFeedbackFormPage.tsx`、`server/admin/src/router/adminRoutes.tsx`、`server/admin/src/layouts/AdminLayout.tsx`、`server/admin/src/App.tsx`
+    - `[x]` 列表与一次性回复：`server/admin/src/components/tabs/FeedbackManagementTab.tsx`、`server/admin/src/components/modals/FeedbackDetailModal.tsx`、`server/admin/src/pages/FeedbackManagementPage.tsx`、`server/admin/src/api/client.ts`、`server/admin/src/types/config.ts`、`server/admin/src/utils/feedback.ts`
+  - **`pm/`（Android / Kotlin）**
+    - `[x]` 配置驱动表单与 v2 提交：`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackFormRepository.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/FeedbackActivity.kt`、`pm/app/src/main/res/layout/activity_feedback.xml`
+    - `[x]` 记录页三态与已读：`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackHistoryRepository.kt`、`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackFormatters.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/FeedbackHistoryActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackHistoryAdapter.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/feedback/FeedbackDetailBottomSheet.kt`
+    - `[x]` 未读与红点：`pm/app/src/main/java/cn/partialy/pm/feedback/FeedbackUnreadStore.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/home/FeedbackReplyCoordinator.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/home/MainStartupCoordinator.kt`、`pm/app/src/main/java/cn/partialy/pm/activity/MainActivity.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/drawer/DrawerDynamicMenusController.kt`
+  - **`yixi/`（PC Electron / Vue）**
+    - `[x]` 数据层与桥接：`yixi/electron/system/systemClient.ts`（`getFeedbackFormConfig` / `submitFeedback` 走 v2 / `markFeedbackRepliesRead` / `takeStartupUnreadFeedbackReplies`）、`yixi/electron/system/types.ts`、`yixi/electron/ipc/systemIpc.ts`、`yixi/electron/preload.ts`、`yixi/src/types/electron.d.ts`
+    - `[x]` 表单与记录：`yixi/src/components/about/AboutFeedbackDialog.vue`、`yixi/src/components/about/AboutFeedbackHistoryDialog.vue`、`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/composables/useFeedbackDialog.ts`、`yixi/src/composables/useFeedbackLoginGate.ts`、`yixi/src/composables/useFeedbackHistoryDialog.ts`
+    - `[x]` 顶栏入口与启动弹窗：`yixi/src/components/feedback/FeedbackUnreadEntry.vue`、`yixi/src/components/feedback/AppFeedbackReplyPopup.vue`、`yixi/src/components/Header.vue`、`yixi/src/App.vue`、`yixi/src/store/feedbackUnread.ts`、`yixi/src/composables/startupPopupArbitration.ts`、`yixi/src/composables/useStartupPopupGate.ts`
