@@ -515,16 +515,6 @@ export type AdminUserUpdatePayload = {
   vipLevel?: number;
 };
 
-export type AdminVipResolvedUser = {
-  id: string;
-  username: string;
-  email: string;
-  vipEnabled: boolean;
-  vip: boolean;
-  vipExpiresAt: number | null;
-  vipLevel: number;
-};
-
 export type BatchVipAssignPayload = {
   userIds: string[];
   action: "grant" | "revoke";

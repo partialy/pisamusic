@@ -1,29 +1,24 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Button,
   DatePicker,
-  Input,
   InputNumber,
   Modal,
   Radio,
   Select,
   Space,
-  Table,
-  Tag,
   Typography,
   message,
 } from "antd";
-import type { ColumnsType } from "antd/es/table";
-import { CrownOutlined, SearchOutlined } from "@ant-design/icons";
+import { CrownOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
-import { batchAssignAdminUserVip, resolveAdminUsersForVip } from "../../api/client";
+import AdminUserPicker from "../users/AdminUserPicker";
+import { batchAssignAdminUserVip } from "../../api/client";
 import { fetchTierPolicies } from "../../api/songDownloads";
-import type { AdminVipResolvedUser } from "../../types/config";
+import type { AdminUserListItem } from "../../types/config";
 import type { VipTierConfig } from "../../types/songDownloads";
-import { formatTimestamp } from "../../utils/date";
 
 type Props = {
   open: boolean;
@@ -32,11 +27,7 @@ type Props = {
 };
 
 export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
-  const [rawText, setRawText] = useState("");
-  const [resolving, setResolving] = useState(false);
-  const [matched, setMatched] = useState<AdminVipResolvedUser[]>([]);
-  const [notFound, setNotFound] = useState<string[]>([]);
-  const [hasQueried, setHasQueried] = useState(false);
+  const [selected, setSelected] = useState<AdminUserListItem[]>([]);
 
   const [tiers, setTiers] = useState<VipTierConfig[]>([]);
   const [action, setAction] = useState<"grant" | "revoke">("grant");
@@ -48,10 +39,7 @@ export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setRawText("");
-    setMatched([]);
-    setNotFound([]);
-    setHasQueried(false);
+    setSelected([]);
     setAction("grant");
     setVipLevel(1);
     setMode("duration_days");
@@ -62,27 +50,9 @@ export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
       .catch(() => undefined);
   }, [open]);
 
-  const handleResolve = async () => {
-    if (!rawText.trim()) {
-      message.warning("请输入邮箱或用户 ID");
-      return;
-    }
-    setResolving(true);
-    try {
-      const res = await resolveAdminUsersForVip(rawText);
-      setMatched(res.matched);
-      setNotFound(res.notFound);
-      setHasQueried(true);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : "查询用户失败");
-    } finally {
-      setResolving(false);
-    }
-  };
-
   const handleSubmit = async () => {
-    if (!matched.length) {
-      message.warning("请先查询并确认至少一个有效用户");
+    if (!selected.length) {
+      message.warning("请先选择至少一位用户");
       return;
     }
     if (action === "grant" && mode === "expires_at") {
@@ -94,7 +64,7 @@ export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
     setSubmitting(true);
     try {
       const res = await batchAssignAdminUserVip({
-        userIds: matched.map((u) => u.id),
+        userIds: selected.map((u) => u.id),
         action,
         vipLevel,
         mode,
@@ -115,37 +85,6 @@ export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
     }
   };
 
-  const columns: ColumnsType<AdminVipResolvedUser> = [
-    {
-      title: "用户",
-      render: (_v, r) => (
-        <div>
-          <span className="font-medium text-slate-800">{r.username}</span>
-          <div className="font-mono text-xs text-slate-400">{r.id}</div>
-        </div>
-      ),
-    },
-    {
-      title: "邮箱",
-      dataIndex: "email",
-      render: (email: string) => <span className="font-mono text-xs">{email || "-"}</span>,
-    },
-    {
-      title: "当前 VIP 状态",
-      render: (_v, r) =>
-        r.vip ? (
-          <Space size={4}>
-            <Tag color="gold">VIP Lv{r.vipLevel}</Tag>
-            <span className="text-xs text-slate-500">
-              {r.vipExpiresAt ? formatTimestamp(r.vipExpiresAt) : "-"}
-            </span>
-          </Space>
-        ) : (
-          <Tag>普通（历史 Lv{r.vipLevel}）</Tag>
-        ),
-    },
-  ];
-
   return (
     <Modal
       open={open}
@@ -159,55 +98,19 @@ export default function BatchVipModal({ open, onClose, onSuccess }: Props) {
       width={MODAL_WIDTH.lg}
       onCancel={onClose}
       onOk={() => void handleSubmit()}
-      okText={action === "revoke" ? `确认取消 (${matched.length}人)` : `确认赋予 (${matched.length}人)`}
-      okButtonProps={{ disabled: matched.length === 0, loading: submitting, danger: action === "revoke" }}
+      okText={action === "revoke" ? `确认取消 (${selected.length}人)` : `确认赋予 (${selected.length}人)`}
+      okButtonProps={{ disabled: selected.length === 0, loading: submitting, danger: action === "revoke" }}
       cancelText="取消"
       destroyOnClose
     >
       <div className={MODAL_BODY_SCROLL_CLASS}>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <Typography.Text strong className="text-sm">
-              1. 输入用户邮箱或用户 ID（支持换行、逗号或空格分隔）
-            </Typography.Text>
-            <Button
-              type="primary"
-              ghost
-              icon={<SearchOutlined />}
-              loading={resolving}
-              onClick={() => void handleResolve()}
-            >
-              查询用户
-            </Button>
+            <Typography.Text strong className="text-sm">1. 选择用户</Typography.Text>
+            <span className="text-xs text-slate-500">支持搜索用户名、邮箱或用户 ID，可跨页多选</span>
           </div>
-          <Input.TextArea
-            rows={4}
-            placeholder={"每行一个邮箱或用户 ID，例如：\nuser1@example.com\nuser2@example.com"}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-          />
+          <AdminUserPicker selected={selected} onChange={setSelected} />
         </div>
-
-        {hasQueried && (
-          <div className="space-y-2">
-            {notFound.length > 0 && (
-              <Alert
-                type="warning"
-                showIcon
-                message={`以下 ${notFound.length} 项未查到对应用户（已自动跳过）：${notFound.join("、")}`}
-              />
-            )}
-            <Table<AdminVipResolvedUser>
-              rowKey="id"
-              size="small"
-              bordered
-              columns={columns}
-              dataSource={matched}
-              pagination={{ pageSize: 5, size: "small", hideOnSinglePage: true }}
-              locale={{ emptyText: "未匹配到任何有效用户" }}
-            />
-          </div>
-        )}
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
           <Typography.Text strong className="block text-sm">

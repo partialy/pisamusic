@@ -22,7 +22,7 @@ export default function VipOperationsPage() {
         }
       >
         <Paragraph type="secondary">
-          按邮箱或账号 ID 批量查询用户，并在确认后叠加 VIP 时长或升档。两步操作：先查询匹配账号，再确认赋予；已存在的 VIP 时长会叠加，不会覆盖。
+          在用户列表中搜索并勾选目标账号，确认后叠加 VIP 时长或升档。两步操作：先选择用户，再确认赋予；已存在的 VIP 时长会叠加，不会覆盖。
         </Paragraph>
         <Paragraph>
           <Text type="secondary">提示：</Text>

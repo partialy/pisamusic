@@ -30,7 +30,6 @@ import type {
   AdminUserSyncLogFilter,
   AdminUserSyncLogsPage,
   AdminUserUpdatePayload,
-  AdminVipResolvedUser,
   BatchVipAssignPayload,
   DesktopUpdateAssetInfo,
   DirectMessageTargetKind,
@@ -834,20 +833,6 @@ export async function deleteAdminUser(id: string): Promise<void> {
   if (!res.ok || !body.success) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
-}
-
-export async function resolveAdminUsersForVip(
-  rawText: string,
-): Promise<{ matched: AdminVipResolvedUser[]; notFound: string[] }> {
-  const res = await fetchWithAuth("/api/admin/users/vip/resolve", {
-    method: "POST",
-    body: JSON.stringify({ rawText }),
-  });
-  const body = await parseJson<{ matched: AdminVipResolvedUser[]; notFound: string[] }>(res);
-  if (!res.ok || !body.success || body.data == null) {
-    throw new Error(body.msg || `HTTP ${res.status}`);
-  }
-  return body.data;
 }
 
 export async function batchAssignAdminUserVip(
