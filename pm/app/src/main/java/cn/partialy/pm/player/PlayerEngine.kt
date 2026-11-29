@@ -17,7 +17,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
@@ -150,7 +149,6 @@ class PlayerEngine(
         val favoriteEnabled: Boolean,
         val liked: Boolean,
         val lyricEnabled: Boolean,
-        val playing: Boolean,
     )
 
     private val audioCoexistenceController = AudioCoexistenceController(
@@ -472,7 +470,6 @@ class PlayerEngine(
                     it.action == "pause" && consumeHandledPauseRequest(it.requestId)
                 } == true,
             )
-            refreshMediaButtonPreferences()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -775,9 +772,6 @@ class PlayerEngine(
             val sessionCommands = result.availableSessionCommands.buildUpon()
                 .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_FAVORITE, Bundle.EMPTY))
                 .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_LYRIC, Bundle.EMPTY))
-                .add(SessionCommand(ACTION_NOTIFICATION_PLAY_PAUSE, Bundle.EMPTY))
-                .add(SessionCommand(ACTION_NOTIFICATION_NEXT, Bundle.EMPTY))
-                .add(SessionCommand(ACTION_NOTIFICATION_PREVIOUS, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.accept(sessionCommands, playerCommands)
         }
@@ -810,21 +804,6 @@ class PlayerEngine(
                     refreshMediaButtonPreferences(force = true)
                     recordNotificationCommand("toggle_status_bar_lyric", controller, (!config.enabled).toString())
                 }
-                ACTION_NOTIFICATION_PLAY_PAUSE -> {
-                    togglePlayPause(
-                        source = PlaybackControlSource.MEDIA_SESSION,
-                        controllerPackage = controller.packageName,
-                    )
-                    recordNotificationCommand("play_pause", controller)
-                }
-                ACTION_NOTIFICATION_NEXT -> {
-                    next(manual = true)
-                    recordNotificationCommand("next", controller)
-                }
-                ACTION_NOTIFICATION_PREVIOUS -> {
-                    previous(manual = true)
-                    recordNotificationCommand("previous", controller)
-                }
                 else -> return super.onCustomCommand(session, controller, customCommand, args)
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -844,13 +823,15 @@ class PlayerEngine(
 
     // ==================== 媒体通知按钮 ====================
 
-    /** 通知栏五个按钮：收藏、上一曲、播放/暂停、下一曲、状态栏歌词开关。 */
+    /**
+     * 只下发收藏和状态栏歌词两个按钮；上一曲 / 播放暂停 / 下一曲由 Media3 按 playerCommands
+     * 自动生成，避免重复追加导致通知 action 超过系统显示上限。
+     */
     private fun buildMediaButtonPreferences(): List<CommandButton> {
         val song = playlistManager.currentSong.value
         val canFavorite = song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)
         val liked = song != null && isSongFavorite(song)
         val lyricEnabled = StatusBarLyricPrefs.isEnabled(context)
-        val playing = exoPlayer?.playWhenReady == true
         return listOf(
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_FAVORITE,
@@ -860,29 +841,6 @@ class PlayerEngine(
                 ),
                 enabled = canFavorite,
                 slot = CommandButton.SLOT_BACK_SECONDARY,
-            ),
-            notificationButton(
-                action = ACTION_NOTIFICATION_PREVIOUS,
-                icon = R.drawable.ic_prev_new_24,
-                label = context.getString(R.string.notification_action_previous),
-                slot = CommandButton.SLOT_BACK,
-                compactIndex = 0,
-            ),
-            notificationButton(
-                action = ACTION_NOTIFICATION_PLAY_PAUSE,
-                icon = if (playing) R.drawable.ic_pause_anim_24 else R.drawable.ic_play_anim_24,
-                label = context.getString(
-                    if (playing) R.string.notification_action_pause else R.string.notification_action_play
-                ),
-                slot = CommandButton.SLOT_CENTRAL,
-                compactIndex = 1,
-            ),
-            notificationButton(
-                action = ACTION_NOTIFICATION_NEXT,
-                icon = R.drawable.ic_next_new_24,
-                label = context.getString(R.string.notification_action_next),
-                slot = CommandButton.SLOT_FORWARD,
-                compactIndex = 2,
             ),
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_LYRIC,
@@ -902,23 +860,13 @@ class PlayerEngine(
         label: String,
         slot: Int,
         enabled: Boolean = true,
-        compactIndex: Int? = null,
-    ): CommandButton {
-        val builder = CommandButton.Builder()
-            .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
-            .setCustomIconResId(icon)
-            .setDisplayName(label)
-            .setEnabled(enabled)
-            .setSlots(slot)
-        if (compactIndex != null) {
-            builder.setExtras(
-                Bundle().apply {
-                    putInt(DefaultMediaNotificationProvider.COMMAND_KEY_COMPACT_VIEW_INDEX, compactIndex)
-                }
-            )
-        }
-        return builder.build()
-    }
+    ): CommandButton = CommandButton.Builder()
+        .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
+        .setCustomIconResId(icon)
+        .setDisplayName(label)
+        .setEnabled(enabled)
+        .setSlots(slot)
+        .build()
 
     /** 收藏列表在播放页等外部入口变化时，由 MusicController 调用同步通知图标。 */
     fun onFavoriteListChanged() = refreshMediaButtonPreferences(force = true)
@@ -932,7 +880,6 @@ class PlayerEngine(
             favoriteEnabled = song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE),
             liked = song != null && isSongFavorite(song),
             lyricEnabled = StatusBarLyricPrefs.isEnabled(context),
-            playing = exoPlayer?.playWhenReady == true,
         )
         if (!force && state == lastMediaButtonState) return
         lastMediaButtonState = state
@@ -1862,8 +1809,5 @@ class PlayerEngine(
         private const val MAX_DIAGNOSTIC_LENGTH = 512
         private const val ACTION_NOTIFICATION_TOGGLE_FAVORITE = "cn.partialy.pm.notification.toggle_favorite"
         private const val ACTION_NOTIFICATION_TOGGLE_LYRIC = "cn.partialy.pm.notification.toggle_lyric"
-        private const val ACTION_NOTIFICATION_PLAY_PAUSE = "cn.partialy.pm.notification.play_pause"
-        private const val ACTION_NOTIFICATION_NEXT = "cn.partialy.pm.notification.next"
-        private const val ACTION_NOTIFICATION_PREVIOUS = "cn.partialy.pm.notification.previous"
     }
 }

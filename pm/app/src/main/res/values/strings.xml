@@ -227,10 +227,6 @@
     <string name="toast_playback_quality_changed">已切换播放音质</string>
     <string name="toast_playback_quality_failed">切换音质失败</string>
     <string name="like">喜欢</string>
-    <string name="notification_action_previous">上一曲</string>
-    <string name="notification_action_play">播放</string>
-    <string name="notification_action_pause">暂停</string>
-    <string name="notification_action_next">下一曲</string>
     <string name="notification_action_show_lyric">显示状态栏歌词</string>
     <string name="notification_action_hide_lyric">隐藏状态栏歌词</string>
     <string name="add_to_playlist">添加到播放列表</string>
