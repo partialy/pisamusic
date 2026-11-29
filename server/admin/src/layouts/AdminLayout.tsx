@@ -17,6 +17,7 @@ import {
 import {
   AlertOutlined,
   ApiOutlined,
+  AppstoreOutlined,
   BgColorsOutlined,
   BugOutlined,
   CalendarOutlined,
@@ -168,6 +169,7 @@ export default function AdminLayout() {
         children: [
           {
             key: "account_identity",
+            icon: <UserOutlined />,
             label: SUBGROUP_TITLE_MAP.account_identity,
             children: [
               leaf("users", <UserOutlined />),
@@ -179,6 +181,7 @@ export default function AdminLayout() {
           },
           {
             key: "account_permission",
+            icon: <SafetyOutlined />,
             label: SUBGROUP_TITLE_MAP.account_permission,
             children: [
               leaf("downloadPermissions", <SafetyOutlined />),
@@ -187,6 +190,7 @@ export default function AdminLayout() {
           },
           {
             key: "account_device",
+            icon: <DesktopOutlined />,
             label: SUBGROUP_TITLE_MAP.account_device,
             children: [
               leaf("devices", <DesktopOutlined />),
@@ -202,6 +206,7 @@ export default function AdminLayout() {
         children: [
           {
             key: "content_assets",
+            icon: <FolderOutlined />,
             label: SUBGROUP_TITLE_MAP.content_assets,
             children: [
               leaf("musicSources", <CustomerServiceOutlined />),
@@ -211,6 +216,7 @@ export default function AdminLayout() {
           },
           {
             key: "content_interaction",
+            icon: <ShareAltOutlined />,
             label: SUBGROUP_TITLE_MAP.content_interaction,
             children: [
               leaf("shares", <ShareAltOutlined />),
@@ -226,6 +232,7 @@ export default function AdminLayout() {
         children: [
           {
             key: "operation_publish",
+            icon: <CloudUploadOutlined />,
             label: SUBGROUP_TITLE_MAP.operation_publish,
             children: [
               leaf("update", <CloudUploadOutlined />),
@@ -236,6 +243,7 @@ export default function AdminLayout() {
           },
           {
             key: "operation_display",
+            icon: <BgColorsOutlined />,
             label: SUBGROUP_TITLE_MAP.operation_display,
             children: [
               leaf("sidebarMenus", <MenuOutlined />),
@@ -244,6 +252,7 @@ export default function AdminLayout() {
           },
           {
             key: "operation_growth",
+            icon: <RocketOutlined />,
             label: SUBGROUP_TITLE_MAP.operation_growth,
             children: [
               leaf("redemptionCodes", <GiftOutlined />),
@@ -259,6 +268,7 @@ export default function AdminLayout() {
         children: [
           {
             key: "analytics_traffic",
+            icon: <GlobalOutlined />,
             label: SUBGROUP_TITLE_MAP.analytics_traffic,
             children: [
               leaf("websiteRecords", <GlobalOutlined />),
@@ -267,11 +277,13 @@ export default function AdminLayout() {
           },
           {
             key: "analytics_download",
+            icon: <DownloadOutlined />,
             label: SUBGROUP_TITLE_MAP.analytics_download,
             children: [leaf("songDownloads", <DownloadOutlined />)],
           },
           {
             key: "analytics_feedback",
+            icon: <MessageOutlined />,
             label: SUBGROUP_TITLE_MAP.analytics_feedback,
             children: [
               leaf("feedback", <MessageOutlined />),
@@ -287,6 +299,7 @@ export default function AdminLayout() {
         children: [
           {
             key: "system_app",
+            icon: <AppstoreOutlined />,
             label: SUBGROUP_TITLE_MAP.system_app,
             children: [
               leaf("systemAvailability", <SettingOutlined />),
@@ -297,6 +310,7 @@ export default function AdminLayout() {
           },
           {
             key: "system_gateway",
+            icon: <ApiOutlined />,
             label: SUBGROUP_TITLE_MAP.system_gateway,
             children: [
               leaf("systemGateway", <ApiOutlined />),
@@ -306,6 +320,7 @@ export default function AdminLayout() {
           },
           {
             key: "system_runtime",
+            icon: <DatabaseOutlined />,
             label: SUBGROUP_TITLE_MAP.system_runtime,
             children: [
               leaf("dynamicConfig", <ControlOutlined />),
