@@ -146,8 +146,10 @@ export async function recordMemberJoined(input: {
     const uniqueCountRow = (await db.queryOne(`SELECT COUNT(DISTINCT user_id) as cnt FROM listen_together_room_members WHERE room_record_id = ?`, [input.roomRecordId])) as { cnt: number };
     const totalJoinsRow = (await db.queryOne(`SELECT COUNT(*) as cnt FROM listen_together_room_members WHERE room_record_id = ?`, [input.roomRecordId])) as { cnt: number };
 
+    // MySQL 的 MAX() 只有聚合（单参）形态，标量取大值必须用 GREATEST，否则预处理阶段直接 1064。
+    const peakExpr = db.dialect === "mysql" ? "GREATEST(peak_people, ?)" : "MAX(peak_people, ?)";
     (await db.execute(`UPDATE listen_together_room_records
-       SET peak_people = MAX(peak_people, ?),
+       SET peak_people = ${peakExpr},
            total_join_count = ?,
            unique_people = ?,
            final_people = ?,
