@@ -189,6 +189,7 @@ data class KgRegisterDevData(
 )
 
 data class SearchSongInfo(
+    @SerializedName("MixSongID") val mixSongId: String? = null,
     @SerializedName("FileHash") val fileHash: String = "",
     @SerializedName("SongName") val songName: String = "",
     @SerializedName("SingerName") val singerName: String = "",
@@ -219,6 +220,7 @@ data class SearchSongInfo(
                 id = id,
                 type = SongType.KG,
                 name = displayTitle(),
+                kgMixSongId = mixSongId,
                 album = null,
                 artist = singerName,
                 coverUrl = image.orEmpty(),

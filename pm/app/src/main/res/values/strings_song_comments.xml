@@ -1,0 +1,25 @@
+<resources>
+    <string name="view_song_comments">查看评论</string>
+    <string name="song_comment_count">评论（%1$d）</string>
+    <string name="song_comment_count_pending">评论</string>
+    <string name="song_comment_recommend">推荐</string>
+    <string name="song_comment_hot">最热</string>
+    <string name="song_comment_latest">最新</string>
+    <string name="song_comment_loading">加载中…</string>
+    <string name="song_comment_empty">暂无评论</string>
+    <string name="song_comment_failed">加载失败，点击重试</string>
+    <string name="song_comment_unavailable">暂时无法确定这首酷狗歌曲的评论</string>
+    <string name="song_comment_load_more">加载更多评论</string>
+    <string name="song_comment_expand_replies">展开 %1$d 条回复</string>
+    <string name="song_comment_more_replies">加载更多回复</string>
+    <string name="song_comment_collapse_replies">收起回复</string>
+    <string name="song_comment_empty_replies">暂无回复</string>
+    <string name="song_comment_anonymous">匿名用户</string>
+    <string name="song_comment_likes">%1$d 赞</string>
+    <string name="player_more_actions">更多操作</string>
+    <string name="player_actions_lyric_settings">歌词设置</string>
+    <string name="player_actions_quality">音质切换</string>
+    <string name="player_actions_effects">音效</string>
+    <string name="player_pitch_placeholder">变调</string>
+    <string name="player_pitch_unavailable">变调功能暂未开放</string>
+</resources>

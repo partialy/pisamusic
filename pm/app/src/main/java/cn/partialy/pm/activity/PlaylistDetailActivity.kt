@@ -464,6 +464,7 @@ internal fun cn.partialy.pm.model.KgPlaylistTrackRow.toSongInfoOrNull(): SongInf
         album = albuminfo?.name,
         coverUrl = coverUrl,
         duration = (timelen / 1000).coerceAtLeast(0),
+        kgMixSongId = mixSongId.takeIf { it > 0 }?.toString(),
         lyric = null,
     )
 }

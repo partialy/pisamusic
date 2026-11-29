@@ -16,6 +16,7 @@ fun SearchSongInfo.toSearchTrackRow(): SearchTrackRow {
         durationSec = duration,
         source = SongType.KG,
         playRef = hash,
+        kgMixSongId = mixSongId,
         album = null,
     )
 }

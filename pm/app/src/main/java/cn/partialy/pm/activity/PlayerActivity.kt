@@ -61,6 +61,7 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
+import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
@@ -69,7 +70,10 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.ListenTogetherMemberActionMenu
 import cn.partialy.pm.ui.dialog.ListenTogetherQrDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
-import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
+import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.ui.player.PlayerActionGrid
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
@@ -125,6 +129,9 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
+    @Inject lateinit var sleepTimerManager: SleepTimerManager
+
+    private var playerActionsDialog: BottomSheetDialog? = null
 
     private lateinit var binding: ActivityPlayerBinding
     private lateinit var pages: PlayerPagesController
@@ -285,19 +292,13 @@ class PlayerActivity : BaseDownloadActivity() {
     private fun setupPlaybackControls() {
         binding.collapseButton.setOnClickListener { finish() }
 
-        binding.moreButton.setOnClickListener { openCurrentSongMoreMenu() }
-        binding.listenTogetherChip.setOnClickListener { showListenTogetherSheet() }
-
-        binding.listenTogetherButton.setOnClickListener { showListenTogetherSheet() }
-
-        binding.lyricSettingsButton.setOnClickListener {
-            LyricSettingsSheet.show(this) {
-                lyricsAdapter.applyStyleFromPrefs(this@PlayerActivity)
-                applyLyricDisplayMode()
-                updateCompactLyrics(currentPlaybackPositionMs())
-                updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
-            }
+        binding.shareButton.setOnClickListener {
+            musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.SHARE) }
+                ?.let { ShareBottomSheet.showSong(this, it) }
         }
+        binding.listenTogetherChip.setOnClickListener { showListenTogetherSheet() }
+        binding.listenTogetherButton.setOnClickListener { showListenTogetherSheet() }
+        binding.playerActionsButton.setOnClickListener { openPlayerActions() }
 
         binding.progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -344,11 +345,8 @@ class PlayerActivity : BaseDownloadActivity() {
             AudioEffectsActivity.start(this)
         }
 
-        binding.downloadButton.setOnClickListener {
-            lifecycleScope.launch {
-                musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.DOWNLOAD) }
-                    ?.let { song -> onDownloadClick(song) }
-            }
+        binding.commentButton.setOnClickListener {
+            musicController.currentSong.value?.let { SongCommentsActivity.start(this, it) }
         }
 
         binding.repeatButton.setOnClickListener {
@@ -445,24 +443,59 @@ class PlayerActivity : BaseDownloadActivity() {
         binding.repeatButton.alpha = 1.0f
     }
 
-    private fun openCurrentSongMoreMenu() {
+    private fun openLyricSettings() {
+        LyricSettingsSheet.show(this) {
+            lyricsAdapter.applyStyleFromPrefs(this@PlayerActivity)
+            applyLyricDisplayMode()
+            updateCompactLyrics(currentPlaybackPositionMs())
+            updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
+        }
+    }
+
+    private fun openPlayerActions() {
         val song = musicController.currentSong.value
         if (song == null) {
             PmMessage.warning(this, R.string.toast_no_current_song)
             return
         }
-        SongMoreMenu.show(
-            this,
-            song,
-            SongMoreMenuDependencies(
-                musicController = musicController,
-                loveManager = loveManager,
-                playlistCollectionManager = playlistCollectionManager,
-                onDownloadClick = { startSongDownloadFlow(it) },
-                showShare = true,
-                onListenTogetherClick = { showListenTogetherSheet() },
-            ),
+        val liked = loveManager.isSongInLoveList(song)
+        val can = { capability: MusicCapability -> MusicSourceRuntime.can(song.type, capability) }
+        val upper = listOf(
+            PlayerActionGrid.Item(
+                if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
+                if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite,
+                can(MusicCapability.FAVORITE), liked,
+            ) {
+                val nowLiked = loveManager.toggleLikeStatus(song)
+                musicController.currentSong.value?.let(::syncLoveButton)
+                PmMessage.success(this, if (nowLiked) R.string.share_favorited else R.string.share_unfavorited)
+            },
+            PlayerActionGrid.Item(R.drawable.ic_listen_together_24, R.string.listen_together_title,
+                !song.type.isPlaybackTrial && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
+            PlayerActionGrid.Item(R.drawable.ic_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
+                SongMoreMenu.showAddToTargets(this, song, musicController, playlistCollectionManager)
+            },
+            PlayerActionGrid.Item(R.drawable.ic_alarm_24, R.string.sleep_timer_sheet_title) { SleepTimerBottomSheet.show(this, sleepTimerManager) },
+            PlayerActionGrid.Item(R.drawable.ic_download_24, R.string.download, song.playable && can(MusicCapability.DOWNLOAD)) { onDownloadClick(song) },
+            PlayerActionGrid.Item(R.drawable.ic_tone_change_24, R.string.player_pitch_placeholder) {
+                PmMessage.info(this, R.string.player_pitch_unavailable)
+            },
+            PlayerActionGrid.Item(R.drawable.ic_equalizer_24, R.string.player_actions_effects) { AudioEffectsActivity.start(this) },
+            PlayerActionGrid.Item(R.drawable.ic_audio_quality_24, R.string.player_actions_quality, can(MusicCapability.QUALITY)) {
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) openPlaybackQualityPicker()
+            },
         )
+        val lower = listOf(
+            PlayerActionGrid.Item(R.drawable.ic_info_24, R.string.song_more_detail) { ShareDetailActivity.startSongDetail(this, song.toCanonicalSong()) },
+            PlayerActionGrid.Item(R.drawable.ic_share_24, R.string.song_more_share, can(MusicCapability.SHARE)) { ShareBottomSheet.showSong(this, song) },
+            PlayerActionGrid.Item(R.drawable.ic_status_bar_lyric_24, R.string.settings_status_bar_lyric_title) { StatusBarLyricSettingsActivity.start(this) },
+            PlayerActionGrid.Item(R.drawable.ic_lyric_setting, R.string.player_actions_lyric_settings) { openLyricSettings() },
+            PlayerActionGrid.Item(R.drawable.ic_sider_feedback_24, R.string.view_song_comments, SongCommentsActivity.supports(song)) {
+                SongCommentsActivity.start(this, song)
+            },
+        )
+        playerActionsDialog?.dismiss()
+        playerActionsDialog = PlayerActionGrid.show(this, song, listOf(upper, lower))
     }
 
     private fun observePlaybackState() {
@@ -484,7 +517,9 @@ class PlayerActivity : BaseDownloadActivity() {
                 lyricLoadJob = null
 
                 binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
-                binding.downloadButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)) View.VISIBLE else View.GONE
+                binding.commentButton.isEnabled = SongCommentsActivity.supports(song)
+                binding.commentButton.alpha = if (binding.commentButton.isEnabled) 1f else 0.42f
+                binding.shareButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.SHARE)) View.VISIBLE else View.INVISIBLE
                 binding.qualityButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
@@ -1491,6 +1526,8 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        playerActionsDialog?.dismiss()
+        playerActionsDialog = null
         lyricLoadJob?.cancel()
         lyricLoadJob = null
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()

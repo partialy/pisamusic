@@ -16,6 +16,18 @@ import retrofit2.http.Query
  * 获取播放/下载 URL 见 [WyUrlProxyApiService]（须走代理）。
  */
 interface WyApiService {
+    @GET("comment/new?type=0")
+    suspend fun songComments(
+        @Query("id") id: String, @Query("sortType") sort: Int, @Query("pageNo") page: Int,
+        @Query("pageSize") size: Int, @Query("cursor") cursor: String?,
+    ): com.google.gson.JsonObject
+
+    @GET("comment/floor?type=0")
+    suspend fun songCommentReplies(
+        @Query("id") id: String, @Query("parentCommentId") parentId: String,
+        @Query("limit") size: Int, @Query("time") cursor: String?,
+    ): com.google.gson.JsonObject
+
 
     @GET("cloudSearch")
     suspend fun cloudSearch(
