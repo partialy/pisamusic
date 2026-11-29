@@ -629,7 +629,12 @@ class SearchActivity : BaseDownloadActivity() {
             if (inResults && isPlaylist && !initialLoading && !fatalError && !playlistEmpty) View.VISIBLE else View.GONE
         binding.searchPlaylistEmptyView.visibility = if (playlistEmpty) View.VISIBLE else View.GONE
         binding.searchTrackEmptyView.visibility = if (trackEmpty) View.VISIBLE else View.GONE
-        binding.searchInitialProgressBar.visibility = if (initialLoading) View.VISIBLE else View.GONE
+        binding.searchInitialLoading.root.visibility = if (initialLoading) View.VISIBLE else View.GONE
+        if (initialLoading) {
+            // 复用歌单详情状态行，默认隐藏的旋转指示器需要显式打开。
+            binding.searchInitialLoading.statusProgressBar.visibility = View.VISIBLE
+            binding.searchInitialLoading.statusTextView.setText(R.string.pm_loading_message)
+        }
         binding.searchErrorWebView.visibility = if (fatalError) View.VISIBLE else View.GONE
         songLoadMoreAdapter.submitState(
             if (inResults && !isPlaylist && !initialLoading && !fatalError && searchResultsAdapter.itemCount > 0)

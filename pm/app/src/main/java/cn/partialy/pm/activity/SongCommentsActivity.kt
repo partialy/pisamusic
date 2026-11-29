@@ -56,6 +56,7 @@ class SongCommentsActivity : BaseActivity() {
     private var songId: String? = null
     private var total: Long? = null
     private var sort = CommentSort.RECOMMEND
+    private var pendingScrollToTop = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,9 +102,12 @@ class SongCommentsActivity : BaseActivity() {
         val layout = LinearLayoutManager(this)
         binding.commentList.layoutManager = layout
         binding.commentList.adapter = adapter
+        binding.commentList.itemAnimator = null
+        adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         binding.commentList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy > 0 && main.error == null && layout.findLastVisibleItemPosition() >= adapter.itemCount - 3) {
+                if (dy > 0 && main.error == null && main.hasMore && !main.loading &&
+                    adapter.itemCount > 0 && layout.findLastVisibleItemPosition() >= adapter.itemCount - 3) {
                     load(main)
                 }
             }
@@ -124,6 +128,7 @@ class SongCommentsActivity : BaseActivity() {
                 main = Feed()
                 replies.clear()
                 expanded.clear()
+                pendingScrollToTop = true
                 binding.commentList.scrollToPosition(0)
                 load(main)
             }
@@ -157,6 +162,8 @@ class SongCommentsActivity : BaseActivity() {
                 feed.error = R.string.song_comment_failed
             } finally {
                 feed.loading = false
+                // 首屏数据落位后归位一次；后续翻页不归位，避免把用户滚回去。
+                if (parent == null && feed === main && feed.page == 2) pendingScrollToTop = true
                 if (feed === main || parent?.let { replies[it.id] === feed } == true) render()
             }
         }
@@ -175,7 +182,7 @@ class SongCommentsActivity : BaseActivity() {
     private fun render() {
         binding.commentCount.text = total?.let { getString(R.string.song_comment_count, it) }
             ?: getString(R.string.song_comment_count_pending)
-        val rows = buildList {
+        val rows = buildList<CommentRow> {
             main.comments.values.forEach { comment ->
                 add(CommentRow.Entry(comment))
                 if (comment.replyCount <= 0 || song.source == SongType.KG && comment.specialId.isEmpty()) return@forEach
@@ -192,19 +199,25 @@ class SongCommentsActivity : BaseActivity() {
             }
             paginationRow(main)?.let(::add)
         }
-        adapter.submitList(rows)
+        val scrollToTop = pendingScrollToTop
+        pendingScrollToTop = false
+        adapter.submitList(rows) {
+            if (scrollToTop) binding.commentList.scrollToPosition(0)
+        }
     }
 
-    private fun paginationRow(feed: Feed, parent: SongComment? = null): CommentRow.Action? {
+    private fun paginationRow(feed: Feed, parent: SongComment? = null): CommentRow? {
+        val scope = parent?.id.orEmpty()
+        // 加载态与分页态必须用不同 key，否则 DiffUtil 会把首行判成 MOVE 到末尾、带偏列表锚点。
+        if (feed.loading) return CommentRow.Status("status:$scope", getString(R.string.song_comment_loading))
         val label = when {
-            feed.loading -> R.string.song_comment_loading
             feed.error != null -> checkNotNull(feed.error)
             feed.hasMore -> if (parent == null) R.string.song_comment_load_more else R.string.song_comment_more_replies
             feed.comments.isEmpty() -> if (parent == null) R.string.song_comment_empty else R.string.song_comment_empty_replies
             else -> return null
         }
-        val action: (() -> Unit)? = if (feed.hasMore && !feed.loading) ({ load(feed, parent) }) else null
-        return CommentRow.Action("page:${parent?.id.orEmpty()}", getString(label), nested = parent != null, onClick = action)
+        val action: (() -> Unit)? = if (feed.hasMore) ({ load(feed, parent) }) else null
+        return CommentRow.Action("page:$scope", getString(label), nested = parent != null, onClick = action)
     }
 
     companion object {

@@ -393,9 +393,10 @@
             android:textSize="15sp"
             android:visibility="gone" />
 
-        <ProgressBar
-            android:id="@+id/searchInitialProgressBar"
-            android:layout_width="wrap_content"
+        <include
+            android:id="@+id/searchInitialLoading"
+            layout="@layout/item_playlist_detail_status"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:visibility="gone" />

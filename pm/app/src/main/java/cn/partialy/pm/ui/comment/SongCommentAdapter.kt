@@ -6,16 +6,19 @@ import android.graphics.drawable.GradientDrawable
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.databinding.ItemPlaylistDetailStatusBinding
 import cn.partialy.pm.network.comment.SongComment
 import coil.load
 import java.text.NumberFormat
@@ -35,21 +38,36 @@ sealed interface CommentRow {
         val nested: Boolean = false,
         val onClick: (() -> Unit)? = null,
     ) : CommentRow
+
+    /** 加载态状态行，复用歌单详情的旋转指示器；key 与分页行分开，避免 DiffUtil 误判为 MOVE。 */
+    data class Status(
+        override val key: String,
+        val label: String,
+    ) : CommentRow
 }
 
 class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<CommentRow>() {
     override fun areItemsTheSame(oldItem: CommentRow, newItem: CommentRow) = oldItem.key == newItem.key
     override fun areContentsTheSame(oldItem: CommentRow, newItem: CommentRow) = oldItem == newItem
 }) {
-    override fun getItemViewType(position: Int) = if (getItem(position) is CommentRow.Entry) 0 else 1
+    override fun getItemViewType(position: Int) = when (getItem(position)) {
+        is CommentRow.Entry -> 0
+        is CommentRow.Action -> 1
+        is CommentRow.Status -> 2
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-        if (viewType == 0) EntryHolder(parent.context) else ActionHolder(parent.context)
+        when (viewType) {
+            0 -> EntryHolder(parent.context)
+            2 -> StatusHolder(ItemPlaylistDetailStatusBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+            else -> ActionHolder(parent.context)
+        }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (holder) {
             is EntryHolder -> holder.bind(getItem(position) as CommentRow.Entry)
             is ActionHolder -> holder.bind(getItem(position) as CommentRow.Action)
+            is StatusHolder -> holder.bind(getItem(position) as CommentRow.Status)
         }
     }
 
@@ -131,6 +149,15 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
             text.setOnClickListener(action.onClick?.let { run -> android.view.View.OnClickListener { run() } })
             text.isClickable = action.onClick != null
             text.isFocusable = action.onClick != null
+        }
+    }
+
+    private class StatusHolder(
+        private val binding: ItemPlaylistDetailStatusBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
+        fun bind(status: CommentRow.Status) {
+            binding.statusProgressBar.isVisible = true
+            binding.statusTextView.text = status.label
         }
     }
 }
