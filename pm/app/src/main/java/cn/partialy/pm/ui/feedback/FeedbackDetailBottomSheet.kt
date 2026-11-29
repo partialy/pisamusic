@@ -8,11 +8,13 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetFeedbackDetailBinding
 import cn.partialy.pm.databinding.DialogImagePreviewBinding
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
+import cn.partialy.pm.model.FeedbackFormTypeOptionDto
 import cn.partialy.pm.ui.message.PmMessage
 import coil.load
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -26,6 +28,7 @@ object FeedbackDetailBottomSheet {
         activity: Activity,
         item: FeedbackHistoryItemDto,
         resolveImageUrl: (String?) -> String?,
+        typeOptions: List<FeedbackFormTypeOptionDto>? = null,
     ): BottomSheetDialog {
         val inflater = LayoutInflater.from(activity)
         val binding = BottomSheetFeedbackDetailBinding.inflate(inflater)
@@ -45,43 +48,51 @@ object FeedbackDetailBottomSheet {
             }
         }
 
-        val processed = FeedbackFormatters.isProcessed(item.status)
-        val statusLabel = FeedbackFormatters.statusLabel(activity, item.status)
-        val statusColor = ContextCompat.getColor(
-            activity,
-            if (processed) R.color.feedback_status_processed else R.color.feedback_status_pending,
-        )
-        val statusBg = if (processed) {
-            R.drawable.bg_feedback_status_pill_processed
-        } else {
-            R.drawable.bg_feedback_status_pill_pending
-        }
+        val status = item.status
+        val statusLabel = FeedbackFormatters.statusLabel(activity, status)
+        val statusColor = ContextCompat.getColor(activity, FeedbackFormatters.statusColorRes(status))
 
         binding.detailStatusPill.text = statusLabel
         binding.detailStatusPill.setTextColor(statusColor)
-        binding.detailStatusPill.setBackgroundResource(statusBg)
+        binding.detailStatusPill.setBackgroundResource(FeedbackFormatters.statusPillRes(status))
 
         binding.detailStatusValueText.text = statusLabel
         binding.detailStatusValueText.setTextColor(statusColor)
 
         binding.detailTypeIcon.setImageResource(FeedbackFormatters.typeIconRes(item.feedbackType))
-        binding.detailTypeText.text = FeedbackFormatters.typeLabel(activity, item.feedbackType)
+        binding.detailTypeText.text = FeedbackFormatters.typeLabel(activity, item.feedbackType, typeOptions)
 
         binding.detailCreatedAtText.text = FeedbackFormatters.formatDetailTime(item.createdAt)
             .ifBlank { item.createdAt }
 
-        val processedTime = if (processed) FeedbackFormatters.formatDetailTime(item.processedAt) else ""
-        if (processed && processedTime.isNotBlank()) {
-            binding.detailProcessedAtRow.visibility = View.VISIBLE
-            binding.detailProcessedAtText.text = processedTime
+        // 已回复优先展示回复时间，其余已关闭记录展示关闭时间
+        val repliedTime = if (FeedbackFormatters.hasReply(item)) {
+            FeedbackFormatters.formatDetailTime(item.repliedAt)
         } else {
-            binding.detailProcessedAtRow.visibility = View.GONE
+            ""
+        }
+        val processedTime = if (FeedbackFormatters.isProcessed(status)) {
+            FeedbackFormatters.formatDetailTime(item.processedAt)
+        } else {
+            ""
+        }
+        when {
+            repliedTime.isNotBlank() -> {
+                binding.detailProcessedAtRow.isVisible = true
+                binding.detailProcessedAtLabel.setText(R.string.feedback_detail_replied_at)
+                binding.detailProcessedAtText.text = repliedTime
+            }
+            processedTime.isNotBlank() -> {
+                binding.detailProcessedAtRow.isVisible = true
+                binding.detailProcessedAtLabel.setText(R.string.feedback_detail_processed_at)
+                binding.detailProcessedAtText.text = processedTime
+            }
+            else -> binding.detailProcessedAtRow.isVisible = false
         }
 
-        val contact = item.contact?.trim().orEmpty()
-        binding.detailContactText.text = contact.ifEmpty {
-            activity.getString(R.string.feedback_detail_contact_empty)
-        }
+        val remark = item.remark?.trim().orEmpty()
+        binding.detailRemarkRow.isVisible = remark.isNotEmpty()
+        binding.detailRemarkText.text = remark
 
         binding.detailDescText.text = item.description
 
@@ -89,8 +100,23 @@ object FeedbackDetailBottomSheet {
             activity = activity,
             container = binding.detailImagesContainer,
             emptyView = binding.detailImagesEmptyText,
-            imageUrls = item.images.mapNotNull { resolveImageUrl(it) },
+            imageUrls = item.images.orEmpty().mapNotNull { resolveImageUrl(it) },
         )
+
+        val hasReply = FeedbackFormatters.hasReply(item)
+        binding.detailReplyContainer.isVisible = hasReply
+        if (hasReply) {
+            binding.detailReplyUnreadTag.isVisible = !item.replyRead
+            val content = item.replyContent?.trim().orEmpty()
+            binding.detailReplyContentText.isVisible = content.isNotEmpty()
+            binding.detailReplyContentText.text = content
+            renderImages(
+                activity = activity,
+                container = binding.detailReplyImagesContainer,
+                emptyView = null,
+                imageUrls = item.replyImages.orEmpty().mapNotNull { resolveImageUrl(it) },
+            )
+        }
 
         binding.detailCloseButton.setOnClickListener {
             if (sheet.isShowing) sheet.dismiss()
@@ -104,17 +130,17 @@ object FeedbackDetailBottomSheet {
     private fun renderImages(
         activity: Activity,
         container: LinearLayout,
-        emptyView: View,
+        emptyView: View?,
         imageUrls: List<String>,
     ) {
         container.removeAllViews()
         if (imageUrls.isEmpty()) {
-            emptyView.visibility = View.VISIBLE
-            container.visibility = View.GONE
+            emptyView?.isVisible = true
+            container.isVisible = false
             return
         }
-        emptyView.visibility = View.GONE
-        container.visibility = View.VISIBLE
+        emptyView?.isVisible = false
+        container.isVisible = true
 
         val density = activity.resources.displayMetrics.density
         val size = (76 * density + 0.5f).toInt()

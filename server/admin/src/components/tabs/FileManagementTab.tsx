@@ -25,7 +25,7 @@ const { Text } = Typography;
 
 type FileFilters = {
   status: "uploaded" | "deleted" | "pending" | "all";
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "all";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "all";
   keyword: string;
 };
 
@@ -291,6 +291,8 @@ export default function FileManagementTab({
               { label: "App分享图标", value: "app-share-icon" },
               { label: "侧栏菜单图标", value: "sidebar-menu-icon" },
               { label: "歌单封面", value: "playlist-cover" },
+              { label: "公告图片", value: "announcement-image" },
+              { label: "反馈回复图片", value: "feedback-reply-image" },
             ]}
           />
 

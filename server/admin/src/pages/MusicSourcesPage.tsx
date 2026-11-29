@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, ConfigProvider, Input, Select, Space, Spin, Switch, Table, Typography } from "antd";
+import { Alert, Button, Card, ConfigProvider, Input, Space, Spin, Switch, Table, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
+import { useNavigate } from "react-router-dom";
 import { requestMusicSources, saveMusicSources } from "../api/musicSources";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
 import MusicQualityCatalogTable from "../components/musicSources/MusicQualityCatalogTable";
@@ -27,6 +28,7 @@ function addresses(config: MusicSourcesConfig): Record<string, string> {
 }
 
 export default function MusicSourcesPage() {
+  const navigate = useNavigate();
   const [baseline, setBaseline] = useState<MusicSourcesResponse>();
   const [draft, setDraft] = useState<MusicSourcesConfig>();
   const [attempt, setAttempt] = useState(0);
@@ -81,6 +83,7 @@ export default function MusicSourcesPage() {
   return <ConfigProvider componentDisabled={saving}>
     <Space direction="vertical" size="middle" className="w-full">
       <Card title="音源配置" extra={<Space>
+        <Button onClick={() => navigate("/music-cache")}>缓存管理</Button>
         <Button onClick={() => setAttempt(value => value + 1)}>重新加载</Button>
         <Button type="primary" icon={<SaveOutlined />} disabled={!changed} loading={saving}
           onClick={() => void save(draft, baseline.revision)}>保存音源配置</Button>
@@ -117,10 +120,7 @@ export default function MusicSourcesPage() {
                 onChange={legacySearch => setDraft({ ...draft, kuwo: { ...draft.kuwo, legacySearch } })} /></label>
               <label>新搜索 WN <Switch checked={draft.kuwo.musicServiceSearch}
                 onChange={musicServiceSearch => setDraft({ ...draft, kuwo: { ...draft.kuwo, musicServiceSearch } })} /></label>
-              <label>取链路由 <Select aria-label="酷我取链路由" value={draft.kuwo.playbackRoute} style={{ width: 185 }}
-                options={[{ value: "legacy", label: "旧取链" }, { value: "prefer-music-service", label: "优先 music-service" },
-                  { value: "music-service", label: "仅 music-service" }]}
-                onChange={playbackRoute => setDraft({ ...draft, kuwo: { ...draft.kuwo, playbackRoute } })} /></label>
+              <Typography.Text type="secondary">W 和 WN 的播放与下载均通过 WN 取链</Typography.Text>
             </Space>}
           </Space> }}
           columns={[
@@ -143,8 +143,7 @@ export default function MusicSourcesPage() {
             })),
             { title: "服务地址", ellipsis: true, render: (_, id) => id === "kg" || id === "wy"
               ? draft.legacyEndpoints[id === "kg" ? "kgBaseUrl" : "wyBaseUrl"] || "—"
-              : draft.sources[id].serviceBaseUrl || (id === "kw" && draft.kuwo.playbackRoute === "legacy" && !draft.kuwo.musicServiceSearch
-                ? draft.legacyEndpoints.kwBaseUrl || "—" : draft.serviceBaseUrl || "—") },
+              : draft.sources[id].serviceBaseUrl || draft.serviceBaseUrl || "—" },
           ]} />
       </Card>
       {baseline.qualityDefaults && <MusicQualityCatalogTable

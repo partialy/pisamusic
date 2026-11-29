@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
 import kotlin.math.abs
+import kotlin.math.pow
 
 /**
  * 二阶阻尼弹簧物理状态：采用半隐式欧拉子步积分，支持运动途中无跳变更新目标值。
@@ -66,8 +67,9 @@ internal class SpringState(
 }
 
 /**
- * AMLyric 风格逐行级联弹簧控制器：
+ * 逐行级联弹簧控制器（与 yixi `lyricScrollSpring` 参数对齐）：
  * - 为可见行维护独立的逻辑中心位置弹簧（带行间错峰级联延迟）与强调度弹簧（0..1）；
+ * - 错峰恒定「下方行更晚」，与滚动方向无关；
  * - 连续切行保留速度与位置，不重置；
  * - 大跨度 Seek（|delta| > 8）直接跳过级联延迟快速收敛。
  */
@@ -143,7 +145,6 @@ internal class LyricCascadeScrollController {
         if (indexChanged) {
             pruneOutsideWindow(nextCurrentIndex)
             val useCascade = abs(delta) in 1..MAX_CASCADE_DELTA
-            val movingForward = delta > 0
             val rangeStart = minOf(prevAnchor, nextCurrentIndex, visibleStart) - WINDOW_RADIUS
             val rangeEnd = maxOf(prevAnchor, nextCurrentIndex, visibleEnd) + WINDOW_RADIUS
             for (lineIdx in rangeStart.coerceAtLeast(0)..rangeEnd) {
@@ -156,15 +157,11 @@ internal class LyricCascadeScrollController {
                 state.scroll.target = nextCurrentIndex.toFloat()
                 state.emphasis.target = if (lineIdx == nextSelectedIndex) 1f else 0f
 
-                if (!useCascade || alreadyMoving) {
+                val inViewport = lineIdx in visibleStart..visibleEnd
+                if (!useCascade || alreadyMoving || !inViewport) {
                     state.delayRemainingMs = 0f
                 } else {
-                    val distance = if (movingForward) {
-                        (lineIdx - (nextCurrentIndex - 1)).coerceAtLeast(0)
-                    } else {
-                        ((nextCurrentIndex + 1) - lineIdx).coerceAtLeast(0)
-                    }
-                    state.delayRemainingMs = (distance * CASCADE_STEP_MS).coerceAtMost(MAX_CASCADE_DELAY_MS)
+                    state.delayRemainingMs = cascadeDelayMs(lineIdx - visibleStart)
                 }
             }
         } else if (selectedChanged) {
@@ -229,6 +226,18 @@ internal class LyricCascadeScrollController {
         return if (lineIndex == selectedIndex) 1f else 0f
     }
 
+    /**
+     * 下行错峰延迟（对齐 yixi）：顶部可见行 0ms，往下每行起步 50ms、步长按 1.2 衰减累加，
+     * 累计趋近 300ms，超过 [MAX_CASCADE_DELAY_MS] 封顶。仅在视口内的行参与错峰，
+     * 视口外的行不做延迟、立即跟随。
+     */
+    private fun cascadeDelayMs(rowsFromVisibleStart: Int): Float {
+        if (rowsFromVisibleStart <= 0) return 0f
+        val accumulated = CASCADE_START_DELAY_MS *
+            (1f - ROW_DELAY_DECAY.pow(rowsFromVisibleStart)) / (1f - ROW_DELAY_DECAY)
+        return accumulated.coerceAtMost(MAX_CASCADE_DELAY_MS)
+    }
+
     private fun pruneOutsideWindow(center: Int) {
         val minKeep = center - PRUNE_RADIUS
         val maxKeep = center + PRUNE_RADIUS
@@ -245,14 +254,16 @@ internal class LyricCascadeScrollController {
         const val WINDOW_RADIUS = 10
         const val PRUNE_RADIUS = 24
         const val MAX_CASCADE_DELTA = 8
-        const val CASCADE_STEP_MS = 28f
-        const val MAX_CASCADE_DELAY_MS = 180f
+        const val CASCADE_START_DELAY_MS = 50f
+        const val ROW_DELAY_FALLOFF = 1.2f
+        const val ROW_DELAY_DECAY = 1f / ROW_DELAY_FALLOFF
+        const val MAX_CASCADE_DELAY_MS = 260f
         const val ACTIVE_VELOCITY_THRESHOLD = 0.08f
         const val MAX_FRAME_DT_MS = 32f
 
-        const val SCROLL_OMEGA = 13.5f
-        const val SCROLL_ZETA = 0.86f
-        const val EMPHASIS_OMEGA = 15.5f
-        const val EMPHASIS_ZETA = 0.90f
+        const val SCROLL_OMEGA = 15f
+        const val SCROLL_ZETA = 0.8f
+        const val EMPHASIS_OMEGA = 15f
+        const val EMPHASIS_ZETA = 0.8f
     }
 }

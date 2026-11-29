@@ -1,4 +1,5 @@
 export interface KGSearchSong {
+  MixSongID?: string | number;
     PublishTime?: any;
     Audioid: number;
     OldCpy: number;

@@ -11,6 +11,7 @@ import {
   type MusicCapability,
   type MusicServiceSource,
 } from "../../src/musicQuality/musicSourceRuntime";
+import { requestMusicProxy } from "./playbackLinkClient";
 
 const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   kw: "kuwo",
@@ -85,25 +86,10 @@ export function resolveMusicServiceBaseUrl(
   if (localMode || (!queuedDownload && !canMusicSource(source, capability, bootstrap, localMode))) {
     return null;
   }
-  if (source === "kw") {
-    const kuwo = getKuwoRouteConfig(bootstrap);
-    if (capability === "search" && !kuwo.musicServiceSearch) return null;
-    if (capability !== "search" && kuwo.playbackRoute === "legacy") return null;
+  if (source === "kw" && capability === "search" && !getKuwoRouteConfig(bootstrap).musicServiceSearch) {
+    return null;
   }
   return getMusicServiceBaseUrl(source, bootstrap);
-}
-
-export function canFallbackFromMusicService(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const err = error as { status?: number; code?: string; message?: string; cause?: { code?: string } };
-  if (typeof err.status === "number" && err.status >= 500 && err.status <= 599) {
-    return true;
-  }
-  const code = err.code || err.cause?.code || "";
-  if (/^(ECONNRESET|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|UND_ERR_)/i.test(code)) {
-    return true;
-  }
-  return error instanceof TypeError || /fetch failed|network/i.test(err.message || "");
 }
 
 export async function searchMusicService(
@@ -172,7 +158,12 @@ export async function getMusicServiceUrl(
   const mappedQuality = source === "kw" && requestedQuality === "exhigh" ? "high" : requestedQuality;
   const endpoint = mappedQuality ? "api/v1/lib/song/url/quality" : "api/v1/lib/song/url";
 
-  const response = await requestSignedGateway<MusicServiceResponse<string>>(
+  const useProxy = capability === "play" && getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes(source);
+  const response = useProxy
+    ? (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
+      body: { id: trimmedId, quality: requestedQuality, extra },
+    })).payload
+    : await requestSignedGateway<MusicServiceResponse<string>>(
     buildServiceUrl(baseUrl, endpoint),
     {
       method: "POST",

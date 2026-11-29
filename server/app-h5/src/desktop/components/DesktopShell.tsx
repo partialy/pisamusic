@@ -1,78 +1,48 @@
-import { useEffect, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  AudioLines,
-  BookOpen,
-  CalendarCheck,
-  ChevronLeft,
-  FileText,
-  Gauge,
-  House,
-  MessageCircle,
-  Sparkles,
-  Ticket,
-  TrendingUp,
-  type LucideIcon,
+  AudioLines, BookOpen, CalendarCheck, FileText, Gauge, House,
+  MessageCircle, Sparkles, Ticket, TrendingUp, type LucideIcon,
 } from "lucide-react";
+import { H5_PAGE_MANIFEST } from "../../pages/manifest";
 import { useH5NavPages } from "../../utils/h5NavConfig";
 import { requestHostSetTitle } from "../../utils/hostBridge";
+import { useServiceHome } from "../../hooks/useServiceHome";
 import DesktopButtonGroup from "./DesktopButtonGroup";
-import DesktopPillButton from "./DesktopPillButton";
+import DesktopAvatar from "./DesktopAvatar";
 
 const PAGE_ICONS: Partial<Record<string, LucideIcon>> = {
-  home: House,
-  "quota-rules": FileText,
-  quality: AudioLines,
-  quota: Gauge,
-  boost: TrendingUp,
-  checkin: CalendarCheck,
-  activity: Sparkles,
-  redeem: Ticket,
-  contact: MessageCircle,
-  docs: BookOpen,
+  home: House, "quota-rules": FileText, quality: AudioLines, quota: Gauge,
+  boost: TrendingUp, checkin: CalendarCheck, activity: Sparkles, redeem: Ticket,
+  contact: MessageCircle, docs: BookOpen,
 };
 
-type DesktopShellProps = {
-  title: string;
-  subtitle?: string;
-  actions?: ReactNode;
-  backTo?: string;
-  backLabel?: string;
-  hideNavStrip?: boolean;
-  children: ReactNode;
+const PAGE_OVERRIDES: Record<string, { title?: string; subtitle?: string }> = {
+  "/": { title: "PisaMusic 服务中心", subtitle: "配额说明、音质权限与账户增值服务入口" },
+  "/quota-rules": { subtitle: "了解下载次数及永久额外次数规则" },
+  "/quota": { subtitle: "查看当前账号的周期下载限额、重置时间与永久额外次数" },
+  "/checkin": { subtitle: "每日签到可以获得奖励" },
+  "/checkin/history": { title: "签到记录", subtitle: "查看历史签到记录及领取的奖励" },
 };
 
-/**
- * yixi PC 桌面端页面外壳：
- * - 去掉手机端固定磨砂吸顶栏与底部 SafeArea
- * - 采用 yixi 原生页头（大标题 + 副标题 + 右侧药丸按钮/按钮组）
- * - 顶部提供胶囊分段导航切换已启用业务页面，并与 yixi Header 后退联动
- */
-export default function DesktopShell({
-  title,
-  subtitle,
-  actions,
-  backTo,
-  backLabel = "返回",
-  hideNavStrip = false,
-  children,
-}: DesktopShellProps) {
+/** PC 专属路由布局，所有业务页面只负责渲染内容。 */
+export default function DesktopShell() {
   const navigate = useNavigate();
   const { pathname, search, key } = useLocation();
   const { pages, visible } = useH5NavPages();
+  const { activeProfile, isLoggedIn, displayName } = useServiceHome();
+  const manifest = H5_PAGE_MANIFEST.find((page) => page.path === pathname);
+  const override = PAGE_OVERRIDES[pathname];
+  const title = override?.title ?? manifest?.title ?? "页面建设中";
+  const subtitle = override?.subtitle ?? manifest?.subtitle ?? "当前页面正在规划开发";
+  const activePath = pathname === "/checkin/history" ? "/checkin" : pathname;
 
-  useEffect(() => {
-    requestHostSetTitle(title);
-  }, [title]);
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
-
+  useEffect(() => { requestHostSetTitle(title); }, [title]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => {
     window.__pisaDesktopHandleBack = () => {
-      if (backTo) {
-        navigate({ pathname: backTo, search });
+      if (pathname === "/checkin/history") {
+        navigate({ pathname: "/checkin", search });
         return true;
       }
       if (key !== "default" && window.history.length > 1) {
@@ -81,69 +51,35 @@ export default function DesktopShell({
       }
       return false;
     };
-    return () => {
-      delete window.__pisaDesktopHandleBack;
-    };
-  }, [backTo, key, navigate, search]);
+    return () => { delete window.__pisaDesktopHandleBack; };
+  }, [pathname, key, navigate, search]);
 
   const navItems = pages.map((page) => {
     const Icon = PAGE_ICONS[page.key] ?? FileText;
-    return {
-      key: page.path,
-      label: page.title,
-      active: page.path === pathname,
-      icon: <Icon className="h-3.5 w-3.5" />,
-    };
+    return { key: page.path, label: page.title, active: page.path === activePath, icon: <Icon className="h-3.5 w-3.5" /> };
   });
 
   return (
     <div className="yixi-shell-root min-h-dvh w-full">
       <div className="mx-auto w-full max-w-[1360px] space-y-5 px-6 py-4 pb-10">
-        {/* yixi 原生风格页头 */}
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3">
-            {backTo ? (
-              <DesktopPillButton
-                variant="secondary"
-                size="sm"
-                icon={<ChevronLeft className="h-4 w-4" />}
-                onClick={() => navigate({ pathname: backTo, search })}
-                className="mt-0.5 shrink-0"
-              >
-                {backLabel}
-              </DesktopPillButton>
-            ) : null}
-            <div className="min-w-0">
-              <h1 className="m-0 text-[24px] leading-tight font-bold tracking-tight text-[var(--yixi-text-primary)]">
-                {title}
-              </h1>
-              {subtitle ? (
-                <p className="mt-1 mb-0 text-[13px] leading-relaxed text-[var(--yixi-text-secondary)]">
-                  {subtitle}
-                </p>
-              ) : null}
-            </div>
+        <header className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="m-0 text-[24px] leading-tight font-bold tracking-tight text-[var(--yixi-text-primary)]">{title}</h1>
+            <p className="mt-1 mb-0 text-[13px] leading-relaxed text-[var(--yixi-text-secondary)]">{subtitle}</p>
           </div>
-
-          {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div> : null}
+          <div className="flex min-w-0 max-w-[40%] shrink-0 items-center gap-2.5">
+            <DesktopAvatar avatarUrl={activeProfile?.avatarUrl} name={isLoggedIn ? displayName : undefined} size={36} />
+            <span className="truncate text-[14px] font-medium text-[var(--yixi-text-primary)]">{displayName}</span>
+          </div>
         </header>
-
-        {/* 顶部胶囊分段导航条（替代手机右上角菜单卡片） */}
-        {!hideNavStrip && visible && navItems.length > 1 ? (
-          <div className="flex items-center justify-between gap-3">
-            <DesktopButtonGroup
-              ariaLabel="业务页面导航"
-              items={navItems}
-              onSelect={(targetPath) => {
-                if (targetPath !== pathname) {
-                  navigate({ pathname: targetPath, search });
-                }
-              }}
-            />
-          </div>
-        ) : null}
-
-        <div className="space-y-4">{children}</div>
+        {visible && navItems.length > 0 && (
+          <nav aria-label="业务页面导航" className="min-w-0 overflow-x-auto">
+            <DesktopButtonGroup ariaLabel="业务页面导航" items={navItems} onSelect={(targetPath) => {
+              if (targetPath !== pathname) navigate({ pathname: targetPath, search });
+            }} />
+          </nav>
+        )}
+        <main className="min-w-0 space-y-4"><Outlet /></main>
       </div>
     </div>
   );

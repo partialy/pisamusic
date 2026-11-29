@@ -45,6 +45,7 @@
     "music-metadata": "^11.12.3",
     "mysql2": "^3.24.6",
     "qiniu": "^7.15.2",
+    "redis": "^5.12.4",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {

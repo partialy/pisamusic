@@ -63,13 +63,13 @@
                 android:importantForAccessibility="yes" />
 
             <ImageButton
-                android:id="@+id/moreButton"
+                android:id="@+id/shareButton"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/more"
+                android:contentDescription="@string/song_more_share"
                 android:padding="12dp"
-                android:src="@drawable/ic_more_vert_24"
+                android:src="@drawable/ic_share_24"
                 app:tint="@android:color/white" />
         </LinearLayout>
 
@@ -260,14 +260,14 @@
                     app:tint="@android:color/white" />
 
                 <ImageButton
-                    android:id="@+id/downloadButton"
+                    android:id="@+id/commentButton"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/download"
+                    android:contentDescription="@string/view_song_comments"
                     android:padding="12dp"
-                    android:src="@drawable/ic_download_24"
+                    android:src="@drawable/ic_sider_feedback_24"
                     app:tint="@android:color/white" />
 
 
@@ -284,14 +284,14 @@
                     app:tint="@android:color/white" />
 
                 <ImageButton
-                    android:id="@+id/lyricSettingsButton"
+                    android:id="@+id/playerActionsButton"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/lyric_settings_button_cd"
+                    android:contentDescription="@string/player_more_actions"
                     android:padding="12dp"
-                    android:src="@drawable/ic_lyric_setting"
+                    android:src="@drawable/ic_more_vert_24"
                     app:tint="@android:color/white" />
             </LinearLayout>
 

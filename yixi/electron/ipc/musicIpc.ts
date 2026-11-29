@@ -1,4 +1,6 @@
 import { ipcMain } from "electron";
+import { listSongComments, resolveKgCommentId } from "../music/songComments";
+import type { CommentRequest, KgCommentIdentity } from "../../src/types/songComments";
 import {
   fetchLyrics,
   getDynamicCover,
@@ -41,6 +43,8 @@ export function setupMusicApiIpc() {
   if (registered) return;
   registered = true;
 
+  ipcMain.handle("music:comments", (_event, params: CommentRequest) => listSongComments(params));
+  ipcMain.handle("music:kg-comment-id", (_event, song: KgCommentIdentity) => resolveKgCommentId(song));
   ipcMain.handle("music:search", (_event, params: MusicSearchParams) => searchMusic(params));
   ipcMain.handle("music:search-suggest", (_event, params: MusicSuggestParams) =>
     searchSuggest(params)

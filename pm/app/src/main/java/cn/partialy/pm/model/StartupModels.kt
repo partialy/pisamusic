@@ -2,11 +2,13 @@ package cn.partialy.pm.model
 
 import cn.partialy.pm.announcement.ANNOUNCEMENT_VERSION
 import cn.partialy.pm.directmessage.DirectMessageUnreadPage
+import cn.partialy.pm.feedback.UnreadFeedbackRepliesDto
 
 data class AndroidStartupRequest(
     val device: DeviceReportRequest,
     val agreementVersion: Long? = null,
     val unreadMessageLimit: Int = 20,
+    val unreadFeedbackReplyLimit: Int = 20,
     val sidebarMenuSchemaVersion: Int = 2,
     val announcementVersion: Int = ANNOUNCEMENT_VERSION,
 )
@@ -38,6 +40,7 @@ data class AndroidStartupData(
     val announcements: List<AnnouncementItem> = emptyList(),
     val account: StartupAccountPayload = StartupAccountPayload(),
     val unreadMessages: DirectMessageUnreadPage = DirectMessageUnreadPage(),
+    val unreadFeedbackReplies: UnreadFeedbackRepliesDto = UnreadFeedbackRepliesDto(),
     val sidebarMenu: SidebarMenuConfigDto? = null,
     val userPermissions: BootstrapUserPermissions? = null,
 )

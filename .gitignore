@@ -77,6 +77,8 @@ pm-electron/data/
 .idea/
 .codex/
 .claude/
+.tmp-shots/
+.workbuddy/
 
 gitpush.*
 *-plan.md

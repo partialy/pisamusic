@@ -35,7 +35,8 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
                 attempt_generation INTEGER NOT NULL DEFAULT 0,
                 resume_etag TEXT, resume_last_modified TEXT, resume_total_bytes INTEGER,
                 resume_quality_key TEXT, resume_resource_identity TEXT, resume_file_modified INTEGER, pause_reason TEXT,
-                music_service_extra TEXT
+                music_service_extra TEXT,
+                server_download_batch_id TEXT
             )
             """.trimIndent(),
         )
@@ -57,10 +58,13 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE download_tasks ADD COLUMN music_service_extra TEXT")
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE download_tasks ADD COLUMN server_download_batch_id TEXT")
+        }
     }
 
     companion object {
         private const val DB_NAME = "pm_download_tasks.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
     }
 }

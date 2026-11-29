@@ -111,10 +111,12 @@ function PreviewIcon({
 
 function GridPreviewCard({
   items,
+  columns,
   dark,
   topMargin,
 }: {
   items: SidebarMenuItem[];
+  columns: number;
   dark: boolean;
   topMargin?: boolean;
 }) {
@@ -122,7 +124,7 @@ function GridPreviewCard({
   const cardBg = dark ? "bg-[#1e2126] text-slate-100" : "bg-white text-slate-800";
   return (
     <div className={`mx-2 rounded-[14px] ${topMargin ? "mt-2" : ""} ${cardBg}`}>
-      <div className="grid grid-cols-4">
+      <div className={columns === 4 ? "grid grid-cols-4" : "grid grid-cols-3"}>
         {items.map((item) => {
           const hasDot = item.badgeType === "dot_once" || item.badgeType === "dot_always";
           return (
@@ -256,9 +258,8 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
 
         {/* 中部滚动内容区 */}
         <div className="flex-1 pb-2">
-          {/* 顶部四宫格 */}
           {config.gridSection.position === "top" && (
-            <GridPreviewCard items={activeGridItems} dark={dark} />
+            <GridPreviewCard items={activeGridItems} columns={config.gridSection.columns} dark={dark} />
           )}
 
           {/* 4 个固定顺序内置项 */}
@@ -303,9 +304,8 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
             </div>
           ))}
 
-          {/* 底部四宫格 */}
           {config.gridSection.position === "bottom" && (
-            <GridPreviewCard items={activeGridItems} dark={dark} topMargin />
+            <GridPreviewCard items={activeGridItems} columns={config.gridSection.columns} dark={dark} topMargin />
           )}
         </div>
 
@@ -328,7 +328,7 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
       </div>
 
       <Typography.Paragraph type="secondary" className="!mt-3 !mb-0 text-xs">
-        仅预览已启用的内置项、区块与入口；客户端离线或处于本地模式时，内置项默认全部显示并回退默认文案/图标，动态区块与四宫格隐藏。
+        预览已启用的内置项、区块与宫格入口。客户端处于本地模式时显示默认内置项。
       </Typography.Paragraph>
     </Card>
   );

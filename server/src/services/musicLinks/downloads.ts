@@ -1,0 +1,228 @@
+import { createHash } from "node:crypto";
+import { musicLinkDownloadRollout } from "../../config/musicLinkRollout";
+import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
+import { getAppDb } from "../../db/appDb";
+import { readAppConfig } from "../../db/configStore";
+import { insertMusicDownloadPlan, issueMusicDownloadTask, readMusicDownloadPlan } from "../../db/musicDownloadPlanStore";
+import {
+  acquireDownloadQuotaTx, getBatchDownloadPolicyConfig, getDownloadQuotaSnapshot,
+  type SongDownloadAcquireItemInput, type SongDownloadQuotaSnapshot,
+} from "../../db/songDownloadStore";
+import { resolveUserPermissions } from "../../db/userPermissionStore";
+import { parseSongDownloadRequest, resolveSubject, type SongDownloadCaller } from "../songDownloadService";
+import { getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
+import { objectValue, parseLinkRequest } from "./adapter";
+import { probeMusicMedia } from "./mediaProbe";
+import { extractMediaUrl, resolveMusicLink } from "./service";
+import { LINK_SOURCES, MusicLinkError, type LinkSource, type MusicLinkRequest } from "./types";
+
+type Candidate = { key: string; rank: number; request: MusicLinkRequest };
+type PreparedItem = { item: SongDownloadAcquireItemInput; candidates: Candidate[] };
+type Manifest = Record<string, PreparedItem>;
+const SAFE_ID = /^[A-Za-z0-9_-]{8,128}$/;
+
+export class MusicDownloadQuotaError extends MusicLinkError {
+  constructor(public readonly quota: SongDownloadQuotaSnapshot) { super(409, "下载配额不足"); }
+}
+
+function readId(value: unknown): string {
+  if (typeof value !== "string" || !SAFE_ID.test(value)) throw new MusicLinkError(400, "下载批次或任务标识无效");
+  return value;
+}
+
+function planKey(caller: SongDownloadCaller, batchId: string) {
+  const device = caller.deviceIdentity;
+  return createHash("sha256").update(JSON.stringify([device.kind, device.deviceId, caller.user?.id ?? "", batchId])).digest("hex");
+}
+
+function supports(caller: SongDownloadCaller, source: string): source is LinkSource {
+  return LINK_SOURCES.some(id => id === source) && musicLinkDownloadRollout()[caller.deviceIdentity.kind].some(id => id === source);
+}
+
+async function checkPermission(caller: SongDownloadCaller) {
+  const permission = await resolveUserPermissions(caller.user?.id ?? null);
+  if (!permission.downloadEnabled) throw new MusicLinkError(403, "当前账号暂无下载权限");
+}
+
+function maximumBatch(caller: SongDownloadCaller): number {
+  if (!caller.user) return 1;
+  const vip = caller.user.vip && (caller.user.vipExpiresAt ?? 0) > Date.now();
+  const policy = getBatchDownloadPolicyConfig();
+  if (!vip) return policy.standardMax;
+  const maxLevel = Object.keys(policy.vipLevelMax).map(Number).filter(level => level <= caller.user!.vipLevel).sort((a,b) => b-a)[0];
+  return policy.vipLevelMax[String(maxLevel)] ?? policy.vipLevelMax["1"] ?? 100;
+}
+
+export async function prepareMusicDownloads(caller: SongDownloadCaller, body: unknown) {
+  const input = parseSongDownloadRequest({ ...caller, body });
+  if (input.items.some(item => !supports(caller, item.source))) throw new MusicLinkError(403, "批次包含尚未启用新版下载的音源");
+  await checkPermission(caller);
+  const maximum = maximumBatch(caller);
+  if (input.items.length > maximum) throw new MusicLinkError(400, `单次最多下载 ${maximum} 首`);
+
+  const { bootstrap } = await readAppConfig();
+  const rawItems = objectValue(body).items as unknown[];
+  const manifest: Manifest = Object.create(null) as Manifest;
+  for (const [i, item] of input.items.entries()) {
+    const source = item.source as LinkSource;
+    const raw = objectValue(rawItems[i]);
+    const taskId = readId(raw.taskId);
+    if (manifest[taskId]) throw new MusicLinkError(400, "下载批次含重复任务");
+    if (source !== "cloud" && !bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
+      throw new MusicLinkError(403, "音源暂不支持下载");
+    }
+    const tiers = bootstrap.musicSources?.qualities[source].filter(tier => tier.downloadable) ?? [];
+    const requested = tiers.find(tier => tier.key === item.qualityKey);
+    if (!requested) throw new MusicLinkError(400, "当前音质不支持下载");
+    const candidates = [requested, ...tiers.filter(tier => tier.key !== requested.key && tier.rank >= 0 && tier.rank < requested.rank)
+      .sort((a, b) => b.rank - a.rank)];
+    manifest[taskId] = {
+      item,
+      candidates: candidates.map(tier => {
+        const variant = source === "wy" ? tier.key.startsWith("wy-br:") ? "br" : "level" : "quality";
+        return {
+          key: tier.key,
+          rank: tier.rank,
+          request: parseLinkRequest(source, item.songId, tier.value, variant, {
+            extra: raw.extra,
+            realIp: source === "wy" && caller.deviceIdentity.kind === "desktop" ? "116.25.146.177" : undefined,
+          }),
+        };
+      }),
+    };
+  }
+
+  const key = planKey(caller, readId(objectValue(body).clientBatchId));
+  const serialized = JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b))));
+  let existing = await readMusicDownloadPlan(key);
+  if (existing && existing.manifest_json !== serialized) throw new MusicLinkError(409, "批次任务已变化，请重新创建");
+  const quota = await getDownloadQuotaSnapshot(input.subjectType, input.subjectKey);
+  const remaining = Math.min(...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
+  const allowed = Boolean(existing) || remaining + quota.extraRemaining >= input.items.length;
+  if (allowed && !existing) {
+    await insertMusicDownloadPlan(key, serialized);
+    existing = await readMusicDownloadPlan(key);
+    if (!existing || existing.manifest_json !== serialized) throw new MusicLinkError(409, "批次任务已变化，请重新创建");
+  }
+  return {
+    allowed, deduplicated: false, batchId: allowed ? input.clientBatchId : null,
+    chargedCount: 0, regularChargedCount: 0, extraChargedCount: 0, requiredCount: input.items.length, quota,
+  };
+}
+
+function selectDownloadUrl(source: LinkSource, response: unknown, durationMs: number | null) {
+  const raw = objectValue(response);
+  const url = extractMediaUrl(source, response);
+  if (!url) return;
+  const media = new URL(url);
+  if (/(?:^|\/)(?:preview|trial|free[-_]?part)(?:\/|$)/i.test(media.pathname)) return;
+  if (source === "kg" && (
+    raw.is_preview === true || [true, 1, "1"].includes(raw.free_part as string | number | boolean) ||
+    String(raw.fail_process ?? raw.failProcess ?? "").includes("buy")
+  )) return;
+  if (source === "wy" && Array.isArray(raw.data)) {
+    const item = raw.data.map(objectValue).find(entry => entry.url === url);
+    if (!item || item.freeTrialInfo || (item.code != null && Number(item.code) !== 200) ||
+        objectValue(item.freeTrialPrivilege).resConsumable === true) return;
+    const actualLength = Number(item.time);
+    if (durationMs && actualLength > 0 && actualLength < durationMs * 0.7) return;
+  }
+  return url;
+}
+
+function actualQuality(candidate: Candidate, task: PreparedItem, body: unknown, url: string): string | undefined {
+  const data = objectValue(body).data;
+  if (candidate.request.source !== "wy" || !Array.isArray(data)) return candidate.key;
+  const item = data.map(objectValue).find(entry => entry.url === url);
+  const levelKey = typeof item?.level === "string" ? `wy-level:${item.level.toLowerCase()}` : "";
+  if (candidate.rank < 0) {
+    return candidate.request.variant === "level" && levelKey && levelKey !== candidate.key ? undefined : candidate.key;
+  }
+  const reported = task.candidates.find(tier => tier.key === levelKey) ?? MUSIC_QUALITY_CATALOG.wy.find(tier => tier.key === levelKey);
+  if (reported && reported.rank >= 0) {
+    if (reported.rank > candidate.rank) return;
+    return reported.rank === candidate.rank ? candidate.key : reported.key;
+  }
+  const br = Number(item?.br);
+  if (!Number.isFinite(br) || br <= 0) return candidate.key;
+  const rank = br <= 128_000 ? 0 : br <= 192_000 ? 1 : br <= 320_000 ? 2 : 3;
+  if (rank > candidate.rank) return;
+  if (rank < candidate.rank && rank <= 2) {
+    if (candidate.request.variant === "br" && rank !== 1) return rank === 0 ? "wy-br:128000" : "wy-br:320000";
+    return ["wy-level:standard", "wy-level:higher", "wy-level:exhigh"][rank];
+  }
+  return candidate.key;
+}
+
+export async function getPreparedDownloadLink(
+  caller: SongDownloadCaller, source: LinkSource, body: unknown, isClosed = () => false,
+) {
+  const input = objectValue(body);
+  const taskId = readId(input.taskId);
+  const key = planKey(caller, readId(input.clientBatchId));
+  await checkPermission(caller);
+  const saved = await readMusicDownloadPlan(key);
+  if (!saved) throw new MusicLinkError(404, "下载批次不存在或身份已变化");
+  const manifest = JSON.parse(saved.manifest_json) as Manifest;
+  const task = Object.prototype.hasOwnProperty.call(manifest, taskId) ? manifest[taskId] : undefined;
+  if (!task || task.item.source !== source) throw new MusicLinkError(404, "下载任务不存在或音源不匹配");
+  const savedIssued = JSON.parse(saved.issued_json) as Record<string, string>;
+  const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
+  const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
+  let lastError: unknown;
+  const deadline = Date.now() + 45_000;
+  for (const candidate of candidates) {
+    if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
+    if (Date.now() >= deadline) throw new MusicLinkError(504, "下载取链超时");
+    try {
+      const result = await resolveMusicLink(candidate.request, "download");
+      if (result.status < 200 || result.status >= 300) continue;
+      const url = selectDownloadUrl(source, result.body, task.item.durationMs);
+      if (!url) continue;
+      if (!result.probed) {
+        const status = await probeMusicMedia(url, source);
+        if (typeof status !== "number" || status < 200 || status >= 300) continue;
+      }
+      const quality = actualQuality(candidate, task, result.body, url);
+      if (!quality) continue;
+      const chosen = candidate.key + "/" + quality;
+      if (previous && previous !== chosen) continue;
+      await getAppDb().transaction(async tx => {
+        if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
+        const live = await readMusicDownloadPlan(key, tx);
+        if (!live) throw new MusicLinkError(404, "下载批次已失效");
+        await checkPermission(caller);
+        if (source !== "cloud" && !(await readAppConfig()).bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
+          throw new MusicLinkError(403, "音源暂不支持下载");
+        }
+        if (source === "cloud") {
+          const audio = await getPublicAudioFile(task.item.songId);
+          if (`${audio.id}:${audio.hash}` !== result.assetVersion) throw new MusicLinkError(409, "网盘音频已更新，请重试");
+        }
+        const issued = JSON.parse(live.issued_json) as Record<string,string>;
+        if (Object.prototype.hasOwnProperty.call(issued, taskId)) {
+          if (issued[taskId] !== chosen) throw new MusicLinkError(409, "任务已有其他音质的授权，请重试");
+          return;
+        }
+        const charge = await acquireDownloadQuotaTx({
+          ...resolveSubject(caller.deviceIdentity, caller.user),
+          clientBatchId: "link:" + key,
+          userId: caller.user?.id ?? null,
+          deviceKind: caller.deviceIdentity.kind,
+          deviceId: caller.deviceIdentity.deviceId,
+          platform: caller.deviceIdentity.kind,
+          clientIp: caller.clientIp.slice(0, 128),
+          items: [{ ...task.item, qualityKey: quality }],
+        }, Date.now(), true);
+        if (!charge.allowed) throw new MusicDownloadQuotaError(charge.quota);
+        await issueMusicDownloadTask(tx, key, { ...issued, [taskId]: chosen });
+      });
+      return { ...result, quality };
+    } catch (error) {
+      if (error instanceof MusicLinkError && [400, 401, 403, 409, 499].includes(error.status)) throw error;
+      if (!(error instanceof MusicLinkError)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new MusicLinkError(502, "所选及可用的较低音质暂无完整音频");
+}

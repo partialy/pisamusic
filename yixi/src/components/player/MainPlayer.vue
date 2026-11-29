@@ -1,5 +1,5 @@
 <template>
-    <div class="player-layout">
+    <div class="player-layout" :class="{ 'with-comments': commentSong }">
         <PlayerBackground :config="lyricStore.setting.background" :album="coverUrl" :playing="isPlaying" />
 
         <Transition name="header" mode="default">
@@ -101,6 +101,9 @@
             class="player-lyric"
             :class="{ 'is-centered': isLyricCentered }"
         />
+        <Transition name="comments-slide">
+            <SongCommentsDrawer v-if="commentSong" :key="commentInstance" class="player-comments" :song="commentSong" @close="closeComments" />
+        </Transition>
         <!-- 频谱仪 -->
         <SpectrumVisualizer
             class="player-spectrum"
@@ -109,7 +112,8 @@
         />
         <!-- 控制面板 -->
         <Transition name="ctlp" mode="default">
-            <ControlPanel class="control-panel" :controls-active="isMouseActive" v-show="isMouseActive" />
+            <ControlPanel ref="controlPanel" class="control-panel" :controls-active="isMouseActive"
+                :comments-open="Boolean(commentSong)" v-show="isMouseActive" @toggle-comments="toggleComments" />
         </Transition>
 
         <!-- 右侧垂直居中：副歌词切换与歌词设置按钮 -->
@@ -188,6 +192,8 @@ import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
+import SongCommentsDrawer from './SongCommentsDrawer.vue';
+import type { Song } from '@/types/song';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
 const playerStore = useAudioStore()
 const { currentSong, isPlaying } = storeToRefs(playerStore)
@@ -196,6 +202,29 @@ const lyricStore = useLyricStore()
 
 const showLyric = ref(true);
 const showLyricSettingModal = ref(false);
+const commentSong = ref<Song | null>(null);
+const commentInstance = ref(0);
+const controlPanel = ref<InstanceType<typeof ControlPanel>>();
+
+function toggleComments() {
+    if (commentSong.value) {
+        closeComments();
+        return;
+    }
+    const song = currentSong.value;
+    if (song?.source !== 'kg' && song?.source !== 'wy') return;
+    isMouseActive.value = true;
+    commentInstance.value++;
+    commentSong.value = { ...song };
+}
+
+function closeComments() {
+    commentSong.value = null;
+    isMouseActive.value = true;
+    electronAPI.stopPlayerControlsTracking();
+    electronAPI.startPlayerControlsTracking();
+    void nextTick(() => controlPanel.value?.focusComments());
+}
 
 const isImmersiveMode = computed(() => Boolean(lyricStore.setting.immersiveMode));
 const hasLyricsShown = computed(() => Boolean(showLyric.value && currentSong.value?.id && lyricStore.hasLyric));
@@ -262,14 +291,17 @@ watch(() => songName.value, () => {
 const infoContainer = ref<HTMLDivElement>()
 const setCoverBgPosition = async () => {
     if (!infoContainer.value) return
-    if (showLyric.value && currentSong.value?.id && lyricStore.hasLyric) {
+    if (commentSong.value) {
+        const ratio = hasLyricsShown.value ? '0.23' : '0.5';
+        infoContainer.value.style.left = 'calc(var(--comment-drawer-width) + (100% - var(--comment-drawer-width)) * ' + ratio + ')';
+    } else if (hasLyricsShown.value) {
         infoContainer.value.style.left = '25%'
     } else {
         infoContainer.value.style.left = '50%'
     }
 }
 
-watch([() => currentSong.value?.id, () => lyricStore.hasLyric, () => showLyric.value], () => {
+watch([() => currentSong.value?.id, () => lyricStore.hasLyric, () => showLyric.value, commentSong], () => {
     void setCoverBgPosition()
 })
 
@@ -281,7 +313,7 @@ const handleCoverError = (event: Event) => {
 const isMouseActive = ref(true);
 
 const updateMouseActive = (active: boolean) => {
-    if (showLyricSettingModal.value) {
+    if (showLyricSettingModal.value || commentSong.value) {
         isMouseActive.value = true;
         return;
     }
@@ -417,6 +449,38 @@ onBeforeUnmount(() => {
     top: 0;
     left: 0;
     z-index: 100;
+
+    --comment-drawer-width: clamp(240px, 26vw, 384px);
+
+    .player-comments {
+        position: absolute;
+        top: 60px;
+        bottom: 80px;
+        left: 0;
+        width: var(--comment-drawer-width);
+        z-index: 102;
+    }
+
+    .comments-slide-enter-active,
+    .comments-slide-leave-active { transition: transform 0.24s ease; }
+    .comments-slide-enter-from,
+    .comments-slide-leave-to { transform: translateX(-100%); }
+    .comments-slide-leave-active { pointer-events: none; }
+
+    &.with-comments {
+        .info-container {
+            width: clamp(150px, 22vw, 320px);
+            .glass-cover-card {
+                width: min(100%, 48vh);
+                height: auto;
+                aspect-ratio: 1;
+            }
+        }
+        .player-lyric {
+            left: calc(var(--comment-drawer-width) + (100% - var(--comment-drawer-width)) * 0.45);
+            width: calc((100% - var(--comment-drawer-width)) * 0.53);
+        }
+    }
 
     .lyric-side-actions {
         position: fixed;

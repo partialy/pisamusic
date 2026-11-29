@@ -109,6 +109,8 @@
 | 播放按钮缓冲态 | 主播放按钮和迷你播放器缓冲反馈 | `pm/app/src/main/res/drawable/ic_loading_loop_24.xml` | `PlaybackButtonStateRenderer` | VectorDrawable 只承载图形；Media3 `STATE_BUFFERING` 时由 ObjectAnimator 以 1.5 秒周期持续旋转，销毁时必须释放。 |
 | 动态歌词背景 | 单 Canvas 封面色板光场与静态模糊回退 | `ui/player/background/FlowingCoverBackgroundView.kt`、`PlayerBackgroundController.kt` | `PlayerFlowBackgroundConfig`、`SettingsPrefs` | 动态完全隐藏模糊纹理；1250ms 色板插值保留运动相位，30/15fps 与系统禁动画/生命周期降级。 |
 | 动态背景设置 Sheet | 歌词样式同款细滑轨、三段色彩模式、独立预览与草稿保存 | `bottom_sheet_dynamic_background_settings.xml` | `DynamicBackgroundSettingsSheet`、同一背景 Controller | 默认/自定义摘要；标题右侧 refresh 图标仅重置草稿；复用歌词不透明度 SeekBar drawable 和三段选择颜色，16dp 外边距、12dp 分组卡片内边距、圆角预览；固定取消/保存区，`DynamicBackgroundSettingsWindow` 根据安全窗口分配列表高度，小窗口先隐藏预览；取消丢弃、保存原子写入、关闭释放 15fps 预览，无曲使用默认色板。 |
+| 播放器四列操作宫格 | 播放器更多操作，复用原生 Sheet 并按上下分区 | `PlayerActionGrid`、`layout_action_menu_bottom_sheet.xml` | `SongInfoHeaderBinder`、`BottomSheetDialog` | 固定四列，关闭当前 Sheet 后触发选择的动作。 |
+| 歌曲评论页 | KG/WY 单曲评论与楼中楼 | `activity_song_comments.xml`、`SongCommentsActivity`、`SongCommentAdapter` | Material `AppBarLayout`、`RecyclerView`、`item_playlist_detail_status.xml` | 固定标题「查看评论」，歌曲信息可滚出，评论统计和排序栏吸顶。加载态复用歌单详情同款旋转状态行；加载行 key (`status:`) 与分页行 (`page:`) 必须分开，否则 DiffUtil 会判成 MOVE 带偏列表锚点。 |
 | 双页播放器 | 中央封面/歌词横向切页与顶部分页指示器 | `player_page_cover.xml`、`player_page_lyrics.xml` | `PlayerPagesController`、`PlayerPagesAdapter`、`PlayerPageIndicatorView` | 固定两页与单一状态来源，现有控制栏不参与切页；两页歌名/歌手紧接 headerBar，均在一起听时隐藏并保留标题槽；胶囊坐标不变。 |
 | 深浅色通用兜底封面 | 歌曲/歌单缺图、初始占位与加载失败 | `drawable-nodpi/default_music_cover.webp`、`drawable-night-nodpi/default_music_cover.webp` | `SongListItemBinder`、`PlaylistCoverRequestBinder`、`MinePlaylistCoverResolver` | 同一个资源 ID 按 App 深浅色显示草地白天/窗台黑夜披萨；仅展示兜底，不写入元数据，不替换已选模板、收藏特色图或品牌头像。 |
 | 封面 CD 与紧凑歌词 | 左侧半圆缺口封面、右侧半露 CD、三句单行歌词 | `PlayerCoverStageLayout`、`PlayerCoverNotchEdge`、`CompactDiscView`、`CompactDiscRenderer`、`CompactLyricsView` | `SongCoverRequestBinder`、`CoverFlowPaletteExtractor`、`SongCoverUrl`、`SongSourceTagBinder`、`CompactLyricRules` | 加载新图期间保留旧封面/CD，候选全部失败才用主题兜底；CD 共用背景原始主色采样，外圈淡亮色、约 20 道较宽同心纹，整盘旋转。缺口为黑点 1.125 倍；切歌 1 秒合拢、1 秒停留、1 秒展开，连续切歌合并；隐藏/离开取消复位，遵循系统禁动画。 |
@@ -126,7 +128,7 @@
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
 | 列表空状态 | 播放队列、详情页、列表无数据 | `bottom_sheet_playlist.xml`、`item_playlist_detail_status.xml`、`item_playlist_detail_list_status.xml` | 对应 Activity / Adapter | 空状态文案和可见性处理参考。 |
-| 列表加载 / 错误状态 | 歌单详情、列表加载失败 | `item_playlist_detail_status.xml`、`item_playlist_detail_list_status.xml` | `PlaylistDetailActivity` 等 | 加载、重试、错误展示参考。 |
+| 列表加载 / 错误状态 | 歌单详情、列表加载失败 | `item_playlist_detail_status.xml`、`item_playlist_detail_list_status.xml` | `PlaylistDetailActivity`、`SongCommentAdapter`、`SearchActivity` 等 | 加载、重试、错误展示参考；评论加载行与搜索页初始加载复用同一布局。`CircularProgressIndicator` 默认 `gone`，显示时需显式置 `VISIBLE`。 |
 | 通用 WebView 页面 | 联系我们、配置 HTML 内容等仍需网页承载的页面 | `pm/app/src/main/res/layout/activity_web_content.xml` | `activity/web` 相关页面 | 服务协议和隐私政策不再使用此容器。 |
 | 云盘投稿中心 | 云盘投稿、投稿记录与重新提审统一页面 | `activity_cloud_music_submission.xml`、`include_cloud_music_submission_editor.xml`、`item_cloud_music_submission_history.xml`、`dialog_image_preview.xml` | `CloudMusicSubmissionActivity`、`CloudMusicSubmissionViewModel`、`CloudMusicSubmissionHistoryAdapter` | 使用 edge-to-edge 与顶部 HeaderBar 标签切换“我要投稿 / 投稿记录”；采用反馈同款虚线上传框、选中即时图片/卡片预览展示、全屏大图预览与一键清除，支持系统文件选择、URI 流式直传、元数据编辑确认、审核进度历史列表与驳回/待审状态下的重新提审。 |
 | 分享详情页 | App 内打开音乐分享链接或本地查看详情 | `pm/app/src/main/java/cn/partialy/pm/activity/ShareDetailActivity.kt` | `activity_share_detail.xml`、`bg_share_detail_*`、`SongSourceTagBinder`、`ShareBottomSheet` | 歌单来源使用歌曲列表同款 K / Y 标签；本地详情右侧复用分享 Sheet，外链通过 `pisamusic://scan?type=music-share` 唤醒时右侧收藏 KG/WY 歌单。 |
@@ -245,7 +247,7 @@
 
 - `DrawerQuickActions` / `item_drawer_quick_action.xml`：在同一功能卡中依次提供主题外观、意见反馈、系统公告和检查更新，复用提供的侧栏图标、主题选项 Sheet、既有页面；右侧显示模式图标或当前版本，再显示设置页同款箭头。
 - 功能卡可垂直滚动，账号头固定；链接导入与定时关闭也保留同款箭头。MainActivity 创建/刷新/销毁快捷入口控制器，控制器等待侧栏关闭后执行操作。
-- `DrawerDynamicMenusController` / `item_drawer_dynamic_row.xml` / `item_drawer_grid_entry.xml` / `bg_sidebar_red_dot.xml`：在 `drawerFixedActionsContainer` 下方拼接动态横栏分段，并在功能卡上方或下方渲染一行三列九宫格卡片；`SidebarIconBinder` 支持远程图片、内联 SVG 与 `SidebarPresetIconRegistry` 预置图标；`FullscreenWebContentActivity` / `activity_fullscreen_web_content.xml` 提供无顶栏全屏 WebView 及安全区 CSS 注入。
+- `DrawerDynamicMenusController` / `item_drawer_dynamic_row.xml` / `item_drawer_grid_entry.xml` / `bg_sidebar_red_dot.xml`：在 `drawerFixedActionsContainer` 下方拼接动态横栏分段，并在功能卡上方或下方渲染宫格卡片，每行默认三列，后台可切为四列；`SidebarIconBinder` 支持远程图片、内联 SVG 与 `SidebarPresetIconRegistry` 预置图标；`FullscreenWebContentActivity` / `activity_fullscreen_web_content.xml` 提供无顶栏全屏 WebView 及安全区 CSS 注入。
 
 ## 反馈记录列表与详情 Sheet（2026-11-24）
 

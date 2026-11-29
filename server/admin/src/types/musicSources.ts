@@ -55,7 +55,13 @@ export type MusicSourcesConfig = {
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, MusicSourceConfig>;
   qualityOverrides?: MusicQualityOverrides;
+  linkCache?: MusicLinkCachePolicy;
   kuwo: { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: "legacy" | "prefer-music-service" | "music-service" };
+};
+export type MusicLinkCachePolicy = {
+  defaultMinutes: number;
+  kgRefreshDays: number;
+  sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
 };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;

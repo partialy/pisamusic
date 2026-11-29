@@ -2,7 +2,6 @@ import { useState } from "react";
 import { ChevronDown, Clock, Layers, ShieldCheck, Sparkles, UserCheck, UserX } from "lucide-react";
 import { QUOTA_FAQ_ITEMS, useQuotaRulesNotice } from "../../hooks/useQuotaRulesNotice";
 import DesktopCard from "../components/DesktopCard";
-import DesktopShell from "../components/DesktopShell";
 
 export default function DesktopQuotaRulesPage() {
   const notice = useQuotaRulesNotice("font-bold underline underline-offset-2 text-[var(--yixi-primary-soft-fg)]");
@@ -13,7 +12,7 @@ export default function DesktopQuotaRulesPage() {
   };
 
   return (
-    <DesktopShell title="下载配额说明" subtitle="了解下载次数及永久额外次数规则">
+    <>
       {/* 动态配置提示横幅 */}
       <div className="yixi-card yixi-soft-accent border px-4 py-3.5 text-[13px] leading-relaxed">
         {notice}
@@ -131,6 +130,6 @@ export default function DesktopQuotaRulesPage() {
           })}
         </div>
       </DesktopCard>
-    </DesktopShell>
+    </>
   );
 }

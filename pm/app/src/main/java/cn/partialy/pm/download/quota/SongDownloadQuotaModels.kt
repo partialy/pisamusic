@@ -9,6 +9,8 @@ data class SongDownloadItemDto(
     val cover: String,
     val durationMs: Long?,
     val qualityKey: String,
+    val taskId: String? = null,
+    val extra: Map<String, String>? = null,
 )
 
 data class SongDownloadAcquireRequest(

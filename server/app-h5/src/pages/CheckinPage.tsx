@@ -3,14 +3,12 @@ import { Button } from "@heroui/react";
 import { Check, ChevronRight, Download } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
 import UserAvatar from "../components/UserAvatar";
-import DesktopCheckinPage from "../desktop/pages/DesktopCheckinPage";
 import {
   CN_DAY_LABELS,
   WEEKDAY_LABELS,
   formatDetailReward,
   useCheckin,
 } from "../hooks/useCheckin";
-import { useIsPcPlatform } from "../utils/hostBridge";
 
 function MobileCheckinPage() {
   const navigate = useNavigate();
@@ -283,7 +281,4 @@ function MobileCheckinPage() {
   );
 }
 
-export default function CheckinPage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopCheckinPage /> : <MobileCheckinPage />;
-}
+export default MobileCheckinPage;

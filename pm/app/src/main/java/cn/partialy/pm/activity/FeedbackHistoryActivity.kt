@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -16,7 +17,9 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackHistoryBinding
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
+import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.feedback.FeedbackHistoryRepository
+import cn.partialy.pm.feedback.FeedbackUnreadStore
 import cn.partialy.pm.ui.feedback.FeedbackDetailBottomSheet
 import cn.partialy.pm.ui.feedback.FeedbackHistoryAdapter
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
@@ -35,12 +38,26 @@ class FeedbackHistoryActivity : BaseActivity() {
     @Inject
     lateinit var repository: FeedbackHistoryRepository
 
+    @Inject
+    lateinit var formRepository: FeedbackFormRepository
+
     private lateinit var adapter: FeedbackHistoryAdapter
     private val items = mutableListOf<FeedbackHistoryItemDto>()
     private var nextOffset: Int = 0
     private var hasMore: Boolean = true
     private var isLoading: Boolean = false
     private var detailSheet: BottomSheetDialog? = null
+    private var readMarked = false
+
+    /** 未登录先跳登录，取消则直接关闭记录页 */
+    private val loginLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (repository.isLoggedIn()) {
+                loadFirstPage()
+            } else {
+                finish()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityFeedbackHistoryBinding.inflate(layoutInflater)
@@ -75,7 +92,13 @@ class FeedbackHistoryActivity : BaseActivity() {
         binding.feedbackHistoryRetryButton.setOnClickListener { loadFirstPage() }
 
         setupRecyclerView()
-        loadFirstPage()
+        if (repository.isLoggedIn()) {
+            loadFirstPage()
+        } else {
+            PmMessage.info(this, getString(R.string.feedback_login_required_history))
+            loginLauncher.launch(Intent(this, LoginActivity::class.java))
+        }
+        refreshFormConfig()
     }
 
     override fun onDestroy() {
@@ -87,12 +110,14 @@ class FeedbackHistoryActivity : BaseActivity() {
     private fun setupRecyclerView() {
         adapter = FeedbackHistoryAdapter(
             resolveImageUrl = { repository.resolveImageUrl(it) },
+            typeOptions = { formRepository.current().types },
             onItemClick = { item ->
                 detailSheet?.dismiss()
                 detailSheet = FeedbackDetailBottomSheet.show(
                     activity = this,
                     item = item,
                     resolveImageUrl = { repository.resolveImageUrl(it) },
+                    typeOptions = formRepository.current().types,
                 )
             },
         )
@@ -124,8 +149,8 @@ class FeedbackHistoryActivity : BaseActivity() {
             try {
                 val page = repository.fetchHistory(offset = 0, limit = PAGE_LIMIT)
                 items.clear()
-                items.addAll(page.list)
-                nextOffset = page.offset + page.list.size
+                items.addAll(page.list.orEmpty())
+                nextOffset = page.offset + page.list.orEmpty().size
                 hasMore = page.hasMore
                 isLoading = false
                 if (items.isEmpty()) {
@@ -138,10 +163,30 @@ class FeedbackHistoryActivity : BaseActivity() {
                         else FeedbackHistoryAdapter.FooterState.NO_MORE,
                     )
                 }
+                markRepliesReadOnce()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 isLoading = false
                 showErrorState(e.message)
+            }
+        }
+    }
+
+    /** 进入记录页即视为查看，静默把全部未读回复标记为已读并清除红点 */
+    private fun markRepliesReadOnce() {
+        if (readMarked) return
+        readMarked = true
+        FeedbackUnreadStore.clear()
+        lifecycleScope.launch {
+            repository.markAllRepliesRead()
+        }
+    }
+
+    private fun refreshFormConfig() {
+        lifecycleScope.launch {
+            formRepository.refresh()
+            if (!isFinishing && !isDestroyed) {
+                adapter.notifyDataSetChanged()
             }
         }
     }
@@ -154,8 +199,8 @@ class FeedbackHistoryActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val page = repository.fetchHistory(offset = nextOffset, limit = PAGE_LIMIT)
-                items.addAll(page.list)
-                nextOffset = page.offset + page.list.size
+                items.addAll(page.list.orEmpty())
+                nextOffset = page.offset + page.list.orEmpty().size
                 hasMore = page.hasMore
                 isLoading = false
                 adapter.submitItems(

@@ -3,6 +3,7 @@ export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
+export type SidebarGridColumns = 3 | 4;
 export type SidebarSectionKind = "list" | "grid";
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
 
@@ -44,6 +45,7 @@ export type SidebarListSection = {
 export type SidebarGridSection = {
   enabled: boolean;
   position: SidebarGridPosition;
+  columns: SidebarGridColumns;
   items: SidebarMenuItem[];
 };
 

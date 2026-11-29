@@ -12,6 +12,7 @@ import {
   type SidebarBuiltinIconType,
   type SidebarBuiltinItemStored,
   type SidebarBuiltinKey,
+  type SidebarGridColumns,
   type SidebarGridPosition,
   type SidebarIconType,
   type SidebarListSectionStored,
@@ -93,6 +94,7 @@ export type PublicSidebarMenuConfig = {
   gridSection: {
     enabled: boolean;
     position: SidebarGridPosition;
+    columns: SidebarGridColumns;
     items: PublicSidebarMenuItem[];
   };
   updatedAt: number;
@@ -120,6 +122,7 @@ export type AdminSidebarMenuConfig = {
   gridSection: {
     enabled: boolean;
     position: SidebarGridPosition;
+    columns: SidebarGridColumns;
     items: AdminSidebarMenuItem[];
   };
   updatedAt: number;
@@ -279,7 +282,7 @@ async function normalizeMenuItem(
 
   const rawIconType = cleanText(item.iconType, "图标类型", 20, false) || (section === "grid" ? "preset" : "none");
   if (section === "grid" && rawIconType === "none") {
-    throw new Error("四宫格入口必须配置图标");
+    throw new Error("宫格入口必须配置图标");
   }
   const icon = await normalizeIconConfig(rawIconType, item.iconFileId, item.iconValue, false);
 
@@ -289,7 +292,7 @@ async function normalizeMenuItem(
   }
   const badgeType = rawBadgeType as SidebarBadgeType;
   if (section === "grid" && badgeType === "text") {
-    throw new Error("四宫格入口不支持文字副标题");
+    throw new Error("宫格入口不支持文字副标题");
   }
   const subtitleText = badgeType === "text" ? cleanText(item.subtitleText, "副标题文字", 20, true) : "";
   const rawBadgeVersion = Number(item.badgeVersion);
@@ -369,10 +372,13 @@ export async function normalizeSidebarMenuConfig(body: unknown): Promise<Omit<Si
     throw new Error("横栏区块数量不能超过 20 个");
   }
 
-  const gridRaw = requireObject(root.gridSection ?? {}, "四宫格入口配置");
+  const gridRaw = requireObject(root.gridSection ?? {}, "宫格入口配置");
+  if (gridRaw.columns !== undefined && gridRaw.columns !== 3 && gridRaw.columns !== 4) {
+    throw new Error("宫格列数必须为 3 或 4");
+  }
   const gridItemsRaw = Array.isArray(gridRaw.items) ? gridRaw.items : [];
   if (gridItemsRaw.length > 50) {
-    throw new Error("四宫格菜单项不能超过 50 个");
+    throw new Error("宫格菜单项不能超过 50 个");
   }
 
   const seenSectionIds = new Set<string>();
@@ -419,6 +425,7 @@ export async function normalizeSidebarMenuConfig(body: unknown): Promise<Omit<Si
     gridSection: {
       enabled: Boolean(gridRaw.enabled),
       position: gridRaw.position === "bottom" ? "bottom" : "top",
+      columns: gridRaw.columns === 4 ? 4 : 3,
       items: gridItems,
     },
   };
@@ -513,6 +520,7 @@ export async function readPublicSidebarMenu(
       gridSection: {
         enabled: false,
         position: "top",
+        columns: 3,
         items: [],
       },
       updatedAt: cfg.updatedAt,
@@ -605,6 +613,7 @@ export async function readPublicSidebarMenu(
     gridSection: {
       enabled: cfg.gridSection.enabled && gridItems.length > 0,
       position: cfg.gridSection.position,
+      columns: cfg.gridSection.columns,
       items: gridItems,
     },
     updatedAt: cfg.updatedAt,

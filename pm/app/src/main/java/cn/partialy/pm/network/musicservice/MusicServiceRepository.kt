@@ -7,10 +7,10 @@ import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.api.MusicLinkPlayRequest
+import cn.partialy.pm.network.api.SystemApiService
+import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.utils.SongCoverUrl
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -20,7 +20,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import retrofit2.HttpException
 
 internal const val MUSIC_SERVICE_MAX_SEARCH_PAGE = 10_000
 
@@ -46,6 +45,8 @@ enum class MusicServiceSource(
 @Singleton
 class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
+    private val systemApi: SystemApiService,
+    private val deviceRequest: DeviceBoundSystemRequest,
     private val configManager: ConfigManager,
 ) {
     private val coverRequests = Semaphore(3)
@@ -118,6 +119,7 @@ class MusicServiceRepository @Inject constructor(
         runtime: ConfigManager.RuntimeBootstrapState,
         diagnostic: PlaybackDiagnosticRequest? = null,
         songExtra: Map<String, String>? = null,
+        usePlaybackProxy: Boolean = true,
     ): String {
         val id = songId.trim()
         require(id.isNotBlank() && !configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
@@ -139,7 +141,19 @@ class MusicServiceRepository @Inject constructor(
             ),
             quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
         )
-        val url = api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName).checkedData()
+        val proxyEnabled = usePlaybackProxy && source.platform in runtime.musicLinkProxySources
+        val result = if (proxyEnabled) deviceRequest.execute { authorization, token ->
+            val headers = buildMap {
+                put("x-pm-device-token", token)
+                if (authorization != null) put("Authorization", authorization)
+                if (diagnostic != null) {
+                    put("X-PM-Playback-Trace-Id", diagnostic.traceId)
+                    put("X-PM-Playback-Method", diagnostic.methodName)
+                }
+            }
+            systemApi.getMusicServicePlaybackLink(source.platform, headers, MusicLinkPlayRequest(id, request.quality, request.song.extra))
+        } else api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName)
+        val url = result.checkedData()
         val parsed = url?.toHttpUrlOrNull()
             ?: throw MusicServiceException("music-service 未返回有效播放地址")
         if (source == MusicServiceSource.SODA && parsed.fragment?.startsWith("auth=") == true) {
@@ -163,12 +177,19 @@ internal fun ConfigManager.RuntimeBootstrapState.forMusicService(
 ): ConfigManager.RuntimeBootstrapState? {
     val queuedDownload = acceptedDownload && capability == MusicCapability.DOWNLOAD
     if (localMode || (!queuedDownload && !MusicSourceRuntime.can(source.songType, capability, this))) return null
-    val config = musicSources ?: return takeIf { source.platform in it.musicServiceSources }
-    if (source == MusicServiceSource.KUWO) {
-        if (capability == MusicCapability.SEARCH && config.kuwo?.musicServiceSearch != true) return null
-        if (capability != MusicCapability.SEARCH && MusicSourceRuntime.kuwoPlaybackRoute(this) == "legacy") return null
+    val config = musicSources
+    if (source != MusicServiceSource.KUWO && config == null) {
+        return takeIf { source.platform in it.musicServiceSources }
     }
-    val base = MusicSourceRuntime.serviceBaseUrl(config.sources?.get(source.platform)?.serviceBaseUrl) ?: return null
+    if (source == MusicServiceSource.KUWO && capability == MusicCapability.SEARCH) {
+        val routes = config?.kuwo
+        if (routes != null && !routes.musicServiceSearch &&
+            (routes.playbackRoute != "legacy" || !routes.legacySearch)
+        ) return null
+    }
+    val base = MusicSourceRuntime.serviceBaseUrl(config?.sources?.get(source.platform)?.serviceBaseUrl)
+        ?: (if (source == MusicServiceSource.KUWO) MusicSourceRuntime.serviceBaseUrl(endpoints.msBaseUrl) else null)
+        ?: return null
     return copy(
         endpoints = endpoints.copy(msBaseUrl = base),
         gatewayEndpointPrefixes = gatewayEndpointPrefixes + base,
@@ -237,10 +258,4 @@ internal class MusicServiceException(message: String) : IllegalStateException(me
 private fun <T> MusicServiceResponse<T>.checkedData(): T? {
     if (code != 0 || success != true) throw MusicServiceException("music-service 请求失败（${code ?: "响应格式无效"}）")
     return data
-}
-
-internal fun Throwable.canFallbackFromMusicService(): Boolean = when (this) {
-    is SocketTimeoutException, is SocketException, is UnknownHostException -> true
-    is HttpException -> code() in 500..599
-    else -> false
 }

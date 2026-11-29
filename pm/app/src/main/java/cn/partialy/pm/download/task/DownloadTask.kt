@@ -54,6 +54,7 @@ data class DownloadTask(
     val resumeFileModified: Long? = null,
     val pauseReason: String? = null,
     val musicServiceExtra: Map<String, String>? = null,
+    val serverDownloadBatchId: String? = null,
 )
 
 data class DownloadTaskRemovalResult(

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { type DbClient as DatabaseSync } from "./core/types";
 import { getAppDb } from "./appDb";
+import { bumpCloudMusicCacheRevision } from "./cloudMusicCacheRevision";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 
@@ -458,6 +459,7 @@ export async function confirmCloudMusicAsset(input: CloudMusicAssetConfirmInput)
 
     const track = (await readTrackWithDb(db, asset.track_uuid));
     if (!track) throw new Error("网盘音乐资产确认失败");
+    if (track.status === "active" || track.status === "disabled") await bumpCloudMusicCacheRevision(db);
     return track;
   }));
 }
@@ -595,7 +597,11 @@ export async function updateCloudMusicDraft(uuid: string, input: CloudMusicDraft
   const db = getAppDb();
   return (await runInTransaction(db, async () => {
     (await updateDraftWithDb(db, uuid, input, Date.now()));
-    return (await readTrackWithDb(db, uuid));
+    const track = await readTrackWithDb(db, uuid);
+    if (track?.status === "active" || track?.status === "disabled" || input.status !== undefined) {
+      await bumpCloudMusicCacheRevision(db);
+    }
+    return track;
   }));
 }
 
@@ -627,6 +633,7 @@ export async function transitionCloudMusicStatus(input: CloudMusicStatusTransiti
     (await db.execute(`UPDATE cloud_music_tracks
        SET status = ?, status_reason = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
        WHERE uuid = ? AND deleted_at IS NULL`, [input.status, input.statusReason ?? "", input.reviewedBy ?? "", reviewedAt, now, input.uuid]));
+    await bumpCloudMusicCacheRevision(db);
     return (await readTrackWithDb(db, input.uuid));
   }));
 }
@@ -653,6 +660,7 @@ export async function markCloudMusicDeleted(uuid: string, deletedAt: number): Pr
     (await db.execute(`UPDATE file_records
        SET status = 'deleted', referenced_by = '[]', deleted_at = ?
        WHERE id IN (SELECT file_record_id FROM cloud_music_assets WHERE track_uuid = ?)`, [deletedAt, uuid]));
+    if (existing.status === "active" || existing.status === "disabled") await bumpCloudMusicCacheRevision(db);
     return (await readTrackWithDb(db, uuid, true));
   }));
 }

@@ -30,6 +30,7 @@ type H5HeaderLayoutProps = {
   headerRight?: ReactNode;
   headerRightOnScroll?: ReactNode;
   hideLargeHeader?: boolean;
+  alwaysCompactHeader?: boolean;
   scrollFadeThreshold?: number;
   stickySlot?: ReactNode | ((stuck: boolean) => ReactNode);
   children: ReactNode;
@@ -43,6 +44,7 @@ export default function H5HeaderLayout({
   headerRight,
   headerRightOnScroll,
   hideLargeHeader = false,
+  alwaysCompactHeader = false,
   scrollFadeThreshold = 44,
   stickySlot,
   children,
@@ -112,8 +114,8 @@ export default function H5HeaderLayout({
   const fadeSpan = Math.max(16, scrollFadeThreshold);
   const titleStart = Math.max(12, Math.round(fadeSpan * 0.42));
   const titleRange = Math.max(16, fadeSpan - titleStart);
-  const headerOpacity = Math.min(1, Math.max(0, scrollY / fadeSpan));
-  const titleOpacity = Math.min(1, Math.max(0, (scrollY - titleStart) / titleRange));
+  const headerOpacity = alwaysCompactHeader ? 1 : Math.min(1, Math.max(0, scrollY / fadeSpan));
+  const titleOpacity = alwaysCompactHeader ? 1 : Math.min(1, Math.max(0, (scrollY - titleStart) / titleRange));
   const canRouterBack = location.key !== "default" && window.history.length > 1;
   const frostedActive = headerOpacity > 0.04 || isStuck;
 

@@ -76,6 +76,10 @@
 
 ---
 
+### 1.3 新版预检与发放计次
+
+使用 `POST /api/song-downloads/v2/prepare` 预检，并通过取链代理按任务发放。预检只登记任务，首次成功发放完整可用的媒体直链才扣次。同任务重试与续传共享授权，现有 `/acquire` 继续兼容旧任务。见[新版下载计次](../music/playbackProxy.md#新版下载计次)。
+
 ## 2. 管理后台接口 (`/api/admin/song-downloads/*`，需 Admin JWT + 加密)
 
 | 接口 | Method | 说明 |

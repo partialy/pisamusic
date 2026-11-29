@@ -27,8 +27,8 @@ class MusicSourceRuntimeTest {
     @Test
     fun legacyBootstrapRetainsItsPreviousBehavior() {
         assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, legacy))
-        assertEquals("prefer-music-service", MusicSourceRuntime.kuwoPlaybackRoute(legacy))
-        assertEquals(legacy, legacy.forMusicService(MusicServiceSource.KUWO, MusicCapability.SEARCH))
+        val withoutKuwoTrial = legacy.copy(musicServiceSources = setOf("soda"))
+        assertEquals(legacy, withoutKuwoTrial.forMusicService(MusicServiceSource.KUWO, MusicCapability.SEARCH))
         assertNull(legacy.forMusicService(MusicServiceSource.MIGU, MusicCapability.PLAY))
     }
 

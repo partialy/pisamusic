@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import HostBlockedScreen from "./components/HostBlockedScreen";
+import DesktopRoutes from "./desktop/DesktopRoutes";
 import BoostQuotaPage from "./pages/BoostQuotaPage";
 import CheckinHistoryPage from "./pages/CheckinHistoryPage";
 import CheckinPage from "./pages/CheckinPage";
 import QualityGuidePage from "./pages/QualityGuidePage";
 import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
+import RedeemPage from "./pages/RedeemPage";
 import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
 import { isElectronDesktopHost, useIsPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
@@ -109,7 +111,7 @@ export default function App() {
 
   return (
     <HashRouter>
-      <Routes>
+      {isPc ? <DesktopRoutes /> : <Routes>
         <Route path="/" element={<ServiceHomePage />} />
         <Route path="/quota-rules" element={<QuotaRulesPage />} />
         <Route path="/quality" element={<QualityGuidePage />} />
@@ -121,7 +123,7 @@ export default function App() {
           path="/activity"
           element={<GenericPlaceholderPage title="活动中心" description="限时活动与福利任务说明（后续开放）。" />}
         />
-        <Route path="/redeem" element={<ComingSoonPage title="兑换码中心" />} />
+        <Route path="/redeem" element={<RedeemPage />} />
         <Route path="/contact" element={<ComingSoonPage title="联系作者" />} />
         <Route
           path="/docs"
@@ -131,7 +133,7 @@ export default function App() {
           path="*"
           element={<GenericPlaceholderPage title="页面建设中" description="当前页面正在规划开发，请查看下方常用说明入口。" />}
         />
-      </Routes>
+      </Routes>}
     </HashRouter>
   );
 }

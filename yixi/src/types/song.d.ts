@@ -29,6 +29,7 @@ export interface Song {
   filePath?: string;
   playable?: boolean;
   musicServiceExtra?: Record<string, string>;
+  kgMixSongId?: string;
   showKuwoMusicServiceLabel?: boolean;
 }
 

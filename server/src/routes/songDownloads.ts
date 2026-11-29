@@ -1,5 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { getClientIp } from "../middleware/clientIp";
+import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
+import { prepareMusicDownloads } from "../services/musicLinks/downloads";
+import { MusicLinkError } from "../services/musicLinks/types";
 import { SongDownloadPermissionDeniedError, SongDownloadSourceDisabledError } from "../db/songDownloadStore";
 import { deviceMessageIdentityFromRequest } from "../middleware/deviceMessageToken";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
@@ -11,6 +14,21 @@ import {
 import { fail, ok } from "../types/response";
 
 export const songDownloadsRouter = Router();
+
+songDownloadsRouter.post("/v2/prepare", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const identity = await resolveDeviceCaller(req, res);
+  if (!identity) return;
+  try {
+    return res.json(ok(await prepareMusicDownloads({ ...identity, clientIp: getClientIp(req) }, req.body)));
+  } catch (error) {
+    if (error instanceof MusicLinkError || error instanceof SongDownloadValidationError) {
+      const status = error instanceof MusicLinkError ? error.status : error.statusCode;
+      return res.status(status).json(fail(error.message, status));
+    }
+    throw error;
+  }
+});
 
 async function resolveCallerIdentity(req: Request, res: Response) {
   const deviceIdentity = await deviceMessageIdentityFromRequest(req);

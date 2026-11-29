@@ -143,7 +143,7 @@ export default function SidebarMenuItemModal({
       title={
         <ModalTitle
           icon={<MenuOutlined className="text-blue-500" />}
-          title={`${initialItem ? "编辑" : "新增"}${section === "list" ? "横栏入口" : "四宫格入口"}`}
+          title={`${initialItem ? "编辑" : "新增"}${section === "list" ? "横栏入口" : "宫格入口"}`}
         />
       }
       onCancel={onCancel}

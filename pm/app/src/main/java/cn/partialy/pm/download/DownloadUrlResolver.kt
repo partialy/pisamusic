@@ -1,6 +1,10 @@
 package cn.partialy.pm.download
 
 import cn.partialy.pm.model.*
+import cn.partialy.pm.network.api.MusicLinkDownloadRequest
+import cn.partialy.pm.network.api.SystemApiService
+import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
+import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.kw.KwRepository
@@ -9,6 +13,7 @@ import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
+import com.google.gson.JsonElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -36,7 +41,56 @@ class DownloadUrlResolver @Inject constructor(
     private val kwRepository: KwRepository,
     private val cloudRepository: CloudMusicRepository,
     private val musicServiceRepository: MusicServiceRepository,
+    private val systemApi: SystemApiService,
+    private val deviceRequest: DeviceBoundSystemRequest,
 ) {
+    suspend fun resolvePrepared(song: SongInfo, batchId: String, taskId: String): ResolvedDownloadUrl {
+        val response = deviceRequest.execute { authorization, token ->
+            val result = systemApi.getPreparedDownloadLink(song.type.toCanonicalSource(), authorization, token, MusicLinkDownloadRequest(batchId, taskId))
+            if (!result.isSuccessful) {
+                if (result.code() == 409) {
+                    val raw = result.errorBody()?.string().orEmpty()
+                    val message = runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull().orEmpty()
+                    throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" })
+                }
+                throw HttpException(result)
+            }
+            result
+        }
+        val body = response.body() ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
+        val actual = playbackQualityChoiceFromKey(response.headers()["x-pm-download-quality"])
+            ?: throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+        val data = body.get("data")
+        val nested = data?.takeIf { it.isJsonObject }?.asJsonObject
+        val wy = data?.takeIf { song.type == SongType.WY && it.isJsonArray }?.asJsonArray
+            ?.asSequence()?.filter { it.isJsonObject }?.map { it.asJsonObject }
+            ?.firstOrNull { !it.get("url").firstUrl().isNullOrBlank() }
+        val raw = when (song.type) {
+            SongType.KG -> nested?.get("url").firstUrl() ?: nested?.get("backupUrl").firstUrl()
+                ?: body.get("url").firstUrl() ?: body.get("backupUrl").firstUrl()
+            SongType.WY -> wy?.get("url").firstUrl()
+            SongType.CLOUD -> body.get("url").firstUrl()
+            else -> data.firstUrl()
+        }
+        val url = raw?.toHttpUrlOrNull() ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
+            throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
+        }
+        val reported = wy?.get("type").firstUrl() ?: body.get("extName").firstUrl() ?: body.get("format").firstUrl()
+        val extension = safeAudioExtension(reported)
+            ?: if (actual is DownloadQualityChoice.MusicService) musicServiceExtension(url, actual)
+            else safeAudioExtension(url.pathSegments.lastOrNull()?.substringAfterLast('.', ""))
+                ?: if (downloadQualityRank(actual) >= 2) "flac" else "mp3"
+        return ResolvedDownloadUrl(url.toString(), actual, extension)
+    }
+
+    private fun JsonElement?.firstUrl(): String? = when {
+        this == null -> null
+        isJsonPrimitive && asJsonPrimitive.isString -> asString.trim().takeIf { it.isNotEmpty() }
+        isJsonArray -> asJsonArray.firstNotNullOfOrNull { it.takeIf { value -> value.isJsonPrimitive }?.firstUrl() }
+        else -> null
+    }
+
     suspend fun resolve(song: SongInfo, requested: DownloadQualityChoice, access: MusicQualityAccessState): ResolvedDownloadUrl {
         if (!requested.canDownload(song.type)) throw DownloadResolutionException(DownloadFailureKind.ACCESS)
         val candidates = downloadQualityCandidates(song.type, requested, access).ifEmpty { listOf(requested) }
@@ -78,7 +132,7 @@ class DownloadUrlResolver @Inject constructor(
                 val source = requireNotNull(MusicServiceSource.forSongType(song.type))
                 val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.DOWNLOAD, acceptedDownload = true)
                     ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
-                raw = musicServiceRepository.getUrl(source, song.id, choice.quality, runtime, songExtra = song.musicServiceExtra)
+                raw = musicServiceRepository.getUrl(source, song.id, choice.quality, runtime, songExtra = song.musicServiceExtra, usePlaybackProxy = false)
                 val stream = raw.toHttpUrlOrNull() ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
                 extension = musicServiceExtension(stream, choice)
             }

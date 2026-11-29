@@ -22,6 +22,18 @@ import retrofit2.http.Header
 import retrofit2.http.Query
 
 interface KgApiService {
+    @GET("search")
+    suspend fun searchForCommentId(@Query("keywords") keywords: String, @Query("pagesize") pageSize: Int): com.google.gson.JsonObject
+
+    @GET("comment/music")
+    suspend fun songComments(@Query("mixsongid") id: String, @Query("page") page: Int, @Query("pagesize") size: Int): com.google.gson.JsonObject
+
+    @GET("comment/floor")
+    suspend fun songCommentReplies(
+        @Query("mixsongid") id: String, @Query("special_id") specialId: String, @Query("tid") parentId: String,
+        @Query("page") page: Int, @Query("pagesize") size: Int,
+    ): com.google.gson.JsonObject
+
     @GET("register/dev")
     suspend fun registerDev(
         @Header("X-PM-Playback-Trace-Id") playbackTraceId: String? = null,

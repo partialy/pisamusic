@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Avatar,
@@ -17,6 +17,7 @@ import {
 import {
   AlertOutlined,
   ApiOutlined,
+  AppstoreOutlined,
   BgColorsOutlined,
   BugOutlined,
   CalendarOutlined,
@@ -30,6 +31,7 @@ import {
   ExportOutlined,
   FileTextOutlined,
   FolderOutlined,
+  FormOutlined,
   GiftOutlined,
   GlobalOutlined,
   KeyOutlined,
@@ -52,7 +54,7 @@ import {
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
 import dayjs from "dayjs";
-import { bgPresets, colorPresets, getAdminThemeConfig } from "../constants/theme";
+import { colorPresets, getAdminThemeConfig } from "../constants/theme";
 import { loadTheme, saveTheme } from "../utils/themeStorage";
 import { usePrefersDark } from "../hooks/usePrefersDark";
 import { useAuth } from "../auth/AuthContext";
@@ -64,9 +66,14 @@ import {
   type AdminPageActions,
 } from "./AdminLayoutContext";
 import {
+  ADMIN_GROUP_KEYS,
   ADMIN_ROUTES,
+  ADMIN_SUBGROUP_KEYS,
+  GROUP_TITLE_MAP,
+  SUBGROUP_TITLE_MAP,
   findAdminRouteByKey,
   findAdminRouteByPath,
+  type AdminRouteKey,
 } from "../router/adminRoutes";
 import JsonExportModal from "../components/modals/JsonExportModal";
 import ChangePasswordModal from "../components/modals/ChangePasswordModal";
@@ -103,7 +110,6 @@ export default function AdminLayout() {
   const activeReleaseTask = releaseTasks.find((item) => item.state === "running") ?? releaseTasks.find((item) => item.state === "queued");
 
   const [themeColor, setThemeColor] = useState(initialTheme.themeColor);
-  const [bgIndex, setBgIndex] = useState(initialTheme.bgIndex);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
@@ -115,96 +121,219 @@ export default function AdminLayout() {
   );
   const currentTab = currentRoute.key;
 
-  const [openKeys, setOpenKeys] = useState<string[]>(() => {
-    return currentRoute.groupKey
-      ? [currentRoute.groupKey]
-      : ["user_group", "media_group", "operation_group", "maintenance_group", "system_group"];
-  });
+  const [openKeys, setOpenKeys] = useState<string[]>(() => [
+    ...ADMIN_GROUP_KEYS,
+    ...ADMIN_SUBGROUP_KEYS,
+  ]);
 
   useEffect(() => {
-    if (currentRoute.groupKey) {
-      setOpenKeys((prev) => (prev.includes(currentRoute.groupKey!) ? prev : [...prev, currentRoute.groupKey!]));
-    }
-  }, [currentRoute.groupKey]);
+    const keys: string[] = [];
+    if (currentRoute.groupKey) keys.push(currentRoute.groupKey);
+    if (currentRoute.subGroupKey) keys.push(currentRoute.subGroupKey);
+    if (keys.length === 0) return;
+    setOpenKeys((prev) => {
+      const next = [...prev];
+      let changed = false;
+      for (const key of keys) {
+        if (!next.includes(key)) {
+          next.push(key);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [currentRoute.groupKey, currentRoute.subGroupKey]);
 
   useEffect(() => {
-    saveTheme({ themeColor, bgIndex });
-  }, [themeColor, bgIndex]);
+    saveTheme({ themeColor });
+  }, [themeColor]);
 
   const registerPageActions = useCallback((actions: AdminPageActions | null) => {
     setPageActions(actions);
   }, []);
 
-  const menuItems: MenuProps["items"] = useMemo(
-    () => [
-      { key: "dashboard", icon: <DashboardOutlined />, label: "仪表盘" },
-      { key: "apiDocs", icon: <ApiOutlined />, label: "接口文档" },
+  const menuItems: MenuProps["items"] = useMemo(() => {
+    const leaf = (key: AdminRouteKey, icon: ReactNode) => {
+      const route = findAdminRouteByKey(key);
+      return { key, icon, label: route?.title ?? key };
+    };
+
+    return [
+      leaf("dashboard", <DashboardOutlined />),
+      leaf("apiDocs", <ApiOutlined />),
+      leaf("tasks", <CloudUploadOutlined />),
       {
-        key: "user_group",
+        key: "account_group",
         icon: <TeamOutlined />,
-        label: "用户中心",
+        label: GROUP_TITLE_MAP.account_group,
         children: [
-          { key: "users", icon: <UserOutlined />, label: "用户管理" },
-          { key: "userPermissions", icon: <SafetyOutlined />, label: "用户权限" },
-          { key: "verificationCodes", icon: <KeyOutlined />, label: "验证码记录" },
-          { key: "listeningLevels", icon: <TrophyOutlined />, label: "听歌等级" },
-          { key: "devices", icon: <DesktopOutlined />, label: "设备管理" },
+          {
+            key: "account_identity",
+            icon: <UserOutlined />,
+            label: SUBGROUP_TITLE_MAP.account_identity,
+            children: [
+              leaf("users", <UserOutlined />),
+              leaf("userAssets", <UserOutlined />),
+              leaf("vipOperations", <TrophyOutlined />),
+              leaf("verificationCodes", <KeyOutlined />),
+              leaf("listeningLevels", <TrophyOutlined />),
+            ],
+          },
+          {
+            key: "account_permission",
+            icon: <SafetyOutlined />,
+            label: SUBGROUP_TITLE_MAP.account_permission,
+            children: [
+              leaf("downloadPermissions", <SafetyOutlined />),
+              leaf("downloadQuota", <DownloadOutlined />),
+            ],
+          },
+          {
+            key: "account_device",
+            icon: <DesktopOutlined />,
+            label: SUBGROUP_TITLE_MAP.account_device,
+            children: [
+              leaf("devices", <DesktopOutlined />),
+              leaf("messages", <MessageOutlined />),
+            ],
+          },
         ],
       },
       {
-        key: "media_group",
+        key: "content_group",
         icon: <CustomerServiceOutlined />,
-        label: "曲库与资源",
+        label: GROUP_TITLE_MAP.content_group,
         children: [
-          { key: "cloudMusic", icon: <CustomerServiceOutlined />, label: "网盘音乐" },
-          { key: "musicSources", icon: <CustomerServiceOutlined />, label: "音源配置" },
-          { key: "songDownloads", icon: <DownloadOutlined />, label: "歌曲下载" },
-          { key: "shares", icon: <ShareAltOutlined />, label: "分享管理" },
-          { key: "listenTogether", icon: <TeamOutlined />, label: "一起听管理" },
-          { key: "files", icon: <FolderOutlined />, label: "文件管理" },
+          {
+            key: "content_assets",
+            icon: <FolderOutlined />,
+            label: SUBGROUP_TITLE_MAP.content_assets,
+            children: [
+              leaf("musicSources", <CustomerServiceOutlined />),
+              leaf("musicCache", <DatabaseOutlined />),
+              leaf("cloudMusic", <CloudUploadOutlined />),
+              leaf("files", <FolderOutlined />),
+            ],
+          },
+          {
+            key: "content_interaction",
+            icon: <ShareAltOutlined />,
+            label: SUBGROUP_TITLE_MAP.content_interaction,
+            children: [
+              leaf("shares", <ShareAltOutlined />),
+              leaf("listenTogether", <TeamOutlined />),
+            ],
+          },
         ],
       },
       {
         key: "operation_group",
         icon: <RocketOutlined />,
-        label: "运营与发布",
+        label: GROUP_TITLE_MAP.operation_group,
         children: [
-          { key: "websiteRecords", icon: <GlobalOutlined />, label: "官网记录" },
-          { key: "appShareRecords", icon: <ShareAltOutlined />, label: "分享记录" },
-          { key: "update", icon: <CloudUploadOutlined />, label: "版本发布" },
-          { key: "announcements", icon: <NotificationOutlined />, label: "公告管理" },
-          { key: "sidebarMenus", icon: <MenuOutlined />, label: "侧栏菜单" },
-          { key: "businessPages", icon: <MobileOutlined />, label: "业务页面" },
-          { key: "content", icon: <FileTextOutlined />, label: "内容与协议" },
-          { key: "redemptionCodes", icon: <GiftOutlined />, label: "兑换码管理" },
-          { key: "checkin", icon: <CalendarOutlined />, label: "签到管理" },
+          {
+            key: "operation_publish",
+            icon: <CloudUploadOutlined />,
+            label: SUBGROUP_TITLE_MAP.operation_publish,
+            children: [
+              leaf("update", <CloudUploadOutlined />),
+              leaf("announcements", <NotificationOutlined />),
+              leaf("content", <FileTextOutlined />),
+              leaf("appShare", <ShareAltOutlined />),
+            ],
+          },
+          {
+            key: "operation_display",
+            icon: <BgColorsOutlined />,
+            label: SUBGROUP_TITLE_MAP.operation_display,
+            children: [
+              leaf("sidebarMenus", <MenuOutlined />),
+              leaf("businessPages", <MobileOutlined />),
+            ],
+          },
+          {
+            key: "operation_growth",
+            icon: <RocketOutlined />,
+            label: SUBGROUP_TITLE_MAP.operation_growth,
+            children: [
+              leaf("redemptionCodes", <GiftOutlined />),
+              leaf("checkin", <CalendarOutlined />),
+            ],
+          },
         ],
       },
       {
-        key: "maintenance_group",
+        key: "analytics_group",
         icon: <AlertOutlined />,
-        label: "监控与运维",
+        label: GROUP_TITLE_MAP.analytics_group,
         children: [
-          { key: "feedback", icon: <MessageOutlined />, label: "反馈管理" },
-          { key: "faultReports", icon: <BugOutlined />, label: "故障管理" },
+          {
+            key: "analytics_traffic",
+            icon: <GlobalOutlined />,
+            label: SUBGROUP_TITLE_MAP.analytics_traffic,
+            children: [
+              leaf("websiteRecords", <GlobalOutlined />),
+              leaf("appShareRecords", <ShareAltOutlined />),
+            ],
+          },
+          {
+            key: "analytics_download",
+            icon: <DownloadOutlined />,
+            label: SUBGROUP_TITLE_MAP.analytics_download,
+            children: [leaf("songDownloads", <DownloadOutlined />)],
+          },
+          {
+            key: "analytics_feedback",
+            icon: <MessageOutlined />,
+            label: SUBGROUP_TITLE_MAP.analytics_feedback,
+            children: [
+              leaf("feedback", <MessageOutlined />),
+              leaf("faultReports", <BugOutlined />),
+            ],
+          },
         ],
       },
       {
         key: "system_group",
         icon: <SettingOutlined />,
-        label: "系统设置",
+        label: GROUP_TITLE_MAP.system_group,
         children: [
-          { key: "system", icon: <SettingOutlined />, label: "系统配置" },
-          { key: "appShare", icon: <ShareAltOutlined />, label: "App分享" },
-          { key: "dynamicConfig", icon: <ControlOutlined />, label: "动态配置" },
-          { key: "runtimeConfig", icon: <SlidersOutlined />, label: "运行策略" },
-          { key: "encryption", icon: <SafetyCertificateOutlined />, label: "加密白名单" },
-          { key: "databaseMigration", icon: <DatabaseOutlined />, label: "数据迁移" },
+          {
+            key: "system_app",
+            icon: <AppstoreOutlined />,
+            label: SUBGROUP_TITLE_MAP.system_app,
+            children: [
+              leaf("systemAvailability", <SettingOutlined />),
+              leaf("systemEmail", <NotificationOutlined />),
+              leaf("systemBootstrap", <DesktopOutlined />),
+              leaf("systemFeedbackForm", <FormOutlined />),
+              leaf("systemDiscover", <GlobalOutlined />),
+            ],
+          },
+          {
+            key: "system_gateway",
+            icon: <ApiOutlined />,
+            label: SUBGROUP_TITLE_MAP.system_gateway,
+            children: [
+              leaf("systemGateway", <ApiOutlined />),
+              leaf("encryption", <SafetyCertificateOutlined />),
+              leaf("decryptTool", <KeyOutlined />),
+            ],
+          },
+          {
+            key: "system_runtime",
+            icon: <DatabaseOutlined />,
+            label: SUBGROUP_TITLE_MAP.system_runtime,
+            children: [
+              leaf("dynamicConfig", <ControlOutlined />),
+              leaf("runtimeConfig", <SlidersOutlined />),
+              leaf("databaseMigration", <DatabaseOutlined />),
+            ],
+          },
         ],
       },
-    ],
-    [],
-  );
+    ];
+  }, []);
 
   const handleMenuClick: MenuProps["onClick"] = ({ key }) => {
     const route = findAdminRouteByKey(key);
@@ -218,27 +347,6 @@ export default function AdminLayout() {
     <div className="w-64 p-2 space-y-4">
       <div>
         <Text strong className="text-xs text-slate-500 uppercase tracking-wider block mb-2">
-          背景色调
-        </Text>
-        <div className="grid grid-cols-4 gap-2">
-          {bgPresets.map((bg, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                setBgIndex(idx);
-                saveTheme({ themeColor, bgIndex: idx });
-              }}
-              className={`h-7 rounded-lg border-2 transition-all ${
-                bgIndex === idx ? "border-slate-800 scale-110 shadow-sm" : "border-transparent hover:scale-105"
-              } bg-gradient-to-r ${bg.base}`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <Text strong className="text-xs text-slate-500 uppercase tracking-wider block mb-2">
           主色调 (Theme Color)
         </Text>
         <div className="grid grid-cols-4 gap-2">
@@ -248,7 +356,7 @@ export default function AdminLayout() {
               type="button"
               onClick={() => {
                 setThemeColor(color);
-                saveTheme({ themeColor: color, bgIndex });
+                saveTheme({ themeColor: color });
               }}
               className={`h-7 rounded-lg border-2 transition-all ${
                 themeColor === color ? "border-slate-800 scale-110 shadow-sm" : "border-transparent hover:scale-105"
@@ -272,7 +380,7 @@ export default function AdminLayout() {
               value={colorPresets.includes(themeColor) ? "#ffffff" : themeColor}
               onChange={(e) => {
                 setThemeColor(e.target.value);
-                saveTheme({ themeColor: e.target.value, bgIndex });
+                saveTheme({ themeColor: e.target.value });
               }}
               className="absolute inset-[-10px] w-12 h-12 opacity-0 cursor-pointer"
             />
@@ -370,20 +478,8 @@ export default function AdminLayout() {
     >
       <AdminLayoutContext.Provider value={{ themeColor, registerPageActions }}>
         <div className="relative min-h-dvh w-full font-sans text-slate-800 dark:text-slate-100">
-          {/* Background Gradients */}
-          <div
-            className={`fixed inset-0 z-[-1] bg-gradient-to-br ${bgPresets[bgIndex].base} ${bgPresets[bgIndex].darkBase} transition-colors duration-700`}
-          >
-            <div
-              className={`absolute top-[-10%] left-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob1} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_8s_ease-in-out_infinite] transition-colors duration-700`}
-            />
-            <div
-              className={`absolute top-[20%] right-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob2} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_10s_ease-in-out_infinite_reverse] transition-colors duration-700`}
-            />
-            <div
-              className={`absolute bottom-[-20%] left-[20%] w-96 h-96 ${bgPresets[bgIndex].blob3} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_9s_ease-in-out_infinite] transition-colors duration-700`}
-            />
-          </div>
+          {/* 纯色背景：浅色纯白、深色纯深，无渐变光斑 */}
+          <div className="fixed inset-0 z-[-1] bg-white dark:bg-slate-950" />
 
           <Layout className="min-h-dvh bg-transparent">
             {/* Mobile Drawer Navigation */}
@@ -422,6 +518,14 @@ export default function AdminLayout() {
                       <>
                         <span className="text-slate-400 text-sm font-medium">
                           {currentRoute.groupTitle}
+                        </span>
+                        <span className="text-slate-300 text-xs">/</span>
+                      </>
+                    )}
+                    {currentRoute.subGroupTitle && (
+                      <>
+                        <span className="text-slate-400 text-sm font-medium">
+                          {currentRoute.subGroupTitle}
                         </span>
                         <span className="text-slate-300 text-xs">/</span>
                       </>

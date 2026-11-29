@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 渲染侧栏内置固定项配置、多区块动态横栏、四宫格入口，并处理网页与 App 原生页面跳转。
+ * 渲染侧栏内置固定项、多区块动态横栏及宫格入口，并处理网页与 App 原生页面跳转。
  */
 class DrawerDynamicMenusController(
     private val activity: FragmentActivity,
@@ -50,6 +50,7 @@ class DrawerDynamicMenusController(
     private val closeDrawer: () -> Unit,
     private val openScan: () -> Unit,
     private val openDiscover: () -> Unit,
+    private val businessUnread: () -> Int = { 0 },
 ) {
     private var clickJob: Job? = null
     private var destroyed = false
@@ -114,6 +115,13 @@ class DrawerDynamicMenusController(
         SidebarIconBinder.bindBuiltinIcon(iconView, item, defaultIconResId)
     }
 
+    /** 反馈入口红点同时受后台 dot_once 配置与账号级未读回复驱动 */
+    private fun shouldShowRedDot(state: SidebarMenuUiState, item: SidebarMenuItemDto): Boolean {
+        if (state.shouldShowRedDot(item)) return true
+        val isFeedbackAction = item.openType == SidebarMenuUiState.OPEN_APP_ACTION && item.actionKey == "feedback"
+        return isFeedbackAction && businessUnread() > 0
+    }
+
     private fun renderListSections(state: SidebarMenuUiState) {
         val container = binding.drawerDynamicListSectionContainer
         container.removeAllViews()
@@ -143,7 +151,7 @@ class DrawerDynamicMenusController(
                 SidebarIconBinder.bindListIcon(row.itemIcon, item)
                 row.itemTitle.text = item.name
 
-                val showRedDot = state.shouldShowRedDot(item)
+                val showRedDot = shouldShowRedDot(state, item)
                 val showSubtitleText =
                     item.badgeType == SidebarMenuUiState.BADGE_TEXT && item.subtitleText.isNotBlank()
                 row.itemSubtitleText.isVisible = showSubtitleText && !showRedDot
@@ -176,7 +184,8 @@ class DrawerDynamicMenusController(
         val targetContainer = if (isBottom) bottomContainer else topContainer
         targetCard.isVisible = true
 
-        state.gridSection.items.chunked(4).forEach { rowItems ->
+        val columns = state.gridSection.columns
+        state.gridSection.items.chunked(columns).forEach { rowItems ->
             val rowLayout = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -188,11 +197,11 @@ class DrawerDynamicMenusController(
                 val cell = ItemDrawerGridEntryBinding.inflate(activity.layoutInflater, rowLayout, false)
                 SidebarIconBinder.bindGridIcon(cell.gridIcon, item)
                 cell.gridTitle.text = item.name
-                cell.gridRedDot.isVisible = state.shouldShowRedDot(item)
+                cell.gridRedDot.isVisible = shouldShowRedDot(state, item)
                 cell.root.setOnClickListener { onItemClick(item) }
                 rowLayout.addView(cell.root)
             }
-            repeat(4 - rowItems.size) {
+            repeat(columns - rowItems.size) {
                 val spacer = Space(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 }

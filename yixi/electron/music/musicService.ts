@@ -3,6 +3,7 @@ import path from "node:path";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
 import type { TrackSnapshot } from "../database/types";
 import { reserveLocalPlayback } from "../download/localPlaybackReservation";
+import { requestMusicProxy, requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
   getCachedBootstrapSync,
@@ -22,9 +23,7 @@ import {
   type TrialMusicSource,
 } from "../../src/musicQuality/musicSourceRuntime";
 import {
-  canFallbackFromMusicService,
   getMusicServiceUrl,
-  resolveMusicServiceBaseUrl,
   searchMusicService,
 } from "./musicServiceClient";
 import { toSourceQualityParams } from "./quality";
@@ -213,6 +212,9 @@ export async function resolveMusicUrl(params: MusicUrlParams) {
 
 async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
   if (params.source === "cloud") {
+    if (getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes("cloud")) {
+      return (await requestMusicProxy<{ url: string }>("/cloud/song/url", "play", { body: { id: params.id } })).payload;
+    }
     const playInfo = await getCloudMusicPlayUrl(params.id);
     return { url: playInfo.url };
   }
@@ -223,12 +225,20 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
 
   switch (params.source) {
     case "kg":
+      if (bootstrap?.musicLinkProxy?.desktop?.includes("kg")) {
+        return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" });
+      }
       return resolveKgMusicUrl(endpoints, params.id, quality?.quality);
     case "wy":
+      if (bootstrap?.musicLinkProxy?.desktop?.includes("wy")) {
+        return quality?.level
+          ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP })
+          : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP });
+      }
       return resolveWyMusicUrl(endpoints, params.id, quality || {});
     case "kw":
       return {
-        url: await resolveKwMusicUrl(endpoints, params.id, quality?.quality, bootstrap),
+        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play" }),
       };
     default: {
       if (isTrialMusicSource(params.source)) {
@@ -430,7 +440,9 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload) {
   if (!id) return "";
 
   if (track.source === "cloud") {
-    const playInfo = await getCloudMusicPlayUrl(id);
+    const playInfo = getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes("cloud")
+      ? (await requestMusicProxy<{ url: string }>("/cloud/song/url", "play", { body: { id } })).payload
+      : await getCloudMusicPlayUrl(id);
     return playInfo.url || "";
   }
 
@@ -456,47 +468,12 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload) {
     case "kw":
       return typeof response?.url === "string" ? response.url : "";
     case "kg":
-      return firstString(response?.url) || firstString(response?.backupUrl) || "";
+      return firstString(response?.data?.url) || firstString(response?.data?.backupUrl)
+        || firstString(response?.url) || firstString(response?.backupUrl) || "";
     case "wy":
       return firstString(response?.data?.map((item: { url?: string }) => item.url)) || "";
     default:
       return typeof response?.url === "string" ? response.url : "";
-  }
-}
-
-async function resolveKwMusicUrl(
-  endpoints: Awaited<ReturnType<typeof getRuntimeEndpointsCached>>,
-  id: string,
-  explicitQuality: string | undefined,
-  bootstrap: ReturnType<typeof getCachedBootstrapSync>,
-): Promise<string> {
-  const kuwo = getKuwoRouteConfig(bootstrap);
-  const resolveLegacy = async () => {
-    const res: any = await requestSignedGateway(
-      buildUrl(endpoints.kwProxy, "/song/url", {
-        id,
-        quality: explicitQuality || "exhigh",
-      }),
-    );
-    return typeof res?.url === "string" ? res.url : "";
-  };
-
-  if (kuwo.playbackRoute === "legacy") {
-    return resolveLegacy();
-  }
-  if (kuwo.playbackRoute === "music-service") {
-    return getMusicServiceUrl("kw", id, explicitQuality ?? null, { capability: "play" });
-  }
-  if (!resolveMusicServiceBaseUrl("kw", "play")) {
-    return resolveLegacy();
-  }
-  try {
-    return await getMusicServiceUrl("kw", id, explicitQuality ?? null, { capability: "play" });
-  } catch (error) {
-    if (canFallbackFromMusicService(error)) {
-      return resolveLegacy();
-    }
-    throw error;
   }
 }
 
@@ -541,6 +518,8 @@ async function resolveKgMusicUrl(
   return requestSignedGateway(proxyUrl);
 }
 
+const WY_PLAYBACK_REAL_IP = "116.25.146.177";
+
 async function resolveWyMusicUrl(
   endpoints: Awaited<ReturnType<typeof getRuntimeEndpointsCached>>,
   id: string,
@@ -548,8 +527,8 @@ async function resolveWyMusicUrl(
 ) {
   const endpoint = quality.level ? "/song/url/v1" : "/song/url";
   const params = quality.level
-    ? { id, level: quality.level, realIP: "116.25.146.177" }
-    : { id, br: quality.br ?? 128000, realIP: "116.25.146.177" };
+    ? { id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP }
+    : { id, br: quality.br ?? 128000, realIP: WY_PLAYBACK_REAL_IP };
   return requestSignedGateway(buildUrl(endpoints.wyProxy, endpoint, params));
 }
 

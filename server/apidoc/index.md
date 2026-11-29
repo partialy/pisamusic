@@ -69,6 +69,8 @@
 | Android 冷启动聚合初始化 | `POST` | `/api/config/startup` | 可选 User Token (加密) | [./config/startup.md](./config/startup.md) |
 | PC 桌面端冷启动聚合初始化 | `POST` | `/api/config/desktop-startup` | 可选 User Token (加密) | [./config/desktopStartup.md](./config/desktopStartup.md) |
 | 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
+| 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
+| 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
 | 获取双端最新发布信息 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |
 | 获取 PC 自动更新配置文件 | `GET` | `/api/config/desktop-updates/:platform/:arch/latest.yml` | 无 (明文重定向) | [./config/getDesktopUpdateLatestYml.md](./config/getDesktopUpdateLatestYml.md) |
@@ -80,12 +82,14 @@
 | 获取侧栏动态菜单配置 | `GET` | `/api/config/sidebar-menu` | 无 (加密) | [./config/getSidebarMenu.md](./config/getSidebarMenu.md) |
 | 校验后台 H5 预览令牌 | `GET` | `/api/config/h5-preview/verify` | 无 (明文) | [./businessPages/overview.md](./businessPages/overview.md) |
 | 获取单条动态配置 | `GET` | `/api/config/get` | 无 (明文) | [./config/getDynamicConfig.md](./config/getDynamicConfig.md) |
+| H5 音质说明 | `GET` | `/api/config/h5-music-sources` | 无 (强制明文) | [./config/getH5MusicSources.md](./config/getH5MusicSources.md) |
 | 获取用户服务协议 | `GET` | `/api/config/agreement` | 无 (明文) | [./config/getAgreement.md](./config/getAgreement.md) |
 | 获取隐私政策 | `GET` | `/api/config/privacy-policy` | 无 (明文) | [./config/getPrivacyPolicy.md](./config/getPrivacyPolicy.md) |
 | 获取系统公告列表 | `GET` | `/api/config/announcements` | 无 (明文) | [./config/getAnnouncements.md](./config/getAnnouncements.md) |
 | 获取版本更新历史列表（分页） | `GET` | `/api/config/releases/history` | 无 (明文) | [./config/getReleaseHistory.md](./config/getReleaseHistory.md) |
 | 获取指定版本详细信息 | `GET` | `/api/config/releases/detail` | 无 (明文) | [./config/getReleaseDetail.md](./config/getReleaseDetail.md) |
 | 获取关于软件信息 | `GET` | `/api/config/about` | 无 (明文) | [./config/getAbout.md](./config/getAbout.md) |
+| 获取反馈表单配置 | `GET` | `/api/config/feedback-form` | 无 (明文) | [./config/getFeedbackForm.md](./config/getFeedbackForm.md) |
 
 ---
 
@@ -160,13 +164,15 @@
 
 ## 7. 用户反馈模块 (`/api/feedback`)
 
-收集用户反馈问题、截图凭证及设备环境。
+收集登录用户反馈问题、截图凭证及设备环境，支持后台一次性回复与未读提醒。提交、记录与已读接口均强制账号 JWT。
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| 提交用户反馈 (支持图片附件) | `POST` | `/api/feedback` | 可选 User/Device Token (Form-Data) | [./feedback/submitFeedback.md](./feedback/submitFeedback.md) |
-| 分页查询我的反馈记录 | `GET` | `/api/feedback` | User Token 或 Device Token | [./feedback/listFeedback.md](./feedback/listFeedback.md) |
-| 查看单条反馈详情 | `GET` | `/api/feedback/:id` | User Token 或 Device Token | [./feedback/getFeedbackDetail.md](./feedback/getFeedbackDetail.md) |
+| 提交用户反馈 v2（配置驱动，推荐） | `POST` | `/api/feedback/v2` | User Token (Form-Data) | [./feedback/submitFeedbackV2.md](./feedback/submitFeedbackV2.md) |
+| 提交用户反馈（旧路径，已强制登录） | `POST` | `/api/feedback` | User Token (Form-Data) | [./feedback/submitFeedback.md](./feedback/submitFeedback.md) |
+| 分页查询我的反馈记录 | `GET` | `/api/feedback` | User Token | [./feedback/listFeedback.md](./feedback/listFeedback.md) |
+| 查看单条反馈详情 | `GET` | `/api/feedback/:id` | User Token | [./feedback/getFeedbackDetail.md](./feedback/getFeedbackDetail.md) |
+| 标记反馈回复已读 | `POST` | `/api/feedback/replies/mark-read` | User Token | [./feedback/markFeedbackRepliesRead.md](./feedback/markFeedbackRepliesRead.md) |
 
 ---
 
@@ -242,6 +248,10 @@
 | 保存系统配置片段 | `POST` | `/api/admin/app-config-sections` | [./admin/saveAppConfigSections.md](./admin/saveAppConfigSections.md) |
 | 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
+| 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
+| 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
+| 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
+| 清空全部取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/clear` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 获取加密白名单配置 | `GET` | `/api/admin/encryption-config` | [./admin/getEncryptionConfig.md](./admin/getEncryptionConfig.md) |
 | 更新加密白名单配置 | `POST` | `/api/admin/encryption-config` | [./admin/saveEncryptionConfig.md](./admin/saveEncryptionConfig.md) |
 
@@ -328,8 +338,13 @@
 | :--- | :--- | :--- | :--- |
 | 分页查询用户反馈列表 | `GET` | `/api/admin/feedback` | [./admin/listFeedback.md](./admin/listFeedback.md) |
 | 查看用户反馈详情 | `GET` | `/api/admin/feedback/:id` | [./admin/getFeedbackDetail.md](./admin/getFeedbackDetail.md) |
+| 回复用户反馈（一次性） | `POST` | `/api/admin/feedback/:id/reply` | [./admin/replyFeedback.md](./admin/replyFeedback.md) |
+| 获取反馈回复图片上传凭证 | `POST` | `/api/admin/feedback/:id/reply-images/upload-token` | [./admin/feedbackReplyImageUploadToken.md](./admin/feedbackReplyImageUploadToken.md) |
+| 登记反馈回复图片 | `POST` | `/api/admin/feedback/:id/reply-images/complete` | [./admin/feedbackReplyImageComplete.md](./admin/feedbackReplyImageComplete.md) |
 | 更新用户反馈处理状态 | `PATCH` | `/api/admin/feedback/:id/status` | [./admin/updateFeedbackStatus.md](./admin/updateFeedbackStatus.md) |
 | 删除用户反馈记录及附件 | `DELETE` | `/api/admin/feedback/:id` | [./admin/deleteFeedback.md](./admin/deleteFeedback.md) |
+| 读取反馈表单配置 | `GET` | `/api/admin/feedback-form` | [./admin/getFeedbackFormConfig.md](./admin/getFeedbackFormConfig.md) |
+| 保存反馈表单配置 | `PUT` | `/api/admin/feedback-form` | [./admin/saveFeedbackFormConfig.md](./admin/saveFeedbackFormConfig.md) |
 
 ### 13.10 故障上报管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |

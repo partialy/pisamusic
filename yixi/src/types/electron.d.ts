@@ -340,13 +340,26 @@ type FeedbackImagePayload = {
   data: ArrayBuffer;
 };
 
-type FeedbackType = "bug" | "suggestion" | "account" | "other";
-type FeedbackStatus = "pending" | "processed";
+type FeedbackType = string;
+type FeedbackStatus = "pending" | "replied" | "processed";
+
+type FeedbackFormTypeOption = {
+  value: string;
+  label: string;
+  hint: string;
+};
+
+type FeedbackFormConfig = {
+  types: FeedbackFormTypeOption[];
+  maxDescriptionLength: number;
+  maxImageBytes: number;
+  maxImages: number;
+};
 
 type FeedbackPayload = {
   feedback_type: FeedbackType;
   description: string;
-  contact?: string;
+  remark?: string;
   device?: Record<string, unknown>;
   images?: FeedbackImagePayload[];
 };
@@ -359,9 +372,27 @@ type ClientFeedbackItem = {
   contact: string | null;
   status: FeedbackStatus;
   processedAt: string | null;
+  remark: string | null;
+  replyContent: string | null;
+  replyImages: string[];
+  repliedAt: string | null;
+  replyRead: boolean;
   imageCount: number;
   firstImageUrl: string | null;
   images: string[];
+};
+
+type UnreadFeedbackReplyItem = {
+  id: string;
+  feedbackType: FeedbackType;
+  replyPreview: string;
+  repliedAt: string;
+};
+
+type UnreadFeedbackReplies = {
+  total: number;
+  limit: number;
+  items: UnreadFeedbackReplyItem[];
 };
 
 type ClientFeedbackListResult = {
@@ -851,6 +882,9 @@ type ElectronIpcApi = {
   submitFeedback: (payload: FeedbackPayload) => Promise<{ id: string; createdAt: string }>;
   listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
   getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;
+  getFeedbackFormConfig: () => Promise<FeedbackFormConfig>;
+  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) => Promise<number>;
+  takeUnreadFeedbackReplies: (consume?: boolean) => Promise<UnreadFeedbackReplies | null>;
   getAccountSession: () => Promise<AccountSession>;
   uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
@@ -883,6 +917,8 @@ type ElectronIpcApi = {
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
+  listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
+  resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
   getWyPersonalizedNewSongs: <T = any>(payload?: WyPersonalizedNewSongParams) => Promise<T>;
   getKgDailyRecommend: <T = any>(platform?: string) => Promise<T>;

@@ -1,6 +1,6 @@
 # 分页查询用户反馈列表
 
-管理后台分页查询用户提交的问题反馈列表，支持按处理状态（`pending` / `processed`）、问题类型和关键词筛选。
+管理后台分页查询用户提交的问题反馈列表，支持按状态（`pending` / `replied` / `processed`）、类型、是否已回复和关键词筛选。
 
 - **请求方法**：`GET`
 - **请求路径**：`/api/admin/feedback`
@@ -15,9 +15,10 @@
 
 | 参数名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `status` | `string` | 否 | 状态过滤：`pending`（待处理）或 `processed`（已处理） |
-| `type` | `string` | 否 | 类型过滤：`bug` / `playback` / `ui` / `feature` / `other` |
-| `keyword` | `string` | 否 | 描述或联系方式模糊搜索 |
+| `status` | `string` | 否 | 状态过滤：`pending`（进行中）/ `replied`（已回复）/ `processed`（已关闭） |
+| `type` | `string` | 否 | 类型过滤，只校验格式 `^[a-z][a-z0-9_-]{0,31}$`，允许历史已移除的类型值 |
+| `hasReply` | `string` | 否 | `true` 只看已回复，`false` 只看未回复 |
+| `keyword` | `string` | 否 | 反馈 ID / 描述 / 历史联系方式 / 备注 模糊搜索 |
 | `offset` | `number` | 否 | 分页起始偏移量，默认 0 |
 | `limit` | `number` | 否 | 每页条数（默认 20） |
 
@@ -35,12 +36,18 @@
     "list": [
       {
         "id": "fb_123",
-        "createdAt": "2026-08-26T14:30:00.000Z",
-        "feedbackType": "playback",
+        "createdAt": "2026-11-26T14:30:00.000Z",
+        "feedbackType": "bug",
         "description": "部分无损歌曲播放出现缓冲卡顿",
-        "contact": "user@example.com",
-        "status": "pending",
-        "imageCount": 1
+        "contact": null,
+        "status": "replied",
+        "processedAt": null,
+        "remark": "Pixel 8，Android 16",
+        "hasReply": true,
+        "replyRead": false,
+        "repliedAt": "2026-11-27T09:00:00.000Z",
+        "imageCount": 1,
+        "firstImageUrl": "/uploads/feedback/sample.jpg"
       }
     ],
     "total": 1,
@@ -51,3 +58,19 @@
   "success": true
 }
 ```
+
+### 响应字段说明
+
+| 字段名 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `status` | `string` | `pending` 进行中 / `replied` 已回复 / `processed` 已关闭 |
+| `remark` | `string \| null` | 提交备注 |
+| `hasReply` | `boolean` | 是否已有回复 |
+| `replyRead` | `boolean` | 用户是否已读回复 |
+| `repliedAt` | `string \| null` | 回复时间 |
+| `contact` | `string \| null` | 历史联系方式，新提交恒为 `null`，列表不再展示 |
+
+### 常见错误响应
+
+- `400 无效的反馈状态`
+- `400 无效的反馈类型`

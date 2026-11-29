@@ -487,3 +487,16 @@ body {
 }
 
 @import "./desktop/desktopTheme.css";
+
+/* 兑换规则由后台提供，统一继承页面次要文本色。 */
+.h5-redeem-rules p,
+.h5-redeem-rules ul,
+.h5-redeem-rules ol,
+.h5-redeem-rules blockquote { margin-block: 0.5em; }
+.h5-redeem-rules ul { list-style: disc; padding-inline-start: 1.5em; }
+.h5-redeem-rules ol { list-style: decimal; padding-inline-start: 1.5em; }
+.h5-redeem-rules h1, .h5-redeem-rules h2, .h5-redeem-rules h3,
+.h5-redeem-rules h4, .h5-redeem-rules h5, .h5-redeem-rules h6 { font-weight: 600; margin-block: 0.65em 0.35em; }
+.h5-redeem-rules table { max-width: 100%; border-collapse: collapse; }
+.h5-redeem-rules td, .h5-redeem-rules th { padding: 0.25em 0.5em; border: 1px solid currentColor; }
+.h5-redeem-rules pre { white-space: pre-wrap; }

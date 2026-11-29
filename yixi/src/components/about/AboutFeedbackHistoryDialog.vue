@@ -55,8 +55,11 @@
               <n-tag
                 size="small"
                 :bordered="false"
-                :type="item.status === 'processed' ? 'success' : 'warning'">
-                {{ item.status === "processed" ? "已处理" : "待处理" }}
+                :type="statusTagType(item.status)">
+                {{ statusLabel(item.status) }}
+              </n-tag>
+              <n-tag v-if="hasReply(item) && !item.replyRead" size="small" :bordered="false" type="info">
+                未读回复
               </n-tag>
             </div>
             <span class="card-time">{{ formatTime(item.createdAt) }}</span>
@@ -100,8 +103,8 @@
             <n-tag
               size="small"
               :bordered="false"
-              :type="detail.status === 'processed' ? 'success' : 'warning'">
-              {{ detail.status === "processed" ? "已处理" : "待处理" }}
+              :type="statusTagType(detail.status)">
+              {{ statusLabel(detail.status) }}
             </n-tag>
           </div>
           <span class="card-time">{{ formatTime(detail.createdAt) }}</span>
@@ -114,14 +117,39 @@
           <div class="detail-text">{{ detail.description }}</div>
         </div>
 
-        <div v-if="detail.contact" class="detail-section">
-          <div class="detail-label">联系方式</div>
-          <div class="detail-text">{{ detail.contact }}</div>
+        <div v-if="detail.remark" class="detail-section">
+          <div class="detail-label">备注</div>
+          <div class="detail-text">{{ detail.remark }}</div>
         </div>
 
-        <div v-if="detail.processedAt" class="detail-section">
-          <div class="detail-label">处理时间</div>
+        <div v-if="detail.repliedAt" class="detail-section">
+          <div class="detail-label">回复时间</div>
+          <div class="detail-text">{{ formatTime(detail.repliedAt) }}</div>
+        </div>
+
+        <div v-else-if="detail.processedAt" class="detail-section">
+          <div class="detail-label">关闭时间</div>
           <div class="detail-text">{{ formatTime(detail.processedAt) }}</div>
+        </div>
+
+        <div v-if="hasReply(detail)" class="detail-section reply-section">
+          <div class="detail-label">
+            官方回复
+            <n-tag v-if="!detail.replyRead" size="tiny" :bordered="false" type="info">未读</n-tag>
+          </div>
+          <div v-if="detail.replyContent" class="detail-text">{{ detail.replyContent }}</div>
+          <n-image-group v-if="detail.replyImages?.length">
+            <div class="detail-images">
+              <n-image
+                v-for="(src, idx) in detail.replyImages"
+                :key="`reply-${src}-${idx}`"
+                :src="src"
+                width="96"
+                height="96"
+                object-fit="cover"
+                class="detail-image-item" />
+            </div>
+          </n-image-group>
         </div>
 
         <div v-if="detail.images.length" class="detail-section">
@@ -148,6 +176,7 @@
 import { ref, watch } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NImageGroup, NModal, NSpin, NTag } from "naive-ui";
 import { ArrowLeft, RefreshCw } from "lucide-vue-next";
+import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
 
 defineOptions({ name: "AboutFeedbackHistoryDialog" });
 
@@ -162,6 +191,8 @@ const emit = defineEmits<{
 type FeedbackItem = Awaited<ReturnType<ElectronIpc["getFeedbackDetail"]>>;
 
 const PAGE_LIMIT = 20;
+const { markAllRead } = useFeedbackUnreadStore();
+const typeLabels = ref<Record<string, string>>({});
 
 const mode = ref<"list" | "detail">("list");
 const items = ref<FeedbackItem[]>([]);
@@ -181,6 +212,9 @@ watch(
       mode.value = "list";
       detail.value = null;
       detailError.value = "";
+      // 打开记录页即视为查看，清红点并异步标记已读
+      void markAllRead();
+      void loadTypeLabels();
       void loadList(true);
     }
   },
@@ -249,19 +283,50 @@ function backToList() {
   detailError.value = "";
 }
 
+async function loadTypeLabels() {
+  try {
+    const config = await window.electronAPI.getFeedbackFormConfig();
+    const next: Record<string, string> = {};
+    for (const item of config?.types ?? []) {
+      if (item.value) next[item.value] = item.label || item.value;
+    }
+    typeLabels.value = next;
+  } catch {
+    // 配置不可用时回落内置文案
+  }
+}
+
+/** 类型文案优先取后端配置，未知类型回落原始值 */
 function feedbackTypeLabel(type: FeedbackItem["feedbackType"]) {
+  if (typeLabels.value[type]) return typeLabels.value[type];
   switch (type) {
     case "bug":
-      return "异常/报错";
+      return "功能异常";
     case "suggestion":
       return "功能建议";
     case "account":
-      return "账号相关";
+      return "账号问题";
     case "other":
       return "其他问题";
     default:
       return type;
   }
+}
+
+function hasReply(item: FeedbackItem): boolean {
+  return Boolean(item.replyContent) || Boolean(item.replyImages?.length);
+}
+
+function statusLabel(status: FeedbackItem["status"]): string {
+  if (status === "replied") return "已回复";
+  if (status === "processed") return "已关闭";
+  return "进行中";
+}
+
+function statusTagType(status: FeedbackItem["status"]): "default" | "info" | "success" | "warning" {
+  if (status === "replied") return "info";
+  if (status === "processed") return "success";
+  return "warning";
 }
 
 function formatTime(raw: string) {

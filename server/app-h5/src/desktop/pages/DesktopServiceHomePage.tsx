@@ -12,11 +12,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import UserAvatar from "../../components/UserAvatar";
+import DesktopAvatar from "../components/DesktopAvatar";
 import { useServiceHome } from "../../hooks/useServiceHome";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
 
 const ENTRY_ICONS: Partial<Record<string, LucideIcon>> = {
   "quota-rules": FileText,
@@ -45,20 +44,12 @@ export default function DesktopServiceHomePage() {
   } = useServiceHome();
 
   return (
-    <DesktopShell
-      title="PisaMusic 服务中心"
-      subtitle="配额说明、音质权限与账户增值服务入口"
-      actions={
-        <DesktopPillButton variant="primary" onClick={() => navigate({ pathname: "/quota", search })}>
-          查询下载配额
-        </DesktopPillButton>
-      }
-    >
+    <>
       {/* 顶部账号身份卡 */}
       <DesktopCard>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <UserAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={48} />
+            <DesktopAvatar avatarUrl={activeProfile?.avatarUrl} name={displayName} size={48} />
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[16px] font-bold text-[var(--yixi-text-primary)]">
@@ -138,6 +129,6 @@ export default function DesktopServiceHomePage() {
           );
         })}
       </div>
-    </DesktopShell>
+    </>
   );
 }

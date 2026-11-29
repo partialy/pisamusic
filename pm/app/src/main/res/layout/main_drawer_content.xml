@@ -443,13 +443,29 @@
             android:orientation="vertical"
             android:paddingVertical="8dp">
 
-            <androidx.appcompat.widget.AppCompatImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_sider_feedback_24"
-                app:tint="@color/colorOnBgNormal" />
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_sider_feedback_24"
+                    app:tint="@color/colorOnBgNormal" />
+
+                <!-- 业务未读回复红点：由启动聚合与标记已读驱动 -->
+                <View
+                    android:id="@+id/drawerFeedbackDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="-1dp"
+                    android:layout_marginEnd="-2dp"
+                    android:background="@drawable/bg_sidebar_red_dot"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="wrap_content"

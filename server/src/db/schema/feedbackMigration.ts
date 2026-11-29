@@ -22,6 +22,18 @@ const FEEDBACK_INDEXES = [
   },
 ] as const;
 
+/**
+ * SQLite 复制/迁移目标库用的回复字段补列清单。
+ * 与 appDb CREATE_SQL 的 feedback 定义保持一致，保证旧库复制后能安全执行新索引。
+ */
+const SQLITE_FEEDBACK_REPLY_COLUMNS = [
+  { name: "reply_content", sql: "ALTER TABLE feedback ADD COLUMN reply_content TEXT" },
+  { name: "reply_images", sql: "ALTER TABLE feedback ADD COLUMN reply_images TEXT" },
+  { name: "replied_at", sql: "ALTER TABLE feedback ADD COLUMN replied_at TEXT" },
+  { name: "reply_read", sql: "ALTER TABLE feedback ADD COLUMN reply_read INTEGER NOT NULL DEFAULT 0" },
+  { name: "remark", sql: "ALTER TABLE feedback ADD COLUMN remark TEXT" },
+] as const;
+
 async function backfillFeedbackDeviceIdentity(client: DbClient): Promise<void> {
   const rows = await client.query<{ id: string; device_json: string }>(
     "SELECT id, device_json FROM feedback WHERE device_id IS NULL AND device_json IS NOT NULL",
@@ -43,7 +55,7 @@ async function backfillFeedbackDeviceIdentity(client: DbClient): Promise<void> {
   }
 }
 
-/** SQLite：补齐 feedback 归属字段与索引并回填历史 serverDeviceId。 */
+/** SQLite：补齐 feedback 归属字段、回复字段与索引并回填历史 serverDeviceId。 */
 export async function upgradeSqliteFeedback(client: DbClient): Promise<void> {
   const columns = await client.query<{ name: string }>("PRAGMA table_info(feedback)");
   if (!columns.length) return;
@@ -53,9 +65,17 @@ export async function upgradeSqliteFeedback(client: DbClient): Promise<void> {
       await client.execute(col.sqliteSql);
     }
   }
+  for (const col of SQLITE_FEEDBACK_REPLY_COLUMNS) {
+    if (!existing.has(col.name)) {
+      await client.execute(col.sql);
+    }
+  }
   for (const idx of FEEDBACK_INDEXES) {
     await client.execute(idx.sqliteSql);
   }
+  await client.execute(
+    "CREATE INDEX IF NOT EXISTS idx_feedback_status_read ON feedback (status, reply_read, created_at DESC)",
+  );
   await backfillFeedbackDeviceIdentity(client);
 }
 

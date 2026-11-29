@@ -194,6 +194,10 @@ export function canMusicSource(
     return false;
   }
   const matrix = bootstrap?.musicSources;
+  if (source === "kw" && (capability === "play" || capability === "quality" || capability === "download") &&
+    !getMusicServiceBaseUrl("kw", bootstrap)) {
+    return false;
+  }
   if (matrix) {
     const cfg = matrix.sources?.[source];
     if (!cfg) return false;
@@ -241,25 +245,13 @@ export function getMusicSourceTrialLabel(
 export function getKuwoRouteConfig(bootstrap?: BootstrapConfigLike | null): {
   legacySearch: boolean;
   musicServiceSearch: boolean;
-  playbackRoute: "legacy" | "prefer-music-service" | "music-service";
 } {
   const kuwo = bootstrap?.musicSources?.kuwo;
-  if (kuwo) {
-    const route = kuwo.playbackRoute === "music-service" || kuwo.playbackRoute === "prefer-music-service"
-      ? kuwo.playbackRoute
-      : "legacy";
-    return {
-      legacySearch: kuwo.legacySearch !== false,
-      musicServiceSearch: kuwo.musicServiceSearch === true,
-      playbackRoute: route,
-    };
-  }
-  const legacyEnabled = bootstrap?.musicService?.enabledSources ?? [];
-  const hasKw = legacyEnabled.includes("kw") && Boolean(normalizeMusicServiceBaseUrl(bootstrap?.endpoints?.msBaseUrl));
+  const legacySearch = kuwo?.legacySearch !== false;
   return {
-    legacySearch: true,
-    musicServiceSearch: hasKw,
-    playbackRoute: hasKw ? "prefer-music-service" : "legacy",
+    legacySearch,
+    musicServiceSearch: Boolean(getMusicServiceBaseUrl("kw", bootstrap)) &&
+      (kuwo?.musicServiceSearch !== false || (kuwo?.playbackRoute === "legacy" && legacySearch)),
   };
 }
 
@@ -292,6 +284,7 @@ export function getMusicServiceBaseUrl(
   const matrixUrl = bootstrap?.musicSources?.sources?.[source]?.serviceBaseUrl;
   const normalizedMatrix = normalizeMusicServiceBaseUrl(matrixUrl);
   if (normalizedMatrix) return normalizedMatrix;
+  if (source === "kw") return normalizeMusicServiceBaseUrl(bootstrap?.endpoints?.msBaseUrl);
   if (!bootstrap?.musicSources) {
     const legacyEnabled = bootstrap?.musicService?.enabledSources ?? [];
     if (legacyEnabled.includes(source)) {

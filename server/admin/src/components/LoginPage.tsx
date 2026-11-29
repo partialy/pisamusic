@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
-import { bgPresets, colorPresets, glassCardClasses, glassInputClasses } from "../constants/theme";
+import { colorPresets, glassCardClasses, glassInputClasses } from "../constants/theme";
 import { loadTheme, saveTheme } from "../utils/themeStorage";
 import { login as apiLogin } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -17,7 +17,6 @@ export default function LoginPage({ onLoggedIn }: Props) {
   const navigate = useNavigate();
 
   const [themeColor, setThemeColor] = useState(initialTheme.themeColor);
-  const [bgIndex, setBgIndex] = useState(initialTheme.bgIndex);
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +41,7 @@ export default function LoginPage({ onLoggedIn }: Props) {
     try {
       const data = await apiLogin(u, password);
       login(data.token);
-      saveTheme({ themeColor, bgIndex });
+      saveTheme({ themeColor });
       if (onLoggedIn) {
         onLoggedIn();
       }
@@ -56,17 +55,8 @@ export default function LoginPage({ onLoggedIn }: Props) {
 
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-hidden font-sans text-slate-800 dark:text-slate-100">
-      <div className={`fixed inset-0 z-[-1] bg-gradient-to-br ${bgPresets[bgIndex].base} ${bgPresets[bgIndex].darkBase} transition-colors duration-700`}>
-        <div
-          className={`absolute top-[-10%] left-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob1} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_8s_ease-in-out_infinite] transition-colors duration-700`}
-        />
-        <div
-          className={`absolute top-[20%] right-[-10%] w-96 h-96 ${bgPresets[bgIndex].blob2} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_10s_ease-in-out_infinite_reverse] transition-colors duration-700`}
-        />
-        <div
-          className={`absolute bottom-[-20%] left-[20%] w-96 h-96 ${bgPresets[bgIndex].blob3} rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-70 dark:opacity-40 animate-[pulse_9s_ease-in-out_infinite] transition-colors duration-700`}
-        />
-      </div>
+      {/* 纯色背景：浅色纯白、深色纯深，无渐变光斑 */}
+      <div className="fixed inset-0 z-[-1] bg-white dark:bg-slate-950" />
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center p-4 sm:p-6">
         <div className="absolute top-6 right-6 z-50">
@@ -89,17 +79,6 @@ export default function LoginPage({ onLoggedIn }: Props) {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowThemePanel(false)} aria-hidden />
               <div className="absolute top-12 right-0 w-[min(16rem,calc(100vw-2rem))] bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl border border-white/60 dark:border-slate-700/70 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_10px_40px_rgba(0,0,0,0.45)] p-5 z-50 animate-fade-in-up">
-                <h3 className="text-[11px] font-bold text-slate-500 mb-3 tracking-widest uppercase">背景渐变</h3>
-                <div className="grid grid-cols-4 gap-2 mb-6">
-                  {bgPresets.map((bg, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setBgIndex(idx)}
-                      className={`h-6 rounded-full border-2 ${bgIndex === idx ? "border-slate-800 dark:border-slate-200 scale-110 shadow-md" : "border-transparent hover:scale-105"} bg-gradient-to-r ${bg.base} transition-all`}
-                    />
-                  ))}
-                </div>
                 <h3 className="text-[11px] font-bold text-slate-500 mb-3 tracking-widest uppercase">主题颜色</h3>
                 <div className="grid grid-cols-4 gap-3">
                   {colorPresets.map((color) => (

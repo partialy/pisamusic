@@ -1,10 +1,7 @@
 import { getCloudMusicPlayUrl } from "../cloudMusic/cloudMusicClient";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
-import {
-  canFallbackFromMusicService,
-  getMusicServiceUrl,
-  resolveMusicServiceBaseUrl,
-} from "../music/musicServiceClient";
+import { getMusicServiceUrl } from "../music/musicServiceClient";
+import { requestMusicProxy } from "../music/playbackLinkClient";
 import { parseQualityKey } from "../music/quality";
 import {
   getCachedBootstrapSync,
@@ -17,7 +14,6 @@ import {
   normalizeQualityKeyForAccess,
 } from "../../src/musicQuality/musicQualityPolicy";
 import {
-  getKuwoRouteConfig,
   isTrialMusicSource,
   sanitizeMusicServiceExtra,
   type OnlineMusicSource,
@@ -69,6 +65,9 @@ export async function resolveDownloadUrlForTask(
   if (normalizedRequested !== task.qualityKey) {
     throw new DownloadFailure("音质权限已变化，请重新选择音质");
   }
+  if (task.serverDownloadBatchId) {
+    return resolvePreparedTask(task, source, signal);
+  }
 
   const candidates = getDownloadQualityCandidates(source, task.qualityKey, bootstrap);
   let lastFailure: DownloadResolutionError = new DownloadResolutionError(
@@ -91,6 +90,39 @@ export async function resolveDownloadUrlForTask(
   }
 
   throw lastFailure;
+}
+
+async function resolvePreparedTask(
+  task: PersistedDownloadTask,
+  source: OnlineMusicSource,
+  signal?: AbortSignal,
+): Promise<ResolvedDownloadUrl> {
+  const response = await requestMusicProxy<{
+    url?: unknown;
+    backupUrl?: unknown;
+    format?: string;
+    extName?: string;
+    data?: unknown;
+  }>(`/${source}/song/url`, "download", {
+    body: { clientBatchId: task.serverDownloadBatchId, taskId: task.serverDownloadTaskId ?? task.taskId },
+    signal,
+  });
+  const raw = response.payload;
+  const actualQualityKey = response.headers.get("x-pm-download-quality");
+  if (!raw || !actualQualityKey) throw new DownloadFailure("Server 未发放下载链接");
+  const nested = raw.data as { url?: unknown; backupUrl?: unknown } | undefined;
+  const item = source === "wy" && Array.isArray(raw.data)
+    ? raw.data.find(entry => entry && typeof entry.url === "string" && entry.url.trim()) as { url: string; type?: string } | undefined
+    : undefined;
+  const url = source === "kg" ? firstString(nested?.url) || firstString(nested?.backupUrl) || firstString(raw.url) || firstString(raw.backupUrl)
+    : source === "wy" ? item?.url
+    : source === "cloud" ? firstString(raw.url) : firstString(raw.data);
+  if (!url) throw new DownloadFailure("Server 未返回完整音频");
+  return {
+    url, actualQualityKey,
+    extension: safeAudioExtension(item?.type ?? raw.extName ?? raw.format)
+      || (source === "bilibili" ? "m4a" : inferAudioExtension(url, null, actualQualityKey, source)),
+  };
 }
 
 async function resolveSingleCandidate(
@@ -158,9 +190,10 @@ async function resolveSingleCandidate(
     const actualRank = getDownloadQualityRank(actualQualityKey, bootstrap);
     extension = safeAudioExtension(item?.type) || (actualRank >= 3 ? "flac" : "mp3");
   } else if (parsed.kind === "kw") {
-    const resolvedKw = await resolveKwDownloadUrl(task.songId, qualityKey, parsed.quality, bootstrap);
-    rawUrl = resolvedKw.url;
-    actualQualityKey = resolvedKw.actualQualityKey;
+    rawUrl = await getMusicServiceUrl("kw", task.songId, parsed.quality, {
+      capability: "download",
+      acceptedDownload: true,
+    });
     extension = actualQualityKey.endsWith(":lossless") ? "flac" : "mp3";
   } else if (parsed.kind === "ms" && isTrialMusicSource(source)) {
     rawUrl = await getMusicServiceUrl(source, task.songId, parsed.quality, {
@@ -196,58 +229,6 @@ async function resolveSingleCandidate(
     actualQualityKey,
     extension: safeAudioExtension(extension) || inferAudioExtension(rawUrl, null, actualQualityKey, source),
   };
-}
-
-async function resolveKwDownloadUrl(
-  songId: string,
-  requestedKey: string,
-  requestedQuality: string,
-  bootstrap: ReturnType<typeof getCachedBootstrapSync>,
-): Promise<{ url: string; actualQualityKey: string }> {
-  const kuwo = getKuwoRouteConfig(bootstrap);
-  const resolveLegacy = async () => {
-    const endpoints = await getRuntimeEndpointsCached();
-    const res: any = await requestSignedGateway(
-      buildUrl(endpoints.kwProxy, "/song/url", {
-        id: songId,
-        quality: requestedQuality,
-      }),
-    );
-    const url = typeof res?.url === "string" ? res.url.trim() : "";
-    const actualQualityKey = resolveReportedKwKey(
-      requestedKey,
-      requestedQuality,
-      typeof res?.quality === "string" ? res.quality : undefined,
-      bootstrap,
-    );
-    return { url, actualQualityKey };
-  };
-
-  if (kuwo.playbackRoute === "legacy") {
-    return resolveLegacy();
-  }
-  if (kuwo.playbackRoute === "music-service") {
-    const url = await getMusicServiceUrl("kw", songId, requestedQuality, {
-      capability: "download",
-      acceptedDownload: true,
-    });
-    return { url, actualQualityKey: requestedKey };
-  }
-  if (!resolveMusicServiceBaseUrl("kw", "download", true)) {
-    return resolveLegacy();
-  }
-  try {
-    const url = await getMusicServiceUrl("kw", songId, requestedQuality, {
-      capability: "download",
-      acceptedDownload: true,
-    });
-    return { url, actualQualityKey: requestedKey };
-  } catch (error) {
-    if (canFallbackFromMusicService(error)) {
-      return resolveLegacy();
-    }
-    throw error;
-  }
 }
 
 function resolveReportedWyKey(
@@ -289,29 +270,6 @@ function resolveReportedWyKey(
   }
   const levels = ["standard", "higher", "exhigh"] as const;
   return `wy-level:${levels[brRank as 0 | 1 | 2]}`;
-}
-
-function resolveReportedKwKey(
-  requestedKey: string,
-  requestedQuality: string,
-  reportedQuality: string | undefined,
-  bootstrap: ReturnType<typeof getCachedBootstrapSync>,
-): string {
-  const normalized = reportedQuality?.trim().toLowerCase();
-  if (!normalized) return requestedKey;
-  const requestedRank = getDownloadQualityRank(requestedKey, bootstrap);
-  if (requestedRank < 0) {
-    if (normalized !== requestedQuality.toLowerCase()) {
-      throw new DownloadResolutionError("UNAVAILABLE", "返回音质与请求音质不一致");
-    }
-    return requestedKey;
-  }
-  const reportedKey = `kw:${normalized}`;
-  const reportedRank = getDownloadQualityRank(reportedKey, bootstrap);
-  if (reportedRank > requestedRank) {
-    throw new DownloadResolutionError("UNAVAILABLE", "音乐源返回音质超出请求档位");
-  }
-  return reportedRank >= 0 && reportedRank <= requestedRank ? reportedKey : requestedKey;
 }
 
 function toResolutionError(error: unknown): DownloadResolutionError {

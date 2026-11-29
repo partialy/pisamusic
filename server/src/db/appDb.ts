@@ -3,6 +3,7 @@ import { SIDEBAR_MENU_SQL } from "./schema/sidebarMenuSchema";
 import { SONG_DOWNLOAD_SQL } from "./schema/songDownloadSchema";
 import { USER_PERMISSION_SQL } from "./schema/userPermissionSchema";
 import { CHECKIN_SQL } from "./schema/checkinSchema";
+import { MUSIC_LINK_CACHE_SQL } from "./schema/musicLinkCacheSchema";
 import { APP_SHARE_TRACKING_SQL } from "./appShareTrackingSchema";
 import fs from "node:fs";
 import path from "node:path";
@@ -282,12 +283,18 @@ CREATE TABLE IF NOT EXISTS feedback (
     processed_at   TEXT,
     user_id        TEXT,
     device_kind    TEXT,
-    device_id      TEXT
+    device_id      TEXT,
+    reply_content  TEXT,
+    reply_images   TEXT,
+    replied_at     TEXT,
+    reply_read     INTEGER NOT NULL DEFAULT 0,
+    remark         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_status_created_at ON feedback (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_device_created ON feedback (device_kind, device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feedback_status_read ON feedback (status, reply_read, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS feedback_images (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -736,7 +743,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

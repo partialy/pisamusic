@@ -1,34 +1,14 @@
-import { ChevronRight, Gauge, TrendingUp } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { useQualityGuide, type QualityTabKey } from "../../hooks/useQualityGuide";
-import { QUALITY_GUIDE_SUBTITLE } from "../../pages/manifest";
 import DesktopButtonGroup from "../components/DesktopButtonGroup";
 import DesktopCard from "../components/DesktopCard";
-import DesktopShell from "../components/DesktopShell";
+import DesktopPillButton from "../components/DesktopPillButton";
 
 export default function DesktopQualityGuidePage() {
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  const { sourceTab, setSourceTab, sources, tabs, currentSource } = useQualityGuide();
+  const { sourceTab, setSourceTab, sources, tabs, currentSource, loading, error, reload } = useQualityGuide();
 
   return (
-    <DesktopShell
-      title="音质说明"
-      subtitle={QUALITY_GUIDE_SUBTITLE}
-      actions={
-        <DesktopButtonGroup
-          ariaLabel="配额与提升快捷入口"
-          items={[
-            { key: "quota", label: "配额查询", icon: <Gauge className="h-3.5 w-3.5" /> },
-            { key: "boost", label: "提升配额", icon: <TrendingUp className="h-3.5 w-3.5" />, active: true },
-          ]}
-          onSelect={(key) => {
-            if (key === "quota") navigate({ pathname: "/quota", search });
-            else if (key === "boost") navigate({ pathname: "/boost", search });
-          }}
-        />
-      }
-    >
+    <>
       {/* 音源切换胶囊按钮组 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DesktopButtonGroup
@@ -42,7 +22,9 @@ export default function DesktopQualityGuidePage() {
         />
       </div>
 
-      {sourceTab === "all" ? (
+      {loading ? <DesktopCard>正在加载音源配置…</DesktopCard> : error ? (
+        <DesktopCard><p className="text-danger text-sm">{error}</p><DesktopPillButton onClick={reload}>重新加载</DesktopPillButton></DesktopCard>
+      ) : sourceTab === "all" ? (
         <DesktopCard title="音源标签说明" description={`共 ${sources.length} 个音源，点击卡片查看对应音质档位。`}>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {sources.map((item) => (
@@ -72,20 +54,19 @@ export default function DesktopQualityGuidePage() {
           }
         >
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {currentSource.qualities.length === 0 && <p className="text-sm text-[var(--yixi-text-secondary)]">暂无可选音质档位</p>}
             {currentSource.qualities.map((quality) => (
               <div
                 key={quality.id}
                 className="rounded-[12px] border border-[var(--yixi-border)] bg-[var(--yixi-surface-subtle)] p-4"
               >
                 <div className="text-[14px] font-semibold text-[var(--yixi-text-primary)]">{quality.label}</div>
-                <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-[var(--yixi-text-secondary)]">
-                  {quality.description}
-                </p>
+
               </div>
             ))}
           </div>
         </DesktopCard>
       ) : null}
-    </DesktopShell>
+    </>
   );
 }

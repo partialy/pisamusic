@@ -15,6 +15,7 @@ data class SearchTrackRow(
     val album: String? = null,
     val showKuwoMusicServiceLabel: Boolean = false,
     val musicServiceExtra: Map<String, String>? = null,
+    val kgMixSongId: String? = null,
 ) {
     fun toSongInfo(): SongInfo = SongInfo(
         id = playRef,
@@ -27,5 +28,6 @@ data class SearchTrackRow(
         duration = durationSec,
         durationMs = durationSec?.toLong()?.times(1000L),
         musicServiceExtra = musicServiceExtra,
+        kgMixSongId = kgMixSongId,
     )
 }

@@ -10,11 +10,16 @@ data class FeedbackHistoryItemDto(
     val processedAt: String? = null,
     val imageCount: Int = 0,
     val firstImageUrl: String? = null,
-    val images: List<String> = emptyList(),
+    val images: List<String>? = null,
+    val remark: String? = null,
+    val replyContent: String? = null,
+    val replyImages: List<String>? = null,
+    val repliedAt: String? = null,
+    val replyRead: Boolean = false,
 )
 
 data class FeedbackHistoryPageDto(
-    val list: List<FeedbackHistoryItemDto> = emptyList(),
+    val list: List<FeedbackHistoryItemDto>? = null,
     val total: Int = 0,
     val offset: Int = 0,
     val limit: Int = 20,
@@ -33,4 +38,18 @@ data class FeedbackDetailResponse(
     val msg: String = "",
     val data: FeedbackHistoryItemDto? = null,
     val success: Boolean = false,
+)
+
+/** 启动聚合下发的未读回复摘要，客户端不展示图片，只用于红点与汇总提示 */
+data class UnreadFeedbackRepliesDto(
+    val total: Int = 0,
+    val limit: Int = 20,
+    val items: List<UnreadFeedbackReplyDto>? = null,
+)
+
+data class UnreadFeedbackReplyDto(
+    val id: String = "",
+    val feedbackType: String = "other",
+    val replyPreview: String = "",
+    val repliedAt: String = "",
 )

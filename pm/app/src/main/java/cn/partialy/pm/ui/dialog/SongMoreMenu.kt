@@ -30,6 +30,33 @@ data class SongMoreMenuDependencies(
  */
 object SongMoreMenu {
 
+    fun showAddToTargets(
+        activity: FragmentActivity,
+        song: SongInfo,
+        musicController: MusicController,
+        playlistCollectionManager: PlaylistCollectionManager,
+        allowQueueTarget: Boolean = true,
+    ) {
+        var newPlaylistCreated = false
+        AddToPlaylistBottomSheet.show(
+            activity,
+            listOf(song),
+            musicController,
+            playlistCollectionManager,
+            allowQueueTarget = allowQueueTarget && song.playable,
+            onNewPlaylistCreated = { newPlaylistCreated = true },
+            onResult = { result ->
+                if (newPlaylistCreated && result.added.size == 1 && result.failed.isEmpty()) {
+                    PmMessage.success(activity, R.string.local_playlist_created_song_added)
+                } else {
+                    val message = activity.getString(R.string.online_batch_add_result, result.added.size, result.existing.size, result.failed.size)
+                    if (result.failed.isNotEmpty()) PmMessage.warning(activity, message)
+                    else PmMessage.success(activity, message)
+                }
+            },
+        )
+    }
+
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
         val actions = buildList {
             if (deps.showPlayNext && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)) {
@@ -58,24 +85,7 @@ object SongMoreMenu {
                 R.drawable.ic_playlist_24,
                 activity.getString(R.string.song_more_add_to_playlist),
             ) {
-                var newPlaylistCreated = false
-                AddToPlaylistBottomSheet.show(
-                    activity,
-                    listOf(song),
-                    deps.musicController,
-                    deps.playlistCollectionManager,
-                    allowQueueTarget = deps.allowQueueTarget && song.playable,
-                    onNewPlaylistCreated = { newPlaylistCreated = true },
-                    onResult = { result ->
-                        if (newPlaylistCreated && result.added.size == 1 && result.failed.isEmpty()) {
-                            PmMessage.success(activity, R.string.local_playlist_created_song_added)
-                        } else {
-                            val message = activity.getString(R.string.online_batch_add_result, result.added.size, result.existing.size, result.failed.size)
-                            if (result.failed.isNotEmpty()) PmMessage.warning(activity, message)
-                            else PmMessage.success(activity, message)
-                        }
-                    },
-                )
+                showAddToTargets(activity, song, deps.musicController, deps.playlistCollectionManager, deps.allowQueueTarget)
             })
             deps.onListenTogetherClick?.takeIf { !song.type.isPlaybackTrial && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
                 add(ActionMenuItem(

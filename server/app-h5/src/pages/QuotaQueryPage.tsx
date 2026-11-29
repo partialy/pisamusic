@@ -3,10 +3,8 @@ import { Button } from "@heroui/react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import H5HeaderLayout from "../components/H5HeaderLayout";
 import UserAvatar from "../components/UserAvatar";
-import DesktopQuotaQueryPage from "../desktop/pages/DesktopQuotaQueryPage";
 import { useQuotaQuery } from "../hooks/useQuotaQuery";
-import { useIsPcPlatform } from "../utils/hostBridge";
-import { formatNextResetLabel } from "../utils/quotaFormat";
+import { formatNextResetLabel, getQuotaMeterColor } from "../utils/quotaFormat";
 
 function getRemainingTextClass(remaining: number, limit: number): string {
   if (remaining <= 0) return "text-danger";
@@ -130,8 +128,8 @@ function MobileQuotaQueryPage() {
                         className="h-1.5 w-full overflow-hidden rounded-full bg-surface-tertiary"
                       >
                         <div
-                          className={`h-full rounded-full transition-[width] duration-300 ${remainingPercent <= 15 ? "bg-warning" : "bg-accent"}`}
-                          style={{ width: `${remainingPercent}%` }}
+                          className="h-full rounded-full transition-[width] duration-300"
+                          style={{ width: `${remainingPercent}%`, backgroundColor: getQuotaMeterColor(remainingPercent) }}
                         />
                       </div>
 
@@ -158,7 +156,7 @@ function MobileQuotaQueryPage() {
       ) : null}
 
       {/* 相关引导入口 */}
-      <section className="divide-y divide-separator border-t border-b border-separator">
+      <section className={`divide-y divide-separator border-b border-separator ${isLoggedIn ? "-mt-5" : "border-t"}`}>
         <button
           type="button"
           onClick={() => navigate("/quota-rules")}
@@ -181,7 +179,4 @@ function MobileQuotaQueryPage() {
   );
 }
 
-export default function QuotaQueryPage() {
-  const isPc = useIsPcPlatform();
-  return isPc ? <DesktopQuotaQueryPage /> : <MobileQuotaQueryPage />;
-}
+export default MobileQuotaQueryPage;

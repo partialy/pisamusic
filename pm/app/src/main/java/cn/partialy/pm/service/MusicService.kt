@@ -1,26 +1,18 @@
 package cn.partialy.pm.service
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
-import android.os.Build
-import androidx.media3.common.Player
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import androidx.media3.ui.PlayerNotificationManager
-import androidx.media3.ui.PlayerNotificationManager.MediaDescriptionAdapter
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.statusbarlyric.StatusBarLyricOverlayController
-import cn.partialy.pm.utils.SongCoverUrl
-import com.bumptech.glide.Glide
-import com.bumptech.glide.request.target.CustomTarget
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +21,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/**
+ * 前台媒体服务：只负责托管 MediaSession、发布系统媒体通知和状态栏歌词。
+ *
+ * 会话仍由 PlayerEngine 持有，这里通过 addSession 交给 MediaSessionService 托管。
+ * 通知、封面、上一首和下一首都由 Media3 默认媒体通知按会话与 Player 状态生成，
+ * 不再手写 PlayerNotificationManager，也不再自行 startForeground。
+ */
 @AndroidEntryPoint
 @UnstableApi
 class MusicService : MediaSessionService() {
@@ -39,99 +38,60 @@ class MusicService : MediaSessionService() {
     @Inject
     lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
 
-    private val NOTIFICATION_ID = 13
-    private val CHANNEL_ID = "music_channel"
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private lateinit var playerNotificationManager: PlayerNotificationManager
+    private var attachedSession: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
-        // 创建通知渠道
         createNotificationChannel()
-
-        // 初始化 PlayerNotificationManager
-        playerNotificationManager = PlayerNotificationManager.Builder(
-            this,
-            NOTIFICATION_ID,
-            CHANNEL_ID
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setNotificationId(NOTIFICATION_ID)
+                .setChannelId(CHANNEL_ID)
+                .setChannelName(R.string.app_name)
+                .build()
+                .apply { setSmallIcon(R.drawable.ic_pm_icon) }
         )
-            .setMediaDescriptionAdapter(object : MediaDescriptionAdapter {
-                override fun getCurrentContentTitle(player: Player): CharSequence {
-                    return musicController.currentSong.value?.name ?: "Unknown"
-                }
-
-                override fun createCurrentContentIntent(player: Player): PendingIntent? {
-                    val intent = PlayerActivity.createLaunchIntent(this@MusicService)
-                    return PendingIntent.getActivity(
-                        this@MusicService,
-                        0,
-                        intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                }
-
-                override fun getCurrentContentText(player: Player): CharSequence? {
-                    return musicController.currentSong.value?.artist
-                }
-
-                override fun getCurrentLargeIcon(
-                    player: Player,
-                    callback: PlayerNotificationManager.BitmapCallback
-                ): Bitmap? {
-                    val coverUrl = musicController.currentSong.value
-                        ?.let { SongCoverUrl.getSongCover(it, SongCoverUrl.SIZE_SMALL) }
-                    if (coverUrl.isNullOrEmpty()) return null
-
-                    Glide.with(this@MusicService)
-                        .asBitmap()
-                        .load(coverUrl)
-                        .into(object : CustomTarget<Bitmap>(144, 144) {
-                            override fun onResourceReady(
-                                resource: Bitmap,
-                                transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?
-                            ) {
-                                callback.onBitmap(resource)
-                            }
-
-                            override fun onLoadCleared(placeholder: Drawable?) {
-                                // 不需要处理
-                            }
-                        })
-
-                    return null
-                }
-            })
-            .setSmallIconResourceId(R.drawable.ic_pm_icon)
-            .setNotificationListener(object : PlayerNotificationManager.NotificationListener {
-                override fun onNotificationPosted(
-                    notificationId: Int,
-                    notification: Notification,
-                    ongoing: Boolean
-                ) {
-                    // 确保服务在前台运行
-                    startForeground(notificationId, notification)
-                }
-            })
-            .build()
-
-        bindNotificationPlayer()
+        musicController.mediaSession?.let(::attachSession)
         serviceScope.launch {
+            // 音频渲染器策略切换会重建播放器与会话，这里同步替换被托管的会话
             musicController.playerEvents.collect {
-                bindNotificationPlayer()
+                musicController.mediaSession?.let(::attachSession)
             }
         }
-
-        // 确保服务在前台运行
-        startForegroundService()
         statusBarLyricOverlayController.start()
     }
 
-    // 创建通知渠道的方法
+    /** 把 PlayerEngine 当前会话交给 Service 托管，并补上系统媒体卡片的启动意图 */
+    private fun attachSession(session: MediaSession) {
+        if (attachedSession === session) {
+            session.setSessionActivity(createPlayerPendingIntent())
+            return
+        }
+        attachedSession?.let { previous ->
+            // 旧会话已被 PlayerEngine 释放，这里仍需按 id 从 Service 侧摘除，避免占用会话 id
+            runCatching { removeSession(previous) }
+                .onFailure { Log.w(TAG, "Remove previous media session failed", it) }
+        }
+        attachedSession = session
+        addSession(session)
+        // 媒体通知控制器接入后才能把启动意图同步到平台会话，必须在 addSession 之后设置
+        session.setSessionActivity(createPlayerPendingIntent())
+    }
+
+    private fun createPlayerPendingIntent(): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            0,
+            PlayerActivity.createLaunchIntent(this),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /** 通知渠道沿用原 id，避免重置用户已调整的通知开关 */
     private fun createNotificationChannel() {
-        val name = R.string.app_name.toString()
+        val name = getString(R.string.app_name)
         val descriptionText = getString(R.string.notification_channel_named_description, name)
-        val importance = NotificationManager.IMPORTANCE_LOW
-        val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
+        val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
             description = descriptionText
         }
         val notificationManager: NotificationManager =
@@ -139,27 +99,21 @@ class MusicService : MediaSessionService() {
         notificationManager.createNotificationChannel(channel)
     }
 
-    // 启动前台服务的方法
-    private fun startForegroundService() {
-        // 直接设置播放器即可，PlayerNotificationManager 会自动处理前台服务
-        bindNotificationPlayer()
-    }
-
-    private fun bindNotificationPlayer() {
-        playerNotificationManager.setPlayer(musicController.externalControlPlayer)
-        musicController.mediaSession?.sessionCompatToken?.let {
-            playerNotificationManager.setMediaSessionToken(it)
-        }
-    }
-
     override fun onDestroy() {
         serviceScope.cancel()
         statusBarLyricOverlayController.stop()
-        playerNotificationManager.setPlayer(null)
+        attachedSession?.let { session -> runCatching { removeSession(session) } }
+        attachedSession = null
         super.onDestroy()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return musicController.mediaSession
+    }
+
+    private companion object {
+        private const val TAG = "MusicService"
+        private const val NOTIFICATION_ID = 13
+        private const val CHANNEL_ID = "music_channel"
     }
 }

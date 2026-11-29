@@ -27,10 +27,17 @@ import {
 import type {
   AdminFeedbackFilter,
   AdminFeedbackListItem,
+  FeedbackFormTypeOption,
   FeedbackStatus,
-  FeedbackType,
 } from "../../types/config";
-import { FEEDBACK_TYPE_LABELS, formatFeedbackTime } from "../../utils/feedback";
+import {
+  DEFAULT_FEEDBACK_TYPE_OPTIONS,
+  FEEDBACK_STATUS_COLORS,
+  feedbackStatusLabel,
+  feedbackTypeLabel,
+  feedbackTypeSelectOptions,
+  formatFeedbackTime,
+} from "../../utils/feedback";
 
 const { Text } = Typography;
 
@@ -44,6 +51,7 @@ type Props = {
   updatingId: string | null;
   deletingId?: string | null;
   themeColor: string;
+  typeOptions?: FeedbackFormTypeOption[];
   onFilterChange: (filter: AdminFeedbackFilter) => void;
   onPageChange: (offset: number) => void;
   onRefresh: () => void;
@@ -61,6 +69,7 @@ export default function FeedbackManagementTab({
   loading,
   updatingId,
   deletingId,
+  typeOptions = DEFAULT_FEEDBACK_TYPE_OPTIONS,
   onFilterChange,
   onPageChange,
   onRefresh,
@@ -70,18 +79,23 @@ export default function FeedbackManagementTab({
 }: Props) {
   const [localStatus, setLocalStatus] = useState<string>(filter.status ?? "");
   const [localType, setLocalType] = useState<string>(filter.type ?? "");
+  const [localHasReply, setLocalHasReply] = useState<string>(
+    filter.hasReply === undefined ? "" : String(filter.hasReply),
+  );
   const [localKeyword, setLocalKeyword] = useState<string>(filter.keyword ?? "");
 
   useEffect(() => {
     setLocalStatus(filter.status ?? "");
     setLocalType(filter.type ?? "");
+    setLocalHasReply(filter.hasReply === undefined ? "" : String(filter.hasReply));
     setLocalKeyword(filter.keyword ?? "");
   }, [filter]);
 
   const handleApplyFilter = () => {
     onFilterChange({
       status: (localStatus || undefined) as FeedbackStatus | undefined,
-      type: (localType || undefined) as FeedbackType | undefined,
+      type: localType || undefined,
+      hasReply: localHasReply === "" ? undefined : localHasReply === "true",
       keyword: localKeyword.trim() || undefined,
     });
   };
@@ -89,6 +103,7 @@ export default function FeedbackManagementTab({
   const handleReset = () => {
     setLocalStatus("");
     setLocalType("");
+    setLocalHasReply("");
     setLocalKeyword("");
     onFilterChange({});
   };
@@ -121,10 +136,8 @@ export default function FeedbackManagementTab({
       title: "反馈类型",
       dataIndex: "feedbackType",
       key: "feedbackType",
-      width: 120,
-      render: (type: FeedbackType) => (
-        <Tag color="cyan">{FEEDBACK_TYPE_LABELS[type] || type}</Tag>
-      ),
+      width: 110,
+      render: (type: string) => <Tag color="cyan">{feedbackTypeLabel(type, typeOptions)}</Tag>,
     },
     {
       title: "反馈内容描述",
@@ -144,13 +157,14 @@ export default function FeedbackManagementTab({
       ),
     },
     {
-      title: "联系方式",
-      dataIndex: "contact",
-      key: "contact",
+      title: "备注",
+      dataIndex: "remark",
+      key: "remark",
       width: 180,
-      render: (contact: string | null) => (
-        <Text copyable={contact ? { text: contact } : undefined} className="text-xs text-slate-600">
-          {contact || "-"}
+      ellipsis: true,
+      render: (remark: string | null) => (
+        <Text type="secondary" className="text-xs" title={remark ?? undefined}>
+          {remark || "-"}
         </Text>
       ),
     },
@@ -169,12 +183,19 @@ export default function FeedbackManagementTab({
       title: "状态",
       dataIndex: "status",
       key: "status",
-      width: 100,
+      width: 110,
       align: "center",
-      render: (status: FeedbackStatus) => (
-        <Tag color={status === "processed" ? "success" : "warning"}>
-          {status === "processed" ? "已处理" : "待处理"}
-        </Tag>
+      render: (status: FeedbackStatus, record) => (
+        <div className="flex flex-col items-center gap-1">
+          <Tag color={FEEDBACK_STATUS_COLORS[status] ?? "default"} className="!mr-0">
+            {feedbackStatusLabel(status)}
+          </Tag>
+          {record.hasReply && (
+            <span className="text-[11px] text-slate-400">
+              {record.replyRead ? "用户已读" : "用户未读"}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -185,9 +206,11 @@ export default function FeedbackManagementTab({
       render: (_, record) => {
         const isProcessed = record.status === "processed";
         const nextStatus: FeedbackStatus = isProcessed ? "pending" : "processed";
+        // 已回复记录不允许恢复为待处理，后端同样返回 409
+        const canRestore = isProcessed && !record.hasReply;
         return (
           <Space size="small">
-            <Tooltip title="查看反馈详情">
+            <Tooltip title={record.hasReply ? "查看反馈与回复" : "回复 / 查看反馈"}>
               <Button
                 type="link"
                 size="small"
@@ -195,12 +218,13 @@ export default function FeedbackManagementTab({
                 onClick={() => onView(record)}
               />
             </Tooltip>
-            <Tooltip title={isProcessed ? "恢复为待处理" : "标记为已处理"}>
+            <Tooltip title={isProcessed ? (canRestore ? "恢复为进行中" : "已有回复，不能恢复") : "关闭反馈"}>
               <Button
                 type="link"
                 size="small"
                 icon={isProcessed ? <RedoOutlined /> : <CheckCircleOutlined />}
                 loading={updatingId === record.id}
+                disabled={isProcessed && !canRestore}
                 className={isProcessed ? "!text-amber-600" : "!text-emerald-600"}
                 onClick={() => onStatusChange(record, nextStatus)}
               />
@@ -208,7 +232,7 @@ export default function FeedbackManagementTab({
             <Tooltip title="删除反馈记录">
               <Popconfirm
                 title="确认删除该条反馈记录？"
-                description="删除后将永久清理该反馈及其附件图片！"
+                description="删除后将永久清理该反馈、附件图片与回复图片！"
                 onConfirm={() => onDelete(record)}
                 okText="确定删除"
                 cancelText="取消"
@@ -259,8 +283,9 @@ export default function FeedbackManagementTab({
             className="w-32"
             options={[
               { label: "全部状态", value: "" },
-              { label: "待处理", value: "pending" },
-              { label: "已处理", value: "processed" },
+              { label: "进行中", value: "pending" },
+              { label: "已回复", value: "replied" },
+              { label: "已关闭", value: "processed" },
             ]}
           />
 
@@ -270,15 +295,23 @@ export default function FeedbackManagementTab({
             className="w-36"
             options={[
               { label: "全部类型", value: "" },
-              ...Object.entries(FEEDBACK_TYPE_LABELS).map(([value, label]) => ({
-                label,
-                value,
-              })),
+              ...feedbackTypeSelectOptions(typeOptions),
+            ]}
+          />
+
+          <Select
+            value={localHasReply}
+            onChange={(val) => setLocalHasReply(val)}
+            className="w-32"
+            options={[
+              { label: "全部回复", value: "" },
+              { label: "已回复", value: "true" },
+              { label: "未回复", value: "false" },
             ]}
           />
 
           <Input
-            placeholder="搜索反馈 ID、描述或联系方式"
+            placeholder="搜索反馈 ID、描述、备注或历史联系方式"
             prefix={<SearchOutlined className="text-slate-400" />}
             value={localKeyword}
             onChange={(e) => setLocalKeyword(e.target.value)}
@@ -301,7 +334,7 @@ export default function FeedbackManagementTab({
           dataSource={items}
           loading={loading}
           size="middle"
-          scroll={{ x: 1200 }}
+          scroll={{ x: 1100 }}
           sticky={{ offsetHeader: 0 }}
           bordered
           pagination={{

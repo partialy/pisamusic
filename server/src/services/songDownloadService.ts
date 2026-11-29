@@ -5,6 +5,7 @@ import {
   getDownloadQuotaSnapshot,
   isSongDownloadSource,
   type SongDownloadAcquireItemInput,
+  type SongDownloadAcquireInput,
   type SongDownloadAcquireResult,
   type SongDownloadPlatform,
   type SongDownloadQuotaSnapshot,
@@ -33,7 +34,7 @@ function clipText(value: unknown, max: number): string {
   return text.length <= max ? text : text.slice(0, max);
 }
 
-function resolveSubject(
+export function resolveSubject(
   deviceIdentity: DeviceMessageIdentity,
   user: PublicUser | null,
 ): { subjectType: SongDownloadSubjectType; subjectKey: string } {
@@ -46,12 +47,13 @@ function resolveSubject(
   };
 }
 
-export async function acquireSongDownloads(params: {
+export type SongDownloadCaller = {
   deviceIdentity: DeviceMessageIdentity;
   user: PublicUser | null;
   clientIp: string;
-  body: unknown;
-}): Promise<SongDownloadAcquireResult> {
+};
+
+export function parseSongDownloadRequest(params: SongDownloadCaller & { body: unknown }): SongDownloadAcquireInput {
   if (!isRecord(params.body)) {
     throw new SongDownloadValidationError("请求体必须是对象");
   }
@@ -117,7 +119,7 @@ export async function acquireSongDownloads(params: {
   }
 
   const subject = resolveSubject(params.deviceIdentity, params.user);
-  return acquireDownloadQuotaTx({
+  return {
     clientBatchId,
     subjectType: subject.subjectType,
     subjectKey: subject.subjectKey,
@@ -127,7 +129,11 @@ export async function acquireSongDownloads(params: {
     platform,
     clientIp: clipText(params.clientIp, 128),
     items,
-  });
+  };
+}
+
+export function acquireSongDownloads(params: SongDownloadCaller & { body: unknown }): Promise<SongDownloadAcquireResult> {
+  return acquireDownloadQuotaTx(parseSongDownloadRequest(params));
 }
 
 export async function queryCurrentSongDownloadQuota(params: {

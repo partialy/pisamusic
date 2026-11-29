@@ -7,6 +7,7 @@ export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "desktop-update") return "PC 自动更新文件";
   if (file.usageType === "cloud-music") return "网盘音乐";
   if (file.usageType === "announcement-image") return "公告图片";
+  if (file.usageType === "feedback-reply-image") return "反馈回复图片";
   return "发布安装包";
 }
 

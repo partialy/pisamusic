@@ -25,6 +25,12 @@ export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
     content: "<p>下载配额用于减少短时间批量下载触发音源限流。如需更多次数，请查看${pageName}。</p>",
   },
   {
+    name: "兑换规则",
+    id: "redeem_rule",
+    type: "html",
+    content: "<p><strong>兑换规则</strong></p><p>请登录账号后输入有效的兑换码，兑换成功后奖励将发放至当前账号。</p><p>每个账号仅可兑换同一兑换码一次，具体奖励及有效期以兑换码为准。</p>",
+  },
+  {
     name: "提升配额方式",
     id: "gain_method",
     type: "object_array",

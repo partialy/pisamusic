@@ -2,10 +2,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAdminPreviewContext } from "../../utils/previewBridge";
 import DesktopCard from "../components/DesktopCard";
 import DesktopPillButton from "../components/DesktopPillButton";
-import DesktopShell from "../components/DesktopShell";
 
 export function DesktopGenericPlaceholderPage({
-  title,
   description,
 }: {
   title: string;
@@ -16,7 +14,7 @@ export function DesktopGenericPlaceholderPage({
   const { isPreview, profile } = useAdminPreviewContext();
 
   return (
-    <DesktopShell title={title} subtitle={description}>
+    <>
       {isPreview ? (
         <DesktopCard>
           <div className="flex items-center justify-between gap-2 text-[13px]">
@@ -54,16 +52,16 @@ export function DesktopGenericPlaceholderPage({
           </div>
         </div>
       </DesktopCard>
-    </DesktopShell>
+    </>
   );
 }
 
-export function DesktopComingSoonPage({ title }: { title: string }) {
+export function DesktopComingSoonPage(_props: { title: string }) {
   const navigate = useNavigate();
   const { search } = useLocation();
 
   return (
-    <DesktopShell title={title} subtitle="功能正在规划建设中">
+    <>
       <DesktopCard>
         <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 text-center">
           <p className="m-0 text-[15px] font-medium text-[var(--yixi-text-secondary)]">正在建设，敬请期待</p>
@@ -76,6 +74,6 @@ export function DesktopComingSoonPage({ title }: { title: string }) {
           </DesktopPillButton>
         </div>
       </DesktopCard>
-    </DesktopShell>
+    </>
   );
 }

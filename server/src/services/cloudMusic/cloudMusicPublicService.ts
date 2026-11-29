@@ -11,12 +11,13 @@ import {
   getCloudMusicLyricsFormat,
 } from "../cloudMusicAssets";
 import { readCloudMusicLyricsText } from "./cloudMusicLyricsService";
+import { cacheCloudPublicKrc, cacheCloudPublicMetadata } from "./cloudMusicReadCache";
 import {
   findCurrentAsset,
   toCloudMusicPublicTrack,
   toCloudMusicTrackDto,
 } from "./cloudMusicShared";
-import { buildPaginatedList } from "../../utils/pagination";
+import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
 import type {
   CloudMusicLyricsUrlResponse,
   CloudMusicPlayUrlResponse,
@@ -27,10 +28,10 @@ import type {
 } from "./types";
 
 export async function searchPublicTracks(input: CloudMusicSearchInput): Promise<CloudMusicSearchResponse> {
-  const result = await searchVisibleCloudMusic(input);
+  const result = await searchPublicTracksV2(input);
   return {
     source: "cloud",
-    items: (await Promise.all(result.list.map(toCloudMusicTrackDto))).map(toCloudMusicPublicTrack),
+    items: result.list,
     total: result.total,
     offset: result.offset,
     limit: result.limit,
@@ -38,23 +39,30 @@ export async function searchPublicTracks(input: CloudMusicSearchInput): Promise<
 }
 
 export async function searchPublicTracksV2(input: CloudMusicSearchInput): Promise<CloudMusicSearchV2Response> {
-  const result = await searchVisibleCloudMusic(input);
-  const list = (await Promise.all(result.list.map(toCloudMusicTrackDto))).map(toCloudMusicPublicTrack);
-  return buildPaginatedList(list, result.total, result.offset, result.limit);
+  const keyword = input.keyword?.trim() ?? "";
+  const { offset, limit } = normalizePagination(input.offset, input.limit, { defaultLimit: 30, maxLimit: 200 });
+  return cacheCloudPublicMetadata(["search", keyword, offset, limit], async () => {
+    const result = await searchVisibleCloudMusic({ keyword, offset, limit });
+    const list = (await Promise.all(result.list.map(toCloudMusicTrackDto))).map(toCloudMusicPublicTrack);
+    return buildPaginatedList(list, result.total, result.offset, result.limit);
+  });
 }
 
 export async function getPublicSummary(userId?: string): Promise<CloudMusicPublicSummary> {
-  return await readVisibleCloudMusicSummary(userId);
+  if (userId) return readVisibleCloudMusicSummary(userId);
+  return cacheCloudPublicMetadata(["summary"], () => readVisibleCloudMusicSummary());
 }
 
 export async function getPublicTrackDetail(uuid: string): Promise<CloudMusicPublicTrack | null> {
-  const track = await readCloudMusicTrack(uuid);
-  if (!track || track.deletedAt !== null) return null;
-  if (track.status !== "active" && track.status !== "disabled") return null;
-  return toCloudMusicPublicTrack(await toCloudMusicTrackDto(track));
+  return cacheCloudPublicMetadata(["detail", uuid], async () => {
+    const track = await readCloudMusicTrack(uuid);
+    if (!track || track.deletedAt !== null) return null;
+    if (track.status !== "active" && track.status !== "disabled") return null;
+    return toCloudMusicPublicTrack(await toCloudMusicTrackDto(track));
+  });
 }
 
-export async function getPublicPlayUrl(uuid: string): Promise<CloudMusicPlayUrlResponse> {
+export async function getPublicAudioFile(uuid: string) {
   const track = await readCloudMusicTrack(uuid);
   if (!track || track.deletedAt !== null) {
     const err = new Error("曲目不存在");
@@ -87,6 +95,10 @@ export async function getPublicPlayUrl(uuid: string): Promise<CloudMusicPlayUrlR
     throw err;
   }
 
+  return audioFile;
+}
+
+export function createPublicPlayUrl(uuid: string, audioFile: Awaited<ReturnType<typeof getPublicAudioFile>>): CloudMusicPlayUrlResponse {
   const url = createCloudMusicAssetUrl(audioFile, 3600);
   return {
     uuid,
@@ -94,6 +106,10 @@ export async function getPublicPlayUrl(uuid: string): Promise<CloudMusicPlayUrlR
     url,
     expiresAt: Date.now() + 3600 * 1000,
   };
+}
+
+export async function getPublicPlayUrl(uuid: string): Promise<CloudMusicPlayUrlResponse> {
+  return createPublicPlayUrl(uuid, await getPublicAudioFile(uuid));
 }
 
 export async function getPublicCoverRedirect(uuid: string): Promise<string> {
@@ -142,7 +158,7 @@ export async function getPublicLyricsUrl(uuid: string, includeText = false): Pro
   }
 
   const lyricsFile = await readFileRecordById(lyricsAsset.fileRecordId);
-  if (!lyricsFile || lyricsFile.status !== "uploaded") {
+  if (!lyricsFile || lyricsFile.status !== "uploaded" || lyricsFile.deletedAt !== null) {
     const err = new Error("歌词文件不存在");
     (err as unknown as { statusCode: number }).statusCode = 404;
     throw err;
@@ -156,6 +172,11 @@ export async function getPublicLyricsUrl(uuid: string, includeText = false): Pro
     url,
     expiresAt: Date.now() + 3600 * 1000,
     format,
-    ...(includeText && format === "krc" ? { text: await readCloudMusicLyricsText(lyricsFile) } : {}),
+    ...(includeText && format === "krc" ? {
+      text: await cacheCloudPublicKrc(
+        [lyricsAsset.id, lyricsAsset.updatedAt, lyricsFile.id, lyricsFile.bucket, lyricsFile.objectKey, lyricsFile.hash, lyricsFile.fileSize],
+        () => readCloudMusicLyricsText(lyricsFile),
+      ),
+    } : {}),
   };
 }

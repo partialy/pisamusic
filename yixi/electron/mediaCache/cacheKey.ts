@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { getCachedBootstrapSync } from "../system/systemClient";
 import {
-  getKuwoRouteConfig,
   getMusicServiceBaseUrl,
   isTrialMusicSource,
 } from "../../src/musicQuality/musicSourceRuntime";
@@ -26,10 +25,8 @@ function getMediaCacheRouteFingerprint(source: string): string {
   const bootstrap = getCachedBootstrapSync();
   if (!bootstrap?.musicSources && source !== "kw") return "";
   if (source === "kw") {
-    const kuwo = getKuwoRouteConfig(bootstrap);
-    if (kuwo.playbackRoute === "legacy") return "kw:legacy";
     const base = getMusicServiceBaseUrl("kw", bootstrap) || "";
-    return `kw:${kuwo.playbackRoute}:${base}`;
+    return `kw:music-service:${base}`;
   }
   if (isTrialMusicSource(source)) {
     return `${source}:${getMusicServiceBaseUrl(source, bootstrap) || ""}`;

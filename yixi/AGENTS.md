@@ -56,8 +56,9 @@
 
 - `src/components/setting/about/AboutSetting.vue` 负责桌面端关于内容，并嵌入设置页“关于”Tab；设置页 Tab 由 `/setting?tab=<name>` 驱动，右上角“设置 → 关于”和旧 `/about` 地址必须统一进入 `/setting?tab=about`，不得恢复独立关于页。当前版本通过 main 侧 `system:get-app-version` 读取 Electron `app.getVersion()`，服务端关于信息通过 `system:get-about-info` 请求 `/api/config/about`；renderer 不直接拼接或请求 server 地址。
 - 开发环境的“模拟检查更新”走 `updater:simulate-check`，只用于未打包运行时触发有更新提示，不影响正式 `electron-updater` 下载和安装流程。
-- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示，反馈表单通过 `system:submit-feedback` 提交 `/api/feedback`。
-- 反馈图片由 renderer 读取为可序列化二进制后交给 main 侧组装 `FormData`，最多 3 张，格式限定 JPEG/PNG/WebP，单张不超过 5MB；不要让 renderer 直接持有反馈接口 URL。
+- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示。反馈提交走 `system:submit-feedback` → `POST /api/feedback/v2`，表单类型/字数/图片限制由 `system:get-feedback-form`（`GET /api/config/feedback-form`）下发，字段固定为「类型 / 描述 / 图片 / 备注」，已移除联系方式。
+- 反馈提交与记录查询都要求登录：`useFeedbackLoginGate` 在提交、顶栏入口与关于页记录入口统一用 `openAccountLogin()` 登录后继续原意图；main 侧 `requireFeedbackAuthorization()` 负责读取账号 token，renderer 不接触 baseURL/token。
+- 反馈图片由 renderer 读取为可序列化二进制后交给 main 侧组装 `FormData`，数量与单张大小按配置校验（默认 3 张 / 5MB），格式限定 JPEG/PNG/WebP；不要让 renderer 直接持有反馈接口 URL。
 
 ## 歌曲/歌单详情与分享规则补充
 
@@ -101,6 +102,8 @@
 - `retryDownload` 对 cancelled 明确生成新 UUID 任务并保留原取消终态，原配置不变、零字节重新授权入队，同源同质活跃任务仍复用；普通 resume 不恢复 cancelled。暂停任务可通过 `selectDownloadTaskDirectory(taskId)` 系统选择器重选目录，取消返回 null；选定后只重置传输与路径检查点，保留配置、旧候选归档，仍暂停待手动继续，不接受 renderer 提交目录路径。
 
 ## 播放音质与下载规则补充
+
+- 播放由 main 根据 `bootstrap.musicLinkProxy.desktop` 选择新版代理。新版下载按 `musicLinkDownload.desktop` 预检，任务 JSON 保存服务端批次及原授权任务 ID，下载、续传和重取使用同一授权。已有旧任务沿原路径，renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
 
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
 - 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
@@ -152,9 +155,9 @@
 - 歌曲收藏只能传递规范化后的 `Song` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizeSong()`，避免 Vue Proxy、嵌套响应式对象或运行时 `url` 字段进入收藏持久化。
 - 歌单收藏只能传递规范化后的 `CommonPlaylist` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizePlaylist()`，禁止把 Vue Proxy、原始接口对象、函数字段或裸 `id` 直接传入收藏链路。
 - 左侧固定菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置、发现；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
-- 左侧动态菜单与顶栏四宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=2` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
+- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=2` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
   - `listSections` 由 `src/components/sidebar/SidebarDynamicSections.vue` 追加渲染在左侧 `n-menu` 下方，标题/分割线分隔、副标题紧跟标题后且不显示右箭头，已消除红点键（`${id}:${badgeVersion}`）持久化至 SQLite settings `sidebar-menu-dismissed-badges`。
-  - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开四列宫格；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
+  - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开宫格，按 `gridSection.columns` 排列，默认三列，Admin 可切换为四列；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
 - 内嵌网页容器 `/web`（`src/views/WebPage.vue`，`partition="pisa-webhost"`）由 `electron/webHost/webHostService.ts` 与 `electron/ipc/webHostIpc.ts` 统一授权并自动附加 `platform=pc`；仅命中受信任的 PisaMusic `/h5/` 路径时挂载沙箱 preload `electron/webHost/preload.ts`（`window.PisaDesktopHost`），对齐 `pm` 暴露 `verifyHostAccess`、`isDarkMode`、`getHostTheme`、`hasHeaderBar`、`getSafeAreaInsets`、`setTitle`、`close`、`navigateBack`（优先 webview 内部历史回退）、`openLogin`、`getUserProfile`、`fetchDownloadQuota` 与受控白名单系统加密代理（`/api/checkin`、`/api/redemption-codes`、`/api/song-downloads`），并实时同步 `yixi` 四套纯色/图片毛玻璃表面及 `accentColor`、`pmAuthChanged` 事件。
 - `WebPage.vue` 与 `<webview>` 保持透明背景以透出 `yixi` 渐变/壁纸；`systemClient.ts` 在 `desktop-startup`、`getSidebarMenu`、`getAnnouncements` 拉取后自动将服务端配置的 `/h5/` origin 注册为可信源；公告与 `window:open-url` 命中受信任 `/h5/` 链接时分流主窗口 `/web` 打开；`Header.vue` 后退按钮通过 `src/composables/useWebHostNavigation.ts` 优先回退 H5 内部路由与 webview 历史；`DownloadQuotaExceededModal.vue` 通过 `webhost:resolve-h5-url` 为游客提供「查看说明」（`/quota-rules`）、为登录用户提供「提升配额」（`/boost`）入口（本地模式隐藏）。
 
@@ -219,6 +222,8 @@
 - 构建：electron-builder，优先保障 Windows 构建。
 
 ## 架构规则
+
+- 大播放器下载右侧的评论入口打开 `SongCommentsDrawer.vue`。抽屉从左进入，共享播放器背景，使用带阴影的浅色文字并裁掉透过吸顶栏的滚动正文，保留右侧歌词和封面，打开期间保持鼠标及控制区可见，关闭后恢复 3 秒闲置隐藏。歌曲快照保持到本次抽屉关闭。渲染进程经 `music:comments` / `music:kg-comment-id` 获取裁剪后的评论与楼层，签名由主进程处理。KG 保留默认顺序，WY 提供推荐、最热及最新。搜索和歌单保留 `kgMixSongId`，旧歌曲只按精确 Hash 补齐。
 
 - main 负责系统能力、SQLite、服务端配置拉取、验签、加密、音源请求、托盘、窗口管理。
 - preload 只暴露稳定、最小化的 typed API，不暴露 Node、Electron 原始对象或内部密钥。
@@ -395,7 +400,9 @@
 - `src/utils/lyricSettings.ts` 统一 `LyricSetting`、默认值与归一规则。主播放器所有设置沿用 localStorage `pisa-lyric-setting`，通过 `lyricStore.updateSetting(patch)` 立即保存；不是 SQLite `lyric-setting`。旧字段按默认值合并，损坏 JSON 回退默认并报告错误；主播放器设置与应用背景、桌面歌词持久化独立。
 - `LyricSetting.style` 固定为 `default / amlyric / typewriter / ink / bounce / spotlight / neon / ocean`，分别为现有普通歌词、AMLyric、打字机逐现、水墨流光、律动弹跳、聚光灯聚焦、流彩星尘霓虹、海浪翻滚；不接入桌面 `particle`。`styles` 独立保存八款参数，`updateStyleSetting` 深合并单款字段、`resetStyleSetting` 仅重置当前款；桌面和主播放器仅共用参数类型/默认值/范围与 `LyricStyleParams.vue` 表单，持久化值互不影响。旧 `useAMLyric` 和顶层颜色/AM 动效仅作为迁移输入，已有用户保留选择和参数，新用户初始选择仍为 AMLyric。
 - 字号 12–60px、整体文字透明度 0.01–1、垂直位置 0–1；八款共用字体、加粗、基础阴影、透明度、水平居中及 top/center/bottom 对齐锚点，专属光晕由样式颜色参数控制。默认款独立设置普通/当前行色；AMLyric 独立设置基准色、弹簧、行放大、背景行模糊及隐藏已唱行；悬停时间适用于默认和六款新样式。切换样式保留各自偏好。
-- `src/lyricStyles/` 承载播放页样式配置、可换行字形布局与六款共享纯 Canvas 绘制。桌面六款通过单行适配复用绘制，保留原相机与窗口时钟；播放页 `CommonLyric` 负责默认和六款的纵向多行列表、自动跟随、手动滚动恢复和统一跳转命令。当前句 Canvas 保留可访问文字，非激活行完整可读；长句换行保留绝对逐字时序与累计逻辑位置，扫光/打字机不因换行重置。播放页仅一个 RAF，暂停、隐藏、卸载停止；尺寸/字体变化重算布局，不改变封面和歌曲信息的整体布局。
+- `src/lyricStyles/` 承载播放页样式配置、可换行字形布局与六款共享纯 Canvas 绘制。桌面六款通过单行适配复用绘制，保留原相机与窗口时钟；播放页 `CommonLyric` 负责默认和六款的纵向多行列表、自动跟随、手动滚动恢复和统一跳转命令。当前句 Canvas 保留可访问文字，长句换行保留绝对逐字时序与累计逻辑位置。容器直接定位到目标行，`LyricScrollCascade` 给视口附近的每行分配独立 Y 位移弹簧，从首个可见行起按 `50ms`、每段除以 `1.2` 累加错峰。连续换行保留位置和速度，手动滚动接管时保留锚点行位置，远距离跳转和减少动效时直接对齐。歌词和滚动共享一个 RAF，暂停后只在弹簧未停稳时继续滚动，隐藏和卸载停帧。
+- `CommonLyric` 在严格大于 5 秒的前奏或句间空档插入 `PlayerLyricInterludeDots`，自动跟随定位到点阵行，手动滚动仍按原规则恢复。句间按正在使用的 KRC/YRC 时间轴计算，逐行时间轴只判断前奏。三个圆点复用播放时间逐个渐亮至纯白，整体呼吸，暂停冻结、跳转重算，系统减少动态效果时保留静态亮度进度。
+- `CommonLyric` 的跟唱高亮使用颜色和透明度，当前句使用与其他句相同的行容器缩放和垂直内边距。
 - 关闭逐字且只有 KRC/YRC 数据时，AM 使用复制的整句歌词回退，不修改原始字级数据；逐字选择作用于主播放器与桌面；底栏默认跟随，也可独立选择优先逐字或逐行显示。
 - 播放背景采用 `src/playerBackground/backgroundConfig.ts` 的 version 2 三模式配置，存于 `LyricSetting.background`；通过 `updateBackgroundSetting` 深合并当前模式参数并即时保存，各模式独立保留偏好。旧 flat `backgroundMode=image` 迁移图片与模糊/亮度，`default` 迁移 AML 动态背景并保留流速/帧率/清晰度；新安装和恢复默认选择 Canvas 封面流光。恢复默认只重置全部背景配置。
 - 背景设置使用模式选择器与当前模式的单个手风琴，默认收起，图片库与图片选择也在图片参数手风琴内。图片：模糊0–100默认0、亮度0–100默认100、遮罩0–80默认16；AML 动态：速度0–4默认2、帧率30/60/120默认60、清晰度25/50/75/100%默认75、亮度100、遮罩30；Canvas 流光参考 PM 四光场，速度0.5–2默认1，运动幅度/流光强度/亮度/饱和度0–100默认50，色彩跟随封面/柔和/鲜艳，帧率默认30、清晰度默认75%。动态模式暂停继续动画默认关闭；隐藏、最小化和销毁停帧，减少动画显示静态画面。背景取色为 Canvas 色板职责；文字设置取色仍优先已选图片、其次应用背景，不取歌曲封面。
@@ -544,9 +551,11 @@
 - **用户级下载权限与热刷新**：`bootstrap.userPermissions.downloadEnabled`（SQLite `desktop-bootstrap-cache` v11+，默认值 `true`）控制账号级下载开关；账号切换（登录/退出/刷新）调用 `GET /api/config/user-permissions` 轻刷权限，顶栏刷新仅在 `/`、`/playlist`、`/cloud` 触发 `POST /api/config/desktop-startup` 全量热刷新并通过 `system:runtime-config-changed` 同步 `runtimeConfig`、`sidebarMenu` 与启动弹窗门控（旧 Server 返回 404 时由 `systemClient` 按默认全放行回退）。main 侧 `downloadService.ts` 在入队/恢复/执行阶段同步门控，`BatchActionBar`、`ContextMenu`、`MediaDetailDialog`、`PlayerBar`、`ControlPanel`、`DownloadSongDialog` 与 `BatchDownloadDialog` 统一受 `runtimeConfig.downloadEnabled` 约束。
 - **边角对齐**：自建歌单标题与描述上限统一为 `50 / 500`（标签保持 PC 独有最多 3 个）；`syncService.ts` 与 `coverUploadManager.ts` 支持推送 400 失效 `coverResource` 查检恢复（有完整本地资产则解绑重排队重传，否则降级默认封面，最多 2 轮）；`HomeAnnouncementDetailModal.vue` 对 `!automatic` 弹窗恢复右上角关闭、遮罩/Esc 关闭与 `@update:show`；`fetchLocalLyrics` 支持读取音频同目录 `.krc / .yrc / .lrc / .txt` 侧车（最大 2MiB），云盘与本地纯文本歌词统一走 `LyricParser.parsePlainText(..., 5000)` 兜底。
 - **多音源能力矩阵与动态音质**：共享纯规则模块 `src/musicQuality/musicSourceRuntime.ts` 统一维护 12 个来源（`kg`/`wy`/`kw`/`cloud`/`local`/`qq`/`soda`/`migu`/`qianqian`/`fivesing`/`bilibili`/`apple`）与 8 项能力（`search`/`play`/`quality`/`download`/`lyrics`/`favorite`/`playlist`/`share`）；`musicQualityPolicy.ts` 取消静态 VIP 阶梯默认限档，优先消费 `bootstrap.musicSources.qualities` 并过滤 `apple` 与 `preview` 下载，新增 `getDownloadQualityCandidates` 按同档/降档候选回退并校验 WY `br`/`level` 与 KW `quality` 不静默升档。
-- **music-service 路由与协议**：`electron/music/musicServiceClient.ts` 接入酷我 `W`（旧接口 2×10 合并翻页至 20 条/页）与 `WN`（`music-service`），播放与下载按 `kuwo.playbackRoute`（`legacy` / `prefer-music-service` 网络与 5xx 回退 / `music-service`，`exhigh` 自动映射 `high`）三路路由；千千空页向后探查最多 2 页，5sing 3 并发 3.5 秒预算补拉创作者头像封面，咪咕仅持久化/同步 `MIGU_EXTRA_KEYS` 6 个合法字段，搜索分页统一为 20 条/页。
+- **music-service 路由与协议**：`electron/music/musicServiceClient.ts` 接入酷我 `W`（旧接口 2×10 合并翻页至 20 条/页）与 `WN`（`music-service`），两个搜索入口分别请求，播放与下载统一走 WN（`exhigh` 自动映射 `high`）；千千空页向后探查最多 2 页，5sing 3 并发 3.5 秒预算补拉创作者头像封面，咪咕仅持久化/同步 `MIGU_EXTRA_KEYS` 6 个合法字段，搜索分页统一为 20 条/页。
 - **下载、播放缓存与 B 站兼容**：`electron/download/downloadUrlResolver.ts` 独立负责 `cloud`（即时取链，`cloud:default`）、KG/WY/KW 与可下载试运行音源下载取链（与 `PlayUrlGetter` / `MediaCache` 隔离）；`main.ts` 在 `session.defaultSession.webRequest.onBeforeSendHeaders`、且 `mediaCacheManager.ts` 与 `downloadTransfer.ts` 均对 `*.bilivideo.{com,cn,net}` 自动注入 `Referer: https://www.bilibili.com/`；`audioPlaybackPolicy.ts` 为 `.m4s` 及无后缀流媒体提供 Howler format hint；`audioMetadataWriter.ts` 对 `.m4a/.mp4/.aac`（如 B 站 DASH fMP4）写入前后备份并在 `parseFile` 校验失败时无损回滚降级为侧车。
 - **媒体缓存键与安全边界**：`cacheKey.ts` 保留 `songId` 原始大小写（区分 B 站 `BV...|cid`）并为酷我/试运行音源混入路由与 `serviceBaseUrl` 指纹；`canShareSong` 与 `listenTogetherSong.ts` 严格限制仅 `LISTEN_TOGETHER_ALLOWED_SOURCES`（`kg/qq/wy/kw/cloud`）可进入一起听；`search.vue` 改用短标签 + `trialLabel` 的紧凑 `n-select` 音源下拉框（全局音源显示统一使用短标签，不展示平台中文全称），所有新试运行源严格按能力矩阵裁剪播放/选档/下载/收藏/加歌单/分享入口。
-- **意见反馈记录与身份归属**：`systemClient.ts` 的 `submitFeedback` 附带可选账号 `Authorization` 与设备 `x-pm-device-token`；新增 `system:list-feedback`（`GET /api/feedback` 分页）与 `system:get-feedback-detail`（`GET /api/feedback/:id`，含 401 设备凭证刷新一次重试与图片地址归一化）；`AboutSetting.vue` 与 `AboutFeedbackDialog.vue` 均提供「反馈记录」入口，由 `AboutFeedbackHistoryDialog.vue` 展示只读记录列表、详情及大图预览。
+- **意见反馈双向闭环（2026-11-29 重构）**：`systemClient.ts` 的 `submitFeedback` 改走 `POST /api/feedback/v2` 并强制账号 `Authorization`；记录查询 `system:list-feedback` / `system:get-feedback-detail` 仅用账号 JWT（401 刷新一次账号 Token 后重试，`normalizeFeedbackItem` 同时归一化 `replyImages` 绝对地址）。新增 `system:get-feedback-form`（配置下发）、`system:mark-feedback-replies-read`（`{ all: true }`）与 `system:take-unread-feedback-replies`（快照 peek/consume，30s TTL + 账号切换失效）。
+- **反馈未读提醒**：启动聚合 `unreadFeedbackReplies` 写入 `src/store/feedbackUnread.ts`（唯一状态源）；`AppFeedbackReplyPopup.vue` 在专属消息之后、公告之前汇总弹一次（进程内只出示一次，关闭不标已读），点「查看」打开 `AboutFeedbackHistoryDialog` 并标记已读。顶栏在 `HeaderGridMenuEntry` 与 `SleepTimerEntry` 之间按 `total > 0` 条件渲染 `FeedbackUnreadEntry.vue`，无未读完全不渲染。
+- **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；打开时即清红点并异步 `mark-read`。
 - **三方账号校验与 24h 自动刷新**：`cookieService.ts` 对 KG（502/无效状态）与 WY（`/user/account` `code=301/401` 或空 `userId`）区分 `valid / expired / unchecked`（过期与断网均不删 Cookie）；手动 KG 刷新强制执行 `/login/token`，WY 刷新调用 `/login/refresh` 并仅合并响应 `data.cookie` 中的 `MUSIC_U`；新增 24 小时自动刷新开关与尝试时间/结果持久化（`cookie-auto-refresh-state`），`main.ts` 显窗后执行到点自动刷新，`AllAccount.vue` 与 `MineAccountCards.vue` 展示失效标签、单源刷新与自动刷新状态栏。
 - **内嵌网页错误覆盖页与原位重试**：`WebPage.vue` 与 `Discover.vue` 统一接入 `src/utils/webViewError.ts` 与 `src/components/common/WebViewErrorOverlay.vue`（严格使用主题语义变量）；网络、HTTP >= 400 或 20s 超时故障时保留 `<webview>` 挂载并以覆盖页遮罩展示原因，重试期间维持覆盖页可见并原位导航/重载，直至 `did-finish-load` 成功（过滤 `pendingAttemptFailed` 避免 Chromium 错误页闪回）再平滑显露内容。

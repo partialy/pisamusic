@@ -11,6 +11,8 @@ import {
 } from "./systemClient";
 
 export type SongDownloadAcquireItem = {
+  taskId?: string;
+  extra?: Record<string, string>;
   source: string;
   songId: string;
   name: string;
@@ -27,6 +29,7 @@ export type SongDownloadAcquireItem = {
  */
 export async function acquireSongDownloadQuota(
   items: SongDownloadAcquireItem[],
+  prepareBatchId?: string,
 ): Promise<SongDownloadQuotaAcquireResult> {
   if (!items.length) {
     throw new Error("待校验歌曲列表不能为空");
@@ -37,7 +40,7 @@ export async function acquireSongDownloadQuota(
   let session = getAccountSession();
   const accountId = session.loggedIn ? session.user.id : "";
   const isCurrent = () => revision === identityRevision() && deviceId === getDesktopDeviceClientId();
-  const clientBatchId = randomUUID();
+  const clientBatchId = prepareBatchId ?? randomUUID();
 
   let deviceToken = getDesktopDeviceMessageToken()?.trim();
   if (!deviceToken) {
@@ -48,7 +51,7 @@ export async function acquireSongDownloadQuota(
   }
 
   const send = () =>
-    requestSystem<SongDownloadQuotaAcquireResult>("/api/song-downloads/acquire", {
+    requestSystem<SongDownloadQuotaAcquireResult>(prepareBatchId ? "/api/song-downloads/v2/prepare" : "/api/song-downloads/acquire", {
       method: "POST",
       token: session.loggedIn ? session.token : null,
       headers: { "x-pm-device-token": deviceToken! },

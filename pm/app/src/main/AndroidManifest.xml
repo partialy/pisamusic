@@ -250,6 +250,11 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
+            android:name=".activity.SongCommentsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm" />
+
+        <activity
             android:name=".activity.PlayerActivity"
             android:exported="false"
             android:launchMode="singleTop"

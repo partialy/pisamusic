@@ -511,6 +511,7 @@ export async function adjustExtraQuotaInTx(
 export async function acquireDownloadQuotaTx(
   input: SongDownloadAcquireInput,
   nowMs: number = Date.now(),
+  appendToPreparedBatch = false,
 ): Promise<SongDownloadAcquireResult> {
   const db = getAppDb();
   const periods = getBeijingPeriodKeys(nowMs);
@@ -531,7 +532,7 @@ export async function acquireDownloadQuotaTx(
       "SELECT id, item_count, regular_charged_count, extra_charged_count FROM song_download_batches WHERE subject_type = ? AND subject_key = ? AND client_batch_id = ?",
       [input.subjectType, input.subjectKey, input.clientBatchId],
     );
-    if (existingBatch) {
+    if (existingBatch && !appendToPreparedBatch) {
       const currentRow = await tx.queryOne<QuotaStateRow>(
         "SELECT * FROM song_download_quota_states WHERE subject_type = ? AND subject_key = ?",
         [input.subjectType, input.subjectKey],
@@ -667,28 +668,35 @@ export async function acquireDownloadQuotaTx(
     }
 
     // 4. 写入批次与明细（一首一条）
-    const batchId = randomUUID();
-    await tx.execute(
-      `INSERT INTO song_download_batches (
-        id, client_batch_id, subject_type, subject_key, user_id,
-        device_kind, device_id, platform, item_count, regular_charged_count, extra_charged_count, client_ip, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        batchId,
-        input.clientBatchId,
-        input.subjectType,
-        input.subjectKey,
-        input.userId,
-        input.deviceKind,
-        input.deviceId,
-        input.platform,
-        requiredCount,
-        regularCharged,
-        extraCharged,
-        input.clientIp,
-        nowMs,
-      ],
-    );
+    const batchId = existingBatch?.id ?? randomUUID();
+    if (existingBatch) {
+      await tx.execute(
+        "UPDATE song_download_batches SET item_count=item_count+?,regular_charged_count=regular_charged_count+?,extra_charged_count=extra_charged_count+? WHERE id=?",
+        [requiredCount, regularCharged, extraCharged, batchId],
+      );
+    } else {
+      await tx.execute(
+        `INSERT INTO song_download_batches (
+          id, client_batch_id, subject_type, subject_key, user_id,
+          device_kind, device_id, platform, item_count, regular_charged_count, extra_charged_count, client_ip, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          batchId,
+          input.clientBatchId,
+          input.subjectType,
+          input.subjectKey,
+          input.userId,
+          input.deviceKind,
+          input.deviceId,
+          input.platform,
+          requiredCount,
+          regularCharged,
+          extraCharged,
+          input.clientIp,
+          nowMs,
+        ],
+      );
+    }
 
     if (extraCharged > 0) {
       await tx.execute(

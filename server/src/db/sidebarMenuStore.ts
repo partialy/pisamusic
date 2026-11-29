@@ -5,6 +5,7 @@ export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
+export type SidebarGridColumns = 3 | 4;
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
 
 export const SIDEBAR_BUILTIN_KEYS: readonly SidebarBuiltinKey[] = [
@@ -50,6 +51,7 @@ export type SidebarListSectionStored = {
 export type SidebarGridSectionStored = {
   enabled: boolean;
   position: SidebarGridPosition;
+  columns: SidebarGridColumns;
   items: SidebarMenuStoredItem[];
 };
 
@@ -77,6 +79,7 @@ export const SIDEBAR_MENU_DEFAULTS: SidebarMenuStoredConfig = {
   gridSection: {
     enabled: false,
     position: "top",
+    columns: 3,
     items: [],
   },
   updatedAt: 0,
@@ -193,6 +196,7 @@ export async function readSidebarMenuConfig(): Promise<SidebarMenuStoredConfig> 
     gridSection: {
       enabled: Boolean(parsed.gridSection?.enabled),
       position: parsed.gridSection?.position === "bottom" ? "bottom" : "top",
+      columns: parsed.gridSection?.columns === 4 ? 4 : 3,
       items: Array.isArray(parsed.gridSection?.items)
         ? parsed.gridSection.items.map((it, itemIdx) => normalizeStoredItem(it, itemIdx))
         : [],

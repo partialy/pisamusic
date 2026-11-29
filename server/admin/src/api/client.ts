@@ -30,7 +30,6 @@ import type {
   AdminUserSyncLogFilter,
   AdminUserSyncLogsPage,
   AdminUserUpdatePayload,
-  AdminVipResolvedUser,
   BatchVipAssignPayload,
   DesktopUpdateAssetInfo,
   DirectMessageTargetKind,
@@ -38,6 +37,8 @@ import type {
   DynamicConfigPayload,
   PaginatedListData,
   FileRecordInfo,
+  FeedbackFormConfig,
+  FeedbackReplyPayload,
   FileRecordListResponse,
   FeedbackStatus,
   FaultReportStatus,
@@ -536,7 +537,7 @@ export async function deleteUpdateHistory(historyId: string): Promise<{ id: stri
 
 export async function fetchFileRecords(params: {
   status?: "uploaded" | "deleted" | "pending" | "all";
-  usageType?: "release-package" | "desktop-update" | "cloud-music" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "all";
+  usageType?: FileRecordInfo["usageType"] | "all";
   platform?: string;
   version?: string;
   keyword?: string;
@@ -834,20 +835,6 @@ export async function deleteAdminUser(id: string): Promise<void> {
   }
 }
 
-export async function resolveAdminUsersForVip(
-  rawText: string,
-): Promise<{ matched: AdminVipResolvedUser[]; notFound: string[] }> {
-  const res = await fetchWithAuth("/api/admin/users/vip/resolve", {
-    method: "POST",
-    body: JSON.stringify({ rawText }),
-  });
-  const body = await parseJson<{ matched: AdminVipResolvedUser[]; notFound: string[] }>(res);
-  if (!res.ok || !body.success || body.data == null) {
-    throw new Error(body.msg || `HTTP ${res.status}`);
-  }
-  return body.data;
-}
-
 export async function batchAssignAdminUserVip(
   payload: BatchVipAssignPayload,
 ): Promise<{ updatedCount: number; skippedIds: string[] }> {
@@ -866,6 +853,7 @@ export async function fetchAdminFeedback(filter: AdminFeedbackFilter): Promise<A
   const params = new URLSearchParams();
   if (filter.status) params.set("status", filter.status);
   if (filter.type) params.set("type", filter.type);
+  if (filter.hasReply !== undefined) params.set("hasReply", String(filter.hasReply));
   if (filter.keyword) params.set("keyword", filter.keyword);
   if (filter.offset !== undefined) params.set("offset", String(filter.offset));
   if (filter.limit !== undefined) params.set("limit", String(filter.limit));
@@ -876,6 +864,87 @@ export async function fetchAdminFeedback(filter: AdminFeedbackFilter): Promise<A
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
   return body.data;
+}
+
+export async function fetchFeedbackFormConfig(): Promise<FeedbackFormConfig> {
+  const res = await fetchWithAuth("/api/admin/feedback-form");
+  const body = await parseJson<FeedbackFormConfig>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function saveFeedbackFormConfig(config: FeedbackFormConfig): Promise<FeedbackFormConfig> {
+  const res = await fetchWithAuth("/api/admin/feedback-form", {
+    method: "PUT",
+    body: JSON.stringify(config),
+  });
+  const body = await parseJson<FeedbackFormConfig>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function submitFeedbackReply(id: string, payload: FeedbackReplyPayload): Promise<AdminFeedbackDetail> {
+  const res = await fetchWithAuth(`/api/admin/feedback/${encodeURIComponent(id)}/reply`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const body = await parseJson<AdminFeedbackDetail>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export type FeedbackReplyImageUploadResult = {
+  fileId: string;
+  bucket: string;
+  objectKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  url: string;
+};
+
+export async function uploadFeedbackReplyImage(
+  feedbackId: string,
+  file: File,
+  onProgress?: UploadProgressHandler,
+): Promise<FeedbackReplyImageUploadResult> {
+  const tokenRes = await fetchWithAuth(
+    `/api/admin/feedback/${encodeURIComponent(feedbackId)}/reply-images/upload-token`,
+    {
+      method: "POST",
+      body: JSON.stringify({ fileName: file.name, fileSize: file.size, mimeType: file.type }),
+    },
+  );
+  const tokenBody = await parseJson<UploadTokenResponse>(tokenRes);
+  if (!tokenRes.ok || !tokenBody.success || tokenBody.data == null) {
+    throw new Error(tokenBody.msg || `HTTP ${tokenRes.status}`);
+  }
+  const token = tokenBody.data;
+  const uploaded = await uploadFileToQiniu(file, token, onProgress);
+  const completeRes = await fetchWithAuth(
+    `/api/admin/feedback/${encodeURIComponent(feedbackId)}/reply-images/complete`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        bucket: uploaded.bucket || token.bucket,
+        key: uploaded.key || token.key,
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: Number(uploaded.fsize || file.size),
+      }),
+    },
+  );
+  const completeBody = await parseJson<FeedbackReplyImageUploadResult>(completeRes);
+  if (!completeRes.ok || !completeBody.success || completeBody.data == null) {
+    throw new Error(completeBody.msg || `HTTP ${completeRes.status}`);
+  }
+  return completeBody.data;
 }
 
 export async function fetchAdminFeedbackDetail(id: string): Promise<AdminFeedbackDetail> {

@@ -88,7 +88,7 @@ export type DesktopUpdateAssetInfo = {
 
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image";
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
@@ -515,16 +515,6 @@ export type AdminUserUpdatePayload = {
   vipLevel?: number;
 };
 
-export type AdminVipResolvedUser = {
-  id: string;
-  username: string;
-  email: string;
-  vipEnabled: boolean;
-  vip: boolean;
-  vipExpiresAt: number | null;
-  vipLevel: number;
-};
-
 export type BatchVipAssignPayload = {
   userIds: string[];
   action: "grant" | "revoke";
@@ -568,9 +558,24 @@ export type AdminShareFilter = {
   limit?: number;
 };
 
-export type FeedbackType = "bug" | "suggestion" | "account" | "other";
+/** 反馈类型由后端配置下发，历史记录可能保留已移除的类型值 */
+export type FeedbackType = string;
 
-export type FeedbackStatus = "pending" | "processed";
+/** `processed` 文案为「已关闭」，历史数据不迁移 */
+export type FeedbackStatus = "pending" | "replied" | "processed";
+
+export type FeedbackFormTypeOption = {
+  value: string;
+  label: string;
+  hint: string;
+};
+
+export type FeedbackFormConfig = {
+  types: FeedbackFormTypeOption[];
+  maxDescriptionLength: number;
+  maxImageBytes: number;
+  maxImages: number;
+};
 
 export type AdminFeedbackListItem = {
   id: string;
@@ -580,6 +585,10 @@ export type AdminFeedbackListItem = {
   contact: string | null;
   status: FeedbackStatus;
   processedAt: string | null;
+  remark: string | null;
+  hasReply: boolean;
+  replyRead: boolean;
+  repliedAt: string | null;
   imageCount: number;
   firstImageUrl: string | null;
 };
@@ -587,6 +596,8 @@ export type AdminFeedbackListItem = {
 export type AdminFeedbackDetail = AdminFeedbackListItem & {
   device: Record<string, unknown>;
   images: string[];
+  replyContent: string | null;
+  replyImages: string[];
 };
 
 export type AdminFeedbackListResponse = PaginatedListData<AdminFeedbackListItem>;
@@ -594,9 +605,15 @@ export type AdminFeedbackListResponse = PaginatedListData<AdminFeedbackListItem>
 export type AdminFeedbackFilter = {
   status?: FeedbackStatus;
   type?: FeedbackType;
+  hasReply?: boolean;
   keyword?: string;
   offset?: number;
   limit?: number;
+};
+
+export type FeedbackReplyPayload = {
+  content: string;
+  imageFileIds: string[];
 };
 
 export type WebsiteRecordType = "visit" | "download";

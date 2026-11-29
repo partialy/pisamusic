@@ -260,6 +260,7 @@ class SidebarMenuRepository(
             gridSection = raw.gridSection.copy(
                 enabled = raw.gridSection.enabled && gridItems.isNotEmpty(),
                 position = if (raw.gridSection.position == "bottom") "bottom" else "top",
+                columns = if (raw.gridSection.columns == 4) 4 else 3,
                 items = gridItems,
             ),
             updatedAt = raw.updatedAt,

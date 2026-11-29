@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -35,6 +36,8 @@ import cn.partialy.pm.ui.drawer.DrawerQuickActions
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainDrawerOverlayLayout
 import cn.partialy.pm.ui.home.MainStartupCoordinator
+import cn.partialy.pm.ui.home.FeedbackReplyCoordinator
+import cn.partialy.pm.feedback.FeedbackUnreadStore
 import cn.partialy.pm.announcement.AnnouncementDetailBottomSheet
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
@@ -77,6 +80,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import coil.load
 import coil.transform.CircleCropTransformation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -118,6 +122,9 @@ class MainActivity : BaseDownloadActivity() {
     lateinit var directMessageCoordinator: DirectMessageCoordinator
 
     @Inject
+    lateinit var feedbackReplyCoordinator: FeedbackReplyCoordinator
+
+    @Inject
     lateinit var sleepTimerManager: SleepTimerManager
 
     @Inject
@@ -140,6 +147,7 @@ class MainActivity : BaseDownloadActivity() {
     private var drawerContentBinding: MainDrawerContentBinding? = null
     private var drawerQuickActions: DrawerQuickActions? = null
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
+    private var feedbackUnreadJob: Job? = null
 
     private var localModeReason: String? = null
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -198,6 +206,7 @@ class MainActivity : BaseDownloadActivity() {
             configManager = configManager,
             startupSnapshotStore = startupSnapshotStore,
             directMessageCoordinator = directMessageCoordinator,
+            feedbackReplyCoordinator = feedbackReplyCoordinator,
             isLocalMode = ::isLocalMode,
             showUnreadAnnouncements = { preloaded -> showUnreadAnnouncementsIfAny(preloaded) },
         ).also { coordinator ->
@@ -481,6 +490,7 @@ class MainActivity : BaseDownloadActivity() {
             FeedbackActivity.start(this)
             closeMainDrawer()
         }
+        bindFeedbackUnreadDot(inflated)
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             closeMainDrawer()
             ThirdPartyAccountsActivity.start(this)
@@ -503,6 +513,7 @@ class MainActivity : BaseDownloadActivity() {
             closeDrawer = ::closeMainDrawer,
             openScan = ::startDrawerQrScan,
             openDiscover = ::showDiscoverContent,
+            businessUnread = { FeedbackUnreadStore.count },
         ).apply {
             render(sidebarMenuRepository.state.value)
         }
@@ -511,6 +522,26 @@ class MainActivity : BaseDownloadActivity() {
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
         return inflated
+    }
+
+    /**
+     * 反馈入口红点：业务未读（账号级）驱动，未登录不展示；
+     * 固定抽屉入口与动态菜单中的反馈项共用同一数据源。
+     */
+    private fun bindFeedbackUnreadDot(binding: MainDrawerContentBinding) {
+        fun renderDot() {
+            binding.drawerFeedbackDot.isVisible =
+                FeedbackUnreadStore.count > 0 && AccountSessionStore.read(this).loggedIn
+        }
+        renderDot()
+        feedbackUnreadJob?.cancel()
+        feedbackUnreadJob = lifecycleScope.launch {
+            FeedbackUnreadStore.total.collect {
+                renderDot()
+                // 动态菜单里的反馈项与固定入口共用同一未读状态
+                drawerDynamicMenusController?.render(sidebarMenuRepository.state.value)
+            }
+        }
     }
 
     private fun startDrawerQrScan() {

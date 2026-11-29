@@ -9,10 +9,10 @@
 
 ## 2. 双端视图架构与 UI 样式红线
 
-- **共享逻辑层 + Mobile / Desktop 双视图**：所有业务页面的数据拉取、鉴权刷新与计算逻辑抽离至 `src/hooks/`，页面入口按 `useIsPcPlatform()` 分发至 Mobile 视图（`pm` 移动端体验）或 Desktop 视图（`src/desktop/`，`yixi` 桌面端体验）；禁止单纯把手机 UI 拉大适配 PC。
+- **共享逻辑层 + Mobile / Desktop 双视图**：所有业务页面的数据拉取、鉴权刷新与计算逻辑抽离至 `src/hooks/`，`src/App.tsx` 按 `useIsPcPlatform()` 分发至独立 Mobile 路由（`src/pages/`）或 Desktop 路由（`src/desktop/DesktopRoutes.tsx`），两端不混用业务视图；禁止单纯把手机 UI 拉大适配 PC。
 - **移动端（Mobile）样式红线**：对齐 `pm` 手机端纯平色彩系统（浅色 `#FEFEFE` / 深色 `#17191D`），页面列表使用 `divide-y divide-separator border-t border-b border-separator` 直铺，禁止多重嵌套卡片或重阴影。**严禁 `color-mix` / Tailwind 透明度修饰符**（旧版 Android WebView 不支持 CSS `color-mix()`，一律使用 `src/styles.css` 声明的静态色值变量与语义类）。顶栏与吸底操作栏必须避让 `--status-bar-height` 与 `--navigation-bar-height`。
 - **桌面端（Desktop，`data-platform="pc"`）样式规范**：样式隔离在 `src/desktop/desktopTheme.css`，复刻 `yixi` 视觉体系：12px 圆角卡片（`DesktopCard`）、999px 药丸按钮（`DesktopPillButton`）、胶囊分段按钮组（`DesktopButtonGroup`）以及四套表面变量（`color-light` / `color-dark` / `image-light` / `image-dark`）。Electron 宿主内（`data-host="electron"`）页面背景保持透明，透出 `yixi` 渐变或壁纸；图片模式卡片采用纯净中性半透明毛玻璃，动态主色（`--yixi-primary*`）由 `src/utils/appTheme.ts` 纯 JS 计算注入。
-- **PC 外壳与返回联动（`src/desktop/components/DesktopShell.tsx`）**：去掉手机磨砂吸顶栏，采用 `yixi` 原生页头（大标题 + 副标题 + 右侧胶囊按钮组/操作区）与顶部胶囊分段导航条（读取 `useH5NavPages()`）；同步调用 `requestHostSetTitle` 并挂载 `window.__pisaDesktopHandleBack` 与 `yixi` Header 后退联动。
+- **PC 外壳与返回联动（`src/desktop/components/DesktopShell.tsx`）**：去掉手机磨砂吸顶栏，由 `DesktopRoutes` 的唯一父路由挂载，统一渲染大标题 + 副标题、右侧头像及昵称、下方胶囊分段导航条（读取 `useH5NavPages()`）和 `Outlet` 内容区；所有 PC 业务页不再自行声明页头或导航，业务操作放在内容区；同步调用 `requestHostSetTitle` 并挂载 `window.__pisaDesktopHandleBack` 与 `yixi` Header 后退联动。
 
 ## 3. 通用组件与布局（禁止重复造轮子）
 
@@ -52,3 +52,5 @@
 - `/quota`：下载配额查询（`QuotaQueryPage.tsx`）
 - `/checkin`：每日签到（`CheckinPage.tsx`）
 - `/checkin/history`：签到记录流水（`CheckinHistoryPage.tsx`）
+- `/redeem`：兑换码中心（`RedeemPage.tsx` / `useRedeem.ts`），规则读取动态配置 `redeem_rule`（HTML），兑换通过宿主系统接口代理；后台预览不消耗真实兑换码。
+- 音质说明读取专用强制明文接口 `/api/config/h5-music-sources`，仅展示启用音源及后台配置的音质名称，不维护前端静态音质档位。

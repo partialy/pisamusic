@@ -3,6 +3,8 @@ package cn.partialy.pm.player
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -12,16 +14,22 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import cn.partialy.pm.audioeffect.AudioEffectsRenderersFactory
 import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.R
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.player.diagnostic.Media3ReasonNames
@@ -30,6 +38,7 @@ import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEvent
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEventType
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
 import cn.partialy.pm.player.diagnostic.PlaybackPlayerSnapshot
+import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.fault.PlaybackFaultRecorder
 import com.google.common.util.concurrent.Futures
@@ -54,7 +63,8 @@ import java.util.UUID
  *
  * [onNext] / [onPrevious] 由 MusicController 注入；
  * [onHardPauseObserved] 用于撤销 MusicController 内仍未落地的直接播放请求；
- * [onSongEnded] 仅报告自然播放完成。
+ * [onSongEnded] 仅报告自然播放完成；
+ * [isSongFavorite] / [toggleSongFavorite] 由 MusicController 绑定收藏模块，供媒体通知按钮使用。
  */
 @UnstableApi
 class PlayerEngine(
@@ -72,6 +82,8 @@ class PlayerEngine(
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
     private val onSongEnded: () -> Boolean,
+    private val isSongFavorite: (SongInfo) -> Boolean,
+    private val toggleSongFavorite: (SongInfo) -> Boolean,
 ) {
     var exoPlayer: ExoPlayer? = null
         private set
@@ -79,6 +91,9 @@ class PlayerEngine(
         private set
     var mediaSession: MediaSession? = null
         private set
+
+    private var lastMediaButtonState: MediaButtonState? = null
+    private var lyricPrefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying = _isPlaying.asStateFlow()
@@ -127,6 +142,13 @@ class PlayerEngine(
         val controllerPackage: String = "",
         val expectedPlayWhenReady: Boolean,
         val createdAtElapsed: Long,
+    )
+
+    private data class MediaButtonState(
+        val songKey: String,
+        val favoriteEnabled: Boolean,
+        val liked: Boolean,
+        val lyricEnabled: Boolean,
     )
 
     private val audioCoexistenceController = AudioCoexistenceController(
@@ -181,7 +203,20 @@ class PlayerEngine(
     fun init() {
         initPlayer()
         observeAudioRendererPolicy()
+        observeMediaButtonState()
         restoreIfPossible()
+    }
+
+    /** 通知按钮图标跟随当前歌曲、收藏态、播放态和状态栏歌词开关变化。 */
+    private fun observeMediaButtonState() {
+        engineScope.launch {
+            playlistManager.currentSong.collect { refreshMediaButtonPreferences() }
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener {
+            _, _ -> refreshMediaButtonPreferences(force = true)
+        }
+        lyricPrefListener = listener
+        StatusBarLyricPrefs.prefs(context).registerOnSharedPreferenceChangeListener(listener)
     }
 
     fun getStateStore(): PlayerStateStore = stateStore
@@ -268,10 +303,15 @@ class PlayerEngine(
                 )
             },
         )
+        // 会话 id 固定，不随播放器重建变化，避免系统侧把它当成新会话而丢失媒体卡片和续播状态；
+        // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
         mediaSession = MediaSession.Builder(context, requireNotNull(externalControlPlayer))
-            .setId("MusicSession-${System.currentTimeMillis()}")
+            .setId(SESSION_ID)
+            .setBitmapLoader(DataSourceBitmapLoader(context))
             .setCallback(sessionCallback)
+            .setMediaButtonPreferences(buildMediaButtonPreferences())
             .build()
+        lastMediaButtonState = null
         onPlayerChanged(player)
         return player
     }
@@ -729,10 +769,44 @@ class PlayerEngine(
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_PLAY_PAUSE)
                 .build()
-            return MediaSession.ConnectionResult.accept(
-                result.availableSessionCommands,
-                playerCommands,
-            )
+            val sessionCommands = result.availableSessionCommands.buildUpon()
+                .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_FAVORITE, Bundle.EMPTY))
+                .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_LYRIC, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.accept(sessionCommands, playerCommands)
+        }
+
+        /** 后连接的控制器（含重建的通知）需要重新下发按钮和自定义命令。 */
+        override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            session.setMediaButtonPreferences(controller, buildMediaButtonPreferences())
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                ACTION_NOTIFICATION_TOGGLE_FAVORITE -> {
+                    val song = playlistManager.currentSong.value
+                    if (song != null) {
+                        engineScope.launch {
+                            val liked = withContext(Dispatchers.IO) { toggleSongFavorite(song) }
+                            refreshMediaButtonPreferences(force = true)
+                            recordNotificationCommand("toggle_favorite", controller, liked.toString())
+                        }
+                    }
+                }
+                ACTION_NOTIFICATION_TOGGLE_LYRIC -> {
+                    val config = StatusBarLyricPrefs.read(context)
+                    StatusBarLyricPrefs.write(context, config.copy(enabled = !config.enabled))
+                    refreshMediaButtonPreferences(force = true)
+                    recordNotificationCommand("toggle_status_bar_lyric", controller, (!config.enabled).toString())
+                }
+                else -> return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
         override fun onSetMediaItems(
@@ -745,6 +819,85 @@ class PlayerEngine(
             Futures.immediateFuture(
                 MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)
             )
+    }
+
+    // ==================== 媒体通知按钮 ====================
+
+    /**
+     * 只下发收藏和状态栏歌词两个按钮；上一曲 / 播放暂停 / 下一曲由 Media3 按 playerCommands
+     * 自动生成，避免重复追加导致通知 action 超过系统显示上限。
+     */
+    private fun buildMediaButtonPreferences(): List<CommandButton> {
+        val song = playlistManager.currentSong.value
+        val canFavorite = song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)
+        val liked = song != null && isSongFavorite(song)
+        val lyricEnabled = StatusBarLyricPrefs.isEnabled(context)
+        return listOf(
+            notificationButton(
+                action = ACTION_NOTIFICATION_TOGGLE_FAVORITE,
+                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_notification_love_outline_24,
+                label = context.getString(
+                    if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite
+                ),
+                enabled = canFavorite,
+                slot = CommandButton.SLOT_BACK_SECONDARY,
+            ),
+            notificationButton(
+                action = ACTION_NOTIFICATION_TOGGLE_LYRIC,
+                icon = if (lyricEnabled) R.drawable.ic_notification_lyric_enabled_24 else R.drawable.ic_notification_lyric_disabled_24,
+                label = context.getString(
+                    if (lyricEnabled) R.string.notification_action_hide_lyric
+                    else R.string.notification_action_show_lyric
+                ),
+                slot = CommandButton.SLOT_FORWARD_SECONDARY,
+            ),
+        )
+    }
+
+    private fun notificationButton(
+        action: String,
+        icon: Int,
+        label: String,
+        slot: Int,
+        enabled: Boolean = true,
+    ): CommandButton = CommandButton.Builder()
+        .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
+        .setCustomIconResId(icon)
+        .setDisplayName(label)
+        .setEnabled(enabled)
+        .setSlots(slot)
+        .build()
+
+    /** 收藏列表在播放页等外部入口变化时，由 MusicController 调用同步通知图标。 */
+    fun onFavoriteListChanged() = refreshMediaButtonPreferences(force = true)
+
+    /** 状态相同则不下发，避免播放进度更新时反复重建通知。 */
+    private fun refreshMediaButtonPreferences(force: Boolean = false) {
+        val session = mediaSession ?: return
+        val song = playlistManager.currentSong.value
+        val state = MediaButtonState(
+            songKey = song?.let { "${it.type.name}:${it.id}" }.orEmpty(),
+            favoriteEnabled = song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE),
+            liked = song != null && isSongFavorite(song),
+            lyricEnabled = StatusBarLyricPrefs.isEnabled(context),
+        )
+        if (!force && state == lastMediaButtonState) return
+        lastMediaButtonState = state
+        session.setMediaButtonPreferences(buildMediaButtonPreferences())
+    }
+
+    private fun recordNotificationCommand(
+        action: String,
+        controller: MediaSession.ControllerInfo,
+        details: String? = null,
+    ) {
+        recordDiagnostic(
+            eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
+            action = action,
+            controlSource = PlaybackControlSource.MEDIA_SESSION,
+            controllerPackage = controller.packageName,
+            details = details?.let { mapOf("value" to it) }.orEmpty(),
+        )
     }
 
     // ==================== 播放控制 ====================
@@ -1620,6 +1773,11 @@ class PlayerEngine(
     fun release() {
         if (released) return
         released = true
+        lyricPrefListener?.let {
+            StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(it)
+        }
+        lyricPrefListener = null
+        lastMediaButtonState = null
         audioRendererStateJob?.cancel()
         audioRendererStateJob = null
         cacheSyncJob.cancel()
@@ -1642,11 +1800,14 @@ class PlayerEngine(
 
     private companion object {
         private const val TAG = "PlayerEngine"
+        private const val SESSION_ID = "PisamusicMusicSession"
         private const val CONTROL_CONTEXT_TTL_MS = 2_000L
         private const val MAX_HANDLED_PAUSE_REQUEST_IDS = 32
         private const val PROGRESS_UPDATE_INTERVAL_MS = 160L
         private const val MANUAL_NAVIGATION_DEBOUNCE_MS = 650L
         private const val MANUAL_END_SEEK_GUARD_MS = 1_000L
         private const val MAX_DIAGNOSTIC_LENGTH = 512
+        private const val ACTION_NOTIFICATION_TOGGLE_FAVORITE = "cn.partialy.pm.notification.toggle_favorite"
+        private const val ACTION_NOTIFICATION_TOGGLE_LYRIC = "cn.partialy.pm.notification.toggle_lyric"
     }
 }

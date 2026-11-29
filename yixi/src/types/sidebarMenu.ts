@@ -47,6 +47,7 @@ export type PublicSidebarMenuConfig = {
   gridSection: {
     enabled: boolean;
     position: SidebarGridPosition;
+    columns?: 3 | 4;
     items: PublicSidebarMenuItem[];
   };
   updatedAt: number;
@@ -84,6 +85,7 @@ export function createEmptySidebarMenuConfig(): PublicSidebarMenuConfig {
     gridSection: {
       enabled: false,
       position: "top",
+      columns: 3,
       items: [],
     },
     updatedAt: 0,

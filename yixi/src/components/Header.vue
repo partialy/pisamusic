@@ -86,8 +86,10 @@
           <n-icon :component="DebugIcon" class="icon" />
         </template>
       </n-button>
-      <!-- 顶栏四宫格快捷入口（位于定时关闭左侧） -->
+      <!-- 顶栏快捷入口（位于定时关闭左侧） -->
       <HeaderGridMenuEntry />
+      <!-- 反馈未读入口：有未读才显示，无未读完全不渲染 -->
+      <FeedbackUnreadEntry v-if="feedbackHasUnread" />
       <!-- 定时关闭入口（位于设置左侧） -->
       <SleepTimerEntry class="sleep-timer-entry" />
       <n-dropdown
@@ -119,6 +121,7 @@ import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerEntry } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
+import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import AppShareDialog from "./common/AppShareDialog.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
@@ -164,6 +167,7 @@ import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
 import { useEqualizerStore, useThemeStore, useUserStore } from "@/store";
+import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
 import { isSystemVipActive } from "@/types/account";
 import { storeToRefs } from "pinia";
 
@@ -171,6 +175,7 @@ const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
+const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
 
 const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const accountVipActive = computed(() => isSystemVipActive(userStore));
@@ -185,6 +190,18 @@ const emit = defineEmits<{
   refresh: [];
 }>();
 const development = import.meta.env.DEV;
+
+// 未登录不展示反馈红点；登录后读取当前账号未读总数
+onMounted(() => {
+  if (isLogin.value) void syncFeedbackUnread(false);
+});
+watch(isLogin, (loggedIn) => {
+  if (loggedIn) {
+    void syncFeedbackUnread(false);
+  } else {
+    clearFeedbackUnread();
+  }
+});
 const isLocalMode = ref(false);
 
 const openDevTools = () => {
