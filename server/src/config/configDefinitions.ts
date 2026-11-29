@@ -421,35 +421,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 1 && v <= 2000 ? null : "必须在 1 到 2000 之间"),
   },
 
-  // 反馈与分享
-  {
-    key: "feedback.maxImageBytes",
-    group: "feedback",
-    groupLabel: "用户反馈",
-    label: "反馈单图最大字节数",
-    description: "反馈提交中单张图片附件的最大大小（字节）",
-    type: "number",
-    defaultValue: 5242880,
-    unit: "字节",
-    min: 1048576,
-    max: 20971520,
-    parse: (v) => parseNumberInRange(v, 1048576, 20971520, 5242880),
-    validate: (v) => (typeof v === "number" && v >= 1048576 && v <= 20971520 ? null : "必须在 1MB 到 20MB 之间"),
-  },
-  {
-    key: "feedback.maxImages",
-    group: "feedback",
-    groupLabel: "用户反馈",
-    label: "反馈最大附件图片数",
-    description: "单条反馈允许附带的最大截图数量",
-    type: "number",
-    defaultValue: 3,
-    unit: "张",
-    min: 1,
-    max: 10,
-    parse: (v) => parseNumberInRange(v, 1, 10, 3),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 10 ? null : "必须在 1 到 10 之间"),
-  },
+  // 分享数据
   {
     key: "shares.maxRawJsonBytes",
     group: "shares",

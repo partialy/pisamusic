@@ -21,6 +21,7 @@ const ACCOUNT_AVATAR_ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/web
 const ANNOUNCEMENT_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
 const ANNOUNCEMENT_IMAGE_ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const ANNOUNCEMENT_IMAGE_ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const FEEDBACK_REPLY_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
 
 export type QiniuUploadTokenInput = {
   platform: ReleasePlatform;
@@ -48,6 +49,13 @@ export type AccountAvatarUploadTokenInput = {
 
 export type AnnouncementImageUploadTokenInput = {
   announcementId: string;
+  fileName: string;
+  fileSize: number;
+  mimeType?: string;
+};
+
+export type FeedbackReplyImageUploadTokenInput = {
+  feedbackId: string;
   fileName: string;
   fileSize: number;
   mimeType?: string;
@@ -328,6 +336,51 @@ export function createAnnouncementImageUploadToken(input: AnnouncementImageUploa
   validateAnnouncementImageFile(input.fileName, input.fileSize, input.mimeType);
   const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
   const key = buildAnnouncementImageObjectKey(input);
+  const putPolicy = new qiniu.rs.PutPolicy({
+    scope: `${bucket}:${key}`,
+    insertOnly: 1,
+    expires: TOKEN_TTL_SECONDS,
+    fsizeLimit: input.fileSize,
+    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)","name":"$(x:name)"}',
+  });
+  return {
+    provider: PROVIDER,
+    uploadToken: putPolicy.uploadToken(getMac()),
+    uploadUrl: getUploadUrl(),
+    key,
+    bucket,
+    domain,
+    cdnDomain,
+    downloadUrl: buildUrl(key, "public-image"),
+    expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
+  };
+}
+
+export function validateFeedbackReplyImageFile(fileName: string, fileSize: number, mimeType?: string): void {
+  if (!fileName.trim()) throw new Error("反馈回复图片文件名不能为空");
+  if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > FEEDBACK_REPLY_IMAGE_MAX_SIZE) {
+    throw new Error("反馈回复单张图片大小必须在 1B 至 10MB 之间");
+  }
+  const ext = getExtension(fileName);
+  if (!ANNOUNCEMENT_IMAGE_ALLOWED_EXTENSIONS.includes(ext)) {
+    throw new Error("反馈回复图片仅支持 jpg、png、webp");
+  }
+  const normalizedMime = (mimeType ?? "").trim().toLowerCase();
+  if (normalizedMime && !ANNOUNCEMENT_IMAGE_ALLOWED_MIME_TYPES.includes(normalizedMime)) {
+    throw new Error("反馈回复图片类型不支持");
+  }
+}
+
+export function buildFeedbackReplyImageObjectKey(feedbackId: string, fileName: string): string {
+  const ext = getExtension(fileName);
+  return `pisamusic/feedback/${encodeURIComponent(feedbackId)}/reply/${randomUUID()}${ext}`;
+}
+
+export function createFeedbackReplyImageUploadToken(input: FeedbackReplyImageUploadTokenInput): QiniuUploadTokenInfo {
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(input.feedbackId)) throw new Error("反馈 ID 格式不正确");
+  validateFeedbackReplyImageFile(input.fileName, input.fileSize, input.mimeType);
+  const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
+  const key = buildFeedbackReplyImageObjectKey(input.feedbackId, input.fileName);
   const putPolicy = new qiniu.rs.PutPolicy({
     scope: `${bucket}:${key}`,
     insertOnly: 1,

@@ -283,12 +283,18 @@ CREATE TABLE IF NOT EXISTS feedback (
     processed_at   TEXT,
     user_id        TEXT,
     device_kind    TEXT,
-    device_id      TEXT
+    device_id      TEXT,
+    reply_content  TEXT,
+    reply_images   TEXT,
+    replied_at     TEXT,
+    reply_read     INTEGER NOT NULL DEFAULT 0,
+    remark         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_status_created_at ON feedback (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feedback_device_created ON feedback (device_kind, device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feedback_status_read ON feedback (status, reply_read, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS feedback_images (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,

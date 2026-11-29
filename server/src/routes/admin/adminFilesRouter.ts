@@ -1,9 +1,25 @@
 import { Router } from "express";
 import { listFileRecords } from "../../db/configStore";
+import type { FileRecordUsageType } from "../../db/files/fileRecordStore";
 import { deleteManagedFileRecord } from "../../services/fileManagementService";
 import { fail, ok } from "../../types/response";
 
 export const adminFilesRouter = Router();
+
+const FILE_USAGE_TYPES: FileRecordUsageType[] = [
+  "release-package",
+  "desktop-update",
+  "cloud-music",
+  "announcement-image",
+  "app-share-icon",
+  "sidebar-menu-icon",
+  "playlist-cover",
+  "feedback-reply-image",
+];
+
+function normalizeUsageType(value: string): FileRecordUsageType | "all" {
+  return FILE_USAGE_TYPES.some((type) => type === value) ? value as FileRecordUsageType : "all";
+}
 
 adminFilesRouter.get("/", async (req, res) => {
   try {
@@ -18,10 +34,7 @@ adminFilesRouter.get("/", async (req, res) => {
       ok(
         await listFileRecords({
           status: status === "deleted" || status === "pending" || status === "all" ? status : "uploaded",
-          usageType:
-            usageType === "release-package" || usageType === "desktop-update" || usageType === "app-share-icon" || usageType === "sidebar-menu-icon" || usageType === "playlist-cover"
-              ? usageType
-              : "all",
+          usageType: normalizeUsageType(usageType),
           platform,
           version,
           keyword,

@@ -24,7 +24,7 @@ const legacyFeedbackSql = `
 
 function assertFeedbackIndexes(db: DatabaseSync): void {
   const names = new Set((db.prepare("PRAGMA index_list(feedback)").all() as Array<{ name: string }>).map(row => row.name));
-  for (const name of ["idx_feedback_user_created", "idx_feedback_device_created", "idx_feedback_status_created_at"]) {
+  for (const name of ["idx_feedback_user_created", "idx_feedback_device_created", "idx_feedback_status_created_at", "idx_feedback_status_read"]) {
     assert.ok(names.has(name), `missing index: ${name}`);
   }
 }
@@ -46,6 +46,11 @@ for (const hasStatus of [false, true]) test(`${hasStatus ? "v6" : "早期"}反�
     assert.equal(feedback?.user_id, null);
     assert.equal(feedback?.device_kind, "android");
     assert.equal(feedback?.device_id, "existing-device");
+    // 新增回复字段默认值：未回复、未读、无备注
+    assert.equal(feedback?.reply_read, 0);
+    assert.equal(feedback?.reply_content, null);
+    assert.equal(feedback?.reply_images, null);
+    assert.equal(feedback?.remark, null);
     assert.equal(raw.prepare("SELECT image_path FROM feedback_images WHERE feedback_id='legacy'").get()?.image_path,
       "uploads/feedback/existing.png");
     assertFeedbackIndexes(raw);
@@ -75,6 +80,38 @@ test("部分升级的反馈表补齐剩余列且保留已有账号、状态与�
     assert.equal(feedback?.status, "processed");
     assert.equal(feedback?.processed_at, "2026-11-02");
     assert.equal(feedback?.device_id, "kept-device");
+    assertFeedbackIndexes(raw);
+  } finally { await client.close(); }
+});
+
+test("已回复的老库补列补索引后保留回复内容与已读状态", async () => {
+  const raw = new DatabaseSync(":memory:");
+  const client = new SqliteClient(raw);
+  try {
+    raw.exec(legacyFeedbackSql);
+    raw.exec(`ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'pending';
+      ALTER TABLE feedback ADD COLUMN processed_at TEXT;
+      ALTER TABLE feedback ADD COLUMN user_id TEXT;
+      ALTER TABLE feedback ADD COLUMN device_kind TEXT;
+      ALTER TABLE feedback ADD COLUMN device_id TEXT;
+      ALTER TABLE feedback ADD COLUMN reply_content TEXT;
+      ALTER TABLE feedback ADD COLUMN replied_at TEXT;
+      UPDATE feedback SET status='replied', reply_content='已修复，请更新到最新版本', replied_at='2026-11-20T00:00:00.000Z';`);
+    initSchema(raw);
+    await initializeSqliteSchemaMetadata(client);
+    const feedback = raw.prepare("SELECT * FROM feedback WHERE id='legacy'").get() as Record<string, unknown>;
+    assert.equal(feedback.reply_content, "已修复，请更新到最新版本");
+    assert.equal(feedback.replied_at, "2026-11-20T00:00:00.000Z");
+    // 补列时 reply_read 按默认 0 写入，不会把历史回复误标为已读
+    assert.equal(feedback.reply_read, 0);
+    assertFeedbackIndexes(raw);
+    // 重复启动保持幂等，回复内容不被覆盖
+    initSchema(raw);
+    await initializeSqliteSchemaMetadata(client);
+    assert.equal(
+      raw.prepare("SELECT reply_content FROM feedback WHERE id='legacy'").get()?.reply_content,
+      "已修复，请更新到最新版本",
+    );
     assertFeedbackIndexes(raw);
   } finally { await client.close(); }
 });

@@ -2,6 +2,7 @@ import { upgradeMysqlAnnouncements, upgradeSqliteAnnouncements } from "./announc
 import { upgradeMysqlCheckin } from "./checkinMigration";
 import { upgradeMysqlMusicLinkSchema } from "./musicLinkCacheMigration";
 import { upgradeMysqlFeedback, upgradeSqliteFeedback } from "./feedbackMigration";
+import { upgradeMysqlFeedbackReply } from "./feedbackReplyMigration";
 import { validatePlaylistCoverSchema } from "./playlistCoverValidation";
 import { validateSongDownloadSchema } from "./songDownloadValidation";
 import { upgradeMysqlPlaylistCovers } from "./playlistCoverMigration";
@@ -19,7 +20,7 @@ import { MYSQL_TABLES } from "./mysql/tables";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV12 = createHash("sha256").update(JSON.stringify({
   tables: MYSQL_TABLES.filter(table => !["music_link_cache", "music_link_cache_stats", "music_download_plans"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
@@ -238,7 +239,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       return;
     }
     if (transferTaskId) {
-      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
+      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
       if (tables.some(table=>table.name === "app_installation")) {
         const marker = await client.queryOne<{transfer_status:string;transfer_task_id:string|null}>("SELECT transfer_status,transfer_task_id FROM app_installation WHERE id=1");
         if (!marker || !["ready","incomplete"].includes(marker.transfer_status)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标安装标记无效");
@@ -296,6 +297,10 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     if (row && ((Number(row.version) === 14 && row.status === "applied") || (Number(row.version) === 15 && row.status !== "applied"))) {
       await upgradeMysqlMusicLinkSchema(client, 15, schemaFingerprint, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 15 && row.status === "applied") || (Number(row.version) === 16 && row.status !== "applied"))) {
+      await upgradeMysqlFeedbackReply(client, schemaFingerprint, validateRecoveryTable);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

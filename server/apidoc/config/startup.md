@@ -43,6 +43,7 @@
 | `announcementVersion` | `number` | 否 | 客户端支持的公告协议版本，默认 1；投放依据设备 App 版本和本接口的平台 |
 | `agreementVersion` | `number` | 否 | 客户端本地已同意的用户协议版本号；与服务端一致时 `agreement.acceptedUpToDate` 为 `true` 并省略正文 |
 | `unreadMessageLimit` | `number` | 否 | 未读专属消息最大返回条数 |
+| `unreadFeedbackReplyLimit` | `number` | 否 | 未读反馈回复最大返回条数，整数 clamp 到 1-50，默认 20 |
 | `sidebarMenuSchemaVersion` | `number` | 否 | 侧栏动态菜单协议版本（默认 `1`，传 `2` 返回含 `builtinItems` / `listSections` / `app_action` 的完整结构） |
 
 ---
@@ -96,6 +97,11 @@
       "items": [],
       "hasMore": false
     },
+    "unreadFeedbackReplies": {
+      "total": 0,
+      "limit": 20,
+      "items": []
+    },
     "sidebarMenu": {
       "schemaVersion": 2,
       "builtinItems": [],
@@ -121,6 +127,22 @@
 ```
 
 - `data.userPermissions.downloadEnabled`（同时写入 `data.bootstrap.userPermissions`）表示当前登录账号（或未登录游客）的最终下载权限：优先取账号单独配置（允许/禁止），未配置时跟随后台全局默认开关；为 `false` 时覆盖所有音源（含 `cloud` 网盘），同时在本次响应副本的 `bootstrap.musicSources.sources[*].capabilities` 中移除 `"download"`。
+
+### 未读反馈回复字段
+
+`data.unreadFeedbackReplies` 只对当前登录账号下发，查询条件固定为 `status='replied' AND reply_read=0 AND user_id=<当前用户>`，按 `replied_at` 倒序：
+
+| 字段名 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `total` | `number` | 未读已回复总数，不受 `limit` 影响，用于决定红点与汇总弹窗 |
+| `limit` | `number` | 本次请求实际生效的条数上限 |
+| `items[].id` | `string` | 反馈 ID |
+| `items[].feedbackType` | `string` | 反馈类型原始值 |
+| `items[].replyPreview` | `string` | 回复文字前 80 字纯文本 |
+| `items[].repliedAt` | `string` | 回复时间 ISO 字符串 |
+
+- 未登录、token 失效或账号解析失败时返回 `{ "total": 0, "limit": <clamp 后值>, "items": [] }`，字段始终存在。
+- `processed`（已关闭）的反馈不再下发；客户端点「查看」或进入记录页后调用 `POST /api/feedback/replies/mark-read` 标记已读。
 
 ### 停服拦截响应
 

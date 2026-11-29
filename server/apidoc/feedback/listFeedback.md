@@ -1,10 +1,10 @@
 # 查询我的反馈记录
 
-分页查询当前账号或当前设备提交的用户反馈记录与处理状态，按创建时间倒序返回；不支持客户端删除。
+分页查询当前登录账号提交的用户反馈记录、处理状态与管理员回复，按创建时间倒序返回；不支持客户端删除。归属只按 `user_id` 判定，设备凭证不再参与查询。
 
 - **请求方法**：`GET`
 - **请求路径**：`/api/feedback`
-- **需要鉴权**：是（至少携带有效用户 `Authorization: Bearer <UserToken>` 或设备凭证 `x-pm-device-token` 之一；若显式携带了凭证但已失效，返回 `401` 不降级）
+- **需要鉴权**：是（强制 `Authorization: Bearer <UserToken>`；未登录返回 `401`）
 - **加密模式**：受系统 AES-GCM 响应加密保护（客户端携带 `x-pm-random` 与 `x-pm-enc-ver: 1`）
 
 ---
@@ -15,8 +15,7 @@
 
 | 请求头 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `Authorization` | `string` | 否 | `Bearer <UserToken>`；与 `x-pm-device-token` 至少提供其一，同时提供时返回账号或当前设备提交的全部记录并集 |
-| `x-pm-device-token` | `string` | 否 | 设备上报返回的 `messageToken`（JWT）；未登录设备可仅凭此头查询本设备提交及历史 `serverDeviceId` 反馈 |
+| `Authorization` | `string` | 是 | `Bearer <UserToken>` |
 
 ### Query 参数
 
@@ -42,14 +41,17 @@
         "createdAt": "2026-11-24T10:30:00.000Z",
         "feedbackType": "bug",
         "description": "播放无损音质时偶尔闪退",
-        "contact": "user@example.com",
-        "status": "processed",
-        "processedAt": "2026-11-24T11:00:00.000Z",
+        "contact": null,
+        "status": "replied",
+        "processedAt": null,
+        "remark": "机型：Pixel 8",
+        "replyContent": "已在 2.2.1 版本修复，请更新后重试。",
+        "replyImages": ["https://cdn.example.com/pisamusic/feedback/xxx/reply/1.png"],
+        "repliedAt": "2026-11-25T09:00:00.000Z",
+        "replyRead": false,
         "imageCount": 1,
         "firstImageUrl": "/uploads/feedback/sample.jpg",
-        "images": [
-          "/uploads/feedback/sample.jpg"
-        ]
+        "images": ["/uploads/feedback/sample.jpg"]
       }
     ],
     "total": 1,
@@ -61,8 +63,19 @@
 }
 ```
 
+### 响应字段说明
+
+| 字段名 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `status` | `string` | `pending` 进行中 / `replied` 已回复 / `processed` 已关闭 |
+| `remark` | `string \| null` | 提交时填写的备注 |
+| `replyContent` | `string \| null` | 管理员回复文字，`null` 表示未回复 |
+| `replyImages` | `string[]` | 回复图片公网地址（服务端按 fileId 还原，已删除的对象自动跳过） |
+| `repliedAt` | `string \| null` | 回复时间 |
+| `replyRead` | `boolean` | 当前账号是否已读该回复 |
+| `contact` | `string \| null` | 历史备注联系方式，新提交恒为 `null`，客户端不应展示 |
+
 ### 常见错误响应
 
-- `401 缺少有效的账号或设备身份`
-- `401 登录凭证已失效，请重新登录`
-- `401 设备凭证无效或已过期`
+- `401 账号登录已失效，请重新登录`
+- `500 查询反馈记录失败`

@@ -48,7 +48,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 
@@ -251,7 +251,8 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
       row.usage_type === "cloud-music" ||
       row.usage_type === "announcement-image" ||
       row.usage_type === "app-share-icon" ||
-      row.usage_type === "playlist-cover"
+      row.usage_type === "playlist-cover" ||
+      row.usage_type === "feedback-reply-image"
         ? row.usage_type
         : "release-package",
     ownerType: row.owner_type === "user" ? "user" : "system",

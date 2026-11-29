@@ -1,0 +1,108 @@
+import { randomUUID } from "node:crypto";
+import { createFileRecord, readFileRecordById, type FileRecordInfo } from "../db/files/fileRecordStore";
+import { FEEDBACK_REPLY_MAX_IMAGES, type FeedbackStatus } from "../db/feedbackStore";
+import { deleteManagedFileRecord } from "./fileManagementService";
+import {
+  buildFeedbackReplyImageObjectKey,
+  buildUrl,
+  createFeedbackReplyImageUploadToken,
+  statQiniuObjectInSpace,
+  validateFeedbackReplyImageFile,
+  type QiniuUploadTokenInfo,
+} from "./qiniuReleaseFiles";
+
+export type FeedbackReplyImageUploadInput = {
+  feedbackId: string;
+  bucket: string;
+  key: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+};
+
+export type FeedbackReplyImageRecord = {
+  fileId: string;
+  bucket: string;
+  objectKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  url: string;
+};
+
+/** 仅 pending 且未回复的反馈才允许申请回复图片上传凭证 */
+export function assertFeedbackReplyable(state: { status: FeedbackStatus; hasReply: boolean } | null): void {
+  if (!state) throw new Error("反馈不存在");
+  if (state.status === "processed") throw new Error("该反馈已关闭，无法回复");
+  if (state.status === "replied" || state.hasReply) throw new Error("该反馈已回复，不能重复回复");
+}
+
+export function createFeedbackReplyImageToken(input: {
+  feedbackId: string;
+  fileName: string;
+  fileSize: number;
+  mimeType?: string;
+}): QiniuUploadTokenInfo {
+  return createFeedbackReplyImageUploadToken(input);
+}
+
+function assertFeedbackReplyImageKey(feedbackId: string, key: string): void {
+  const prefix = `pisamusic/feedback/${encodeURIComponent(feedbackId)}/reply/`;
+  if (!key.startsWith(prefix)) throw new Error("七牛文件 key 与反馈 ID 不匹配");
+}
+
+export async function completeFeedbackReplyImageUpload(
+  input: FeedbackReplyImageUploadInput,
+): Promise<FeedbackReplyImageRecord> {
+  validateFeedbackReplyImageFile(input.fileName, input.fileSize, input.mimeType);
+  assertFeedbackReplyImageKey(input.feedbackId, input.key);
+  const stat = await statQiniuObjectInSpace("public-image", input.bucket, input.key);
+  if (stat.fileSize !== input.fileSize) throw new Error("反馈回复图片实际大小与声明不一致");
+  const record = (await createFileRecord({
+    id: randomUUID(),
+    usageType: "feedback-reply-image",
+    ownerType: "system",
+    ownerSnapshot: { feedbackId: input.feedbackId },
+    platform: "",
+    version: "",
+    assetType: "image",
+    provider: "qiniu",
+    bucket: input.bucket,
+    objectKey: input.key,
+    hash: stat.hash,
+    fileName: input.fileName,
+    mimeType: stat.mimeType || input.mimeType,
+    fileSize: stat.fileSize,
+    downloadUrl: "",
+  }));
+  return {
+    fileId: record.id,
+    bucket: record.bucket,
+    objectKey: record.objectKey,
+    fileName: record.fileName,
+    mimeType: record.mimeType,
+    fileSize: record.fileSize,
+    url: buildUrl(record.objectKey, "public-image"),
+  };
+}
+
+function assertReplyImageFile(record: FileRecordInfo | null, feedbackId: string): FileRecordInfo {
+  if (!record || record.usageType !== "feedback-reply-image" || record.status !== "uploaded") {
+    throw new Error("回复图片文件无效");
+  }
+  if (record.ownerSnapshot.feedbackId !== feedbackId) throw new Error("回复图片不属于该反馈");
+  return record;
+}
+
+/** 删除反馈后清理其回复图片：七牛对象 + file_records 标记 deleted，失败只记录日志不阻断 */
+export async function deleteFeedbackReplyImages(feedbackId: string, fileIds: string[]): Promise<void> {
+  for (const fileId of [...new Set(fileIds)].slice(0, FEEDBACK_REPLY_MAX_IMAGES * 2)) {
+    try {
+      const record = assertReplyImageFile(await readFileRecordById(fileId), feedbackId);
+      await deleteManagedFileRecord(record.id);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[feedback] 清理回复图片失败 fileId=${fileId} feedbackId=${feedbackId}: ${message}`);
+    }
+  }
+}

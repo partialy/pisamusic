@@ -32,7 +32,8 @@
   },
   "agreementVersion": 1,
   "announcementVersion": 2,
-  "unreadMessageLimit": 20
+  "unreadMessageLimit": 20,
+  "unreadFeedbackReplyLimit": 20
 }
 ```
 
@@ -42,6 +43,7 @@
 | `announcementVersion` | `number` | 否 | 客户端支持的公告协议版本，默认 1；投放依据设备 App 版本和本接口的平台 |
 | `agreementVersion` | `number` | 否 | 客户端本地已同意的用户协议版本号；与服务端一致时 `agreement.acceptedUpToDate` 为 `true` 并省略正文 |
 | `unreadMessageLimit` | `number` | 否 | 未读专属消息最大返回条数（同时兼容 `directMessageLimit`） |
+| `unreadFeedbackReplyLimit` | `number` | 否 | 未读反馈回复最大返回条数，整数 clamp 到 1-50，默认 20 |
 
 ---
 
@@ -103,6 +105,11 @@
       "items": [],
       "hasMore": false
     },
+    "unreadFeedbackReplies": {
+      "total": 0,
+      "limit": 20,
+      "items": []
+    },
     "userPermissions": {
       "downloadEnabled": true
     }
@@ -112,6 +119,7 @@
 ```
 
 - `data.userPermissions.downloadEnabled`（同时写入 `data.bootstrap.userPermissions`）表示当前登录账号（或未登录游客）的最终下载权限：优先取账号单独配置（允许/禁止），未配置时跟随后台全局默认开关；为 `false` 时覆盖所有音源（含 `cloud` 网盘），同时在本次响应副本的 `bootstrap.musicSources.sources[*].capabilities` 中移除 `"download"`。
+- `data.unreadFeedbackReplies` 与 Android 启动接口同构（`{ total, limit, items[{ id, feedbackType, replyPreview, repliedAt }] }`），只对当前登录账号下发 `status='replied' AND reply_read=0` 的记录；未登录时 `total=0`、`items=[]`。字段说明见 [startup.md](./startup.md#未读反馈回复字段)。
 
 ### 停服与封禁响应
 

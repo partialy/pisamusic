@@ -190,6 +190,21 @@ function prepareFeedbackColumns(db: DatabaseSync) {
   if (!cols.has("device_id")) {
     db.exec(`ALTER TABLE feedback ADD COLUMN device_id TEXT`);
   }
+  if (!cols.has("reply_content")) {
+    db.exec(`ALTER TABLE feedback ADD COLUMN reply_content TEXT`);
+  }
+  if (!cols.has("reply_images")) {
+    db.exec(`ALTER TABLE feedback ADD COLUMN reply_images TEXT`);
+  }
+  if (!cols.has("replied_at")) {
+    db.exec(`ALTER TABLE feedback ADD COLUMN replied_at TEXT`);
+  }
+  if (!cols.has("reply_read")) {
+    db.exec(`ALTER TABLE feedback ADD COLUMN reply_read INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!cols.has("remark")) {
+    db.exec(`ALTER TABLE feedback ADD COLUMN remark TEXT`);
+  }
 }
 
 function migrateFeedback(db: DatabaseSync) {
@@ -198,6 +213,7 @@ function migrateFeedback(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_feedback_status_created_at ON feedback (status, created_at DESC)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback (user_id, created_at DESC)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_feedback_device_created ON feedback (device_kind, device_id, created_at DESC)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_feedback_status_read ON feedback (status, reply_read, created_at DESC)`);
 
   // 回填历史匿名反馈中已附带的 Android serverDeviceId，确保设备可查看历史记录
   const rows = db

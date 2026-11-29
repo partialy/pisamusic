@@ -8,6 +8,7 @@ import {
   type ReleaseInfo,
 } from "../db/configStore";
 import { verifyUserToken } from "../middleware/requireUserJwt";
+import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
 import {
   reportAndroidDevice,
@@ -58,6 +59,7 @@ export type AndroidStartupResult = {
   announcements: Announcement[];
   account: StartupAccountPayload;
   unreadMessages: DirectMessageUnreadPage;
+  unreadFeedbackReplies: UnreadFeedbackReplies;
   sidebarMenu: PublicSidebarMenuConfig;
   userPermissions: PublicUserPermissions;
 };
@@ -71,6 +73,7 @@ export type DesktopStartupResult = {
   announcements: Announcement[];
   account: StartupAccountPayload;
   unreadMessages: DirectMessageUnreadPage;
+  unreadFeedbackReplies: UnreadFeedbackReplies;
   sidebarMenu: PublicSidebarMenuConfig;
   userPermissions: PublicUserPermissions;
 };
@@ -98,6 +101,15 @@ function parseOptionalVersion(value: unknown): number | null {
     return Number.parseInt(value.trim(), 10);
   }
   return null;
+}
+
+const DEFAULT_UNREAD_FEEDBACK_REPLY_LIMIT = 20;
+const MAX_UNREAD_FEEDBACK_REPLY_LIMIT = 50;
+
+function parseUnreadFeedbackReplyLimit(value: unknown): number {
+  const parsed = parseOptionalVersion(value);
+  if (parsed === null) return DEFAULT_UNREAD_FEEDBACK_REPLY_LIMIT;
+  return Math.min(Math.max(parsed, 1), MAX_UNREAD_FEEDBACK_REPLY_LIMIT);
 }
 
 function buildAgreementPayload(
@@ -150,7 +162,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     }, true),
   ]);
 
-  const [account, unreadMessages, userPermissions] = await Promise.all([
+  const [account, unreadMessages, userPermissions, unreadFeedbackReplies] = await Promise.all([
     resolveAccountPayload(rawToken, authedUser),
     listUnreadForIdentity(
       {
@@ -160,6 +172,11 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
       body.unreadMessageLimit ?? body.directMessageLimit,
     ),
     resolveUserPermissions(authedUser?.id ?? null),
+    // 反馈未读只按当前登录账号下发，与设备无关；未登录返回空
+    listUnreadFeedbackReplies(
+      authedUser?.id ?? null,
+      parseUnreadFeedbackReplyLimit(body.unreadFeedbackReplyLimit),
+    ),
   ]);
 
   return {
@@ -170,6 +187,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     announcements,
     account,
     unreadMessages,
+    unreadFeedbackReplies,
     agreement: buildAgreementPayload(cfg, body.agreementVersion),
   };
 }
@@ -205,6 +223,7 @@ export async function executeAndroidStartup(
     announcements: common.announcements,
     account: common.account,
     unreadMessages: common.unreadMessages,
+    unreadFeedbackReplies: common.unreadFeedbackReplies,
     sidebarMenu,
     userPermissions: common.userPermissions,
   };
@@ -243,6 +262,7 @@ export async function executeDesktopStartup(
     announcements: common.announcements,
     account: common.account,
     unreadMessages: common.unreadMessages,
+    unreadFeedbackReplies: common.unreadFeedbackReplies,
     sidebarMenu,
     userPermissions: common.userPermissions,
   };

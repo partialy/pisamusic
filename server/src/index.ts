@@ -156,6 +156,7 @@ const DEFAULT_PLAINTEXT_PATHS = [
   "/api/config/service-agreement",
   "/api/config/privacy-policy",
   "/api/config/about",
+  "/api/config/feedback-form",
   "/api/config/announcements",
   "/api/analytics/site-visit",
   "/api/analytics/page-view",

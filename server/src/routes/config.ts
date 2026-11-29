@@ -17,6 +17,7 @@ import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
 import { createPrivateQiniuDownloadUrl } from "../services/qiniuReleaseFiles";
 import { readPublicAnnouncements } from "../services/announcementService";
+import { readFeedbackFormConfig } from "../services/feedbackFormConfigService";
 import { AnnouncementDeliveryError } from "../services/announcementDelivery";
 import { DeviceReportValidationError, resolveClientIp } from "../services/deviceReportService";
 import {
@@ -316,6 +317,21 @@ configRouter.get("/h5-music-sources", async (_req, res) => {
     }));
   } catch (e) {
     res.status(500).json(fail(e instanceof Error ? e.message : "读取音质配置失败", 500));
+  }
+});
+
+configRouter.get("/feedback-form", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const { state } = (await blockedResponse());
+    if (state.blocked) {
+      res.status(403).json(fail(state.reason, -233));
+      return;
+    }
+    res.json(ok(await readFeedbackFormConfig()));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "读取反馈表单配置失败";
+    res.status(500).json(fail(message, 500));
   }
 });
 
