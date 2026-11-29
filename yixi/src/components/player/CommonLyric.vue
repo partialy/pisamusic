@@ -8,67 +8,75 @@
       <n-scrollbar ref="scrollbarRef" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave" @wheel.passive="handleWheel">
         <template #default>
           <div ref="wrapperRef" class="lyric-wrapper" :style="wrapperStyle">
-            <div
-              v-for="item in displayLyrics"
-              :data-lyric-index="item.index"
-              :key="`${item.index}-${item.line.startTime}`"
-              class="lyric-item"
-              :class="{ active: currentIndex === item.index }"
-              :style="getItemStyle()"
-              role="button"
-              tabindex="0"
-              :aria-label="`跳转至 ${formatDuration(item.time)}，${item.text}`"
-              :aria-current="currentIndex === item.index ? 'true' : undefined"
-              @click="playbackCommands.seekSeconds(item.line.startTime / 1000)"
-              @keydown.enter.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)"
-              @keydown.space.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)">
-              <PlayerEffectLyricLine
-                v-if="effectStyle"
-                class="lyric-text effect-text"
-                :line="item.line"
-                :end-time-ms="item.endTime"
-                :active="currentIndex === item.index"
-                :effect-style="effectStyle"
-                :config="lyricStore.setting.styles[effectStyle]"
-                :font="effectFont"
-                :text-color="effectTextColor"
-                :centered="lyricStore.setting.pureLyricMode"
-                :word-mode="useWordProgress"
-                :time-ms="currentIndex === item.index ? currentTimeMs : 0"
-                :layout-revision="layoutRevision"
-                :reduced-motion="reducedMotion"
-                @layout="realignCurrentLine" />
-              <span v-else-if="useWordProgress" class="lyric-text word-line">
-                <span
-                  v-for="(word, wordIndex) in item.line.words"
-                  :key="`${word.startTime}-${wordIndex}-${word.word}`"
-                  class="word"
-                  :style="getWordStyle(item.index, word)">
-                  {{ word.word }}
-                </span>
-              </span>
-              <span v-else class="lyric-text" :style="getLineTextStyle(item.index)">
-                {{ item.text }}
-              </span>
-              <div v-if="item.secondaryText" class="lyric-secondary">
-                <template v-if="currentIndex === item.index">
+            <template v-for="item in displayLyrics" :key="`${item.index}-${item.line.startTime}`">
+              <PlayerLyricInterludeDots
+                v-if="activeInterlude && activeInterlude.nextLineIndex === item.index"
+                class="lyric-interlude"
+                data-lyric-interlude
+                :style="getItemStyle()"
+                :elapsed-ms="currentTimeMs - activeInterlude.startMs"
+                :duration-ms="activeInterlude.endMs - activeInterlude.startMs"
+                :reduced-motion="reducedMotion" />
+              <div
+                :data-lyric-index="item.index"
+                class="lyric-item"
+                :class="{ active: currentIndex === item.index }"
+                :style="getItemStyle()"
+                role="button"
+                tabindex="0"
+                :aria-label="`跳转至 ${formatDuration(item.time)}，${item.text}`"
+                :aria-current="currentIndex === item.index ? 'true' : undefined"
+                @click="playbackCommands.seekSeconds(item.line.startTime / 1000)"
+                @keydown.enter.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)"
+                @keydown.space.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)">
+                <PlayerEffectLyricLine
+                  v-if="effectStyle"
+                  class="lyric-text effect-text"
+                  :line="item.line"
+                  :end-time-ms="item.endTime"
+                  :active="currentIndex === item.index"
+                  :effect-style="effectStyle"
+                  :config="lyricStore.setting.styles[effectStyle]"
+                  :font="effectFont"
+                  :text-color="effectTextColor"
+                  :centered="lyricStore.setting.pureLyricMode"
+                  :word-mode="useWordProgress"
+                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
+                  :layout-revision="layoutRevision"
+                  :reduced-motion="reducedMotion"
+                  @layout="realignCurrentLine()" />
+                <span v-else-if="useWordProgress" class="lyric-text word-line">
                   <span
-                    v-for="(ch, chIdx) in item.secondaryChars"
-                    :key="chIdx"
-                    class="secondary-char"
-                    :style="getSecondaryCharStyle(item.index, item.line, item.endTime, chIdx, item.secondaryChars.length)">{{ ch }}</span>
-                </template>
-                <span v-else class="secondary-plain" :style="getSecondaryPlainStyle()">
-                  {{ item.secondaryText }}
+                    v-for="(word, wordIndex) in item.line.words"
+                    :key="`${word.startTime}-${wordIndex}-${word.word}`"
+                    class="word"
+                    :style="getWordStyle(item.index, word)">
+                    {{ word.word }}
+                  </span>
+                </span>
+                <span v-else class="lyric-text" :style="getLineTextStyle(item.index)">
+                  {{ item.text }}
+                </span>
+                <div v-if="item.secondaryText" class="lyric-secondary">
+                  <template v-if="currentIndex === item.index">
+                    <span
+                      v-for="(ch, chIdx) in item.secondaryChars"
+                      :key="chIdx"
+                      class="secondary-char"
+                      :style="getSecondaryCharStyle(item.index, item.line, item.endTime, chIdx, item.secondaryChars.length)">{{ ch }}</span>
+                  </template>
+                  <span v-else class="secondary-plain" :style="getSecondaryPlainStyle()">
+                    {{ item.secondaryText }}
+                  </span>
+                </div>
+                <span
+                  v-if="lyricStore.setting.showTime"
+                  class="time"
+                  :style="{ opacity: cursorIn ? 0.6 : 0 }">
+                  {{ formatDuration(item.time) }}
                 </span>
               </div>
-              <span
-                v-if="lyricStore.setting.showTime"
-                class="time"
-                :style="{ opacity: cursorIn ? 0.6 : 0 }">
-                {{ formatDuration(item.time) }}
-              </span>
-            </div>
+            </template>
           </div>
         </template>
       </n-scrollbar>
@@ -90,6 +98,8 @@ import { storeToRefs } from "pinia";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
+import PlayerLyricInterludeDots from "./PlayerLyricInterludeDots.vue";
+import { buildPlayerLyricInterludes } from "@/lyricStyles/playerLyricInterludes";
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
 import { colorWithAlpha } from "@/lyricStyles/lyricEffectDrawing";
@@ -162,8 +172,16 @@ const displayLyrics = computed(() => {
   });
 });
 
-const currentIndex = computed(() =>
-  findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value)
+const interludes = computed(() => buildPlayerLyricInterludes(
+  lyricStore.preferredLyrics,
+  lyricStore.preferredLyricSource === "word",
+));
+const activeInterlude = computed(() => interludes.value.find(
+  ({ startMs, endMs }) => currentTimeMs.value >= startMs && currentTimeMs.value < endMs,
+));
+const currentIndex = computed(() => activeInterlude.value
+  ? -1
+  : findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value)
 );
 
 const frameLimiter = new FrameRateLimiter(lyricStore.setting.fps);
@@ -402,18 +420,21 @@ const getWordStyle = (index: number, word: LyricWord) => {
   };
 };
 
-const findRow = (index: number) => wrapperRef.value?.querySelector<HTMLElement>(`[data-lyric-index="${index}"]`);
+const findCurrentRow = () => wrapperRef.value?.querySelector<HTMLElement>(activeInterlude.value
+  ? "[data-lyric-interlude]"
+  : `[data-lyric-index="${currentIndex.value}"]`
+);
 const observeCurrentRow = () => {
-  const nextRow = findRow(currentIndex.value) ?? undefined;
+  const nextRow = findCurrentRow() ?? undefined;
   if (nextRow === observedRow) return;
   if (observedRow) resizeObserver?.unobserve(observedRow);
   observedRow = nextRow;
   if (observedRow) resizeObserver?.observe(observedRow);
 };
 
-const lyricsScroll = (index: number) => {
-  if (userScroll.value || index < 0) return;
-  const row = findRow(index);
+const lyricsScroll = () => {
+  if (userScroll.value) return;
+  const row = findCurrentRow();
   const viewport = getViewport();
   if (!row || !viewport) return;
   const anchor = { top: 0, center: 0.5, bottom: 1 }[lyricStore.setting.alignAnchor];
@@ -428,7 +449,7 @@ const lyricsScroll = (index: number) => {
 const realignCurrentLine = () => {
   if (disposed) return;
   observeCurrentRow();
-  lyricsScroll(currentIndex.value);
+  lyricsScroll();
 };
 
 const refreshLayout = () => {
@@ -457,11 +478,7 @@ const handleMotionChange = () => {
   startAnimation();
 };
 
-watch(currentIndex, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
-  observeCurrentRow();
-  lyricsScroll(newVal);
-}, { flush: "post" });
+watch([currentIndex, activeInterlude], realignCurrentLine, { flush: "post" });
 
 watch(
   currentTime,
@@ -493,7 +510,7 @@ watch(
     userScroll.value = false;
     layoutRevision.value++;
     observeCurrentRow();
-    lyricsScroll(currentIndex.value);
+    lyricsScroll();
   },
   { flush: "post" }
 );
@@ -541,7 +558,7 @@ const handleMouseLeave = () => {
   cursorIn.value = false;
   userScroll.value = false;
   clearTimeout(scrollTimeout);
-  lyricsScroll(currentIndex.value);
+  lyricsScroll();
 };
 
 const handleWheel = () => {
@@ -549,7 +566,7 @@ const handleWheel = () => {
   clearTimeout(scrollTimeout);
   scrollTimeout = setTimeout(() => {
     userScroll.value = false;
-    lyricsScroll(currentIndex.value);
+    lyricsScroll();
   }, 2000);
 };
 </script>
@@ -574,6 +591,10 @@ const handleWheel = () => {
 
   &.pure {
     text-align: center;
+
+    .lyric-interlude {
+      justify-content: center;
+    }
 
     .lyric-item {
       transform-origin: center;
