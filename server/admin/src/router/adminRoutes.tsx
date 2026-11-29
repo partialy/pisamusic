@@ -32,6 +32,7 @@ export type AdminRouteKey =
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
+  | "systemFeedbackForm"
   | "systemDiscover"
   | "systemGateway"
   | "encryption"
@@ -414,6 +415,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemBootstrap",
     path: "/system/bootstrap",
     title: "启动与更新",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "systemFeedbackForm",
+    path: "/system/feedback-form",
+    title: "反馈表单配置",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
