@@ -1,6 +1,7 @@
 package cn.partialy.pm.activity
 
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.message.PmMessageFlow
 
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.text.InputFilter
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -19,11 +22,16 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.withResumed
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
+import cn.partialy.pm.feedback.FeedbackFormRepository
+import cn.partialy.pm.model.FeedbackFormConfigDto
+import cn.partialy.pm.ui.dialog.SettingsOption
+import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -56,24 +64,57 @@ class FeedbackActivity : BaseActivity() {
     @Inject
     lateinit var encryptionInterceptor: SystemEncryptionInterceptor
 
-    // 反馈保持匿名 multipart 上传，只复用系统加密头和响应解密，不自动附加系统账号凭证。
+    @Inject
+    lateinit var formRepository: FeedbackFormRepository
+
+    // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
         OkHttpClient.Builder().addInterceptor(encryptionInterceptor).build()
     }
 
     private val pickedImages = mutableListOf<Uri>()
-    private var selectedType: String = TYPE_BUG
+    private var selectedType: String = ""
     private var submitting: Boolean = false
+    private var config: FeedbackFormConfigDto = FeedbackFormRepository.DEFAULT_CONFIG
+    private var pendingOpenHistoryAfterLogin: Boolean = false
 
     private val pickImagesLauncher =
         registerForActivityResult(
-            ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGES),
+            ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK_IMAGES),
         ) { uris ->
             if (uris.isNullOrEmpty()) return@registerForActivityResult
-            val remaining = MAX_IMAGES - pickedImages.size
-            if (remaining <= 0) return@registerForActivityResult
-            pickedImages.addAll(uris.take(remaining))
+            val remaining = config.maxImages - pickedImages.size
+            if (remaining <= 0) {
+                PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
+                return@registerForActivityResult
+            }
+            if (uris.size > remaining) {
+                PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
+            }
+            uris.take(remaining).forEach { uri ->
+                val size = queryImageSize(uri)
+                if (size > config.maxImageBytes.toLong()) {
+                    PmMessage.warning(
+                        this,
+                        getString(R.string.feedback_image_too_large, formatBytes(config.maxImageBytes.toLong())),
+                    )
+                    return@forEach
+                }
+                pickedImages.add(uri)
+            }
             renderImagePreviews()
+        }
+
+    private val loginLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (!AccountSessionStore.read(this).loggedIn) {
+                finish()
+                return@registerForActivityResult
+            }
+            if (pendingOpenHistoryAfterLogin) {
+                pendingOpenHistoryAfterLogin = false
+                FeedbackHistoryActivity.start(this)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,49 +148,103 @@ class FeedbackActivity : BaseActivity() {
         )
 
         binding.feedbackBackButton.setOnClickListener { finish() }
-        binding.feedbackHistoryButton.setOnClickListener {
-            FeedbackHistoryActivity.start(this)
-        }
-        selectedType = intent.getStringExtra(EXTRA_INITIAL_TYPE)
-            ?.takeIf { it in FEEDBACK_TYPES }
-            ?: TYPE_BUG
-        bindTypeChips()
+        binding.feedbackHistoryButton.setOnClickListener { openHistory() }
+        binding.feedbackTypeSelector.setOnClickListener { openTypePicker() }
+
+        config = formRepository.current()
+        selectedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        applyConfig(config)
         renderImagePreviews()
 
         binding.feedbackSubmitButton.setOnClickListener { onSubmitClicked() }
         intent.getStringExtra(EXTRA_INITIAL_MESSAGE)
             ?.takeIf { it.isNotBlank() }
             ?.let { message -> lifecycleScope.launch { lifecycle.withResumed { PmMessage.info(this@FeedbackActivity, message) } } }
+
+        if (isLoggedIn()) {
+            refreshConfigAsync()
+        } else {
+            requestLogin()
+        }
     }
 
-    private fun bindTypeChips() {
-        val mapping = listOf(
-            Triple(TYPE_BUG, binding.feedbackTypeBug, binding.feedbackTypeBugText to binding.feedbackTypeBugIcon),
-            Triple(TYPE_SUGGESTION, binding.feedbackTypeSuggestion, binding.feedbackTypeSuggestionText to binding.feedbackTypeSuggestionIcon),
-            Triple(TYPE_ACCOUNT, binding.feedbackTypeAccount, binding.feedbackTypeAccountText to binding.feedbackTypeAccountIcon),
-            Triple(TYPE_OTHER, binding.feedbackTypeOther, binding.feedbackTypeOtherText to binding.feedbackTypeOtherIcon),
-        )
-        mapping.forEach { (key, container, textIcon) ->
-            container.setOnClickListener {
-                if (selectedType == key) return@setOnClickListener
-                selectedType = key
-                refreshTypeChips(mapping)
+    /** 记录页与提交都要求登录，未登录先跳登录，取消则返回上一页 */
+    private fun requestLogin() {
+        pendingOpenHistoryAfterLogin = false
+        PmMessage.info(this, getString(R.string.feedback_login_required_submit))
+        loginLauncher.launch(Intent(this, LoginActivity::class.java))
+    }
+
+    private fun openHistory() {
+        if (!isLoggedIn()) {
+            pendingOpenHistoryAfterLogin = true
+            loginLauncher.launch(Intent(this, LoginActivity::class.java))
+            return
+        }
+        FeedbackHistoryActivity.start(this)
+    }
+
+    private fun isLoggedIn(): Boolean = AccountSessionStore.read(this).loggedIn
+
+    private fun refreshConfigAsync() {
+        lifecycleScope.launch {
+            val latest = withContext(Dispatchers.IO) { runCatching { formRepository.refresh() }.getOrNull() }
+            if (latest != null && !isFinishing && !isDestroyed) {
+                config = latest
+                applyConfig(latest)
+                renderImagePreviews()
             }
         }
-        refreshTypeChips(mapping)
     }
 
-    private fun refreshTypeChips(
-        mapping: List<Triple<String, ViewGroup, Pair<android.widget.TextView, ImageView>>>,
-    ) {
-        val selectedColor = ContextCompat.getColor(this, R.color.feedback_chip_selected_text)
-        val defaultColor = ContextCompat.getColor(this, R.color.feedback_chip_default_text)
-        mapping.forEach { (key, container, textIcon) ->
-            val on = key == selectedType
-            container.isSelected = on
-            val color = if (on) selectedColor else defaultColor
-            textIcon.first.setTextColor(color)
-            textIcon.second.setColorFilter(color)
+    private fun applyConfig(value: FeedbackFormConfigDto) {
+        config = value
+        val typeOptions = value.types.orEmpty()
+        if (typeOptions.none { it.value == selectedType }) {
+            selectedType = typeOptions.firstOrNull()?.value.orEmpty()
+        }
+        renderTypeSelector()
+
+        binding.feedbackDescInputLayout.counterMaxLength = value.maxDescriptionLength
+        binding.feedbackDescInput.filters = arrayOf(InputFilter.LengthFilter(value.maxDescriptionLength))
+        binding.feedbackImagesHintText.text =
+            getString(R.string.feedback_images_hint_format, value.maxImages)
+
+        // 配置上限变小后丢弃超出的已选图片，避免提交时才报错
+        if (pickedImages.size > value.maxImages) {
+            pickedImages.subList(value.maxImages, pickedImages.size).clear()
+        }
+    }
+
+    private fun renderTypeSelector() {
+        val option = config.types.orEmpty().firstOrNull { it.value == selectedType }
+        binding.feedbackTypeValueText.text = option?.label?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.feedback_type_placeholder)
+        val hint = option?.hint?.trim().orEmpty()
+        binding.feedbackTypeHintText.isVisible = hint.isNotEmpty()
+        binding.feedbackTypeHintText.text = hint
+    }
+
+    private fun openTypePicker() {
+        val options = config.types.orEmpty()
+        if (options.isEmpty()) return
+        val selectedIndex = options.indexOfFirst { it.value == selectedType }.coerceAtLeast(0)
+        lifecycleScope.launch {
+            val picked = showSettingsOptionPicker(
+                context = this@FeedbackActivity,
+                title = getString(R.string.feedback_type_selector_title),
+                options = options.map { option ->
+                    SettingsOption(
+                        id = option.value,
+                        label = option.label,
+                        summary = option.hint.takeIf { it.isNotBlank() },
+                    )
+                },
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            if (picked.id == selectedType) return@launch
+            selectedType = picked.id
+            renderTypeSelector()
         }
     }
 
@@ -207,7 +302,7 @@ class FeedbackActivity : BaseActivity() {
             container.addView(frame)
         }
 
-        if (pickedImages.size < MAX_IMAGES) {
+        if (pickedImages.size < config.maxImages) {
             val pickBtn = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(size, size).apply {
                     if (pickedImages.isNotEmpty()) marginStart = gap
@@ -252,17 +347,33 @@ class FeedbackActivity : BaseActivity() {
 
     private fun onSubmitClicked() {
         if (submitting) return
+        if (!isLoggedIn()) {
+            requestLogin()
+            return
+        }
+        if (selectedType.isBlank()) {
+            PmMessage.warning(this, getString(R.string.feedback_type_required))
+            return
+        }
         val desc = binding.feedbackDescInput.text?.toString()?.trim().orEmpty()
         if (desc.isBlank()) {
-            PmMessage.warning(this@FeedbackActivity, getString(R.string.feedback_desc_required))
+            PmMessage.warning(this, getString(R.string.feedback_desc_required))
             binding.feedbackDescInput.requestFocus()
             return
         }
-        val contact = binding.feedbackContactInput.text?.toString()?.trim().orEmpty()
-        submitFeedback(desc, contact)
+        if (desc.length > config.maxDescriptionLength) {
+            PmMessage.warning(this, getString(R.string.feedback_desc_too_long, config.maxDescriptionLength))
+            return
+        }
+        val remark = binding.feedbackRemarkInput.text?.toString()?.trim().orEmpty()
+        if (remark.length > REMARK_MAX_LENGTH) {
+            PmMessage.warning(this, getString(R.string.feedback_remark_too_long, REMARK_MAX_LENGTH))
+            return
+        }
+        submitFeedback(desc, remark)
     }
 
-    private fun submitFeedback(description: String, contact: String) {
+    private fun submitFeedback(description: String, remark: String) {
         submitting = true
         binding.feedbackSubmitButton.isEnabled = false
         binding.feedbackSubmitButton.alpha = 0.7f
@@ -270,6 +381,7 @@ class FeedbackActivity : BaseActivity() {
         val typeForUpload = selectedType
         val device = buildDeviceMetaJson()
         val images = pickedImages.toList()
+        val maxImageBytes = config.maxImageBytes.toLong()
 
         lifecycleScope.launch {
             val result = runCatching {
@@ -277,9 +389,10 @@ class FeedbackActivity : BaseActivity() {
                     uploadFeedback(
                         type = typeForUpload,
                         description = description,
-                        contact = contact,
+                        remark = remark,
                         device = device,
                         images = images,
+                        maxImageBytes = maxImageBytes,
                     )
                 }
             }
@@ -287,13 +400,19 @@ class FeedbackActivity : BaseActivity() {
             binding.feedbackSubmitButton.isEnabled = true
             binding.feedbackSubmitButton.alpha = 1f
             result.onSuccess { resp ->
-                val msg = resp.msg?.takeIf { it.isNotBlank() }
                 if (resp.success) {
                     submitting = true
                     binding.feedbackSubmitButton.isEnabled = false
-                    cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this@FeedbackActivity, msg ?: getString(R.string.feedback_submitted))
+                    PmMessageFlow.showSuccessThenFinish(
+                        this@FeedbackActivity,
+                        resp.msg ?: getString(R.string.feedback_submitted),
+                    )
                 } else {
-                    PmMessage.error(this@FeedbackActivity, msg ?: getString(R.string.feedback_submit_failed))
+                    if (resp.status == 400) {
+                        // 配置可能已被后台调整，强制刷新一次后提示重试（保留草稿）
+                        refreshConfigAsync()
+                    }
+                    PmMessage.error(this@FeedbackActivity, resp.msg ?: getString(R.string.feedback_submit_failed))
                 }
             }.onFailure {
                 PmMessage.error(this@FeedbackActivity, getString(R.string.feedback_network_error))
@@ -304,16 +423,21 @@ class FeedbackActivity : BaseActivity() {
     private suspend fun uploadFeedback(
         type: String,
         description: String,
-        contact: String,
+        remark: String,
         device: String,
         images: List<Uri>,
+        maxImageBytes: Long,
     ): FeedbackSubmitResponse {
-        val url = serviceDiscoveryManager.resolveApiUrl("/api/feedback")
+        val session = AccountSessionStore.read(this)
+        require(session.loggedIn && session.token.isNotBlank()) { getString(R.string.feedback_login_required_submit) }
+        val url = serviceDiscoveryManager.resolveApiUrl("/api/feedback/v2")
         val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("feedback_type", type)
             .addFormDataPart("description", description)
-            .addFormDataPart("contact", contact)
             .addFormDataPart("device", device)
+        if (remark.isNotBlank()) {
+            builder.addFormDataPart("remark", remark)
+        }
         images.forEachIndexed { index, uri ->
             val mime = contentResolver.getType(uri) ?: "image/jpeg"
             val ext = when {
@@ -322,35 +446,51 @@ class FeedbackActivity : BaseActivity() {
                 else -> "jpg"
             }
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalStateException("图片读取失败")
-            require(bytes.isNotEmpty()) { "图片内容为空" }
+                ?: throw IllegalStateException(getString(R.string.feedback_network_error))
+            require(bytes.isNotEmpty()) { getString(R.string.feedback_image_unsupported) }
+            require(bytes.size <= maxImageBytes) {
+                getString(R.string.feedback_image_too_large, formatBytes(maxImageBytes))
+            }
             builder.addFormDataPart(
                 "images",
                 "image_${index + 1}.$ext",
                 bytes.toRequestBody(mime.toMediaTypeOrNull()),
             )
         }
-        val session = AccountSessionStore.read(this)
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${session.token}")
+            .post(builder.build())
         val deviceToken = ServerDevicePrefs.getMessageToken(this)
-        val requestBuilder = Request.Builder().url(url).post(builder.build())
-        if (session.loggedIn && session.token.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer ${session.token}")
-        }
         if (deviceToken.isNotBlank()) {
             requestBuilder.header("x-pm-device-token", deviceToken)
         }
-        val request = requestBuilder.build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(requestBuilder.build()).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (body.isBlank()) {
                 throw IllegalStateException("HTTP ${response.code}")
             }
             val json = runCatching { JSONObject(body) }.getOrNull()
                 ?: throw IllegalStateException("响应解析失败")
-            val success = json.optBoolean("success", false)
-            val msg = json.optString("msg").takeIf { it.isNotBlank() }
-            return FeedbackSubmitResponse(success = success, msg = msg)
+            return FeedbackSubmitResponse(
+                success = json.optBoolean("success", false),
+                msg = json.optString("msg").takeIf { it.isNotBlank() },
+                status = response.code,
+            )
         }
+    }
+
+    private fun queryImageSize(uri: Uri): Long {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb == mb.toLong().toDouble()) "${mb.toLong()}MB" else String.format(java.util.Locale.US, "%.1fMB", mb)
     }
 
     private fun buildDeviceMetaJson(): String {
@@ -390,17 +530,15 @@ class FeedbackActivity : BaseActivity() {
     private data class FeedbackSubmitResponse(
         val success: Boolean,
         val msg: String?,
+        val status: Int,
     )
 
     companion object {
-        private const val TYPE_BUG = "bug"
-        private const val TYPE_SUGGESTION = "suggestion"
-        private const val TYPE_ACCOUNT = "account"
-        private const val TYPE_OTHER = "other"
-        private const val MAX_IMAGES = 3
+        private const val MAX_PICK_IMAGES = 10
+        private const val REMARK_MAX_LENGTH = 500
         private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
         private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"
-        private val FEEDBACK_TYPES = setOf(TYPE_BUG, TYPE_SUGGESTION, TYPE_ACCOUNT, TYPE_OTHER)
+        private const val QUALITY_UNLOCK_TYPE = "account"
 
         fun start(context: Context) {
             context.startActivity(Intent(context, FeedbackActivity::class.java))
@@ -410,7 +548,7 @@ class FeedbackActivity : BaseActivity() {
         fun startForQualityUnlock(context: Context) {
             context.startActivity(
                 Intent(context, FeedbackActivity::class.java)
-                    .putExtra(EXTRA_INITIAL_TYPE, TYPE_ACCOUNT)
+                    .putExtra(EXTRA_INITIAL_TYPE, QUALITY_UNLOCK_TYPE)
                     .putExtra(
                         EXTRA_INITIAL_MESSAGE,
                         context.getString(R.string.feedback_quality_unlock_hint),

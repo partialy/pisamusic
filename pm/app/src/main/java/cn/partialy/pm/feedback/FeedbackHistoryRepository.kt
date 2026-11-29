@@ -5,8 +5,6 @@ import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
-import cn.partialy.pm.util.DeviceInfoCollector
-import cn.partialy.pm.utils.ServerDevicePrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +15,9 @@ import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * 反馈记录仓库：查询与已读全部走当前账号 User JWT，不再使用设备凭证。
+ */
 @Singleton
 class FeedbackHistoryRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -35,38 +36,46 @@ class FeedbackHistoryRepository @Inject constructor(
         return serviceDiscoveryManager.resolveApiUrl(raw)
     }
 
+    fun isLoggedIn(): Boolean = AccountSessionStore.read(context).loggedIn
+
     suspend fun fetchHistory(offset: Int, limit: Int): FeedbackHistoryPageDto = withContext(Dispatchers.IO) {
-        ensureDeviceTokenIfNeeded()
         val response = try {
             requestHistory(offset, limit)
         } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            val unauthorized = (error is HttpException && error.code() == 401) ||
-                (error is ConfigManager.ApiException && error.code == 401)
-            if (!unauthorized) throw error
-            refreshMutex.withLock {
-                refreshCredentials()
-            }
-            requestHistory(offset, limit)
+            retryAfterRefresh(error) { requestHistory(offset, limit) }
         }
-
         if (!response.success || response.code != 0 || response.data == null) {
             throw ConfigManager.ApiException(
                 response.code,
                 response.msg.ifBlank { "获取反馈记录失败" },
             )
         }
-        response.data
+        response.data.copy(list = response.data.list.orEmpty())
+    }
+
+    /** 进入记录页时把本账号全部未读回复标记为已读，失败由下次冷启动重新下发兜底 */
+    suspend fun markAllRepliesRead(): Boolean = withContext(Dispatchers.IO) {
+        if (!isLoggedIn()) return@withContext false
+        val call: suspend () -> Boolean = {
+            val response = systemApiService.markFeedbackRepliesRead(
+                authorization = requireAuthorization(),
+                body = mapOf("all" to true),
+            )
+            if (response.code == 401) throw ConfigManager.ApiException(401, response.msg)
+            response.success && response.code == 0
+        }
+        runCatching {
+            try {
+                call()
+            } catch (error: Exception) {
+                retryAfterRefresh(error) { call() }
+            }
+        }.getOrDefault(false)
     }
 
     private suspend fun requestHistory(offset: Int, limit: Int): FeedbackHistoryResponse {
-        val session = AccountSessionStore.read(context)
-        val authorization = session.token.takeIf { session.loggedIn }?.let { "Bearer $it" }
-        val deviceToken = ServerDevicePrefs.getMessageToken(context).ifBlank { null }
-        check(authorization != null || deviceToken != null) { "设备身份不可用，请联网后重试" }
         val response = systemApiService.getMyFeedbackHistory(
-            authorization = authorization,
-            deviceToken = deviceToken,
+            authorization = requireAuthorization(),
             offset = offset,
             limit = limit,
         )
@@ -76,29 +85,30 @@ class FeedbackHistoryRepository @Inject constructor(
         return response
     }
 
-    private suspend fun ensureDeviceTokenIfNeeded() {
-        if (ServerDevicePrefs.getMessageToken(context).isNotBlank()) return
-        refreshMutex.withLock {
-            if (ServerDevicePrefs.getMessageToken(context).isNotBlank()) return@withLock
-            runCatching { refreshDevice() }
-        }
-    }
-
-    private suspend fun refreshCredentials() {
-        runCatching { refreshDevice() }
+    private fun requireAuthorization(): String {
         val session = AccountSessionStore.read(context)
-        if (session.loggedIn && session.token.isNotBlank()) {
-            val refreshed = runCatching { configManager.refreshAccountToken(session.token) }.getOrNull()
-            if (refreshed != null && refreshed.user.id == session.user.id) {
-                AccountSessionStore.save(context, refreshed)
-            }
+        if (!session.loggedIn || session.token.isBlank()) {
+            throw ConfigManager.ApiException(401, "请先登录后查看反馈记录")
         }
+        return "Bearer ${session.token}"
     }
 
-    private suspend fun refreshDevice() {
-        val report = configManager.reportDevice(DeviceInfoCollector.build(context))
-        if (!report.locked && report.id.isNotBlank() && report.messageToken.isNotBlank()) {
-            ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
+    /** 401 时刷新一次账号 Token 后重试，其余异常直接抛出 */
+    private suspend fun <T> retryAfterRefresh(error: Exception, retry: suspend () -> T): T {
+        if (error is CancellationException) throw error
+        val unauthorized = (error is HttpException && error.code() == 401) ||
+            (error is ConfigManager.ApiException && error.code == 401)
+        if (!unauthorized) throw error
+        refreshMutex.withLock { refreshAccountToken() }
+        return retry()
+    }
+
+    private suspend fun refreshAccountToken() {
+        val session = AccountSessionStore.read(context)
+        if (!session.loggedIn || session.token.isBlank()) return
+        val refreshed = runCatching { configManager.refreshAccountToken(session.token) }.getOrNull() ?: return
+        if (refreshed.user.id == session.user.id) {
+            AccountSessionStore.save(context, refreshed)
         }
     }
 }

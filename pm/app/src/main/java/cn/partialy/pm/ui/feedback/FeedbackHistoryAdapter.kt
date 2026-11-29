@@ -10,10 +10,12 @@ import cn.partialy.pm.databinding.ItemFeedbackHistoryBinding
 import cn.partialy.pm.databinding.ItemPlaylistDetailStatusBinding
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
+import cn.partialy.pm.model.FeedbackFormTypeOptionDto
 import coil.load
 
 class FeedbackHistoryAdapter(
     private val resolveImageUrl: (String?) -> String?,
+    private val typeOptions: () -> List<FeedbackFormTypeOptionDto>?,
     private val onItemClick: (FeedbackHistoryItemDto) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -54,6 +56,7 @@ class FeedbackHistoryAdapter(
             ItemViewHolder(
                 ItemFeedbackHistoryBinding.inflate(inflater, parent, false),
                 resolveImageUrl,
+                typeOptions,
                 onItemClick,
             )
         } else {
@@ -71,17 +74,18 @@ class FeedbackHistoryAdapter(
     class ItemViewHolder(
         private val binding: ItemFeedbackHistoryBinding,
         private val resolveImageUrl: (String?) -> String?,
+        private val typeOptions: () -> List<FeedbackFormTypeOptionDto>?,
         private val onItemClick: (FeedbackHistoryItemDto) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: FeedbackHistoryItemDto) = with(binding) {
             val context = root.context
-            feedbackTypeTextView.text = FeedbackFormatters.typeLabel(context, item.feedbackType)
+            feedbackTypeTextView.text = FeedbackFormatters.typeLabel(context, item.feedbackType, typeOptions())
             feedbackDescTextView.text = item.description
             feedbackTimeTextView.text = FeedbackFormatters.formatListTime(item.createdAt)
             feedbackPlaceholderIcon.setImageResource(FeedbackFormatters.typeIconRes(item.feedbackType))
 
-            val thumbUrl = resolveImageUrl(item.firstImageUrl ?: item.images.firstOrNull())
+            val thumbUrl = resolveImageUrl(item.firstImageUrl ?: item.images.orEmpty().firstOrNull())
             if (thumbUrl != null) {
                 feedbackThumbnailImageView.visibility = View.VISIBLE
                 feedbackPlaceholderContainer.visibility = View.VISIBLE
@@ -99,18 +103,10 @@ class FeedbackHistoryAdapter(
                 feedbackPlaceholderContainer.visibility = View.VISIBLE
             }
 
-            val processed = FeedbackFormatters.isProcessed(item.status)
             feedbackStatusPillTextView.text = FeedbackFormatters.statusLabel(context, item.status)
-            feedbackStatusPillTextView.setBackgroundResource(
-                if (processed) R.drawable.bg_feedback_status_pill_processed
-                else R.drawable.bg_feedback_status_pill_pending,
-            )
+            feedbackStatusPillTextView.setBackgroundResource(FeedbackFormatters.statusPillRes(item.status))
             feedbackStatusPillTextView.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    if (processed) R.color.feedback_status_processed
-                    else R.color.feedback_status_pending,
-                ),
+                ContextCompat.getColor(context, FeedbackFormatters.statusColorRes(item.status)),
             )
 
             root.setOnClickListener { onItemClick(item) }

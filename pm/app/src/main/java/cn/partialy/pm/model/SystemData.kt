@@ -192,6 +192,38 @@ data class DynamicConfigInfo(
     val content: String,
 )
 
+/** 反馈表单配置：类型列表与三项限制由后端下发 */
+data class FeedbackFormConfigResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: FeedbackFormConfigDto? = null,
+)
+
+data class FeedbackFormTypeOptionDto(
+    val value: String = "",
+    val label: String = "",
+    val hint: String = "",
+)
+
+data class FeedbackFormConfigDto(
+    val types: List<FeedbackFormTypeOptionDto>? = null,
+    val maxDescriptionLength: Int = 500,
+    val maxImageBytes: Int = 5 * 1024 * 1024,
+    val maxImages: Int = 3,
+)
+
+data class FeedbackMarkReadResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: FeedbackMarkReadResult? = null,
+)
+
+data class FeedbackMarkReadResult(
+    val marked: Int = 0,
+)
+
 data class AnnouncementItem(
     val id: String,
     val content: AnnouncementContent,

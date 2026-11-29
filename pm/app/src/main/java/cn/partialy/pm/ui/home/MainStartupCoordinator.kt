@@ -10,9 +10,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
+import cn.partialy.pm.activity.FeedbackHistoryActivity
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
+import cn.partialy.pm.feedback.FeedbackUnreadStore
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AnnouncementItem
@@ -53,6 +55,7 @@ class MainStartupCoordinator(
     private val configManager: ConfigManager,
     private val startupSnapshotStore: StartupSnapshotStore,
     private val directMessageCoordinator: DirectMessageCoordinator,
+    private val feedbackReplyCoordinator: FeedbackReplyCoordinator,
     private val isLocalMode: () -> Boolean,
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
 ) {
@@ -91,6 +94,9 @@ class MainStartupCoordinator(
 
         if (snapshot == null && !isLocalMode()) {
             refreshAccountSessionIfNeeded()
+        }
+        if (isLocalMode()) {
+            FeedbackUnreadStore.clear()
         }
 
         startupJob = activity.lifecycleScope.launch {
@@ -163,6 +169,9 @@ class MainStartupCoordinator(
         skipStartupNotices: Boolean,
         canShowDirectMessages: () -> Boolean = { true },
     ) {
+        // 未读回复只按当前登录账号下发，未登录时服务端返回 0，这里同步清空红点
+        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies.total)
+
         if (snapshot.device.isCurrentlyLocked()) {
             if (!activity.isFinishing && !activity.isDestroyed) {
                 ServiceInterceptActivity.startForDeviceLocked(
@@ -177,8 +186,15 @@ class MainStartupCoordinator(
         if (!checkSnapshotAgreement(snapshot)) return
         if (!presentUpdateIfNewer(snapshot.update)) return
         if (!skipStartupNotices && !activity.isFinishing && !activity.isDestroyed) {
+            // 弹窗顺序：专属消息 > 反馈回复 > 公告
             if (canShowDirectMessages()) {
                 directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
+            }
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                feedbackReplyCoordinator.presentIfNeeded(activity, snapshot.unreadFeedbackReplies) {
+                    FeedbackUnreadStore.clear()
+                    FeedbackHistoryActivity.start(activity)
+                }
             }
             showUnreadAnnouncements(snapshot.announcements)
         }

@@ -215,7 +215,7 @@
 
 安全与加密：
 
-- 原生反馈页的独立 multipart client 必须复用 `SystemEncryptionInterceptor`，自动携带 `x-pm-random` / `x-pm-enc-ver` 并兼容明文或加密响应；字段和图片保持原 multipart，不套 JSON 信封。反馈仍允许匿名，独立 client 不自动附加系统账号凭证。
+- 原生反馈页的独立 multipart client 必须复用 `SystemEncryptionInterceptor`，自动携带 `x-pm-random` / `x-pm-enc-ver` 并兼容明文或加密响应；字段和图片保持原 multipart，不套 JSON 信封。提交必须显式附加账号 `Authorization`（`POST /api/feedback/v2`），未登录不再允许提交。
 
 - `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService` 与原生反馈上传），不得用于第三方音乐接口或文件资源直传。
 - 系统服务端请求会写入 `x-pm-random` / `x-pm-enc-ver`，把 JSON body 加密为 `{isEnc, encData}`，并解密加密响应。
@@ -450,10 +450,12 @@
 - 封面引用补写、重传与 seed 沿用最近真实整项编辑时钟，不用上传完成时间制造新编辑；同代次后续改名/简介更新该时钟，引用时重新读取最新元信息。编辑页只改名称/简介时沿用后台已完成的新封面，不能将打开页面时的旧本地图重新排队。同设备空 cover 快照回声保留当前代次本机 fallback；其他设备实际清空仍生效。
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
 
-## 意见反馈记录（2026-11-24）
+## 意见反馈（2026-11-29 重构）
 
-- `FeedbackActivity` 右上角提供「反馈记录」入口进入 `FeedbackHistoryActivity`，并在提交反馈时附带可选账号 JWT 与设备 `x-pm-device-token`（仍兼容匿名）。
-- `FeedbackHistoryRepository` 通过加密接口 `GET /api/feedback` 按当前登录账号与设备凭证联合分页拉取记录（遇到 401 自动刷新设备/账号凭证并重试一次），不支持删除。
+- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。`FeedbackActivity` 上报 `/api/feedback/v2`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
+- 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
+- 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
+- 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；关闭不标已读），点「查看」跳记录页并标记已读；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 
 ## 侧栏动态菜单与网页容器（2026-11-24）
 

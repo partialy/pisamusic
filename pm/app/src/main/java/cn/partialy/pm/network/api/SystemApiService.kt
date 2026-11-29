@@ -194,6 +194,9 @@ interface SystemApiService {
     @GET("api/config/get")
     suspend fun getDynamicConfig(@Query("id") id: String): DynamicConfigResponse
 
+    @GET("api/config/feedback-form")
+    suspend fun getFeedbackFormConfig(): cn.partialy.pm.model.FeedbackFormConfigResponse
+
     @GET("api/config/announcements")
     suspend fun getAnnouncements(
         @Query("announcementVersion") announcementVersion: Int,
@@ -235,8 +238,7 @@ interface SystemApiService {
 
     @GET("api/feedback")
     suspend fun getMyFeedbackHistory(
-        @Header("Authorization") authorization: String?,
-        @Header("x-pm-device-token") deviceToken: String?,
+        @Header("Authorization") authorization: String,
         @Query("offset") offset: Int = 0,
         @Query("limit") limit: Int = 20,
     ): cn.partialy.pm.feedback.FeedbackHistoryResponse
@@ -244,9 +246,14 @@ interface SystemApiService {
     @GET("api/feedback/{id}")
     suspend fun getMyFeedbackDetail(
         @Path("id") id: String,
-        @Header("Authorization") authorization: String?,
-        @Header("x-pm-device-token") deviceToken: String?,
+        @Header("Authorization") authorization: String,
     ): cn.partialy.pm.feedback.FeedbackDetailResponse
+
+    @POST("api/feedback/replies/mark-read")
+    suspend fun markFeedbackRepliesRead(
+        @Header("Authorization") authorization: String,
+        @Body body: Map<String, Any>,
+    ): cn.partialy.pm.model.FeedbackMarkReadResponse
 
     @POST("api/auth/email-code")
     suspend fun sendAccountEmailCode(@Body body: AccountEmailCodeRequest): AccountEmailCodeResponse
