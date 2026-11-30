@@ -1,0 +1,87 @@
+import { randomUUID } from "node:crypto";
+import type { DbClient } from "./core/types";
+import { nextDelay, type TaskRow, type TaskSpec, type TaskResult } from "../services/scheduledTasks/types";
+
+export const TASK_LEASE_MS = 30_000;
+export class ScheduledTaskStore {
+  constructor(private readonly db: DbClient) {}
+  async create(spec: TaskSpec): Promise<TaskRow> {
+    const now = Date.now();
+    await this.db.execute("INSERT INTO scheduled_tasks(id,type,name,config_json,resource_key,schedule_type,interval_ms,min_interval_ms,max_interval_ms,enabled,status,next_run_at,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      [spec.id, spec.type, spec.name, JSON.stringify(spec.config), spec.resourceKey ?? null, spec.scheduleType,
+        spec.intervalMs ?? null, spec.minIntervalMs ?? null, spec.maxIntervalMs ?? null, spec.enabled ? 1 : 0,
+        spec.enabled ? "waiting" : "paused", spec.enabled ? spec.nextRunAt ?? now : null, 1, now, now]);
+    return (await this.read(spec.id))!;
+  }
+  read(id: string): Promise<TaskRow | null> {
+    return this.db.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE id=?", [id]);
+  }
+  readResource(key: string): Promise<TaskRow | null> {
+    return this.db.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE resource_key=?", [key]);
+  }
+  async page(offset: number, limit: number) {
+    const rows = await this.db.query<TaskRow>("SELECT * FROM scheduled_tasks ORDER BY created_at DESC,id LIMIT ? OFFSET ?", [limit, offset]);
+    const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_tasks");
+    return { rows, total: Number(total?.total ?? 0) };
+  }
+  async runs(id: string, offset: number, limit: number) {
+    const rows = await this.db.query("SELECT id,task_id,started_at,finished_at,outcome,detail_json FROM scheduled_task_runs WHERE task_id=? ORDER BY started_at DESC,id LIMIT ? OFFSET ?", [id, limit, offset]);
+    const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_task_runs WHERE task_id=?", [id]);
+    return { rows, total: Number(total?.total ?? 0) };
+  }
+  async claim(now = Date.now()): Promise<TaskRow | null> {
+    // 租约过期可重新认领；不会补跑全部遗漏周期。
+    return this.db.transaction(async tx => {
+      const due = await tx.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE enabled=1 AND status IN ('waiting','running') AND next_run_at<=? AND (lease_until IS NULL OR lease_until<=?) ORDER BY next_run_at,id LIMIT 1", [now, now]);
+      if (!due) return null;
+      const owner = randomUUID();
+      const claimed = await tx.execute("UPDATE scheduled_tasks SET status='running',lease_owner=?,lease_until=?,last_run_at=?,updated_at=? WHERE id=? AND revision=? AND enabled=1 AND status IN ('waiting','running') AND next_run_at<=? AND (lease_until IS NULL OR lease_until<=?)",
+        [owner, now + TASK_LEASE_MS, now, now, due.id, due.revision, now, now]);
+      if (claimed.affectedRows !== 1) return null;
+      if (due.lease_owner) await tx.execute("UPDATE scheduled_task_runs SET outcome='interrupted',finished_at=? WHERE id=? AND outcome='running'", [now, due.lease_owner]);
+      await tx.execute("INSERT INTO scheduled_task_runs(id,task_id,started_at,outcome) VALUES(?,?,?,?)", [owner, due.id, now, "running"]);
+      return { ...due, status: "running", lease_owner: owner, lease_until: now + TASK_LEASE_MS, last_run_at: now };
+    });
+  }
+  async renew(task: TaskRow, now = Date.now()): Promise<boolean> {
+    const changed = await this.db.execute("UPDATE scheduled_tasks SET lease_until=? WHERE id=? AND revision=? AND lease_owner=? AND enabled=1 AND status='running' AND lease_until>?",
+      [now + TASK_LEASE_MS, task.id, task.revision, task.lease_owner, now]);
+    return changed.affectedRows === 1;
+  }
+  async finish(task: TaskRow, result: TaskResult, now = Date.now()): Promise<boolean> {
+    return this.db.transaction(async tx => {
+      const terminal = result.terminal ?? (task.schedule_type === "once" ? result.success ? "completed" : "failed" : undefined);
+      const next = terminal ? null : now + (result.nextDelayMs ?? nextDelay(task));
+      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
+        [terminal ?? "waiting", terminal ? 0 : 1, next, now, task.id, task.revision, task.lease_owner, now]);
+      if (updated.affectedRows !== 1) return false;
+      if (result.commit) await result.commit(tx);
+      await tx.execute("UPDATE scheduled_task_runs SET outcome=?,finished_at=?,detail_json=? WHERE id=? AND outcome='running'",
+        [result.success ? "success" : "failure", now, JSON.stringify(result.detail), task.lease_owner]);
+      return true;
+    });
+  }
+  async release(task: TaskRow, now = Date.now()): Promise<void> {
+    // 维护暂停时保留原探测 URL，且不把取消误判为失效。
+    await this.db.transaction(async tx => {
+      await tx.execute("UPDATE scheduled_tasks SET status=CASE WHEN status='running' THEN 'waiting' ELSE status END,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND lease_owner=?",
+        [now, task.id, task.lease_owner]);
+      await tx.execute("UPDATE scheduled_task_runs SET outcome='interrupted',finished_at=? WHERE id=? AND outcome='running'", [now, task.lease_owner]);
+    });
+  }
+  async control(id: string, revision: number, action: "pause" | "resume" | "stop" | "run"): Promise<boolean> {
+    const now = Date.now();
+    const status = action === "pause" ? "paused" : action === "stop" ? "stopped" : "waiting";
+    return this.db.transaction(async tx => {
+      const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
+        [status === "waiting" ? 1 : 0, status, status === "waiting" ? now : null, now, id, revision]);
+      if (result.affectedRows !== 1) return false;
+      if (status === "stopped") await tx.execute("UPDATE link_probe_sessions SET completed_at=?,end_reason='manual_stop' WHERE task_id=? AND completed_at IS NULL", [now, id]);
+      return true;
+    });
+  }
+  async cleanRuns(now = Date.now()): Promise<void> {
+    // 探测明细保留，普通日志保留 30 天；不清理进行中的记录。
+    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type='COOKIE_REFRESH')", [now - 30 * 86400000]);
+  }
+}
