@@ -38,7 +38,11 @@ object MusicSourceRuntime {
         }
         if (type == SongType.LOCAL) return capability in setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
-        if (type == SongType.CLOUD) return true
+        if (type == SongType.CLOUD) {
+            if (capability != MusicCapability.PLAY && capability != MusicCapability.DOWNLOAD) return true
+            val source = state?.musicSources?.sources?.get("cloud") ?: return true
+            return source.capabilities.orEmpty().contains(capability.key)
+        }
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()

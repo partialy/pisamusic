@@ -117,7 +117,7 @@ internal fun qualityOptionsForSongType(
 /** 历史已受理任务仍按稳定键解析，试听档始终不能下载。 */
 fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
     matchesSongType(type) && (this !is DownloadQualityChoice.MusicService ||
-        (type != SongType.APPLE && type != SongType.JAMENDO && type != SongType.JOOX && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
+        (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
 
 private fun legacyQualityOptions(type: SongType): List<DownloadQualityOption> = when (type) {
     SongType.KG -> kgDownloadOptions

@@ -83,6 +83,8 @@ class DownloadUrlResolver @Inject constructor(
             if (format == "mp4") return "m4a"
             safeAudioExtension(format)?.let { return it }
         }
+        if (choice.type == SongType.JAMENDO && choice.quality == "standard") return "ogg"
+        if (choice.type == SongType.JOOX && choice.quality == "standard") return "m4a"
         return when (choice.quality) {
             "master", "hires", "lossless" -> "flac"
             "spatial" -> "m4a"
