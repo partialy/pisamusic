@@ -19,9 +19,14 @@ class CookieSessionHttp(
         target: ConfigManager.RuntimeUrlTarget,
         params: Map<String, String?> = emptyMap(),
         session: MusicSessionSnapshot? = null,
+        extraCookies: Map<String, String> = emptyMap(),
     ): CookieHttpResult {
         if (session != null) check(session.source == source && cookieManager.withCurrentSession(session) { true } == true) { "登录状态已变化" }
-        val current = (session?.cookie ?: cookieManager.getCookie(source).cookie).trim().takeIf { it.isNotEmpty() }
+        val stored = (session?.cookie ?: cookieManager.getCookie(source).cookie).trim()
+        val current = if (extraCookies.isEmpty()) stored.takeIf { it.isNotEmpty() } else {
+            CookieRequest.parseCookieHeader(stored).apply { putAll(extraCookies) }
+                .entries.joinToString("; ") { (key, value) -> "$key=$value" }
+        }
         val response = CookieRequest.getBlocking(
             url = target.url,
             params = params,
