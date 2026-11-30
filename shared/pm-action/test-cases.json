@@ -1,0 +1,207 @@
+[
+  {
+    "uri": "pm://action/open_page?page=player",
+    "operation": "open_page",
+    "params": {
+      "page": "player"
+    }
+  },
+  {
+    "uri": "pm://action/check_update",
+    "operation": "check_update",
+    "params": {}
+  },
+  {
+    "uri": "pm://action/copy_text?text=A%2BB%20%E4%B8%AD%E6%96%87",
+    "operation": "copy_text",
+    "params": {
+      "text": "A+B 中文"
+    }
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2%23x",
+    "operation": "open_url",
+    "params": {
+      "mode": "no_header",
+      "url": "https://example.com/a?x=1&y=2#x"
+    }
+  },
+  {
+    "uri": "pm://action/copy_text?text=%252F",
+    "operation": "copy_text",
+    "params": {
+      "text": "%2F"
+    }
+  },
+  {
+    "uri": "pm://placeholder/123",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/check_update?",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/check_update\n",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/unregistered",
+    "error": "UNKNOWN_ACTION"
+  },
+  {
+    "uri": "pm://action/open_page",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_page?page=unknown",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_page?page=player&page=settings",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_page?page=player&x=1",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/copy_text?text=%FF",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/copy_text?text=%",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/copy_text?text=A+B",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=javascript%3Aalert%281%29",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_url?mode=header&url=https%3A%2F%2Fuser%40example.com",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_page?page=player#x",
+    "error": "INVALID_PROTOCOL"
+  },
+  {
+    "uri": "pm://action/open_page?page=",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/check_update?__proto__=x",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/search?keyword=%E5%91%A8%E6%9D%B0%E4%BC%A6&source=wy",
+    "operation": "search",
+    "params": {
+      "keyword": "周杰伦",
+      "source": "wy"
+    }
+  },
+  {
+    "uri": "pm://action/search?keyword=A%2BB",
+    "operation": "search",
+    "params": {
+      "keyword": "A+B"
+    }
+  },
+  {
+    "uri": "pm://action/search?keyword=music&source=cloud",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/search?source=kg",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_playlist?source=qq&id=123456",
+    "operation": "open_playlist",
+    "params": {
+      "source": "qq",
+      "id": "123456"
+    }
+  },
+  {
+    "uri": "pm://action/open_playlist?source=kg",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/playback_control?command=next",
+    "operation": "playback_control",
+    "params": {
+      "command": "next"
+    }
+  },
+  {
+    "uri": "pm://action/playback_control?command=stop",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_dialog?dialog=sleep_timer",
+    "operation": "open_dialog",
+    "params": {
+      "dialog": "sleep_timer"
+    }
+  },
+  {
+    "uri": "pm://action/open_dialog?dialog=link_import",
+    "operation": "open_dialog",
+    "params": {
+      "dialog": "link_import"
+    }
+  },
+  {
+    "uri": "pm://action/open_dialog?dialog=theme",
+    "operation": "open_dialog",
+    "params": {
+      "dialog": "theme"
+    }
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=http%3A%2F%2Flocalhost%3A5174%2Fh5%2F%23%2Fquota",
+    "operation": "open_url",
+    "params": {
+      "mode": "no_header",
+      "url": "http://localhost:5174/h5/#/quota"
+    }
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=http%3A%2F%2F192.168.9.28%3A5174%2Fh5%2F",
+    "operation": "open_url",
+    "params": {
+      "mode": "no_header",
+      "url": "http://192.168.9.28:5174/h5/"
+    }
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=http%3A%2F%2Fexample.com%2Fpath%3Fx%3D1",
+    "operation": "open_url",
+    "params": {
+      "mode": "no_header",
+      "url": "http://example.com/path?x=1"
+    }
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=http%3A%2F%2Fuser%3Apass%40example.com",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=file%3A%2F%2F%2Fetc%2Fpasswd",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_url?mode=no_header&url=https%3A%2F%2F%2Fexample.com",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/play_song?source=kg&id=123",
+    "error": "UNKNOWN_ACTION"
+  }
+]
