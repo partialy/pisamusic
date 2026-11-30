@@ -45,8 +45,8 @@ class PlayUrlGetter @Inject constructor(
         if (runtime.musicSources == null) return serviceUrl
         val endpoints = runtime.endpoints
         return when (song.type) {
-            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl, "server-proxy").joinToString("|")
-            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1, "server-proxy").joinToString("|")
+            SongType.KG -> listOf(endpoints.kgBaseUrl, "server-managed-v1").joinToString("|")
+            SongType.WY -> listOf(endpoints.wyBaseUrl, "server-managed-v1").joinToString("|")
             else -> serviceUrl
         }
     }
