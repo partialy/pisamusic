@@ -76,6 +76,13 @@ import retrofit2.http.Query
 import retrofit2.http.Url
 
 interface SystemApiService {
+    @GET("api/music/v2/kw/song/search")
+    suspend fun searchKuwoLegacy(
+        @Query("keywords") keywords: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): MusicServiceResponse<cn.partialy.pm.network.kw.KwSearchPage>
+
     @POST("api/music/v2/{source}/song/url?purpose=play")
     suspend fun getMusicServicePlaybackLink(
         @Path("source") source: String,

@@ -17,7 +17,6 @@ import cn.partialy.pm.network.gateway.GatewaySignInterceptor
 import cn.partialy.pm.network.interceptor.AuthInterceptor
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.DfidInterceptor
-import cn.partialy.pm.network.kw.KwSearchApiService
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
@@ -188,23 +187,5 @@ object NetworkModule {
             .create(MusicServiceApi::class.java)
     }
 
-    @Provides
-    @Singleton
-    @Named("kw_proxy")
-    fun provideKwProxyRetrofit(
-        okHttpClient: OkHttpClient,
-    ): Retrofit {
-        return Retrofit.Builder()
-            .baseUrl(RuntimeEndpointKind.KW.placeholderBaseUrl)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-    }
-
-    @Provides
-    @Singleton
-    fun provideKwSearchApiService(@Named("kw_proxy") retrofit: Retrofit): KwSearchApiService {
-        return retrofit.create(KwSearchApiService::class.java)
-    }
 
 }

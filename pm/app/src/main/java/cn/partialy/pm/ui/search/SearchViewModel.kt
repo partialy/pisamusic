@@ -297,26 +297,16 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun searchLegacyKw(keyword: String, isNewSearch: Boolean): Boolean {
-        // 旧酷我接口固定 10 条，把连续两个上游页合并为一页，失败时重试同一组。
-        val pagesPerLoad = SEARCH_PAGE_SIZE / LEGACY_KW_PAGE_SIZE
-        val firstPage = (songPage - 1) * pagesPerLoad + 1
-        val rows = mutableListOf<SearchTrackRow>()
-        var reachedEnd = false
-        for (page in firstPage until firstPage + pagesPerLoad) {
-            val songs = kwRepository.search(keyword, page).getOrThrow()
-            coroutineContext.ensureActive()
-            if (songs.isEmpty()) {
-                reachedEnd = true
-                break
-            }
-            rows += songs.mapNotNull { it.toSearchTrackRow() }
-        }
-        mergeRows(isNewSearch || songPage == 1, rows)
+        val result = kwRepository.search(keyword, songPage, SEARCH_PAGE_SIZE).getOrThrow()
+        coroutineContext.ensureActive()
+        val rows = result.list.mapNotNull { it.toSearchTrackRow() }
+        val previous = if (isNewSearch || songPage == 1) emptyList() else _searchResults.value.orEmpty()
+        val merged = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        _searchResults.value = merged
         songPage++
-        isLastPage = reachedEnd
+        isLastPage = !result.hasMore || merged.size == previous.size
         return true
     }
-
     private suspend fun searchMusicService(source: MusicServiceSource, keyword: String, isNewSearch: Boolean): Boolean {
         val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.SEARCH) ?: return false
         val firstPage = isNewSearch || runtime != musicSearchRuntime
@@ -334,7 +324,8 @@ class SearchViewModel @Inject constructor(
         val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
         _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
         songPage = page + 1
-        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() ||
+            (source == MusicServiceSource.KUWO && _searchResults.value.orEmpty().size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 
@@ -563,6 +554,5 @@ class SearchViewModel @Inject constructor(
         private const val HISTORY_KEY_LEGACY = "history"
         private const val HISTORY_KEY_ORDERED = "history_ordered"
         private const val SEARCH_PAGE_SIZE = 20
-        private const val LEGACY_KW_PAGE_SIZE = 10
     }
 }

@@ -8,10 +8,13 @@ data class KwQualityEntry(
 )
 
 data class KwQualityBlock(
+    val hires: KwQualityEntry? = null,
     val lossless: KwQualityEntry? = null,
     val exhigh: KwQualityEntry? = null,
     val standard: KwQualityEntry? = null,
 )
+
+data class KwSearchPage(val list: List<KwSearchItem> = emptyList(), val total: Int = 0, val offset: Int = 0, val limit: Int = 20, val hasMore: Boolean = false)
 
 data class KwSearchItem(
     val album: String? = null,
@@ -22,12 +25,6 @@ data class KwSearchItem(
     val id: Long = 0,
     val quality: KwQualityBlock? = null,
     val cover: String? = null,
-)
-
-/** GET /search（与 pmNative KwSearchResponse 对齐） */
-data class KwSearchResponse(
-    val msg: String = "",
-    val data: List<KwSearchItem>? = null,
 )
 
 /** GET /url */

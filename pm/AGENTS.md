@@ -478,3 +478,5 @@
 - 原生评论页 `SongCommentsActivity`、`SongCommentAdapter` 支持 KG 图片缩略图与全屏预览、WY 语音药丸及转写。字段、Cookie 与行为规则遵循[跨端契约](../agents/CROSS_MODULE.md)；`SongCommentRepository` 使用 `CookieSessionHttp.extraCookies` 发起 WY 主列表请求，不回写音源 Cookie。
 - `CommentMedia` 使用独立无 Cookie、禁重定向的 OkHttp 客户端，限制传输和图片解码尺寸；语音使用内存 ByteArrayDataSource，不使用歌曲缓存或 MediaSession。`CommentVoicePlayer` 持有独立 ExoPlayer 和回调代次；`CommentVoiceTakeover` / `PlayerEngine` / `MusicController` 持有主曲接管权与专用暂停、恢复路径，不走普通手动播放意图。
 - 切歌、主动 seek、切音质、定时关闭与系统媒体控制取消接管；应用后台或关闭评论按条件恢复；音频焦点丢失、耳机拔出和共存阻塞不强制恢复。一起听启用/加入时拒绝或停止语音。实际焦点及交互需真机验收。
+
+- 酷我 W 搜索使用 SystemApiService.searchKuwoLegacy + KwRepository，直接请求 Pisa Server 的 offset/limit 分页接口；不再创建旧 KW proxy Retrofit。WN 仍走 music-service；重复页无新增曲目即停止加载，保留现有统一取链与下载配额。
