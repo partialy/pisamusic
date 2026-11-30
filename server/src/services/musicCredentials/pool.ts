@@ -1,4 +1,4 @@
-export type CredentialSource = "kg" | "wy";
+export type CredentialSource = "kg" | "wy" | "qq";
 export type CredentialStatus = "pending" | "healthy" | "cooldown" | "invalid";
 export type PoolMode = "round-robin" | "priority";
 export interface CredentialCandidate {

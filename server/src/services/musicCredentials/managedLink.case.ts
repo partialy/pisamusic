@@ -20,7 +20,7 @@ test("托管取链轮询、Cookie 参数覆盖、权限拒绝不切换及匿名�
     const store = new MusicCredentialStore(db);
     const a = await store.create({ source: "wy", name: "主账号", cookie: "MUSIC_U=a=b; os=pc; other=", priority: 1 });
     const b = await store.create({ source: "wy", name: "备用", cookie: "MUSIC_U=b", priority: 2 });
-    await writeCredentialSettings(db, { kgMode: "round-robin", wyMode: "round-robin", wyOs: "android", wyAppver: "9.6.22" });
+    await writeCredentialSettings(db, { kgMode: "round-robin", wyMode: "round-robin", qqMode: "round-robin", wyOs: "android", wyAppver: "9.6.22" });
     const fetcher: typeof fetch = async (_url, init) => {
       calls.push(new Headers(init?.headers).get("Cookie") ?? "");
       return new Response(JSON.stringify({ code: 200, data: [{ url: "https://music.126.net/audio" }] }), { headers: { "content-type": "application/json" } });
@@ -40,6 +40,54 @@ test("托管取链轮询、Cookie 参数覆盖、权限拒绝不切换及匿名�
     assert.equal(await store.updateAccount(b, 1, { name: "备用", enabled: false, priority: 2 }), true);
     assert.equal((await fetchManagedMusicLink(db, "wy", url, signing, fetcher)).credentialId, undefined);
     assert.equal(calls[calls.length - 1], "os=android; appver=9.6.22");
+  } finally {
+    await db.close();
+    if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = previous;
+  }
+});
+
+test("QQ 取链使用独立账号池与签名 POST，保留其他音源配置兼容性", async () => {
+  const previous = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "e".repeat(64);
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  try {
+    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
+    raw.prepare("INSERT INTO runtime_configs VALUES (?,?,?,?)").run("bootstrap.musicCredentialSettings", "旧配置", JSON.stringify({kgMode:"round-robin",wyMode:"round-robin",wyOs:"android",wyAppver:"9.6.22"}), Date.now());
+    const store = new MusicCredentialStore(db);
+    const a = await store.create({source:"qq",name:"QQ 主账号",cookie:"uin=12345; qm_keyst=first-key; unknown=a=b",priority:1});
+    const b = await store.create({source:"qq",name:"QQ 备用",cookie:"uin=67890; qm_keyst=second-key",priority:2});
+    const url = new URL("https://example.test/api/v1/lib/song/url/quality"), signing = {secret:"test",as:"test"};
+    const body = JSON.stringify({platform:"qq",song:{id:"song-id",source:"qq"},quality:"standard"});
+    const calls: string[] = [];
+    const fetcher: typeof fetch = async (target, init) => {
+      assert.equal(new URL(String(target)).searchParams.get("res-dec"),"1");
+      assert.equal(init?.method,"POST");
+      assert.equal(init?.body,body);
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("content-type"),"application/json");
+      assert.equal(headers.get("x-key"),null);
+      calls.push(headers.get("Cookie") ?? "");
+      return new Response(JSON.stringify({code:0,data:"https://example.test/audio",qm_keyst:"private"}));
+    };
+    const request = (specific?: string) => fetchManagedMusicLink(db,"qq",url,signing,fetcher,specific,body);
+    const first = await request();
+    assert.equal(first.credentialId,a);
+    assert.deepEqual(first.body,{code:0,data:"https://example.test/audio"});
+    assert.equal((await request()).credentialId,b);
+    assert.equal(calls[0],"uin=12345; qm_keyst=first-key; unknown=a=b");
+    assert.equal((await store.read(a))?.success_count,1);
+    assert.equal((await request(a)).credentialId,a);
+    let attempts = 0;
+    const denied = await fetchManagedMusicLink(db,"qq",url,signing,async()=>{attempts++;return new Response(JSON.stringify({code:403}),{status:403});},undefined,body);
+    assert.equal(denied.status,403);
+    assert.equal(attempts,1);
+    await assert.rejects(fetchManagedMusicLink(db,"qq",url,signing,async()=>new Response(JSON.stringify({code:0,data:"https://example.test/audio?secret=first-key"})),a,body));
+    assert.equal(await store.updateAccount(a,1,{name:"主",enabled:false,priority:1}),true);
+    assert.equal(await store.updateAccount(b,1,{name:"备用",enabled:false,priority:2}),true);
+    assert.equal((await request()).credentialId,undefined);
+    assert.equal(calls[calls.length-1],"");
   } finally {
     await db.close();
     if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;

@@ -107,8 +107,8 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
   upstreamInFlight.set(source, count + 1);
   try {
-    if (managed && (source === "kg" || source === "wy")) {
-      const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing, undefined, credentialId);
+    if (managed && (source === "kg" || source === "wy" || source === "qq")) {
+      const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing, undefined, credentialId, target.body);
       log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
       if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);
       return reply;

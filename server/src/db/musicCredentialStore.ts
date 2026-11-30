@@ -22,7 +22,7 @@ async function log(tx: DbTransaction, row: { id: string; source: CredentialSourc
     [randomUUID(), row.id, row.source, event, result, null, now]);
 }
 function validSource(source: string): asserts source is CredentialSource {
-  if (source !== "kg" && source !== "wy") throw new Error("不支持的托管音源");
+  if (source !== "kg" && source !== "wy" && source !== "qq") throw new Error("不支持的托管音源");
 }
 function validName(name: string) {
   if (!name.trim() || [...name].length > 128) throw new Error("账号名称无效");

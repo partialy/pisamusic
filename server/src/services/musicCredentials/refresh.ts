@@ -6,6 +6,8 @@ import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
 import type { CredentialSource } from "./pool";
+import { refreshQqCookie } from "./qqRefresh";
+type GatewayCredentialSource = Exclude<CredentialSource, "qq">;
 
 const refreshes = new Set<string>();
 function fields(value: unknown): Record<string, unknown> {
@@ -28,7 +30,7 @@ function kugouRefreshFields(token: string, userid: string, vipType: string, vipT
 }
 
 /** 对齐 PM ThirdPartyAccountsRepository 使用的刷新请求，而非旧 proxy-service 的刷新策略。 */
-export function buildCredentialRefreshRequest(source: CredentialSource, original: string, base: URL,
+export function buildCredentialRefreshRequest(source: GatewayCredentialSource, original: string, base: URL,
   settings: { wyOs: string; wyAppver: string }, now = Date.now()) {
   const query = new URLSearchParams();
   let cookie: string;
@@ -51,7 +53,7 @@ export function buildCredentialRefreshRequest(source: CredentialSource, original
   return { target: buildProxyTarget(source, base, "refresh", query), cookie };
 }
 
-export function refreshCookieFromReply(source: CredentialSource, original: string, reply: ProxyReply): string {
+export function refreshCookieFromReply(source: GatewayCredentialSource, original: string, reply: ProxyReply): string {
   if (reply.status < 200 || reply.status >= 300) throw new Error("音源刷新请求失败");
   const body = fields(reply.body);
   if (source === "kg") {
@@ -76,8 +78,8 @@ export function refreshCookieFromReply(source: CredentialSource, original: strin
   return mergeCookie(original, [{ name: "MUSIC_U", value: musicU }]);
 }
 
-export async function refreshMusicCredential(db: DbClient, id: string, targetFor: (source: CredentialSource) => URL,
-  signing: GatewaySignConfig, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow } = {}): Promise<{ success: boolean; reason: string }> {
+export async function refreshMusicCredential(db: DbClient, id: string, targetFor: (source: GatewayCredentialSource) => URL,
+  signing: GatewaySignConfig | undefined, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow } = {}): Promise<{ success: boolean; reason: string }> {
   if (refreshes.has(id)) return { success: false, reason: "账号刷新正在执行" };
   refreshes.add(id);
   const store = new MusicCredentialStore(db);
@@ -87,10 +89,15 @@ export async function refreshMusicCredential(db: DbClient, id: string, targetFor
     if (!secret || !secret.row.enabled) return { success: false, reason: "账号不存在或已禁用" };
     revision = secret.row.revision;
     const source = secret.row.source;
-    const settings = await readCredentialSettings(db);
-    const { target, cookie } = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings);
-    const reply = await requestProxyJson(target, signing, { cookie, ...options });
-    const next = refreshCookieFromReply(source, secret.cookie, reply);
+    let next: string;
+    if (source === "qq") next = await refreshQqCookie(secret.cookie, options);
+    else {
+      if (!signing?.secret) throw new Error("音源签名未配置");
+      const settings = await readCredentialSettings(db);
+      const { target, cookie } = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings);
+      const reply = await requestProxyJson(target, signing, { cookie, ...options });
+      next = refreshCookieFromReply(source, secret.cookie, reply);
+    }
     if (options.signal?.aborted) return { success: false, reason: "刷新已取消" };
     const saved = await store.replaceCookie(id, revision, next, true, options.fence);
     return saved ? { success: true, reason: "刷新成功" } : { success: false, reason: "账号已修改，已丢弃旧刷新结果" };

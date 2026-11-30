@@ -2,16 +2,16 @@ import type { DbTransaction } from "../core/types";
 import type { PoolMode } from "../../services/musicCredentials/pool";
 
 const KEY = "bootstrap.musicCredentialSettings";
-export type MusicCredentialSettings = { kgMode: PoolMode; wyMode: PoolMode; wyOs: string; wyAppver: string };
-export const defaultCredentialSettings = (): MusicCredentialSettings => ({ kgMode: "round-robin", wyMode: "round-robin", wyOs: "android", wyAppver: "9.6.22" });
+export type MusicCredentialSettings = { kgMode: PoolMode; wyMode: PoolMode; qqMode: PoolMode; wyOs: string; wyAppver: string };
+export const defaultCredentialSettings = (): MusicCredentialSettings => ({ kgMode: "round-robin", wyMode: "round-robin", qqMode: "round-robin", wyOs: "android", wyAppver: "9.6.22" });
 
 export function validateCredentialSettings(input: unknown): MusicCredentialSettings {
   if (!input || typeof input !== "object") throw new Error("音源凭据配置无效");
   const value = input as Record<string, unknown>;
   const mode = (v: unknown): v is PoolMode => v === "round-robin" || v === "priority";
   const param = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(v);
-  if (!mode(value.kgMode) || !mode(value.wyMode) || !param(value.wyOs) || !param(value.wyAppver)) throw new Error("账号池策略或网易云参数无效");
-  return { kgMode: value.kgMode, wyMode: value.wyMode, wyOs: value.wyOs, wyAppver: value.wyAppver };
+  if (!mode(value.kgMode) || !mode(value.wyMode) || (value.qqMode !== undefined && !mode(value.qqMode)) || !param(value.wyOs) || !param(value.wyAppver)) throw new Error("账号池策略或网易云参数无效");
+  return { kgMode: value.kgMode, wyMode: value.wyMode, qqMode: mode(value.qqMode) ? value.qqMode : "round-robin", wyOs: value.wyOs, wyAppver: value.wyAppver };
 }
 
 export async function readCredentialSettings(db: DbTransaction): Promise<MusicCredentialSettings> {

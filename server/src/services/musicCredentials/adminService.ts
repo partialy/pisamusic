@@ -16,7 +16,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function source(value: unknown): CredentialSource {
-  if (value !== "kg" && value !== "wy") throw new CredentialAdminError("不支持的托管音源");
+  if (value !== "kg" && value !== "wy" && value !== "qq") throw new CredentialAdminError("不支持的托管音源");
   return value;
 }
 function revision(value: unknown): number {
@@ -81,6 +81,5 @@ export async function saveAdminCredentialSettings(body: unknown) {
 
 export async function runAdminCredentialRefresh(id: string, signal?: AbortSignal) {
   const { bootstrap } = await readAppConfig();
-  if (!bootstrap.gatewaySign?.secret) throw new CredentialAdminError("音源签名未配置", 503);
   return refreshMusicCredential(getAppDb(), id, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal });
 }

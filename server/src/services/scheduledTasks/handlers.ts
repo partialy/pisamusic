@@ -21,7 +21,6 @@ export function taskHandlers(db: DbClient): Record<TaskType, TaskHandler> {
     COOKIE_REFRESH: async (task, signal) => {
       const { credentialId } = JSON.parse(task.config_json) as { credentialId: string };
       const { bootstrap } = await readAppConfig();
-      if (!bootstrap.gatewaySign?.secret) return { success: false, detail: { reason: "音源签名未配置" } };
       const result = await refreshMusicCredential(db, credentialId, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal, fence: task });
       return { success: result.success, detail: { reason: result.reason, credentialId } };
     },

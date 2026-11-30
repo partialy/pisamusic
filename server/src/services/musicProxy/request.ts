@@ -3,11 +3,11 @@ import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import type { CredentialSource } from "../musicCredentials/pool";
 
 export type ProxyOperation = "link" | "link-v1" | "refresh" | "register";
-const paths: Record<CredentialSource, Partial<Record<ProxyOperation, string>>> = {
+const paths: Record<Exclude<CredentialSource, "qq">, Partial<Record<ProxyOperation, string>>> = {
   kg: { link: "song/url", refresh: "login/token", register: "register/dev" },
   wy: { link: "song/url", "link-v1": "song/url/v1", refresh: "login/refresh" },
 };
-export function buildProxyTarget(source: CredentialSource, base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
+export function buildProxyTarget(source: Exclude<CredentialSource, "qq">, base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
   const suffix = paths[source][operation];
   if (!suffix || base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
     throw new MusicLinkError(503, "音源代理端点配置无效");
@@ -21,14 +21,16 @@ export function buildProxyTarget(source: CredentialSource, base: URL, operation:
 
 export type ProxyReply = MusicLinkResponse & { setCookies: string[] };
 export async function requestProxyJson(target: URL, signing: GatewaySignConfig, options: {
-  cookie?: string; signal?: AbortSignal; fetcher?: typeof fetch;
+  cookie?: string; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean;
 } = {}): Promise<ProxyReply> {
-  const signed = signGatewayUrl("GET", target.href, "", signing);
+  const method = options.method ?? "GET";
+  const bodyText = method === "POST" ? options.body ?? "" : "";
+  const signed = signGatewayUrl(method, target.href, bodyText, signing);
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(5500)]) : AbortSignal.timeout(5500);
-  const key = process.env.MUSIC_PROXY_UPSTREAM_KEY;
+  const key = options.sendUpstreamKey === false ? undefined : process.env.MUSIC_PROXY_UPSTREAM_KEY;
   try {
     const response = await (options.fetcher ?? fetch)(signed.url, {
-      method: "GET", headers: { ...signed.headers, ...(options.cookie ? { Cookie: options.cookie } : {}), ...(key ? { "x-key": key } : {}) },
+      method, body: bodyText || undefined, headers: { ...signed.headers, ...(bodyText ? { "content-type": "application/json" } : {}), ...(options.cookie ? { Cookie: options.cookie } : {}), ...(key ? { "x-key": key } : {}) },
       redirect: "manual", signal,
     });
     if (response.status >= 300 && response.status < 400) {
@@ -66,7 +68,7 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
   }
 }
 
-const secretKeys = new Set(["cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token"]);
+const secretKeys = new Set(["cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token", "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token", "psrf_qqopenid", "psrf_qqunionid"]);
 /** 公共取链响应中不能出现托管账号凭据；内部刷新保留原始响应。 */
 export function publicProxyBody(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicProxyBody);
