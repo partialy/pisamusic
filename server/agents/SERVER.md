@@ -158,3 +158,5 @@
 - 上游若要求旧代理的 x-key，部署时配置 MUSIC_PROXY_UPSTREAM_KEY；该值只作为上游请求头发送，不下发客户端。托管媒体链接通过现有探测验证后共享缓存；无法匿名访问的链接不进入共享缓存。
 
 - QQ 托管账号复用现有凭据表，默认轮询（qqMode），仅 Server music-service 取链 POST 注入 Cookie；其他 QQ 接口维持原路由与客户端凭据。刷新逻辑位于 services/musicCredentials/qqRefresh.ts，按最新版 QQMusicApi 协议直接请求 QQ 音乐登录服务，更新 qm_keyst/qqmusic_key，失败保留原值。手动及定时刷新共用 CAS 与租约；无需新增服务或 Schema 版本。真实平台联调未执行。
+
+- 酷我 W 搜索改由 `services/musicProxy/kuwoSearch.ts` 直连官方搜索 API，`GET /api/music/v2/kw/song/search` 使用 offset/limit 及标准分页响应；官网共用该 service。WN 仍走 music-service，播放与下载保持统一取链。旧 kwBaseUrl/kwProxyUrl 仅作历史配置兼容。详见 [酷我搜索](../apidoc/music/kuwoSearch.md)。

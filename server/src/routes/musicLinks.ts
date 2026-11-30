@@ -5,7 +5,9 @@ import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
 import { resolveMusicLink } from "../services/musicLinks/service";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from "../services/musicLinks/types";
-import { fail } from "../types/response";
+import { fail, ok } from "../types/response";
+import { readAppConfig } from "../db/configStore";
+import { searchKuwoLegacy } from "../services/musicProxy/kuwoSearch";
 
 export const musicLinksRouter = Router();
 
@@ -54,6 +56,25 @@ function linkRoute(variant?: LinkVariant) {
     }
   };
 }
+
+musicLinksRouter.get("/kw/song/search", async (req, res) => {
+  try {
+    const { bootstrap } = await readAppConfig();
+    const sources = bootstrap.musicSources;
+    if (!sources?.kuwo.legacySearch || !sources.sources.kw.enabled || !sources.sources.kw.capabilities.includes("search")) {
+      return res.status(403).json(fail("酷我旧接口搜索未启用", 403));
+    }
+    if (typeof req.query.keywords !== "string" || (req.query.offset !== undefined && (typeof req.query.offset !== "string" || !/^\d+$/.test(req.query.offset))) ||
+        (req.query.limit !== undefined && (typeof req.query.limit !== "string" || !/^\d+$/.test(req.query.limit)))) {
+      return res.status(400).json(fail("搜索参数无效", 400));
+    }
+    const result = await searchKuwoLegacy(req.query.keywords, Number(req.query.offset ?? 0), Number(req.query.limit ?? 20));
+    res.json(ok(result));
+  } catch (error) {
+    if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
+    throw error;
+  }
+});
 
 musicLinksRouter.get("/:source/song/url", linkRoute());
 musicLinksRouter.get("/:source/song/url/v1", linkRoute("level"));
