@@ -1,5 +1,7 @@
 package cn.partialy.pm.model
 
+import cn.partialy.pm.action.PmActionBinding
+
 data class SidebarMenuResponse(
     val msg: String = "",
     val code: Int = 0,
@@ -8,7 +10,7 @@ data class SidebarMenuResponse(
 )
 
 data class SidebarMenuConfigDto(
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = 3,
     val builtinItems: List<SidebarBuiltinItemDto> = emptyList(),
     val listSections: List<SidebarListSectionDto> = emptyList(),
     val listSection: SidebarListSectionDto = SidebarListSectionDto(),
@@ -49,7 +51,5 @@ data class SidebarMenuItemDto(
     val badgeRule: SidebarBadgeRuleDto = SidebarBadgeRuleDto(),
     val subtitleText: String = "",
     val badgeVersion: Int = 1,
-    val openType: String = "web",
-    val url: String = "",
-    val actionKey: String = "",
+    val action: PmActionBinding? = null,
 )

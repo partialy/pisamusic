@@ -21,6 +21,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.Keep
+import androidx.lifecycle.lifecycleScope
+import cn.partialy.pm.action.WebActionBridge
+import cn.partialy.pm.action.readTrustedActionOrigins
+import kotlinx.coroutines.launch
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -54,6 +58,7 @@ class WebContentActivity : BaseActivity() {
     private lateinit var binding: ActivityWebContentBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var jsCustomTitleLocked = false
+    private var actionBridge: WebActionBridge? = null
     private var lastAuthSnapshot: Pair<Boolean, String>? = null
 
     private fun currentIsDarkMode(): Boolean {
@@ -145,8 +150,14 @@ class WebContentActivity : BaseActivity() {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                actionBridge?.onPageStarted()
                 jsCustomTitleLocked = false
                 errorOverlayController?.onMainPageStarted(url)
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                actionBridge?.onPageCommitted(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -191,7 +202,12 @@ class WebContentActivity : BaseActivity() {
         lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
-        wv.loadUrl(initialUrl)
+        lifecycleScope.launch {
+            val bridge = WebActionBridge(this@WebContentActivity, wv, lifecycleScope, { readTrustedActionOrigins(runtimeConfigManager) })
+            actionBridge = bridge
+            bridge.attach()
+            if (!isFinishing && !isDestroyed) wv.loadUrl(initialUrl)
+        }
     }
 
     override fun onResume() {
@@ -246,10 +262,6 @@ class WebContentActivity : BaseActivity() {
         )
     }
 
-    internal fun openNativeLogin() {
-        LoginActivity.start(this)
-    }
-
     internal fun isDarkMode(): Boolean = currentIsDarkMode()
 
     private fun injectAppThemeState() {
@@ -273,6 +285,8 @@ class WebContentActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        actionBridge?.detach()
+        actionBridge = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -373,11 +387,5 @@ private class WebContentJsBridge(activity: WebContentActivity) {
         ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
     }
 
-    @JavascriptInterface
-    fun openLogin() {
-        val a = ref.get() ?: return
-        a.runOnUiThread {
-            if (!a.isFinishing && !a.isDestroyed) a.openNativeLogin()
-        }
-    }
+
 }

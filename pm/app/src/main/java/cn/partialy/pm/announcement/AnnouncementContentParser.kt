@@ -1,5 +1,7 @@
 package cn.partialy.pm.announcement
 
+import cn.partialy.pm.action.PmActionBinding
+import cn.partialy.pm.action.PmActionProtocol
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
@@ -11,11 +13,6 @@ import java.net.URI
 import java.util.regex.Pattern
 
 private val HEX_COLOR_PATTERN = Pattern.compile("^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
-private val PISA_PROTOCOL_PATTERN = Pattern.compile(
-    "^pisamusic://[A-Za-z0-9][A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]*$",
-    Pattern.CASE_INSENSITIVE,
-)
-
 private val COLOR_PRESET_MAP = mapOf(
     "neutral" to "#475569",
     "primary" to "#4f46e5",
@@ -30,15 +27,11 @@ fun isAllowedAnnouncementUrl(value: String): Boolean {
     return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null
 }
 
-fun isAllowedAnnouncementProtocol(value: String): Boolean {
-    val trimmed = value.trim()
-    return trimmed.isNotEmpty() && PISA_PROTOCOL_PATTERN.matcher(trimmed).matches()
-}
+fun announcementOperation(action: PmActionBinding?): String? =
+    runCatching { action?.select("android")?.let(PmActionProtocol::parse)?.takeIf { PmActionProtocol.supports(it,"android") }?.operation }.getOrNull()
 
-fun shouldUnderlineAnnouncementAction(action: AnnouncementAction): Boolean {
-    return action is AnnouncementAction.Url || action is AnnouncementAction.Protocol ||
-        action is AnnouncementAction.Page
-}
+fun shouldUnderlineAnnouncementAction(action: PmActionBinding?): Boolean =
+    announcementOperation(action) in setOf("open_url", "open_page", "join_room", "open_share")
 
 fun resolveAnnouncementColor(color: String?, defaultColor: Int): Int {
     if (color.isNullOrBlank()) return defaultColor
@@ -55,46 +48,23 @@ fun resolveAnnouncementColor(color: String?, defaultColor: Int): Int {
     }
 }
 
-fun parseAnnouncementAction(json: JsonElement?): AnnouncementAction {
-    if (json == null || !json.isJsonObject) return AnnouncementAction.None
-    val obj = json.asJsonObject
-    val type = obj.string("type")?.trim().orEmpty()
-    val label = obj.string("label")?.trim()?.takeIf(String::isNotEmpty)
-
-    return when (type.lowercase()) {
-        "copy" -> {
-            val value = obj.string("value").orEmpty()
-            if (value.isNotEmpty()) AnnouncementAction.Copy(label = label ?: "复制", value = value) else AnnouncementAction.None
-        }
-        "url" -> {
-            val url = obj.string("url")?.trim().orEmpty()
-            if (isAllowedAnnouncementUrl(url)) {
-                AnnouncementAction.Url(
-                    label = label ?: "打开",
-                    url = url,
-                    openMode = AnnouncementAction.Url.OpenMode.fromString(obj.string("openMode")),
-                    showHeaderBar = obj.boolean("showHeaderBar") ?: true,
-                )
-            } else {
-                AnnouncementAction.None
+fun parseAnnouncementAction(json: JsonElement?): PmActionBinding? {
+    if (json == null || !json.isJsonObject) return null
+    return runCatching {
+        val obj = json.asJsonObject
+        val default = obj.string("default") ?: return null
+        PmActionProtocol.parse(default)
+        val overrides = obj.get("overrides")?.let { raw ->
+            require(raw.isJsonObject)
+            raw.asJsonObject.entrySet().associate { (platform, value) ->
+                require(platform == "android" || platform == "desktop")
+                val uri = value.asString
+                require(PmActionProtocol.supports(PmActionProtocol.parse(uri), platform))
+                platform to uri
             }
         }
-        "page" -> {
-            val page = AnnouncementAction.Page.Destination.entries.firstOrNull {
-                it.wireName == obj.string("page")
-            }
-            if (page != null) AnnouncementAction.Page(page, label ?: "打开") else AnnouncementAction.None
-        }
-        "protocol" -> {
-            val value = obj.string("value")?.trim().orEmpty()
-            if (isAllowedAnnouncementProtocol(value)) {
-                AnnouncementAction.Protocol(label = label ?: "打开", value = value)
-            } else {
-                AnnouncementAction.None
-            }
-        }
-        else -> AnnouncementAction.None
-    }
+        PmActionBinding(default, overrides).takeIf { announcementOperation(it) != null }
+    }.getOrNull()
 }
 
 fun parseAnnouncementBlock(json: JsonElement?): AnnouncementBlock? {
@@ -132,7 +102,7 @@ fun parseAnnouncementBlock(json: JsonElement?): AnnouncementBlock? {
             val color = obj.string("color")?.trim().orEmpty()
             if (!text.isNullOrEmpty() && color.isNotEmpty()) {
                 val action = parseAnnouncementAction(obj.get("action"))
-                AnnouncementBlock.Highlight(color = color, text = text, action = action)
+                AnnouncementBlock.Highlight(color = color, text = text, action = action, actionLabel = obj.string("actionLabel"))
             } else {
                 null
             }
@@ -142,8 +112,8 @@ fun parseAnnouncementBlock(json: JsonElement?): AnnouncementBlock? {
 }
 
 fun parseAnnouncementContent(raw: AnnouncementContent): AnnouncementContent {
-    if (raw.schemaVersion != 1) {
-        return AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+    if (raw.schemaVersion != 2) {
+        return AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
     }
     val filtered = raw.blocks.mapNotNull { block ->
         when (block) {
@@ -158,22 +128,15 @@ fun parseAnnouncementContent(raw: AnnouncementContent): AnnouncementContent {
             }
             is AnnouncementBlock.Highlight -> {
                 if (block.text.isNotEmpty()) {
-                    val sanitizedAction = when (val action = block.action) {
-                        is AnnouncementAction.Url -> if (isAllowedAnnouncementUrl(action.url)) action else AnnouncementAction.None
-                        is AnnouncementAction.Protocol -> if (isAllowedAnnouncementProtocol(action.value)) action else AnnouncementAction.None
-                        is AnnouncementAction.Copy -> if (action.value.isNotEmpty()) action else AnnouncementAction.None
-                        is AnnouncementAction.Page -> action
-                        AnnouncementAction.None -> AnnouncementAction.None
-                    }
-                    block.copy(action = sanitizedAction)
+                    block.copy(action = block.action?.takeIf { announcementOperation(it) != null })
                 } else null
             }
         }
     }
     return if (filtered.isNotEmpty()) {
-        AnnouncementContent(schemaVersion = 1, blocks = filtered)
+        AnnouncementContent(schemaVersion = 2, blocks = filtered)
     } else {
-        AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+        AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
     }
 }
 
@@ -197,12 +160,12 @@ private fun JsonObject.string(key: String): String? =
 private fun JsonObject.boolean(key: String): Boolean? =
     get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
 
-class AnnouncementActionAdapter : JsonDeserializer<AnnouncementAction> {
+class AnnouncementActionAdapter : JsonDeserializer<PmActionBinding> {
     override fun deserialize(
         json: JsonElement?,
         typeOfT: Type?,
         context: JsonDeserializationContext?,
-    ): AnnouncementAction = parseAnnouncementAction(json)
+    ): PmActionBinding? = parseAnnouncementAction(json)
 }
 
 class AnnouncementContentAdapter : JsonDeserializer<AnnouncementContent>, JsonSerializer<AnnouncementContent> {
@@ -212,25 +175,25 @@ class AnnouncementContentAdapter : JsonDeserializer<AnnouncementContent>, JsonSe
         context: JsonDeserializationContext?,
     ): AnnouncementContent {
         if (json == null || !json.isJsonObject) {
-            return AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+            return AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
         }
         val obj = json.asJsonObject
-        val schemaVersion = obj.get("schemaVersion")?.asInt ?: 1
-        if (schemaVersion != 1) {
-            return AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+        val schemaVersion = obj.get("schemaVersion")?.asInt ?: 0
+        if (schemaVersion != 2) {
+            return AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
         }
         val blocksArray = obj.getAsJsonArray("blocks")
         if (blocksArray == null || blocksArray.size() == 0) {
-            return AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+            return AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
         }
         val blocks = mutableListOf<AnnouncementBlock>()
         for (element in blocksArray) {
             parseAnnouncementBlock(element)?.let { blocks.add(it) }
         }
         return if (blocks.isNotEmpty()) {
-            AnnouncementContent(schemaVersion = 1, blocks = blocks)
+            AnnouncementContent(schemaVersion = 2, blocks = blocks)
         } else {
-            AnnouncementContent(schemaVersion = 1, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
+            AnnouncementContent(schemaVersion = 2, blocks = listOf(AnnouncementBlock.Text("暂无公告")))
         }
     }
 
@@ -240,7 +203,7 @@ class AnnouncementContentAdapter : JsonDeserializer<AnnouncementContent>, JsonSe
         context: JsonSerializationContext?,
     ): JsonElement {
         val root = JsonObject()
-        root.addProperty("schemaVersion", src?.schemaVersion ?: 1)
+        root.addProperty("schemaVersion", src?.schemaVersion ?: 2)
         val array = com.google.gson.JsonArray()
         src?.blocks?.forEach { block ->
             val blockObj = JsonObject()
@@ -262,33 +225,19 @@ class AnnouncementContentAdapter : JsonDeserializer<AnnouncementContent>, JsonSe
                     blockObj.addProperty("type", "highlight")
                     blockObj.addProperty("color", block.color)
                     blockObj.addProperty("text", block.text)
-                    val actionObj = JsonObject()
-                    when (val a = block.action) {
-                        AnnouncementAction.None -> actionObj.addProperty("type", "none")
-                        is AnnouncementAction.Copy -> {
-                            actionObj.addProperty("type", "copy")
-                            actionObj.addProperty("label", a.label)
-                            actionObj.addProperty("value", a.value)
+                    val a = block.action
+                    if (a == null) blockObj.add("action", com.google.gson.JsonNull.INSTANCE)
+                    else {
+                        val actionObj = JsonObject()
+                        actionObj.addProperty("default", a.default)
+                        a.overrides?.let { overrides ->
+                            val obj = JsonObject()
+                            overrides.forEach { (platform, uri) -> obj.addProperty(platform, uri) }
+                            actionObj.add("overrides", obj)
                         }
-                        is AnnouncementAction.Url -> {
-                            actionObj.addProperty("type", "url")
-                            actionObj.addProperty("label", a.label)
-                            actionObj.addProperty("url", a.url)
-                            actionObj.addProperty("openMode", if (a.openMode == AnnouncementAction.Url.OpenMode.APP) "app" else "browser")
-                            if (!a.showHeaderBar) actionObj.addProperty("showHeaderBar", false)
-                        }
-                        is AnnouncementAction.Page -> {
-                            actionObj.addProperty("type", "page")
-                            actionObj.addProperty("label", a.label)
-                            actionObj.addProperty("page", a.page.wireName)
-                        }
-                        is AnnouncementAction.Protocol -> {
-                            actionObj.addProperty("type", "protocol")
-                            actionObj.addProperty("label", a.label)
-                            actionObj.addProperty("value", a.value)
-                        }
+                        blockObj.add("action", actionObj)
                     }
-                    blockObj.add("action", actionObj)
+                    block.actionLabel?.let { blockObj.addProperty("actionLabel", it) }
                 }
             }
             array.add(blockObj)

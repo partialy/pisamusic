@@ -9,7 +9,7 @@ data class AndroidStartupRequest(
     val agreementVersion: Long? = null,
     val unreadMessageLimit: Int = 20,
     val unreadFeedbackReplyLimit: Int = 20,
-    val sidebarMenuSchemaVersion: Int = 2,
+    val sidebarMenuSchemaVersion: Int = 3,
     val announcementVersion: Int = ANNOUNCEMENT_VERSION,
 )
 

@@ -5,7 +5,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
@@ -61,10 +60,6 @@ internal class DiscoverH5Bridge(
                     apiProxy, request.optString("httpMethod"), request.optString("path"),
                     request.optString("bodyJson").takeIf(String::isNotEmpty),
                 )
-                "openLogin" -> {
-                    if (fragment.isDiscoverActive()) LoginActivity.start(activity)
-                    return@launch
-                }
                 "navigateBack" -> {
                     if (webView.canGoBack()) webView.goBack() else fragment.closeDiscover()
                     return@launch

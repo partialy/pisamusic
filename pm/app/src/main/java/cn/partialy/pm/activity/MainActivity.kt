@@ -28,6 +28,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
+import cn.partialy.pm.action.PmActionDispatcher
+import cn.partialy.pm.action.PmActionProtocol
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityMainBinding
 import cn.partialy.pm.databinding.MainDrawerContentBinding
@@ -541,7 +543,7 @@ class MainActivity : BaseDownloadActivity() {
         }
     }
 
-    private fun startDrawerQrScan() {
+    internal fun startDrawerQrScan() {
         closeMainDrawer()
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -562,19 +564,19 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     private fun handleScanContent(raw: String) {
-        when (val action = ListenTogetherScanLink.parse(raw)) {
-            is ListenTogetherScanLink.Action.JoinRoom -> {
-                PlayerActivity.startForListenTogetherJoin(this, action.roomId)
-            }
-            null -> {
-                val share = ShareLink.parse(raw)
-                if (share != null) {
-                    ShareDetailActivity.start(this, share.uuid)
-                } else {
-                    PmMessage.warning(this, R.string.listen_together_scan_invalid)
-                }
-            }
+        val room = ListenTogetherScanLink.parse(raw)
+        val share = if (room == null) ShareLink.parse(raw) else null
+        val uri = when {
+            room is ListenTogetherScanLink.Action.JoinRoom -> PmActionProtocol.build("join_room", mapOf("room_id" to room.roomId))
+            share != null -> PmActionProtocol.build("open_share", mapOf("uuid" to share.uuid))
+            else -> null
         }
+        if (uri == null) {
+            PmMessage.warning(this, R.string.listen_together_scan_invalid)
+            return
+        }
+        val result = PmActionDispatcher.execute(uri, PmActionDispatcher.Context(this))
+        if (!result.success) PmMessage.error(this, R.string.common_operation_failed)
     }
 
     private fun bindDrawerAccountUi() {

@@ -1,28 +1,21 @@
 package cn.partialy.pm.announcement
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import cn.partialy.pm.action.PmActionProtocol
+import com.google.gson.JsonParser
+import org.junit.Assert.*
 import org.junit.Test
 
 class AnnouncementActionExecutorTest {
-
-    @Test
-    fun `action type url validates strictly https`() {
-        val validUrl = AnnouncementAction.Url(url = "https://pisamusic.partialy.cn")
-        val invalidHttpUrl = AnnouncementAction.Url(url = "http://pisamusic.partialy.cn")
-        val invalidJsUrl = AnnouncementAction.Url(url = "javascript:alert(1)")
-
-        assertTrue(isAllowedAnnouncementUrl(validUrl.url))
-        assertFalse(isAllowedAnnouncementUrl(invalidHttpUrl.url))
-        assertFalse(isAllowedAnnouncementUrl(invalidJsUrl.url))
+    @Test fun invalidLinksAndLegacyFormatAreRejected() {
+        assertTrue(isAllowedAnnouncementUrl("https://example.com"))
+        assertFalse(isAllowedAnnouncementUrl("http://example.com"))
+        assertFalse(isAllowedAnnouncementUrl("javascript:alert(1)"))
+        assertNull(parseAnnouncementAction(JsonParser.parseString("""{"default":"pm://action/open_url?mode=header&url=file%3A%2F%2Fa"}""")))
+        assertNull(parseAnnouncementAction(JsonParser.parseString("""{"type":"protocol","value":"pisamusic://scan"}""")))
     }
 
-    @Test
-    fun `action type protocol validates strictly pisamusic scheme`() {
-        val validProtocol = AnnouncementAction.Protocol(value = "pisamusic://scan?type=listen-together-join&roomId=654321")
-        val invalidProtocol = AnnouncementAction.Protocol(value = "myapp://scan?type=listen-together-join&roomId=654321")
-
-        assertTrue(isAllowedAnnouncementProtocol(validProtocol.value))
-        assertFalse(isAllowedAnnouncementProtocol(invalidProtocol.value))
+    @Test fun validBindingHasExpectedOperation() {
+        val binding=parseAnnouncementAction(JsonParser.parseString("""{"default":"pm://action/open_page?page=discover"}"""))!!
+        assertEquals("discover",PmActionProtocol.parse(binding.default).params["page"])
     }
 }

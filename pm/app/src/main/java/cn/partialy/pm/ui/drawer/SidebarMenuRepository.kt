@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.drawer
 
+import cn.partialy.pm.action.PmActionProtocol
+
 import android.content.Context
 import cn.partialy.pm.model.SidebarBuiltinItemDto
 import cn.partialy.pm.model.SidebarGridSectionDto
@@ -158,8 +160,6 @@ data class SidebarMenuUiState(
         const val BADGE_TEXT = "text"
         const val BADGE_DOT_ONCE = "dot_once"
         const val BADGE_DOT_ALWAYS = "dot_always"
-        const val OPEN_APP_ACTION = "app_action"
-        const val OPEN_FULLSCREEN_WEB = "fullscreen_web"
 
         fun badgeKey(item: SidebarMenuItemDto): String = "${item.id}:${item.badgeVersion}"
     }
@@ -256,14 +256,12 @@ class SidebarMenuRepository(
 
     private fun isValidItem(item: SidebarMenuItemDto): Boolean {
         if (item.id.isBlank() || item.name.isBlank()) return false
-        return if (item.openType == SidebarMenuUiState.OPEN_APP_ACTION) {
-            item.actionKey.isNotBlank()
-        } else {
-            item.url.isNotBlank()
-        }
+        val uri = item.action?.select("android") ?: return false
+        return runCatching { PmActionProtocol.supports(PmActionProtocol.parse(uri), "android") }.getOrDefault(false)
     }
 
     private fun normalizeConfig(raw: SidebarMenuConfigDto): SidebarMenuConfigDto {
+        if (raw.schemaVersion != 3) return SidebarMenuConfigDto()
         val rawBuiltinByKey = raw.builtinItems.associateBy { it.key }
         val builtinItems = SidebarBuiltinKeys.ORDERED.map { key ->
             val found = rawBuiltinByKey[key]
@@ -304,7 +302,7 @@ class SidebarMenuRepository(
             .sortedBy { it.sortOrder }
 
         return SidebarMenuConfigDto(
-            schemaVersion = raw.schemaVersion.coerceAtLeast(2),
+            schemaVersion = 3,
             builtinItems = builtinItems,
             listSections = listSections,
             gridSection = raw.gridSection.copy(

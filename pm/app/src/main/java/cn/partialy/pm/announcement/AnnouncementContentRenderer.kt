@@ -32,7 +32,7 @@ object AnnouncementContentRenderer {
     fun render(
         container: ViewGroup,
         content: AnnouncementContent,
-        onAction: (AnnouncementAction) -> Unit,
+        onAction: (cn.partialy.pm.action.PmActionBinding) -> Unit,
     ) {
         container.removeAllViews()
         val context = container.context
@@ -114,7 +114,7 @@ object AnnouncementContentRenderer {
                         }
 
                         // 规则 3：复制操作复用已有的 ic_copy_24 图标
-                        if (block.action is AnnouncementAction.Copy) {
+                        if (announcementOperation(block.action) == "copy_text") {
                             val copyIcon = createCopyIconDrawable(context, color)
                             if (copyIcon != null) {
                                 builder.append("  ")
@@ -129,7 +129,7 @@ object AnnouncementContentRenderer {
                             }
                         }
 
-                        if (block.action !is AnnouncementAction.None) {
+                        if (block.action != null && announcementOperation(block.action) != null) {
                             val isUnderline = shouldUnderlineAnnouncementAction(block.action)
                             val clickableSpan = object : ClickableSpan() {
                                 override fun onClick(widget: View) {

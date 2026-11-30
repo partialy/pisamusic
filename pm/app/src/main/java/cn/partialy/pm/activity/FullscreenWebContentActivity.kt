@@ -21,6 +21,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.Keep
+import androidx.lifecycle.lifecycleScope
+import cn.partialy.pm.action.WebActionBridge
+import cn.partialy.pm.action.readTrustedActionOrigins
+import kotlinx.coroutines.launch
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFullscreenWebContentBinding
@@ -58,6 +62,7 @@ class FullscreenWebContentActivity : BaseActivity() {
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var statusBarCssPx: Float = 0f
     private var navigationBarCssPx: Float = 0f
+    private var actionBridge: WebActionBridge? = null
     private var lastAuthSnapshot: Pair<Boolean, String>? = null
 
     private fun currentIsDarkMode(): Boolean {
@@ -142,8 +147,14 @@ class FullscreenWebContentActivity : BaseActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                actionBridge?.onPageStarted()
                 errorOverlayController?.onMainPageStarted(url)
                 injectSafeAreaCssVariables()
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                actionBridge?.onPageCommitted(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -184,7 +195,12 @@ class FullscreenWebContentActivity : BaseActivity() {
         lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
-        wv.loadUrl(initialUrl)
+        lifecycleScope.launch {
+            val bridge = WebActionBridge(this@FullscreenWebContentActivity, wv, lifecycleScope, { readTrustedActionOrigins(runtimeConfigManager) })
+            actionBridge = bridge
+            bridge.attach()
+            if (!isFinishing && !isDestroyed) wv.loadUrl(initialUrl)
+        }
     }
 
     override fun onResume() {
@@ -280,10 +296,6 @@ class FullscreenWebContentActivity : BaseActivity() {
         )
     }
 
-    internal fun openNativeLogin() {
-        LoginActivity.start(this)
-    }
-
     internal fun buildSafeAreaJson(): String {
         return JSONObject().apply {
             put("statusBarHeight", statusBarCssPx.toDouble())
@@ -314,6 +326,8 @@ class FullscreenWebContentActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        actionBridge?.detach()
+        actionBridge = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -397,11 +411,5 @@ private class FullscreenWebJsBridge(activity: FullscreenWebContentActivity) {
         ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
     }
 
-    @JavascriptInterface
-    fun openLogin() {
-        val a = ref.get() ?: return
-        a.runOnUiThread {
-            if (!a.isFinishing && !a.isDestroyed) a.openNativeLogin()
-        }
-    }
+
 }

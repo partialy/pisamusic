@@ -1,6 +1,6 @@
 package cn.partialy.pm.model
 
-import cn.partialy.pm.announcement.AnnouncementAction
+import cn.partialy.pm.action.PmActionBinding
 import cn.partialy.pm.announcement.AnnouncementActionAdapter
 import cn.partialy.pm.announcement.AnnouncementContent
 import com.google.gson.annotations.JsonAdapter
@@ -229,9 +229,8 @@ data class AnnouncementItem(
     val confirmText: String = "我知道了",
     val showEveryTime: Boolean = false,
     val showGotoButton: Boolean = false,
-    val gotoUrl: String? = null,
     val enabled: Boolean = true,
     val waitSeconds: Int = 0,
     @JsonAdapter(AnnouncementActionAdapter::class)
-    val gotoAction: AnnouncementAction? = null,
+    val gotoAction: PmActionBinding? = null,
 )

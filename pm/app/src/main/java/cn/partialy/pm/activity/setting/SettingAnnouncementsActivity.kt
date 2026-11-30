@@ -67,7 +67,6 @@ class SettingAnnouncementsActivity : BaseSettingWebActivity() {
                         put("publisher", item.publisher)
                         put("confirmText", item.confirmText)
                         put("showGotoButton", item.showGotoButton)
-                        put("gotoUrl", item.gotoUrl.orEmpty())
                     },
                 )
             }
