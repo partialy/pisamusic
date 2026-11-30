@@ -19,5 +19,22 @@ export const getCredentialSettings = (signal?: AbortSignal) => request<Credentia
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
-export const refreshCredential = (id: string) => request<{success: boolean; reason: string}>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
+
+export interface RefreshRun {
+  id: string; task_id: string; started_at: number; finished_at: number | null;
+  outcome: string; reason: string | null; hasResponse: boolean;
+}
+export interface RefreshTicket { success: boolean; reason: string; taskId?: string; taskRevision?: number; runId?: string | null }
+export interface RefreshRawResponse { status: number; headers: Record<string,string>; setCookies: string[]; body: string; truncated: boolean }
+export const getCredentialCookie = (id: string, signal?: AbortSignal) => request<{cookie: string}>("/" + encodeURIComponent(id) + "/cookie", {signal, cache:"no-store"});
+export const getRefreshHistory = (id: string, offset: number, limit: number, signal?: AbortSignal) =>
+  request<PaginatedListData<RefreshRun>>("/" + encodeURIComponent(id) + "/refresh-history?offset=" + offset + "&limit=" + limit, {signal});
+export const getRefreshStatus = (id: string, ticket: RefreshTicket, signal?: AbortSignal) => {
+  const query = new URLSearchParams({taskId: ticket.taskId ?? "", taskRevision: String(ticket.taskRevision ?? 0)});
+  if (ticket.runId) query.set("runId", ticket.runId);
+  return request<{status: string; run: RefreshRun | null}>("/" + encodeURIComponent(id) + "/refresh-status?" + query, {signal});
+};
+export const getRefreshResponse = (id: string, runId: string, signal?: AbortSignal) =>
+  request<RefreshRawResponse>("/" + encodeURIComponent(id) + "/refresh-history/" + encodeURIComponent(runId) + "/response", {signal, cache:"no-store"});
