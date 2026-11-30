@@ -71,6 +71,10 @@ function trustedMusicEndpoint(location: string | undefined, bootstrap: Bootstrap
   return base;
 }
 
+export function buildMusicCredentialBase(source: "kg" | "wy", bootstrap: BootstrapConfig) {
+  return trustedMusicEndpoint(bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"], bootstrap);
+}
+
 export function buildKgRegistrationTarget(bootstrap: BootstrapConfig) {
   const base = trustedMusicEndpoint(bootstrap.endpoints.kgBaseUrl, bootstrap);
   if (!base.pathname.endsWith("/")) base.pathname += "/";

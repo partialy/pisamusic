@@ -3,7 +3,7 @@ import { Alert, Button, Card, Form, Input, InputNumber, Modal, Radio, Select, Sp
 import { EditOutlined, KeyOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
 import { adminCardClasses, MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
-import { createCredential, getCredentials, getCredentialSettings, replaceCredentialCookie, saveCredentialSettings, updateCredential,
+import { createCredential, getCredentials, getCredentialSettings, replaceCredentialCookie, saveCredentialSettings, updateCredential, refreshCredential,
   type CredentialRow, type CredentialSettings, type CredentialSource } from "../api/musicCredentials";
 
 type Editor = { kind: "create" } | { kind: "edit" | "cookie"; row: CredentialRow };
@@ -97,6 +97,7 @@ export default function MusicCredentialsPage() {
           { title: "最近刷新", render: (_, r) => date(r.last_refresh_at) }, { title: "最近使用", render: (_, r) => date(r.last_used_at) },
           { title: "操作", render: (_, r) => <Space>
             <Tooltip title="编辑账号"><Button type="link" size="small" icon={<EditOutlined />} onClick={() => open({ kind: "edit", row: r })} /></Tooltip>
+            <Tooltip title="立即刷新"><Button type="link" size="small" icon={<ReloadOutlined />} disabled={!r.enabled || saving} onClick={() => { setSaving(true); void refreshCredential(r.id).then(result => { result.success ? msg.success(result.reason) : msg.warning(result.reason); setReload(v => v + 1); }).catch(() => msg.error("刷新失败")).finally(() => setSaving(false)); }} /></Tooltip>
             <Tooltip title="更换 Cookie"><Button type="link" size="small" icon={<KeyOutlined />} onClick={() => open({ kind: "cookie", row: r })} /></Tooltip>
           </Space> }
         ]} />

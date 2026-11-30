@@ -1,7 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { fail, ok } from "../../types/response";
 import { CredentialAdminError, createAdminCredential, getAdminCredentialSettings, listAdminCredentials,
-  replaceAdminCredentialCookie, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
+  replaceAdminCredentialCookie, saveAdminCredentialSettings, updateAdminCredential, runAdminCredentialRefresh } from "../../services/musicCredentials/adminService";
 
 export const adminMusicCredentialsRouter = Router();
 adminMusicCredentialsRouter.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
@@ -21,3 +21,4 @@ adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));
+adminMusicCredentialsRouter.post("/:id/refresh", route(req => runAdminCredentialRefresh(String(req.params.id))));

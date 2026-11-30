@@ -39,7 +39,7 @@ test("托管取链轮询、Cookie 参数覆盖、权限拒绝不切换及匿名�
     assert.equal(await store.updateAccount(a, 1, { name: "主账号", enabled: false, priority: 1 }), true);
     assert.equal(await store.updateAccount(b, 1, { name: "备用", enabled: false, priority: 2 }), true);
     assert.equal((await fetchManagedMusicLink(db, "wy", url, signing, fetcher)).credentialId, undefined);
-    assert.equal(calls.at(-1), "os=android; appver=9.6.22");
+    assert.equal(calls[calls.length - 1], "os=android; appver=9.6.22");
   } finally {
     await db.close();
     if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
