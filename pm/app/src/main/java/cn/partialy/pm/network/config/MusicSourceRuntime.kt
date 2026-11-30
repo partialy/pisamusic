@@ -10,6 +10,7 @@ enum class MusicCapability(val key: String) {
     LYRICS("lyrics"), FAVORITE("favorite"), PLAYLIST("playlist"), SHARE("share"),
     PLAYLIST_SEARCH("playlistSearch"), PLAYLIST_TRACKS("playlistTracks"), PLAYLIST_PARSE("playlistParse"),
     PLAYLIST_RECOMMENDED("playlistRecommended"), PLAYLIST_CATEGORIES("playlistCategories"), PLAYLIST_CATEGORY("playlistCategory"),
+    ACCOUNT_LOGIN("accountLogin"),
 }
 
 /** 列表和菜单与网络入口读取同一份 Bootstrap 快照。 */
@@ -31,6 +32,11 @@ object MusicSourceRuntime {
         state: ConfigManager.RuntimeBootstrapState?,
         localMode: Boolean = false,
     ): Boolean {
+        if (capability == MusicCapability.ACCOUNT_LOGIN) {
+            if (localMode || type != SongType.QQ) return false
+            val source = state?.musicSources?.sources?.get("qq") ?: return false
+            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
+        }
         if (capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST) {
             if (capability == MusicCapability.PLAYLIST_CATEGORIES || capability == MusicCapability.PLAYLIST_CATEGORY) {
                 if (localMode || type !in setOf(SongType.KG, SongType.WY, SongType.QQ)) return false

@@ -142,6 +142,16 @@
                 <include
                     android:id="@+id/wyAccount"
                     layout="@layout/item_third_party_account" />
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:id="@+id/qqAccountDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="76dp" />
+
+                <include
+                    android:id="@+id/qqAccount"
+                    layout="@layout/item_third_party_account" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

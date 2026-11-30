@@ -25,6 +25,10 @@ import cn.partialy.pm.databinding.ActivityThirdPartyAccountsBinding
 import cn.partialy.pm.databinding.ItemThirdPartyAccountBinding
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cookie.MusicCookieManager
+import cn.partialy.pm.network.cookie.QqMusicSessionStore
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.config.MusicCapability
+import javax.inject.Inject
 import cn.partialy.pm.network.cookie.ThirdPartyAccountState
 import cn.partialy.pm.network.cookie.ThirdPartyLoginValidity
 import cn.partialy.pm.network.cookie.ThirdPartyRefreshState
@@ -51,6 +55,7 @@ import java.util.Locale
 @AndroidEntryPoint
 class ThirdPartyAccountsActivity : BaseActivity() {
     private val model: ThirdPartyAccountsViewModel by viewModels()
+    @Inject lateinit var qqSessionStore: QqMusicSessionStore
     private lateinit var binding: ActivityThirdPartyAccountsBinding
     private var firstResume = true
     private var recreated = false
@@ -107,6 +112,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        renderQqAccount(model.clearing.value || model.refreshState.value.refreshing)
         model.validateOnResume(recreated = firstResume && recreated)
         firstResume = false
     }
@@ -115,6 +121,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         val busy = clearing || refresh.refreshing
         bindAccount(binding.kgAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_KG }, true, busy)
         bindAccount(binding.wyAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_WY }, false, busy)
+        renderQqAccount(busy)
         binding.importButton.isEnabled = accounts.any { it.loggedIn } && !busy
         binding.moreButton.isEnabled = !busy
         renderingRefreshSettings = true
@@ -136,6 +143,53 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             menu?.dismiss()
             accountMenu?.dismiss()
         }
+    }
+
+    private fun renderQqAccount(busy: Boolean) {
+        val enabled = MusicSourceRuntime.can(SongType.QQ, MusicCapability.ACCOUNT_LOGIN)
+        val has = qqSessionStore.hasSession()
+        val row = binding.qqAccount
+        row.root.isVisible = enabled || has
+        binding.qqAccountDivider.isVisible = enabled || has
+        row.nameTextView.setText(R.string.third_party_accounts_qq)
+        row.avatarView.setImageResource(R.drawable.ic_qq_24)
+        row.statusTextView.isVisible = has
+        row.statusTextView.setText(R.string.qq_web_login_saved_status)
+        row.notLoggedInTextView.isVisible = !has
+        row.moreButton.isVisible = has
+        row.checkingProgress.isVisible = false
+        if (has) SongSourceTagBinder.bind(row.sourceTag, SongType.QQ) else SongSourceTagBinder.hide(row.sourceTag)
+        row.root.isEnabled = enabled && !busy
+        row.moreButton.isEnabled = !busy
+        row.root.setOnClickListener { if (enabled && !busy) WyWebPlaylistLoginActivity.startQq(this) }
+        row.moreButton.setOnClickListener {
+            if (busy || !has) return@setOnClickListener
+            accountMenu?.dismiss()
+            accountMenu = ActionMenuBottomSheet.show(this, buildList {
+                if (enabled) add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) { WyWebPlaylistLoginActivity.startQq(this@ThirdPartyAccountsActivity) })
+                add(ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) { confirmClearQq() })
+            }, bindHeader = { root ->
+                root.findViewById<TextView>(R.id.songInfoTitleView).setText(R.string.third_party_accounts_qq)
+                root.findViewById<TextView>(R.id.songInfoArtistView).setText(R.string.qq_web_login_saved_status)
+                root.findViewById<ShapeableImageView>(R.id.songInfoCoverView).setImageResource(R.drawable.ic_qq_24)
+            }, onDismiss = { accountMenu = null })
+        }
+    }
+
+    private fun confirmClearQq() {
+        val attempt = qqSessionStore.begin()
+        confirmation = PmMinimalDialog.show(this,
+            title = getString(R.string.drawer_clear_third_party_login_confirm_title),
+            message = getString(R.string.third_party_accounts_clear_confirm, getString(R.string.third_party_accounts_qq)),
+            cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+            onConfirm = {
+                if (qqSessionStore.isCurrent(attempt)) {
+                    qqSessionStore.clear()
+                    renderQqAccount(false)
+                    PmMessage.success(this, R.string.drawer_clear_third_party_login_done)
+                }
+            })
     }
 
     private fun bindAccount(row: ItemThirdPartyAccountBinding, account: ThirdPartyAccountState?, kg: Boolean, clearing: Boolean) {
@@ -184,7 +238,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         }
         val actions = listOf(
             Triple(R.drawable.ic_refresh_24, R.string.third_party_accounts_batch_refresh, { model.refreshAll() }),
-            Triple(R.drawable.ic_delete_24, R.string.third_party_accounts_clear_all, { confirmClearAll() }),
+            Triple(R.drawable.ic_delete_24, R.string.third_party_accounts_clear_kg_wy, { confirmClearAll() }),
         )
         actions.forEachIndexed { index, (icon, title, action) ->
             val row = layoutInflater.inflate(R.layout.item_compact_action_menu_row, container, false)
@@ -248,7 +302,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         if (expected.none { it.loggedIn }) return
         confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
-            message = getString(R.string.drawer_clear_third_party_login_confirm_message),
+            message = getString(R.string.third_party_accounts_clear_kg_wy_confirm),
             cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
             confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
             onConfirm = { model.clearAll(expected) },

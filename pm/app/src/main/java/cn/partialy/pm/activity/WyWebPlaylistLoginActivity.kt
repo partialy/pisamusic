@@ -32,6 +32,15 @@ import cn.partialy.pm.ui.web.WebPageErrorOverlayController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.Profile
+import cn.partialy.pm.network.cookie.QqMusicSessionStore
+import cn.partialy.pm.network.cookie.QqWebLoginPolicy
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.model.SongType
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 在 WebView 中打开网易云移动站登录，用户登录后通过工具栏「导入 Cookie」写入 [WyCookieRepository]。
@@ -41,6 +50,11 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     @Inject
     lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var qqSessionStore: QqMusicSessionStore
+    private var qqMode = false
+    private var qqProfile: Profile? = null
+    private var qqAttempt: QqMusicSessionStore.Attempt? = null
+    private var ownsQqProfile = false
 
     private lateinit var binding: ActivityWyWebPlaylistLoginBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
@@ -52,9 +66,24 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        qqMode = intent.getBooleanExtra(EXTRA_QQ, false)
         binding = ActivityWyWebPlaylistLoginBinding.inflate(layoutInflater)
+        if (qqMode && MusicSourceRuntime.can(SongType.QQ, MusicCapability.ACCOUNT_LOGIN) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) && qqProfileInUse.compareAndSet(false, true)) {
+            ownsQqProfile = true
+            qqProfile = runCatching {
+                WebViewCompat.setProfile(binding.wyWebView, QQ_PROFILE)
+                WebViewCompat.getProfile(binding.wyWebView)
+            }.getOrNull()
+        }
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        if (qqMode && qqProfile == null) {
+            PmMessage.warning(this, R.string.qq_web_login_unavailable)
+            finish()
+            return
+        }
+        if (qqMode) qqAttempt = qqSessionStore.begin()
 
         val isNight = currentIsDarkMode()
         enableEdgeToEdgeSystemBars(
@@ -71,7 +100,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         setSupportActionBar(binding.wyWebToolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.wyWebToolbar.setNavigationOnClickListener { navigateBackInWebOrFinish() }
-        binding.wyWebToolbar.title = getString(R.string.drawer_wy_web_login_title)
+        binding.wyWebToolbar.title = getString(if (qqMode) R.string.qq_web_login_title else R.string.drawer_wy_web_login_title)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -100,13 +129,22 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
             },
         )
 
-        CookieManager.getInstance().setAcceptCookie(true)
+        val cookieManager = if (qqMode) requireNotNull(qqProfile).cookieManager else CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+            cookieManager.setAcceptThirdPartyCookies(wv, true)
+        }
+        if (qqMode) {
+            wv.settings.allowFileAccess = false
+            wv.settings.allowContentAccess = false
+            wv.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
+                if (qqMode) !QqWebLoginPolicy.isAllowedNavigation(request.url.toString()) else super.shouldOverrideUrlLoading(view, request)
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 errorOverlayController?.onMainPageStarted(url)
@@ -144,8 +182,14 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
                 errorOverlayController?.onMainSslError(error?.url)
             }
         }
-        errorOverlayController?.trackUrl(WY_LOGIN_URL)
-        wv.loadUrl(WY_LOGIN_URL)
+        val loginUrl = if (qqMode) QqWebLoginPolicy.LOGIN_URL else WY_LOGIN_URL
+        errorOverlayController?.trackUrl(loginUrl)
+        if (qqMode) {
+            qqProfile?.webStorage?.deleteAllData()
+            cookieManager.removeAllCookies {
+                if (!isFinishing && !isDestroyed && qqAttempt?.let(qqSessionStore::isCurrent) == true) wv.loadUrl(loginUrl)
+            }
+        } else wv.loadUrl(loginUrl)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -179,6 +223,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     private fun importCookiesFromWebView() {
         if (completingImport) return
+        if (qqMode) { importQqSession(); return }
         val cm = CookieManager.getInstance()
         val chunks = listOf(
             cm.getCookie("https://music.163.com"),
@@ -207,12 +252,47 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
     }
 
+    private fun importQqSession() {
+        val attempt = qqAttempt ?: return
+        if (!MusicSourceRuntime.can(SongType.QQ, MusicCapability.ACCOUNT_LOGIN) || !qqSessionStore.isCurrent(attempt)) {
+            PmMessage.warning(this, R.string.qq_web_login_unavailable); finish(); return
+        }
+        val page = binding.wyWebView.url.orEmpty()
+        val host = runCatching { java.net.URI(page).host }.getOrNull().orEmpty()
+        if (!QqWebLoginPolicy.isAllowedNavigation(page) || !(host == "y.qq.com" || host.endsWith(".y.qq.com"))) {
+            PmMessage.warning(this, R.string.qq_web_login_missing); return
+        }
+        val candidate = QqWebLoginPolicy.pick(qqProfile?.cookieManager?.getCookie(QqWebLoginPolicy.LOGIN_URL).orEmpty())
+        if (candidate == null) { PmMessage.warning(this, R.string.qq_web_login_missing); return }
+        completingImport = true
+        if (runCatching { qqSessionStore.save(attempt, candidate) }.getOrDefault(false)) {
+            cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this, R.string.qq_web_login_saved)
+        } else {
+            completingImport = false
+            PmMessage.error(this, R.string.qq_web_login_save_failed)
+        }
+    }
+
     override fun finish() {
         super.finish()
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
     }
 
     override fun onDestroy() {
+        if (::binding.isInitialized && qqMode) binding.wyWebView.stopLoading()
+        qqAttempt?.let(qqSessionStore::cancel)
+        qqAttempt = null
+        if (ownsQqProfile) {
+            val profile = qqProfile
+            if (profile != null) {
+                runCatching {
+                    profile.webStorage.deleteAllData()
+                    profile.cookieManager.removeAllCookies { qqProfileInUse.set(false) }
+                }.onFailure { qqProfileInUse.set(false) }
+            } else qqProfileInUse.set(false)
+            ownsQqProfile = false
+        }
+        qqProfile = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -227,7 +307,15 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
     }
 
     companion object {
+        private const val EXTRA_QQ = "qq_web_login"
+        private const val QQ_PROFILE = "pisa-qq-web-login"
+        private val qqProfileInUse = AtomicBoolean(false)
         private const val WY_LOGIN_URL = "https://music.163.com/m/login"
+
+        fun startQq(context: Context) {
+            context.startActivity(Intent(context, WyWebPlaylistLoginActivity::class.java).putExtra(EXTRA_QQ, true))
+            PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+        }
 
         fun start(context: Context) {
             context.startActivity(Intent(context, WyWebPlaylistLoginActivity::class.java))
