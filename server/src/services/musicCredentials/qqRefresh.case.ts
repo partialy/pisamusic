@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteClient } from "../../db/core/sqliteClient";
 import { MUSIC_CREDENTIAL_SQL } from "../../db/schema/musicCredentialSchema";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { qqLoginSign, buildQqRefreshRequest, mergeQqRefreshReply, refreshQqCookie } from "./qqRefresh";
+import { qqLoginSign, buildQqRefreshRequest, buildQqRefreshCookie, mergeQqRefreshReply, refreshQqCookie } from "./qqRefresh";
 import { refreshMusicCredential } from "./refresh";
 
 test("QQ 刷新签名与最新版 QQMusicApi 一致，固定请求路径及参数", () => {
@@ -66,4 +66,15 @@ test("QQ 后台刷新无需网关签名，成功持久化，失败保留凭据�
     if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
     else process.env.MUSIC_CREDENTIALS_KEY = previous;
   }
+});
+
+
+test("QQ 刷新对齐原版 Cookie 解码、uin 标准化及逐项编码，保留原库 Cookie", () => {
+  const raw = "uin=o0012345; qm_keyst=abc%3Ddef%2Bghi; unknown=hello%20world; duplicate=first; duplicate=second";
+  const url = buildQqRefreshRequest(raw);
+  const payload = JSON.parse(url.searchParams.get("data")!);
+  assert.equal(payload.req1.param.musicid, "0012345");
+  assert.equal(payload.req1.param.musickey, "abc=def+ghi");
+  assert.equal(buildQqRefreshCookie(raw), "uin=0012345; qm_keyst=abc=def+ghi; unknown=hello%20world; duplicate=first");
+  assert.equal(buildQqRefreshCookie("uin=12345; qm_keyst=abc%ZZ"), "uin=12345; qm_keyst=abc%25ZZ");
 });
