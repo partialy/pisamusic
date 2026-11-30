@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
-import { Checkbox, Form, Input, Modal, Radio, Select, Switch, Typography, message } from "antd";
+import { Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Switch, Typography, message } from "antd";
 import { MenuOutlined } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import SidebarIconField from "./SidebarIconField";
 import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
 import {
+  DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_APP_ACTION_OPTIONS,
+  SIDEBAR_BADGE_PERIOD_LABELS,
   getSidebarAppActionLabel,
+  type SidebarBadgeMode,
+  type SidebarBadgePeriod,
+  type SidebarBadgeRule,
   type SidebarBadgeType,
   type SidebarIconType,
   type SidebarMenuItem,
@@ -24,6 +29,10 @@ type ItemFormValues = {
   badgeType: SidebarBadgeType;
   subtitleText: string;
   retriggerDotOnce: boolean;
+  badgeRuleMode: SidebarBadgeMode;
+  badgeRulePeriod: SidebarBadgePeriod;
+  badgeRuleStartMinute: number;
+  badgeRuleEndMinute: number;
   openType: SidebarOpenType;
   url: string;
   actionKey: string;
@@ -36,6 +45,12 @@ type Props = {
   onCancel: () => void;
   onSubmit: (item: SidebarMenuItem) => void;
 };
+
+function clampBadgeRuleMinute(value: number | undefined): number {
+  const n = Math.round(Number(value ?? 0));
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(44640, Math.max(0, n));
+}
 
 function createItemId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -53,6 +68,8 @@ export default function SidebarMenuItemModal({
 }: Props) {
   const [form] = Form.useForm<ItemFormValues>();
   const badgeType = Form.useWatch("badgeType", form);
+  const badgeRuleMode = Form.useWatch("badgeRuleMode", form);
+  const badgeRulePeriod = Form.useWatch("badgeRulePeriod", form);
   const openType = Form.useWatch("openType", form);
   const [imageMode, setImageMode] = useState<"upload" | "url">("upload");
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState("");
@@ -70,6 +87,7 @@ export default function SidebarMenuItemModal({
         ? "none"
         : initialItem?.badgeType ?? "none";
 
+    const badgeRule = initialItem?.badgeRule ?? DEFAULT_SIDEBAR_BADGE_RULE;
     const hasUploadedFile = Boolean(initialItem?.iconType === "image" && initialItem.iconFileId);
     setImageMode(initialItem?.iconType === "image" && !hasUploadedFile ? "url" : "upload");
     setUploadedPreviewUrl(initialItem?.iconUrl || "");
@@ -83,6 +101,10 @@ export default function SidebarMenuItemModal({
       badgeType: safeBadgeType,
       subtitleText: initialItem?.subtitleText ?? "",
       retriggerDotOnce: false,
+      badgeRuleMode: badgeRule.mode,
+      badgeRulePeriod: badgeRule.period,
+      badgeRuleStartMinute: badgeRule.startMinute,
+      badgeRuleEndMinute: badgeRule.endMinute,
       openType: initialItem?.openType ?? "web",
       url: initialItem?.url || "https://",
       actionKey: initialItem?.actionKey || SIDEBAR_APP_ACTION_OPTIONS[0]!.key,
@@ -117,6 +139,15 @@ export default function SidebarMenuItemModal({
         : "";
 
     const isAppAction = values.openType === "app_action";
+    const badgeRule: SidebarBadgeRule =
+      values.badgeRuleMode === "scheduled"
+        ? {
+            mode: "scheduled",
+            period: values.badgeRulePeriod,
+            startMinute: clampBadgeRuleMinute(values.badgeRuleStartMinute),
+            endMinute: clampBadgeRuleMinute(values.badgeRuleEndMinute),
+          }
+        : { mode: values.badgeRuleMode, period: "daily", startMinute: 0, endMinute: 0 };
 
     onSubmit({
       id: initialItem?.id ?? createItemId(),
@@ -128,6 +159,7 @@ export default function SidebarMenuItemModal({
       iconValue: nextIconValue,
       iconUrl: nextIconUrl,
       badgeType: values.badgeType,
+      badgeRule,
       subtitleText: values.badgeType === "text" ? values.subtitleText.trim() : "",
       badgeVersion: nextBadgeVersion,
       openType: values.openType,
@@ -197,6 +229,78 @@ export default function SidebarMenuItemModal({
             <Radio value="dot_always">常驻红点</Radio>
           </Radio.Group>
         </Form.Item>
+
+        {/* 定时红点规则：横栏与宫格入口共用同一套 item 级配置，各自独立 */}
+        <Form.Item label="定时红点规则" name="badgeRuleMode">
+          <Radio.Group>
+            <Radio value="off">关闭</Radio>
+            <Radio value="always">常驻显示</Radio>
+            <Radio value="scheduled">按周期显示</Radio>
+          </Radio.Group>
+        </Form.Item>
+
+        {badgeRuleMode === "scheduled" && (
+          <div className="mb-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 space-y-3">
+            <Form.Item label="重复周期" name="badgeRulePeriod" className="!mb-1">
+              <Select
+                options={SIDEBAR_BADGE_PERIOD_LABELS.map((p) => ({
+                  value: p.value,
+                  label: p.label,
+                }))}
+              />
+            </Form.Item>
+            <Typography.Text type="secondary" className="block text-xs">
+              {SIDEBAR_BADGE_PERIOD_LABELS.find((p) => p.value === badgeRulePeriod)
+                ?.totalMinutesHint ?? ""}
+              。起始/结束均为周期内的分钟偏移（0 起算，含起始、不含结束，范围 0–44640）。
+            </Typography.Text>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Form.Item
+                label="起始分钟（周期内，含）"
+                name="badgeRuleStartMinute"
+                className="!mb-0"
+              >
+                <InputNumber
+                  min={0}
+                  max={44640}
+                  precision={0}
+                  className="w-full"
+                  placeholder="0"
+                  onChange={() => {
+                    void form.validateFields(["badgeRuleEndMinute"]).catch(() => undefined);
+                  }}
+                />
+              </Form.Item>
+              <Form.Item
+                label="结束分钟（周期内，不含）"
+                name="badgeRuleEndMinute"
+                className="!mb-0"
+                extra="填 0 表示一直显示到周期结束"
+                rules={[
+                  {
+                    validator: (_, value: number) => {
+                      const start = clampBadgeRuleMinute(form.getFieldValue("badgeRuleStartMinute"));
+                      const end = clampBadgeRuleMinute(value);
+                      if (end > 0 && end <= start) {
+                        return Promise.reject(
+                          new Error("结束分钟必须大于起始分钟，或填 0 表示到周期结束"),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <InputNumber min={0} max={44640} precision={0} className="w-full" placeholder="0" />
+              </Form.Item>
+            </div>
+
+            <Typography.Paragraph type="secondary" className="!mb-0 text-xs leading-relaxed">
+              红点在周期起点（UTC+8 整点 / 每日 0 点 / 周一 0 点 / 每月 1 号 0 点）显示；本周期内点击该入口后隐藏，进入下个周期自动重新显示，以此循环。点击消除只与红点自身有关，与入口内容无关；横栏与宫格入口各自独立配置。「常驻显示」不受点击影响。配置定时规则后新版客户端以规则为准，旧版客户端仍按上方基础角标显示。结束分钟填 0 表示「到周期结束」。
+            </Typography.Paragraph>
+          </div>
+        )}
 
         {section === "list" && badgeType === "text" && (
           <Form.Item

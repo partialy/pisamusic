@@ -1,11 +1,60 @@
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
+export type SidebarBadgeMode = "off" | "always" | "scheduled";
+export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
 export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 3 | 4;
 export type SidebarSectionKind = "list" | "grid";
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
+
+/** item 级定时红点规则：红点显隐只依据本规则 + 当前时间，与入口业务内容无关。 */
+export type SidebarBadgeRule = {
+  mode: SidebarBadgeMode;
+  period: SidebarBadgePeriod;
+  /** 周期内起始分钟（含），默认 0，范围 0..44640 */
+  startMinute: number;
+  /** 周期内结束分钟（不含），默认 0；0 表示「到周期结束」，范围 0..44640 */
+  endMinute: number;
+};
+
+/** 缺省规则：关闭，回退旧 badgeType 判定。服务端总是下发，旧数据缺失时用此兜底。 */
+export const DEFAULT_SIDEBAR_BADGE_RULE: SidebarBadgeRule = {
+  mode: "off",
+  period: "daily",
+  startMinute: 0,
+  endMinute: 0,
+};
+
+/** 四种周期，含「周期总分钟数」说明，供列表与表单复用。 */
+export const SIDEBAR_BADGE_PERIOD_LABELS: Array<{
+  value: SidebarBadgePeriod;
+  label: string;
+  totalMinutesHint: string;
+}> = [
+  {
+    value: "hourly",
+    label: "每小时",
+    totalMinutesHint: "周期总分钟数 60 分钟（1 小时，从每个整点起算，分钟偏移 0–59）",
+  },
+  {
+    value: "daily",
+    label: "每天",
+    totalMinutesHint: "周期总分钟数 1440 分钟（1 天，UTC+8 零点起算，分钟偏移 0–1439）",
+  },
+  {
+    value: "weekly",
+    label: "每周",
+    totalMinutesHint: "周期总分钟数 10080 分钟（7 天，UTC+8 周一零点起算，分钟偏移 0–10079）",
+  },
+  {
+    value: "monthly",
+    label: "每月",
+    totalMinutesHint:
+      "周期总分钟数为当月天数 × 1440 分钟（UTC+8 每月 1 号零点起算，分钟偏移 0–44639，最多 44640）",
+  },
+];
 
 export type SidebarBuiltinItem = {
   key: SidebarBuiltinKey;
@@ -27,6 +76,7 @@ export type SidebarMenuItem = {
   iconValue: string;
   iconUrl: string;
   badgeType: SidebarBadgeType;
+  badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
   openType: SidebarOpenType;
@@ -111,3 +161,38 @@ export const SIDEBAR_PRESET_ICON_OPTIONS: SidebarPresetIconOption[] = [
   { key: "library", label: "library（资料库/数据）" },
   { key: "history", label: "history（历史/最近）" },
 ];
+
+function pad2(value: number): string {
+  return value.toString().padStart(2, "0");
+}
+
+/** 把「周期内分钟偏移」转成可读时间点；每小时周期直接展示分钟偏移。 */
+function formatBadgeRuleMinute(period: SidebarBadgePeriod, minute: number): string {
+  const clamped = Math.max(0, Math.round(minute));
+  if (period === "hourly") return `第 ${clamped} 分钟`;
+  const dayOffset = Math.floor(clamped / 1440);
+  const time = `${pad2(Math.floor((clamped % 1440) / 60))}:${pad2(clamped % 60)}`;
+  if (period === "daily") return time;
+  if (period === "weekly") {
+    const names = ["一", "二", "三", "四", "五", "六", "日"];
+    return `周${names[dayOffset] ?? dayOffset + 1} ${time}`;
+  }
+  return `第 ${dayOffset + 1} 天 ${time}`;
+}
+
+/** 返回中文规则摘要，供列表 Tag 与表单复用，如「每天 08:00–10:00 显示」。 */
+export function describeSidebarBadgeRule(rule?: SidebarBadgeRule | null): string {
+  const r = rule ?? DEFAULT_SIDEBAR_BADGE_RULE;
+  if (r.mode === "always") return "常驻显示";
+  if (r.mode === "off") return "关闭";
+  const start = formatBadgeRuleMinute(r.period, r.startMinute);
+  const tail =
+    r.endMinute > 0
+      ? `${start}–${formatBadgeRuleMinute(r.period, r.endMinute)} 显示`
+      : `${start} 起显示`;
+  const prefix =
+    r.period === "weekly"
+      ? "每"
+      : `${SIDEBAR_BADGE_PERIOD_LABELS.find((p) => p.value === r.period)?.label ?? r.period} `;
+  return `${prefix}${tail}`;
+}
