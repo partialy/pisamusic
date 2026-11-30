@@ -54,6 +54,8 @@
 - 「运营与增长 → 客户端展示 → 业务页面」（`/business-pages`，页面 `BusinessPagesPage.tsx` + `BusinessDomainReplaceModal.tsx` + `BusinessPageLinkPicker.tsx`）集中配置 H5 业务域名（`businessPages.domain`）、拉取 `app-h5` 页面清单（优先远程 `{domain}/h5/pages-manifest.json`，不可达回落本地 `web-h5/pages-manifest.json`）、配置 H5 顶栏右上角导航总开关与按页面枚举显隐开关（`businessPages.nav`），通过后台 HMAC 签名令牌 `previewType=admin` 在右侧 iframe 内交互预览真实 H5 页面并切换视口/深浅色/原生顶栏与模拟身份（`guest`/`standard`/`vip`）以及实时联动右上角导航配置，同时支持先预览 Diff 再批量替换侧栏/九宫格、公告、动态配置（`url`）与发现页中的旧业务域名，并在公告、侧栏/九宫格、动态配置与系统发现页表单中提供业务页面快捷选取填入与推荐打开模式自动联动。
 - 「运营与增长 → 增长活动 → 签到管理」（`/checkin`，页面 `CheckinManagementPage.tsx` + `components/checkin/CheckinLogsTab.tsx` + `CheckinConfigTab.tsx`）提供今日/近7天/累计签到与奖励发放统计、多维流水筛选分页，以及总开关、同设备每日限签账号数、规则说明与第 1~7 天循环阶梯奖励（额外下载次数 / VIP 时长 / 两者兼得，联动 `song_download_vip_tiers`）配置。
 
+- 「侧栏菜单」的横栏与宫格入口均支持 item 级「定时红点规则」（2026-11-30）：`SidebarMenuItemModal.tsx` 配置 `badgeRule` 的 `mode`（`off` / `always` / `scheduled`）、`period`（`hourly` / `daily` / `weekly` / `monthly`）与周期内起止分钟，`types/sidebarMenu.ts` 提供默认值与中文摘要，列表展示规则标签；`SidebarMenuPreview.tsx` 按 UTC+8 当前时间对两类入口分别判定并每 60 秒刷新预览。`scheduled` 表示周期起点显示、本周期点击该入口后隐藏、下个周期自动重现，点击消除只与红点自身有关；`always` 常显不消除，`mode=off` 兼容旧 `badgeType`。预览按当前周期显隐，不模拟客户端点击消除状态。字段说明见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
+
 ## 契约维护与验证
 
 - 「系统与安全 → 应用基础 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → 业务页面」保存。
