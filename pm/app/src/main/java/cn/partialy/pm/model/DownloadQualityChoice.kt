@@ -71,7 +71,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
-        "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple" -> {
+        "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox" -> {
             val type = SongType.fromCanonicalSource(prefix)
             DownloadQualityChoice.MusicService(type, value).takeUnless {
                 value == "preview" && type != SongType.SODA && type != SongType.APPLE
@@ -117,7 +117,7 @@ internal fun qualityOptionsForSongType(
 /** 历史已受理任务仍按稳定键解析，试听档始终不能下载。 */
 fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
     matchesSongType(type) && (this !is DownloadQualityChoice.MusicService ||
-        (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
+        (type != SongType.APPLE && type != SongType.JAMENDO && type != SongType.JOOX && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
 
 private fun legacyQualityOptions(type: SongType): List<DownloadQualityOption> = when (type) {
     SongType.KG -> kgDownloadOptions

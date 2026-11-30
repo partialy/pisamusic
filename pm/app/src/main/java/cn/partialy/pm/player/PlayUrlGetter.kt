@@ -81,9 +81,15 @@ class PlayUrlGetter @Inject constructor(
             SongType.WY -> getWyUrl(songInfo)
             SongType.KW -> getKwUrl(songInfo)
             SongType.QQ -> getQqUrl(songInfo)
-            SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> {
+            SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
                 val source = requireNotNull(MusicServiceSource.forSongType(songInfo.type))
                 val runtime = musicServiceRepository.runtimeFor(source) ?: return ResolvedPlayUrl("error")
+                if (source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX) {
+                    val result = attempt(songInfo, "auto", "PlayUrlGetter.musicService.${source.name}") { diagnostic ->
+                        musicServiceRepository.getUrl(source, songInfo.id, null, runtime, diagnostic, songInfo.musicServiceExtra)
+                    }
+                    if (isValidUrl(result.url)) return result
+                }
                 for (quality in MusicServicePlaybackQuality.autoOrder(songInfo.type)) {
                     val result = getTrialUrl(songInfo, source, runtime, quality.wireValue)
                     if (isValidUrl(result.url)) return result

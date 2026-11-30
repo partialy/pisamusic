@@ -1386,6 +1386,10 @@
     <string name="source_tag_fivesing">5</string>
     <string name="source_tag_bilibili">B</string>
     <string name="source_tag_apple">A</string>
+    <string name="source_tag_jamendo">JM</string>
+    <string name="source_tag_joox">JX</string>
+    <string name="search_source_jamendo_name">Jamendo</string>
+    <string name="search_source_joox_name">JOOX</string>
     <string name="search_source_bilibili_name">哔哩哔哩</string>
     <string name="search_source_apple_name">Apple Music（试听）</string>
     <string name="search_source_qianqian_name">千千音乐</string>

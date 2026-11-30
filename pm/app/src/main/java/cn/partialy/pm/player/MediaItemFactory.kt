@@ -75,7 +75,7 @@ class MediaItemFactory(
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE ->
+            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX ->
                 playbackMediaCache.mediaItem(song, qualityKey)
         }
     }

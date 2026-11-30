@@ -16,7 +16,9 @@ internal enum class SearchSource(val songType: SongType, val musicServiceSource:
     QIANQIAN(SongType.QIANQIAN, MusicServiceSource.QIANQIAN),
     FIVESING(SongType.FIVESING, MusicServiceSource.FIVESING),
     BILIBILI(SongType.BILIBILI, MusicServiceSource.BILIBILI),
-    APPLE(SongType.APPLE, MusicServiceSource.APPLE);
+    APPLE(SongType.APPLE, MusicServiceSource.APPLE),
+    JAMENDO(SongType.JAMENDO, MusicServiceSource.JAMENDO),
+    JOOX(SongType.JOOX, MusicServiceSource.JOOX);
 
     val supportsPlaylistSearch: Boolean get() = (this == KG || this == WY) &&
         MusicSourceRuntime.can(songType, MusicCapability.PLAYLIST)

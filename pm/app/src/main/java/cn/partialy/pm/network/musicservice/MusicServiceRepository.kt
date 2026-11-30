@@ -35,7 +35,9 @@ enum class MusicServiceSource(
     QIANQIAN("qianqian", "qianqian", SongType.QIANQIAN),
     FIVESING("fivesing", "fivesing", SongType.FIVESING),
     BILIBILI("bilibili", "bilibili", SongType.BILIBILI),
-    APPLE("apple", "apple", SongType.APPLE);
+    APPLE("apple", "apple", SongType.APPLE),
+    JAMENDO("jamendo", "jamendo", SongType.JAMENDO),
+    JOOX("joox", "joox", SongType.JOOX);
 
     companion object {
         fun forSongType(type: SongType): MusicServiceSource? = entries.firstOrNull { it.songType == type }
@@ -134,6 +136,8 @@ class MusicServiceRepository @Inject constructor(
                     MusicServiceSource.QIANQIAN -> mapOf("tsid" to id)
                     MusicServiceSource.FIVESING -> requireNotNull(fivesingSongFields(id))
                     MusicServiceSource.BILIBILI -> requireNotNull(bilibiliSongFields(id))
+                    MusicServiceSource.JAMENDO -> mapOf("track_id" to id)
+                    MusicServiceSource.JOOX -> mapOf("songid" to id)
                     MusicServiceSource.KUWO, MusicServiceSource.APPLE -> null
                 },
             ),
@@ -202,6 +206,8 @@ internal fun MusicServiceSong.toSearchTrackRow(source: MusicServiceSource): Sear
         MusicServiceSource.SODA -> extra?.get("track_id")
         MusicServiceSource.MIGU, MusicServiceSource.FIVESING, MusicServiceSource.BILIBILI, MusicServiceSource.APPLE -> id
         MusicServiceSource.QIANQIAN -> extra?.get("tsid")
+        MusicServiceSource.JAMENDO -> extra?.get("track_id")
+        MusicServiceSource.JOOX -> extra?.get("songid")
     }
     val playId = sourceId?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
         ?: id?.trim()?.takeIf { it.isNotEmpty() && it != "0" && (source != MusicServiceSource.QQ || !it.all(Char::isDigit)) }

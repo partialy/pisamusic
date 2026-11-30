@@ -333,7 +333,7 @@ class SearchViewModel @Inject constructor(
         val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
         _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
         songPage = page + 1
-        isLastPage = rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 

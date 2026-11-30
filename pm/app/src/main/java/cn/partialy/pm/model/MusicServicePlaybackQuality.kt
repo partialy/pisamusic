@@ -24,6 +24,7 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
             SongType.FIVESING -> listOf(HIGH, HIGHER, STANDARD)
             SongType.BILIBILI -> listOf(HIGH, STANDARD, LOW)
             SongType.APPLE -> listOf(PREVIEW)
+            SongType.JAMENDO, SongType.JOOX -> listOf(STANDARD)
             else -> emptyList()
         }
 
@@ -33,6 +34,7 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
             SongType.FIVESING -> listOf(STANDARD, HIGHER, HIGH)
             SongType.BILIBILI -> listOf(STANDARD, LOW)
             SongType.APPLE -> listOf(PREVIEW)
+            SongType.JAMENDO, SongType.JOOX -> listOf(STANDARD)
             else -> emptyList()
         }
     }
