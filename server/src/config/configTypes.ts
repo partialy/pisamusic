@@ -8,6 +8,8 @@ export type ConfigJsonValue =
 
 export type ConfigValueType = "string" | "number" | "boolean" | "string[]" | "json";
 
+export const CONFIG_SECRET_MASK_SENTINEL = "******";
+
 export type ConfigGroup =
   | "download_security"
   | "download_rate_limit"
@@ -42,6 +44,9 @@ export interface ConfigDefinition<T extends ConfigJsonValue = ConfigJsonValue> {
   options?: readonly string[];
   adminVisible?: boolean;
   adminEditable?: boolean;
+  sensitive?: boolean;
+  owner?: string;
+  restartRequired?: boolean;
   parse?: (value: unknown) => T;
   validate?: (value: T) => string | null;
 }
@@ -65,6 +70,9 @@ export interface ConfigItemDTO {
   max?: number;
   options?: readonly string[];
   adminEditable: boolean;
+  sensitive?: boolean;
+  hasValue?: boolean;
+  restartRequired?: boolean;
   updatedAt: number;
 }
 

@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { configManager } from "../config/configManager";
 import { sendVerifyCodeEmail } from "./emailDeliveryService";
 import { sendVerifyCodeSms } from "./smsDeliveryService";
 import { insertVerificationCodeRecord, markVerificationCodeVerified } from "../db/verificationCodeStore";
@@ -26,6 +27,14 @@ const CODE_TTL_MS = 5 * 60 * 1000;
 const SEND_COOLDOWN_MS = 60 * 1000;
 const codeMap = new Map<string, CodeEntry>();
 const sendCooldownMap = new Map<string, number>();
+
+export function getVerificationCodeTtlMs(): number {
+  return configManager.get("auth.verificationCodeTtlMs", CODE_TTL_MS);
+}
+
+export function getVerificationSendCooldownMs(): number {
+  return configManager.get("auth.verificationSendCooldownMs", SEND_COOLDOWN_MS);
+}
 
 function key(channel: ContactChannel, contact: string, purpose: ContactCodePurpose): string {
   return `${channel}:${purpose}:${channel === "email" ? contact.toLowerCase() : contact}`;
@@ -60,8 +69,8 @@ export async function sendContactCode(
   }
 
   const code = makeCode();
-  const nextSendAt = now + SEND_COOLDOWN_MS;
-  const expiresAt = now + CODE_TTL_MS;
+  const nextSendAt = now + getVerificationSendCooldownMs();
+  const expiresAt = now + getVerificationCodeTtlMs();
   sendCooldownMap.set(cacheKey, nextSendAt);
 
   try {

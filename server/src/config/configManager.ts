@@ -1,23 +1,40 @@
 import type { DbClient } from "../db/core/types";
 import { getAppDb } from "../db/appDb";
-import { CONFIG_DEFINITIONS, DEFINITION_MAP, validateConfigBatch } from "./configDefinitions";
-import type {
-  ConfigChange,
-  ConfigChangeListener,
-  ConfigDefinition,
-  ConfigItemDTO,
-  ConfigJsonValue,
+import {
+  CONFIG_DEFINITIONS,
+  isAdminExposedDefinition,
+  validateConfigBatch,
+} from "./configDefinitions";
+import {
+  CONFIG_SECRET_MASK_SENTINEL,
+  type ConfigChange,
+  type ConfigChangeListener,
+  type ConfigDefinition,
+  type ConfigItemDTO,
+  type ConfigJsonValue,
 } from "./configTypes";
+
+function hasSecretValue(val: ConfigJsonValue | undefined): boolean {
+  if (typeof val === "string") return val.trim().length > 0;
+  return val !== null && val !== undefined;
+}
 
 export class RuntimeConfigManager {
   private readonly dbProvider: () => DbClient;
+  private readonly definitions: readonly ConfigDefinition[];
+  private readonly definitionMap: Map<string, ConfigDefinition>;
   private readonly memoryMap = new Map<string, ConfigJsonValue>();
   private readonly updatedAtMap = new Map<string, number>();
   private readonly listeners = new Set<ConfigChangeListener>();
   private initialized = false;
 
-  constructor(dbProvider: () => DbClient = getAppDb) {
+  constructor(
+    dbProvider: () => DbClient = getAppDb,
+    definitions: readonly ConfigDefinition[] = CONFIG_DEFINITIONS,
+  ) {
     this.dbProvider = dbProvider;
+    this.definitions = definitions;
+    this.definitionMap = new Map(definitions.map((def) => [def.key, def]));
   }
 
   public isInitialized(): boolean {
@@ -47,23 +64,15 @@ export class RuntimeConfigManager {
       }
     }
 
-    // 2. 检查是否有环境变量 ANALYTICS_RETENTION_DAYS 需要引导
-    let envRetentionDays: number | undefined;
-    if (process.env.ANALYTICS_RETENTION_DAYS) {
-      const num = Number(process.env.ANALYTICS_RETENTION_DAYS);
-      if (Number.isFinite(num) && num >= 90 && num <= 730) {
-        envRetentionDays = Math.trunc(num);
-      }
-    }
-
-    // 3. 比对 definition，缺少的在单一事务中持久化默认值
+    // 2. 比对 definition，缺少的在单一事务中持久化默认值
+    this.memoryMap.clear();
+    this.updatedAtMap.clear();
     const toInsert: { key: string; name: string; valueJson: string; updatedAt: number }[] = [];
     const toUpdateName: { key: string; name: string }[] = [];
 
-    for (const def of CONFIG_DEFINITIONS) {
+    for (const def of this.definitions) {
       const existing = dbMap.get(def.key);
       if (existing !== undefined) {
-        // 归一化并放进内存
         const normalized = def.parse ? def.parse(existing.value) : existing.value;
         this.memoryMap.set(def.key, normalized);
         this.updatedAtMap.set(def.key, existing.updatedAt);
@@ -71,13 +80,7 @@ export class RuntimeConfigManager {
           toUpdateName.push({ key: def.key, name: def.label });
         }
       } else {
-        // 计算初始默认值
-        let initialVal = def.defaultValue;
-        if (def.key === "analytics.retentionDays" && envRetentionDays !== undefined) {
-          initialVal = envRetentionDays;
-        }
-
-        const normalized = def.parse ? def.parse(initialVal) : initialVal;
+        const normalized = def.parse ? def.parse(def.defaultValue) : def.defaultValue;
         toInsert.push({
           key: def.key,
           name: def.label,
@@ -108,7 +111,6 @@ export class RuntimeConfigManager {
     if (val === undefined) {
       return defaultValue;
     }
-    // 类型兼容保护
     if (typeof defaultValue === "number") {
       const num = typeof val === "number" ? val : Number(val);
       return (Number.isFinite(num) ? num : defaultValue) as unknown as T;
@@ -134,8 +136,7 @@ export class RuntimeConfigManager {
       return this.snapshot();
     }
 
-    // 1. 严格校验整批数据
-    const { valid, error, normalized } = validateConfigBatch(changes);
+    const { valid, error, normalized } = validateConfigBatch(changes, this.definitionMap);
     if (!valid || !normalized) {
       throw new Error(error || "配置校验失败");
     }
@@ -145,15 +146,13 @@ export class RuntimeConfigManager {
     const upsertSql = db.dialect === "mysql"
       ? "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), value_json = VALUES(value_json), updated_at = VALUES(updated_at)"
       : "INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(`key`) DO UPDATE SET name = excluded.name, value_json = excluded.value_json, updated_at = excluded.updated_at";
-    // 数据提交后再更新内存，避免写入失败产生假配置。
     await db.transaction(async (tx) => {
       for (const item of normalized) {
-        const def = DEFINITION_MAP.get(item.key);
+        const def = this.definitionMap.get(item.key);
         await tx.execute(upsertSql, [item.key, def?.label ?? item.key, JSON.stringify(item.value), now]);
       }
     });
 
-    // 3. 只有 DB 提交成功后才更新内存 Map
     const changedKeys: string[] = [];
     for (const item of normalized) {
       this.memoryMap.set(item.key, item.value);
@@ -161,7 +160,6 @@ export class RuntimeConfigManager {
       changedKeys.push(item.key);
     }
 
-    // 4. 触发订阅广播
     const snap = this.snapshot();
     for (const listener of this.listeners) {
       try {
@@ -175,6 +173,92 @@ export class RuntimeConfigManager {
     return snap;
   }
 
+  /**
+   * 通用管理端 PATCH 入口：
+   * - 拦截 adminVisible === false 或带专属 owner 的配置项（防止越权覆盖专属模块配置）
+   * - 对 sensitive 项应用 write-only sentinel（提交掩码占位符时不写库）
+   */
+  public async setManyFromAdmin(
+    changes: readonly ConfigChange[],
+  ): Promise<{ items: ConfigItemDTO[]; snapshot: Readonly<Record<string, ConfigJsonValue>> }> {
+    if (!changes || changes.length === 0) {
+      throw new Error("changes 列表不能为空");
+    }
+
+    const seenKeys = new Set<string>();
+    const effectiveChanges: ConfigChange[] = [];
+
+    for (const item of changes) {
+      const key = String(item.key ?? "").trim();
+      if (!key) throw new Error("配置 key 不能为空");
+      if (seenKeys.has(key)) throw new Error(`重复提交配置 key: ${key}`);
+      seenKeys.add(key);
+
+      const def = this.definitionMap.get(key);
+      if (!def) {
+        throw new Error(`未知或不允许修改的配置 key: ${key}`);
+      }
+      if (!isAdminExposedDefinition(def)) {
+        throw new Error(`配置项 ${key} 由专属管理页面维护，不允许通过通用运行时配置接口修改`);
+      }
+      if (def.adminEditable === false) {
+        throw new Error(`配置项 ${key} 为只读项，不允许通过后台修改`);
+      }
+      if (def.sensitive && item.value === CONFIG_SECRET_MASK_SENTINEL) {
+        continue;
+      }
+      effectiveChanges.push({ key, value: item.value });
+    }
+
+    if (effectiveChanges.length > 0) {
+      await this.setMany(effectiveChanges);
+    }
+
+    return {
+      items: this.getAllDTOs(),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
+  /**
+   * 独立密钥写入入口（write-only）：仅接受 sensitive: true 的非掩码明文值。
+   */
+  public async setSecretsFromAdmin(
+    changes: readonly ConfigChange[],
+  ): Promise<{ items: ConfigItemDTO[]; snapshot: Readonly<Record<string, ConfigJsonValue>> }> {
+    if (!changes || changes.length === 0) {
+      throw new Error("changes 列表不能为空");
+    }
+
+    const seenKeys = new Set<string>();
+    const normalizedInput: ConfigChange[] = [];
+
+    for (const item of changes) {
+      const key = String(item.key ?? "").trim();
+      if (!key) throw new Error("配置 key 不能为空");
+      if (seenKeys.has(key)) throw new Error(`重复提交配置 key: ${key}`);
+      seenKeys.add(key);
+
+      const def = this.definitionMap.get(key);
+      if (!def || !def.sensitive) {
+        throw new Error(`配置项 ${key} 不是敏感密钥项，不允许通过密钥接口修改`);
+      }
+      if (def.adminEditable === false) {
+        throw new Error(`配置项 ${key} 为只读项，不允许通过后台修改`);
+      }
+      if (item.value === CONFIG_SECRET_MASK_SENTINEL) {
+        throw new Error(`敏感配置 ${key} 不能提交脱敏掩码，请输入真实新值`);
+      }
+      normalizedInput.push({ key, value: item.value });
+    }
+
+    await this.setMany(normalizedInput);
+    return {
+      items: this.getAllDTOs(),
+      snapshot: this.getAdminSnapshot(),
+    };
+  }
+
   public snapshot(): Readonly<Record<string, ConfigJsonValue>> {
     const result: Record<string, ConfigJsonValue> = {};
     for (const [k, v] of this.memoryMap.entries()) {
@@ -183,15 +267,58 @@ export class RuntimeConfigManager {
     return Object.freeze(result);
   }
 
+  /**
+   * 面向通用管理端的安全快照：
+   * - 剔除 adminVisible: false 与带专属 owner 的配置项
+   * - 对 sensitive: true 的配置项统一脱敏（绝不返回明文）
+   */
+  public getAdminSnapshot(): Readonly<Record<string, ConfigJsonValue>> {
+    const result: Record<string, ConfigJsonValue> = {};
+    for (const def of this.definitions) {
+      if (!isAdminExposedDefinition(def)) continue;
+      const val = this.memoryMap.get(def.key) ?? def.defaultValue;
+      if (def.sensitive) {
+        result[def.key] = hasSecretValue(val) ? CONFIG_SECRET_MASK_SENTINEL : "";
+      } else {
+        result[def.key] = val;
+      }
+    }
+    return Object.freeze(result);
+  }
+
   public getAllDTOs(): ConfigItemDTO[] {
     const dtos: ConfigItemDTO[] = [];
-    for (const def of CONFIG_DEFINITIONS) {
-      if (def.adminVisible === false) continue;
-      const val = this.memoryMap.get(def.key) ?? def.defaultValue;
+    for (const def of this.definitions) {
+      if (!isAdminExposedDefinition(def)) continue;
+      const rawVal = this.memoryMap.get(def.key) ?? def.defaultValue;
       const updatedAt = this.updatedAtMap.get(def.key) ?? 0;
+      if (def.sensitive) {
+        const hasValue = hasSecretValue(rawVal);
+        dtos.push({
+          key: def.key,
+          value: hasValue ? CONFIG_SECRET_MASK_SENTINEL : "",
+          defaultValue: "",
+          group: def.group,
+          groupLabel: def.groupLabel,
+          label: def.label,
+          description: def.description,
+          type: def.type,
+          unit: def.unit,
+          min: def.min,
+          max: def.max,
+          options: def.options,
+          adminEditable: def.adminEditable !== false,
+          sensitive: true,
+          hasValue,
+          restartRequired: def.restartRequired,
+          updatedAt,
+        });
+        continue;
+      }
+
       dtos.push({
         key: def.key,
-        value: val,
+        value: rawVal,
         defaultValue: def.defaultValue,
         group: def.group,
         groupLabel: def.groupLabel,
@@ -203,6 +330,7 @@ export class RuntimeConfigManager {
         max: def.max,
         options: def.options,
         adminEditable: def.adminEditable !== false,
+        restartRequired: def.restartRequired,
         updatedAt,
       });
     }
@@ -226,6 +354,9 @@ export class RuntimeConfigManager {
 
 export const configManager = new RuntimeConfigManager();
 
-export function createConfigManager(db: DbClient): RuntimeConfigManager {
-  return new RuntimeConfigManager(() => db);
+export function createConfigManager(
+  db: DbClient,
+  definitions: readonly ConfigDefinition[] = CONFIG_DEFINITIONS,
+): RuntimeConfigManager {
+  return new RuntimeConfigManager(() => db, definitions);
 }

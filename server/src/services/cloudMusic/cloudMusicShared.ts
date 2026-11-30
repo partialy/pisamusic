@@ -86,7 +86,7 @@ export async function toCloudMusicTrackDto(track: StoreTrack): Promise<CloudMusi
     if (file && file.status === "uploaded") {
       cover = {
         source: "uploaded",
-        url: createCloudMusicAssetUrl(file, 3600),
+        url: createCloudMusicAssetUrl(file),
       };
     }
   } else if (extractedCoverAsset) {
@@ -94,7 +94,7 @@ export async function toCloudMusicTrackDto(track: StoreTrack): Promise<CloudMusi
     if (file && file.status === "uploaded") {
       cover = {
         source: "embedded",
-        url: createCloudMusicAssetUrl(file, 3600),
+        url: createCloudMusicAssetUrl(file),
       };
     }
   }

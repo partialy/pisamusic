@@ -9,8 +9,7 @@ const PROVIDER = "qiniu" as const;
 const DEFAULT_TOKEN_TTL_SECONDS = 3600;
 const TOKEN_TTL_SECONDS = DEFAULT_TOKEN_TTL_SECONDS;
 const DEFAULT_RELEASE_DOWNLOAD_TTL_SECONDS = 300;
-const DEFAULT_CLOUD_MUSIC_TTL_SECONDS = 3600;
-const ACCOUNT_AVATAR_MAX_SIZE = 5 * 1024 * 1024;
+export const DEFAULT_ACCOUNT_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS: Record<ReleasePlatform, string[]> = {
   android: [".apk", ".aab"],
   desktop: [".exe", ".msi", ".zip", ".7z"],
@@ -278,10 +277,18 @@ export function isAccountAvatarObjectKey(userId: string, key: string): boolean {
   return key.startsWith(`pisamusic/account-avatars/${userId}/`) && ACCOUNT_AVATAR_ALLOWED_EXTENSIONS.includes(getExtension(key));
 }
 
+export function getAccountAvatarMaxBytes(): number {
+  return configManager.get("storage.accountAvatarMaxBytes", DEFAULT_ACCOUNT_AVATAR_MAX_BYTES);
+}
+
 export function validateAccountAvatarFile(fileName: string, fileSize: number, mimeType?: string): void {
   if (!fileName.trim()) throw new Error("头像文件名不能为空");
   if (!Number.isFinite(fileSize) || fileSize <= 0) throw new Error("头像文件大小不正确");
-  if (fileSize > ACCOUNT_AVATAR_MAX_SIZE) throw new Error("头像文件不能超过 5MB");
+  const maxBytes = getAccountAvatarMaxBytes();
+  if (fileSize > maxBytes) {
+    const maxMb = Number((maxBytes / (1024 * 1024)).toFixed(2));
+    throw new Error(`头像文件不能超过 ${maxMb}MB`);
+  }
   const ext = getExtension(fileName);
   if (!ACCOUNT_AVATAR_ALLOWED_EXTENSIONS.includes(ext)) {
     throw new Error("头像仅支持 jpg、png、webp");

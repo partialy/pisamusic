@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { configManager } from "../config/configManager";
 import {
   confirmCloudMusicAsset,
   readCloudMusicTrack,
@@ -22,14 +23,26 @@ import {
 export const CLOUD_MUSIC_AUDIO_MAX_SIZE = 500 * 1024 * 1024;
 export const CLOUD_MUSIC_COVER_MAX_SIZE = 10 * 1024 * 1024;
 export const CLOUD_MUSIC_LYRICS_MAX_SIZE = 2 * 1024 * 1024;
+export const DEFAULT_CLOUD_MUSIC_ASSET_URL_TTL_SECONDS = 3600;
 export const CLOUD_MUSIC_DEFAULT_COVER_PATH = "/static/cloud-music/default-cover.svg";
 
-const ASSET_MAX_SIZES: Record<CloudMusicAssetKind, number> = {
-  audio: CLOUD_MUSIC_AUDIO_MAX_SIZE,
-  "cover-uploaded": CLOUD_MUSIC_COVER_MAX_SIZE,
-  "cover-extracted": CLOUD_MUSIC_COVER_MAX_SIZE,
-  lyrics: CLOUD_MUSIC_LYRICS_MAX_SIZE,
-};
+export function getCloudMusicAudioMaxBytes(): number {
+  return configManager.get("storage.cloudMusicAudioMaxBytes", CLOUD_MUSIC_AUDIO_MAX_SIZE);
+}
+
+export function getCloudMusicCoverMaxBytes(): number {
+  return configManager.get("storage.cloudMusicCoverMaxBytes", CLOUD_MUSIC_COVER_MAX_SIZE);
+}
+
+export function getCloudMusicAssetUrlTtlSeconds(): number {
+  return configManager.get("storage.cloudMusicAssetUrlTtlSeconds", DEFAULT_CLOUD_MUSIC_ASSET_URL_TTL_SECONDS);
+}
+
+export function getCloudMusicAssetMaxSize(kind: CloudMusicAssetKind): number {
+  if (kind === "audio") return getCloudMusicAudioMaxBytes();
+  if (kind === "cover-uploaded" || kind === "cover-extracted") return getCloudMusicCoverMaxBytes();
+  return CLOUD_MUSIC_LYRICS_MAX_SIZE;
+}
 
 const LYRIC_EXTENSIONS = [".lrc", ".txt", ".krc", ".yrc"];
 
@@ -158,7 +171,7 @@ export function inferAssetMimeType(kind: CloudMusicAssetKind, fileName: string, 
 }
 
 function validateAssetDeclaration(asset: CloudMusicReservedAsset): void {
-  const maxSize = ASSET_MAX_SIZES[asset.kind];
+  const maxSize = getCloudMusicAssetMaxSize(asset.kind);
   if (!Number.isSafeInteger(asset.fileSize) || asset.fileSize <= 0) throw new Error("网盘音乐资产声明大小不正确");
   if (asset.fileSize > maxSize) {
     const label = asset.kind === "audio" ? "音频" : asset.kind === "lyrics" ? "歌词" : "封面";
@@ -237,7 +250,10 @@ export async function deleteCloudMusicAsset(asset: CloudMusicFileLocation): Prom
   await deleteQiniuObject(asset.bucket, asset.objectKey);
 }
 
-export function createCloudMusicAssetUrl(asset: CloudMusicFileLocation, ttlSeconds: number): string {
+export function createCloudMusicAssetUrl(
+  asset: CloudMusicFileLocation,
+  ttlSeconds: number = getCloudMusicAssetUrlTtlSeconds(),
+): string {
   return createPrivateQiniuDownloadUrlForBucket(asset.bucket, asset.objectKey, ttlSeconds);
 }
 

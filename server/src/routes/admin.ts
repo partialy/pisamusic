@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { configManager } from "../config/configManager";
 import { readInstallation } from "../db/installationStore";
 import { readAdminUser } from "../db/configStore";
 import { getAdminJwtSecret, requireAdminJwt } from "../middleware/requireAdminJwt";
@@ -38,7 +39,11 @@ import { adminWebsiteRecordsRouter } from "./adminWebsiteRecords";
 
 export const adminRouter = Router();
 
-const JWT_EXPIRES: jwt.SignOptions["expiresIn"] = "7d";
+export const DEFAULT_ADMIN_JWT_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+export function getAdminJwtTtlSeconds(): number {
+  return configManager.get("auth.adminJwtTtlSeconds", DEFAULT_ADMIN_JWT_TTL_SECONDS);
+}
 
 // Public Login Endpoint
 adminRouter.post("/login", async (req, res) => {
@@ -56,7 +61,7 @@ adminRouter.post("/login", async (req, res) => {
     const token = jwt.sign(
       { sub: username, installationId: (await readInstallation())?.installation_id },
       getAdminJwtSecret(),
-      { expiresIn: JWT_EXPIRES },
+      { expiresIn: getAdminJwtTtlSeconds() },
     );
     return res.json(ok({ token, username }, "登录成功"));
   } catch (e) {

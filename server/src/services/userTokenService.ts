@@ -1,10 +1,14 @@
 import jwt from "jsonwebtoken";
+import { configManager } from "../config/configManager";
 import { readInstallation } from "../db/installationStore";
 import { toPublicUser, type PublicUser, type UserRecord } from "../db/userStore";
 import { getUserJwtSecret } from "../middleware/requireUserJwt";
 
 export const USER_JWT_EXPIRES_SECONDS = 7 * 24 * 60 * 60;
-const USER_JWT_EXPIRES_IN = "7d";
+
+export function getUserJwtTtlSeconds(): number {
+  return configManager.get("auth.userJwtTtlSeconds", USER_JWT_EXPIRES_SECONDS);
+}
 
 export type UserAuthTokenResult = {
   token: string;
@@ -18,14 +22,15 @@ export async function issueUserAuthToken(
 ): Promise<UserAuthTokenResult> {
   const publicUser = "passwordHash" in user ? toPublicUser(user) : user;
   const installation = await readInstallation();
+  const ttlSeconds = getUserJwtTtlSeconds();
   const token = jwt.sign(
     { sub: publicUser.id, installationId: installation?.installation_id },
     getUserJwtSecret(),
-    { expiresIn: USER_JWT_EXPIRES_IN },
+    { expiresIn: ttlSeconds },
   );
   return {
     token,
-    expiresAt: Date.now() + USER_JWT_EXPIRES_SECONDS * 1000,
+    expiresAt: Date.now() + ttlSeconds * 1000,
     user: publicUser,
   };
 }
