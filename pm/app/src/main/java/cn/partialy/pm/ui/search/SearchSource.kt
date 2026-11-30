@@ -20,8 +20,8 @@ internal enum class SearchSource(val songType: SongType, val musicServiceSource:
     JAMENDO(SongType.JAMENDO, MusicServiceSource.JAMENDO),
     JOOX(SongType.JOOX, MusicServiceSource.JOOX);
 
-    val supportsPlaylistSearch: Boolean get() = (this == KG || this == WY) &&
-        MusicSourceRuntime.can(songType, MusicCapability.PLAYLIST)
+    val supportsPlaylistSearch: Boolean get() = if (this == KG || this == WY) MusicSourceRuntime.can(songType, MusicCapability.PLAYLIST)
+        else musicServiceSource != null && MusicSourceRuntime.can(songType, MusicCapability.PLAYLIST_SEARCH) && MusicSourceRuntime.can(songType, MusicCapability.PLAYLIST_TRACKS)
     val showsMusicServiceKuwoLabel: Boolean get() = this == KUWO_MUSIC_SERVICE
 }
 

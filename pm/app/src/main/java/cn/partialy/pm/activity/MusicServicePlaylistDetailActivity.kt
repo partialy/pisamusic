@@ -1,0 +1,169 @@
+package cn.partialy.pm.activity
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseDownloadActivity
+import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
+import cn.partialy.pm.model.CollectedPlaylist
+import cn.partialy.pm.model.CollectedPlaylistType
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.toCanonicalPlaylist
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
+import cn.partialy.pm.network.musicservice.MusicServiceSource
+import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
+import cn.partialy.pm.ui.dialog.ShareBottomSheet
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.playlistdetail.*
+import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.ui.mine.playlistSongKey
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Unified music-service playlist snapshot. Native KG/WY details retain their own pagination. */
+@AndroidEntryPoint
+class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
+    @Inject lateinit var repository: MusicServiceRepository
+    @Inject lateinit var manager: PlaylistCollectionManager
+    private val conversionModel: OnlinePlaylistToLocalViewModel by viewModels()
+    private lateinit var conversion: OnlinePlaylistToLocalCoordinator
+    private lateinit var binding: ActivityPlaylistDetailBinding
+    private lateinit var header: PlaylistDetailHeaderController
+    private lateinit var adapter: PlaylistDetailContentAdapter
+    private lateinit var interaction: PlaylistDetailInteractionController
+    private var miniPlayer: HomeMiniPlayerBinder? = null
+    private lateinit var source: MusicServiceSource
+    private lateinit var playlist: CollectedPlaylist
+    private var loaded = false
+    private var complete = false
+    private val sourceId get() = "${source.platform}:${playlist.id}"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        super.onCreate(savedInstanceState)
+        source = MusicServiceSource.entries.firstOrNull { it.platform == intent.getStringExtra("source") }
+            ?: run { finish(); return }
+        val id = intent.getStringExtra("id").orEmpty()
+        if (id.isBlank()) { finish(); return }
+        val storageType = CollectedPlaylistType.valueOf(source.songType.name)
+        playlist = manager.getCollectedPlaylist(storageType, id) ?: CollectedPlaylist(
+            storageType, id, intent.getStringExtra("name").orEmpty().ifBlank { id },
+            intent.getStringExtra("desc").orEmpty(), intent.getStringExtra("cover").orEmpty(),
+            intent.getIntExtra("count", 0).coerceAtLeast(0),
+        )
+        conversion = OnlinePlaylistToLocalCoordinator(this, conversionModel)
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
+        header = PlaylistDetailHeaderController(binding.playlistHeader)
+        header.updateHeader(title = playlist.name, description = playlist.intro,
+            artwork = PlaylistHeaderArtwork.Remote(playlist.cover, source = source.songType))
+        adapter = PlaylistDetailContentAdapter(
+            onSongClick = { play(it) },
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onLoveClick = { song -> loveManager.toggleLikeStatus(song); adapter.notifySongChanged(song) },
+            onDownloadClick = { startSongDownloadFlow(it) },
+            onMoreClick = { song -> SongMoreMenu.show(this, song, SongMoreMenuDependencies(
+                musicController = musicController, loveManager = loveManager,
+                playlistCollectionManager = manager, onDownloadClick = { startSongDownloadFlow(it) })) },
+            onSongLongClick = { openBatch(playlistSongKey(it)) },
+        )
+        binding.recyclerView.layoutManager = LinearLayoutManager(this)
+        binding.recyclerView.adapter = adapter
+        binding.recyclerView.itemAnimator = null
+        observeSongListPlaybackState(musicController, adapter)
+        interaction = PlaylistDetailInteractionController.attach(this, binding, header, adapter,
+            onPlayAll = { play(null) }, onToggleCollect = ::toggleCollect, onBatchRequested = { openBatch() })
+        binding.backButton.setOnClickListener { finishAnimated() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (!interaction.closeSearchIfOpen()) finishAnimated() }
+        })
+        binding.shareButton.isVisible = MusicSourceRuntime.can(source.songType, MusicCapability.SHARE)
+        binding.shareButton.setOnClickListener { ShareBottomSheet.showPlaylist(this, playlist.toCanonicalPlaylist()) }
+        binding.moreButton.setOnClickListener {
+            PlaylistActionBottomSheet.show(this, playlist.toCanonicalPlaylist(),
+                deleteTarget = manager.getCollectedPlaylist(playlist.type, playlist.id),
+                manager = manager, onDeleted = { finishAnimated() },
+                onConvertToLocal = if (complete && !source.songType.isPlaybackTrial) {
+                    { conversion.request(playlist.toCanonicalPlaylist(), adapter.currentSongs) }
+                } else null)
+        }
+        miniPlayer = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+            setupClicks(); startObserving(this@MusicServicePlaylistDetailActivity)
+        }
+        lifecycleScope.launch { loveManager.loveListFlow.collect { adapter.notifyDataSetChanged() } }
+        lifecycleScope.launch { manager.playlistsFlow.collect { syncCollection() } }
+        syncCollection()
+        adapter.showInitialLoading()
+        lifecycleScope.launch {
+            try {
+                val songs = repository.playlistTracks(source, playlist.id).map { it.toSongInfo() }
+                complete = playlist.count > 0 && songs.size == playlist.count
+                loaded = true
+                adapter.setStaticSongs(songs, R.string.no_data)
+                header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
+                    description = if (playlist.count > 0 && playlist.count != songs.size)
+                        listOf(playlist.intro, getString(R.string.music_service_playlist_partial, songs.size, playlist.count)).filter(String::isNotBlank).joinToString("\n")
+                    else playlist.intro)
+                syncCollection()
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { adapter.setFirstPageFailed() }
+        }
+    }
+
+    private fun play(song: SongInfo?) {
+        if (!loaded) return
+        val songs = adapter.currentSongs
+        val index = if (song == null) 0 else songs.indexOfFirst { it.type == song.type && it.id == song.id }
+        if (index in songs.indices) musicController.setPlayListLazy(songs, startIndex = index, sourceId = sourceId)
+    }
+
+    private fun openBatch(selected: String? = null) {
+        if (!loaded || adapter.currentSongs.isEmpty()) return
+        OnlinePlaylistBatchActivity.start(this, source.songType, playlist.id, playlist.name,
+            adapter.currentSongs, adapter.currentSongs.size, selected)
+    }
+
+    private fun syncCollection() {
+        val collected = manager.isCollected(playlist.type, playlist.id)
+        header.updateCollectionState(true, collected || MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS), collected)
+    }
+
+    private fun toggleCollect() {
+        if (manager.isCollected(playlist.type, playlist.id)) manager.removePlaylist(playlist.type, playlist.id)
+        else if (MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS)) manager.addNetworkPlaylist(playlist)
+        syncCollection()
+    }
+
+    private fun finishAnimated() { finish(); AppActivityTransitions.applyBack(this) }
+    override fun onDestroy() {
+        miniPlayer?.onDestroy()
+        if (::interaction.isInitialized) interaction.dispose()
+        if (::header.isInitialized) header.dispose()
+        super.onDestroy()
+    }
+
+    companion object {
+        fun start(context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int) {
+            if (MusicServiceSource.entries.none { it.platform == source } || id.isBlank()) return
+            context.startActivity(Intent(context, MusicServicePlaylistDetailActivity::class.java).apply {
+                putExtra("source", source); putExtra("id", id); putExtra("name", name)
+                putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count)
+            })
+            AppActivityTransitions.applyForward(context)
+        }
+    }
+}

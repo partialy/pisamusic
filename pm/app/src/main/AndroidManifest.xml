@@ -265,6 +265,7 @@
             android:name=".activity.PlaylistDetailActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm" />
+        <activity android:name=".activity.MusicServicePlaylistDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" />
 
         <activity
             android:name=".activity.WyPlaylistDetailActivity"

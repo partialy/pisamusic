@@ -46,12 +46,12 @@ object PlaylistActionBottomSheet {
                     toggleFavorite(activity, playlist, favoriteTarget, manager)
                 })
             }
-            if (!playlist.source.equals("local", ignoreCase = true)) {
+            if (!playlist.source.equals("local", ignoreCase = true) && (playlist.source.lowercase() in listOf("kg", "wy") || cn.partialy.pm.network.musicservice.MusicServiceSource.entries.any { it.platform == playlist.source && cn.partialy.pm.network.config.MusicSourceRuntime.can(it.songType, cn.partialy.pm.network.config.MusicCapability.SHARE) })) {
                 add(ActionMenuItem(R.drawable.ic_share_24, activity.getString(R.string.song_more_share)) {
                     ShareBottomSheet.showPlaylist(activity, playlist)
                 })
             }
-            if (onConvertToLocal != null && playlist.source.lowercase() in listOf("kg", "wy")) {
+            if (onConvertToLocal != null && playlist.source.lowercase() != "local") {
                 add(ActionMenuItem(R.drawable.ic_playlist_24, activity.getString(R.string.playlist_convert_action)) {
                     onConvertToLocal()
                 })

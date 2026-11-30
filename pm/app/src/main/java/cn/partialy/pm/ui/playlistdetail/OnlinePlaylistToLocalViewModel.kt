@@ -44,7 +44,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
 
     fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>) {
         if (mutableState.value.stage != PlaylistConversionStage.IDLE) return
-        if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy")) return
+        if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy") && cn.partialy.pm.network.musicservice.MusicServiceSource.entries.none { it.platform == playlist.source }) return
         this.playlist = playlist.copy()
         this.initial = initial.map { it.copy() }
         this.expectedGeneration = AccountSessionStore.libraryGeneration

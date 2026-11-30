@@ -223,7 +223,7 @@ class PlaylistCollectionManager @Inject constructor(
     private fun CollectedPlaylistType.canonicalStorageType(): CollectedPlaylistType = when (this) {
         CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> CollectedPlaylistType.KG
         CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> CollectedPlaylistType.WY
-        CollectedPlaylistType.LOCAL -> CollectedPlaylistType.LOCAL
+        else -> this
     }
 
     fun isCollected(type: CollectedPlaylistType, id: String): Boolean {

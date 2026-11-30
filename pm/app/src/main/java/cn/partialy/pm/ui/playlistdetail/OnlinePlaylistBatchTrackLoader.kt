@@ -27,6 +27,7 @@ data class OnlinePlaylistLoadState(
 class OnlinePlaylistBatchTrackLoader @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyCookieRepository,
+    private val musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository,
 ) {
     @Suppress("UNUSED_PARAMETER")
     suspend fun load(
@@ -36,6 +37,17 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         initial: List<SongInfo>,
         publish: suspend (OnlinePlaylistLoadState) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        val musicSource = cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(source)
+        if (musicSource != null) {
+            try {
+                val rows = withTimeout(60000) { musicServiceRepository.playlistTracks(musicSource, playlistId) }.map { it.toSongInfo() }
+                check(totalHint <= 0 || rows.size == totalHint) { "Playlist count changed or incomplete" }
+                publish(OnlinePlaylistLoadState(rows, complete = true, readCount = rows.size))
+            } catch (_: TimeoutCancellationException) { publish(OnlinePlaylistLoadState(initial, failed = true)) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { publish(OnlinePlaylistLoadState(initial, failed = true)) }
+            return@withContext
+        }
         val accumulator = OnlinePlaylistTrackAccumulator(initial)
         val fingerprints = hashSetOf<String>()
         var offset = 0

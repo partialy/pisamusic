@@ -9,6 +9,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
+import cn.partialy.pm.model.SearchPlaylistResponse
 import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.kw.KwRepository
@@ -419,7 +420,15 @@ class SearchViewModel @Inject constructor(
                         limit = pageSize,
                         offset = (playlistPage - 1) * pageSize,
                     )
-                    else -> null
+                    else -> source.musicServiceSource?.let { service ->
+                        val items = musicServiceRepository.searchPlaylists(service, playlistKeyword, pageSize).mapNotNull { row ->
+                            val id = row.id ?: return@mapNotNull null
+                            SearchPlaylistInfo(id, row.name.orEmpty().ifBlank { id }, row.cover.orEmpty(),
+                                row.trackCount?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
+                                playCount = row.playCount?.coerceAtLeast(0) ?: 0, source = source.songType, description = row.description.orEmpty())
+                        }.distinctBy { it.id }
+                        Result.success(SearchPlaylistResponse(items, 1, pageSize, items.size))
+                    }
                 }
                 ensureActive()
                 if (result == null) {

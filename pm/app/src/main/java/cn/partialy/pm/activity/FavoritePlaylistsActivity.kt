@@ -147,6 +147,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
                 )
             }
             CollectedPlaylistType.LOCAL -> Unit
+            else -> MusicServicePlaylistDetailActivity.start(this, item.sourceType.name.lowercase(), item.id, item.name, item.coverUrl, item.playCountLabel, item.trackCount)
         }
     }
 

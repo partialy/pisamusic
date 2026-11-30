@@ -29,7 +29,7 @@ object ThirdPartyPlaylistImportRules {
             val source = when (playlist.type) {
                 CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> MusicCookieManager.SOURCE_KG
                 CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> MusicCookieManager.SOURCE_WY
-                CollectedPlaylistType.LOCAL -> null
+                else -> null
             } ?: continue
             keys.add("$source:${playlist.id}")
         }

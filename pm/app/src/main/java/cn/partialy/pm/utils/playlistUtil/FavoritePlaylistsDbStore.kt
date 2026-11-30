@@ -133,7 +133,7 @@ internal class FavoritePlaylistsDbStore(context: Context) {
             listOf(CollectedPlaylistType.KG.name, CollectedPlaylistType.IMPORT_KG.name)
         CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY ->
             listOf(CollectedPlaylistType.WY.name, CollectedPlaylistType.IMPORT_WY.name)
-        CollectedPlaylistType.LOCAL -> listOf(CollectedPlaylistType.LOCAL.name)
+        else -> listOf(type.name)
     }
 
     private fun <T> transaction(action: (SQLiteDatabase) -> T): T {

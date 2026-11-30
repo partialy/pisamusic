@@ -359,7 +359,7 @@ class ShareDetailActivity : BaseActivity() {
                 CollectedPlaylistType.WY,
             )
             "local" -> LocalPlaylistDetailActivity.start(this, playlist.id)
-            else -> PmMessage.warning(this@ShareDetailActivity, getString(R.string.share_detail_local_playlist_only))
+            else -> MusicServicePlaylistDetailActivity.start(this, playlist.source, playlist.id, playlist.name, playlist.cover, playlist.desc, playlist.song_count)
         }
     }
 

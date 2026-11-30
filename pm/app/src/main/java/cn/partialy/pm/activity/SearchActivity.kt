@@ -334,7 +334,7 @@ class SearchActivity : BaseDownloadActivity() {
                     )
                 }
                 else -> {
-                    PmMessage.warning(this, R.string.search_playlist_unsupported_other_source)
+                    MusicServicePlaylistDetailActivity.start(this, item.source.name.lowercase(), item.id, item.name, item.coverUrl, item.description, item.songCount)
                 }
             }
         }

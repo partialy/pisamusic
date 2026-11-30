@@ -64,7 +64,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
         source = runCatching { SongType.valueOf(intent.getStringExtra(SOURCE).orEmpty()) }.getOrNull()
-            ?.takeIf { it == SongType.KG || it == SongType.WY } ?: run { finish(); return }
+            ?.takeIf { it == SongType.KG || it == SongType.WY || cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(it) != null } ?: run { finish(); return }
         playlistId = intent.getStringExtra(ID).orEmpty()
         if (playlistId.isBlank()) { finish(); return }
         selectedKeys.addAll(savedInstanceState?.getStringArrayList(SELECTED)

@@ -20,6 +20,26 @@ enum class CollectedPlaylistType {
 
     @SerializedName("local")
     LOCAL,
+    @SerializedName("kw")
+    KW,
+    @SerializedName("qq")
+    QQ,
+    @SerializedName("soda")
+    SODA,
+    @SerializedName("migu")
+    MIGU,
+    @SerializedName("qianqian")
+    QIANQIAN,
+    @SerializedName("fivesing")
+    FIVESING,
+    @SerializedName("bilibili")
+    BILIBILI,
+    @SerializedName("apple")
+    APPLE,
+    @SerializedName("jamendo")
+    JAMENDO,
+    @SerializedName("joox")
+    JOOX,
     ;
 
     companion object
