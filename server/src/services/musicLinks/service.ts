@@ -61,9 +61,9 @@ async function persistent<T>(event: string, action: () => Promise<T>): Promise<T
   catch { console.warn("[music-link] 持久缓存操作失败", { event }); }
 }
 
-async function probeEntry(source: LinkSource, entry: MusicLinkEntry): Promise<boolean> {
+async function probeEntry(source: LinkSource, entry: MusicLinkEntry, mediaHosts: readonly string[]): Promise<boolean> {
   const start = Date.now();
-  const status = await probeMusicMedia(entry.mediaUrl, source);
+  const status = await probeMusicMedia(entry.mediaUrl, source, mediaHosts);
   log("probe", source, { status, durationMs: Date.now() - start });
   return typeof status === "number" && status >= 200 && status < 300;
 }
@@ -73,8 +73,8 @@ function remaining(entry: MusicLinkEntry, ttl: number, now = Date.now()): number
 }
 
 export async function warmPersistentMusicLinks(): Promise<void> {
-  if (process.env.MUSIC_LINK_KG_PERSISTENCE === "0") return;
   const config = await readStoredMusicSources(getAppDb());
+  if (config?.linkCache?.kgPersistence === false) return;
   const ttl = (config?.linkCache ?? defaultMusicLinkCache()).kgRefreshDays * DAY;
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
@@ -83,11 +83,13 @@ export async function warmPersistentMusicLinks(): Promise<void> {
 }
 
 export function startMusicLinkCleanup(): void {
-  if (process.env.MUSIC_LINK_KG_PERSISTENCE === "0") return;
   setInterval(() => {
     if (isMaintenanceMode()) return;
     const release = trackBusinessRequest();
-    void persistent("cleanup", () => cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500)).finally(release);
+    void persistent("cleanup", async () => {
+      if ((await readStoredMusicSources(getAppDb()))?.linkCache?.kgPersistence === false) return;
+      return cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500);
+    }).finally(release);
   }, 30 * MINUTE).unref();
 }
 
@@ -139,15 +141,15 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
     throw new MusicLinkError(403, "音源暂不支持此用途");
   }
   const audioFile = source === "cloud" ? await getPublicAudioFile(request.id) : undefined;
-  const kgDfid = source === "kg" ? configuredKgDfid() : undefined;
+  const policy = config?.linkCache ?? defaultMusicLinkCache();
+  const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
   const target = source === "cloud" ? undefined : buildMusicLinkTarget(request, bootstrap, kgDfid);
   const signing = bootstrap.gatewaySign;
   if (target && !signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const key = createHash("sha256").update(JSON.stringify(audioFile
     ? [source, request.id, audioFile.id, audioFile.hash, process.env.QINIU_DOMAIN, process.env.QINIU_DOMAIN_CDN]
     : [source, target?.url.href, signing?.as, signing?.secret, ...(target?.body ? [target.body] : [])])).digest("hex");
-  const policy = config?.linkCache ?? defaultMusicLinkCache();
-  const usePersistent = source === "kg" && process.env.MUSIC_LINK_KG_PERSISTENCE !== "0";
+  const usePersistent = source === "kg" && policy.kgPersistence;
   const ttl = usePersistent ? policy.kgRefreshDays * DAY : source === "kg" ? HOT_KG_MS : (policy.sourceMinutes[source] ?? policy.defaultMinutes) * MINUTE;
   const hotTtl = source === "kg" ? HOT_KG_MS : ttl;
 
@@ -173,7 +175,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   try {
     const result = await combineMusicLinkRequests(key, async () => {
       const cached = await lookup();
-      if (cached && await probeEntry(source, cached.entry)) {
+      if (cached && await probeEntry(source, cached.entry, policy.mediaHosts)) {
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
           await writeHotMusicLink(key, cached.entry, Math.min(hotTtl, remaining(cached.entry, ttl)));
@@ -183,7 +185,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       return withMusicLinkRefreshLock(key, async () => {
         const updated = await lookup();
         if (updated && updated.entry.version !== cached?.entry.version) {
-          if (await probeEntry(source, updated.entry)) return { response: updated.entry, hit: false, probed: true };
+          if (await probeEntry(source, updated.entry, policy.mediaHosts)) return { response: updated.entry, hit: false, probed: true };
         }
         const stale = updated?.entry ?? cached?.entry;
         if (stale) {
@@ -196,18 +198,22 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
           if (cached && response.status < 400) throw new MusicLinkError(502, "音源刷新未返回可用链接");
           return { response, hit: false };
         }
-        if (!trustedMusicMediaUrl(mediaUrl, source)) throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+        if (!trustedMusicMediaUrl(mediaUrl, source, policy.mediaHosts)) throw new MusicLinkError(502, "音源返回未受信的媒体地址");
         const entry = {
           ...response, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
         };
         if (remaining(entry, ttl) <= 0) throw new MusicLinkError(502, "音源返回的链接已过期");
         const shouldProbe = Boolean(cached) || purpose === "download";
-        if (shouldProbe && !await probeEntry(source, entry)) throw new MusicLinkError(502, "音源未返回可访问的链接");
+        if (shouldProbe && !await probeEntry(source, entry, policy.mediaHosts)) throw new MusicLinkError(502, "音源未返回可访问的链接");
         if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry));
         await writeHotMusicLink(key, entry, Math.min(hotTtl, remaining(entry, ttl)));
         return { response, hit: false, probed: shouldProbe };
       });
     });
+    const media = extractMediaUrl(source, result.response.body);
+    if (media && !trustedMusicMediaUrl(media, source, (await readStoredMusicSources(getAppDb()))?.linkCache?.mediaHosts ?? [])) {
+      throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+    }
     hit = result.hit;
     return { ...result.response, probed: result.probed, assetVersion: audioFile ? `${audioFile.id}:${audioFile.hash}` : undefined };
   } finally {

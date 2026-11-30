@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { musicLinkDownloadRollout } from "../../config/musicLinkRollout";
+import { createHash, randomUUID } from "node:crypto";
+import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
@@ -12,7 +12,7 @@ import { resolveUserPermissions } from "../../db/userPermissionStore";
 import { parseSongDownloadRequest, resolveSubject, type SongDownloadCaller } from "../songDownloadService";
 import { getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { objectValue, parseLinkRequest } from "./adapter";
-import { probeMusicMedia } from "./mediaProbe";
+import { probeMusicMedia, trustedMusicMediaUrl } from "./mediaProbe";
 import { extractMediaUrl, resolveMusicLink } from "./service";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type MusicLinkRequest } from "./types";
 
@@ -35,8 +35,8 @@ function planKey(caller: SongDownloadCaller, batchId: string) {
   return createHash("sha256").update(JSON.stringify([device.kind, device.deviceId, caller.user?.id ?? "", batchId])).digest("hex");
 }
 
-function supports(caller: SongDownloadCaller, source: string): source is LinkSource {
-  return LINK_SOURCES.some(id => id === source) && musicLinkDownloadRollout()[caller.deviceIdentity.kind].some(id => id === source);
+function supports(source: string): source is LinkSource {
+  return source !== "apple" && LINK_SOURCES.some(id => id === source);
 }
 
 async function checkPermission(caller: SongDownloadCaller) {
@@ -55,7 +55,7 @@ function maximumBatch(caller: SongDownloadCaller): number {
 
 export async function prepareMusicDownloads(caller: SongDownloadCaller, body: unknown) {
   const input = parseSongDownloadRequest({ ...caller, body });
-  if (input.items.some(item => !supports(caller, item.source))) throw new MusicLinkError(403, "批次包含尚未启用新版下载的音源");
+  if (input.items.some(item => !supports(item.source))) throw new MusicLinkError(403, "批次包含不支持下载的音源");
   await checkPermission(caller);
   const maximum = maximumBatch(caller);
   if (input.items.length > maximum) throw new MusicLinkError(400, `单次最多下载 ${maximum} 首`);
@@ -169,6 +169,7 @@ export async function getPreparedDownloadLink(
   const savedIssued = JSON.parse(saved.issued_json) as Record<string, string>;
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
   const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
+  const issuanceId = randomUUID();
   let lastError: unknown;
   const deadline = Date.now() + 45_000;
   for (const candidate of candidates) {
@@ -180,7 +181,7 @@ export async function getPreparedDownloadLink(
       const url = selectDownloadUrl(source, result.body, task.item.durationMs);
       if (!url) continue;
       if (!result.probed) {
-        const status = await probeMusicMedia(url, source);
+        const status = await probeMusicMedia(url, source, (await readStoredMusicSources(getAppDb()))?.linkCache?.mediaHosts ?? []);
         if (typeof status !== "number" || status < 200 || status >= 300) continue;
       }
       const quality = actualQuality(candidate, task, result.body, url);
@@ -189,6 +190,9 @@ export async function getPreparedDownloadLink(
       if (previous && previous !== chosen) continue;
       await getAppDb().transaction(async tx => {
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
+        if (!trustedMusicMediaUrl(url, source, (await readStoredMusicSources(tx))?.linkCache?.mediaHosts ?? [])) {
+          throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+        }
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
         await checkPermission(caller);
@@ -202,18 +206,17 @@ export async function getPreparedDownloadLink(
         const issued = JSON.parse(live.issued_json) as Record<string,string>;
         if (Object.prototype.hasOwnProperty.call(issued, taskId)) {
           if (issued[taskId] !== chosen) throw new MusicLinkError(409, "任务已有其他音质的授权，请重试");
-          return;
         }
         const charge = await acquireDownloadQuotaTx({
           ...resolveSubject(caller.deviceIdentity, caller.user),
-          clientBatchId: "link:" + key,
+          clientBatchId: `link:${key}:${issuanceId}`,
           userId: caller.user?.id ?? null,
           deviceKind: caller.deviceIdentity.kind,
           deviceId: caller.deviceIdentity.deviceId,
           platform: caller.deviceIdentity.kind,
           clientIp: caller.clientIp.slice(0, 128),
           items: [{ ...task.item, qualityKey: quality }],
-        }, Date.now(), true);
+        }, Date.now());
         if (!charge.allowed) throw new MusicDownloadQuotaError(charge.quota);
         await issueMusicDownloadTask(tx, key, { ...issued, [taskId]: chosen });
       });

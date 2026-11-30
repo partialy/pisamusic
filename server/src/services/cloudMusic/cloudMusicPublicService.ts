@@ -110,10 +110,6 @@ export function createPublicPlayUrl(uuid: string, audioFile: Awaited<ReturnType<
   };
 }
 
-export async function getPublicPlayUrl(uuid: string): Promise<CloudMusicPlayUrlResponse> {
-  return createPublicPlayUrl(uuid, await getPublicAudioFile(uuid));
-}
-
 export async function getPublicCoverRedirect(uuid: string): Promise<string> {
   const track = await readCloudMusicTrack(uuid);
   if (!track || track.deletedAt !== null || (track.status !== "active" && track.status !== "disabled")) {

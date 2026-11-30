@@ -1,5 +1,4 @@
 import { Router, type Request, type Response } from "express";
-import { musicLinkProxyRollout } from "../config/musicLinkRollout";
 import { getClientIp } from "../middleware/clientIp";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
 import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
@@ -36,9 +35,6 @@ function linkRoute(variant?: LinkVariant) {
         const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed);
         res.set("x-pm-download-quality", result.quality);
         return res.status(result.status).json(result.body);
-      }
-      if (!musicLinkProxyRollout()[identity.deviceIdentity.kind].includes(source)) {
-        throw new MusicLinkError(404, "当前平台未启用该音源代理");
       }
       const wire = legacy ? req.query : objectValue(req.body);
       const quality = variant ?? (source === "wy" ? "br" : "quality");

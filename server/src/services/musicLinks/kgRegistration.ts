@@ -12,8 +12,8 @@ function parseDfid(value: unknown): string | undefined {
   return typeof value === "string" && DFID_PATTERN.test(value) ? value : undefined;
 }
 
-export function configuredKgDfid(): string | undefined {
-  return parseDfid(process.env.MUSIC_LINK_KG_DFID?.trim());
+export function configuredKgDfid(value: string): string | undefined {
+  return parseDfid(value.trim());
 }
 
 export function resolveKgDfid(

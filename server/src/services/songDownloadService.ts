@@ -1,12 +1,10 @@
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import type { PublicUser } from "../db/userStore";
 import {
-  acquireDownloadQuotaTx,
   getDownloadQuotaSnapshot,
   isSongDownloadSource,
   type SongDownloadAcquireItemInput,
   type SongDownloadAcquireInput,
-  type SongDownloadAcquireResult,
   type SongDownloadPlatform,
   type SongDownloadQuotaSnapshot,
   type SongDownloadSubjectType,
@@ -130,10 +128,6 @@ export function parseSongDownloadRequest(params: SongDownloadCaller & { body: un
     clientIp: clipText(params.clientIp, 128),
     items,
   };
-}
-
-export function acquireSongDownloads(params: SongDownloadCaller & { body: unknown }): Promise<SongDownloadAcquireResult> {
-  return acquireDownloadQuotaTx(parseSongDownloadRequest(params));
 }
 
 export async function queryCurrentSongDownloadQuota(params: {

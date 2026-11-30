@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { configManager } from "./config/configManager";
+import { migrateMusicLinkConfig } from "./services/musicSourcesService";
 import { invalidateAppConfigCache } from "./services/appConfigCache";
 import { readPlaintextPaths } from "./db/configStore";
 import { logInterceptor } from "./interceptor/logInterceptor";
@@ -303,6 +304,7 @@ async function bootstrap(): Promise<void> {
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
     await configManager.initialize();
+    await migrateMusicLinkConfig();
     invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());

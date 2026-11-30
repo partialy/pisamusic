@@ -66,10 +66,13 @@ export type MusicLinkCachePolicy = {
   defaultMinutes: number;
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
+  kgPersistence: boolean;
+  kgDfid: string;
+  mediaHosts: string[];
 };
 
 export function defaultMusicLinkCache(): MusicLinkCachePolicy {
-  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 } };
+  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, kgDfid: "", mediaHosts: [] };
 }
 
 export type PublicMusicSources = {
@@ -104,7 +107,7 @@ function newTrialSource(): SourceConfig {
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
-  config.linkCache ??= defaultMusicLinkCache();
+  config.linkCache = { ...defaultMusicLinkCache(), ...config.linkCache };
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
     config.kuwo.musicServiceSearch = true;
@@ -286,7 +289,7 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
     ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
     linkCache: body.linkCache === undefined
       ? previous.linkCache ?? defaultMusicLinkCache()
-      : normalizeLinkCache(body.linkCache),
+      : normalizeLinkCache(body.linkCache, previous.linkCache ?? defaultMusicLinkCache()),
     serviceBaseUrl: address(body.serviceBaseUrl, "公共 music-service", previous.serviceBaseUrl),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(legacy).flatMap(([key, value]) => {
       const url = address(value, key, previous.legacyEndpoints[key]);
@@ -329,7 +332,15 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   return config;
 }
 
-function normalizeLinkCache(input: unknown): MusicLinkCachePolicy {
+export function normalizeMusicMediaHost(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  const host = value.trim().toLowerCase();
+  if (host.length > 253 || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) return;
+  if (!/[a-z]/.test(host.slice(host.lastIndexOf(".") + 1)) || /(?:^|\.)(?:localhost|local|internal|home|lan|test|invalid|example|onion)$/.test(host)) return;
+  return host;
+}
+
+function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): MusicLinkCachePolicy {
   const policy = record(input);
   const sources = record(policy.sourceMinutes);
   const boundedInteger = (value: unknown, max: number, label: string) => {
@@ -343,7 +354,14 @@ function normalizeLinkCache(input: unknown): MusicLinkCachePolicy {
     if ((id !== "cloud" && !isMusicSourceId(id)) || id === "kg") throw new MusicSourcesValidationError("取链缓存含无效音源");
     sourceMinutes[id] = boundedInteger(minutes, 1440, `${id} 缓存分钟数`);
   }
+  const kgPersistence = policy.kgPersistence === undefined ? previous.kgPersistence : policy.kgPersistence;
+  const kgDfid = policy.kgDfid === undefined ? previous.kgDfid : policy.kgDfid;
+  const mediaHosts = policy.mediaHosts === undefined ? previous.mediaHosts : policy.mediaHosts;
+  if (typeof kgPersistence !== "boolean") throw new MusicSourcesValidationError("酷狗持久化缓存必须为布尔值");
+  if (typeof kgDfid !== "string" || (kgDfid.trim() && !/^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid.trim()))) throw new MusicSourcesValidationError("酷狗 DFID 格式无效");
+  if (!Array.isArray(mediaHosts) || mediaHosts.length > 100 || mediaHosts.some(host => !normalizeMusicMediaHost(host))) throw new MusicSourcesValidationError("可信媒体主机必须为合法域名，最多100项");
   return {
+    kgPersistence, kgDfid: kgDfid.trim(), mediaHosts: [...new Set(mediaHosts.map(host => normalizeMusicMediaHost(host)!))],
     defaultMinutes: boundedInteger(policy.defaultMinutes, 1440, "默认缓存分钟数"),
     kgRefreshDays: boundedInteger(policy.kgRefreshDays, 90, "酷狗刷新天数"),
     sourceMinutes,

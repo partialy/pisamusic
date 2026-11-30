@@ -1,5 +1,4 @@
 import type { DbTransaction } from "../core/types";
-import { musicLinkDownloadRollout, musicLinkProxyRollout } from "../../config/musicLinkRollout";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
@@ -72,8 +71,6 @@ export type BootstrapConfig = {
   endpoints: Record<string, string>;
   musicService: MusicServiceConfig;
   musicSources?: PublicMusicSources;
-  musicLinkProxy?: ReturnType<typeof musicLinkProxyRollout>;
-  musicLinkDownload?: ReturnType<typeof musicLinkDownloadRollout>;
   batchDownload?: BatchDownloadPolicyConfig;
   userPermissions?: PublicUserPermissions;
   gatewaySign?: GatewaySignConfig;
@@ -778,8 +775,6 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       endpoints: projectMusicEndpoints(managedSources, endpoints),
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
-      musicLinkProxy: musicLinkProxyRollout(),
-      musicLinkDownload: musicLinkDownloadRollout(),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",

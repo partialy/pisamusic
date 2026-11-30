@@ -3,11 +3,9 @@ import { getClientIp } from "../middleware/clientIp";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
 import { prepareMusicDownloads } from "../services/musicLinks/downloads";
 import { MusicLinkError } from "../services/musicLinks/types";
-import { SongDownloadPermissionDeniedError, SongDownloadSourceDisabledError } from "../db/songDownloadStore";
 import { deviceMessageIdentityFromRequest } from "../middleware/deviceMessageToken";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import {
-  acquireSongDownloads,
   queryCurrentSongDownloadQuota,
   SongDownloadValidationError,
 } from "../services/songDownloadService";
@@ -46,30 +44,6 @@ async function resolveCallerIdentity(req: Request, res: Response) {
 
   return { deviceIdentity, user };
 }
-
-songDownloadsRouter.post("/acquire", async (req: Request, res: Response) => {
-  try {
-    const identity = await resolveCallerIdentity(req, res);
-    if (!identity) return undefined;
-
-    const result = await acquireSongDownloads({
-      deviceIdentity: identity.deviceIdentity,
-      user: identity.user,
-      clientIp: getClientIp(req),
-      body: req.body,
-    });
-    return res.json(ok(result));
-  } catch (error) {
-    if (error instanceof SongDownloadPermissionDeniedError || error instanceof SongDownloadSourceDisabledError) {
-      return res.status(403).json(fail(error.message, 403));
-    }
-    if (error instanceof SongDownloadValidationError) {
-      return res.status(error.statusCode).json(fail(error.message, error.statusCode));
-    }
-    const message = error instanceof Error ? error.message : "校验下载配额失败";
-    return res.status(500).json(fail(message, 500));
-  }
-});
 
 songDownloadsRouter.get("/quota", async (req: Request, res: Response) => {
   try {
