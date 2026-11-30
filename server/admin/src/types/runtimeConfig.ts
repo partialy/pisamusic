@@ -34,6 +34,9 @@ export interface RuntimeConfigItem {
   max?: number;
   options?: readonly string[];
   adminEditable: boolean;
+  sensitive?: boolean;
+  hasValue?: boolean;
+  restartRequired?: boolean;
   updatedAt: number;
 }
 

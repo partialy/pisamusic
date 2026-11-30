@@ -1152,3 +1152,15 @@ export async function updateRuntimeConfig(changes: RuntimeConfigChange[]): Promi
   }
   return body.data;
 }
+
+export async function updateRuntimeConfigSecrets(changes: RuntimeConfigChange[]): Promise<RuntimeConfigResponse> {
+  const res = await fetchWithAuth("/api/admin/runtime-config/secrets", {
+    method: "PUT",
+    body: JSON.stringify({ changes }),
+  });
+  const body = await parseJson<RuntimeConfigResponse>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
