@@ -1,9 +1,17 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+export class CredentialKeyError extends Error {
+  constructor(public readonly reason: "missing" | "invalid") {
+    super(reason === "missing" ? "未配置音源凭据加密密钥 MUSIC_CREDENTIALS_KEY，请在 Server 环境变量中配置后重启服务" : "音源凭据加密密钥 MUSIC_CREDENTIALS_KEY 格式错误，必须为 64 位十六进制字符");
+    this.name = "CredentialKeyError";
+  }
+}
+
 /** 独立部署密钥：32 字节随机值，使用 64 位十六进制编码。 */
 function secretKey(): Buffer {
   const raw = process.env.MUSIC_CREDENTIALS_KEY ?? "";
-  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new Error("未配置有效的音源凭据加密密钥");
+  if (!raw) throw new CredentialKeyError("missing");
+  if (!/^[a-f0-9]{64}$/i.test(raw)) throw new CredentialKeyError("invalid");
   return Buffer.from(raw, "hex");
 }
 

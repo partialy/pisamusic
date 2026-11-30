@@ -30,3 +30,7 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 刷新参考最新版 QQMusicApi（new/QQMusicApi/routes/user.js 的 /refresh 及 util/sign.js）。Server 直接向固定 HTTPS QQ 音乐登录端点发起 QQConnectLogin.LoginServer/QQLogin 请求，使用 uin 与 qm_keyst（缺失时使用 qqmusic_key），按原协议签名；不依赖额外 QQMusicApi 实例或 PM 网关签名。仅支持 QQ 登录，明确微信登录不支持刷新。业务成功并返回有效 musickey 后同时覆盖 qm_keyst 与 qqmusic_key，保留其他 Cookie 字段；忽略 Set-Cookie，失败保留原凭据。账号版本及任务租约保护沿用现有机制。
 
 旧配置不含 qqMode 时默认轮询，无需数据库迁移；旧客户端无需更新。真实账号刷新与取链仍需联调，不自动启用周期任务。
+
+### 配置异常
+
+凭据新增或替换时，缺少 MUSIC_CREDENTIALS_KEY 或格式错误返回 503 并明确提示对应配置；数据库 Schema 未就绪也返回 503。密钥应为 64 位十六进制字符，首次部署生成一次，重启服务生效。已有密文时不可直接更换密钥，否则无法解密。服务端异常日志仅记录安全错误标识，不记录 SQL、Cookie 或密钥。

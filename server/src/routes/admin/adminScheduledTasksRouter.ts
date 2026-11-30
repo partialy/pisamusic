@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { getAppDb } from "../../db/appDb";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { createScheduledTask, publicTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { ok, fail } from "../../types/response";
 
 export const adminScheduledTasksRouter = Router();
@@ -11,6 +12,7 @@ function route(action: (req: Request) => Promise<unknown>) {
     try { return res.json(ok(await action(req))); }
     catch (error) {
       if (error instanceof TaskAdminError) return res.status(error.status).json(fail(error.message, error.status));
+      if (error instanceof CredentialKeyError) return res.status(503).json(fail(error.message, 503));
       return res.status(500).json(fail("定时任务操作失败", 500));
     }
   };
