@@ -39,6 +39,7 @@ export type AdminRouteKey =
   | "systemGateway"
   | "encryption"
   | "decryptTool"
+  | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
   | "databaseMigration";
@@ -491,6 +492,15 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
     hideGlobalActions: true,
+  },
+  {
+    key: "scheduledTasks",
+    path: "/scheduled-tasks",
+    title: "定时任务",
+    groupKey: "system_group",
+    subGroupKey: "system_runtime",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
   },
   {
     key: "dynamicConfig",

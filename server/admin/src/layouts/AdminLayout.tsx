@@ -326,6 +326,7 @@ export default function AdminLayout() {
             icon: <DatabaseOutlined />,
             label: SUBGROUP_TITLE_MAP.system_runtime,
             children: [
+              leaf("scheduledTasks", <ControlOutlined />),
               leaf("dynamicConfig", <ControlOutlined />),
               leaf("runtimeConfig", <SlidersOutlined />),
               leaf("databaseMigration", <DatabaseOutlined />),
