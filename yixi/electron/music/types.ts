@@ -80,6 +80,7 @@ export type MusicLyricParams = {
   source: PlayableMusicSource;
   id?: string;
   hash?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 export type MusicLyricResult = {

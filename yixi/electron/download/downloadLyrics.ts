@@ -12,7 +12,7 @@ export function buildDownloadLyrics(source: string, input: { krc?: string; lrc?:
       : /\[\d+,\d+\]\(\d+,\d+,\d+\)/.test(text) ? "yrc" : "lrc";
     const lines = parse(format, text);
     if (!lines.length || assets.some(asset => asset.format === format)) continue;
-    if (format !== "lrc" && source !== "kg" && source !== "wy") continue;
+    if (format !== "lrc" && !["kg", "wy", "kw", "qq", "soda", "migu", "fivesing", "joox"].includes(source)) continue;
     assets.push({ format, text: text.trim() });
   }
   const line = assets.find(asset => asset.format === "lrc");

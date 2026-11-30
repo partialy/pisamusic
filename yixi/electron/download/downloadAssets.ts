@@ -105,7 +105,7 @@ async function buildDownloadMetadata(song: TrackSnapshot, source: string, qualit
     && (options.embedDownloadLyrics || options.downloadLyricsMode !== "off");
   const [lyrics, cover] = await Promise.all([
     canFetchLyrics
-      ? fetchLyrics({ source: source as OnlineMusicSource, id: song.id, hash: toStringValue(song.urlParam) }).catch(() => ({
+      ? fetchLyrics({ source: source as OnlineMusicSource, id: song.id, hash: toStringValue(song.urlParam), musicServiceExtra: song.musicServiceExtra }).catch(() => ({
           krc: "",
           lrc: "",
         }))

@@ -300,6 +300,8 @@ function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyric
   if (source === "kg") return "krc";
   if (source === "wy") return "yrc";
   if (source === "cloud" || source === "local") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
+  if (/^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric)) return "yrc";
+  if (/^\s*\[\d+,\d+\]<\d+,\d+,\d+>/m.test(rawLyric)) return "krc";
   return null;
 }
 

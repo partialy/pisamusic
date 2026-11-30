@@ -417,6 +417,7 @@ const musicApiIpc = {
     source: string;
     id?: string;
     hash?: string;
+    musicServiceExtra?: Record<string, string>;
   }) => ipcRenderer.invoke("music:fetch-lyrics", cloneIpcPayload(payload)),
 };
 

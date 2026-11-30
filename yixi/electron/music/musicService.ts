@@ -19,11 +19,13 @@ import {
   canMusicSource,
   getKuwoRouteConfig,
   isTrialMusicSource,
+  isMusicServiceSource,
   sanitizeMusicServiceExtra,
   type TrialMusicSource,
 } from "../../src/musicQuality/musicSourceRuntime";
 import {
   getMusicServiceUrl,
+  getMusicServiceLyrics,
   searchMusicService,
 } from "./musicServiceClient";
 import { toSourceQualityParams } from "./quality";
@@ -515,8 +517,12 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
       return fetchKgLyrics(params.hash || params.id || "");
     case "wy":
       return fetchWyLyrics(params.id || params.hash || "");
-    default:
-      return emptyLyrics();
+    default: {
+      if (!isMusicServiceSource(params.source)) return emptyLyrics();
+      const text = await getMusicServiceLyrics(params.source, params.hash || params.id || "", params.musicServiceExtra);
+      if (/^\s*\[\d+,\d+\](?:<\d+,\d+,\d+>|\(\d+,\d+,\d+\))/m.test(text)) return { krc: text, lrc: "" };
+      return { krc: "", lrc: text };
+    }
   }
 }
 

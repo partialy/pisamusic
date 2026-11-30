@@ -180,6 +180,17 @@ export async function getMusicServiceUrl(
   return parsed.toString();
 }
 
+export async function getMusicServiceLyrics(source: MusicServiceSource, id: string, songExtra?: Record<string, string>): Promise<string> {
+  const baseUrl = resolveMusicServiceBaseUrl(source, "lyrics");
+  if (!baseUrl || !id.trim()) return "";
+  const extra = source === "kw" ? { rid: id } : buildUrlRequestExtra(source, id, songExtra);
+  const response = await requestSignedGateway<MusicServiceResponse<string>>(buildServiceUrl(baseUrl, "api/v1/lib/song/lyric"), {
+    method: "POST", body: { platform: source, song: { id, source: MUSIC_SERVICE_WIRE_SOURCES[source], extra } },
+  });
+  const text = unwrapMusicServiceData(response);
+  return typeof text === "string" && text.length <= 2 * 1024 * 1024 ? text.trim() : "";
+}
+
 function buildUrlRequestExtra(
   source: MusicServiceSource,
   songId: string,

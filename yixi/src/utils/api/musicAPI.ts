@@ -129,18 +129,11 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {
-  if (
-    song.source !== "local"
-    && song.source !== "cloud"
-    && song.source !== "kg"
-    && song.source !== "wy"
-  ) {
-    return { krc: "", lrc: "" };
-  }
   const payload = {
     source: song.source,
     id: song.id,
     hash: song.urlParam,
+    musicServiceExtra: sanitizeMusicServiceExtra(song.source, song.musicServiceExtra),
   };
   return invokeMusicApi("fetchLyrics", payload, () => window.electronAPI.fetchLyrics(payload));
 }
