@@ -40,7 +40,8 @@ data class AndroidStartupData(
     val announcements: List<AnnouncementItem> = emptyList(),
     val account: StartupAccountPayload = StartupAccountPayload(),
     val unreadMessages: DirectMessageUnreadPage = DirectMessageUnreadPage(),
-    val unreadFeedbackReplies: UnreadFeedbackRepliesDto = UnreadFeedbackRepliesDto(),
+    // Gson 反射反序列化不会执行构造默认值，旧 Server 未下发该字段时为 null，使用处必须判空。
+    val unreadFeedbackReplies: UnreadFeedbackRepliesDto? = null,
     val sidebarMenu: SidebarMenuConfigDto? = null,
     val userPermissions: BootstrapUserPermissions? = null,
 )

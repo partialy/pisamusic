@@ -170,7 +170,7 @@ class MainStartupCoordinator(
         canShowDirectMessages: () -> Boolean = { true },
     ) {
         // 未读回复只按当前登录账号下发，未登录时服务端返回 0，这里同步清空红点
-        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies.total)
+        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies?.total ?: 0)
 
         if (snapshot.device.isCurrentlyLocked()) {
             if (!activity.isFinishing && !activity.isDestroyed) {
@@ -191,9 +191,11 @@ class MainStartupCoordinator(
                 directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
             }
             if (!activity.isFinishing && !activity.isDestroyed) {
-                feedbackReplyCoordinator.presentIfNeeded(activity, snapshot.unreadFeedbackReplies) {
-                    FeedbackUnreadStore.clear()
-                    FeedbackHistoryActivity.start(activity)
+                snapshot.unreadFeedbackReplies?.let { unreadReplies ->
+                    feedbackReplyCoordinator.presentIfNeeded(activity, unreadReplies) {
+                        FeedbackUnreadStore.clear()
+                        FeedbackHistoryActivity.start(activity)
+                    }
                 }
             }
             showUnreadAnnouncements(snapshot.announcements)
