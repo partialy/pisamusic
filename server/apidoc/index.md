@@ -387,6 +387,7 @@
 | :--- | :--- | :--- | :--- |
 | 获取运行时策略配置 | `GET` | `/api/admin/runtime-config` | [./admin/getRuntimeConfig.md](./admin/getRuntimeConfig.md) |
 | 批量修改运行时策略配置 | `PATCH` | `/api/admin/runtime-config` | [./admin/updateRuntimeConfig.md](./admin/updateRuntimeConfig.md) |
+| 修改运行时敏感密钥配置 | `PUT` | `/api/admin/runtime-config/secrets` | [./admin/updateRuntimeConfig.md](./admin/updateRuntimeConfig.md) |
 
 ### 13.15 一起听房间管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
