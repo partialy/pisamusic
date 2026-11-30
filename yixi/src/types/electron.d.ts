@@ -829,6 +829,7 @@ type ElectronIpcApi = {
   quitAndInstallUpdate: () => Promise<void>;
   onUpdaterState: (callback: (state: UpdaterState) => void) => () => void;
   onHideWindow: (cb: () => void) => () => void;
+  onWindowMinimized: (cb: () => void) => () => void;
   onWindowMaximized: (callback: () => void) => () => void;
   onWindowUnmaximized: (callback: () => void) => () => void;
   onLyricWindowStatus: (callback: (status: boolean) => void) => () => void;

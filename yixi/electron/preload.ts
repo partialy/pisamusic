@@ -61,6 +61,7 @@ const windowIpc = {
   onWebHostOpenInApp: (callback: (payload: import("../src/types/sidebarMenu").WebHostOpenRoutePayload) => void) =>
     on("webhost:open-in-app", callback),
   onHideWindow: (cb: () => void) => on("window:hide", cb),
+  onWindowMinimized: (cb: () => void) => on("window:minimized", cb),
   onWindowMaximized: (callback: () => void) => on("window:maximized", callback),
   onWindowUnmaximized: (callback: () => void) => on("window:unmaximized", callback),
   onRouteSettings: (callback: () => void) => on("route:settings", callback),

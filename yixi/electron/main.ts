@@ -193,6 +193,10 @@ function createMainWindow() {
     mainWindow?.webContents.send("window:unmaximized");
   });
 
+  mainWindow.on("minimize", () => {
+    mainWindow?.webContents.send("window:minimized");
+  });
+
   mainWindow.on("hide", () => {
     mainWindow?.webContents.send("window:hide");
   });

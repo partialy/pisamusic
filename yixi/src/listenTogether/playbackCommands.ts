@@ -21,6 +21,8 @@ export function usePlaybackCommands() {
    * 用于搜索结果点击/双击、单曲卡片播放等场景，避免冲掉已有播放列表。
    */
   const playSongAppend = async (song: Song): Promise<void> => {
+    const finishIntent = audio.beginPlaybackIntent();
+    try {
     [song] = await resolvePlayableSongs([song]);
     if (!isSongPlayable(song)) {
       toastInfo(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲已禁用，无法播放");
@@ -37,6 +39,7 @@ export function usePlaybackCommands() {
       void audio.setPlaylist([song], true);
     }
     window.$message?.success?.(`开始播放 ${song.name}`);
+    } finally { finishIntent(); }
   };
 
   /** 单曲点播（右键“播放”、首页卡片点击等追加语义） */
@@ -46,6 +49,8 @@ export function usePlaybackCommands() {
 
   /** 列表内点播：普通模式整列表切换后播放该曲；一起听模式只点播该曲 */
   const playSongFromList = async (songs: Song[], song: Song): Promise<void> => {
+    const finishIntent = audio.beginPlaybackIntent();
+    try {
     [song] = await resolvePlayableSongs([song]);
     if (!isSongPlayable(song)) {
       toastInfo(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲已禁用，无法播放");
@@ -55,6 +60,7 @@ export function usePlaybackCommands() {
     const playableSongs = (await resolvePlayableSongs(songs)).filter(isSongPlayable);
     void audio.switchPlayList(playableSongs.length > 0 ? playableSongs : [song], false);
     void audio.play(song);
+    } finally { finishIntent(); }
   };
 
   /**
@@ -63,6 +69,8 @@ export function usePlaybackCommands() {
    * 返回 true 表示普通模式整列表已生效（调用方可据此提示）。
    */
   const playAll = async (songs: Song[], autoPlay: boolean = true): Promise<boolean> => {
+    const finishIntent = autoPlay ? audio.beginPlaybackIntent() : () => {};
+    try {
     if (songs.length === 0) return false;
     const playableSongs = (await resolvePlayableSongs(songs)).filter(isSongPlayable);
     if (playableSongs.length === 0) {
@@ -79,6 +87,7 @@ export function usePlaybackCommands() {
     }
     await audio.switchPlayList(playableSongs, autoPlay);
     return true;
+    } finally { finishIntent(); }
   };
 
   /**
@@ -127,6 +136,8 @@ export function usePlaybackCommands() {
 
   /** 播放队列项：一起听按 queueItemId 定位，普通模式按歌曲播放 */
   const playQueueItem = async (queueItemId: string | null, song: Song): Promise<void> => {
+    const finishIntent = audio.beginPlaybackIntent();
+    try {
     [song] = await resolvePlayableSongs([song]);
     if (!isSongPlayable(song)) {
       toastInfo(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲已禁用，无法播放");
@@ -134,6 +145,7 @@ export function usePlaybackCommands() {
     }
     if (queueItemId && listenTogether.playQueueItemInRoom(queueItemId)) return;
     void audio.play(song);
+    } finally { finishIntent(); }
   };
 
   /** 删除队列项：一起听按 queueItemId 删除，普通模式沿用本地列表删除 */
@@ -144,6 +156,7 @@ export function usePlaybackCommands() {
 
   /** 播放/暂停切换 */
   const togglePlayPause = (): void => {
+    audio.cancelCommentVoice();
     if (listenTogether.enabled) {
       void listenTogether.setPlayingInRoom(!audio.isPlaying);
       return;
@@ -153,6 +166,7 @@ export function usePlaybackCommands() {
 
   /** 明确设置播放状态（托盘/媒体事件） */
   const setPlaying = (playing: boolean): void => {
+    audio.cancelCommentVoice();
     if (listenTogether.enabled) {
       void listenTogether.setPlayingInRoom(playing);
       return;
@@ -165,17 +179,20 @@ export function usePlaybackCommands() {
   };
 
   const next = (): void => {
+    audio.cancelCommentVoice();
     if (listenTogether.offsetTrackInRoom(1)) return;
     audio.next();
   };
 
   const prev = (): void => {
+    audio.cancelCommentVoice();
     if (listenTogether.offsetTrackInRoom(-1)) return;
     audio.prev();
   };
 
   /** 进度跳转（秒）：进度条、歌词点击/拖动共用 */
   const seekSeconds = (seconds: number): void => {
+    audio.cancelCommentVoice();
     if (listenTogether.enabled) {
       void listenTogether.seekInRoom(seconds);
       return;
@@ -185,6 +202,7 @@ export function usePlaybackCommands() {
 
   /** 清空播放队列：一起听房间内禁用 */
   const clearPlaylist = (): boolean => {
+    audio.cancelCommentVoice();
     if (listenTogether.enabled) {
       toastInfo("一起听中不支持清空队列");
       return false;

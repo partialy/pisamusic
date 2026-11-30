@@ -23,7 +23,7 @@
         </div>
       </div>
       <div class="comment-list">
-        <SongCommentItem v-for="comment in main.items" :key="comment.id" :comment="comment">
+        <SongCommentItem v-for="comment in main.items" :key="comment.id" :comment="comment" :voice-state="voice.statusFor(comment)" @voice="voice.toggle(comment)">
           <template v-if="comment.replyCount && (source === 'wy' || comment.specialId)">
             <button v-if="!expanded.has(comment.id)" class="text-button" type="button" @click="toggleReplies(comment)">
               展开 {{ comment.replyCount }} 条回复
@@ -59,6 +59,7 @@ import { getSongCoverUrl } from "@/utils/songCoverUrl";
 import type { Song } from "@/types/song";
 import type { CommentSort, CommentSource, SongComment } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
+import { useCommentVoice } from "@/composables/useCommentVoice";
 
 interface Feed {
   items: SongComment[];
@@ -71,6 +72,7 @@ interface Feed {
 
 const createFeed = (): Feed => ({ items: [], page: 1, hasMore: true, loading: false, error: "" });
 const props = defineProps<{ song: Song }>();
+const voice = useCommentVoice(props.song.source + ":" + props.song.id);
 const emit = defineEmits<{ close: [] }>();
 const sorts: { id: CommentSort; label: string }[] = [
   { id: "recommend", label: "推荐" }, { id: "hot", label: "最热" }, { id: "latest", label: "最新" },
@@ -128,6 +130,7 @@ async function load(feed: Feed, parent?: SongComment) {
 
 function selectSort(next: CommentSort) {
   if (sort.value === next) return;
+  voice.stop(true);
   revision++;
   sort.value = next;
   main.value = createFeed();
@@ -166,7 +169,7 @@ onMounted(() => {
   closeButton.value?.focus({ preventScroll: true });
   void load(main.value);
 });
-onBeforeUnmount(() => { revision++; });
+onBeforeUnmount(() => { revision++; voice.release(); });
 </script>
 
 <style scoped>

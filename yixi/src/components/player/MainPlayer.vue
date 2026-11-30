@@ -194,6 +194,7 @@ import PlayerBackground from './PlayerBackground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
 import type { Song } from '@/types/song';
+import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
 const playerStore = useAudioStore()
 const { currentSong, isPlaying } = storeToRefs(playerStore)
@@ -219,6 +220,7 @@ function toggleComments() {
 }
 
 function closeComments() {
+    stopActiveCommentVoice(true);
     commentSong.value = null;
     isMouseActive.value = true;
     electronAPI.stopPlayerControlsTracking();

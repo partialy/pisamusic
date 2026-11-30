@@ -105,6 +105,55 @@ export const useAudioStore = defineStore("audio", () => {
   let failureSkipCount = 0;
   let playbackBridge: PlaybackBridge | null = null;
   let playRequestGeneration = 0;
+  let pendingStart = false;
+  let commentRevision = 0;
+  let pendingPlaybackIntents = 0;
+  const beginPlaybackIntent = () => {
+    cancelCommentVoice();
+    pendingPlaybackIntents++;
+    let ended = false;
+    return () => { if (!ended) { ended = true; pendingPlaybackIntents--; } };
+  };
+  type CommentToken = { revision: number; songKey: string; howl: Howl | null; wasPlaying: boolean; cancel: () => void };
+  let commentTakeover: CommentToken | null = null;
+
+  const cancelCommentVoice = () => {
+    commentRevision++;
+    const token = commentTakeover;
+    commentTakeover = null;
+    token?.cancel();
+  };
+
+  const beginCommentVoice = (cancel: () => void): CommentToken | null => {
+    const howl = player.value ? toRaw(player.value) : null;
+    const media = (howl as any)?._sounds?.[0]?._node as HTMLAudioElement | undefined;
+    if (commentTakeover || loading.value || pendingStart || pendingPlaybackIntents > 0 ||
+        (howl && howl.state() !== "loaded") || (howl?.playing() && media && (media.seeking || media.readyState < 3))) return null;
+    const token: CommentToken = { revision: ++commentRevision, songKey: currentSong.value ? getSongQueueKey(currentSong.value) : "", howl, wasPlaying: !!howl?.playing(), cancel };
+    commentTakeover = token;
+    if (token.wasPlaying && howl) {
+      howl.pause();
+      isPlaying.value = false;
+      stopProgressUpdate();
+      electronAPI.isPlaying(false);
+      listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
+    }
+    return token;
+  };
+
+  const endCommentVoice = (token: CommentToken, restore: boolean) => {
+    if (commentTakeover !== token) return;
+    commentTakeover = null;
+    const timer = useSleepTimerStore();
+    if (!restore || !token.wasPlaying || token.revision !== commentRevision || pendingStart || loading.value ||
+        (timer.enabled && timer.targetTimestamp <= Date.now()) ||
+        token.songKey !== (currentSong.value ? getSongQueueKey(currentSong.value) : "") ||
+        !player.value || toRaw(player.value) !== token.howl) return;
+    if (shouldAttachAudioAnalyser()) void audioAnalyser.resume();
+    pendingStart = true;
+    token.howl?.play();
+    electronAPI.isPlaying(true);
+  };
 
   /** 由统一播放命令层安装一起听旁路桥接 */
   const setPlaybackBridge = (bridge: PlaybackBridge | null): void => {
@@ -148,17 +197,22 @@ export const useAudioStore = defineStore("audio", () => {
    * @param url 音频文件URL
    */
   const initPlayer = (url: string, options: InitPlayerOptions = {}): void => {
+    cancelCommentVoice();
     destroyPlayer(); // 先销毁现有的播放器
 
     const autoPlay = options.autoPlay ?? true;
     const seekTo = Math.max(0, options.seek ?? 0);
 
-    player.value = new Howl({
+    pendingStart = autoPlay;
+    const instance = new Howl({
       src: [url],
       format: getHowlerFormatHint(url),
       html5: true, // 使用HTML5 Audio API
       volume: volume.value,
       onplay: () => {
+        if (toRaw(player.value) !== instance) return;
+        if (commentTakeover) { instance.pause(); return; }
+        pendingStart = false;
         failureSkipCount = 0;
         handlingPlaybackFailure = false;
         isPlaying.value = true;
@@ -169,17 +223,20 @@ export const useAudioStore = defineStore("audio", () => {
         }
       },
       onpause: () => {
+        if (toRaw(player.value) !== instance || instance.playing()) return;
         isPlaying.value = false;
         stopProgressUpdate();
         listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
       },
       onstop: () => {
+        if (toRaw(player.value) !== instance) return;
         isPlaying.value = false;
         stopProgressUpdate();
         listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
       },
-      onend: handleTrackEnd, // 歌曲结束时的处理
+      onend: () => { if (toRaw(player.value) === instance) handleTrackEnd(); }, // 歌曲结束时的处理
       onload: () => {
+        if (toRaw(player.value) !== instance) return;
         if (player.value) {
           if (shouldAttachAudioAnalyser()) {
             const audioElement = (player.value as any)?._sounds?.[0]?._node as HTMLAudioElement | undefined;
@@ -194,7 +251,7 @@ export const useAudioStore = defineStore("audio", () => {
             player.value.seek(targetTime);
             currentTime.value = targetTime;
           }
-          if (autoPlay) {
+          if (autoPlay && pendingStart && !commentTakeover) {
             if (shouldAttachAudioAnalyser()) {
               void audioAnalyser.resume();
             }
@@ -205,17 +262,23 @@ export const useAudioStore = defineStore("audio", () => {
         }
       },
       onseek: () => {
+        if (toRaw(player.value) !== instance) return;
         updateCurrentTime();
       }, // 跳转时的处理
       onloaderror: () => {
+        if (toRaw(player.value) !== instance) return;
+        pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
       },
       onplayerror: () => {
+        if (toRaw(player.value) !== instance) return;
+        pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
       },
     });
+    player.value = instance;
   };
 
   /**
@@ -265,6 +328,7 @@ export const useAudioStore = defineStore("audio", () => {
    * @param song 要播放的歌曲(可选)
    */
   const play = async (song?: Song | null): Promise<void> => {
+    cancelCommentVoice();
     const requestGeneration = ++playRequestGeneration;
     let shouldSignalPlay = false;
     try {
@@ -277,6 +341,7 @@ export const useAudioStore = defineStore("audio", () => {
       }
       if (!song && currentSong.value) {
         const [resolved] = await resolvePlayableSongs([currentSong.value]);
+        if (requestGeneration !== playRequestGeneration) return;
         if (!isSongPlayable(resolved)) {
           window.$message?.info?.("当前歌曲在此设备不可播放");
           return;
@@ -326,6 +391,7 @@ export const useAudioStore = defineStore("audio", () => {
         if (shouldAttachAudioAnalyser()) {
           void audioAnalyser.resume();
         }
+        pendingStart = !player.value.playing();
         player.value.play(); // 开始播放
         shouldSignalPlay = true;
       }
@@ -346,8 +412,8 @@ export const useAudioStore = defineStore("audio", () => {
       }
       handlePlaybackFailure();
     } finally {
-      loading.value = false;
-      if (shouldSignalPlay) {
+      if (requestGeneration === playRequestGeneration) loading.value = false;
+      if (shouldSignalPlay && requestGeneration === playRequestGeneration) {
         electronAPI.isPlaying(true);
       }
     }
@@ -355,6 +421,10 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 暂停播放
   const pause = (): void => {
+    cancelCommentVoice();
+    playRequestGeneration++;
+    pendingStart = false;
+    loading.value = false;
     if (player.value) {
       player.value.pause();
       isPlaying.value = false;
@@ -472,6 +542,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 销毁播放器实例
    */
   const reset = (): void => {
+    cancelCommentVoice();
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
     destroyPlayer(); // 销毁播放器
@@ -488,6 +559,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放下一首
    */
   const next = (): void => {
+    cancelCommentVoice();
     if (!playlist.value.length) return;
     if (playlist.value.length === 1 || repeatMode.value === "single") {
       play(playlist.value[0]);
@@ -528,6 +600,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放上一首
    */
   const prev = (): void => {
+    cancelCommentVoice();
     if (!playlist.value.length) return;
     if (playlist.value.length === 1) {
       play(playlist.value[0]);
@@ -548,6 +621,7 @@ export const useAudioStore = defineStore("audio", () => {
    * @param time 要跳转的时间(秒)
    */
   const seek = (time: number): void => {
+    cancelCommentVoice();
     if (player.value) {
       player.value.seek(time);
       updateCurrentTime();
@@ -577,6 +651,7 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   const switchCurrentQuality = async (option: MusicQualityOption) => {
+    cancelCommentVoice();
     const song = currentSong.value;
     if (!song || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
       window.$message.warning("当前歌曲不支持切换音质");
@@ -588,14 +663,17 @@ export const useAudioStore = defineStore("audio", () => {
       return false;
     }
 
+    const requestGeneration = ++playRequestGeneration;
     const position = currentTime.value;
     const shouldResume = isPlaying.value;
     const previousUrl = song.url;
     loading.value = true;
     try {
       const nextUrl = await getPlayableUrlByMusicApi(song, option.key);
+      if (requestGeneration !== playRequestGeneration) return false;
       if (!nextUrl) throw new Error("play url is empty");
       await setPreferredQualityKey(option.source, option.key);
+      if (requestGeneration !== playRequestGeneration) return false;
       const nextSong = { ...song, url: nextUrl };
       currentSong.value = nextSong;
       replaceSongInPlaylist(nextSong);
@@ -603,6 +681,7 @@ export const useAudioStore = defineStore("audio", () => {
       window.$message.success(`已切换到 ${option.shortLabel}`);
       return true;
     } catch (error) {
+      if (requestGeneration !== playRequestGeneration) return false;
       song.url = previousUrl;
       void reportError(error, {
         scope: "audio",
@@ -615,7 +694,7 @@ export const useAudioStore = defineStore("audio", () => {
       console.log("切换音质失败:", error);
       return false;
     } finally {
-      loading.value = false;
+      if (requestGeneration === playRequestGeneration) loading.value = false;
     }
   };
 
@@ -677,6 +756,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 处理歌曲结束时的逻辑
    */
   const handleTrackEnd = (): void => {
+    cancelCommentVoice();
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "natural_end");
 
     // 一起听模式：房主按房间队列推进 / 成员等待房主指令，本地 repeatMode 不生效
@@ -703,6 +783,8 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 销毁播放器实例
   const destroyPlayer = (): void => {
+    cancelCommentVoice();
+    pendingStart = false;
     stopProgressUpdate();
     if (player.value) {
       player.value.off(); // 移除所有事件监听
@@ -803,6 +885,7 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   const handlePlaybackFailure = (): void => {
+    cancelCommentVoice();
     if (handlingPlaybackFailure) return;
     handlingPlaybackFailure = true;
     loading.value = false;
@@ -1000,6 +1083,10 @@ export const useAudioStore = defineStore("audio", () => {
     saveState,
     loadState,
     setPlaybackBridge,
+    beginCommentVoice,
+    endCommentVoice,
+    cancelCommentVoice,
+    beginPlaybackIntent,
   };
 });
 
