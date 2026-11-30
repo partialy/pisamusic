@@ -23,7 +23,7 @@ type MusicCacheConfigCardProps = {
 
 /**
  * 取链缓存策略配置，从音源配置页抽离。
- * 音源覆盖留空即继承默认分钟，酷狗持久化刷新按天独立设置。
+ * 音源覆盖留空即继承默认分钟，酷狗各缓存层刷新按天独立设置。
  */
 export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, onSave }: MusicCacheConfigCardProps) {
   const current: MusicLinkCachePolicy = policy ?? {
@@ -49,14 +49,14 @@ export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, 
           <InputNumber min={1} max={1440} precision={0} className="ml-2" value={current.defaultMinutes}
             onChange={value => value !== null && onChange({ ...current, defaultMinutes: value })} />
         </label>
-        <label className="block">酷狗持久化刷新（天）
-          <InputNumber min={1} max={90} precision={0} disabled={!current.kgPersistence} className="ml-2" value={current.kgRefreshDays}
+        <label className="block">酷狗缓存有效期（天）
+          <InputNumber min={1} max={90} precision={0} className="ml-2" value={current.kgRefreshDays}
             onChange={value => value !== null && onChange({ ...current, kgRefreshDays: value })} />
         </label>
       </Space>
       <Space wrap size="large">
         <label>酷狗持久化缓存 <Switch className="ml-2" checked={current.kgPersistence} onChange={kgPersistence => onChange({ ...current, kgPersistence })} /></label>
-        <Typography.Text type="secondary">关闭后仅使用热点缓存，不删除数据库记录。</Typography.Text>
+        <Typography.Text type="secondary">关闭后仅使用内存和 Redis，仍按配置天数缓存，不删除数据库记录。</Typography.Text>
       </Space>
       <label className="block">酷狗 DFID
         <Input className="mt-2" maxLength={64} value={current.kgDfid} placeholder="留空时自动注册" allowClear
@@ -69,7 +69,7 @@ export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, 
       </label>
       <div>
         <Typography.Text strong>音源覆盖</Typography.Text>
-        <Typography.Text type="secondary" className="ml-2">留空继承默认 {current.defaultMinutes} 分钟；酷狗走持久化刷新，不单独配置。</Typography.Text>
+        <Typography.Text type="secondary" className="ml-2">留空继承默认 {current.defaultMinutes} 分钟；酷狗所有缓存层统一按上方天数设置。</Typography.Text>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {cacheSourceIds.map(id => <label key={id} className="flex items-center justify-between gap-2">
             <span className="truncate">{sourceLabel(id)}</span>
@@ -79,7 +79,7 @@ export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, 
         </div>
       </div>
       <Typography.Text type="secondary">
-        缓存键由音源、取链地址与请求体计算，命中前会先探测直链可用性；未命中的取链会写入新缓存。
+        缓存键由音源、取链地址与请求体计算，命中前会先探测直链可用性；上游更早过期时以其为准，回填不会延长原有效期。
       </Typography.Text>
     </Space>
   </Card>;

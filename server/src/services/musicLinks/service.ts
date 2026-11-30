@@ -14,6 +14,7 @@ import {
   combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
+import { musicLinkTtl, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMedia, trustedMusicMediaUrl } from "./mediaProbe";
 import { recordMusicLinkStats } from "./stats";
@@ -22,7 +23,6 @@ export { MusicLinkError } from "./types";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const HOT_KG_MS = MINUTE * 60;
 const MAX_UPSTREAM_CONCURRENCY = 8;
 const upstreamInFlight = new Map<LinkSource, number>();
 const backoffUntil = new Map<LinkSource, number>();
@@ -68,17 +68,13 @@ async function probeEntry(source: LinkSource, entry: MusicLinkEntry, mediaHosts:
   return typeof status === "number" && status >= 200 && status < 300;
 }
 
-function remaining(entry: MusicLinkEntry, ttl: number, now = Date.now()): number {
-  return Math.min(entry.fetchedAt + ttl, entry.expiresAt ? entry.expiresAt - 5000 : Infinity) - now;
-}
-
 export async function warmPersistentMusicLinks(): Promise<void> {
   const config = await readStoredMusicSources(getAppDb());
   if (config?.linkCache?.kgPersistence === false) return;
-  const ttl = (config?.linkCache ?? defaultMusicLinkCache()).kgRefreshDays * DAY;
+  const ttl = musicLinkTtl("kg", config?.linkCache ?? defaultMusicLinkCache());
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
-    populateLocalMusicLink(key, entry, Math.min(HOT_KG_MS, remaining(entry, ttl)));
+    populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
   }
 }
 
@@ -150,8 +146,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
     ? [source, request.id, audioFile.id, audioFile.hash, process.env.QINIU_DOMAIN, process.env.QINIU_DOMAIN_CDN]
     : [source, target?.url.href, signing?.as, signing?.secret, ...(target?.body ? [target.body] : [])])).digest("hex");
   const usePersistent = source === "kg" && policy.kgPersistence;
-  const ttl = usePersistent ? policy.kgRefreshDays * DAY : source === "kg" ? HOT_KG_MS : (policy.sourceMinutes[source] ?? policy.defaultMinutes) * MINUTE;
-  const hotTtl = source === "kg" ? HOT_KG_MS : ttl;
+  const ttl = musicLinkTtl(source, policy);
 
   async function fetchLink(upstream: NonNullable<typeof target>) {
     if (source !== "kg" || kgDfid) return fetchUpstream(source, upstream, signing!);
@@ -165,10 +160,10 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
 
   async function lookup() {
     const hot = await readHotMusicLink(key);
-    if (hot && remaining(hot, ttl) > 0) return { entry: hot, tier: "hot" as const };
+    if (hot && remainingMusicLinkTtl(hot, ttl) > 0) return { entry: hot, tier: "hot" as const };
     if (!usePersistent) return;
     const stored = await persistent("read", () => readPersistentMusicLink(key));
-    if (stored && remaining(stored, ttl) > 0) return { entry: stored, tier: "db" as const };
+    if (stored && remainingMusicLinkTtl(stored, ttl) > 0) return { entry: stored, tier: "db" as const };
   }
 
   let hit = false;
@@ -178,7 +173,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       if (cached && await probeEntry(source, cached.entry, policy.mediaHosts)) {
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
-          await writeHotMusicLink(key, cached.entry, Math.min(hotTtl, remaining(cached.entry, ttl)));
+          await writeHotMusicLink(key, cached.entry, remainingMusicLinkTtl(cached.entry, ttl));
         }
         return { response: cached.entry, hit: true, probed: true };
       }
@@ -202,11 +197,11 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         const entry = {
           ...response, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
         };
-        if (remaining(entry, ttl) <= 0) throw new MusicLinkError(502, "音源返回的链接已过期");
+        if (remainingMusicLinkTtl(entry, ttl) <= 0) throw new MusicLinkError(502, "音源返回的链接已过期");
         const shouldProbe = Boolean(cached) || purpose === "download";
         if (shouldProbe && !await probeEntry(source, entry, policy.mediaHosts)) throw new MusicLinkError(502, "音源未返回可访问的链接");
         if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry));
-        await writeHotMusicLink(key, entry, Math.min(hotTtl, remaining(entry, ttl)));
+        await writeHotMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
         return { response, hit: false, probed: shouldProbe };
       });
     });
