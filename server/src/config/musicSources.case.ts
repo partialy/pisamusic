@@ -87,3 +87,15 @@ test("仅三大平台保留歌单分类，推荐不依赖分类且旧分类开�
   assert.ok(!effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlistCategory"));
   assert.ok(effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlist"));
 });
+
+test("验证过的歌单解析与曲目能力独立开放", () => {
+  const cfg = defaults();
+  cfg.sources.fivesing.enabled = true; cfg.sources.jamendo.enabled = true;
+  const sources = effectiveMusicSources(cfg).sources;
+  assert.ok(sources.fivesing.capabilities.includes("playlistParse"));
+  assert.ok(!sources.fivesing.capabilities.includes("playlistTracks"));
+  assert.ok(!sources.fivesing.capabilities.includes("playlistSearch"));
+  assert.ok(sources.jamendo.capabilities.includes("playlistParse"));
+  assert.ok(sources.jamendo.capabilities.includes("playlistTracks"));
+  assert.ok(!sources.jamendo.capabilities.includes("playlistSearch"));
+});

@@ -31,7 +31,7 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     const upgraded = await getAdminMusicSources();
     for (const source of ["qianqian", "fivesing"] as const) {
       assert.deepEqual(upgraded.config.sources[source], { enabled: false, trial: true, disabledCapabilities: [] });
-      assert.deepEqual(upgraded.supported[source], source === "fivesing" ? ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"] : ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"]);
+      assert.deepEqual(upgraded.supported[source], source === "fivesing" ? ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistParse"] : ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"]);
       assert.deepEqual(upgraded.effective.sources[source].capabilities, []);
     }
     assert.equal(upgraded.config.sources.bilibili.enabled, false);

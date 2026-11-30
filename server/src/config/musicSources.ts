@@ -20,11 +20,11 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],
-  fivesing: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
+  fivesing: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistParse"],
   bilibili: ["search", "play", "quality", "download", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   apple: ["search", "play", "quality", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   spotify: [],
-  jamendo: ["search", "play", "quality", "download", "favorite", "playlist"],
+  jamendo: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],
   joox: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
   cloud: ["play", "download"],
 };
