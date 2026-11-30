@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -61,7 +63,11 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
             mutableState.value = PlaylistConversionState(PlaylistConversionStage.FAILED)
             return
         }
-        val source = SongType.valueOf(metadata.source.uppercase())
+        val source = SongType.valueOf(metadata.source.uppercase(java.util.Locale.ROOT))
+        if (!MusicSourceRuntime.can(source, MusicCapability.PLAYLIST)) {
+            mutableState.value = PlaylistConversionState(PlaylistConversionStage.FAILED)
+            return
+        }
         // 主线程同步切换状态即为提交门禁，重复点击和新订阅不会启动第二个任务。
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING)
         job = viewModelScope.launch {
@@ -87,11 +93,12 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                 withContext(NonCancellable + Dispatchers.IO) {
                     val id = synchronized(AccountSessionStore.libraryBoundary) {
                         check(generation == AccountSessionStore.libraryGeneration) { "账号已变化，请重新操作" }
+                        check(MusicSourceRuntime.can(source, MusicCapability.PLAYLIST)) { "Playlist permission changed" }
                         manager.createLocalPlaylistWithSongs(metadata.name, complete.songs,
                             metadata.desc, rawRemotePlaylistCoverOrNull(source, metadata.cover).orEmpty())
                     }
                     mutableState.value = PlaylistConversionState(PlaylistConversionStage.SUCCESS,
-                        complete.readCount, complete.skippedCount, id, complete.songs.size, partial = complete.failed)
+                        complete.readCount, complete.skippedCount, id, manager.getLocalPlaylistSongs(id).size, partial = complete.failed)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel

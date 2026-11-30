@@ -127,7 +127,7 @@ class PlaylistCollectionManager @Inject constructor(
             if (localDb.playlistExists(playlist.id, anyScope = true)) continue
             localDb.mergeLegacyPlaylist(
                 playlist = playlist,
-                songs = readLocalSongsFromDisk(playlist.id).filter { !it.type.isPlaybackTrial }.map { it.forPersistence() },
+                songs = readLocalSongsFromDisk(playlist.id).filter { it.id.isNotBlank() }.map { it.forPersistence() },
             )
         }
         check(migrationPrefs.edit().putBoolean("sqlite_authoritative", true).commit())
@@ -372,8 +372,9 @@ class PlaylistCollectionManager @Inject constructor(
         cover: String = "",
     ): String {
         val id = UUID.randomUUID().toString()
-        val normalized = songs.filter { !it.type.isPlaybackTrial && it.id.isNotBlank() }.distinctBy { it.type to it.id }
+        val normalized = songs.filter { it.id.isNotBlank() && MusicSourceRuntime.can(it.type, MusicCapability.PLAYLIST) }.distinctBy { it.type to it.id }
             .map { it.forPersistence() }
+        require(songs.isEmpty() || normalized.isNotEmpty()) { "No permitted playlist tracks" }
         val playlist = CollectedPlaylist(CollectedPlaylistType.LOCAL, id, name, intro, cover, normalized.size,
             coverPreset = cover.takeIf { it.startsWith("local_") && !it.startsWith("local_file:") },
             coverResourcePresent = true, coverPresetPresent = true)
@@ -527,7 +528,7 @@ class PlaylistCollectionManager @Inject constructor(
      */
     fun setLocalPlaylistSongs(playlistId: String, songs: List<SongInfo>): Boolean {
         ensureIndexLoaded()
-        val normalized = songs.filter { !it.type.isPlaybackTrial && it.id.isNotBlank() }
+        val normalized = songs.filter { it.id.isNotBlank() }
             .distinctBy { it.type to it.id }.map { it.forPersistence() }
         synchronized(lock) {
             val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)
@@ -600,7 +601,7 @@ class PlaylistCollectionManager @Inject constructor(
 
     fun applyTrackFromSync(playlistId: String, song: cn.partialy.pm.model.CanonicalSong, delete: Boolean, order: Long?, version: Long) {
         val track = song.toSongInfo()
-        if (track.type.isPlaybackTrial) return
+        if (track.id.isBlank()) return
         ensureIndexLoaded()
         synchronized(lock) {
             val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)

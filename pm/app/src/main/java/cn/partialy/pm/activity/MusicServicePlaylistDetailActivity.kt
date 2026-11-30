@@ -97,7 +97,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
             PlaylistActionBottomSheet.show(this, playlist.toCanonicalPlaylist(),
                 deleteTarget = manager.getCollectedPlaylist(playlist.type, playlist.id),
                 manager = manager, onDeleted = { finishAnimated() },
-                onConvertToLocal = if (complete && !source.songType.isPlaybackTrial) {
+                onConvertToLocal = if (complete && MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST)) {
                     { conversion.request(playlist.toCanonicalPlaylist(), adapter.currentSongs) }
                 } else null)
         }

@@ -49,4 +49,18 @@ class SyncPayloadsTest {
         assertNull(SyncPayloads.parseSong(emptyMap<String, Any>()))
         assertNull(SyncPayloads.parsePlaylist("{}"))
     }
+    @Test fun newPlaylistTrackSourcesPreserveIdentityAndPlaybackFields() {
+        val ids = mapOf("joox" to "mIFAXAO_VJZGbr03Y2OZEA==", "fivesing" to "12345|fc", "jamendo" to "1538710")
+        for ((source, id) in ids) {
+            val key = "playlist-1|$source:$id"
+            val track = SyncPayloads.playlistTrackFromKey(key)!!.second
+            assertEquals(id, track.id)
+            assertEquals(source, track.source)
+            val parsed = SyncPayloads.parseSong(mapOf("id" to id, "source" to source, "durationMs" to 180000, "playable" to false))!!
+            assertEquals(180000L, parsed.durationMs)
+            assertEquals(false, parsed.playable)
+        }
+        val migu = SyncPayloads.parseSong(mapOf("id" to "123", "source" to "migu", "musicServiceExtra" to mapOf("content_id" to "ABC123", "cookie" to "secret")))!!
+        assertEquals(mapOf("content_id" to "ABC123"), migu.musicServiceExtra)
+    }
 }

@@ -107,8 +107,8 @@ object SyncPayloads {
             coverSize = payload.coverSizeValue("coverSize", "cover_size"),
             duration = if (source == "local") payload.stringValue("durationMs").toDoubleOrNull()
                 ?.takeIf { it.isFinite() && it >= 0 }?.div(1000)?.toInt() ?: 0 else payload.intValue("duration"),
-            durationMs = if (source == "local") payload.stringValue("durationMs").toDoubleOrNull()
-                ?.takeIf { it.isFinite() && it >= 0 }?.toLong() else null,
+            durationMs = payload.stringValue("durationMs").toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it >= 0 }?.toLong(),
             size = payload.longMapValue("size"),
             vip = payload.booleanValue("vip"),
             playable = if (source == "local") false else payload.booleanValue("playable") ?: true,
