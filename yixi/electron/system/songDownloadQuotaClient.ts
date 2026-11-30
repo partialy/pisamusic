@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { identityRevision } from "../account/accountIdentity";
 import type { SongDownloadQuotaAcquireResult } from "../../src/types/download";
 import {
@@ -11,7 +10,7 @@ import {
 } from "./systemClient";
 
 export type SongDownloadAcquireItem = {
-  taskId?: string;
+  taskId: string;
   extra?: Record<string, string>;
   source: string;
   songId: string;
@@ -24,12 +23,12 @@ export type SongDownloadAcquireItem = {
 };
 
 /**
- * 发起单批次歌曲下载配额校验与扣减。
+ * 发起单批次歌曲下载预检。
  * 强制联网成功才允许下载；遇到 401 时刷新一次设备/账号凭证并重试一次，身份变化则中止。
  */
 export async function acquireSongDownloadQuota(
   items: SongDownloadAcquireItem[],
-  prepareBatchId?: string,
+  prepareBatchId: string,
 ): Promise<SongDownloadQuotaAcquireResult> {
   if (!items.length) {
     throw new Error("待校验歌曲列表不能为空");
@@ -40,7 +39,7 @@ export async function acquireSongDownloadQuota(
   let session = getAccountSession();
   const accountId = session.loggedIn ? session.user.id : "";
   const isCurrent = () => revision === identityRevision() && deviceId === getDesktopDeviceClientId();
-  const clientBatchId = prepareBatchId ?? randomUUID();
+  const clientBatchId = prepareBatchId;
 
   let deviceToken = getDesktopDeviceMessageToken()?.trim();
   if (!deviceToken) {
@@ -51,7 +50,7 @@ export async function acquireSongDownloadQuota(
   }
 
   const send = () =>
-    requestSystem<SongDownloadQuotaAcquireResult>(prepareBatchId ? "/api/song-downloads/v2/prepare" : "/api/song-downloads/acquire", {
+    requestSystem<SongDownloadQuotaAcquireResult>("/api/song-downloads/v2/prepare", {
       method: "POST",
       token: session.loggedIn ? session.token : null,
       headers: { "x-pm-device-token": deviceToken! },

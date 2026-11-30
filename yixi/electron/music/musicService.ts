@@ -3,7 +3,7 @@ import path from "node:path";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
 import type { TrackSnapshot } from "../database/types";
 import { reserveLocalPlayback } from "../download/localPlaybackReservation";
-import { requestMusicProxy, requestPlaybackLink } from "./playbackLinkClient";
+import { requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
   getCachedBootstrapSync,
@@ -212,30 +212,19 @@ export async function resolveMusicUrl(params: MusicUrlParams) {
 
 async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
   if (params.source === "cloud") {
-    if (getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes("cloud")) {
-      return (await requestMusicProxy<{ url: string }>("/cloud/song/url", "play", { body: { id: params.id } })).payload;
-    }
-    const playInfo = await getCloudMusicPlayUrl(params.id);
-    return { url: playInfo.url };
+    return getCloudMusicPlayUrl(params.id);
   }
 
-  const endpoints = await getRuntimeEndpointsCached();
   const bootstrap = getCachedBootstrapSync();
   const quality = toSourceQualityParams(params, bootstrap);
 
   switch (params.source) {
     case "kg":
-      if (bootstrap?.musicLinkProxy?.desktop?.includes("kg")) {
-        return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" });
-      }
-      return resolveKgMusicUrl(endpoints, params.id, quality?.quality);
+      return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" });
     case "wy":
-      if (bootstrap?.musicLinkProxy?.desktop?.includes("wy")) {
-        return quality?.level
-          ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP })
-          : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP });
-      }
-      return resolveWyMusicUrl(endpoints, params.id, quality || {});
+      return quality?.level
+        ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP })
+        : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP });
     case "kw":
       return {
         url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play" }),
@@ -440,9 +429,7 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload) {
   if (!id) return "";
 
   if (track.source === "cloud") {
-    const playInfo = getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes("cloud")
-      ? (await requestMusicProxy<{ url: string }>("/cloud/song/url", "play", { body: { id } })).payload
-      : await getCloudMusicPlayUrl(id);
+    const playInfo = await getCloudMusicPlayUrl(id);
     return playInfo.url || "";
   }
 
@@ -506,31 +493,7 @@ async function resolveTrialMusicUrl(
   return "";
 }
 
-async function resolveKgMusicUrl(
-  endpoints: Awaited<ReturnType<typeof getRuntimeEndpointsCached>>,
-  id: string,
-  quality = "128"
-) {
-  const proxyUrl = buildUrl(endpoints.kgProxy, "/song/url", {
-    hash: id,
-    quality,
-  });
-  return requestSignedGateway(proxyUrl);
-}
-
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
-
-async function resolveWyMusicUrl(
-  endpoints: Awaited<ReturnType<typeof getRuntimeEndpointsCached>>,
-  id: string,
-  quality: { br?: number; level?: string }
-) {
-  const endpoint = quality.level ? "/song/url/v1" : "/song/url";
-  const params = quality.level
-    ? { id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP }
-    : { id, br: quality.br ?? 128000, realIP: WY_PLAYBACK_REAL_IP };
-  return requestSignedGateway(buildUrl(endpoints.wyProxy, endpoint, params));
-}
 
 export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricResult> {
   if (params.source === "local") {

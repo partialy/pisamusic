@@ -147,37 +147,17 @@ export async function getMusicServiceUrl(
     throw new Error("歌曲 ID 不能为空");
   }
   const capability = options.capability ?? "play";
-  const baseUrl = resolveMusicServiceBaseUrl(source, capability, Boolean(options.acceptedDownload));
+  if (capability !== "play") throw new Error("下载必须使用 Server 下载预检及取链接口");
+  const baseUrl = resolveMusicServiceBaseUrl(source, capability);
   if (!baseUrl) {
     throw new Error("当前音源服务未启用");
   }
 
-  const wireSource = MUSIC_SERVICE_WIRE_SOURCES[source];
   const extra = buildUrlRequestExtra(source, trimmedId, options.songExtra);
   const requestedQuality = quality?.trim() || undefined;
-  const mappedQuality = source === "kw" && requestedQuality === "exhigh" ? "high" : requestedQuality;
-  const endpoint = mappedQuality ? "api/v1/lib/song/url/quality" : "api/v1/lib/song/url";
-
-  const useProxy = capability === "play" && getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes(source);
-  const response = useProxy
-    ? (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
-      body: { id: trimmedId, quality: requestedQuality, extra },
-    })).payload
-    : await requestSignedGateway<MusicServiceResponse<string>>(
-    buildServiceUrl(baseUrl, endpoint),
-    {
-      method: "POST",
-      body: {
-        platform: source,
-        song: {
-          id: trimmedId,
-          source: wireSource,
-          ...(extra ? { extra } : {}),
-        },
-        ...(mappedQuality ? { quality: mappedQuality } : {}),
-      },
-    },
-  );
+  const response = (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
+    body: { id: trimmedId, quality: requestedQuality, extra },
+  })).payload;
 
   const rawUrl = unwrapMusicServiceData(response);
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {

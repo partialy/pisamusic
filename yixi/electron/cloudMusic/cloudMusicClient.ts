@@ -1,4 +1,5 @@
 import { requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
+import { requestMusicProxy } from "../music/playbackLinkClient";
 import type {
   CloudMusicAssetReserveRequest,
   CloudMusicAssetUploadTicket,
@@ -57,8 +58,7 @@ export async function getCloudMusicPlayUrl(uuid: string): Promise<CloudMusicReso
   if (!cleanUuid) {
     throw new Error("曲目 UUID 不能为空");
   }
-  const response = await requestSystem<CloudMusicResourceUrl>(`/api/cloud-music/tracks/${encodeURIComponent(cleanUuid)}/play-url`);
-  return unwrapResponse(response);
+  return (await requestMusicProxy<CloudMusicResourceUrl>("/cloud/song/url", "play", { body: { id: cleanUuid } })).payload;
 }
 
 export async function getCloudMusicLyricsUrl(uuid: string): Promise<CloudMusicResourceUrl> {

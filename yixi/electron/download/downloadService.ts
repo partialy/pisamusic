@@ -10,7 +10,7 @@ import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
-import { getCachedBootstrapSync, isDownloadPermissionEnabled } from "../system/systemClient";
+import { isDownloadPermissionEnabled } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
@@ -118,15 +118,14 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
       added.push(task); result.tasks.push(taskSnapshot(task)); result.added++;
     } catch (error) { result.rejected.push({ index,message: error instanceof Error ? error.message : String(error) }); }
   }
-  // 新协议仅预检，旧 Server 和已有协议沿用入队扣减。
+  // 入队仅预检，实际发放下载链接时扣次。
   if (!accepting) throw new Error("下载服务正在退出");
   checkIdentity();
   if (added.length > 0) {
-    const enabled = getCachedBootstrapSync()?.musicLinkDownload?.desktop ?? [];
-    const serverDownloadBatchId = added.every(task => enabled.includes(task.source)) ? randomUUID() : undefined;
+    const serverDownloadBatchId = randomUUID();
     const quotaResult = await acquireSongDownloadQuota(
       added.map((task) => ({
-        ...(serverDownloadBatchId ? { taskId: task.taskId, extra: task.payload.musicServiceExtra } : {}),
+        taskId: task.taskId, extra: task.payload.musicServiceExtra,
         source: task.source,
         songId: task.songId,
         name: task.name,
@@ -155,9 +154,7 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
         quotaExceeded: quotaResult,
       };
     }
-    if (serverDownloadBatchId) {
-      for (const task of added) task.serverDownloadBatchId = serverDownloadBatchId;
-    }
+    for (const task of added) task.serverDownloadBatchId = serverDownloadBatchId;
   }
   repo().enqueue(added); schedule(); return result;
 }
@@ -309,7 +306,26 @@ async function execute(task: PersistedDownloadTask, run: Active) {
     let complete = task.transferComplete;
     if (complete) { try { await validateAudio(managedPartPath(task.taskId),task.totalBytes); } catch { complete=false; task.transferComplete=false; } }
     if (!complete) {
-      // 不保存 URL；每次执行都重新授权并取链。
+      // 历史本地任务恢复时补齐预检，不再使用旧直连协议。
+      if (!task.serverDownloadBatchId) {
+        const revision = identityRevision();
+        const batchId = randomUUID();
+        const prepared = await acquireSongDownloadQuota([{
+          taskId: task.taskId, source: task.source, songId: task.songId, name: task.name,
+          singer: typeof task.payload.singer === "string" ? task.payload.singer : "",
+          album: typeof task.payload.album === "string" ? task.payload.album : "",
+          cover: typeof task.payload.cover === "string" ? task.payload.cover : "",
+          durationMs: typeof task.payload.durationMs === "number" ? task.payload.durationMs : typeof task.payload.duration === "number" ? Math.round(task.payload.duration * 1000) : undefined,
+          qualityKey: task.qualityKey, extra: task.payload.musicServiceExtra,
+        }], batchId);
+        if (!prepared.allowed) throw new DownloadFailure("下载配额不足");
+        if (run.controller.signal.aborted) throw run.controller.signal.reason;
+        if (revision !== identityRevision()) throw new DownloadFailure("账号已变化，请重新确认下载");
+        task.serverDownloadBatchId = batchId;
+        task.serverDownloadTaskId = task.taskId;
+        checkpoint(task);
+      }
+      // 不保存 URL；每次重新取链都按新发放计次。
       const resolved = await resolveDownloadUrlForTask(task, run.controller.signal);
       if (!resolved.url) throw new DownloadFailure("播放地址为空",true);
       if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");

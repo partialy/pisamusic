@@ -67,8 +67,6 @@ export type BootstrapConfig = {
   endpoints: Record<string, string>;
   musicService?: BootstrapMusicService;
   musicSources?: BootstrapMusicSources;
-  musicLinkProxy?: { desktop?: string[] };
-  musicLinkDownload?: { desktop?: string[] };
   batchDownload?: BootstrapBatchDownloadConfig;
   userPermissions?: BootstrapUserPermissions;
   gatewaySign?: GatewaySignConfig;
