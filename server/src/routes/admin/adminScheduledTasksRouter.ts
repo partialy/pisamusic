@@ -16,14 +16,14 @@ function route(action: (req: Request) => Promise<unknown>) {
   };
 }
 const paging = (req: Request) => {
-  const page = Math.max(1, Math.min(100000, Math.floor(Number(req.query.page) || 1)));
-  const size = Math.max(1, Math.min(100, Math.floor(Number(req.query.size) || 20)));
-  return { offset: (page - 1) * size, size };
+  const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));
+  const size = Math.max(1, Math.min(100, Math.floor(Number(req.query.limit) || 20)));
+  return { offset, size };
 };
 adminScheduledTasksRouter.get("/", route(async req => {
   const { offset, size } = paging(req);
   const result = await new ScheduledTaskStore(getAppDb()).page(offset, size);
-  return { rows: result.rows.map(publicTask), total: result.total };
+  return { list: result.rows.map(publicTask), total: result.total, offset, limit: size, hasMore: offset + size < result.total };
 }));
 adminScheduledTasksRouter.post("/", route(req => createScheduledTask(req.body)));
 adminScheduledTasksRouter.get("/:id", route(async req => {
@@ -35,7 +35,8 @@ adminScheduledTasksRouter.get("/:id", route(async req => {
 }));
 adminScheduledTasksRouter.get("/:id/runs", route(async req => {
   const { offset, size } = paging(req);
-  return new ScheduledTaskStore(getAppDb()).runs(String(req.params.id), offset, size);
+  const result = await new ScheduledTaskStore(getAppDb()).runs(String(req.params.id), offset, size);
+  return { list: result.rows, total: result.total, offset, limit: size, hasMore: offset + size < result.total };
 }));
 adminScheduledTasksRouter.post("/:id/control", route(async req => {
   const { revision, action } = req.body ?? {};

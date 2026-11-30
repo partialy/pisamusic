@@ -15,13 +15,13 @@ export default function ScheduledTasksPage() {
   const type = Form.useWatch("type", form), mode = Form.useWatch("mode",form), schedule = Form.useWatch("scheduleType",form), source = Form.useWatch("source",form);
   const [accounts,setAccounts] = useState<CredentialRow[]>([]);
   const [detail,setDetail] = useState<{task:TaskRow;session:ProbeSession|null} | null>(null), [runs,setRuns] = useState<TaskRun[]>([]), [runTotal,setRunTotal] = useState(0), [runPage,setRunPage] = useState(1);
-  const load = useCallback(async () => { setLoading(true); try { const data = await getTasks(page,20); setRows(data.rows); setTotal(data.total); } catch(e) { message.error((e as Error).message); } finally { setLoading(false); } },[page]);
+  const load = useCallback(async () => { setLoading(true); try { const data = await getTasks(page,20); setRows(data.list); setTotal(data.total); } catch(e) { message.error((e as Error).message); } finally { setLoading(false); } },[page]);
   useEffect(() => { void load(); },[load]);
   useEffect(() => {
     if (!open) return;
     Promise.all([getCredentials("kg",0,100),getCredentials("wy",0,100)]).then(data=>setAccounts(data.flatMap(d=>d.list))).catch(()=>message.error("账号加载失败"));
   },[open]);
-  const show = async (id: string, p = 1) => { try { const [d,r]=await Promise.all([getTaskDetail(id),getTaskRuns(id,p,20)]); setDetail(d);setRuns(r.rows);setRunTotal(r.total);setRunPage(p); } catch(e){message.error((e as Error).message);} };
+  const show = async (id: string, p = 1) => { try { const [d,r]=await Promise.all([getTaskDetail(id),getTaskRuns(id,p,20)]); setDetail(d);setRuns(r.list);setRunTotal(r.total);setRunPage(p); } catch(e){message.error((e as Error).message);} };
   const submit = async () => {
     const values = await form.validateFields(); setSaving(true);
     try {

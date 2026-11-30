@@ -16,8 +16,8 @@ async function request<T>(path: string, init?: RequestInit) {
   if (!res.ok || !result.success || result.data == null) throw new Error(result.msg || "定时任务操作失败");
   return result.data;
 }
-export const getTasks = (page: number, size: number) => request<{rows: TaskRow[]; total: number}>("?page=" + page + "&size=" + size);
+export const getTasks = (page: number, size: number) => request<{list: TaskRow[]; total: number}>("?offset=" + (page-1)*size + "&limit=" + size);
 export const createTask = (body: unknown) => request<TaskRow>("", { method: "POST", body: JSON.stringify(body) });
 export const controlTask = (row: TaskRow, action: string) => request<TaskRow>("/" + encodeURIComponent(row.id) + "/control", {method:"POST", body:JSON.stringify({revision:row.revision,action})});
 export const getTaskDetail = (id: string) => request<{task: TaskRow; session: ProbeSession | null}>("/" + encodeURIComponent(id));
-export const getTaskRuns = (id: string, page: number, size: number) => request<{rows:TaskRun[];total:number}>("/" + encodeURIComponent(id) + "/runs?page=" + page + "&size=" + size);
+export const getTaskRuns = (id: string, page: number, size: number) => request<{list:TaskRun[];total:number}>("/" + encodeURIComponent(id) + "/runs?offset=" + (page-1)*size + "&limit=" + size);

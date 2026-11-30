@@ -15,4 +15,4 @@
 列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision、冷却与时间字段和计数，不含 Cookie。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
 设置默认 kgMode/wyMode=round-robin，wyOs=android，wyAppver=9.6.22；模式支持 priority。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 
-已接入 KG/WY 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。定时任务接入待后续阶段。
+已接入 KG/WY 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），实际结果见定时任务执行记录。

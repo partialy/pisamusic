@@ -9,6 +9,7 @@
 
 ## 模块快速导航
 
+- [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。
 - [音源凭据管理](./admin/musicCredentials.md)：KG/WY 托管账号、Cookie 写入及平台级配置。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
