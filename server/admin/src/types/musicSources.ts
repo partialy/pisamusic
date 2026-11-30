@@ -62,6 +62,9 @@ export type MusicLinkCachePolicy = {
   defaultMinutes: number;
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
+  kgPersistence: boolean;
+  kgDfid: string;
+  mediaHosts: string[];
 };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;

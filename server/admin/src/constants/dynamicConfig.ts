@@ -19,12 +19,6 @@ export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
     content: "<p>如有问题，请通过应用内「意见反馈」联系我们。</p>",
   },
   {
-    name: "下载配额说明",
-    id: "quote_explain",
-    type: "html",
-    content: "<p>下载配额用于减少短时间批量下载触发音源限流。如需更多次数，请查看${pageName}。</p>",
-  },
-  {
     name: "兑换规则",
     id: "redeem_rule",
     type: "html",
