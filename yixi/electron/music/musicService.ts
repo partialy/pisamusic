@@ -27,6 +27,8 @@ import {
   getMusicServiceUrl,
   getMusicServiceLyrics,
   searchMusicService,
+  searchMusicServicePlaylists,
+  getMusicServicePlaylistTracks,
 } from "./musicServiceClient";
 import { toSourceQualityParams } from "./quality";
 import {
@@ -250,6 +252,12 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
 }
 
 export async function searchPlaylists(params: PlaylistSearchParams) {
+  if (isMusicServiceSource(params.source)) {
+    const source = params.source;
+    const rows = (params.page ?? 1) === 1 ? await searchMusicServicePlaylists(source, params.keywords, params.pageSize ?? 20) : [];
+    const items = rows.map(row => ({ id: row.id!, source, name: row.name || row.id!, desc: row.description || "", cover: row.cover?.startsWith("//") ? "https:" + row.cover : row.cover || "", tags: [], song_count: row.track_count ?? undefined, play_count: row.play_count ?? undefined }));
+    return { route: "music-service", items, hasMore: false };
+  }
   const endpoints = await getRuntimeEndpointsCached();
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 30;
@@ -384,6 +392,10 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
 }
 
 export async function getPlaylistTracks(params: PlaylistTracksParams) {
+  if (isMusicServiceSource(params.source)) {
+    const tracks = await getMusicServicePlaylistTracks(params.source, params.id);
+    return { route: "music-service", items: tracks.map(track => ({ ...track, duration: track.durationMs })), hasMore: false };
+  }
   const endpoints = await getRuntimeEndpointsCached();
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 30;

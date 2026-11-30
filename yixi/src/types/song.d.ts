@@ -46,7 +46,7 @@ export interface CommonPlaylist {
   coverResource?: { resourceId: string } | null;
   coverPreset?: string | null;
   id: string;
-  source: "kg" | "qq" | "wy" | "kw" | "local";
+  source: Exclude<AllSongSource, "cloud">;
   name: string;
   desc: string;
   cover: string;

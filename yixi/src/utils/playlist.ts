@@ -5,7 +5,8 @@ type PlaylistSource = CommonPlaylist["source"];
 type CountValue = number | string;
 type PlaylistInput = Record<string, unknown> | Partial<CommonPlaylist> | null | undefined;
 
-const playlistSources: PlaylistSource[] = ["kg", "qq", "wy", "kw", "local"];
+import { MUSIC_SERVICE_SOURCES } from "@/musicQuality/musicSourceRuntime";
+const playlistSources: PlaylistSource[] = ["kg", "wy", "local", ...MUSIC_SERVICE_SOURCES];
 
 export function normalizePlaylist(input: PlaylistInput): CommonPlaylist {
   const raw = (input ?? {}) as Record<string, unknown>;

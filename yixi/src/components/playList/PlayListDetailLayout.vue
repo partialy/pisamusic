@@ -134,7 +134,8 @@ import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import SongList from "@/components/list/SongList.vue";
 import { resolveDynamicBatchSize } from "@/utils/playlistTracks";
 
-type DetailOrigin = "kg" | "wy" | "local";
+import { isMusicServiceSource, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+type DetailOrigin = "kg" | "wy" | "local" | MusicServiceSource;
 
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
@@ -249,10 +250,11 @@ const detailCover = computed(() => {
 });
 
 function getDetailOrigin(): DetailOrigin {
-  return route.query.origin === "wy" || route.query.origin === "local" ? route.query.origin : "kg";
+  const origin = typeof route.query.origin === "string" ? route.query.origin : null;
+  return origin === "wy" || origin === "local" || isMusicServiceSource(origin) ? origin : "kg";
 }
 
-const convertDetail = (origin: Exclude<DetailOrigin, "local">) => {
+const convertDetail = (origin: "kg" | "wy") => {
   if (origin != "wy") {
     if (!kgListDetail.value) return;
     listDetail.value = convertor.KG.convertKGPlaylist(
@@ -321,6 +323,17 @@ const getListDetail = async (request: DetailRequest) => {
     return;
   }
 
+  if (isMusicServiceSource(origin)) {
+    const result = await getPlaylistTracks<{ items: Song[] }>({ source: origin, id });
+    if (!isCurrentDetailRequest(request)) return;
+    const saved = collector.playlists.find(item => item.id === id && item.source === origin);
+    const declared = Number(route.query.songCount || saved?.song_count || 0);
+    listDetail.value = { id, source: origin, name: String(route.query.name || saved?.name || id), desc: [String(route.query.desc || saved?.desc || ""), declared > 0 && declared !== result.items.length ? "已返回 " + result.items.length + " 首，声明共 " + declared + " 首" : ""].filter(Boolean).join("\n"), cover: String(route.query.cover || saved?.cover || ""), tags: saved?.tags || [], song_count: declared || result.items.length };
+    localSongCache.value = result.items;
+    page.value.total = result.items.length;
+    return;
+  }
+
   if (origin == "wy") {
     const res: any = await getPlaylistDetail({
       source: "wy",
@@ -345,7 +358,7 @@ const getListDetail = async (request: DetailRequest) => {
 
 let initialRawCount = 0;
 const getSongList = async (batchSize: number, request: DetailRequest) => {
-  const initialSongs = await fetchPlaylistSongs(0, batchSize, request);
+  const initialSongs = isMusicServiceSource(request.origin) ? localSongCache.value : await fetchPlaylistSongs(0, batchSize, request);
   if (!isCurrentDetailRequest(request)) return;
   initialRawCount = initialSongs.length;
   songList.value = initialSongs;
@@ -367,6 +380,7 @@ const fetchPlaylistSongs = async (offset: number, pageSize: number, request = ca
     return localSongCache.value.slice(offset, offset + pageSize);
   }
 
+  if (isMusicServiceSource(origin)) return localSongCache.value.slice(offset, offset + pageSize);
   if (origin == "wy") {
     const res: any = await getPlaylistTracks({
       source: "wy",

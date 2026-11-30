@@ -363,7 +363,7 @@ const musicApiIpc = {
   searchSuggest: (payload: { source?: "wy"; keywords: string }) =>
     ipcRenderer.invoke("music:search-suggest", cloneIpcPayload(payload)),
   searchPlaylists: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     keywords: string;
     page?: number;
     pageSize?: number;
@@ -394,7 +394,7 @@ const musicApiIpc = {
   getPlaylistDetail: (payload: { source: "kg" | "wy"; id: string }) =>
     ipcRenderer.invoke("music:playlist-detail", cloneIpcPayload(payload)),
   getPlaylistTracks: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     id: string;
     offset?: number;
     page?: number;

@@ -17,7 +17,7 @@ export type MusicSuggestParams = {
 };
 
 export type PlaylistSearchParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
@@ -54,7 +54,7 @@ export type PlaylistDetailParams = {
 };
 
 export type PlaylistTracksParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;

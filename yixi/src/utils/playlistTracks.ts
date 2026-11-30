@@ -15,10 +15,15 @@ export function resolveDynamicBatchSize(totalCount: number): number {
   return Math.min(200, Math.max(50, Math.ceil(totalCount / 3)));
 }
 
+import { isMusicServiceSource } from "@/musicQuality/musicSourceRuntime";
 type SupportedPlaylistSource = "kg" | "wy" | "local";
 type NetworkPlaylistSource = Exclude<SupportedPlaylistSource, "local">;
 
 export async function fetchAllPlaylistTracks(playlist: CommonPlaylist): Promise<Song[]> {
+  if (isMusicServiceSource(playlist.source)) {
+    const result = await getPlaylistTracks<{ items: Song[] }>({ source: playlist.source, id: playlist.id });
+    return result.items;
+  }
   const source = assertSupportedSource(playlist.source);
   if (source === "local") {
     return listMinePlaylistSongs(playlist.id);

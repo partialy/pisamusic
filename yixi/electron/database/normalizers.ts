@@ -1,5 +1,5 @@
 import { normalizeCoverOriginal } from "../../src/utils/songCoverUrl";
-import { sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
+import { sanitizeMusicServiceExtra, isMusicServiceSource } from "../../src/musicQuality/musicSourceRuntime";
 import type { PlaylistSnapshot, PlaylistSource, TrackSnapshot } from "./types";
 
 export function favoriteKey(source: string, id: string) {
@@ -55,7 +55,7 @@ export function normalizePlaylistSource(source: unknown) {
 }
 
 export function isPlaylistSource(source: string): source is PlaylistSource {
-  return source === "kg" || source === "wy" || source === "kw" || source === "qq" || source === "local";
+  return source === "kg" || source === "wy" || source === "local" || isMusicServiceSource(source);
 }
 
 export function normalizeCoverSize(value: unknown): PlaylistSnapshot["coverSize"] | undefined {

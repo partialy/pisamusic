@@ -69,7 +69,7 @@ type TrackSnapshot = {
   musicServiceExtra?: Record<string, string>;
 };
 
-type PlaylistSource = "kg" | "wy" | "kw" | "qq" | "local";
+type PlaylistSource = "kg" | "wy" | "local" | "kw" | "qq" | "soda" | "migu" | "qianqian" | "fivesing" | "bilibili" | "apple" | "jamendo" | "joox";
 
 type PlaylistSnapshot = {
   coverResource?: { resourceId: string } | null;
@@ -558,7 +558,7 @@ type MusicSuggestParams = {
 };
 
 type PlaylistSearchParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
@@ -600,7 +600,7 @@ type PlaylistDetailParams = {
 };
 
 type PlaylistTracksParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;

@@ -14,7 +14,7 @@ export type MusicSearchPayload = {
 };
 
 export type PlaylistSearchPayload = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
@@ -88,7 +88,7 @@ export async function getPlaylistDetail<T = any>(payload: {
 }
 
 export async function getPlaylistTracks<T = any>(payload: {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;

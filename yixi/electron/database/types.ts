@@ -104,7 +104,7 @@ export type QueueSnapshot = {
   updatedAt: string;
 };
 
-export type PlaylistSource = "kg" | "wy" | "kw" | "qq" | "local";
+export type PlaylistSource = "kg" | "wy" | "local" | "kw" | "qq" | "soda" | "migu" | "qianqian" | "fivesing" | "bilibili" | "apple" | "jamendo" | "joox";
 
 export type PlaylistSnapshot = {
   id: string;
