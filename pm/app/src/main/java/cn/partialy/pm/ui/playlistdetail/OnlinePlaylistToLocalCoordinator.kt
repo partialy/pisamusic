@@ -37,7 +37,7 @@ class OnlinePlaylistToLocalCoordinator(
         }
     }
 
-    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>) = model.request(playlist, initial)
+    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>, snapshotComplete: Boolean = false) = model.request(playlist, initial, snapshotComplete)
 
     override fun onStop(owner: LifecycleOwner) = dismiss()
 

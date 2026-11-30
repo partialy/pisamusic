@@ -292,7 +292,7 @@ class PlaylistCollectionManager @Inject constructor(
                 require(playlist.type != CollectedPlaylistType.LOCAL) {
                     "use createLocalPlaylist for local playlists"
                 }
-                if (playlist.id.isBlank()) {
+                if (playlist.id.isBlank() || (playlist.type == CollectedPlaylistType.FIVESING && !MusicSourceRuntime.can(SongType.FIVESING, MusicCapability.PLAYLIST_TRACKS))) {
                     skipped++
                     continue
                 }

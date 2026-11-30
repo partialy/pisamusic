@@ -35,7 +35,9 @@ object PlaylistActionBottomSheet {
                 })
             }
             val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
-            if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank()) {
+            val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
+            val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)
+            if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank() && (favoriteTarget != null || canCollect)) {
                 add(ActionMenuItem(
                     iconRes = if (favoriteTarget == null) R.drawable.ic_love_24 else R.drawable.ic_love_fill_24,
                     text = activity.getString(

@@ -14,6 +14,8 @@ class MusicServicePlaylistLinkTest {
             MusicServiceSource.MIGU to "https://music.migu.cn/v5/#/playlist?playlistId=135765874&playlistType=ordinary",
             MusicServiceSource.QIANQIAN to "https://music.91q.com/songlist/309749",
             MusicServiceSource.BILIBILI to "https://www.bilibili.com/video/BV1BZbSzZEGT",
+            MusicServiceSource.JAMENDO to "https://www.jamendo.com/playlist/11696",
+            MusicServiceSource.FIVESING to "http://5sing.kugou.com/54366916/dj/56ace0c4482b861d20f135e9.html",
             MusicServiceSource.APPLE to "https://music.apple.com/us/playlist/taylor-swift-essentials/pl.3950454ced8c45a3b0cc693c2a7db97b",
         )
         samples.forEach { (source, link) -> assertEquals(source, MusicServicePlaylistLinkParser.parse("分享 $link。")?.source) }

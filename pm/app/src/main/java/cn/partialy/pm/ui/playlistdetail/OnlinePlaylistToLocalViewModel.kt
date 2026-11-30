@@ -42,14 +42,16 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
     private var playlist: CanonicalPlaylist? = null
     private var initial = emptyList<SongInfo>()
+    private var completeSnapshot = false
     private var expectedGeneration: Long = AccountSessionStore.libraryGeneration
     private var job: Job? = null
 
-    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>) {
+    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>, snapshotComplete: Boolean = false) {
         if (mutableState.value.stage != PlaylistConversionStage.IDLE) return
         if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy") && cn.partialy.pm.network.musicservice.MusicServiceSource.entries.none { it.platform == playlist.source }) return
         this.playlist = playlist.copy()
         this.initial = initial.map { it.copy() }
+        this.completeSnapshot = snapshotComplete
         this.expectedGeneration = AccountSessionStore.libraryGeneration
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.CONFIRMING)
     }
@@ -72,8 +74,8 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING)
         job = viewModelScope.launch {
             try {
-                var result: OnlinePlaylistLoadState? = null
-                loader.load(source, metadata.id, metadata.song_count, seed) { loaded ->
+                var result: OnlinePlaylistLoadState? = if (completeSnapshot) OnlinePlaylistLoadState(seed, complete = true, readCount = seed.size) else null
+                if (!completeSnapshot) loader.load(source, metadata.id, metadata.song_count, seed) { loaded ->
                     withContext(Dispatchers.Main.immediate) {
                         result = loaded
                         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING,
@@ -125,6 +127,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
     private fun reset() {
         playlist = null
         initial = emptyList()
+        completeSnapshot = false
         mutableState.value = PlaylistConversionState()
     }
 }

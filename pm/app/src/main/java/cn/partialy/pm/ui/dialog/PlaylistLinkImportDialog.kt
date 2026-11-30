@@ -96,6 +96,7 @@ object PlaylistLinkImportDialog {
                 }
                 binding.linkInputLayout.error = null
                 setBusy(dialog, true)
+                val libraryGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
                 request = activity.lifecycleScope.launch {
                     try {
                         // 请求只准备导航动作；确认弹窗仍存活后才执行，防止取消后的迟到跳转。
@@ -126,13 +127,13 @@ object PlaylistLinkImportDialog {
                                     val open: () -> Unit = {
                                         cn.partialy.pm.activity.MusicServicePlaylistDetailActivity.start(activity, target.source.platform, id,
                                             meta.name.orEmpty(), meta.cover.orEmpty(), meta.description.orEmpty(), songs.size,
-                                            snapshotToken = cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore.put(songs))
+                                            snapshotToken = cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore.put(songs, target.source.songType, id))
                                     }
                                     open
                                 }
                             }
                         }
-                        if (closed || activity.isFinishing || activity.isDestroyed) return@launch
+                        if (closed || activity.isFinishing || activity.isDestroyed || libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) return@launch
                         openPlaylist()
                         dialog.dismiss()
                     } catch (error: kotlinx.coroutines.TimeoutCancellationException) {

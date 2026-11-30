@@ -48,6 +48,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     private var miniPlayer: HomeMiniPlayerBinder? = null
     private lateinit var source: MusicServiceSource
     private lateinit var playlist: CollectedPlaylist
+    private val libraryGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
     private var loaded = false
     private var complete = false
     private val sourceId get() = "${source.platform}:${playlist.id}"
@@ -94,11 +95,12 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         binding.shareButton.isVisible = MusicSourceRuntime.can(source.songType, MusicCapability.SHARE)
         binding.shareButton.setOnClickListener { ShareBottomSheet.showPlaylist(this, playlist.toCanonicalPlaylist()) }
         binding.moreButton.setOnClickListener {
+            if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return@setOnClickListener }
             PlaylistActionBottomSheet.show(this, playlist.toCanonicalPlaylist(),
                 deleteTarget = manager.getCollectedPlaylist(playlist.type, playlist.id),
                 manager = manager, onDeleted = { finishAnimated() },
                 onConvertToLocal = if (complete && MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST)) {
-                    { conversion.request(playlist.toCanonicalPlaylist(), adapter.currentSongs) }
+                    { conversion.request(playlist.toCanonicalPlaylist(), adapter.currentSongs, snapshotComplete = true) }
                 } else null)
         }
         miniPlayer = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
@@ -110,8 +112,8 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         adapter.showInitialLoading()
         lifecycleScope.launch {
             try {
-                val snapshot = OnlinePlaylistBatchSessionStore.get(intent.getStringExtra("snapshotToken"))
-                val songs = snapshot.ifEmpty { repository.playlistTracks(source, playlist.id).map { it.toSongInfo() } }
+                val snapshot = OnlinePlaylistBatchSessionStore.getComplete(intent.getStringExtra("snapshotToken"), source.songType, playlist.id)
+                val songs = snapshot ?: repository.playlistTracks(source, playlist.id).map { it.toSongInfo() }
                 complete = true
                 playlist = playlist.copy(count = songs.size)
                 loaded = true
@@ -132,17 +134,20 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private fun openBatch(selected: String? = null) {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         if (!loaded || adapter.currentSongs.isEmpty()) return
         OnlinePlaylistBatchActivity.start(this, source.songType, playlist.id, playlist.name,
-            adapter.currentSongs, adapter.currentSongs.size, selected)
+            adapter.currentSongs, adapter.currentSongs.size, selected, snapshotComplete = complete)
     }
 
     private fun syncCollection() {
         val collected = manager.isCollected(playlist.type, playlist.id)
-        header.updateCollectionState(true, collected || MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS), collected)
+        val canCollect = MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS)
+        header.updateCollectionState(collected || canCollect, collected || canCollect, collected)
     }
 
     private fun toggleCollect() {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         if (manager.isCollected(playlist.type, playlist.id)) manager.removePlaylist(playlist.type, playlist.id)
         else if (MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS)) manager.addNetworkPlaylist(playlist)
         syncCollection()

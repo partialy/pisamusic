@@ -21,6 +21,8 @@ object MusicServicePlaylistLinkParser {
                 host == "music.91q.com" && path.matches(Regex("/songlist/\\d+/?")) -> MusicServiceSource.QIANQIAN
                 host in setOf("bilibili.com", "www.bilibili.com") && path.matches(Regex("/video/BV[a-zA-Z0-9]+/?")) -> MusicServiceSource.BILIBILI
                 host == "music.apple.com" && path.matches(Regex("/[a-z]{2}/playlist/.+/pl\\.[a-zA-Z0-9.-]+/?")) -> MusicServiceSource.APPLE
+                host in setOf("jamendo.com", "www.jamendo.com") && path.matches(Regex("/playlist/\\d+/?")) -> MusicServiceSource.JAMENDO
+                host == "5sing.kugou.com" && path.matches(Regex("/\\d+/dj/[a-fA-F0-9]{24}\\.html")) -> MusicServiceSource.FIVESING
                 else -> continue
             }
             return MusicServicePlaylistLink(source, uri.toASCIIString())
