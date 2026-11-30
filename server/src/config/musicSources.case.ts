@@ -99,3 +99,14 @@ test("验证过的歌单解析与曲目能力独立开放", () => {
   assert.ok(sources.jamendo.capabilities.includes("playlistTracks"));
   assert.ok(!sources.jamendo.capabilities.includes("playlistSearch"));
 });
+
+test("QQ 个人账号登录独立受控", () => {
+  const cfg = defaults(); cfg.sources.qq.enabled = true;
+  const before = effectiveMusicSources(cfg).sources;
+  assert.ok(before.qq.capabilities.includes("accountLogin"));
+  for (const [id, item] of Object.entries(before)) if (id !== "qq") assert.ok(!item.capabilities.includes("accountLogin"));
+  cfg.sources.qq.disabledCapabilities = ["accountLogin"];
+  const after = effectiveMusicSources(cfg).sources.qq;
+  assert.ok(!after.capabilities.includes("accountLogin"));
+  assert.ok(after.capabilities.includes("playlistTracks"));
+});

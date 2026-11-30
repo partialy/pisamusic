@@ -8,7 +8,7 @@ const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spoti
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
 export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES, "cloud"] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
-export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"] as const;
+export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"] as const;
 export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
 
 const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
@@ -16,7 +16,7 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   kg: [...stable, "playlistCategories", "playlistCategory"],
   wy: [...stable, "playlistCategories", "playlistCategory"],
   kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
-  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"],
+  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],
   soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],

@@ -25,7 +25,7 @@ export const musicCapabilityLabels = {
   search: "单曲搜索", play: "播放", quality: "选音质", download: "下载",
   lyrics: "歌词", favorite: "收藏", playlist: "歌单", share: "分享",
   playlistSearch: "在线歌单搜索", playlistTracks: "在线歌单曲目", playlistParse: "在线歌单解析",
-  playlistRecommended: "在线歌单推荐", playlistCategories: "在线歌单分类", playlistCategory: "分类歌单列表",
+  playlistRecommended: "在线歌单推荐", playlistCategories: "在线歌单分类", playlistCategory: "分类歌单列表", accountLogin: "个人账号登录",
 };
 export type MusicCapability = keyof typeof musicCapabilityLabels;
 export type MusicSourceConfig = {
