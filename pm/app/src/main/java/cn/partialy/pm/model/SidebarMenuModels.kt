@@ -46,6 +46,7 @@ data class SidebarMenuItemDto(
     val iconType: String = "none",
     val iconValue: String = "",
     val badgeType: String = "none",
+    val badgeRule: SidebarBadgeRuleDto = SidebarBadgeRuleDto(),
     val subtitleText: String = "",
     val badgeVersion: Int = 1,
     val openType: String = "web",

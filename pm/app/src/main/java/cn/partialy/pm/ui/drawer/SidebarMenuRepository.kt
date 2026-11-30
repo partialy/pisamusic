@@ -9,12 +9,20 @@ import cn.partialy.pm.model.SidebarMenuItemDto
 import cn.partialy.pm.utils.localdata.AppConfigStore
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val BADGE_CLOCK_INTERVAL_MS = 60_000L
 
 interface SidebarMenuCache {
     fun readConfigJson(): String?
@@ -100,6 +108,7 @@ data class SidebarMenuUiState(
     val listSections: List<SidebarListSectionDto> = emptyList(),
     val gridSection: SidebarGridSectionDto = SidebarGridSectionDto(),
     val dismissedBadgeKeys: Set<String> = emptySet(),
+    val nowMillis: Long = System.currentTimeMillis(),
     val updatedAt: Long = 0L,
 ) {
     val hasListSections: Boolean
@@ -108,6 +117,7 @@ data class SidebarMenuUiState(
     val hasGridItems: Boolean
         get() = !isLocalMode && gridSection.enabled && gridSection.items.isNotEmpty()
 
+    /** 三条杠汇总红点：横栏与宫格中存在任意按规则可见的红点 */
     val hasUnreadOnceRedDot: Boolean
         get() {
             if (isLocalMode) return false
@@ -119,10 +129,7 @@ data class SidebarMenuUiState(
                 }
                 if (hasGridItems) addAll(gridSection.items)
             }
-            return visibleItems.any { item ->
-                item.badgeType == BADGE_DOT_ONCE &&
-                    badgeKey(item) !in dismissedBadgeKeys
-            }
+            return visibleItems.any { item -> shouldShowRedDot(item) }
         }
 
     fun findBuiltin(key: String): SidebarBuiltinItemDto {
@@ -130,7 +137,15 @@ data class SidebarMenuUiState(
             ?: SidebarBuiltinItemDto(key = key, enabled = true, name = "", iconType = "default", iconValue = "")
     }
 
+    /** 红点显隐唯一入口：规则命中窗口且本周期未点击才显示，否则兼容旧 badgeType。 */
     fun shouldShowRedDot(item: SidebarMenuItemDto): Boolean {
+        if (isLocalMode) return false
+        if (SidebarBadgeRuleResolver.isRuleMode(item.badgeRule)) {
+            if (!SidebarBadgeRuleResolver.isVisible(item.badgeRule, nowMillis)) return false
+            val dismissKey = SidebarBadgeRuleResolver.dismissKey(item, nowMillis)
+            // scheduled：点击后本周期隐藏，跨周期键失效自动重现；always：恒显示、不受点击影响
+            return dismissKey == null || dismissKey !in dismissedBadgeKeys
+        }
         return when (item.badgeType) {
             BADGE_DOT_ALWAYS -> true
             BADGE_DOT_ONCE -> badgeKey(item) !in dismissedBadgeKeys
@@ -166,6 +181,25 @@ class SidebarMenuRepository(
     private val _state = MutableStateFlow(buildUiState())
     val state: StateFlow<SidebarMenuUiState> = _state.asStateFlow()
 
+    private val badgeClockScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        // 进程内定时重算：红点按小时/天/周/月窗口显隐，不请求网络、不落盘
+        badgeClockScope.launch {
+            while (isActive) {
+                delay(BADGE_CLOCK_INTERVAL_MS)
+                recomputeForNow()
+            }
+        }
+    }
+
+    /** 按当前时间重算全部红点规则并重发状态（回前台、定时 tick 后调用）。 */
+    fun recomputeForNow() {
+        synchronized(lock) {
+            _state.value = buildUiState()
+        }
+    }
+
     fun setLocalMode(enabled: Boolean) {
         synchronized(lock) {
             if (localMode == enabled) return
@@ -185,6 +219,22 @@ class SidebarMenuRepository(
     }
 
     fun markItemClicked(item: SidebarMenuItemDto) {
+        // 先刷新状态时间，保证判定与写入使用同一时刻（0 点 / 整点边界）
+        recomputeForNow()
+        val nowMs = _state.value.nowMillis
+        val ruleKey = SidebarBadgeRuleResolver.dismissKey(item, nowMs)
+        if (ruleKey != null) {
+            synchronized(lock) {
+                val prefix = "${item.id}:${item.badgeVersion}:"
+                // 同一 item 只保留当前周期消除键，跨周期旧键自动清理
+                val updated = dismissedKeys.filterNot { it.startsWith(prefix) }.toSet() + ruleKey
+                dismissedKeys = updated
+                runCatching { cache.writeDismissedBadgeKeys(updated) }
+                _state.value = buildUiState()
+            }
+            return
+        }
+        if (item.badgeRule.mode == SidebarBadgeRuleResolver.MODE_ALWAYS) return
         if (item.badgeType != SidebarMenuUiState.BADGE_DOT_ONCE) return
         val key = SidebarMenuUiState.badgeKey(item)
         synchronized(lock) {
@@ -275,6 +325,7 @@ class SidebarMenuRepository(
                 listSections = emptyList(),
                 gridSection = SidebarGridSectionDto(),
                 dismissedBadgeKeys = dismissedKeys,
+                nowMillis = System.currentTimeMillis(),
                 updatedAt = cachedConfig.updatedAt,
             )
         }
@@ -294,6 +345,7 @@ class SidebarMenuRepository(
             listSections = cachedConfig.listSections,
             gridSection = effectiveGrid,
             dismissedBadgeKeys = dismissedKeys,
+            nowMillis = System.currentTimeMillis(),
             updatedAt = cachedConfig.updatedAt,
         )
     }

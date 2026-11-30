@@ -424,6 +424,8 @@ class MainActivity : BaseDownloadActivity() {
         super.onResume()
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
+        // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
+        sidebarMenuRepository.recomputeForNow()
     }
 
     override fun onDestroy() {
@@ -513,7 +515,6 @@ class MainActivity : BaseDownloadActivity() {
             closeDrawer = ::closeMainDrawer,
             openScan = ::startDrawerQrScan,
             openDiscover = ::showDiscoverContent,
-            businessUnread = { FeedbackUnreadStore.count },
         ).apply {
             render(sidebarMenuRepository.state.value)
         }
@@ -525,8 +526,7 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     /**
-     * 反馈入口红点：业务未读（账号级）驱动，未登录不展示；
-     * 固定抽屉入口与动态菜单中的反馈项共用同一数据源。
+     * 固定抽屉反馈入口的账号级未读红点；动态菜单入口红点只依据后台定时规则，不共用此状态。
      */
     private fun bindFeedbackUnreadDot(binding: MainDrawerContentBinding) {
         fun renderDot() {
@@ -536,11 +536,7 @@ class MainActivity : BaseDownloadActivity() {
         renderDot()
         feedbackUnreadJob?.cancel()
         feedbackUnreadJob = lifecycleScope.launch {
-            FeedbackUnreadStore.total.collect {
-                renderDot()
-                // 动态菜单里的反馈项与固定入口共用同一未读状态
-                drawerDynamicMenusController?.render(sidebarMenuRepository.state.value)
-            }
+            FeedbackUnreadStore.total.collect { renderDot() }
         }
     }
 

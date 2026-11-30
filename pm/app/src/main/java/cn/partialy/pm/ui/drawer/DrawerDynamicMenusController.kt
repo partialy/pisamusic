@@ -50,7 +50,6 @@ class DrawerDynamicMenusController(
     private val closeDrawer: () -> Unit,
     private val openScan: () -> Unit,
     private val openDiscover: () -> Unit,
-    private val businessUnread: () -> Int = { 0 },
 ) {
     private var clickJob: Job? = null
     private var destroyed = false
@@ -115,12 +114,7 @@ class DrawerDynamicMenusController(
         SidebarIconBinder.bindBuiltinIcon(iconView, item, defaultIconResId)
     }
 
-    /** 反馈入口红点同时受后台 dot_once 配置与账号级未读回复驱动 */
-    private fun shouldShowRedDot(state: SidebarMenuUiState, item: SidebarMenuItemDto): Boolean {
-        if (state.shouldShowRedDot(item)) return true
-        val isFeedbackAction = item.openType == SidebarMenuUiState.OPEN_APP_ACTION && item.actionKey == "feedback"
-        return isFeedbackAction && businessUnread() > 0
-    }
+    // 横栏与宫格红点统一由 state 按后台定时规则判定，入口承载的业务不参与判断。
 
     private fun renderListSections(state: SidebarMenuUiState) {
         val container = binding.drawerDynamicListSectionContainer
@@ -151,7 +145,7 @@ class DrawerDynamicMenusController(
                 SidebarIconBinder.bindListIcon(row.itemIcon, item)
                 row.itemTitle.text = item.name
 
-                val showRedDot = shouldShowRedDot(state, item)
+                val showRedDot = state.shouldShowRedDot(item)
                 val showSubtitleText =
                     item.badgeType == SidebarMenuUiState.BADGE_TEXT && item.subtitleText.isNotBlank()
                 row.itemSubtitleText.isVisible = showSubtitleText && !showRedDot
@@ -197,7 +191,7 @@ class DrawerDynamicMenusController(
                 val cell = ItemDrawerGridEntryBinding.inflate(activity.layoutInflater, rowLayout, false)
                 SidebarIconBinder.bindGridIcon(cell.gridIcon, item)
                 cell.gridTitle.text = item.name
-                cell.gridRedDot.isVisible = shouldShowRedDot(state, item)
+                cell.gridRedDot.isVisible = state.shouldShowRedDot(item)
                 cell.root.setOnClickListener { onItemClick(item) }
                 rowLayout.addView(cell.root)
             }
