@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { applyDirectApiEndpoints } from "@/utils/api/directAPI";
-import { applyProxyApiEndpoints } from "@/utils/api/proxyAPI";
 import {
   normalizeBatchDownloadPolicy,
   type BatchDownloadPolicy,
@@ -122,7 +121,6 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     applyEndpoints(endpoints: RuntimeEndpoints) {
       this.endpoints = endpoints;
       applyDirectApiEndpoints(endpoints);
-      applyProxyApiEndpoints(endpoints);
     },
   },
 });

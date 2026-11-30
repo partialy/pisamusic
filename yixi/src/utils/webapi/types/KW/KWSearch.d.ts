@@ -3,8 +3,9 @@ export interface KWSearchResponse {
     data: Array<KWSong>;
 }
 export interface KWSong {
+  cover?: string;
     album: string;
-    album_id: number;
+    album_id: number | null;
     artist: string;
     duration: number;
     name: string;
@@ -12,9 +13,10 @@ export interface KWSong {
     quality: KWQuality;
 }
 export interface KWQuality {
-    lossless: Lossless;
-    exhigh: Exhigh;
-    standard: Standard;
+    hires?: { size: string };
+    lossless?: Lossless;
+    exhigh?: Exhigh;
+    standard?: Standard;
 }
 interface Lossless {
     size: string;

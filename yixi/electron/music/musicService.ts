@@ -10,6 +10,7 @@ import {
   getRuntimeEndpointsCached,
   getStartupServiceState,
   requestSignedGateway,
+  requestSystem,
 } from "../system/systemClient";
 import { pathToFileURL } from "url";
 import { getUserCookie } from "../cookie/cookieService";
@@ -69,8 +70,6 @@ const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
   bilibili: ["high", "standard", "low", null],
 };
 
-const KW_LEGACY_PAGE_SIZE = 10;
-
 export async function searchMusic(params: MusicSearchParams) {
   const endpoints = await getRuntimeEndpointsCached();
   const bootstrap = getCachedBootstrapSync();
@@ -115,7 +114,10 @@ export async function searchMusic(params: MusicSearchParams) {
       if (!getKuwoRouteConfig(bootstrap).legacySearch) {
         throw new Error("酷我旧接口搜索未启用");
       }
-      return searchKwLegacyMerged(endpoints.kwServer, params.keywords, page);
+      const query = new URLSearchParams({ keywords: params.keywords, offset: String((page - 1) * pageSize), limit: String(pageSize) });
+      const response = await requestSystem<{ list: unknown[]; total: number; hasMore: boolean }>("/api/music/v2/kw/song/search?" + query.toString());
+      if (!response.success || !response.data || !Array.isArray(response.data.list)) throw new Error(response.msg || "酷我搜索失败");
+      return { data: response.data.list, total: response.data.total, hasMore: response.data.hasMore };
     }
     case "cloud":
       throw new Error("云盘音乐不支持线上搜索");
@@ -136,52 +138,6 @@ export async function searchMusic(params: MusicSearchParams) {
       };
     }
   }
-}
-
-async function searchKwLegacyMerged(kwServer: string, keywords: string, page: number) {
-  const legacyPage1 = (page - 1) * 2 + 1;
-  const firstRes: any = await requestSignedGateway(
-    buildUrl(kwServer, "/search", {
-      keywords,
-      page: legacyPage1,
-      pagesize: KW_LEGACY_PAGE_SIZE,
-    })
-  );
-  const firstList = Array.isArray(firstRes?.data) ? firstRes.data : [];
-  if (firstList.length < KW_LEGACY_PAGE_SIZE) {
-    return {
-      ...(firstRes && typeof firstRes === "object" ? firstRes : {}),
-      data: dedupeKwLegacyItems(firstList),
-      hasMore: false,
-    };
-  }
-  const secondRes: any = await requestSignedGateway(
-    buildUrl(kwServer, "/search", {
-      keywords,
-      page: legacyPage1 + 1,
-      pagesize: KW_LEGACY_PAGE_SIZE,
-    })
-  ).catch(() => null);
-  const secondList = Array.isArray(secondRes?.data) ? secondRes.data : [];
-  return {
-    ...(firstRes && typeof firstRes === "object" ? firstRes : {}),
-    data: dedupeKwLegacyItems([...firstList, ...secondList]),
-    hasMore: secondList.length >= KW_LEGACY_PAGE_SIZE,
-  };
-}
-
-function dedupeKwLegacyItems(items: any[]) {
-  const seen = new Set<string>();
-  const result: any[] = [];
-  for (const item of items) {
-    const rid = String(item?.rid ?? item?.id ?? "").trim();
-    if (rid) {
-      if (seen.has(rid)) continue;
-      seen.add(rid);
-    }
-    result.push(item);
-  }
-  return result;
 }
 
 async function searchQianqianWithEmptyProbe(keywords: string, page: number, pageSize: number) {

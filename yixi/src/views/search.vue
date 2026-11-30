@@ -337,6 +337,9 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
       const seen = new Set(existing.map((item) => `${item.source}:${item.id}`));
       const deduped = incoming.filter((item) => !seen.has(`${item.source}:${item.id}`));
       songs[tab] = [...existing, ...deduped];
+      if (tab === "kw" || response?.route === "music-service" && incoming.some(item => item.source === "kw")) {
+        if (!deduped.length) nextHasMore = false;
+      }
     } else {
       songs[tab] = incoming;
     }

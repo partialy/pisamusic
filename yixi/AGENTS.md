@@ -567,3 +567,5 @@
 - `electron/music/songComments.ts` 负责主列表富媒体映射与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
 - `SongCommentItem.vue` / `CommentMediaImage.vue` 渲染图片、预览、语音药丸和转写；`commentMedia.ts` 严格校验 CDN、匿名 fetch、禁止重定向、限制响应大小，使用临时 Blob URL 并在释放时回收。
 - `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。
+
+- 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。

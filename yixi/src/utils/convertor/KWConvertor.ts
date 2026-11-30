@@ -8,8 +8,8 @@ export const convertKWSong = (item: KWSong): Song => {
     name: item.name,
     singer: item.artist,
     album: item.album,
-    duration: item.duration > 6000 ? item.duration : item.duration * 1000,
-    cover: "",
+    duration: item.duration * 1000,
+    cover: item.cover || "",
     url: "",
     source: "kw",
     vip: false
