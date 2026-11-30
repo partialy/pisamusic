@@ -120,7 +120,7 @@ const PAGE_SIZE = 30;
 const runtimeConfig = useRuntimeConfigStore();
 const sourceOptions = computed<SelectOption[]>(() => [
   { label: "KG", value: "kg" }, { label: "WY", value: "wy" },
-  ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")).map(source => ({ label: getSourceTagLabel(source), value: source })),
+  ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && (runtimeConfig.can(source, "playlistRecommended") || (source === "qq" && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")))).map(source => ({ label: getSourceTagLabel(source), value: source })),
 ]);
 
 const playbackCommands = usePlaybackCommands();
@@ -229,7 +229,8 @@ async function handleClickTag(tag: PlaylistTag) {
   selectedTag.value = tag;
   searchKey.value = "";
   expandHeader();
-  await loadPlaylists(true);
+  moreLoading.value = false;
+  await loadPlaylists(true, ++requestVersion);
 }
 
 async function reloadSource(source: PlaylistSource) {
@@ -286,8 +287,10 @@ async function loadPlaylists(reset = false, version = requestVersion) {
     const response = await fetchPlaylistPage(source, tag, page);
     if (version !== requestVersion) return;
     const nextPlaylists = convertPlaylistResponse(source, response);
-    playlists.value = reset ? nextPlaylists : playlists.value.concat(nextPlaylists);
-    hasNext.value = getResponseHasNext(source, response, nextPlaylists.length);
+    const old = reset ? [] : playlists.value;
+    const merged = [...new Map([...old, ...nextPlaylists].map(item => [item.id, item])).values()];
+    playlists.value = merged;
+    hasNext.value = merged.length > old.length && getResponseHasNext(source, response, nextPlaylists.length);
     pagination.value.page = page;
   } catch (error) {
     if (version !== requestVersion) return;
@@ -305,7 +308,7 @@ async function loadPlaylists(reset = false, version = requestVersion) {
     if (version === requestVersion) {
       initialLoading.value = false;
       setTimeout(() => {
-        moreLoading.value = false;
+        if (version === requestVersion) moreLoading.value = false;
       }, 300);
     }
   }
@@ -343,7 +346,7 @@ function convertPlaylistResponse(source: PlaylistSource, response: any): CommonP
 }
 
 function getResponseHasNext(source: PlaylistSource, response: any, loadedCount: number) {
-  if (isMusicServiceSource(source)) return false;
+  if (isMusicServiceSource(source)) return Boolean(response?.hasMore);
   if (source === "wy") return Boolean(response?.more);
   if (typeof response?.data?.has_next === "number") return response.data.has_next === 1;
   return loadedCount >= pagination.value.pageSize;

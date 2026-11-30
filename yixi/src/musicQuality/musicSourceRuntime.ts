@@ -201,6 +201,11 @@ export function canMusicSource(
   if (!source) return false;
   if (capability.startsWith("playlist") && capability !== "playlist") {
     const cfg = bootstrap?.musicSources?.sources?.[source];
+    if (capability === "playlistCategories" || capability === "playlistCategory") {
+      if (!["kg", "wy", "qq"].includes(source) || localMode) return false;
+      if ((source === "kg" || source === "wy") && !bootstrap?.musicSources) return true;
+      return cfg?.enabled === true && Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+    }
     return !localMode && isMusicServiceSource(source) && cfg?.enabled === true &&
       Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
   }

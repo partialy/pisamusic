@@ -441,6 +441,6 @@ export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSo
 export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
   return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories"));
 }
-export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20) {
-  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page: 1, limit }));
+export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20, page = 1) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page, limit }));
 }

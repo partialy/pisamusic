@@ -305,8 +305,13 @@ export async function parseOnlinePlaylist(params: { source: MusicServiceSource; 
 export async function getPlaylistTags(params: PlaylistTagsParams) {
   if (isMusicServiceSource(params.source)) {
     const source = params.source;
-    return { items: await getMusicServicePlaylistCategories(source), recommended: canMusicSource(source, "playlistRecommended", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode)) };
+    const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
+    const recommended = canMusicSource(source, "playlistRecommended", bootstrap, localMode);
+    const categorized = canMusicSource(source, "playlistCategories", bootstrap, localMode) && canMusicSource(source, "playlistCategory", bootstrap, localMode);
+    return { items: categorized ? await getMusicServicePlaylistCategories(source).catch(error => { if (!recommended) throw error; return []; }) : [], recommended };
   }
+  const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
+  if (!canMusicSource(params.source, "playlistCategories", bootstrap, localMode) || !canMusicSource(params.source, "playlistCategory", bootstrap, localMode)) return {};
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
@@ -319,9 +324,14 @@ export async function getPlaylistTags(params: PlaylistTagsParams) {
 export async function getTopPlaylists(params: TopPlaylistParams) {
   if (isMusicServiceSource(params.source)) {
     const source = params.source;
-    const rows = (params.page ?? 1) !== 1 ? [] : params.categoryId === "__recommended" ? await getMusicServiceRecommendedPlaylists(source) : await getMusicServiceCategoryPlaylists(source, String(params.categoryId ?? ""), params.pageSize ?? 30);
-    return { items: rows.map(row => toCommonPlaylist(source, row)), hasMore: false };
+    const page = params.page ?? 1, limit = params.pageSize ?? 30;
+    const recommended = params.categoryId === "__recommended";
+    const rows = recommended ? (page === 1 ? await getMusicServiceRecommendedPlaylists(source) : []) : await getMusicServiceCategoryPlaylists(source, String(params.categoryId ?? ""), limit, page);
+    return { items: rows.map(row => toCommonPlaylist(source, row)), hasMore: !recommended && rows.length >= limit };
   }
+  const categoryRequested = params.source === "kg" ? String(params.categoryId ?? 0) !== "0" : Boolean(params.cat && params.cat !== "全部");
+  const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
+  if (categoryRequested && (!canMusicSource(params.source, "playlistCategories", bootstrap, localMode) || !canMusicSource(params.source, "playlistCategory", bootstrap, localMode))) throw new Error("歌单分类未启用");
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
