@@ -70,3 +70,20 @@ test("cloud only controls play/download; existing settings migrate enabled", () 
   draft.sources.cloud.disabledCapabilities = ["lyrics"];
   assert.throws(() => normalizeMusicSources(draft, cfg, []));
 });
+
+test("仅三大平台保留歌单分类，推荐不依赖分类且旧分类开关安全迁移", () => {
+  const cfg = defaults();
+  cfg.sources.qq.enabled = true;
+  cfg.sources.kw.disabledCapabilities = ["playlistCategories", "playlistCategory", "download"];
+  restoreMusicSourceDefaults(cfg);
+  assert.deepEqual(cfg.sources.kw.disabledCapabilities, ["download"]);
+  const sources = effectiveMusicSources(cfg).sources;
+  for (const [id, source] of Object.entries(sources)) {
+    assert.equal(source.capabilities.includes("playlistCategories"), ["kg", "wy", "qq"].includes(id));
+    assert.equal(source.capabilities.includes("playlistCategory"), ["kg", "wy", "qq"].includes(id));
+  }
+  assert.ok(sources.kw.capabilities.includes("playlistRecommended"));
+  cfg.sources.kg.disabledCapabilities = ["playlistCategory"];
+  assert.ok(!effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlistCategory"));
+  assert.ok(effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlist"));
+});

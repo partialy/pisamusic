@@ -13,16 +13,16 @@ export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
 
 const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
 export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
-  kg: stable,
-  wy: stable,
-  kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"],
+  kg: [...stable, "playlistCategories", "playlistCategory"],
+  wy: [...stable, "playlistCategories", "playlistCategory"],
+  kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
   qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"],
-  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
-  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
-  qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
+  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
+  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
+  qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],
   fivesing: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
   bilibili: ["search", "play", "quality", "download", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
-  apple: ["search", "play", "quality", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
+  apple: ["search", "play", "quality", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
   spotify: [],
   jamendo: ["search", "play", "quality", "download", "favorite", "playlist"],
   joox: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
@@ -112,6 +112,12 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
   config.sources.cloud ??= { enabled: true, trial: false, disabledCapabilities: [] };
   config.sources.cloud = { enabled: true, trial: false, disabledCapabilities: config.sources.cloud.disabledCapabilities.filter(cap => cap === "play" || cap === "download") };
+  // Remove obsolete category switches without changing unrelated settings.
+  for (const id of MUSIC_SOURCE_IDS) {
+    if (id !== "kg" && id !== "wy" && id !== "qq") {
+      config.sources[id].disabledCapabilities = config.sources[id].disabledCapabilities.filter(cap => cap !== "playlistCategories" && cap !== "playlistCategory");
+    }
+  }
   config.linkCache = { ...defaultMusicLinkCache(), ...config.linkCache };
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
