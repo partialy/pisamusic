@@ -1,3 +1,4 @@
+import type { TaskRow } from "../scheduledTasks/types";
 import type { DbClient } from "../../db/core/types";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
@@ -51,7 +52,7 @@ export function refreshCookieFromReply(source: CredentialSource, original: strin
 }
 
 export async function refreshMusicCredential(db: DbClient, id: string, targetFor: (source: CredentialSource) => URL,
-  signing: GatewaySignConfig, options: { signal?: AbortSignal; fetcher?: typeof fetch } = {}): Promise<{ success: boolean; reason: string }> {
+  signing: GatewaySignConfig, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow } = {}): Promise<{ success: boolean; reason: string }> {
   if (refreshes.has(id)) return { success: false, reason: "账号刷新正在执行" };
   refreshes.add(id);
   const store = new MusicCredentialStore(db);
@@ -74,7 +75,7 @@ export async function refreshMusicCredential(db: DbClient, id: string, targetFor
     const reply = await requestProxyJson(target, signing, { cookie, ...options });
     const next = refreshCookieFromReply(source, secret.cookie, reply);
     if (options.signal?.aborted) return { success: false, reason: "刷新已取消" };
-    const saved = await store.replaceCookie(id, revision, next, true);
+    const saved = await store.replaceCookie(id, revision, next, true, options.fence);
     return saved ? { success: true, reason: "刷新成功" } : { success: false, reason: "账号已修改，已丢弃旧刷新结果" };
   } catch {
     if (revision !== undefined) await store.recordRefreshFailure(id, revision).catch(() => {});

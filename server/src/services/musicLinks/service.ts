@@ -99,7 +99,7 @@ function extractExpiry(source: LinkSource, body: unknown): number | undefined {
   if (epoch >= 1_000_000_000) return epoch * 1000;
 }
 
-async function fetchUpstream(source: LinkSource, target: ReturnType<typeof buildMusicLinkTarget>, signing: Parameters<typeof signGatewayUrl>[3], managed = false): Promise<MusicLinkResponse> {
+async function fetchUpstream(source: LinkSource, target: ReturnType<typeof buildMusicLinkTarget>, signing: Parameters<typeof signGatewayUrl>[3], managed = false, credentialId?: string): Promise<MusicLinkResponse> {
   const now = Date.now();
   const count = upstreamInFlight.get(source) ?? 0;
   if (count >= MAX_UPSTREAM_CONCURRENCY || now < (backoffUntil.get(source) ?? 0)) {
@@ -108,7 +108,7 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   upstreamInFlight.set(source, count + 1);
   try {
     if (managed && (source === "kg" || source === "wy")) {
-      const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing);
+      const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing, undefined, credentialId);
       log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
       if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);
       return reply;
@@ -221,4 +221,24 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   } finally {
     await recordMusicLinkStats(key, request, hit);
   }
+}
+
+/** 健康检测只回源一次，不读取或污染客户端取链缓存。 */
+export async function resolveFreshMusicLink(request: MusicLinkRequest, credentialId?: string) {
+  const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
+  const source = request.source;
+  if (source === "cloud" || !bootstrap.musicSources?.sources[source].capabilities.includes("play")) throw new MusicLinkError(403, "音源暂不可取链");
+  if (!bootstrap.gatewaySign?.secret) throw new MusicLinkError(503, "音源签名未配置");
+  const policy = config?.linkCache ?? defaultMusicLinkCache();
+  const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
+  const target = buildMusicLinkTarget(request, bootstrap, kgDfid);
+  if (source === "kg" && !kgDfid) {
+    const registration = buildKgRegistrationTarget(bootstrap);
+    const dfid = await resolveKgDfid(registration.url, bootstrap.gatewaySign, () => fetchUpstream(source, registration, bootstrap.gatewaySign!));
+    target.url.searchParams.set("dfid", dfid);
+  }
+  const response = await fetchUpstream(source, target, bootstrap.gatewaySign, true, credentialId);
+  const url = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
+  if (!url || !trustedMusicMediaUrl(url, source, policy.mediaHosts)) throw new MusicLinkError(502, "没有可用的媒体链接");
+  return { url, credentialId: response.credentialId };
 }

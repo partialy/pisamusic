@@ -22,14 +22,16 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOut
   return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string): Promise<MusicLinkResponse & { credentialId?: string }> {
   const store = new MusicCredentialStore(db);
   const [settings, rows] = await Promise.all([readCredentialSettings(db), store.list(source)]);
   const mode = source === "kg" ? settings.kgMode : settings.wyMode;
-  const candidates = pool.candidates(source, rows.map(row => ({
+  const available = pool.candidates(source, rows.map(row => ({
     id: row.id, source: row.source, enabled: Boolean(row.enabled), status: row.status,
     priority: Number(row.priority), cooldownUntil: row.cooldown_until === null ? null : Number(row.cooldown_until),
   })), mode);
+  const candidates = credentialId ? available.filter(item => item.id === credentialId) : available;
+  if (credentialId && !candidates.length) throw new MusicLinkError(409, "指定凭据不可用");
   const makeCookie = (raw?: string) => source === "wy"
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
     : raw;
@@ -52,6 +54,10 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     const safe = { status: reply.status, body: publicProxyBody(reply.body), credentialId: secret.row.id };
     if (result !== "invalid" && result !== "cooldown") return safe;
     previous = safe;
+  }
+  if (credentialId) {
+    if (previous) return previous;
+    throw new MusicLinkError(409, "指定凭据不可用");
   }
   if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS)) return previous;
   // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。

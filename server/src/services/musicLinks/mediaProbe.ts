@@ -60,7 +60,7 @@ export function isPublicMusicMediaAddress(address: string): boolean {
 }
 
 /** 在连接阶段使用经过校验的 DNS 结果，避免二次解析导致 DNS rebinding。 */
-function probeOnce(target: URL, signal: AbortSignal): Promise<{ status: number; location?: string }> {
+function probeOnce(target: URL, signal: AbortSignal): Promise<{ status: number; location?: string; contentType?: string }> {
   return new Promise((resolve, reject) => {
     const send = target.protocol === "https:" ? httpsRequest : httpRequest;
     const req = send(target, {
@@ -81,7 +81,7 @@ function probeOnce(target: URL, signal: AbortSignal): Promise<{ status: number; 
       const status = response.statusCode ?? 0;
       const location = response.headers.location;
       response.destroy();
-      resolve({ status, location });
+      resolve({ status, location, contentType: response.headers["content-type"] });
     });
     req.on("error", reject);
     req.end();
@@ -101,5 +101,24 @@ export async function probeMusicMedia(raw: string, source: LinkSource, mediaHost
   } catch {
     return "network";
   }
+  return "network";
+}
+
+/** 仅健康任务使用严格的媒体类型判断，保留原有业务探测语义。 */
+export async function probeMusicMediaHealth(raw: string, source: LinkSource, mediaHosts: readonly string[], cancel: AbortSignal): Promise<number | "network" | "host" | "available" | "not-media"> {
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(5000)]);
+  let target = trustedMusicMediaUrl(raw, source, mediaHosts);
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      if (!target) return "host";
+      const { status, location, contentType } = await probeOnce(target, signal);
+      if (REDIRECTS.has(status) && location && hop < 3) {
+        target = trustedMusicMediaUrl(new URL(location, target).href, source, mediaHosts);
+        continue;
+      }
+      if (status !== 200 && status !== 206) return status;
+      return /^(audio\/|video\/|application\/(octet-stream|ogg|x-flac))/i.test(contentType ?? "") ? "available" : "not-media";
+    }
+  } catch { return "network"; }
   return "network";
 }

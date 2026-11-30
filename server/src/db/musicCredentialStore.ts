@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
+import type { TaskRow } from "../services/scheduledTasks/types";
 import type { CredentialSource, CredentialStatus } from "../services/musicCredentials/pool";
 
 interface CredentialRow {
@@ -65,11 +66,12 @@ export class MusicCredentialStore {
   }
 
   /** 人工保存及后台刷新使用同一个 CAS，陈旧请求永远不能覆盖新凭据。 */
-  async replaceCookie(id: string, expectedRevision: number, cookie: string, refreshed = false): Promise<boolean> {
+  async replaceCookie(id: string, expectedRevision: number, cookie: string, refreshed = false, fence?: TaskRow): Promise<boolean> {
     const row = await this.read(id);
     if (!row || row.revision !== expectedRevision) return false;
     const encrypted = encryptCredential(validateCookie(cookie), context(row.source, id)), now = Date.now();
     return this.db.transaction(async tx => {
+      if (fence && !await tx.queryOne("SELECT id FROM scheduled_tasks WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [fence.id, fence.revision, fence.lease_owner, Date.now()])) return false;
       const result = await tx.execute(
         "UPDATE music_source_credentials SET cookie_encrypted=?,status=?,revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=CASE WHEN ?=1 THEN ? ELSE last_refresh_at END WHERE id=? AND revision=?",
         [encrypted, refreshed ? "healthy" : "pending", now, refreshed ? 1 : 0, now, id, expectedRevision]);

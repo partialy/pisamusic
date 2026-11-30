@@ -40,6 +40,9 @@ import { syncRouter } from "./routes/sync";
 import { webMusicRouter } from "./routes/webMusic";
 import { fail } from "./types/response";
 import { closeStaleActiveRoomRecords } from "./db/listenTogetherHistoryStore";
+import { ScheduledTaskStore } from "./db/scheduledTaskStore";
+import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
+import { taskHandlers } from "./services/scheduledTasks/handlers";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
 import { installationGate } from "./middleware/installation";
@@ -301,6 +304,9 @@ async function bootstrap(): Promise<void> {
   await validateDatabaseSwitch(db);
   await initializeInstallation();
   await bindOperationDatabase(db);
+  const scheduler = new ScheduledTaskScheduler(new ScheduledTaskStore(db), taskHandlers(db));
+  registerQuiesceHook(() => scheduler.stop());
+  httpServer.once("close", () => { void scheduler.stop(); });
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
     await configManager.initialize();
@@ -308,6 +314,7 @@ async function bootstrap(): Promise<void> {
     invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
+    scheduler.start();
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
   };
   registerResumeHook(resumeBusiness);

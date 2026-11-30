@@ -52,8 +52,8 @@ export class ScheduledTaskStore {
     return this.db.transaction(async tx => {
       const terminal = result.terminal ?? (task.schedule_type === "once" ? result.success ? "completed" : "failed" : undefined);
       const next = terminal ? null : now + (result.nextDelayMs ?? nextDelay(task));
-      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
-        [terminal ?? "waiting", terminal ? 0 : 1, next, now, task.id, task.revision, task.lease_owner, now]);
+      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
+        [terminal ?? "waiting", terminal ? 0 : 1, next, terminal ? 1 : 0, now, task.id, task.revision, task.lease_owner, now]);
       if (updated.affectedRows !== 1) return false;
       if (result.commit) await result.commit(tx);
       await tx.execute("UPDATE scheduled_task_runs SET outcome=?,finished_at=?,detail_json=? WHERE id=? AND outcome='running'",
@@ -73,8 +73,8 @@ export class ScheduledTaskStore {
     const now = Date.now();
     const status = action === "pause" ? "paused" : action === "stop" ? "stopped" : "waiting";
     return this.db.transaction(async tx => {
-      const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
-        [status === "waiting" ? 1 : 0, status, status === "waiting" ? now : null, now, id, revision]);
+      const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
+        [status === "waiting" ? 1 : 0, status, status === "waiting" ? now : null, status === "stopped" ? 1 : 0, now, id, revision]);
       if (result.affectedRows !== 1) return false;
       if (status === "stopped") await tx.execute("UPDATE link_probe_sessions SET completed_at=?,end_reason='manual_stop' WHERE task_id=? AND completed_at IS NULL", [now, id]);
       return true;
