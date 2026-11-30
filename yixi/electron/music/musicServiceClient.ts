@@ -383,3 +383,66 @@ function buildServiceUrl(
   }
   return url.toString();
 }
+
+
+export type MusicServicePlaylist = {
+  id?: string | null; source?: string | null; name?: string | null;
+  cover?: string | null; creator?: string | null; description?: string | null; link?: string | null;
+  track_count?: number | null; play_count?: number | null; extra?: Record<string, string> | null;
+};
+export type MusicServicePlaylistCategory = {
+  id?: string | null; name?: string | null; group?: string | null; source?: string | null;
+  count?: number | null; hot?: boolean | null; extra?: Record<string, string> | null;
+};
+type MusicServiceParsedPlaylist = { playlist?: MusicServicePlaylist | null; songs?: MusicServiceSong[] | null };
+type OnlinePlaylistCapability = Extract<MusicCapability, `playlist${string}`> extends infer T ? Exclude<T, "playlist"> : never;
+
+async function requestOnlinePlaylist<T>(
+  source: MusicServiceSource, capability: OnlinePlaylistCapability, route: string,
+  params: Record<string, string | number> = {},
+): Promise<T> {
+  const baseUrl = resolveMusicServiceBaseUrl(source, capability);
+  if (!baseUrl) throw new Error("在线歌单能力未启用");
+  const response = await requestSignedGateway<MusicServiceResponse<T>>(
+    buildServiceUrl(baseUrl, "api/v1/lib/playlist/" + route, { ...params, platform: source }),
+  );
+  const data = unwrapMusicServiceData(response);
+  if (data === null) throw new Error("在线歌单响应无效");
+  return data;
+}
+
+function validPlaylistRows<T extends { id?: string | null; source?: string | null }>(source: MusicServiceSource, rows: T[]): T[] {
+  if (!Array.isArray(rows)) throw new Error("在线歌单列表格式无效");
+  return rows.filter(row => row && row.source === MUSIC_SERVICE_WIRE_SOURCES[source] && typeof row.id === "string" && row.id.trim());
+}
+
+function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[]): CanonicalMusicServiceTrack[] {
+  if (!Array.isArray(rows)) throw new Error("歌单曲目响应无效");
+  return rows.map(row => {
+    const mapped = row && toCanonicalTrack(source, row);
+    if (!mapped) throw new Error("歌单曲目格式无效");
+    return mapped.track;
+  });
+}
+
+export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
+}
+export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
+  return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
+}
+export async function parseMusicServicePlaylist(source: MusicServiceSource, link: string) {
+  const result = await requestOnlinePlaylist<MusicServiceParsedPlaylist>(source, "playlistParse", "parse", { link });
+  const playlist = validPlaylistRows(source, result.playlist ? [result.playlist] : [])[0];
+  if (!playlist || !result.songs) throw new Error("歌单解析响应无效");
+  return { playlist, songs: mapPlaylistTracks(source, result.songs) };
+}
+export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended"));
+}
+export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories"));
+}
+export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page: 1, limit }));
+}

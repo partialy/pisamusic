@@ -191,6 +191,53 @@ class MusicServiceRepository @Inject constructor(
         return if (parsed.hasLyrics) RawLyric(text, parsed.format, parsed.source) else null
     }
 
+    // Online playlist capabilities are separate from local playlist membership.
+    private fun playlistRuntime(source: MusicServiceSource, capability: MusicCapability) =
+        runtimeFor(source, capability) ?: throw MusicServiceException("在线歌单能力未启用")
+
+    suspend fun searchPlaylists(source: MusicServiceSource, keyword: String, limit: Int = 20): List<MusicServicePlaylist> {
+        require(keyword.isNotBlank() && limit in 1..200)
+        return api.searchPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_SEARCH),
+            source.platform, keyword.trim(), 1, limit).checkedData().orEmpty()
+            .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+    }
+
+    suspend fun playlistTracks(source: MusicServiceSource, id: String): List<SearchTrackRow> {
+        require(id.isNotBlank())
+        val songs = api.playlistTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS),
+            source.platform, id).checkedData() ?: throw MusicServiceException("歌单曲目响应无效")
+        return mapPlaylistTracks(source, songs)
+    }
+
+    suspend fun parsePlaylist(source: MusicServiceSource, link: String): Pair<MusicServicePlaylist, List<SearchTrackRow>> {
+        require(link.isNotBlank())
+        val result = api.parsePlaylist(playlistRuntime(source, MusicCapability.PLAYLIST_PARSE),
+            source.platform, link.trim()).checkedData() ?: throw MusicServiceException("歌单解析响应无效")
+        val playlist = result.playlist?.takeIf { it.source == source.wireSource && !it.id.isNullOrBlank() }
+            ?: throw MusicServiceException("歌单解析标识无效")
+        return playlist to mapPlaylistTracks(source, result.songs ?: throw MusicServiceException("歌单曲目响应无效"))
+    }
+
+    suspend fun recommendedPlaylists(source: MusicServiceSource): List<MusicServicePlaylist> =
+        api.recommendedPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_RECOMMENDED),
+            source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+
+    suspend fun playlistCategories(source: MusicServiceSource): List<MusicServicePlaylistCategory> =
+        api.playlistCategories(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORIES),
+            source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+
+    suspend fun categoryPlaylists(source: MusicServiceSource, categoryId: String, limit: Int = 20): List<MusicServicePlaylist> {
+        require(categoryId.isNotBlank() && limit in 1..200)
+        return api.categoryPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORY),
+            source.platform, categoryId, 1, limit).checkedData().orEmpty()
+            .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+    }
+
+    private fun mapPlaylistTracks(source: MusicServiceSource, songs: List<MusicServiceSong>): List<SearchTrackRow> {
+        // Do not silently truncate a playlist or deduplicate legitimately repeated songs.
+        return songs.map { it.toSearchTrackRow(source) ?: throw MusicServiceException("歌单曲目格式无效") }
+    }
+
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {
         val runtime = runtimeFor(source, MusicCapability.QUALITY) ?: return emptyList()
         return api.listQualities(runtime, source.platform).checkedData().orEmpty()

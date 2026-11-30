@@ -44,6 +44,50 @@ interface MusicServiceApi {
         @Query("link") link: String,
     ): MusicServiceResponse<MusicServiceSong>
 
+    @GET("api/v1/lib/playlist/search")
+    suspend fun searchPlaylists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+        @Query("keyword") keyword: String,
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+    ): MusicServiceResponse<List<MusicServicePlaylist>>
+
+    @GET("api/v1/lib/playlist/tracks")
+    suspend fun playlistTracks(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+        @Query("id") id: String,
+    ): MusicServiceResponse<List<MusicServiceSong>>
+
+    @GET("api/v1/lib/playlist/parse")
+    suspend fun parsePlaylist(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+        @Query("link") link: String,
+    ): MusicServiceResponse<MusicServiceParsedPlaylist>
+
+    @GET("api/v1/lib/playlist/recommended")
+    suspend fun recommendedPlaylists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+    ): MusicServiceResponse<List<MusicServicePlaylist>>
+
+    @GET("api/v1/lib/playlist/categories")
+    suspend fun playlistCategories(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+    ): MusicServiceResponse<List<MusicServicePlaylistCategory>>
+
+    @GET("api/v1/lib/playlist/category/playlists")
+    suspend fun categoryPlaylists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("platform") platform: String,
+        @Query("categoryId") categoryId: String,
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+    ): MusicServiceResponse<List<MusicServicePlaylist>>
+
     @GET("api/v1/lib/song/quality")
     suspend fun listQualities(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
@@ -96,4 +140,22 @@ data class MusicServiceQuality(
     val format: String?,
     val bitrate: Int?,
     val vip: Boolean?,
+)
+
+@Keep
+data class MusicServicePlaylist(
+    val id: String?, val source: String?, val name: String?, val cover: String?,
+    val creator: String?, val description: String?, val link: String?,
+    @SerializedName("track_count") val trackCount: Long?,
+    @SerializedName("play_count") val playCount: Long?,
+    val extra: Map<String, String>?,
+)
+
+@Keep
+data class MusicServiceParsedPlaylist(val playlist: MusicServicePlaylist?, val songs: List<MusicServiceSong>?)
+
+@Keep
+data class MusicServicePlaylistCategory(
+    val id: String?, val name: String?, val group: String?, val source: String?,
+    val count: Long?, val hot: Boolean?, val extra: Map<String, String>?,
 )

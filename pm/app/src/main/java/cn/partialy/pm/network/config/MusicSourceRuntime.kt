@@ -8,6 +8,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 enum class MusicCapability(val key: String) {
     SEARCH("search"), PLAY("play"), QUALITY("quality"), DOWNLOAD("download"),
     LYRICS("lyrics"), FAVORITE("favorite"), PLAYLIST("playlist"), SHARE("share"),
+    PLAYLIST_SEARCH("playlistSearch"), PLAYLIST_TRACKS("playlistTracks"), PLAYLIST_PARSE("playlistParse"),
+    PLAYLIST_RECOMMENDED("playlistRecommended"), PLAYLIST_CATEGORIES("playlistCategories"), PLAYLIST_CATEGORY("playlistCategory"),
 }
 
 /** 列表和菜单与网络入口读取同一份 Bootstrap 快照。 */
@@ -29,6 +31,11 @@ object MusicSourceRuntime {
         state: ConfigManager.RuntimeBootstrapState?,
         localMode: Boolean = false,
     ): Boolean {
+        if (capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST) {
+            if (localMode || type in setOf(SongType.LOCAL, SongType.CLOUD, SongType.KG, SongType.WY)) return false
+            val source = state?.musicSources?.sources?.get(type.toCanonicalSource()) ?: return false
+            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
+        }
         if (type == SongType.LOCAL) return capability in setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
         if (type == SongType.CLOUD) return true

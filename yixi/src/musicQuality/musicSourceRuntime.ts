@@ -34,7 +34,13 @@ export type MusicCapability =
   | "lyrics"
   | "favorite"
   | "playlist"
-  | "share";
+  | "share"
+  | "playlistSearch"
+  | "playlistTracks"
+  | "playlistParse"
+  | "playlistRecommended"
+  | "playlistCategories"
+  | "playlistCategory";
 
 export type BootstrapUserPermissions = {
   downloadEnabled: boolean;
@@ -193,6 +199,11 @@ export function canMusicSource(
   localMode = false,
 ): boolean {
   if (!source) return false;
+  if (capability.startsWith("playlist") && capability !== "playlist") {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    return !localMode && isMusicServiceSource(source) && cfg?.enabled === true &&
+      Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+  }
   if (source === "local") {
     return capability === "play" || capability === "favorite" || capability === "playlist";
   }
