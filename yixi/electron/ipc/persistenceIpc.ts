@@ -5,6 +5,8 @@ import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibra
 import { scheduleLibrarySync } from "../sync/syncService";
 import { createLocalTrackResolver, prepareLibraryTrack, prepareLibraryTracks } from "../localLibrary/localTrackAccess";
 import { setupAccountLibraryIpc } from "./accountLibraryIpc";
+import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { assertPublicSetting } from "./publicSettingsPolicy";
 
 import { setupPlaylistCoverIpc } from "./playlistCoverIpc";
@@ -87,6 +89,10 @@ export function setupPersistenceIpc() {
       return result;
     });
   };
+  const permittedPlaylistTracks = (tracks: TrackSnapshot[]) => {
+    const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
+    return tracks.filter(track => typeof track.id === "string" && track.id.trim() && canMusicSource(track.source, "playlist", bootstrap, localMode));
+  };
   const readTrack = (context: ReturnType<typeof captureAccountLibrary>, track: TrackSnapshot) => prepareLibraryTrack(track, context.repo);
   scoped("library:favorites:songs:list", false, context => {
     const resolve = createLocalTrackResolver(context.repo);
@@ -111,11 +117,23 @@ export function setupPersistenceIpc() {
     const resolve = createLocalTrackResolver(context.repo);
     return context.repo.listUserPlaylistTracks(payload.playlistId).map(item => ({ ...item, payload: resolve(item.payload) }));
   });
-  scoped("library:playlists:tracks:add", true, (context, payload) => context.repo.addUserPlaylistTrack(payload.playlistId, readTrack(context, payload.track)));
-  scoped("library:playlists:create-with-tracks", true, (context, payload) => context.repo.createUserPlaylist(payload.playlist, prepareLibraryTracks(payload.tracks, context.repo)));
+  scoped("library:playlists:tracks:add", true, (context, payload) => {
+    const tracks = permittedPlaylistTracks([readTrack(context, payload.track)]);
+    if (!tracks.length) throw new Error("当前音源不允许加入本地歌单");
+    return context.repo.addUserPlaylistTracks(payload.playlistId, tracks).tracks;
+  });
+  scoped("library:playlists:create-with-tracks", true, (context, payload) => {
+    const tracks = permittedPlaylistTracks(prepareLibraryTracks(payload.tracks, context.repo));
+    if (payload.tracks.length && !tracks.length) throw new Error("暂无允许加入本地歌单的歌曲");
+    return context.repo.createUserPlaylist(payload.playlist, tracks);
+  });
   scoped("library:playlists:update", true, (context, payload) => context.repo.updateUserPlaylist(payload.playlistId, payload.patch));
   scoped("library:playlists:remove", true, (context, payload) => getAppDatabase().applySyncTransaction(() => { const removed = context.repo.removeUserPlaylist(payload.source, payload.id); if (removed && payload.source === "local") discardPlaylistCover(context, payload.id); return removed; }));
-  scoped("library:playlists:tracks:bulk-add", true, (context, payload) => context.repo.addUserPlaylistTracks(payload.playlistId, prepareLibraryTracks(payload.tracks, context.repo)));
+  scoped("library:playlists:tracks:bulk-add", true, (context, payload) => {
+    const tracks = permittedPlaylistTracks(prepareLibraryTracks(payload.tracks, context.repo));
+    if (payload.tracks.length && !tracks.length) throw new Error("暂无允许加入本地歌单的歌曲");
+    return context.repo.addUserPlaylistTracks(payload.playlistId, tracks);
+  });
   scoped("library:playlists:tracks:bulk-remove", true, (context, payload) => context.repo.removeUserPlaylistTracks(payload.playlistId, payload.keys));
 
   ipcMain.handle("library:cloud:songs:list", (_event, payload?: { cloudSource?: string | "all" }) => {

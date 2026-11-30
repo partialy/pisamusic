@@ -111,7 +111,7 @@ import type { KGPlaylistDetailData } from "@/utils/webapi";
 import { debounce, getSongCover } from "@/utils/common";
 import SearchIcon from "@/icons/header/SearchIcon.vue";
 import { CollectIcon, PlayStatic } from "@/icons";
-import { useAudioStore, useCollectStore } from "@/store";
+import { useAudioStore, useCollectStore, useRuntimeConfigStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { convertor } from "@/utils/convertor";
 import type { CommonPlaylist, Song } from "@/types/song";
@@ -140,6 +140,7 @@ type DetailOrigin = "kg" | "wy" | "local" | MusicServiceSource;
 
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
+const runtimeConfig = useRuntimeConfigStore();
 const audio = useAudioStore();
 const isPlayingAllFromHere = ref(false);
 const message = useMessage();
@@ -446,7 +447,7 @@ const moreOptions = computed(() => {
           },
         }),
     },
-    ...(["kg", "wy", "kw"].includes(listDetail.value?.source || "")
+    ...(listDetail.value && listDetail.value.source !== "local" && runtimeConfig.can(listDetail.value.source, "playlist")
       ? [{ label: "转为本地歌单", key: "convert", icon: () => h(FolderInput, { size: 16 }) }]
       : []),
     ...(listDetail.value?.source === "local"

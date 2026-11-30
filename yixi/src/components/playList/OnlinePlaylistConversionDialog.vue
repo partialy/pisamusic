@@ -18,6 +18,7 @@
 import { onBeforeUnmount, ref, watch } from "vue";
 import { NButton } from "naive-ui";
 import { useRouter } from "vue-router";
+import { useRuntimeConfigStore } from "@/store";
 import AppModal from "@/components/common/AppModal.vue";
 import type { CommonPlaylist, Song } from "@/types/song";
 import { loadOnlinePlaylist } from "@/playlist/onlinePlaylistBatchLoader";
@@ -27,6 +28,7 @@ import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChan
 const props = defineProps<{ show: boolean; playlist?: CommonPlaylist; songs?: Song[]; snapshotReady?: boolean; partial?: boolean; prepare?: (signal?: AbortSignal) => Promise<Song[]> }>();
 const emit = defineEmits<{ (event: "update:show", value: boolean): void }>();
 const router = useRouter();
+const runtimeConfig = useRuntimeConfigStore();
 const phase = ref<"idle" | "loading" | "saving">("idle");
 const loaded = ref(0);
 const total = ref(0);
@@ -49,7 +51,7 @@ onBeforeUnmount(() => { generation++; controller?.abort(); stopIdentity(); });
 
 async function convert() {
   const playlist = props.playlist;
-  if (phase.value !== "idle" || !playlist || !["kg", "wy", "kw"].includes(playlist.source)) return;
+  if (phase.value !== "idle" || !playlist || playlist.source === "local" || !runtimeConfig.can(playlist.source, "playlist")) return;
   const current = ++generation;
   controller = new AbortController();
   phase.value = "loading";
@@ -65,8 +67,11 @@ async function convert() {
     if (current !== generation || controller.signal.aborted) return;
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新确认转换。");
     if (result.warning) window.$message.warning("部分曲目读取失败，将保存已加载歌曲");
+    if (!runtimeConfig.can(playlist.source, "playlist")) throw new Error("当前音源不允许加入本地歌单");
+    const eligible = result.songs.filter(song => runtimeConfig.can(song.source, "playlist") && song.id);
+    if (result.songs.length && !eligible.length) throw new Error("暂无允许加入本地歌单的歌曲");
     phase.value = "saving";
-    const created = await saveConvertedPlaylist(result.playlist, result.songs, revision);
+    const created = await saveConvertedPlaylist(result.playlist, eligible, revision);
     if (current !== generation) return;
     phase.value = "idle";
     emit("update:show", false);
