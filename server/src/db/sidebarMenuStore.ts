@@ -8,6 +8,31 @@ export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 3 | 4;
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
 
+export type SidebarBadgeMode = "off" | "always" | "scheduled";
+export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
+
+/** item 级定时红点规则：红点显隐只依据本规则 + 当前时间，与入口承载的业务无关。 */
+export type SidebarBadgeRule = {
+  mode: SidebarBadgeMode;
+  period: SidebarBadgePeriod;
+  /** 周期内起始分钟（含），范围 0..44640 */
+  startMinute: number;
+  /** 周期内结束分钟（不含），0 表示「到周期结束」，范围 0..44640 */
+  endMinute: number;
+};
+
+export const SIDEBAR_BADGE_MODES: readonly SidebarBadgeMode[] = ["off", "always", "scheduled"];
+export const SIDEBAR_BADGE_PERIODS: readonly SidebarBadgePeriod[] = ["hourly", "daily", "weekly", "monthly"];
+export const SIDEBAR_BADGE_MAX_MINUTE = 44640;
+
+/** 缺省规则：关闭，回退旧 badgeType 判定；服务端总是下发，旧配置 JSON 缺失时用此兜底。 */
+export const DEFAULT_SIDEBAR_BADGE_RULE: Readonly<SidebarBadgeRule> = Object.freeze({
+  mode: "off",
+  period: "daily",
+  startMinute: 0,
+  endMinute: 0,
+});
+
 export const SIDEBAR_BUILTIN_KEYS: readonly SidebarBuiltinKey[] = [
   "import_playlists",
   "link_import",
@@ -33,6 +58,7 @@ export type SidebarMenuStoredItem = {
   iconFileId: string | null;
   iconValue: string;
   badgeType: SidebarBadgeType;
+  badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
   openType: SidebarOpenType;
@@ -85,6 +111,34 @@ export const SIDEBAR_MENU_DEFAULTS: SidebarMenuStoredConfig = {
   updatedAt: 0,
 };
 
+// 旧配置 JSON 读取时的宽松归一化：非安全整数视为非法归 0，合法整数 clamp 到 0..44640。
+function normalizeStoredBadgeMinute(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return 0;
+  return Math.min(SIDEBAR_BADGE_MAX_MINUTE, Math.max(0, value));
+}
+
+// 兼容旧配置：字段缺失/非法时逐项回落缺省值，保证读出的每个 item 都有合法 badgeRule。
+function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_SIDEBAR_BADGE_RULE };
+  }
+  const obj = raw as Record<string, unknown>;
+  const mode: SidebarBadgeMode =
+    typeof obj.mode === "string" && SIDEBAR_BADGE_MODES.includes(obj.mode as SidebarBadgeMode)
+      ? (obj.mode as SidebarBadgeMode)
+      : DEFAULT_SIDEBAR_BADGE_RULE.mode;
+  const period: SidebarBadgePeriod =
+    typeof obj.period === "string" && SIDEBAR_BADGE_PERIODS.includes(obj.period as SidebarBadgePeriod)
+      ? (obj.period as SidebarBadgePeriod)
+      : DEFAULT_SIDEBAR_BADGE_RULE.period;
+  return {
+    mode,
+    period,
+    startMinute: normalizeStoredBadgeMinute(obj.startMinute),
+    endMinute: normalizeStoredBadgeMinute(obj.endMinute),
+  };
+}
+
 function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number): SidebarMenuStoredItem {
   const openType: SidebarOpenType =
     raw.openType === "fullscreen_web" || raw.openType === "app_action" ? raw.openType : "web";
@@ -101,6 +155,7 @@ function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number)
       raw.badgeType === "text" || raw.badgeType === "dot_once" || raw.badgeType === "dot_always"
         ? raw.badgeType
         : "none",
+    badgeRule: normalizeStoredBadgeRule(raw.badgeRule),
     subtitleText: typeof raw.subtitleText === "string" ? raw.subtitleText : "",
     badgeVersion:
       typeof raw.badgeVersion === "number" && Number.isSafeInteger(raw.badgeVersion) && raw.badgeVersion >= 1
