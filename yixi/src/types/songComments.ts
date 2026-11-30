@@ -1,6 +1,10 @@
 export type CommentSource = "kg" | "wy";
 export type CommentSort = "recommend" | "hot" | "latest";
 
+export interface CommentImage { url: string; width?: number; height?: number }
+
+export type CommentVoiceState = "IDLE" | "LOADING" | "PLAYING" | "PAUSED" | "ERROR";
+
 export interface SongComment {
   id: string;
   author: string;
@@ -10,6 +14,10 @@ export interface SongComment {
   likes: number;
   replyCount: number;
   specialId: string;
+  images?: CommentImage[] | null;
+  audioUrl?: string | null;
+  durationMs?: number | null;
+  transcript?: string | null;
 }
 
 export interface CommentRequest {
