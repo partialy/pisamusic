@@ -6,6 +6,7 @@ import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
 import type { CredentialSource } from "./pool";
+import type { RefreshResponse } from "./refreshResponse";
 import { refreshQqCookie } from "./qqRefresh";
 type GatewayCredentialSource = Exclude<CredentialSource, "qq">;
 
@@ -79,7 +80,7 @@ export function refreshCookieFromReply(source: GatewayCredentialSource, original
 }
 
 export async function refreshMusicCredential(db: DbClient, id: string, targetFor: (source: GatewayCredentialSource) => URL,
-  signing: GatewaySignConfig | undefined, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow } = {}): Promise<{ success: boolean; reason: string }> {
+  signing: GatewaySignConfig | undefined, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow; onResponse?: (response: RefreshResponse) => void } = {}): Promise<{ success: boolean; reason: string }> {
   if (refreshes.has(id)) return { success: false, reason: "账号刷新正在执行" };
   refreshes.add(id);
   const store = new MusicCredentialStore(db);
@@ -101,8 +102,10 @@ export async function refreshMusicCredential(db: DbClient, id: string, targetFor
     if (options.signal?.aborted) return { success: false, reason: "刷新已取消" };
     const saved = await store.replaceCookie(id, revision, next, true, options.fence);
     return saved ? { success: true, reason: "刷新成功" } : { success: false, reason: "账号已修改，已丢弃旧刷新结果" };
-  } catch {
+  } catch (error) {
     if (revision !== undefined) await store.recordRefreshFailure(id, revision).catch(() => {});
-    return { success: false, reason: "音源凭据刷新失败，原凭据已保留" };
+    const known = ["酷狗凭据缺少必要字段","酷狗未返回有效的同账号刷新凭据","网易云刷新失败","网易云未返回有效刷新凭据","QQ 登录凭据缺少 uin 或音乐密钥","暂不支持微信登录凭据刷新","QQ 刷新未返回有效密钥","QQ 刷新账号不一致","QQ 刷新请求失败","音源签名未配置","音源刷新请求失败","音源刷新响应不完整或异常跳转","音源响应格式无效"];
+    const reason = error instanceof Error && known.includes(error.message) ? error.message : "音源凭据刷新失败";
+    return { success: false, reason: reason + "，原凭据已保留" };
   } finally { refreshes.delete(id); }
 }

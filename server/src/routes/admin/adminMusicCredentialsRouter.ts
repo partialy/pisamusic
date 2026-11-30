@@ -1,3 +1,6 @@
+import { getAppDb } from "../../db/appDb";
+import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHistory";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
@@ -32,3 +35,30 @@ adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.bod
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
+adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {
+  const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));
+  const limit = Math.max(1, Math.min(100, Math.floor(Number(req.query.limit) || 20)));
+  const id = String(req.params.id), db = getAppDb();
+  if (!await new MusicCredentialStore(db).read(id)) throw new CredentialAdminError("账号不存在", 404);
+  const result = await new RefreshHistoryStore(db).page(id, offset, limit);
+  return { ...result, offset, limit, hasMore: offset + limit < result.total };
+}));
+adminMusicCredentialsRouter.get("/:id/refresh-history/:runId/response", route(async req => {
+  const response = await new RefreshHistoryStore(getAppDb()).response(String(req.params.id), String(req.params.runId));
+  if (!response) throw new CredentialAdminError("该记录未保存原始响应", 404);
+  return response;
+}));
+adminMusicCredentialsRouter.get("/:id/refresh-status", route(async req => {
+  const taskId = String(req.query.taskId ?? ""), revision = Number(req.query.taskRevision), runId = typeof req.query.runId === "string" ? req.query.runId : undefined;
+  if (!taskId || !Number.isSafeInteger(revision) || revision < 1) throw new CredentialAdminError("刷新任务参数无效");
+  const result = await new RefreshHistoryStore(getAppDb()).status(String(req.params.id), taskId, revision, runId);
+  if (!result) throw new CredentialAdminError("刷新任务不存在", 404);
+  return result;
+}));
+
+/** 管理员主动查看自己维护的凭据；继承 adminRouter 的 JWT 校验和 no-store。 */
+adminMusicCredentialsRouter.get("/:id/cookie", route(async req => {
+  const result = await new MusicCredentialStore(getAppDb()).readSecret(String(req.params.id));
+  if (!result) throw new CredentialAdminError("账号不存在", 404);
+  return { cookie: result.cookie };
+}));

@@ -1,5 +1,6 @@
 import { signGatewayUrl, type GatewaySignConfig } from "../gatewaySigner";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
+import { captureRefreshResponse, type RefreshResponse } from "../musicCredentials/refreshResponse";
 import type { CredentialSource } from "../musicCredentials/pool";
 
 export type ProxyOperation = "link" | "link-v1" | "refresh" | "register";
@@ -21,7 +22,7 @@ export function buildProxyTarget(source: Exclude<CredentialSource, "qq">, base: 
 
 export type ProxyReply = MusicLinkResponse & { setCookies: string[] };
 export async function requestProxyJson(target: URL, signing: GatewaySignConfig, options: {
-  cookie?: string; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean;
+  cookie?: string; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean; onResponse?: (response: RefreshResponse) => void;
 } = {}): Promise<ProxyReply> {
   const method = options.method ?? "GET";
   const bodyText = method === "POST" ? options.body ?? "" : "";
@@ -33,6 +34,14 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
       method, body: bodyText || undefined, headers: { ...signed.headers, ...(bodyText ? { "content-type": "application/json" } : {}), ...(options.cookie ? { Cookie: options.cookie } : {}), ...(key ? { "x-key": key } : {}) },
       redirect: "manual", signal,
     });
+    if (options.onResponse) {
+      const captured = await captureRefreshResponse(response);
+      options.onResponse(captured);
+      if (captured.truncated || (response.status >= 300 && response.status < 400)) throw new MusicLinkError(502, "音源刷新响应不完整或异常跳转");
+      let body: unknown = null;
+      try { body = JSON.parse(captured.body); } catch { if (response.ok) throw new MusicLinkError(502, "音源响应格式无效"); }
+      return { status: response.status, body, setCookies: captured.setCookies };
+    }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => {});
       throw new MusicLinkError(502, "音源返回异常跳转");

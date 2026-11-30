@@ -1,4 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
+import { captureRefreshResponse, type RefreshResponse } from "./refreshResponse";
 import { mergeCookie, parseCookie } from "./cookie";
 
 const QQ_LOGIN_URL = "https://u6.y.qq.com/cgi-bin/musics.fcg";
@@ -37,10 +38,16 @@ export function mergeQqRefreshReply(original: string, value: unknown): string {
   return mergeCookie(original, [{ name: "qm_keyst", value: key.trim() }, { name: "qqmusic_key", value: key.trim() }]);
 }
 
-export async function refreshQqCookie(original: string, options: { signal?: AbortSignal; fetcher?: typeof fetch } = {}): Promise<string> {
+export async function refreshQqCookie(original: string, options: { signal?: AbortSignal; fetcher?: typeof fetch; onResponse?: (response: RefreshResponse) => void } = {}): Promise<string> {
   const target = buildQqRefreshRequest(original);
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(5500)]) : AbortSignal.timeout(5500);
   const response = await (options.fetcher ?? fetch)(target, { method: "GET", headers: { Cookie: original }, redirect: "manual", signal });
+  if (options.onResponse) {
+    const captured = await captureRefreshResponse(response);
+    options.onResponse(captured);
+    if (!response.ok || captured.truncated) throw new Error("QQ 刷新请求失败");
+    return mergeQqRefreshReply(original, JSON.parse(captured.body));
+  }
   if (!response.ok) { await response.body?.cancel().catch(() => {}); throw new Error("QQ 刷新请求失败"); }
   return mergeQqRefreshReply(original, await response.json());
 }

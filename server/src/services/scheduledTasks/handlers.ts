@@ -2,6 +2,7 @@ import type { DbClient } from "../../db/core/types";
 import { readAppConfig } from "../../db/configStore";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { buildMusicCredentialBase } from "../musicLinks/adapter";
+import type { RefreshResponse } from "../musicCredentials/refreshResponse";
 import { refreshMusicCredential } from "../musicCredentials/refresh";
 import { encryptCredential, decryptCredential } from "../musicCredentials/secret";
 import { probeMusicMediaHealth } from "../musicLinks/mediaProbe";
@@ -21,8 +22,14 @@ export function taskHandlers(db: DbClient): Record<TaskType, TaskHandler> {
     COOKIE_REFRESH: async (task, signal) => {
       const { credentialId } = JSON.parse(task.config_json) as { credentialId: string };
       const { bootstrap } = await readAppConfig();
-      const result = await refreshMusicCredential(db, credentialId, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal, fence: task });
-      return { success: result.success, detail: { reason: result.reason, credentialId } };
+      let response: RefreshResponse | undefined;
+      const result = await refreshMusicCredential(db, credentialId, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal, fence: task, onResponse: value => { response = value; } });
+      const detail: Record<string, unknown> = { reason: result.reason, credentialId, taskRevision: task.revision };
+      if (response && task.lease_owner) {
+        try { detail.responseEncrypted = encryptCredential(JSON.stringify(response), "refresh-response:" + credentialId + ":" + task.lease_owner); }
+        catch { detail.responseUnavailable = true; }
+      }
+      return { success: result.success, detail };
     },
     LINK_HEALTH_CHECK: async (task, signal) => {
       const config = JSON.parse(task.config_json) as { source: LinkSource; mode: string; urlEncrypted?: string; request?: MusicLinkRequest; credentialId?: string };

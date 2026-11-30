@@ -8,14 +8,18 @@
 | POST | / | source、name、cookie、priority（可选）；旧 JSON 导入用 legacy:{cookies:[{name,value}]} 代替 cookie |
 | PATCH | /:id | revision、name、enabled、priority |
 | PUT | /:id/cookie | revision、cookie |
-| POST | /:id/refresh | 无，返回 success/reason |
+| POST | /:id/refresh | 无，返回 success/reason/taskId/taskRevision/runId（可选） |
+| GET | /:id/refresh-status | taskId、taskRevision、runId（可选） |
+| GET | /:id/refresh-history | offset、limit |
+| GET | /:id/refresh-history/:runId/response | 查看原始响应 |
+| GET | /:id/cookie | 主动查看完整 Cookie |
 | GET | /settings | 无 |
 | PUT | /settings | kgMode、wyMode、qqMode、wyOs、wyAppver |
 
 列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision、冷却与时间字段和计数，不含 Cookie。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
 设置默认 kgMode/wyMode/qqMode=round-robin，wyOs=android，wyAppver=9.6.22；模式支持 priority。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 
-已接入 KG/WY/QQ 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），实际结果见定时任务执行记录。
+已接入 KG/WY/QQ 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），Admin 自动查询本次任务执行结果；也可在账号刷新历史中查看手动及定时刷新记录。
 
 ### 上游刷新协议（对齐 PM 三方账号管理）
 
@@ -34,3 +38,9 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 ### 配置异常
 
 凭据新增或替换时，缺少 MUSIC_CREDENTIALS_KEY 或格式错误返回 503 并明确提示对应配置；数据库 Schema 未就绪也返回 503。密钥应为 64 位十六进制字符，首次部署生成一次，重启服务生效。已有密文时不可直接更换密钥，否则无法解密。服务端异常日志仅记录安全错误标识，不记录 SQL、Cookie 或密钥。
+
+### 刷新历史与敏感内容查看
+
+刷新状态按 taskRevision 或 runId 关联本次执行，返回 waiting/running/success/failure/interrupted。历史按账号分页，包括开始和结束时间、结果、原因以及是否有原始响应。历史沿用任务执行记录，保留 30 天，无需升级 Schema。旧记录仍可查看结果，但不能补录未保存的原始响应。
+
+原始响应保存 HTTP 状态、响应头（包括 Set-Cookie）和响应正文，正文最多 2 MiB，超限或读取中断标记 truncated；网络请求未取得响应时没有原始响应。原始响应使用现有 MUSIC_CREDENTIALS_KEY 加密，绑定账号和执行记录。普通任务列表不返回原始响应或密文。查看 Cookie 与原始响应仅开放给现有 Admin JWT 鉴权后的主动查看接口，响应禁止缓存，不记录到普通日志。页面关闭弹窗即清理敏感内容。

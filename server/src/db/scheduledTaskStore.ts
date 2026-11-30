@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient } from "./core/types";
+import { publicTaskRunDetail } from "../services/musicCredentials/refreshHistory";
 import { nextDelay, type TaskRow, type TaskSpec, type TaskResult } from "../services/scheduledTasks/types";
 
 export const TASK_LEASE_MS = 30_000;
@@ -25,9 +26,9 @@ export class ScheduledTaskStore {
     return { rows, total: Number(total?.total ?? 0) };
   }
   async runs(id: string, offset: number, limit: number) {
-    const rows = await this.db.query("SELECT id,task_id,started_at,finished_at,outcome,detail_json FROM scheduled_task_runs WHERE task_id=? ORDER BY started_at DESC,id LIMIT ? OFFSET ?", [id, limit, offset]);
+    const rows = await this.db.query<{ detail_json: string | null } & Record<string, unknown>>("SELECT id,task_id,started_at,finished_at,outcome,detail_json FROM scheduled_task_runs WHERE task_id=? ORDER BY started_at DESC,id LIMIT ? OFFSET ?", [id, limit, offset]);
     const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_task_runs WHERE task_id=?", [id]);
-    return { rows, total: Number(total?.total ?? 0) };
+    return { rows: rows.map(row => ({ ...row, detail_json: publicTaskRunDetail(row.detail_json) })), total: Number(total?.total ?? 0) };
   }
   async claim(now = Date.now()): Promise<TaskRow | null> {
     // 租约过期可重新认领；不会补跑全部遗漏周期。
@@ -39,7 +40,7 @@ export class ScheduledTaskStore {
         [owner, now + TASK_LEASE_MS, now, now, due.id, due.revision, now, now]);
       if (claimed.affectedRows !== 1) return null;
       if (due.lease_owner) await tx.execute("UPDATE scheduled_task_runs SET outcome='interrupted',finished_at=? WHERE id=? AND outcome='running'", [now, due.lease_owner]);
-      await tx.execute("INSERT INTO scheduled_task_runs(id,task_id,started_at,outcome) VALUES(?,?,?,?)", [owner, due.id, now, "running"]);
+      await tx.execute("INSERT INTO scheduled_task_runs(id,task_id,started_at,outcome,detail_json) VALUES(?,?,?,?,?)", [owner, due.id, now, "running", JSON.stringify({taskRevision: due.revision})]);
       return { ...due, status: "running", lease_owner: owner, lease_until: now + TASK_LEASE_MS, last_run_at: now };
     });
   }
@@ -57,7 +58,7 @@ export class ScheduledTaskStore {
       if (updated.affectedRows !== 1) return false;
       if (result.commit) await result.commit(tx);
       await tx.execute("UPDATE scheduled_task_runs SET outcome=?,finished_at=?,detail_json=? WHERE id=? AND outcome='running'",
-        [result.success ? "success" : "failure", now, JSON.stringify(result.detail), task.lease_owner]);
+        [result.success ? "success" : "failure", now, JSON.stringify({ ...result.detail, taskRevision: task.revision }), task.lease_owner]);
       return true;
     });
   }

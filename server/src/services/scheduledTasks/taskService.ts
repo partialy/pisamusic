@@ -74,13 +74,13 @@ export async function queueCredentialRefresh(id: string) {
   if (!row || !row.enabled) throw new TaskAdminError("账号不存在或已禁用", 404);
   const key = "credential:" + id, task = await store.readResource(key);
   if (task) {
-    if (task.status === "running" || task.lease_owner) return { success: false, reason: "账号刷新正在执行" };
+    if (task.status === "running" || task.lease_owner) return { success: true, reason: "账号刷新正在执行", taskId: task.id, taskRevision: task.revision, runId: task.lease_owner };
     if (task.status === "paused") return { success: false, reason: "刷新任务已暂停，请先恢复" };
     if (!await store.control(task.id, task.revision, "run")) throw new TaskAdminError("任务已变更，请重试", 409);
-    return { success: true, reason: "已提交刷新任务", taskId: task.id };
+    return { success: true, reason: "已提交刷新任务", taskId: task.id, taskRevision: task.revision + 1 };
   }
   try {
     const created = await store.create({ id: randomUUID(), type: "COOKIE_REFRESH", name: "手动刷新：" + row.name, config: { credentialId: id }, resourceKey: key, scheduleType: "once", enabled: true });
-    return { success: true, reason: "已提交刷新任务", taskId: created.id };
+    return { success: true, reason: "已提交刷新任务", taskId: created.id, taskRevision: created.revision };
   } catch { throw new TaskAdminError("已有刷新任务，请稍后重试", 409); }
 }
