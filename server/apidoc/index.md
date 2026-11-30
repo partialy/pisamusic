@@ -9,6 +9,7 @@
 
 ## 模块快速导航
 
+- [音源凭据管理](./admin/musicCredentials.md)：KG/WY 托管账号、Cookie 写入及平台级配置。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
 - [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、七牛图标上传与删除保护。
