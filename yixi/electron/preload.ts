@@ -424,6 +424,9 @@ const musicApiIpc = {
 };
 
 const cookieApiIpc = {
+  qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
+  qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
+  qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
   clearUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:clear-cookie", source),
   kgSendCaptcha: (payload: { mobile: string }) =>

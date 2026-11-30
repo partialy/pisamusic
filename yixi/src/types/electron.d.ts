@@ -943,6 +943,9 @@ type ElectronIpcApi = {
     level?: string;
   }) => Promise<string>;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
+  qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
+  qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;
+  qqClearWebLogin: () => Promise<{ hasCookie: boolean; userId: string }>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;

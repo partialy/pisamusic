@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { openQqWebLogin, getQqWebLoginStatus, clearQqWebLogin } from "../cookie/qqWebLogin";
 import {
   clearUserCookie,
   exportCookieJsonFiles,
@@ -25,6 +26,9 @@ export function setupCookieIpc() {
   if (registered) return;
   registered = true;
 
+  ipcMain.handle("cookie:qq-web-login", () => openQqWebLogin());
+  ipcMain.handle("cookie:qq-web-status", () => getQqWebLoginStatus());
+  ipcMain.handle("cookie:qq-web-clear", () => clearQqWebLogin());
   ipcMain.handle("cookie:get-cookie", (_event, source: CookieSource) => getUserCookie(source));
   ipcMain.handle("cookie:clear-cookie", (_event, source: CookieSource) => clearUserCookie(source));
   ipcMain.handle("cookie:kg-send-captcha", (_event, payload: { mobile: string }) =>

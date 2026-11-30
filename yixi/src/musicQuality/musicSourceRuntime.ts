@@ -40,7 +40,8 @@ export type MusicCapability =
   | "playlistParse"
   | "playlistRecommended"
   | "playlistCategories"
-  | "playlistCategory";
+  | "playlistCategory"
+  | "accountLogin";
 
 export type BootstrapUserPermissions = {
   downloadEnabled: boolean;
@@ -199,6 +200,10 @@ export function canMusicSource(
   localMode = false,
 ): boolean {
   if (!source) return false;
+  if (capability === "accountLogin") {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    return source === "qq" && !localMode && cfg?.enabled === true && cfg.capabilities?.includes(capability) === true;
+  }
   if (capability.startsWith("playlist") && capability !== "playlist") {
     const cfg = bootstrap?.musicSources?.sources?.[source];
     if (capability === "playlistCategories" || capability === "playlistCategory") {
