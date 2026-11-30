@@ -6,9 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
 import androidx.core.view.isVisible
-import cn.partialy.pm.network.musicservice.MusicServiceSource
-import cn.partialy.pm.network.config.MusicCapability
-import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.R
@@ -64,6 +62,10 @@ class HomePlaylistSquareFragment : Fragment() {
 
     private fun setupRecyclerView() {
         adapter = HomePlaylistGridAdapter { item ->
+            if (item.sourceType == CollectedPlaylistType.WY) {
+                WyPlaylistDetailActivity.start(requireActivity(), item.id, item.name, item.coverUrl, item.playCountLabel, item.trackCount, CollectedPlaylistType.WY)
+                return@HomePlaylistGridAdapter
+            }
             if (item.sourceType != CollectedPlaylistType.KG) {
                 MusicServicePlaylistDetailActivity.start(requireActivity(), item.sourceType.name.lowercase(), item.id, item.name, item.coverUrl, "", item.trackCount)
                 return@HomePlaylistGridAdapter
@@ -98,26 +100,25 @@ class HomePlaylistSquareFragment : Fragment() {
         binding.playlistSourceButton.setOnClickListener { anchor ->
             val sources = viewModel.supportedSources()
             PopupMenu(requireContext(), anchor).apply {
-                menu.add(0, 0, 0, "KG")
-                sources.forEachIndexed { index, source -> menu.add(0, index + 1, index + 1, source.platform.uppercase()) }
-                setOnMenuItemClickListener { item -> viewModel.selectSource(sources.getOrNull(item.itemId - 1)); true }
+                sources.forEachIndexed { index, source -> menu.add(0, index, index, source.name) }
+                setOnMenuItemClickListener { item -> sources.getOrNull(item.itemId)?.let(viewModel::selectSource); true }
                 show()
             }
         }
         binding.playlistCategoryButton.setOnClickListener { anchor ->
-            val current = viewModel.source.value ?: return@setOnClickListener
+            val current = viewModel.source.value
             val rows = viewModel.categories.value
             PopupMenu(requireContext(), anchor).apply {
-                if (MusicSourceRuntime.can(current.songType, MusicCapability.PLAYLIST_RECOMMENDED)) menu.add(0, 0, 0, R.string.music_service_playlist_recommended)
-                rows.forEachIndexed { index, row -> menu.add(0, index + 1, index + 1, row.name.orEmpty().ifBlank { row.id.orEmpty() }) }
+                if (viewModel.recommendedAllowed(current)) menu.add(0, 0, 0, R.string.music_service_playlist_recommended)
+                rows.forEachIndexed { index, row -> menu.add(0, index + 1, index + 1, row.name.ifBlank { row.id }) }
                 setOnMenuItemClickListener { item -> viewModel.selectCategory(rows.getOrNull(item.itemId - 1)?.id); true }
                 show()
             }
         }
         fun updatePicker() {
             val current = viewModel.source.value
-            binding.playlistSourceButton.text = current?.platform?.uppercase() ?: "KG"
-            binding.playlistCategoryButton.isVisible = current != null
+            binding.playlistSourceButton.text = current.name
+            binding.playlistCategoryButton.isVisible = viewModel.categoriesAllowed(current)
             binding.playlistCategoryButton.text = viewModel.categories.value.firstOrNull { it.id == viewModel.selectedCategory.value }?.name
                 ?: getString(R.string.music_service_playlist_recommended)
         }

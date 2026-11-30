@@ -115,3 +115,7 @@ data class WyLrcDto(
     val version: Int? = null,
     val lyric: String? = null,
 )
+
+data class WyPlaylistCategoriesResponse(val code: Int = 0, val sub: List<WyPlaylistCategoryDto>? = null)
+data class WyPlaylistCategoryDto(val name: String = "", val category: Int = 0)
+data class WyCategoryPlaylistsResponse(val code: Int = 0, val playlists: List<WyPlaylistDto>? = null, val more: Boolean = false)

@@ -135,4 +135,17 @@ class MusicSourceRuntimeTest {
             userPermissions = BootstrapUserPermissions(downloadEnabled = true),
         )))
     }
+    @Test fun onlyThreeSourcesHaveCategoriesAndRecommendationIsIndependent() {
+        val caps = listOf("playlistCategories", "playlistCategory", "playlistRecommended", "playlistTracks")
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            mapOf("kg", "wy", "qq", "kw", "soda").associateWith { BootstrapMusicSource(true, false, caps, null) }, null))
+        for (type in listOf(SongType.KG, SongType.WY, SongType.QQ)) {
+            assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORIES, state))
+            assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORY, state))
+        }
+        assertFalse(MusicSourceRuntime.can(SongType.KW, MusicCapability.PLAYLIST_CATEGORY, state))
+        assertFalse(MusicSourceRuntime.can(SongType.SODA, MusicCapability.PLAYLIST_CATEGORIES, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KW, MusicCapability.PLAYLIST_RECOMMENDED, state))
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY, state, localMode = true))
+    }
 }

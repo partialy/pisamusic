@@ -94,6 +94,24 @@ class WyRepository @Inject constructor(
         }
     }
 
+    suspend fun getPlaylistCategories(): List<WyPlaylistCategoryDto> {
+        check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORIES))
+        val response = api.playlistCategories()
+        check(response.code == 200) { "歌单分类加载失败" }
+        return response.sub.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.name }
+    }
+
+    suspend fun getCategoryPlaylists(category: String, page: Int, limit: Int): Pair<List<HomeRecommendPlaylist>, Boolean> {
+        check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORY))
+        require(category.isNotBlank() && page in 1..10000 && limit in 1..100)
+        val response = api.categoryPlaylists(category, limit, (page - 1) * limit)
+        check(response.code == 200 && response.playlists != null) { "歌单分类加载失败" }
+        val rows = response.playlists.filter { it.id > 0 && it.name.isNotBlank() }.map {
+            HomeRecommendPlaylist(it.id.toString(), it.name, it.coverImgUrl, "", it.trackCount, CollectedPlaylistType.WY)
+        }
+        return rows to (response.more && response.playlists.size >= limit)
+    }
+
     suspend fun getRecommendPlaylists(limit: Int = 30): Result<List<HomeRecommendPlaylist>> {
         return try {
             val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_personalized_playlists_$limit"

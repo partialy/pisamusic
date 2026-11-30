@@ -193,7 +193,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             configManager.runtimeChanges.collectLatest {
-                val radar = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)
+                val radar = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORIES) && MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY)
                 val daily = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY) ||
                     MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)
                 featureCardsAdapter.submitList(buildList {

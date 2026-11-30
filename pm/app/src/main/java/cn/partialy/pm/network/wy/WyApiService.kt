@@ -37,6 +37,12 @@ interface WyApiService {
         @Query("type") type: Int? = null,
     ): WyCloudSearchResponse
 
+    @GET("playlist/catlist")
+    suspend fun playlistCategories(): WyPlaylistCategoriesResponse
+
+    @GET("top/playlist")
+    suspend fun categoryPlaylists(@Query("cat") category: String, @Query("limit") limit: Int, @Query("offset") offset: Int, @Query("order") order: String = "hot"): WyCategoryPlaylistsResponse
+
     @GET("personalized")
     suspend fun personalizedPlaylists(
         @Query("limit") limit: Int? = null,

@@ -32,7 +32,10 @@ object MusicSourceRuntime {
         localMode: Boolean = false,
     ): Boolean {
         if (capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST) {
-            if (localMode || type in setOf(SongType.LOCAL, SongType.CLOUD, SongType.KG, SongType.WY)) return false
+            if (capability == MusicCapability.PLAYLIST_CATEGORIES || capability == MusicCapability.PLAYLIST_CATEGORY) {
+                if (localMode || type !in setOf(SongType.KG, SongType.WY, SongType.QQ)) return false
+                if (state?.musicSources == null && type in setOf(SongType.KG, SongType.WY)) return true
+            } else if (localMode || type in setOf(SongType.LOCAL, SongType.CLOUD, SongType.KG, SongType.WY)) return false
             val source = state?.musicSources?.sources?.get(type.toCanonicalSource()) ?: return false
             return source.enabled && source.capabilities.orEmpty().contains(capability.key)
         }

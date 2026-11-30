@@ -149,7 +149,7 @@ class KgRepository @Inject constructor(
         categoryId: Int = 0,
         page: Int = 1,
     ): Result<TopPlaylistPageResult> {
-        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST) || (categoryId != 0 && !MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY))) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
@@ -195,7 +195,7 @@ class KgRepository @Inject constructor(
     }
 
     suspend fun getPlaylistTags(): Result<List<KgPlaylistTagParent>> {
-        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORIES) || !MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {

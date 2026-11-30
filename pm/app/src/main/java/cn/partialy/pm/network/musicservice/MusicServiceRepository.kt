@@ -226,10 +226,10 @@ class MusicServiceRepository @Inject constructor(
         api.playlistCategories(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORIES),
             source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
 
-    suspend fun categoryPlaylists(source: MusicServiceSource, categoryId: String, limit: Int = 20): List<MusicServicePlaylist> {
-        require(categoryId.isNotBlank() && limit in 1..200)
+    suspend fun categoryPlaylists(source: MusicServiceSource, categoryId: String, limit: Int = 20, page: Int = 1): List<MusicServicePlaylist> {
+        require(categoryId.isNotBlank() && limit in 1..200 && page in 1..10000)
         return api.categoryPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORY),
-            source.platform, categoryId, 1, limit).checkedData().orEmpty()
+            source.platform, categoryId, page, limit).checkedData().orEmpty()
             .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
     }
 
