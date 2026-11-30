@@ -270,6 +270,7 @@
 - 构建：`pnpm --dir yixi build`
 - 类型检查加构建：`pnpm --dir yixi build:t`
 - Windows 打包：`pnpm --dir yixi build:win`（打包后自动运行 `pnpm --dir yixi verify:asar`，即 `scripts/verify-asar-deps.mjs`，校验 `app.asar` 主进程与 preload 外部及传递依赖闭环）
+- Windows 应用图标固定使用 `yixi/public/icon.ico`，同步自 `data/images/pisamusic-icon-light/pisamusic-icon-light.ico`（该目录提供 16～1024 全套 PNG / WebP / ICO；`data/` 被根 `.gitignore` 忽略，属本地设计资产，交付副本必须落在 `yixi/public/`）。由 `electron-builder.config.js` 的 `win.icon` 显式指定；electron-builder 对 `.ico` 源直接采用、不再做 PNG→ICO 转换（`yixi/build/` 被根 `.gitignore` 的 `**/build/` 忽略，图标资源不要放该目录）。图标 PNG（`public/pisamusic_icon_1024.png` 等）只用于窗口与渲染层，**不得携带异常 `pHYs` / `iCCP` / `eXIf` 元数据**：2026-11-29 的 v3.0.0 因源 PNG 的 `pHYs x=0` 被转换工具写进 ICO 全部 7 个尺寸条目，Windows `ExtractIconEx` / `CreateIconFromResourceEx` 无法解码，安装包与应用显示通用空白图标。更换图标时保证 ICO 包含 16/24/32/48/64/128/256 全套尺寸且逐尺寸验证可加载；已打好的安装包图标资源无法追溯修复，必须重新打包。
 ## 本地曲库与下载页规则补充
 
 - 本地与下载能力已合并至 `src/views/mine/index.vue`（`/local-download` 重定向至 `/mine?tab=local`），由 `src/composables/useLocalDownloadLibrary.ts` 管理共享状态、`MineLocalSongsPanel.vue` 承载本地曲库、`MineDownloadPanel.vue` 承载已下载歌曲/正在下载/下载记录三个子切换；下载通过 main 侧真实落盘与 `download_files` / `download_records` 展示，支持 KG/WY/KW、共享云盘（`cloud`）及能力矩阵允许的试运行音源，并受 `userPermissions.downloadEnabled` 门控。
