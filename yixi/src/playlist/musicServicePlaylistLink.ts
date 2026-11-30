@@ -14,6 +14,8 @@ export function parseMusicServicePlaylistLink(text: string): { source: MusicServ
       else if (host === "music.91q.com" && /^\/songlist\/\d+\/?$/.test(path)) source = "qianqian";
       else if (["bilibili.com", "www.bilibili.com"].includes(host) && /^\/video\/BV[a-zA-Z0-9]+\/?$/.test(path)) source = "bilibili";
       else if (host === "music.apple.com" && /^\/[a-z]{2}\/playlist\/.+\/pl\.[a-zA-Z0-9.-]+\/?$/.test(path)) source = "apple";
+      else if (["jamendo.com", "www.jamendo.com"].includes(host) && /^\/playlist\/\d+\/?$/.test(path)) source = "jamendo";
+      else if (host === "5sing.kugou.com" && /^\/\d+\/dj\/[a-fA-F0-9]{24}\.html$/.test(path)) source = "fivesing";
       if (source) return { source, link: url.toString() };
     } catch { /* skip invalid candidate */ }
   }

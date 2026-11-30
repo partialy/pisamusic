@@ -104,9 +104,15 @@ export function setupPersistenceIpc() {
   scoped("library:favorites:songs:toggle", true, (context, track) => context.repo.toggleFavoriteSong(readTrack(context, track)));
   scoped("library:favorites:songs:contains", false, (context, payload) => context.repo.containsFavoriteSong(payload.source, payload.id));
   scoped("library:favorites:playlists:list", false, context => context.repo.listFavoritePlaylists());
-  scoped("library:favorites:playlists:add", true, (context, playlist) => context.repo.addFavoritePlaylist(playlist));
+  const assertCanCollectOnlinePlaylist = (playlist: { source?: string }) => {
+    if (playlist.source === "fivesing" && !canMusicSource("fivesing", "playlistTracks", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) throw new Error("当前歌单仅支持解析和转为本地歌单");
+  };
+  scoped("library:favorites:playlists:add", true, (context, playlist) => { assertCanCollectOnlinePlaylist(playlist); return context.repo.addFavoritePlaylist(playlist); });
   scoped("library:favorites:playlists:remove", true, (context, payload) => context.repo.removeFavoritePlaylist(payload.source, payload.id));
-  scoped("library:favorites:playlists:toggle", true, (context, playlist) => context.repo.toggleFavoritePlaylist(playlist));
+  scoped("library:favorites:playlists:toggle", true, (context, playlist) => {
+    if (!context.repo.containsFavoritePlaylist(playlist.source, playlist.id)) assertCanCollectOnlinePlaylist(playlist);
+    return context.repo.toggleFavoritePlaylist(playlist);
+  });
   scoped("library:favorites:playlists:contains", false, (context, payload) => context.repo.containsFavoritePlaylist(payload.source, payload.id));
   scoped("library:playlists:list", false, (context, payload) => context.repo.listUserPlaylists(payload?.source).map(item => decoratePlaylist(context, item)));
   scoped("library:playlists:create", true, (context, playlist) => context.repo.createUserPlaylist(playlist).playlist);

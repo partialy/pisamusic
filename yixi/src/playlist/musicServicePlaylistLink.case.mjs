@@ -9,6 +9,8 @@ test("verified public links and opaque IDs", () => {
     ["migu", "https://music.migu.cn/v5/#/playlist?playlistId=135765874&playlistType=ordinary"],
     ["qianqian", "https://music.91q.com/songlist/309749"],
     ["bilibili", "https://www.bilibili.com/video/BV1BZbSzZEGT"],
+    ["jamendo", "https://www.jamendo.com/playlist/11696"],
+    ["fivesing", "http://5sing.kugou.com/54366916/dj/56ace0c4482b861d20f135e9.html"],
     ["apple", "https://music.apple.com/us/playlist/taylor-swift-essentials/pl.3950454ced8c45a3b0cc693c2a7db97b"],
   ]) {
     assert.equal(parseMusicServicePlaylistLink("分享 " + link + "。")?.source, source);

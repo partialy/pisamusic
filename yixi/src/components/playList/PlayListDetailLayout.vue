@@ -434,8 +434,9 @@ function openDetailPage() {
 
 const moreOptions = computed(() => {
   const isCollected = Boolean(listDetail.value && collector.containsPlaylist(listDetail.value));
+  const canCollect = !!listDetail.value && (!isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"));
   return [
-    {
+    ...(isCollected || canCollect ? [{
       label: isCollected ? "取消收藏" : "收藏",
       key: "collect",
       icon: () =>
@@ -446,7 +447,7 @@ const moreOptions = computed(() => {
             color: isCollected ? "#ff5d6c" : "var(--text-secondary)",
           },
         }),
-    },
+    }] : []),
     ...(listDetail.value && listDetail.value.source !== "local" && runtimeConfig.can(listDetail.value.source, "playlist")
       ? [{ label: "转为本地歌单", key: "convert", icon: () => h(FolderInput, { size: 16 }) }]
       : []),
@@ -492,7 +493,7 @@ function handleToolbarDropdownSelect(actionKey: string, optionKey: string) {
 }
 
 function handleMoreAction(key: string) {
-  if (key === "collect" && listDetail.value) void collector.collectList(listDetail.value);
+  if (key === "collect" && listDetail.value && (collector.containsPlaylist(listDetail.value) || !isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"))) void collector.collectList(listDetail.value);
   else if (key === "convert") conversionVisible.value = true;
   else if (key === "edit" && listDetail.value) editDialogRef.value?.open(listDetail.value);
   else if (key === "delete") deleteCurrentPlaylist();

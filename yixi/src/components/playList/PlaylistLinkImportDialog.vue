@@ -22,6 +22,7 @@ import { LinkOutline } from "@vicons/ionicons5";
 import AppModal from "@/components/common/AppModal.vue";
 import { parseMusicServicePlaylistLink } from "@/playlist/musicServicePlaylistLink";
 import { cacheParsedPlaylist } from "@/playlist/parsedPlaylistSnapshot";
+import { captureLibraryRevision, isCurrentLibraryRevision } from "@/utils/libraryIdentity";
 import { useRuntimeConfigStore } from "@/store";
 import { parsePlaylistShareLink } from "@/utils/playlistShareLinkParser";
 
@@ -48,7 +49,9 @@ async function openPlaylist() {
   loading.value = true;
   error.value = "";
   try {
+    const revision = await captureLibraryRevision();
     const parsed = online ? await window.electronAPI.parseOnlinePlaylist(online) : null;
+    if (!isCurrentLibraryRevision(revision) || !props.show) return;
     if (parsed) cacheParsedPlaylist(parsed.playlist, parsed.songs);
     const target = parsed?.playlist ?? link!;
     const failure = await router.push({ path: "/playlist/detail", query: { id: target.id, origin: target.source } });

@@ -1,5 +1,7 @@
 import type { CommonPlaylist, Song } from "../types/song";
+import { onLibraryIdentityChanged } from "../utils/libraryIdentity";
 const snapshots = new Map<string, { playlist: CommonPlaylist; songs: Song[]; expires: number }>();
+onLibraryIdentityChanged(() => snapshots.clear());
 export function cacheParsedPlaylist(playlist: CommonPlaylist, songs: Song[]) {
   while (snapshots.size >= 4) snapshots.delete(snapshots.keys().next().value!);
   snapshots.set(playlist.source + ":" + playlist.id, { playlist, songs, expires: Date.now() + 600000 });
