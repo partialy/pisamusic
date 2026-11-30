@@ -37,7 +37,7 @@ export function normalizeSource(
   source: string,
   options: { acceptedDownload?: boolean } = {},
 ): OnlineMusicSource {
-  if (!isAllSongSource(source) || source === "local" || source === "apple") {
+  if (!isAllSongSource(source) || source === "local" || source === "apple" || source === "jamendo" || source === "joox") {
     throw new Error("当前歌曲来源暂不支持下载");
   }
   if (options.acceptedDownload) {

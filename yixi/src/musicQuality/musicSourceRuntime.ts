@@ -10,7 +10,9 @@ export type AllSongSource =
   | "qianqian"
   | "fivesing"
   | "bilibili"
-  | "apple";
+  | "apple"
+  | "jamendo"
+  | "joox";
 
 export type OnlineMusicSource = Exclude<AllSongSource, "local">;
 export type TrialMusicSource =
@@ -20,7 +22,9 @@ export type TrialMusicSource =
   | "qianqian"
   | "fivesing"
   | "bilibili"
-  | "apple";
+  | "apple"
+  | "jamendo"
+  | "joox";
 export type MusicServiceSource = "kw" | TrialMusicSource;
 export type MusicCapability =
   | "search"
@@ -88,6 +92,8 @@ export const ALL_SONG_SOURCES: readonly AllSongSource[] = [
   "fivesing",
   "bilibili",
   "apple",
+  "jamendo",
+  "joox",
 ];
 
 export const TRIAL_MUSIC_SOURCES: readonly TrialMusicSource[] = [
@@ -98,6 +104,8 @@ export const TRIAL_MUSIC_SOURCES: readonly TrialMusicSource[] = [
   "fivesing",
   "bilibili",
   "apple",
+  "jamendo",
+  "joox",
 ];
 
 export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
@@ -140,6 +148,8 @@ export const MUSIC_SOURCE_TAG_META: Record<
   fivesing: { shortLabel: "5", label: "5sing", color: "#AC92CB" },
   bilibili: { shortLabel: "B", label: "哔哩哔哩", color: "#DD85AE" },
   apple: { shortLabel: "A", label: "Apple Music", color: "#DE717A" },
+  jamendo: { shortLabel: "JM", label: "Jamendo", color: "#7C6AC8" },
+  joox: { shortLabel: "JX", label: "JOOX", color: "#159B72" },
 };
 
 export function isAllSongSource(source: string | null | undefined): source is AllSongSource {
@@ -211,6 +221,8 @@ export function canMusicSource(
     case "fivesing":
     case "bilibili":
     case "apple":
+    case "jamendo":
+    case "joox":
       return false;
     case "qq":
     case "soda":
@@ -318,6 +330,10 @@ export function sanitizeMusicServiceExtra(
 }
 
 export function musicServiceMediaHeaders(source: string | null | undefined, url: string): Record<string, string> {
+  if (source === "joox") {
+    try { const host = new URL(url).hostname; if (host === "hk.stream.music.joox.com" || host === "ak-hk.stream.music.joox.com") return { Referer: "https://www.joox.com/" }; } catch {}
+    return {};
+  }
   if (source !== "bilibili" || !url) return {};
   try {
     const host = new URL(url).hostname.toLowerCase();

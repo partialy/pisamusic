@@ -52,6 +52,8 @@ import type {
 
 const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
   apple: ["preview"],
+  jamendo: [null, "standard"],
+  joox: [null, "standard"],
   qq: ["standard", null],
   soda: ["high", "higher", "standard", "lossless", "hires", "spatial", "preview", null],
   migu: ["high", "standard", "lossless", "hires", "spatial", "master", "low", null],
@@ -117,12 +119,13 @@ export async function searchMusic(params: MusicSearchParams) {
       if (params.source === "qianqian") {
         return searchQianqianWithEmptyProbe(params.keywords, page, pageSize);
       }
-      const items = await searchMusicService(params.source, params.keywords, page, pageSize);
+      const finite = params.source === "jamendo" || params.source === "joox";
+      const items = finite && page > 1 ? [] : await searchMusicService(params.source, params.keywords, page, pageSize);
       return {
         route: "music-service" as const,
         items,
         nextPage: page,
-        hasMore: items.length > 0,
+        hasMore: !finite && items.length > 0,
       };
     }
   }

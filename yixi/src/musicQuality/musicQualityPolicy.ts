@@ -90,6 +90,8 @@ const MS_DEFAULT_TIERS: Record<TrialMusicSource, readonly string[]> = {
   fivesing: ["high", "higher", "standard"],
   bilibili: ["high", "standard", "low"],
   apple: ["preview"],
+  jamendo: ["standard"],
+  joox: ["standard"],
 };
 
 function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
@@ -105,7 +107,7 @@ function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
       kind: "ms",
       quality: value,
       rank: total - 1 - idx,
-      downloadable: source !== "apple" && value !== "preview",
+      downloadable: source !== "apple" && source !== "jamendo" && source !== "joox" && value !== "preview",
     };
   });
 }
@@ -118,6 +120,8 @@ const MS_CATALOGS: Record<TrialMusicSource, MusicQualityOption[]> = {
   fivesing: buildTrialCatalog("fivesing"),
   bilibili: buildTrialCatalog("bilibili"),
   apple: buildTrialCatalog("apple"),
+  jamendo: buildTrialCatalog("jamendo"),
+  joox: buildTrialCatalog("joox"),
 };
 
 const ALL_CATALOG_OPTIONS: MusicQualityOption[] = [
@@ -188,7 +192,7 @@ export function parseDynamicQualityOption(
   if (isTrialMusicSource(prefix)) {
     if (rawValue === "preview" && prefix !== "soda" && prefix !== "apple") return null;
     const downloadable = (override?.downloadable ?? (prefix !== "apple" && rawValue !== "preview"))
-      && prefix !== "apple"
+      && prefix !== "apple" && prefix !== "jamendo" && prefix !== "joox"
       && rawValue !== "preview";
     return { key, source: prefix, label, shortLabel, kind: "ms", quality: rawValue, rank, downloadable };
   }
@@ -197,7 +201,7 @@ export function parseDynamicQualityOption(
 
 export function canQualityOptionDownload(source: QualitySource, option: MusicQualityOption): boolean {
   if (option.source !== source) return false;
-  if (source === "apple") return false;
+  if (source === "apple" || source === "jamendo" || source === "joox") return false;
   if (option.kind === "ms" && option.quality === "preview") return false;
   return option.downloadable !== false;
 }

@@ -22,6 +22,8 @@ const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   fivesing: "fivesing",
   bilibili: "bilibili",
   apple: "apple",
+  jamendo: "jamendo",
+  joox: "joox",
 };
 
 const FIVESING_SONG_ID = /^([1-9][0-9]*)\|([a-z]+)$/;
@@ -186,6 +188,10 @@ function buildUrlRequestExtra(
   switch (source) {
     case "qq":
       return { songmid: songId };
+    case "jamendo":
+      return { track_id: songId };
+    case "joox":
+      return { songid: songId };
     case "soda":
       return { track_id: songId };
     case "migu":
@@ -227,6 +233,12 @@ function toCanonicalTrack(
       break;
     case "soda":
       sourceId = extra?.track_id;
+      break;
+    case "jamendo":
+      sourceId = extra?.track_id;
+      break;
+    case "joox":
+      sourceId = extra?.songid;
       break;
     case "qianqian":
       sourceId = extra?.tsid;
