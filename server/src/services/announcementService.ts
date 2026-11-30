@@ -130,7 +130,7 @@ export async function saveManagedAnnouncement(
 }
 
 export async function deleteManagedAnnouncement(id: string): Promise<boolean> {
-  const removed = (await reconcileAnnouncementImages(id, { schemaVersion: 1, blocks: [{ type: "text", text: "deleted" }] }));
+  const removed = (await reconcileAnnouncementImages(id, { schemaVersion: 2, blocks: [{ type: "text", text: "deleted" }] }));
   const deleted = (await deleteAnnouncement(id));
   if (deleted) void (await cleanupUnreferencedAnnouncementImages(removed));
   return deleted;

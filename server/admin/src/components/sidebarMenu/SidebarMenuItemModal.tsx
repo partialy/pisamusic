@@ -5,18 +5,16 @@ import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import SidebarIconField from "./SidebarIconField";
 import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
+import { ActionBindingEditor, defaultActionDraft, serializeBinding, toBindingDraft, type BindingDraft } from "../pmAction/PmActionEditor";
 import {
   DEFAULT_SIDEBAR_BADGE_RULE,
-  SIDEBAR_APP_ACTION_OPTIONS,
   SIDEBAR_BADGE_PERIOD_LABELS,
-  getSidebarAppActionLabel,
   type SidebarBadgeMode,
   type SidebarBadgePeriod,
   type SidebarBadgeRule,
   type SidebarBadgeType,
   type SidebarIconType,
   type SidebarMenuItem,
-  type SidebarOpenType,
   type SidebarSectionKind,
 } from "../../types/sidebarMenu";
 
@@ -33,9 +31,7 @@ type ItemFormValues = {
   badgeRulePeriod: SidebarBadgePeriod;
   badgeRuleStartMinute: number;
   badgeRuleEndMinute: number;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  actionDraft: BindingDraft;
 };
 
 type Props = {
@@ -70,7 +66,6 @@ export default function SidebarMenuItemModal({
   const badgeType = Form.useWatch("badgeType", form);
   const badgeRuleMode = Form.useWatch("badgeRuleMode", form);
   const badgeRulePeriod = Form.useWatch("badgeRulePeriod", form);
-  const openType = Form.useWatch("openType", form);
   const [imageMode, setImageMode] = useState<"upload" | "url">("upload");
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -105,9 +100,7 @@ export default function SidebarMenuItemModal({
       badgeRulePeriod: badgeRule.period,
       badgeRuleStartMinute: badgeRule.startMinute,
       badgeRuleEndMinute: badgeRule.endMinute,
-      openType: initialItem?.openType ?? "web",
-      url: initialItem?.url || "https://",
-      actionKey: initialItem?.actionKey || SIDEBAR_APP_ACTION_OPTIONS[0]!.key,
+      actionDraft: initialItem?.action ? toBindingDraft(initialItem.action) : { default: defaultActionDraft() },
     });
   }, [open, section, initialItem, form]);
 
@@ -138,7 +131,7 @@ export default function SidebarMenuItemModal({
           : nextIconValue
         : "";
 
-    const isAppAction = values.openType === "app_action";
+    const action = serializeBinding(values.actionDraft);
     const badgeRule: SidebarBadgeRule =
       values.badgeRuleMode === "scheduled"
         ? {
@@ -162,9 +155,7 @@ export default function SidebarMenuItemModal({
       badgeRule,
       subtitleText: values.badgeType === "text" ? values.subtitleText.trim() : "",
       badgeVersion: nextBadgeVersion,
-      openType: values.openType,
-      url: isAppAction ? "" : values.url.trim(),
-      actionKey: isAppAction ? values.actionKey : "",
+      action,
     });
   };
 
@@ -323,74 +314,20 @@ export default function SidebarMenuItemModal({
           </Form.Item>
         )}
 
-        <Form.Item label="打开方式" name="openType">
-          <Radio.Group optionType="button">
-            <Radio.Button value="web">打开网页</Radio.Button>
-            <Radio.Button value="fullscreen_web">全屏网页</Radio.Button>
-            <Radio.Button value="app_action">App 页面 / 功能</Radio.Button>
-          </Radio.Group>
+        <Form.Item label={<span className="inline-flex items-center gap-2"><span>执行动作</span><BusinessPageLinkPicker onSelect={(picked) => {
+          const current = form.getFieldValue("actionDraft") as BindingDraft | undefined;
+          form.setFieldValue("actionDraft", { ...current, default: { operation: "open_url", params: {
+            mode: picked.recommendedOpenMode === "fullscreen_web" ? "no_header" : "header",
+            url: picked.url, title: picked.page.title,
+          } } });
+          if (!form.getFieldValue("name")?.trim()) form.setFieldValue("name", picked.page.title);
+        }} /></span>}
+          name="actionDraft" rules={[{ validator: (_, draft: BindingDraft) => {
+            try { serializeBinding(draft); return Promise.resolve(); }
+            catch (error) { return Promise.reject(error); }
+          } }]}>
+          <ActionBindingEditor value={{ default: defaultActionDraft() }} onChange={() => undefined} />
         </Form.Item>
-
-        {openType === "app_action" ? (
-          <Form.Item
-            label="App 页面 / 功能"
-            name="actionKey"
-            rules={[{ required: true, message: "请选择目标页面或功能" }]}
-          >
-            <Select
-              options={SIDEBAR_APP_ACTION_OPTIONS.map((item) => ({
-                value: item.key,
-                label: `${item.label}（${item.key}）`,
-              }))}
-              onChange={(key: string) => {
-                if (!form.getFieldValue("name")?.trim()) {
-                  form.setFieldValue("name", getSidebarAppActionLabel(key).replace(/（.*$/, ""));
-                }
-              }}
-            />
-          </Form.Item>
-        ) : (
-          <Form.Item
-            label={
-              <span className="inline-flex items-center gap-2">
-                <span>目标链接</span>
-                <BusinessPageLinkPicker
-                  onSelect={(picked) => {
-                    const patch: Record<string, unknown> = {
-                      url: picked.url,
-                      openType: picked.recommendedOpenMode,
-                    };
-                    if (!form.getFieldValue("name")?.trim()) {
-                      patch.name = picked.page.title;
-                    }
-                    form.setFieldsValue(patch);
-                  }}
-                />
-              </span>
-            }
-            name="url"
-            extra="支持输入任意 http/https 链接，或直接从「业务页面」选取并自动匹配推荐打开方式。"
-            rules={[
-              { required: true, whitespace: true, message: "请输入目标链接" },
-              { max: 1000, message: "最多 1000 字符" },
-              {
-                validator: (_, val: string) => {
-                  try {
-                    const u = new URL((val ?? "").trim());
-                    if ((u.protocol === "http:" || u.protocol === "https:") && !u.username && !u.password) {
-                      return Promise.resolve();
-                    }
-                  } catch {
-                    // ignore
-                  }
-                  return Promise.reject(new Error("请输入合法的 http:// 或 https:// 链接"));
-                },
-              },
-            ]}
-          >
-            <Input placeholder="https://example.com" />
-          </Form.Item>
-        )}
 
         {badgeType === "dot_once" && (
           <Typography.Text type="secondary" className="text-xs">

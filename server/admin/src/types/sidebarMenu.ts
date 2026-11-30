@@ -1,9 +1,10 @@
+import type { ActionBinding } from "../shared/pmAction/protocol";
+
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarBadgeMode = "off" | "always" | "scheduled";
 export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
-export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 3 | 4;
 export type SidebarSectionKind = "list" | "grid";
@@ -79,9 +80,7 @@ export type SidebarMenuItem = {
   badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  action: ActionBinding;
 };
 
 export type SidebarListSection = {
@@ -122,26 +121,6 @@ export const SIDEBAR_BUILTIN_META: Array<{
   { key: "sleep_timer", defaultName: "定时关闭", defaultIconKey: "alarm", description: "设置/查看睡眠定时倒计时" },
   { key: "theme", defaultName: "主题外观", defaultIconKey: "theme", description: "切换浅色/深色/跟随系统主题" },
 ];
-
-export const SIDEBAR_APP_ACTION_OPTIONS: Array<{ key: string; label: string }> = [
-  { key: "discover", label: "发现页" },
-  { key: "announcements", label: "系统公告" },
-  { key: "check_update", label: "检查更新" },
-  { key: "feedback", label: "意见反馈" },
-  { key: "scan", label: "扫码" },
-  { key: "settings", label: "设置" },
-  { key: "login", label: "登录页" },
-  { key: "profile", label: "资料页（未登录进入登录页）" },
-  { key: "about", label: "关于页面" },
-  { key: "share_app", label: "分享App" },
-  { key: "data_management", label: "数据管理" },
-  { key: "download_settings", label: "下载设置" },
-  { key: "playback_settings", label: "播放设置" },
-];
-
-export function getSidebarAppActionLabel(actionKey: string): string {
-  return SIDEBAR_APP_ACTION_OPTIONS.find((item) => item.key === actionKey)?.label ?? actionKey;
-}
 
 export const SIDEBAR_PRESET_ICON_OPTIONS: SidebarPresetIconOption[] = [
   { key: "link", label: "link（链接）" },

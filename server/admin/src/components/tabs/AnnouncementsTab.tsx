@@ -31,7 +31,7 @@ import {
 const { Text } = Typography;
 
 function actionCount(announcement: Announcement): number {
-  return announcement.content.blocks.filter((block) => block.type === "highlight" && block.action.type !== "none").length;
+  return announcement.content.blocks.filter((block) => block.type === "highlight" && block.action !== null).length;
 }
 
 function contentSummary(announcement: Announcement): string {

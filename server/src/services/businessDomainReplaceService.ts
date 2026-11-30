@@ -1,3 +1,4 @@
+import { buildAction, parseAction, parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
 import { readAnnouncements, type Announcement } from "../db/announcements/announcementStore";
 import { readAppConfig, saveAppConfigSections } from "../db/configStore";
 import { listDynamicConfigs, saveDynamicConfig, type DynamicConfigItem } from "../db/dynamicConfigStore";
@@ -132,20 +133,26 @@ export async function runBusinessDomainReplace(
 
     const mapItems = (sectionLabel: string, list: typeof sidebarCfg.gridSection.items) =>
       list.map((item) => {
-        if (item.openType !== "web" && item.openType !== "fullscreen_web") return item;
-        const replaced = replaceUrlOrigin(item.url, oldOrigin, newOrigin, h5PathOnly);
-        if (!replaced.changed) return item;
-        sidebarTouched = true;
-        updatedCounts.sidebar += 1;
-        items.push({
-          module: "sidebar",
-          location: sectionLabel,
-          itemId: item.id,
-          title: item.name || item.id,
-          beforeUrl: item.url,
-          afterUrl: replaced.nextUrl,
+        const replaceActionUrl = (uri: string, branch: string): string => {
+          const action = parseAction(uri);
+          if (action.operation !== "open_url") return uri;
+          const replaced = replaceUrlOrigin(action.params.url, oldOrigin, newOrigin, h5PathOnly);
+          if (!replaced.changed) return uri;
+          sidebarTouched = true;
+          updatedCounts.sidebar += 1;
+          items.push({
+            module: "sidebar", location: sectionLabel + " / " + branch,
+            itemId: item.id, title: item.name || item.id,
+            beforeUrl: action.params.url, afterUrl: replaced.nextUrl,
+          });
+          return buildAction("open_url", { ...action.params, url: replaced.nextUrl });
+        };
+        const binding: ActionBinding = parseBinding(item.action);
+        const action = parseBinding({
+          default: replaceActionUrl(binding.default, "default"),
+          overrides: Object.fromEntries(Object.entries(binding.overrides ?? {}).map(([platform, uri]) => [platform, replaceActionUrl(uri, platform)])),
         });
-        return { ...item, url: replaced.nextUrl };
+        return { ...item, action };
       });
 
     const nextListSections = sidebarCfg.listSections.map((sec) => ({
@@ -174,68 +181,29 @@ export async function runBusinessDomainReplace(
       const annTitle = ann.publisher ? `${ann.publisher}（${ann.id}）` : ann.id;
       const annItemsStart = items.length;
 
-      let nextGotoUrl = ann.gotoUrl ?? "";
-      if (ann.gotoUrl) {
-        const res = replaceUrlOrigin(ann.gotoUrl, oldOrigin, newOrigin, h5PathOnly);
-        if (res.changed) {
+      const replaceBindingUrls = (binding: ActionBinding | null, location: string, title: string): ActionBinding | null => {
+        if (!binding) return null;
+        const replace = (uri: string, branch: string) => {
+          const action = parseAction(uri);
+          if (action.operation !== "open_url") return uri;
+          const res = replaceUrlOrigin(action.params.url, oldOrigin, newOrigin, h5PathOnly);
+          if (!res.changed) return uri;
           annChanged = true;
-          nextGotoUrl = res.nextUrl;
-          items.push({
-            module: "announcements",
-            location: "公告旧版跳转",
-            itemId: ann.id,
-            title: annTitle,
-            beforeUrl: ann.gotoUrl,
-            afterUrl: res.nextUrl,
-          });
-        }
-      }
-
-      let nextGotoAction = ann.gotoAction;
-      if (ann.gotoAction?.type === "url") {
-        const res = replaceUrlOrigin(ann.gotoAction.url, oldOrigin, newOrigin, h5PathOnly);
-        if (res.changed) {
-          annChanged = true;
-          nextGotoAction = { ...ann.gotoAction, url: res.nextUrl };
-          items.push({
-            module: "announcements",
-            location: "公告 V2 前往动作",
-            itemId: ann.id,
-            title: annTitle,
-            beforeUrl: ann.gotoAction.url,
-            afterUrl: res.nextUrl,
-          });
-        }
-      }
-
-      const nextBlocks = ann.content.blocks.map((block, idx) => {
-        if (block.type !== "highlight" || block.action.type !== "url") return block;
-        const res = replaceUrlOrigin(block.action.url, oldOrigin, newOrigin, h5PathOnly);
-        if (!res.changed) return block;
-        annChanged = true;
-        items.push({
-          module: "announcements",
-          location: `公告正文第 ${idx + 1} 块`,
-          itemId: ann.id,
-          title: `${annTitle} · ${block.text.slice(0, 20)}`,
-          beforeUrl: block.action.url,
-          afterUrl: res.nextUrl,
-        });
-        return {
-          ...block,
-          action: {
-            ...block.action,
-            url: res.nextUrl,
-          },
+          items.push({module:"announcements", location:location+" / "+branch, itemId:ann.id, title, beforeUrl:action.params.url, afterUrl:res.nextUrl});
+          return buildAction("open_url",{...action.params,url:res.nextUrl});
         };
-      });
+        return parseBinding({default:replace(binding.default,"default"),overrides:Object.fromEntries(Object.entries(binding.overrides??{}).map(([platform,uri])=>[platform,replace(uri,platform)]))});
+      };
+      const nextGotoAction = replaceBindingUrls(ann.gotoAction,"公告前往动作",annTitle);
+      const nextBlocks = ann.content.blocks.map((block, idx) => block.type === "highlight"
+        ? {...block,action:replaceBindingUrls(block.action,"公告正文第 "+(idx+1)+" 块",annTitle)}
+        : block);
 
       if (!annChanged) continue;
       updatedCounts.announcements += 1;
 
       const candidate = {
         ...ann,
-        gotoUrl: nextGotoUrl,
         gotoAction: nextGotoAction,
         content: {
           ...ann.content,

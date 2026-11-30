@@ -31,16 +31,16 @@
     "extras": {}
   },
   "agreementVersion": 1,
-  "announcementVersion": 2,
+  "announcementVersion": 3,
   "unreadMessageLimit": 20,
-  "sidebarMenuSchemaVersion": 2
+  "sidebarMenuSchemaVersion": 3
 }
 ```
 
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `device` | `object` | 是 | Android 设备上报结构（与 `POST /api/device/report` 一致） |
-| `announcementVersion` | `number` | 否 | 客户端支持的公告协议版本，默认 1；投放依据设备 App 版本和本接口的平台 |
+| `announcementVersion` | `number` | 否 | 传 3 获取新公告；低版本返回空列表；投放依据设备 App 版本和平台 |
 | `agreementVersion` | `number` | 否 | 客户端本地已同意的用户协议版本号；与服务端一致时 `agreement.acceptedUpToDate` 为 `true` 并省略正文 |
 | `unreadMessageLimit` | `number` | 否 | 未读专属消息最大返回条数 |
 | `unreadFeedbackReplyLimit` | `number` | 否 | 未读反馈回复最大返回条数，整数 clamp 到 1-50，默认 20 |

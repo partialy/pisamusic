@@ -14,18 +14,18 @@
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `schemaVersion` | `number` | 否 | `1` | 协议版本号。传 `2` 返回完整 v2 结构；`< 2`（旧客户端）返回空配置壳防止解析异常 |
+| `schemaVersion` | `number` | 否 | `1` | 传 3 获取统一动作配置；低版本仅返回空配置，不下发旧动作结构。 |
 
 ---
 
-## 响应数据（`schemaVersion=2`）
+## 响应数据（`schemaVersion=3`）
 
 ```json
 {
   "code": 0,
   "msg": "ok",
   "data": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "builtinItems": [
       {
         "key": "import_playlists",
@@ -78,9 +78,7 @@
             },
             "subtitleText": "",
             "badgeVersion": 1,
-            "openType": "web",
-            "url": "https://example.com",
-            "actionKey": ""
+            "action": { "default": "pm://action/open_url?mode=header&url=https%3A%2F%2Fexample.com" }
           }
         ]
       }
@@ -110,9 +108,7 @@
           },
           "subtitleText": "",
           "badgeVersion": 1,
-          "openType": "app_action",
-          "url": "",
-          "actionKey": "discover"
+          "action": { "default": "pm://action/open_page?page=discover" }
         }
       ]
     },
@@ -134,8 +130,6 @@
   - `period`：`hourly` | `daily` | `weekly` | `monthly`，仅 `mode = "scheduled"` 时生效；周期一律按 **UTC+8** 起算（每小时从整点、每天从零点、每周从周一零点、每月从 1 号零点）。
   - `startMinute` / `endMinute`：`number`，周期内分钟偏移，范围 `0..44640`。`startMinute` 为起始分钟（含）；`endMinute` 为结束分钟（不含），`0` 表示「到周期结束」。例如 `daily` 的 08:00–10:00 对应 `startMinute: 480` / `endMinute: 600`（响应示例中横栏 `activity-1` 即为该配置）。
   - 点击消除键：客户端本地记录 `${id}:${badgeVersion}:${period}:${周期起点时间戳}`（周期起点为 UTC+8 当前周期整点 / 0 点 / 周一 0 点 / 1 号 0 点对应的 epoch 毫秒）。跨周期后键自然失效，红点自动重现；写入时清理同一 item 的旧周期键，集合不增长。该键只表达红点自身的消除状态，不请求业务接口、不区分账号。
-  - `schemaVersion` 仍为 `2`，不升版本；旧客户端忽略未知字段即可兼容，`mode = "off"` 时行为与旧版完全一致。
-- `openType`：`web`（带顶栏网页）| `fullscreen_web`（全屏无顶栏网页）| `app_action`（打开 App 原生页面或功能）。
-- `actionKey`：当 `openType = "app_action"` 时生效，支持：`discover`、`announcements`、`check_update`、`feedback`、`scan`、`settings`、`login`、`profile`、`about`、`share_app`、`data_management`、`download_settings`、`playback_settings`。
+- `action`：ActionBinding，`default` 必填；`overrides.android` 和 `overrides.desktop` 可选，优先使用当前平台覆盖，否则默认动作。动作 URI 使用 `pm://action/...`，无旧动作字段。
 - `gridSection.position` 控制手机侧栏位置。`top` 为内置列表上方，`bottom` 为列表最下方。桌面端从顶栏打开。
 - `gridSection.columns` 为每行列数，可选 `3` 或 `4`。字段缺省时使用三列。

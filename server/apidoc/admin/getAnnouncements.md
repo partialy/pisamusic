@@ -23,7 +23,7 @@
     {
       "id": "anno_1",
       "content": {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "blocks": [
           { "type": "text", "text": "PisaMusic v2.1.0 已发布\n欢迎体验。" },
           {
@@ -40,7 +40,8 @@
       "confirmText": "我知道了",
       "showEveryTime": false,
       "showGotoButton": true,
-      "gotoUrl": "https://pisamusic.partialy.cn"
+      "announcementVersion": 3,
+      "gotoAction": { "default": "pm://action/open_url?mode=browser&url=https%3A%2F%2Fpisamusic.partialy.cn" }
     }
   ],
   "success": true

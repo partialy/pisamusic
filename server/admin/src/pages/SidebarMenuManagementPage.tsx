@@ -1,3 +1,4 @@
+import { describeAction, definition, parseAction } from "../shared/pmAction/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
@@ -36,7 +37,6 @@ import {
   DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BUILTIN_META,
   describeSidebarBadgeRule,
-  getSidebarAppActionLabel,
   type SidebarBuiltinItem,
   type SidebarListSection,
   type SidebarMenuConfig,
@@ -113,14 +113,8 @@ function badgeLabel(item: SidebarMenuItem) {
 }
 
 function openTypeLabel(item: SidebarMenuItem) {
-  if (item.openType === "app_action") {
-    return <Tag color="green">App功能: {getSidebarAppActionLabel(item.actionKey)}</Tag>;
-  }
-  return item.openType === "fullscreen_web" ? (
-    <Tag color="purple">全屏网页</Tag>
-  ) : (
-    <Tag color="cyan">普通网页</Tag>
-  );
+  const action = parseAction(item.action.default);
+  return <Tag>{definition(action.operation).label}</Tag>;
 }
 
 function builtinIconLabel(item: SidebarBuiltinItem) {
@@ -309,9 +303,7 @@ export default function SidebarMenuManagementPage() {
                 {badgeLabel(item)}
               </div>
               <div className="truncate text-xs text-slate-500">
-                {item.openType === "app_action"
-                  ? `跳转 App 功能：${getSidebarAppActionLabel(item.actionKey)}`
-                  : item.url}
+                {describeAction(parseAction(item.action.default))}
               </div>
             </div>
 

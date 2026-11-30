@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
-import { Modal } from "antd";
 import type { Announcement } from "../types/config";
-import { announcementGotoForSave, usesAnnouncementV2, validateAnnouncementDraft } from "../utils/announcementDraft";
+import { validateAnnouncementDraft } from "../utils/announcementDraft";
 import { getCurrentPlus8Time } from "../utils/date";
 import {
   deleteAnnouncement as deleteAnnouncementApi,
@@ -15,7 +14,6 @@ import NoticeModal from "../components/modals/NoticeModal";
 export default function AnnouncementsManagementPage() {
   const { themeColor } = useAdminLayout();
   const { announcements, setAnnouncements, appConfigServer } = useAdminConfigWorkspace();
-  const [confirmModal, modalHolder] = Modal.useModal();
 
   const [editingNotice, setEditingNotice] = useState<Announcement | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -33,7 +31,7 @@ export default function AnnouncementsManagementPage() {
     setEditingNotice({
       id: newId,
       content: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         blocks: [{ type: "text", text: "新公告内容..." }],
       },
       time: plus8Time,
@@ -41,9 +39,9 @@ export default function AnnouncementsManagementPage() {
       confirmText: "我知道了",
       showEveryTime: false,
       showGotoButton: false,
-      gotoUrl: "",
+      gotoAction: null,
       enabled: true,
-      announcementVersion: 2,
+      announcementVersion: 3,
       platform: "all",
       versionRule: { mode: "all" },
       waitSeconds: 0,
@@ -67,23 +65,10 @@ export default function AnnouncementsManagementPage() {
     saveInProgress.current = true;
     setSaving(true);
     try {
-      let announcementVersion = editingNotice.announcementVersion ?? 1;
-      if (announcementVersion === 1 && usesAnnouncementV2(editingNotice)) {
-        const confirmed = await confirmModal.confirm({
-          title: "升级为 V2 公告？",
-          content: "保存后，旧客户端将收不到这条公告。",
-          okText: "升级并保存",
-          cancelText: "返回编辑",
-        });
-        if (!confirmed) return;
-        announcementVersion = 2;
-      }
-
-      const previousAction = announcements.find((item) => item.id === editingNotice.id)?.gotoAction;
       const saved = await saveAnnouncementApi({
         ...editingNotice,
-        announcementVersion,
-        gotoAction: announcementGotoForSave(editingNotice, announcementVersion, previousAction),
+        announcementVersion: 3,
+        gotoAction: editingNotice.gotoAction ?? null,
       }, isNew);
       setAnnouncements((current) => isNew
         ? [saved, ...current.filter((item) => item.id !== saved.id)]
@@ -112,7 +97,6 @@ export default function AnnouncementsManagementPage() {
 
   return (
     <>
-      {modalHolder}
       <AnnouncementsTab
         announcements={announcements}
         themeColor={themeColor}

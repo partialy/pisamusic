@@ -1,9 +1,10 @@
 import { getAppDb } from "./appDb";
+import { parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
+import { migrateSidebarConfig } from "../shared/pmAction/migrationMapper";
 
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
-export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 3 | 4;
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
@@ -61,9 +62,7 @@ export type SidebarMenuStoredItem = {
   badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  action: ActionBinding;
 };
 
 export type SidebarListSectionStored = {
@@ -140,8 +139,6 @@ function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
 }
 
 function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number): SidebarMenuStoredItem {
-  const openType: SidebarOpenType =
-    raw.openType === "fullscreen_web" || raw.openType === "app_action" ? raw.openType : "web";
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
@@ -161,9 +158,7 @@ function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number)
       typeof raw.badgeVersion === "number" && Number.isSafeInteger(raw.badgeVersion) && raw.badgeVersion >= 1
         ? raw.badgeVersion
         : 1,
-    openType,
-    url: typeof raw.url === "string" ? raw.url : "",
-    actionKey: typeof raw.actionKey === "string" ? raw.actionKey : "",
+    action: parseBinding(raw.action),
   };
 }
 
@@ -207,10 +202,19 @@ type LegacyStoredConfig = Partial<SidebarMenuStoredConfig> & {
 };
 
 export async function readSidebarMenuConfig(): Promise<SidebarMenuStoredConfig> {
-  const row = (await getAppDb().queryOne(
-    "SELECT config_json, updated_at FROM sidebar_menu_config WHERE id = 1",
-    [],
-  )) as { config_json: string; updated_at: number } | undefined;
+  // Existing JSON is migrated once under a database transaction; never emit old action fields.
+  const db = getAppDb();
+  const row = await db.transaction(async tx => {
+    const locked = await tx.queryOne<{ config_json: string; updated_at: number }>(
+      "SELECT config_json, updated_at FROM sidebar_menu_config WHERE id = 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [],
+    );
+    if (!locked) return null;
+    const raw = JSON.parse(locked.config_json) as Record<string, unknown>;
+    if (raw.actionSchemaVersion === 1) return locked;
+    const next = JSON.stringify({ ...migrateSidebarConfig(raw), actionSchemaVersion: 1 });
+    await tx.execute("UPDATE sidebar_menu_config SET config_json = ? WHERE id = 1", [next]);
+    return { ...locked, config_json: next };
+  });
   if (!row) {
     return {
       builtinItems: createDefaultBuiltinItems(),
@@ -304,7 +308,7 @@ export async function saveSidebarMenuConfig(
       );
     }
 
-    const payloadJson = JSON.stringify(input);
+    const payloadJson = JSON.stringify({ ...input, actionSchemaVersion: 1 });
     const sql =
       db.dialect === "mysql"
         ? "INSERT INTO sidebar_menu_config(id, config_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE config_json=VALUES(config_json), updated_at=VALUES(updated_at)"

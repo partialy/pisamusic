@@ -13,7 +13,7 @@
 
 | 参数 | 默认 | 筛选规则 |
 | --- | --- | --- |
-| `announcementVersion` | 1 | 正整数，接收该协议版本及以下的启用公告 |
+| `announcementVersion` | 1 | 当前为 3；低于 3 返回空列表，不下发旧格式 |
 | `appVersion` | 全部版本 | 如 v2.2.2，兼容 v 前缀，按语义版本比较 |
 | `type` | all | all、mobile、pc；指定端同时接收平台为 all 的公告 |
 
@@ -31,7 +31,7 @@
     {
       "id": "anno_1",
       "content": {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "blocks": [
       { "type": "text", "text": "PisaMusic v2.1.0 现已发布，欢迎体验全新一起听功能！", "bold": true }
         ]
@@ -42,7 +42,11 @@
       "confirmText": "我知道了",
       "showEveryTime": false,
       "showGotoButton": true,
-      "gotoUrl": "https://pisamusic.partialy.cn"
+      "announcementVersion": 3,
+      "platform": "all",
+      "versionRule": { "mode": "all" },
+      "waitSeconds": 0,
+      "gotoAction": { "default": "pm://action/open_url?mode=browser&url=https%3A%2F%2Fpisamusic.partialy.cn" }
     }
   ],
   "success": true
@@ -61,15 +65,14 @@
 | `confirmText` | `string` | 弹窗确认按钮文本 |
 | `showEveryTime` | `boolean` | 是否每次启动都强制弹窗提醒 |
 | `showGotoButton` | `boolean` | 是否显示跳转链接按钮 |
-| `gotoUrl` | `string` | 点击跳转按钮后打开的外链 URL |
-| `announcementVersion` | `number` | 公告协议版本，历史为 1，新建为 2 |
+| `announcementVersion` | `number` | 公告协议版本，统一为 3 |
 | `platform` | `all / mobile / pc` | 投放平台 |
 | `versionRule` | `object` | App 版本规则 |
 | `waitSeconds` | `number` | 自动弹出确认按钮的等待秒数，非负整数，默认 0 |
-| `gotoAction` | `object / null` | 前往动作，历史公告可继续使用 gotoUrl |
+| `gotoAction` | `object / null` | 统一 ActionBinding；无动作时 null |
 
 版本规则采用 mode 字段。all 表示不限，current 使用 versions 中按 mobile、pc 固化的具体版本，specified 使用 versions 数组，gte 和 lte 使用 version 作为含边界的基线。
 
-前往动作支持 type=url，配合 openMode=browser 或 app。应用内可用 showHeaderBar 控制顶栏，默认显示。type=page 配合 page=discover 或 settings，也可以用作高亮块动作。
+前往按钮与高亮块共用 ActionBinding：default 为动作 URI，overrides.android / overrides.desktop 为可选平台覆盖。高亮块 action 可为 null，actionLabel 为可选显示提示。详见项目 shared/pm-action/schema.json。
 
 文字块支持 bold、italic 和 color。文字颜色可选 neutral、primary、info、success、warning、danger 或 CSS 十六进制色值。

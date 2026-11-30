@@ -9,6 +9,9 @@ import express from "express";
 import { initializeDatabase, initSchema } from "../db/appDb";
 import { readAppConfig, saveAppConfigSections } from "../db/configStore";
 import { AnnouncementWriteConflict, readAnnouncements, saveAnnouncement } from "../db/announcements/announcementStore";
+import { adminSidebarMenuRouter } from "../routes/adminSidebarMenu";
+import { readSidebarMenuConfig } from "../db/sidebarMenuStore";
+import { parseAction } from "../shared/pmAction/protocol";
 import { configRouter } from "../routes/config";
 import { normalizeAnnouncementDraft } from "./announcementDraft";
 import { saveManagedAnnouncement } from "./announcementService";
@@ -21,6 +24,7 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
   const db = await initializeDatabase();
   const app = express();
   app.use("/api/config", configRouter);
+  app.use("/api/admin/sidebar-menu",express.json(),adminSidebarMenuRouter);
   const server = app.listen(0, "127.0.0.1");
   try {
     const config = await readAppConfig();
@@ -35,10 +39,10 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
     ]);
     const draft = {
       content: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         blocks: [
           { type: "text", text: "新版", italic: true, color: "#ffaa44" },
-          { type: "highlight", text: "设置", color: "primary", action: { type: "page", page: "settings" } },
+          { type: "highlight", text: "设置", color: "primary", action: { default: "pm://action/open_page?page=settings" } },
         ],
       },
       time: "2026-11-25",
@@ -46,7 +50,7 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
       confirmText: "我知道了",
       waitSeconds: 10,
       showGotoButton: true,
-      gotoAction: { type: "page", page: "discover" },
+      gotoAction: { default: "pm://action/open_page?page=discover" },
     };
     const saveDraft = async (fields: Record<string, unknown>) => {
       const result = await normalizeAnnouncementDraft({ ...draft, ...fields });
@@ -61,11 +65,11 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
     const [legacy] = await readAnnouncements({ id: "legacy" });
     const ordinaryEdit = await normalizeAnnouncementDraft({ ...legacy, publisher: "New team" }, legacy);
     assert.ok(ordinaryEdit.ok);
-    assert.equal(ordinaryEdit.value.announcementVersion, 1);
-    assert.equal((await normalizeAnnouncementDraft({ ...legacy, waitSeconds: 5 }, legacy)).ok, false);
-    const upgraded = await normalizeAnnouncementDraft({ ...legacy, waitSeconds: 5, announcementVersion: 2 }, legacy);
+    assert.equal(ordinaryEdit.value.announcementVersion, 3);
+    assert.equal((await normalizeAnnouncementDraft({ ...legacy, announcementVersion: 2 }, legacy)).ok, false);
+    const upgraded = await normalizeAnnouncementDraft({ ...legacy, waitSeconds: 5, announcementVersion: 3 }, legacy);
     assert.ok(upgraded.ok);
-    assert.equal(upgraded.value.announcementVersion, 2);
+    assert.equal(upgraded.value.announcementVersion, 3);
 
     if (!server.listening) await once(server, "listening");
     const address = server.address();
@@ -77,12 +81,13 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
       const body = await response.json() as { data: { id: string }[] };
       return body.data.map(({ id }) => id);
     }
-    assert.deepEqual(await ids(), ["legacy"]);
-    assert.deepEqual(await ids("?announcementVersion=2"), ["legacy", "current", "mobile", "desktop", "specified"]);
-    assert.deepEqual(await ids("?announcementVersion=2&type=mobile&appVersion=v2.8.7"), ["legacy", "current", "mobile"]);
-    assert.deepEqual(await ids("?announcementVersion=2&type=mobile&appVersion=2.10.0"), ["legacy", "mobile"]);
-    assert.deepEqual(await ids("?announcementVersion=2&type=pc&appVersion=2.0.3"), ["legacy", "current", "desktop", "specified"]);
-    assert.deepEqual(await ids("?announcementVersion=2&type=pc&appVersion=2.0.4"), ["legacy"]);
+    assert.deepEqual(await ids(), []);
+    assert.deepEqual(await ids("?announcementVersion=2"), []);
+    assert.deepEqual(await ids("?announcementVersion=3"), ["legacy", "current", "mobile", "desktop", "specified"]);
+    assert.deepEqual(await ids("?announcementVersion=3&type=mobile&appVersion=v2.8.7"), ["legacy", "current", "mobile"]);
+    assert.deepEqual(await ids("?announcementVersion=3&type=mobile&appVersion=2.10.0"), ["legacy", "mobile"]);
+    assert.deepEqual(await ids("?announcementVersion=3&type=pc&appVersion=2.0.3"), ["legacy", "current", "desktop", "specified"]);
+    assert.deepEqual(await ids("?announcementVersion=3&type=pc&appVersion=2.0.4"), ["legacy"]);
     assert.equal((await fetch(base + "?appVersion=bad")).status, 400);
 
     const releases = (await readAppConfig()).releases;
@@ -93,8 +98,29 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
     const recaptured = await normalizeAnnouncementDraft({ ...current, versionRule: { mode: "current" } }, current);
     assert.ok(recaptured.ok);
     assert.deepEqual(recaptured.value.versionRule, { mode: "current", versions: { mobile: "2.8.7", pc: "2.0.4" } });
-    assert.deepEqual(await ids("?announcementVersion=2&type=pc&appVersion=2.0.4"), ["legacy"]);
+    assert.deepEqual(await ids("?announcementVersion=3&type=pc&appVersion=2.0.4"), ["legacy"]);
 
+    // Reproduce the existing sidebar config that uses the local H5 development server.
+    const legacyMenu = { listSections:[{id:"local",enabled:true,title:"测试",items:[
+      {id:"quota",name:"配额查询",enabled:true,openType:"fullscreen_web",url:"http://localhost:5174/h5/#/quota",badgeVersion:7,iconType:"none"},
+      {id:"help",name:"帮助",enabled:true,openType:"web",url:"https://example.com/help",iconType:"none"}
+    ]}],gridSection:{enabled:false,items:[]}};
+    await db.execute("INSERT INTO sidebar_menu_config(id,config_json,updated_at) VALUES(1,?,?)",[JSON.stringify(legacyMenu),123]);
+    const menuResponse=await fetch(base.replace("/api/config/announcements","/api/admin/sidebar-menu"));
+    assert.equal(menuResponse.status,200);
+    const menu=(await menuResponse.json() as {data:Awaited<ReturnType<typeof readSidebarMenuConfig>>}).data;
+    const first=menu.listSections[0].items[0];
+    const action=parseAction(first.action.default);
+    assert.equal(action.operation,"open_url");
+    if(action.operation!=="open_url")assert.fail("wrong action");
+    assert.equal(action.params.url,"http://localhost:5174/h5/#/quota");
+    assert.equal(action.params.mode,"no_header");
+    assert.equal(first.badgeVersion,7);
+    assert.equal(menu.updatedAt,123);
+    assert.equal(menu.listSections[0].items.length,2);
+    const savedRow=await db.queryOne<{config_json:string}>("SELECT config_json FROM sidebar_menu_config WHERE id=1",[]);
+    assert.equal(JSON.parse(savedRow!.config_json).actionSchemaVersion,1);
+    assert.deepEqual((await readSidebarMenuConfig()).listSections,menu.listSections.map(section=>({...section,items:section.items.map(item=>{const {iconUrl,...stored}=item as typeof item&{iconUrl?:string};return stored;})})));
     const common = { bearerToken: "", clientIp: "", absolutizeUrl: (url: string) => url };
     const androidDevice = {
       androidId: "mobile-test", deviceName: "mobile", brand: "test", model: "test",
@@ -105,16 +131,19 @@ test("冷启动与实际 GET 按相同规则下发", async () => {
       osVersion: "11", platform: "win32", arch: "x64", appVersion: "2.0.3",
     };
     const old = await executeAndroidStartup({ ...common, rawBody: { device: androidDevice } });
-    assert.deepEqual(old.announcements.map(({ id }) => id), ["legacy"]);
-    const android = await executeAndroidStartup({ ...common, rawBody: { device: androidDevice, announcementVersion: 2 } });
+    assert.deepEqual(old.announcements.map(({ id }) => id), []);
+    const android = await executeAndroidStartup({ ...common, rawBody: { device: androidDevice, announcementVersion: 3, sidebarMenuSchemaVersion: 3 } });
     assert.deepEqual(android.announcements.map(({ id }) => id), ["legacy", "current", "mobile"]);
-    const desktop = await executeDesktopStartup({ ...common, rawBody: { device: desktopDevice, announcementVersion: 2 } });
+    const desktop = await executeDesktopStartup({ ...common, rawBody: { device: desktopDevice, announcementVersion: 3, sidebarMenuSchemaVersion: 3 } });
     assert.deepEqual(desktop.announcements.map(({ id }) => id), ["legacy", "current", "desktop", "specified"]);
-    assert.deepEqual(desktop.announcements[1].gotoAction, { type: "page", page: "discover" });
+    assert.deepEqual(desktop.announcements[1].gotoAction, { default: "pm://action/open_page?page=discover" });
     assert.equal(desktop.announcements[1].waitSeconds, 10);
+    assert.equal(desktop.sidebarMenu.listSections?.[0].items[0].action.default,first.action.default);
+    assert.equal(android.sidebarMenu.listSections?.[0].items[0].action.default,first.action.default);
 
-    await saveManagedAnnouncement(upgraded.value, 1);
+    await saveManagedAnnouncement(upgraded.value, 3);
     await assert.rejects(saveAnnouncement(ordinaryEdit.value, 1), AnnouncementWriteConflict);
+    assert.equal((await readAnnouncements({id:"legacy"}))[0].content.schemaVersion,2);
     assert.deepEqual(await ids(), []);
   } finally {
     await new Promise<void>((done) => server.close(() => done()));

@@ -28,7 +28,7 @@
 | `confirmText` | `string` | 是 | 确认按钮文本 |
 | `showEveryTime` | `boolean` | 否 | 是否每次启动弹窗 |
 | `showGotoButton` | `boolean` | 否 | 是否显示跳转按钮 |
-| `gotoUrl` | `string` | 否 | 跳转链接 |
+| `gotoAction` | `object / null` | 否 | ActionBinding |
 
 ---
 
@@ -52,4 +52,4 @@
 ## V2 投放与内容
 
 支持平台、版本规则、等待秒数和前往动作，详见[公告字段](../config/getAnnouncements.md)。当前版本规则保存时根据对应平台的发布配置生成快照。编辑时回传已有快照可保留目标，提交仅含 mode 的当前版本规则可重新获取目标。
-V1 公告可以继续编辑原有字段。启用 V2 功能时需提交 announcementVersion=2，升级后旧客户端不再接收该公告。
+统一使用 announcementVersion=3、content.schemaVersion=2；历史数据由 Server 迁移，不接收旧动作模型。

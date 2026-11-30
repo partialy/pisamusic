@@ -1,8 +1,8 @@
 import type { Announcement } from "../db/announcements/announcementStore";
 import type { ReleaseConfig } from "../db/system/systemConfigStore";
-import { parseAnnouncementPageAction, parseAnnouncementUrlAction, type AnnouncementPageAction, type AnnouncementUrlAction } from "./announcementContent";
+import { parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
 
-export const ANNOUNCEMENT_VERSION = 2;
+export const ANNOUNCEMENT_VERSION = 3;
 type ClientPlatform = "mobile" | "pc";
 export type AnnouncementPlatform = ClientPlatform | "all";
 export type AnnouncementVersionRule =
@@ -14,7 +14,7 @@ export type AnnouncementDelivery = {
   platform: AnnouncementPlatform;
   versionRule: AnnouncementVersionRule;
   waitSeconds: number;
-  gotoAction: AnnouncementPageAction | AnnouncementUrlAction | null;
+  gotoAction: ActionBinding | null;
 };
 
 export class AnnouncementDeliveryError extends Error {}
@@ -81,8 +81,8 @@ export function readAnnouncementQuery(input: Record<string, unknown>, startup = 
   const raw = input.announcementVersion;
   const value = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
   const valid = typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-  if (raw !== undefined && !valid && !startup) throw new AnnouncementDeliveryError("announcementVersion 必须为正整数");
-  if (input.type !== undefined && !isPlatform(input.type)) throw new AnnouncementDeliveryError("type 只能为 all、mobile 或 pc");
+  if (raw !== undefined && !valid && !startup) throw new AnnouncementDeliveryError("公告协议版本必须为正整数");
+  if (input.type !== undefined && !isPlatform(input.type)) throw new AnnouncementDeliveryError("公告平台只能为全部平台、手机端或 PC 端");
   const appVersion = input.appVersion === undefined
     ? undefined
     : startup ? normalizeAppVersion(input.appVersion) : requiredVersion(input.appVersion);
@@ -156,13 +156,6 @@ export function normalizeAnnouncementDelivery(
       throw new AnnouncementDeliveryError("版本规则无效");
   }
   const rawAction = "gotoAction" in input ? input.gotoAction : existing?.gotoAction;
-  let gotoAction: AnnouncementDelivery["gotoAction"] = null;
-  if (rawAction != null) {
-    if (typeof rawAction !== "object" || Array.isArray(rawAction)) throw new AnnouncementDeliveryError("前往动作无效");
-    const action = rawAction as Record<string, unknown>;
-    if (action.type === "page") gotoAction = parseAnnouncementPageAction(action, "gotoAction");
-    else if (action.type === "url") gotoAction = parseAnnouncementUrlAction(action, "gotoAction");
-    else throw new AnnouncementDeliveryError("前往动作无效");
-  }
+  const gotoAction = rawAction == null ? null : parseBinding(rawAction);
   return { platform, versionRule, waitSeconds, gotoAction };
 }
