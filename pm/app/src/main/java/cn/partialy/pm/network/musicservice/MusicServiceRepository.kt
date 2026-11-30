@@ -2,6 +2,9 @@ package cn.partialy.pm.network.musicservice
 
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.model.SearchTrackRow
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
@@ -161,6 +164,31 @@ class MusicServiceRepository @Inject constructor(
             throw MusicServiceException("汽水该档位未返回可直接播放的音频")
         }
         return url
+    }
+
+    suspend fun getLyrics(song: SongInfo): RawLyric? {
+        val source = MusicServiceSource.forSongType(song.type) ?: return null
+        val runtime = runtimeFor(source, MusicCapability.LYRICS) ?: return null
+        val id = song.id.trim().takeIf { it.isNotEmpty() } ?: return null
+        val extra = when (source) {
+            MusicServiceSource.KUWO -> mapOf("rid" to id)
+            MusicServiceSource.QQ -> mapOf("songmid" to id)
+            MusicServiceSource.SODA -> mapOf("track_id" to id)
+            MusicServiceSource.MIGU -> song.musicServiceExtra?.miguPlaybackFields()
+            MusicServiceSource.QIANQIAN -> mapOf("tsid" to id)
+            MusicServiceSource.FIVESING -> fivesingSongFields(id) ?: return null
+            MusicServiceSource.JOOX -> mapOf("songid" to id)
+            else -> return null
+        }
+        val request = MusicServiceUrlRequest(source.platform, MusicServiceSongRef(
+            id = id, source = source.wireSource, extra = extra,
+            name = song.name, artist = song.artist, album = song.album,
+            duration = song.durationMs?.div(1000)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: song.duration,
+        ))
+        val text = api.getLyrics(runtime, request).checkedData()?.trim().orEmpty()
+        if (text.isEmpty() || text.length > 2 * 1024 * 1024) return null
+        val parsed = LyricParser.parseBest(text, "network_music_service")
+        return if (parsed.hasLyrics) RawLyric(text, parsed.format, parsed.source) else null
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {

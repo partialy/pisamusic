@@ -31,6 +31,12 @@ interface MusicServiceApi {
         @Header(PlaybackTraceInterceptor.HEADER_METHOD_NAME) methodName: String? = null,
     ): MusicServiceResponse<String>
 
+    @POST("api/v1/lib/song/lyric")
+    suspend fun getLyrics(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Body request: MusicServiceUrlRequest,
+    ): MusicServiceResponse<String>
+
     @GET("api/v1/lib/song/parse")
     suspend fun parseSong(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
@@ -77,6 +83,10 @@ data class MusicServiceSongRef(
     val id: String,
     val source: String,
     val extra: Map<String, String>? = null,
+    val name: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val duration: Int? = null,
 )
 
 @Keep

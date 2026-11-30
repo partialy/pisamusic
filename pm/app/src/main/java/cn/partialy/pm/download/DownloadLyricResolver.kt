@@ -10,6 +10,7 @@ import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.repository.KgRepository
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.utils.SettingsPrefs
 import javax.inject.Inject
@@ -37,6 +38,7 @@ class DownloadLyricResolver @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyRepository,
     private val cloudMusicRepository: CloudMusicRepository,
+    private val musicServiceRepository: MusicServiceRepository,
 ) {
     suspend fun resolve(
         song: SongInfo,
@@ -79,7 +81,13 @@ class DownloadLyricResolver @Inject constructor(
             .toDownloadVariants()
 
         SongType.CLOUD -> fetchCloudVariants(song)
-        SongType.KW, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> DownloadLyricVariants.EMPTY
+        SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> {
+            val raw = musicServiceRepository.getLyrics(song)
+            if (raw == null) DownloadLyricVariants.EMPTY
+            else if (raw.format == LyricFormat.KRC || raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset())
+            else DownloadLyricVariants(line = raw.toDownloadAsset())
+        }
+        SongType.LOCAL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> DownloadLyricVariants.EMPTY
     }
 
     private suspend fun fetchCloudVariants(song: SongInfo): DownloadLyricVariants {

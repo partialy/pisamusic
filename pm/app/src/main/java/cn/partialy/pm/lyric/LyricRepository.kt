@@ -7,6 +7,8 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.repository.KgRepository
+import cn.partialy.pm.network.musicservice.MusicServiceRepository
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import com.google.gson.Gson
@@ -27,6 +29,7 @@ class LyricRepository @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyRepository,
     private val cloudMusicRepository: CloudMusicRepository,
+    private val musicServiceRepository: MusicServiceRepository,
 ) {
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
         when {
@@ -154,6 +157,7 @@ class LyricRepository @Inject constructor(
         val cached = readBestRemoteCache(song)
         val needsWyUpgrade = song.type == SongType.WY && cached != null && !cached.source.endsWith(WY_V2_SOURCE_SUFFIX)
         if (cached?.hasWordTiming == true && !needsWyUpgrade) return cached
+        if (cached != null && MusicServiceSource.forSongType(song.type) != null) return cached
 
         val fetched = fetchRemoteLyrics(song)
         if (fetched.hasLyrics) return fetched
@@ -170,6 +174,7 @@ class LyricRepository @Inject constructor(
     }
 
     private fun readLegacyRemoteCache(song: SongInfo): LyricContent? {
+        if (MusicServiceSource.forSongType(song.type) != null) return null
         val cacheFile = File(context.cacheDir, "${song.type.name}_${song.id}")
         if (!cacheFile.exists()) return null
         val text = runCatching { cacheFile.readText() }.getOrDefault("").trim()
@@ -201,8 +206,11 @@ class LyricRepository @Inject constructor(
                     val id = song.id.toLongOrNull() ?: return LyricContent.noLyrics()
                     wyRepository.getBestLyric(id).getOrNull()
                 }
-                SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> null
+                SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
+                SongType.CLOUD, SongType.LOCAL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> null
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         } ?: return LyricContent.noLyrics()
@@ -212,7 +220,7 @@ class LyricRepository @Inject constructor(
         if (content.hasLyrics) {
             runCatching {
                 val cachedText = encodeCacheText(song, raw)
-                File(context.cacheDir, "${song.type.name}_${song.id}").writeText(cachedText)
+                if (MusicServiceSource.forSongType(song.type) == null) File(context.cacheDir, "${song.type.name}_${song.id}").writeText(cachedText)
                 mediaIndexDb.upsertLyric(song, cachedText, source = cacheSource)
             }
         }
