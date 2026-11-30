@@ -81,4 +81,4 @@
 - 迁移维护时业务503；覆盖确认须说明目标停写、删除多余记录、先备份及文件资产不复制。`sync/COMPLETED` 恢复源库，`switch/READY_TO_SWITCH` 保持维护；两种引擎均可在无活动任务后确认恢复源库。Admin不改env、不自动切库或重启。
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
 
-- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY 托管账号、完整 Cookie 写入、旧 JSON 导入、优先级和平台参数；列表不返回凭据明文。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；系统与安全 → 运行与数据 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ 托管账号、完整 Cookie 写入、旧 JSON 导入、优先级和平台参数；列表不返回凭据明文。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；系统与安全 → 运行与数据 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。

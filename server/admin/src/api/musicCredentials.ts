@@ -1,7 +1,7 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
-export type CredentialSource = "kg" | "wy";
-export type CredentialSettings = { kgMode: "round-robin" | "priority"; wyMode: "round-robin" | "priority"; wyOs: string; wyAppver: string };
+export type CredentialSource = "kg" | "wy" | "qq";
+export type CredentialSettings = { kgMode: "round-robin" | "priority"; wyMode: "round-robin" | "priority"; qqMode: "round-robin" | "priority"; wyOs: string; wyAppver: string };
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;

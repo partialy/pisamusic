@@ -19,7 +19,7 @@ export default function ScheduledTasksPage() {
   useEffect(() => { void load(); },[load]);
   useEffect(() => {
     if (!open) return;
-    Promise.all([getCredentials("kg",0,100),getCredentials("wy",0,100)]).then(data=>setAccounts(data.flatMap(d=>d.list))).catch(()=>message.error("账号加载失败"));
+    Promise.all([getCredentials("kg",0,100),getCredentials("wy",0,100),getCredentials("qq",0,100)]).then(data=>setAccounts(data.flatMap(d=>d.list))).catch(()=>message.error("账号加载失败"));
   },[open]);
   const show = async (id: string, p = 1) => { try { const [d,r]=await Promise.all([getTaskDetail(id),getTaskRuns(id,p,20)]); setDetail(d);setRuns(r.list);setRunTotal(r.total);setRunPage(p); } catch(e){message.error((e as Error).message);} };
   const submit = async () => {
@@ -55,7 +55,7 @@ export default function ScheduledTasksPage() {
             <Form.Item name="songId" label="歌曲 ID / Hash" rules={[{required:true}]}><Input/></Form.Item>
             <Form.Item name="variant" label="音质参数"><Select options={(source==="wy"?["level","br"]:["quality"]).map(v=>({value:v,label:v}))}/></Form.Item>
             <Form.Item name="quality" label="音质值"><Input placeholder="例如 flac、lossless 或 320000"/></Form.Item>
-            {["kg","wy"].includes(source)&&<Form.Item name="credentialId" label="指定账号（可选）"><Select allowClear options={accounts.filter(a=>a.source===source&&a.enabled).map(a=>({value:a.id,label:a.name}))}/></Form.Item>}
+            {["kg","wy","qq"].includes(source)&&<Form.Item name="credentialId" label="指定账号（可选）"><Select allowClear options={accounts.filter(a=>a.source===source&&a.enabled).map(a=>({value:a.id,label:a.name}))}/></Form.Item>}
           </>}
           <Form.Item name="interval" label="检测间隔（秒）" rules={[{required:true}]}><InputNumber min={5} max={86400}/></Form.Item>
         </>}

@@ -16,7 +16,7 @@
 
 公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。周期 1 小时至 30 天。
 
-LINK_HEALTH_CHECK 指定 source、intervalMs（5 秒至 24 小时）。提供 url 则直接探测该媒体链接；否则提供 songId、variant、quality，必要时传 extra 或指定 credentialId（KG/WY）。回源只在会话初始化时进行，不使用业务缓存或下载配额；初始化完成后持久化同一原始链接。
+LINK_HEALTH_CHECK 指定 source、intervalMs（5 秒至 24 小时）。提供 url 则直接探测该媒体链接；否则提供 songId、variant、quality，必要时传 extra 或指定 credentialId（KG/WY/QQ）。回源只在会话初始化时进行，不使用业务缓存或下载配额；初始化完成后持久化同一原始链接。
 
 ## 生命周期及报告
 

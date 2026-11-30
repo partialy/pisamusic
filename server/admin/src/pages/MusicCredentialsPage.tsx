@@ -75,6 +75,7 @@ export default function MusicCredentialsPage() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Form.Item label="酷狗账号调度"><Select options={modes} value={settings.kgMode} onChange={v => setSettings({ ...settings, kgMode: v })} /></Form.Item>
           <Form.Item label="网易云账号调度"><Select options={modes} value={settings.wyMode} onChange={v => setSettings({ ...settings, wyMode: v })} /></Form.Item>
+          <Form.Item label="QQ 音乐账号调度"><Select options={modes} value={settings.qqMode} onChange={v => setSettings({ ...settings, qqMode: v })} /></Form.Item>
           <Form.Item label="网易云系统类型"><Input value={settings.wyOs} onChange={e => setSettings({ ...settings, wyOs: e.target.value })} /></Form.Item>
           <Form.Item label="网易云客户端版本"><Input value={settings.wyAppver} onChange={e => setSettings({ ...settings, wyAppver: e.target.value })} /></Form.Item>
         </div>
@@ -85,7 +86,7 @@ export default function MusicCredentialsPage() {
       <Button type="primary" icon={<PlusOutlined />} onClick={() => open({ kind: "create" })}>添加账号</Button>
     </Space>}>
       <Radio.Group className="mb-4" value={source} onChange={e => { setSource(e.target.value); setPage(1); setRows([]); }}>
-        <Radio.Button value="kg">酷狗音乐</Radio.Button><Radio.Button value="wy">网易云音乐</Radio.Button>
+        <Radio.Button value="kg">酷狗音乐</Radio.Button><Radio.Button value="wy">网易云音乐</Radio.Button><Radio.Button value="qq">QQ 音乐</Radio.Button>
       </Radio.Group>
       <Alert className="mb-4" type="info" showIcon message="凭据仅用于服务端托管取链。Cookie 不会显示或返回，修改时需重新输入完整值。" />
       <Table<CredentialRow> rowKey="id" size="middle" bordered loading={loading} dataSource={rows} scroll={{ x: 850 }}
@@ -115,7 +116,7 @@ export default function MusicCredentialsPage() {
             void file.text().then(raw => { const parsed = JSON.parse(raw); if (!Array.isArray(parsed?.cookies)) throw new Error(); setLegacy(parsed); setLegacyName(file.name); form.setFieldValue("cookie", ""); })
               .catch(() => msg.error("旧版 Cookie 文件格式无效")); return false;
           }}><Button icon={<UploadOutlined />}>导入旧版文件</Button></Upload>{legacyName && <><span>{legacyName}</span><Button type="link" onClick={() => { setLegacy(undefined); setLegacyName(""); }}>取消导入</Button></>}</Space>}
-          {legacy === undefined && <Form.Item name="cookie" label="完整 Cookie" rules={[{ required: true, message: "请输入完整 Cookie" }]}><Input.TextArea rows={6} autoComplete="off" placeholder="粘贴完整 Cookie 请求头" /></Form.Item>}
+          {legacy === undefined && <Form.Item name="cookie" label="完整 Cookie" rules={[{ required: true, message: "请输入完整 Cookie" }]}><Input.TextArea rows={6} autoComplete="off" placeholder={source === "qq" ? "粘贴完整 QQ 登录 Cookie（包含 uin 和音乐密钥）" : "粘贴完整 Cookie 请求头"} /></Form.Item>}
         </>}
       </Form>
     </Modal>
