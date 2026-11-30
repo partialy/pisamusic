@@ -12,7 +12,7 @@
 
 - 只读取当前任务涉及的规范；纯 Admin / 官网任务无需加载后端细则。
 - Admin 调整同时需要新增或修改接口时，再读取后端规范并同步接口文档。
-- `app-h5/` 下载配额说明由 `quote_explain` 动态配置提供蓝色提示文案，配置格式见[获取单条动态配置](apidoc/config/getDynamicConfig.md)。
+- `app-h5/` 下载计次说明固定为「下载一首歌曲即扣除一下载次数。」；不再读取旧 `quote_explain`。
 - `app-h5/` 提升配额页读取 `gain_method` 对象数组，通过 `enable` 和宿主 VIP 状态筛选获取入口，并按配置顺序跳转到页面清单中的 H5 路由，见[获取方式配置](apidoc/config/getDynamicConfig.md#提升配额获取方式)。
 - `app-h5/` 公共顶栏右侧切页菜单只读取页面清单中 `ready` 的业务页面，左侧关闭按钮直接调用宿主 `close()`。
 - `data/`、`uploads/` 为运行数据，`dist/`、`web-admin/`、`web-h5/` 为构建产物，默认不纳入源码变更；不要擅自清理数据。存在 `web-h5/index.html` 时 Express 亦会在 `/h5` 提供本地静态回落托管。

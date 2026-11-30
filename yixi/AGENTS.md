@@ -103,7 +103,7 @@
 
 ## 播放音质与下载规则补充
 
-- 播放由 main 根据 `bootstrap.musicLinkProxy.desktop` 选择新版代理。新版下载按 `musicLinkDownload.desktop` 预检，任务 JSON 保存服务端批次及原授权任务 ID，下载、续传和重取使用同一授权。已有旧任务沿原路径，renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
+- 播放和下载由 main 统一通过 Server 取链代理，下载预检后保存批次及任务 ID，每次成功下载取链独立扣次。旧本地任务缺少批次时重新预检，不保留直连回退。renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
 
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
 - 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
@@ -112,7 +112,7 @@
 - `music:resolve-playable-url` 支持 `qualityKey`；KG/WY 播放取链统一使用对应 proxy 地址且不注入 Cookie（无论是否登录第三方账号）；renderer 不直接持有 service URL 或 Cookie。
 - 下载能力集中在 `electron/download/` 和 `download:*` IPC，renderer 只能传规范化歌曲、qualityKey 和下载目录；不要在页面组件里直接写文件或嵌入音频标签。
 - 下载任务由 main `electron/download/downloadService.ts` 和 AppDatabase 私有下载仓库持久化管理，单曲 `download:start` 也包装同一批量 `download:enqueue`；renderer 不另建执行器。FIFO 默认并发 2，`local-setting.downloadConcurrency` 支持 1–5；新任务锁定目录、命名及标签/封面/内嵌和外置歌词配置。
-- 入队前由 `enqueueBatch` 先做本地查重与权限过滤，再对实际新增曲目调用 `electron/system/songDownloadQuotaClient.ts` 请求加密 `POST /api/song-downloads/acquire` 校验并扣减配额；联网失败或配额不足时阻断落库，由 `DownloadSongDialog.vue` / `BatchDownloadDialog.vue` 挂载 `DownloadQuotaExceededModal.vue`（基于 `AppModal.vue`）展示剩余配额。
+- 入队前由 `enqueueBatch` 先做本地查重与权限过滤，再对实际新增曲目调用 `electron/system/songDownloadQuotaClient.ts` 请求加密 `POST /api/song-downloads/v2/prepare` 预检配额（不扣次）；联网失败或配额不足时阻断落库，由 `DownloadSongDialog.vue` / `BatchDownloadDialog.vue` 挂载 `DownloadQuotaExceededModal.vue`（基于 `AppModal.vue`）展示剩余配额。
 - schema 10 新建 `download_tasks`（UUID 任务/完整检查点）与 `download_files`（独立 fileId 文件实体），保留 `download_records`，只按现存 legacy id 幂等导入；旧单键已覆盖的历史不扫描或臆造。启动不联网，未完成任务统一暂停；迁移记录的缺失文件保留失败原因，不改旧表或用户音频。
 - `download:enqueue` 支持可选 main 权威 `identityRevision` 检查；`tasks/files/detail/pause/resume/pause-all/resume-all/cancel/retry` 通过 typed preload。暂停等待句柄关闭和实际字节检查点；PROCESSING 不接受暂停/取消；有限网络重试最多 2 次，迟到回调按 generation 丢弃。
 - `downloadTransfer.ts` 的受管 `downloads/tasks/<taskId>.part` 与播放 mediaCache 完全分离；不持久播放 URL，每次恢复重新授权取链。仅实际 part 长度、严格 206/Content-Range/总长及强 ETag 或 Last-Modified 一致才追加；200/416/缺失或变化校验器从零重取。未知总长、错误内容、空文件或不可读音频不能完成。
@@ -354,7 +354,7 @@
 - 桌面端左侧导航在“收藏”与“我的”之间固定包含“云盘”Tab，主路由为 `/cloud`，投稿路由为 `/cloud/submit`。新增投稿、编辑和重审共用封面与歌词选择范围，歌词支持 LRC、TXT、KRC、YRC。浏览器缺少附件 MIME 时按通用二进制提交，由服务端确认资产。
 - 云盘数据通信统一走 main 侧 `electron/cloudMusic/cloudMusicClient.ts` 和 `cloud-music:*` IPC（`cloud-music:summary`、`cloud-music:search`、`cloud-music:detail`）；renderer 不直接持有服务端地址或加密请求细节。
 - 搜索与分页固定每页 20 条，支持最新优先（latest-wins）与 300ms 防抖；歌曲来源为独立 `source: "cloud"`，标签显示青绿色方块 `C`（`--color-source-cloud: #10b981` / `#34d399`），音质固定为唯一默认档 `cloud:default`。
-- 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/cloud-music/tracks/:uuid/play-url` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
+- 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/music/v2/cloud/song/url?purpose=play` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
 - KRC 播放优先读取取链接口返回的解码文本，KRC/YRC 交给现有逐字歌词解析器。
 - 禁用歌曲（`playable: false`）允许搜索、收藏、加入歌单、分享与查看详情，但双击、播放按钮、下一首、加入队列与下载均被禁用并提示“已禁用/不可播”；批量“播放全部”与“添加到播放列表”自动过滤禁用项并提示跳过数量。
 - 一起听支持 `cloud` 音源，以共享 UUID 为身份，各设备独立获取签名 URL，房间不传真实播放链接；禁用云盘歌曲和 LOCAL 均由统一播放命令层及房间动作守卫拦截。共享云盘下载支持按即时签名直链落盘（`cloud:default`，受 `userPermissions.downloadEnabled` 门控）。

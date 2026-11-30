@@ -208,7 +208,7 @@
 | 搜索网盘音乐（v2 标准分页） | `GET` | `/api/cloud-music/v2/search` | 无 (加密) | [./cloudMusic/searchTracks.md](./cloudMusic/searchTracks.md) |
 | 获取网盘音乐详情 | `GET` | `/api/cloud-music/tracks/:uuid` | 无 (加密) | [./cloudMusic/getTrack.md](./cloudMusic/getTrack.md) |
 | 获取网盘音乐稳定封面 | `GET` | `/api/cloud-music/tracks/:uuid/cover` | 无 (明文重定向) | [./cloudMusic/getCover.md](./cloudMusic/getCover.md) |
-| 获取网盘音乐播放地址 | `GET` | `/api/cloud-music/tracks/:uuid/play-url` | 无 (加密) | [./cloudMusic/getPlayUrl.md](./cloudMusic/getPlayUrl.md) |
+| 获取网盘音乐播放地址 | `POST` | `/api/music/v2/cloud/song/url?purpose=play` | 设备消息凭证，可选 User Token (加密) | [./music/playbackProxy.md](./music/playbackProxy.md) |
 | 获取网盘音乐歌词地址 | `GET` | `/api/cloud-music/tracks/:uuid/lyrics-url` | 无 (加密) | [./cloudMusic/getLyricsUrl.md](./cloudMusic/getLyricsUrl.md) |
 | 用户投稿网盘音乐 (会话/直传/元数据/审核) | `POST/DELETE` | `/api/cloud-music/submit/*` | User Token (加密) | [./cloudMusic/submit.md](./cloudMusic/submit.md) |
 | 查询当前用户投稿历史（v2 标准分页） | `GET` | `/api/cloud-music/v2/submit/my-history` | User Token (加密) | [./cloudMusic/submit.md](./cloudMusic/submit.md) |
@@ -467,7 +467,7 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| 校验/扣减下载配额并记录批次 | `POST` | `/api/song-downloads/acquire` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 预检下载配额与任务清单 | `POST` | `/api/song-downloads/v2/prepare` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 查询当前主体下载配额 | `GET` | `/api/song-downloads/quota` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
 
 ---

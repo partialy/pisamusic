@@ -70,8 +70,6 @@
 `musicSources.qualities` 按音源下发音质目录，含独立的 `cloud` 入口。每档包含 `key`（稳定任务键，如 `kg:128`）、`value`（接口取值，如 `128`）、`label`（显示名称，如“标准”）、`rank`（降档排序）及 `downloadable`（是否为可下载完整音轨）。网易云的 `wy-br`、`wy-level` 键分别对应码率与音质等级接口。后台可按档位覆盖 `label` 与 `value`。后台补录的档位只在保存有效名称和取值后下发。未确定回退顺序时 `rank` 为 `-1`，客户端按该取值精确取链。仅修改名称时 `key` 不变，修改取值后新选档使用对应取值的新键。历史下载任务仍按其原键取链。旧客户端可忽略新增字段。
 
 `musicSources.kuwo` 分别下发 W 原搜索（`legacySearch`）和 WN music-service 搜索（`musicServiceSearch`）的显隐。旧试运行配置缺少 `kw` 标记时，只要有有效的 music-service 地址，WN 搜索默认可用。两个入口独立请求，歌曲身份均为 `kw`。播放与下载固定下发 `playbackRoute: "music-service"`，统一交由 WN 取链。未配置 music-service 地址时，保留 W 搜索，停用 WN 搜索和酷我播放、选音质与下载能力。
-| `musicLinkProxy` | `{ android: string[], desktop: string[] }`（可选） | 各端已启用新版播放取链的音源，见 [取链代理](../music/playbackProxy.md) |
-| `musicLinkDownload` | `{ android: string[], desktop: string[] }`（可选） | 各端可使用新版下载预检与取链计次的音源 |
 | `gatewaySign.secret` | `string` | 客户端请求网关时的签名私钥 |
 | `gatewaySign.as` | `string` | 客户端请求网关时的签名 Header / Query 名称 |
 | `updater.desktop.enabled` | `boolean` | 是否开启 PC 自动更新 |
