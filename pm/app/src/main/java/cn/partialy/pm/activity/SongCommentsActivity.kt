@@ -9,6 +9,10 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.util.UnstableApi
+import cn.partialy.pm.player.CommentVoicePlayer
+import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.ui.message.PmMessage
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -33,9 +37,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@UnstableApi
 @AndroidEntryPoint
 class SongCommentsActivity : BaseActivity() {
     @Inject lateinit var repository: SongCommentRepository
+    @Inject lateinit var listenTogetherManager: ListenTogetherManager
+    private var voice: CommentVoicePlayer? = null
 
     private class Feed {
         val comments = linkedMapOf<String, SongComment>()
@@ -49,7 +56,7 @@ class SongCommentsActivity : BaseActivity() {
 
     private lateinit var binding: ActivitySongCommentsBinding
     private lateinit var song: CommentSong
-    private val adapter = SongCommentAdapter()
+    private val adapter = SongCommentAdapter { voice?.toggle(it) }
     private var main = Feed()
     private val replies = mutableMapOf<String, Feed>()
     private val expanded = mutableSetOf<String>()
@@ -74,8 +81,32 @@ class SongCommentsActivity : BaseActivity() {
         sort = CommentSort.entries.getOrElse(savedInstanceState?.getInt("sort") ?: 0) { CommentSort.RECOMMEND }
         binding = ActivitySongCommentsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        voice = CommentVoicePlayer(this, lifecycleScope, musicController,
+            inRoom = { listenTogetherManager.state.value.let { it.enabled || it.joining } },
+            onState = { if (!isDestroyed && ::binding.isInitialized) render() },
+            onBlocked = { PmMessage.info(this, it) })
+        lifecycleScope.launch {
+            listenTogetherManager.state.collect { if (it.enabled || it.joining) voice?.stop(false) }
+        }
         bindPage()
         load(main)
+    }
+
+    override fun finish() {
+        voice?.release()
+        voice = null
+        super.finish()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) voice?.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        voice?.release()
+        voice = null
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -122,6 +153,7 @@ class SongCommentsActivity : BaseActivity() {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 val next = CommentSort.entries[tab.position]
                 if (next == sort) return
+                voice?.stop()
                 sort = next
                 main.job?.cancel()
                 replies.values.forEach { it.job?.cancel() }
@@ -184,7 +216,7 @@ class SongCommentsActivity : BaseActivity() {
             ?: getString(R.string.song_comment_count_pending)
         val rows = buildList<CommentRow> {
             main.comments.values.forEach { comment ->
-                add(CommentRow.Entry(comment))
+                add(CommentRow.Entry(comment, voiceState = voice?.stateFor(comment) ?: cn.partialy.pm.player.CommentVoiceState.IDLE))
                 if (comment.replyCount <= 0 || song.source == SongType.KG && comment.specialId.isEmpty()) return@forEach
                 val key = comment.id
                 if (key in expanded) {

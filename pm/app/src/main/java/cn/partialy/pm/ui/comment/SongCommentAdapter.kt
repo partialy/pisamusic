@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.comment
 
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -19,6 +20,12 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemPlaylistDetailStatusBinding
+import cn.partialy.pm.databinding.DialogImagePreviewBinding
+import cn.partialy.pm.network.comment.CommentImage
+import cn.partialy.pm.network.comment.CommentMedia
+import cn.partialy.pm.player.CommentVoiceState
+import coil.request.CachePolicy
+import coil.dispose
 import cn.partialy.pm.network.comment.SongComment
 import coil.load
 import java.text.NumberFormat
@@ -28,7 +35,8 @@ import java.util.Locale
 sealed interface CommentRow {
     val key: String
 
-    data class Entry(val comment: SongComment, val parentId: String? = null) : CommentRow {
+    data class Entry(val comment: SongComment, val parentId: String? = null,
+        val voiceState: CommentVoiceState = CommentVoiceState.IDLE) : CommentRow {
         override val key = "comment:${parentId.orEmpty()}:${comment.id}"
     }
 
@@ -46,7 +54,7 @@ sealed interface CommentRow {
     ) : CommentRow
 }
 
-class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<CommentRow>() {
+class SongCommentAdapter(private val onVoice: (SongComment) -> Unit = {}) : ListAdapter<CommentRow, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<CommentRow>() {
     override fun areItemsTheSame(oldItem: CommentRow, newItem: CommentRow) = oldItem.key == newItem.key
     override fun areContentsTheSame(oldItem: CommentRow, newItem: CommentRow) = oldItem == newItem
 }) {
@@ -58,7 +66,7 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
         when (viewType) {
-            0 -> EntryHolder(parent.context)
+            0 -> EntryHolder(parent.context, onVoice)
             2 -> StatusHolder(ItemPlaylistDetailStatusBinding.inflate(LayoutInflater.from(parent.context), parent, false))
             else -> ActionHolder(parent.context)
         }
@@ -71,7 +79,7 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
         }
     }
 
-    private class EntryHolder(private val context: Context) : RecyclerView.ViewHolder(LinearLayout(context)) {
+    private class EntryHolder(private val context: Context, private val onVoice: (SongComment) -> Unit) : RecyclerView.ViewHolder(LinearLayout(context)) {
         private val row = itemView as LinearLayout
         private val avatar = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -84,6 +92,19 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
         private val name = context.label(14f, R.color.account_profile_value).apply { setTypeface(typeface, Typeface.BOLD) }
         private val meta = context.label(12f, R.color.text_secondary)
         private val body = context.label(15f, R.color.account_profile_value)
+        private val images = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val voice = context.label(13f, R.color.account_profile_value).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(12), context.dp(7), context.dp(12), context.dp(7))
+            compoundDrawablePadding = context.dp(6)
+            background = GradientDrawable().apply {
+                cornerRadius = context.dp(24).toFloat()
+                setColor(ContextCompat.getColor(context, R.color.home_page_bg))
+                setStroke(context.dp(1), ContextCompat.getColor(context, R.color.text_secondary))
+            }
+        }
+        private val transcript = context.label(13f, R.color.text_secondary)
+        private var boundImages: List<CommentImage>? = null
         private val countFormat = NumberFormat.getIntegerInstance()
         private val likes = context.label(12f, R.color.text_secondary).apply {
             maxLines = 1
@@ -108,6 +129,9 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
                     addView(likes, LinearLayout.LayoutParams(-2, -2).apply { marginStart = context.dp(8) })
                 })
                 addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(5) })
+                addView(images, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(5) })
+                addView(voice, LinearLayout.LayoutParams(-2, -2).apply { topMargin = context.dp(6) })
+                addView(transcript, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(4) })
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
@@ -126,8 +150,93 @@ class SongCommentAdapter : ListAdapter<CommentRow, RecyclerView.ViewHolder>(obje
             }
             likes.contentDescription = context.getString(R.string.song_comment_likes, comment.likes)
             body.text = comment.content
+            body.isVisible = comment.content.isNotEmpty()
+            bindImages(comment.images)
+            bindVoice(comment, entry.voiceState)
             val url = comment.avatar.takeIf { it.toUri().scheme in setOf("https", "http") }
             avatar.load(url) { placeholder(R.drawable.ic_pm_icon); fallback(R.drawable.ic_pm_icon); error(R.drawable.ic_pm_icon) }
+        }
+
+        private fun bindVoice(comment: SongComment, state: CommentVoiceState) {
+            voice.isVisible = comment.audioUrl != null
+            transcript.isVisible = !comment.transcript.isNullOrBlank()
+            transcript.text = comment.transcript.orEmpty()
+            val duration = comment.durationMs?.takeIf { it > 0 }?.let {
+                val seconds = (it / 1000).coerceAtLeast(1)
+                String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+            } ?: "时长未知"
+            val iconId = when (state) {
+                CommentVoiceState.PLAYING -> R.drawable.ic_pause_24
+                CommentVoiceState.LOADING -> R.drawable.ic_loading_loop_24
+                else -> R.drawable.ic_play_24
+            }
+            val icon = ContextCompat.getDrawable(context, iconId)?.mutate()
+            icon?.setTint(ContextCompat.getColor(context, R.color.account_profile_value))
+            icon?.setBounds(0, 0, context.dp(18), context.dp(18))
+            (voice.compoundDrawablesRelative.firstOrNull() as? android.graphics.drawable.Animatable)?.stop()
+            voice.setCompoundDrawablesRelative(icon, null, null, null)
+            if (state == CommentVoiceState.LOADING) (icon as? android.graphics.drawable.Animatable)?.start()
+            voice.text = when (state) {
+                CommentVoiceState.LOADING -> "$duration · 加载中"
+                CommentVoiceState.ERROR -> "$duration · 播放失败，重试"
+                else -> duration
+            }
+            voice.contentDescription = when (state) {
+                CommentVoiceState.PLAYING -> "暂停语音"
+                CommentVoiceState.LOADING -> "取消加载"
+                else -> "播放语音"
+            }
+            voice.setOnClickListener(if (comment.audioUrl != null) android.view.View.OnClickListener { onVoice(comment) } else null)
+        }
+
+        private fun bindImages(items: List<CommentImage>?) {
+            images.isVisible = !items.isNullOrEmpty()
+            if (items == boundImages) return
+            boundImages = items
+            for (i in 0 until images.childCount) {
+                val line = images.getChildAt(i) as? LinearLayout ?: continue
+                for (j in 0 until line.childCount) (line.getChildAt(j) as? ImageView)?.dispose()
+            }
+            images.removeAllViews()
+            items.orEmpty().chunked(3).forEach { group ->
+                val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEachIndexed { index, image ->
+                    val safe = CommentMedia.normalize(image.url, false) ?: return@forEachIndexed
+                    val thumbnail = ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = GradientDrawable().apply {
+                            cornerRadius = context.dp(8).toFloat()
+                            setColor(ContextCompat.getColor(context, R.color.home_page_bg))
+                        }
+                        clipToOutline = true
+                        contentDescription = "查看评论图片"
+                        load(safe, CommentMedia.imageLoader(context)) {
+                            size(context.dp(84)); diskCachePolicy(CachePolicy.DISABLED)
+                            placeholder(R.drawable.ic_pm_icon); error(R.drawable.ic_pm_icon)
+                        }
+                        setOnClickListener { previewImage(safe) }
+                    }
+                    line.addView(thumbnail, LinearLayout.LayoutParams(context.dp(76), context.dp(76)).apply {
+                        if (index > 0) marginStart = context.dp(6)
+                    })
+                }
+                images.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(5) })
+            }
+        }
+
+        private fun previewImage(url: String) {
+            val safe = CommentMedia.normalize(url, false) ?: return
+            val dialog = Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+            val binding = DialogImagePreviewBinding.inflate(LayoutInflater.from(context))
+            dialog.setContentView(binding.root)
+            binding.dialogPreviewTitleText.text = "评论图片"
+            binding.dialogPreviewImageView.load(safe, CommentMedia.imageLoader(context)) {
+                size(1600); diskCachePolicy(CachePolicy.DISABLED); error(R.drawable.ic_pm_icon)
+            }
+            binding.dialogPreviewCloseButton.setOnClickListener { dialog.dismiss() }
+            binding.dialogImagePreviewRoot.setOnClickListener { dialog.dismiss() }
+            dialog.setOnDismissListener { binding.dialogPreviewImageView.dispose() }
+            dialog.show()
         }
     }
 

@@ -72,6 +72,16 @@ class MusicController @Inject constructor(
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
     private var songEndedInterceptor: (() -> Boolean)? = null
     private var playJob: Job? = null
+    private var replacementGeneration = 0L
+    private var replacementPending = false
+    private var voiceRestoreBlocked: () -> Boolean = { false }
+
+    internal val isVoiceTakeoverActive get() = engine.isVoiceTakeoverActive
+    internal fun setVoiceRestoreGuard(guard: () -> Boolean) { voiceRestoreBlocked = guard }
+    internal fun beginVoiceTakeover(cancel: () -> Unit): CommentVoiceTakeover.Token? =
+        engine.beginCommentVoice(replacementPending || synchronized(playJobLock) { playJob?.isActive == true }, cancel)
+    internal fun endVoiceTakeover(token: CommentVoiceTakeover.Token, restore: Boolean) =
+        engine.endCommentVoice(token, restore && !voiceRestoreBlocked())
 
     init {
         engine = PlayerEngine(
@@ -178,7 +188,10 @@ class MusicController @Inject constructor(
             ?.let { target -> playableSongs.indexOfFirst { it.type == target.type && it.id == target.id } }
             ?.takeIf { it >= 0 }
             ?: 0
+        val generation = ++replacementGeneration
+        replacementPending = true
         playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId) { result ->
+            if (generation == replacementGeneration) replacementPending = false
             when (result) {
                 is PlaylistSetResult.Applied -> {
                     engine.persistState(force = true)
@@ -286,9 +299,16 @@ class MusicController @Inject constructor(
         }
     }
 
-    fun removeFromPlayList(songInfo: SongInfo) = playlistManager.removeFromPlayList(songInfo)
+    fun removeFromPlayList(songInfo: SongInfo) {
+        if (currentSong.value?.let { it.type == songInfo.type && it.id == songInfo.id } == true) engine.cancelCommentVoice()
+        playlistManager.removeFromPlayList(songInfo)
+    }
 
-    fun clearPlayList() = playlistManager.clearPlayList(engine.getStateStore())
+    fun clearPlayList() {
+        engine.cancelCommentVoice()
+        replacementPending = false
+        playlistManager.clearPlayList(engine.getStateStore())
+    }
 
     // ==================== 进度 ====================
 

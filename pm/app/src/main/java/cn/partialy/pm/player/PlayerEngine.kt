@@ -129,6 +129,34 @@ class PlayerEngine(
     private val mediaRefreshGate = LatestRequestGate()
     private var mediaRefreshJob: Job? = null
     private var hardPauseRevision = 0L
+    private val commentVoiceTakeover = CommentVoiceTakeover()
+    private var commentVoiceBlocked = false
+    private var qualitySwitchPending = false
+    val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
+    internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
+
+    internal fun beginCommentVoice(pending: Boolean, cancel: () -> Unit): CommentVoiceTakeover.Token? {
+        if (commentVoiceBlocked) return null
+        val player = exoPlayer
+        val token = commentVoiceTakeover.begin(player, playlistManager.currentSong.value?.let(factory::keyOf),
+            pending || qualitySwitchPending || mediaRefreshJob?.isActive == true, cancel) ?: return null
+        if (token.wasPlaying && player != null) {
+            audioCoexistenceController.cancelPendingResume()
+            markControlRequest("pause", PlaybackControlSource.VOICE_COMMENT)
+            player.pause()
+        }
+        return token
+    }
+
+    internal fun endCommentVoice(token: CommentVoiceTakeover.Token, restore: Boolean) {
+        val player = exoPlayer
+        val shouldRestore = commentVoiceTakeover.end(token, player, playlistManager.currentSong.value?.let(factory::keyOf),
+            restore && !commentVoiceBlocked && mediaRefreshJob?.isActive != true)
+        if (shouldRestore && player != null) {
+            markControlRequest("play", PlaybackControlSource.VOICE_COMMENT)
+            player.play()
+        }
+    }
     private var pendingControlContext: PendingControlContext? = null
     private val handledPauseRequestIds = LinkedHashSet<String>()
     private val playbackAudioAttributes = AudioAttributes.Builder()
@@ -157,6 +185,7 @@ class PlayerEngine(
             exoPlayer?.let { it.playWhenReady || it.isPlaying } == true
         },
         pausePlayback = {
+            cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.AUDIO_COEXISTENCE_BLOCKING,
                 action = "pause",
@@ -166,6 +195,7 @@ class PlayerEngine(
             exoPlayer?.pause()
         },
         resumePlayback = {
+            cancelCommentVoice()
             markControlRequest(
                 action = "play",
                 source = PlaybackControlSource.AUDIO_COEXISTENCE,
@@ -180,6 +210,8 @@ class PlayerEngine(
             exoPlayer?.play()
         },
         onSnapshotChanged = { snapshot ->
+            commentVoiceBlocked = snapshot.blocking || snapshot.cjActive
+            if (commentVoiceBlocked) cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.AUDIO_COEXISTENCE_BLOCKING,
                 action = snapshot.command.name.lowercase(Locale.ROOT),
@@ -295,6 +327,7 @@ class PlayerEngine(
                 markControlRequest("play", PlaybackControlSource.EXTERNAL_DIRECT_PLAYER)
             },
             onPauseRequested = {
+                cancelCommentVoice()
                 val context = markControlRequest("pause", PlaybackControlSource.EXTERNAL_DIRECT_PLAYER)
                 handleHardPauseRequest(
                     reason = "explicit_pause_external_direct_player",
@@ -390,6 +423,7 @@ class PlayerEngine(
          */
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
+            if (commentVoiceTakeover.active) cancelCommentVoice()
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
             syncPlaybackCacheAt(previousIndex)
@@ -462,6 +496,8 @@ class PlayerEngine(
                 controllerPackage = effectiveContext?.controllerPackage.orEmpty(),
                 details = effectiveContext?.let { mapOf("request_id" to it.requestId) }.orEmpty(),
             )
+            if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
+            if (source == PlaybackControlSource.VOICE_COMMENT) return
             handleObservedPlayIntent(
                 playWhenReady = playWhenReady,
                 reason = reason,
@@ -473,6 +509,7 @@ class PlayerEngine(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && commentVoiceTakeover.active) cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.IS_PLAYING_CHANGED,
                 action = if (isPlaying) "playing" else "paused",
@@ -493,6 +530,7 @@ class PlayerEngine(
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.SUPPRESSION_CHANGED,
                 reason = Media3ReasonNames.suppression(playbackSuppressionReason),
@@ -505,11 +543,13 @@ class PlayerEngine(
             reason: Int,
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                cancelCommentVoice()
                 lastSeekDiscontinuityAtMs = SystemClock.elapsedRealtime()
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            cancelCommentVoice()
             super.onPlayerError(error)
             val summary = buildPlaybackErrorSummary(error)
             recordPlaybackFailure(error, summary)
@@ -725,6 +765,9 @@ class PlayerEngine(
             controller: MediaSession.ControllerInfo,
             playerCommand: Int,
         ): Int {
+            if (playerCommand in setOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
                 Player.COMMAND_SEEK_TO_NEXT -> {
                     next(manual = true)
@@ -904,6 +947,7 @@ class PlayerEngine(
 
     /** 下一曲：优先消费插播队列，其次走 shuffle / 顺序逻辑 */
     fun next(manual: Boolean = false) {
+        cancelCommentVoice()
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = true)) return
@@ -935,6 +979,7 @@ class PlayerEngine(
 
     /** 上一曲 */
     fun previous(manual: Boolean = false) {
+        cancelCommentVoice()
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = false)) return
@@ -965,6 +1010,7 @@ class PlayerEngine(
         source: PlaybackControlSource,
         controllerPackage: String,
     ) {
+        cancelCommentVoice()
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val player = exoPlayer ?: return@launch
@@ -1020,12 +1066,14 @@ class PlayerEngine(
     // ==================== 进度 ====================
 
     fun seekToProgress(progress: Int) {
+        cancelCommentVoice()
         exoPlayer?.let { player ->
             player.seekTo((progress.toLong() * player.duration) / 100)
         }
     }
 
     fun seekToPositionMs(positionMs: Long) {
+        cancelCommentVoice()
         exoPlayer?.let { player ->
             val d = player.duration
             val clamped =
@@ -1072,6 +1120,7 @@ class PlayerEngine(
         source: PlaybackControlSource,
         controllerPackage: String,
     ) {
+        cancelCommentVoice()
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val context = markControlRequest("pause", source, controllerPackage)
@@ -1115,6 +1164,7 @@ class PlayerEngine(
 
     /** 供直接点歌等异步播放入口在取链前登记本机播放意图。 */
     fun onManualPlayRequested(source: PlaybackControlSource) {
+        if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
             audioCoexistenceController.onManualPlayRequested()
         }
@@ -1157,6 +1207,12 @@ class PlayerEngine(
     }
 
     suspend fun switchCurrentSongQuality(choice: DownloadQualityChoice): Boolean {
+        cancelCommentVoice()
+        qualitySwitchPending = true
+        try { return switchCurrentSongQualityInternal(choice) } finally { qualitySwitchPending = false }
+    }
+
+    private suspend fun switchCurrentSongQualityInternal(choice: DownloadQualityChoice): Boolean {
         val player = exoPlayer ?: return false
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
@@ -1243,6 +1299,7 @@ class PlayerEngine(
 
     /** 新的列表或直接播放请求可使尚未返回的 Cloud 签发结果失去提交资格。 */
     fun invalidatePendingMediaRefresh() {
+        cancelCommentVoice()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
@@ -1253,6 +1310,7 @@ class PlayerEngine(
      * type+id、播放器实例和请求代次仍一致后原子替换对应 MediaItem。
      */
     fun ensurePlayableAtIndex(index: Int, autoPlay: Boolean) {
+        cancelCommentVoice()
         val token = mediaRefreshGate.next()
         val requestedPauseRevision = hardPauseRevision
         mediaRefreshJob?.cancel()
@@ -1771,6 +1829,7 @@ class PlayerEngine(
 
     /** 释放 ExoPlayer 和 MediaSession */
     fun release() {
+        cancelCommentVoice()
         if (released) return
         released = true
         lyricPrefListener?.let {
