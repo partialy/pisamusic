@@ -16,3 +16,9 @@
 设置默认 kgMode/wyMode=round-robin，wyOs=android，wyAppver=9.6.22；模式支持 priority。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 
 已接入 KG/WY 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），实际结果见定时任务执行记录。
+
+### 上游刷新协议（对齐 PM 三方账号管理）
+
+- KG：`GET /kg-service/login/token`，query 包含 token、userid、x-key（默认 partialy，可由 MUSIC_PROXY_UPSTREAM_KEY 覆盖）、res-dec=1；刷新请求使用 PM 合成 Cookie，响应必须 status=1、有效 token 且 userid 与原账号一致，更新合成字段并保留原 Cookie 其他字段。
+- WY：`GET /wy-service/login/refresh`，query 包含 timestamp（毫秒），网关签名附加 res-dec=1；请求携带完整 Cookie 和后台配置的 os/appver。仅接受 code=200 时响应正文 cookie 中有效的 MUSIC_U，忽略 Set-Cookie 和其他字段，保留原 Cookie 其他字段。
+- 手动与定时刷新共享上述实现；无效响应不覆盖原凭据。刷新后独立账号状态校验不属于本次接口对齐范围。
