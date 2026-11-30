@@ -35,15 +35,11 @@ function endpoint(endpoints: Record<string, string>, key: string, fallback: stri
 async function getRuntimeEndpoints() {
   const cfg = (await readAppConfig());
   const endpoints = cfg.bootstrap.endpoints ?? {};
-  const proxyBase = endpoint(endpoints, "proxyBaseUrl", "http://127.0.0.1:38888");
 
   return {
     kgServer: endpoint(endpoints, "kgBaseUrl", "http://127.0.0.1:31000"),
     wyServer: endpoint(endpoints, "wyBaseUrl", "http://127.0.0.1:31001"),
     kwServer: endpoint(endpoints, "kwBaseUrl", "http://127.0.0.1:31002"),
-    kgProxy: endpoint(endpoints, "kgProxyUrl", `${proxyBase}/proxy/kg`),
-    wyProxy: endpoint(endpoints, "wyProxyUrl", `${proxyBase}/proxy/wy`),
-    kwProxy: endpoint(endpoints, "kwProxyUrl", `${proxyBase}/proxy/kw`),
   };
 }
 
