@@ -56,7 +56,7 @@ export async function migrateMusicLinkEnvironment(db: DbTransaction, fallback: M
 }
 
 export function describeMusicSources(config: MusicSourcesConfig) {
-  const revision = createHash("sha256").update(JSON.stringify(config)).digest("hex");
+  const revision = createHash("sha256").update(JSON.stringify(config, (_key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value)).digest("hex");
   return {
     config, revision, supported: MUSIC_SOURCE_CAPABILITIES,
     qualityDefaults: getMusicQualityDefaults(config.qualityOverrides), effective: effectiveMusicSources(config),
