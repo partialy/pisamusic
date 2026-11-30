@@ -96,6 +96,7 @@ import { normalizeSong } from "./utils/song";
 import { setupPlaybackBridge, usePlaybackCommands } from "./listenTogether/playbackCommands";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "./utils/updaterNotes";
 import { openSharedMediaDetail } from "./share/mediaDetailRoute";
+import { executeDesktopAction } from "./action/desktopDispatcher";
 import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
 import { setupDesktopLyricBridge } from "./desktopLyric/desktopLyricBridge";
 import { setupLyricPlaybackBridge } from "./desktopLyric/lyricPlaybackBridge";
@@ -169,6 +170,12 @@ function setupListeners() {
     void electronAPI.notifySyncNetworkOnline?.();
   };
   window.addEventListener("online", handleWindowOnline);
+  stopWebHostActionListener = electronAPI.onWebHostAction(async id=>{
+    try {
+      const uri=await electronAPI.claimWebHostAction(id);
+      if(uri)electronAPI.finishWebHostAction(id,await executeDesktopAction(uri,router));
+    }catch{electronAPI.finishWebHostAction(id,{success:false,code:"EXECUTION_FAILED",message:"动作执行失败"});}
+  });
   stopRouteSettingsListener =
     electronAPI.onRouteSettings?.(() => {
       commonStore.hidePlayer();
@@ -201,6 +208,7 @@ function setupListeners() {
 let updaterProgressMessage: ReturnType<typeof message.loading> | null = null;
 let lastUpdaterProgressPercent = -1;
 let stopShareInviteListener: (() => void) | null = null;
+let stopWebHostActionListener: (()=>void)|null = null;
 let stopRouteSettingsListener: (() => void) | null = null;
 let disposeDesktopLyricBridge: (() => void) | null = null;
 let disposeLyricPlaybackBridge: (() => void) | null = null;
@@ -425,6 +433,7 @@ void bootstrapApp();
 onBeforeUnmount(() => {
   disposeDesktopLyricBridge?.();
   disposeLyricPlaybackBridge?.();
+  stopWebHostActionListener?.();
   stopRouteSettingsListener?.();
   lowPowerStore.dispose();
   listeningPlaybackAdapter.sync(null, false, 0);

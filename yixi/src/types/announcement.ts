@@ -1,25 +1,14 @@
-export type AnnouncementPage = "discover" | "settings";
-export type AnnouncementGotoAction =
-  | { type: "url"; url: string; openMode: "browser" | "app"; label?: string; showHeaderBar?: boolean }
-  | { type: "page"; page: AnnouncementPage; label?: string };
+import type { ActionBinding } from "@/action/protocol";
 
-export type AnnouncementWebAction =
-  | Extract<AnnouncementGotoAction, { type: "url" }>
-  | { type: "protocol"; label: string; value: string };
-
-export type AnnouncementAction =
-  | { type: "none" }
-  | { type: "copy"; label: string; value: string }
-  | AnnouncementGotoAction
-  | Extract<AnnouncementWebAction, { type: "protocol" }>;
+export type AnnouncementAction = ActionBinding | null;
 
 export type AnnouncementBlock =
   | { type: "text"; text: string; bold?: boolean; color?: string; italic?: boolean }
   | { type: "image"; fileId: string; alt: string; url?: string }
-  | { type: "highlight"; color: string; text: string; action: AnnouncementAction };
+  | { type: "highlight"; color: string; text: string; action: AnnouncementAction; actionLabel?: string };
 
 export type AnnouncementContent = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   blocks: AnnouncementBlock[];
 };
 
@@ -31,8 +20,7 @@ export type Announcement = {
   confirmText: string;
   showEveryTime?: boolean;
   showGotoButton: boolean;
-  gotoUrl?: string;
-  gotoAction?: AnnouncementGotoAction;
+  gotoAction?: ActionBinding | null;
   waitSeconds?: number;
   enabled: boolean;
 };

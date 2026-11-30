@@ -1,3 +1,4 @@
+import { parseAction, parseBinding, selectAction, supportsPlatform } from "@/action/protocol";
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import {
@@ -19,34 +20,10 @@ const DISMISSED_BADGES_SETTING_KEY = "sidebar-menu-dismissed-badges";
 // 红点时钟句柄：模块级单例，重复 load / 多组件调用只注册一次
 let badgeClock: { timer: ReturnType<typeof setInterval>; cleanup: () => void } | null = null;
 
-export const PC_FILTERED_APP_ACTIONS = new Set([
-  "scan",
-  "data_management",
-  "playback_settings",
-]);
-
-export const PC_SUPPORTED_APP_ACTIONS = new Set([
-  "discover",
-  "announcements",
-  "check_update",
-  "download_settings",
-  "settings",
-  "about",
-  "share_app",
-  "feedback",
-  "login",
-  "profile",
-]);
-
 export function isSupportedPcSidebarItem(item: PublicSidebarMenuItem): boolean {
   if (!item || !item.id) return false;
-  if (item.openType === "app_action") {
-    return (
-      PC_SUPPORTED_APP_ACTIONS.has(item.actionKey) &&
-      !PC_FILTERED_APP_ACTIONS.has(item.actionKey)
-    );
-  }
-  return Boolean(item.url && item.url.trim());
+  try { return supportsPlatform(parseAction(selectAction(parseBinding(item.action), "desktop")), "desktop"); }
+  catch { return false; }
 }
 
 function normalizeListSections(config: PublicSidebarMenuConfig): PublicSidebarListSection[] {
@@ -195,7 +172,7 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
           );
         }
         if (menuConfig && typeof menuConfig === "object") {
-          this.rawConfig = menuConfig;
+          this.rawConfig = menuConfig.schemaVersion === 3 ? menuConfig : createEmptySidebarMenuConfig();
         }
         this.loaded = true;
       } catch {

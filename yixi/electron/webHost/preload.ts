@@ -1,6 +1,8 @@
+import "./actionPreload";
 import { contextBridge, ipcRenderer } from "electron";
 
-contextBridge.exposeInMainWorld("PisaDesktopHost", {
+// Standalone windows expose the action channel only; legacy data methods remain in webview hosts.
+if (process.isMainFrame && ipcRenderer.sendSync("webhost:legacy-preload-allowed") === true) contextBridge.exposeInMainWorld("PisaDesktopHost", {
   verifyHostAccess: (nonce: string) =>
     String(ipcRenderer.sendSync("webhost:verify-host-access", String(nonce ?? "")) ?? ""),
   isDarkMode: () => Boolean(ipcRenderer.sendSync("webhost:is-dark-mode")),
@@ -10,7 +12,6 @@ contextBridge.exposeInMainWorld("PisaDesktopHost", {
   setTitle: (title: string) => ipcRenderer.send("webhost:set-title", String(title ?? "")),
   close: () => ipcRenderer.send("webhost:close"),
   navigateBack: () => ipcRenderer.send("webhost:navigate-back"),
-  openLogin: () => ipcRenderer.send("webhost:open-login"),
   getUserProfile: () => ipcRenderer.invoke("webhost:get-user-profile"),
   fetchDownloadQuota: () => ipcRenderer.invoke("webhost:fetch-download-quota"),
   requestSystemApi: (_callbackId: string, method: string, path: string, bodyJson?: string) =>

@@ -378,8 +378,16 @@ const loadMore = async () => {
 };
 
 const init = async () => {
+  if(route.path!=="/search")return;
   keywords.value = (route.query.key as string) || "";
   const queryOrigin = route.query.tab as string | undefined;
+  if(route.query.actionSearch){
+    searchType.value="song";
+    if(queryOrigin&&!songOriginOptions.value.some(item=>item.value===queryOrigin)){
+      window.$message?.warning("当前音源不可搜索");
+      return;
+    }
+  }
   origin.value = normalizeSongOrigin(queryOrigin);
   if (!keywords.value) return;
   searchByCurrentType();
@@ -457,11 +465,8 @@ onMounted(() => {
 });
 
 watch(
-  () => route.query.key,
-  (newVal, oldVal) => {
-    if (newVal == oldVal) return;
-    void init();
-  },
+  () => [route.path, route.query.key, route.query.tab, route.query.actionSearch],
+  () => { if(route.path==="/search")void init(); },
 );
 </script>
 

@@ -36,7 +36,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 import { NButton, NIcon, NTooltip } from "naive-ui";
 import { SleepTimerIcon } from "@/icons";
 import { useSleepTimerStore } from "@/store";
@@ -45,7 +46,7 @@ import SleepTimerModal from "./SleepTimerModal.vue";
 defineOptions({ name: "SleepTimerEntry" });
 
 const sleepTimerStore = useSleepTimerStore();
-const showModal = ref(false);
+const { sleepTimerVisible: showModal } = useActionDialogs();
 
 const tooltipText = computed(() => {
   if (sleepTimerStore.isWaitingForSongEnd) {

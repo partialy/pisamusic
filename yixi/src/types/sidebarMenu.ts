@@ -1,9 +1,9 @@
+import type { ActionBinding } from "@/action/protocol";
 import type { SidebarBadgeRule } from "@/utils/sidebarBadgeRule";
 
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
-export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
 
@@ -25,9 +25,7 @@ export type PublicSidebarMenuItem = {
   subtitleText: string;
   badgeVersion: number;
   badgeRule?: SidebarBadgeRule;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  action: ActionBinding;
 };
 
 export type PublicSidebarListSection = {
@@ -77,7 +75,7 @@ export type WebHostOpenRoutePayload = {
 
 export function createEmptySidebarMenuConfig(): PublicSidebarMenuConfig {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     builtinItems: [],
     listSections: [],
     listSection: {

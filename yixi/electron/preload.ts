@@ -48,14 +48,15 @@ const windowIpc = {
   openDevTools: () => ipcRenderer.send("window:dev-tools"),
   openUrl: (payload: { url: string; mode?: "window" | "external" }) =>
     ipcRenderer.invoke("window:open-url", cloneIpcPayload(payload)),
-  openAnnouncementAction: (action: import("../src/types/announcement").AnnouncementWebAction) =>
-    ipcRenderer.invoke("window:open-announcement-action", cloneIpcPayload(action)),
+  executeWindowAction: (uri:string) => ipcRenderer.invoke("window:execute-action", uri),
   getDiscoverPage: () => ipcRenderer.invoke("discover:get-page"),
   prepareWebHostPage: (url: string) => ipcRenderer.invoke("webhost:prepare-page", url),
   syncWebHostTheme: (theme: boolean | import("../src/types/sidebarMenu").WebHostThemeState) =>
     ipcRenderer.invoke("webhost:sync-theme", cloneIpcPayload(theme)),
   resolveWebHostH5Url: (routePath: string) => ipcRenderer.invoke("webhost:resolve-h5-url", routePath),
-  onWebHostOpenLogin: (callback: () => void) => on("webhost:open-login", callback),
+  onWebHostAction: (callback: (id:string) => void) => on("webhost:dispatch-action",callback),
+  claimWebHostAction: (id:string) => ipcRenderer.invoke("webhost:claim-action",id),
+  finishWebHostAction: (id:string,result:import("../src/action/protocol").ActionResult) => ipcRenderer.send("webhost:action-result",id,cloneIpcPayload(result)),
   onWebHostNavigateBack: (callback: () => void) => on("webhost:navigate-back", callback),
   onWebHostSetTitle: (callback: (title: string) => void) => on("webhost:set-title", callback),
   onWebHostOpenInApp: (callback: (payload: import("../src/types/sidebarMenu").WebHostOpenRoutePayload) => void) =>

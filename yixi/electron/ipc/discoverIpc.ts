@@ -42,7 +42,8 @@ export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
       if (!source) throw new Error("发现页网址无效");
       if (businessH5 === true && url.trim() !== "USE_LOCAL_FILE") {
         registerTrustedH5OriginFromUrl(source);
-        const prepared = prepareWebHostUrl(host, source);
+        const prepared = await prepareWebHostUrl(host, source);
+        if(request.signal.aborted || host.isDestroyed())throw new Error("Discover request cancelled");
         if (prepared.trustedHost) return prepared;
       }
       approvedSources.set(host, source);

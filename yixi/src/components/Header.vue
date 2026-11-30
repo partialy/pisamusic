@@ -107,6 +107,9 @@
       <ElectronOperation></ElectronOperation>
     </div>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
+    <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
+      <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
+    </n-modal>
     <AppShareDialog v-model:show="appShareVisible" />
     <AboutFeedbackDialog
       v-model:show="feedbackVisible"
@@ -123,6 +126,9 @@ import { SleepTimerEntry } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
+import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
+import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
@@ -136,6 +142,7 @@ import {
   NIcon,
   NAvatar,
   NDropdown,
+  NModal,
   type DropdownOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
@@ -222,7 +229,11 @@ const refresh = () => {
 };
 
 const searchFocus = ref(false);
-const playlistImportVisible = ref(false);
+const { linkImportVisible: playlistImportVisible, themeVisible } = useActionDialogs();
+function handleActionTheme(value: ThemeMode) {
+  void themeStore.setMode(value);
+  themeVisible.value = false;
+}
 const { appShareVisible, openAppShare } = useAppShareDialog();
 const { feedbackVisible, feedbackInitialType } = useFeedbackDialog();
 const appVersion = ref("");

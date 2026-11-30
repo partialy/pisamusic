@@ -29,19 +29,19 @@
           </span>
 
           <component
-            :is="block.action.type === 'none' ? 'span' : 'button'"
+            :is="!block.action ? 'span' : 'button'"
             v-else
-            :type="block.action.type !== 'none' ? 'button' : undefined"
-            :disabled="block.action.type !== 'none' && executingAction"
+            :type="Boolean(block.action) ? 'button' : undefined"
+            :disabled="Boolean(block.action) && executingAction"
             class="announcement-highlight"
             :class="{
-              actionable: block.action.type !== 'none',
-              'link-action': block.action.type === 'url' || block.action.type === 'protocol' || block.action.type === 'page',
+              actionable: Boolean(block.action),
+              'link-action': ['open_url', 'open_page', 'join_room', 'open_share'].includes(announcementOperation(block.action) || ''),
             }"
             :style="{ color: resolveAnnouncementColor(block.color) }"
-            :title="block.action.type !== 'none' ? block.action.label : undefined"
+            :title="block.actionLabel"
             @click="handleHighlightAction(block)">
-            {{ block.text }}<span v-if="block.action.type === 'copy'" class="announcement-action-mark">⧉</span>
+            {{ block.text }}<span v-if="announcementOperation(block.action) === 'copy_text'" class="announcement-action-mark">⧉</span>
           </component>
         </template>
       </div>
@@ -49,7 +49,7 @@
 
     <template #footer>
       <n-button
-        v-if="gotoAction.type !== 'none' || legacyGotoUrl"
+        v-if="gotoAction"
         secondary
         type="primary"
         :loading="executingAction"
@@ -70,10 +70,13 @@ import { NButton } from "naive-ui";
 import { Megaphone } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import type { AnnouncementAction } from "@/types/announcement";
+import { selectAction } from "@/action/protocol";
+import { executeDesktopAction } from "@/action/desktopDispatcher";
 import {
   resolveAnnouncementColor,
   normalizeAnnouncementContent,
   parseAnnouncementAction,
+  announcementOperation,
   type Announcement,
   type AnnouncementBlock,
 } from "./homeAnnouncement";
@@ -100,16 +103,8 @@ const confirmLabel = computed(() => {
   const label = props.announcement?.confirmText || "我知道了";
   return remaining.value > 0 ? `${label}（${remaining.value}）` : label;
 });
-const gotoAction = computed(() => {
-  const action = parseAnnouncementAction(props.announcement?.gotoAction);
-  return props.announcement?.showGotoButton
-    && (action.type === "url" || action.type === "page" || action.type === "protocol")
-    ? action
-    : { type: "none" as const };
-});
-const legacyGotoUrl = computed(() => props.announcement?.showGotoButton
-  ? props.announcement.gotoUrl?.trim()
-  : undefined);
+const gotoAction = computed(() => props.announcement?.showGotoButton
+  ? parseAnnouncementAction(props.announcement.gotoAction) : null);
 
 watch(
   () => [props.show, props.announcement?.id, props.automatic, props.announcement?.waitSeconds] as const,
@@ -134,18 +129,9 @@ async function handleConfirm() {
   if (notice && props.show && remaining.value === 0 && !executingAction.value) await props.confirm(notice);
 }
 
-async function executeAction(action: Exclude<AnnouncementAction, { type: "none" }>) {
-  if (action.type === "copy") {
-    await navigator.clipboard.writeText(action.value);
-    window.$message?.success("已复制");
-  } else if (action.type === "page") {
-    const target = action.page === "discover" ? "/discover" : "/setting";
-    if (router.currentRoute.value.fullPath !== target && await router.push(target)) {
-      throw new Error("无法打开目标页面");
-    }
-  } else if (!await window.electronAPI.openAnnouncementAction(action)) {
-    throw new Error("无法打开公告链接");
-  }
+async function executeAction(action: NonNullable<AnnouncementAction>) {
+  const result = await executeDesktopAction(selectAction(action,"desktop"), router);
+  if (!result.success) throw new Error(result.message);
 }
 
 async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean) {
@@ -164,23 +150,14 @@ async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean
 }
 
 function handleGoto() {
-  const action = gotoAction.value;
-  const legacyUrl = legacyGotoUrl.value;
-  if (action.type !== "none") {
-    void runAction(() => executeAction(action), true);
-  } else if (legacyUrl) {
-    void runAction(async () => {
-      if (!await window.electronAPI.openUrl({ url: legacyUrl, mode: "window" })) {
-        throw new Error("无法打开公告链接");
-      }
-    }, true);
-  }
+  const action=gotoAction.value;
+  if(action) void runAction(()=>executeAction(action),true);
 }
 
 function handleHighlightAction(block: AnnouncementBlock) {
-  if (block.type !== "highlight" || block.action.type === "none") return;
-  const action = block.action;
-  void runAction(() => executeAction(action), action.type === "page");
+  if(block.type!=="highlight"||!block.action)return;
+  const action=block.action;
+  void runAction(()=>executeAction(action),announcementOperation(action)==="open_page");
 }
 </script>
 

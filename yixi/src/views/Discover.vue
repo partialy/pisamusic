@@ -27,7 +27,6 @@
 import { NSpin } from "naive-ui";
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import WebViewErrorOverlay from "@/components/common/WebViewErrorOverlay.vue";
 import { describeWebViewFailure, type WebViewFailureInfo } from "@/utils/webViewError";
 
@@ -41,7 +40,6 @@ defineOptions({ name: "Discover" });
 const page = useTemplateRef<DiscoverWebviewElement>("page");
 const route = useRoute();
 const router = useRouter();
-const { openAccountLogin } = useAccountLoginDialog();
 const source = ref("");
 const isBusinessH5 = ref(false);
 const loading = ref(true);
@@ -52,7 +50,6 @@ const pendingAttemptFailed = ref(false);
 const failureInfo = ref<WebViewFailureInfo>(describeWebViewFailure({}));
 let loadGeneration = 0;
 let activeLoadTimeout: number | null = null;
-let stopOpenLogin: (() => void) | undefined;
 let stopNavigateBack: (() => void) | undefined;
 
 function clearActiveTimeout() {
@@ -174,9 +171,6 @@ watch(page, (webview, _, onCleanup) => {
 });
 
 onMounted(() => {
-  stopOpenLogin = window.electronAPI.onWebHostOpenLogin(() => {
-    if (route.path === "/discover" && isBusinessH5.value) openAccountLogin();
-  });
   stopNavigateBack = window.electronAPI.onWebHostNavigateBack(() => {
     if (route.path === "/discover" && isBusinessH5.value) void router.push("/");
   });
@@ -185,7 +179,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   loadGeneration += 1;
   clearActiveTimeout();
-  stopOpenLogin?.();
   stopNavigateBack?.();
 });
 </script>

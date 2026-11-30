@@ -48,8 +48,8 @@ const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
 const BOOTSTRAP_CACHE_KEY = "desktop-bootstrap-cache";
 const STARTUP_AGREEMENT_SETTING_KEY = "startup-user-agreement";
 const STARTUP_SNAPSHOT_TTL_MS = 30_000;
-const ANNOUNCEMENT_VERSION = 2;
-const SIDEBAR_MENU_SCHEMA_VERSION = 2;
+const ANNOUNCEMENT_VERSION = 3;
+const SIDEBAR_MENU_SCHEMA_VERSION = 3;
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";

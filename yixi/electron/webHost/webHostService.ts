@@ -1,7 +1,10 @@
+import { ActionDocumentSession } from "../../src/action/hostSecurity";
+import { isTrustedActionDocument, normalizeTrustedActionOrigins, TRUSTED_ACTION_ORIGINS_ID } from "../../src/action/trustedOrigins";
+import { parseAction, parseBinding, selectAction } from "../../src/action/protocol";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { getAppDatabase } from "../database";
 import { identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
 import {
@@ -11,6 +14,7 @@ import {
   refreshAccountSession,
   refreshDesktopDeviceMessageToken,
   requestSystem,
+  unwrapResponse,
 } from "../system/systemClient";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { EMBEDDED_DISCOVERY_DOCUMENT } from "../system/serviceDiscovery/config";
@@ -34,6 +38,7 @@ const ALLOWED_SYSTEM_API_PREFIXES = [
 type ApprovedWebHostSource = {
   url: string;
   trustedHost: boolean;
+  actionTrusted: boolean;
 };
 
 type SystemApiProxyResult = {
@@ -44,7 +49,9 @@ type SystemApiProxyResult = {
 };
 
 const approvedSources = new WeakMap<WebContents, ApprovedWebHostSource>();
-const pendingTrustedAttach = new WeakMap<WebContents, boolean>();
+const pendingTrustedAttach = new WeakMap<WebContents, {legacy:boolean;action:boolean}>();
+const actionGuests = new WeakMap<WebContents,{host:WebContents;document:ActionDocumentSession;window?:BrowserWindow}>();
+const preparingActions = new WeakMap<WebContents,AbortController>();
 const trustedGuests = new Set<WebContents>();
 const serverTrustedH5Origins = new Set<string>();
 
@@ -120,12 +127,13 @@ export function registerTrustedH5OriginFromUrl(rawUrl?: string) {
 
 export function registerTrustedH5OriginsFromSidebarMenu(config?: PublicSidebarMenuConfig | null) {
   if (!config) return;
-  const visitItems = (items?: Array<{ openType?: string; url?: string }>) => {
-    if (!Array.isArray(items)) return;
-    for (const item of items) {
-      if (item?.openType !== "app_action" && item?.url) {
-        registerTrustedH5OriginFromUrl(item.url);
-      }
+  // Existing business-page navigation only; this is not action-bridge authorization.
+  const visitItems = (items?: PublicSidebarMenuConfig["gridSection"]["items"]) => {
+    for (const item of items ?? []) {
+      try {
+        const action = parseAction(selectAction(parseBinding(item.action), "desktop"));
+        if (action.operation === "open_url") registerTrustedH5OriginFromUrl(action.params.url);
+      } catch { /* Ignore invalid or obsolete cached bindings. */ }
     }
   };
   visitItems(config.listSection?.items);
@@ -139,19 +147,16 @@ export function registerTrustedH5OriginsFromSidebarMenu(config?: PublicSidebarMe
 
 export function registerTrustedH5OriginsFromAnnouncements(list?: Announcement[] | null) {
   if (!Array.isArray(list)) return;
-  for (const notice of list) {
-    if (!notice) continue;
-    if (notice.gotoUrl) registerTrustedH5OriginFromUrl(notice.gotoUrl);
-    if (notice.gotoAction?.type === "url") {
-      registerTrustedH5OriginFromUrl(notice.gotoAction.url);
-    }
-    const blocks = notice.content?.blocks;
-    if (!Array.isArray(blocks)) continue;
-    for (const block of blocks) {
-      if (block?.type === "highlight" && block.action?.type === "url") {
-        registerTrustedH5OriginFromUrl(block.action.url);
-      }
-    }
+  const visit = (binding: unknown) => {
+    try {
+      const action=parseAction(selectAction(parseBinding(binding),"desktop"));
+      if(action.operation==="open_url")registerTrustedH5OriginFromUrl(action.params.url);
+    }catch { /* Obsolete or malformed configuration is ignored. */ }
+  };
+  for(const notice of list){
+    if(!notice)continue;
+    visit(notice.gotoAction);
+    for(const block of notice.content?.blocks??[])if(block.type==="highlight")visit(block.action);
   }
 }
 
@@ -191,7 +196,17 @@ export function isTrustedPisaH5UrlString(rawUrl: string): boolean {
   return parsed ? isTrustedPisaH5Url(parsed) : false;
 }
 
-export function prepareWebHostUrl(host: WebContents, rawUrl: string): WebHostPrepareResult {
+export async function readTrustedActionOrigins(signal?:AbortSignal):Promise<string[]> {
+  try {
+    const result=unwrapResponse(await requestSystem<{id:string;type:string;content:string}>("/api/config/get?id="+TRUSTED_ACTION_ORIGINS_ID,{
+      token:null,encrypted:false,recordFailure:false,signal:AbortSignal.any([AbortSignal.timeout(2500),...(signal?[signal]:[])])
+    }));
+    if(result.id!==TRUSTED_ACTION_ORIGINS_ID||result.type!=="string_array")return [];
+    return normalizeTrustedActionOrigins(JSON.parse(result.content));
+  }catch{return [];}
+}
+
+export async function prepareWebHostUrl(host: WebContents, rawUrl: string): Promise<WebHostPrepareResult> {
   const parsed = normalizeHttpUrl(rawUrl);
   if (!parsed) {
     throw new Error("仅支持打开 http/https 链接");
@@ -199,7 +214,14 @@ export function prepareWebHostUrl(host: WebContents, rawUrl: string): WebHostPre
   parsed.searchParams.set("platform", "pc");
   const finalUrl = parsed.toString();
   const trustedHost = isTrustedPisaH5Url(parsed);
-  approvedSources.set(host, { url: finalUrl, trustedHost });
+  preparingActions.get(host)?.abort();
+  approvedSources.delete(host);
+  const preparation=new AbortController();
+  preparingActions.set(host,preparation);
+  const actionTrusted = isTrustedActionDocument(finalUrl) || isTrustedActionDocument(finalUrl,await readTrustedActionOrigins(preparation.signal));
+  if(host.isDestroyed()||preparation.signal.aborted)throw new Error("宿主窗口不可用");
+  preparingActions.delete(host);
+  approvedSources.set(host, { url: finalUrl, trustedHost, actionTrusted });
   return { url: finalUrl, trustedHost };
 }
 
@@ -234,9 +256,9 @@ export function tryAttachWebHostWebview(
 
   const parsedSrc = normalizeHttpUrl(params.src);
   const trusted = Boolean(approved.trustedHost && parsedSrc && isTrustedPisaH5Url(parsedSrc));
-  pendingTrustedAttach.set(host, trusted);
+  pendingTrustedAttach.set(host, {legacy:trusted,action:approved.actionTrusted});
 
-  if (trusted) {
+  if (trusted || approved.actionTrusted) {
     preferences.preload = resolveWebHostPreloadPath();
   } else {
     delete preferences.preload;
@@ -258,8 +280,11 @@ export function tryAttachWebHostWebview(
 
 export function tryHandleWebHostDidAttach(host: WebContents, guest: WebContents): boolean {
   if (guest.session !== session.fromPartition(WEB_HOST_PARTITION)) return false;
-  const trusted = Boolean(pendingTrustedAttach.get(host));
+  const approval = pendingTrustedAttach.get(host);
   pendingTrustedAttach.delete(host);
+  if(!approval){guest.close({waitForBeforeUnload:false});return true;}
+  const trusted = approval.legacy;
+  if(approval.action) registerActionGuest(host,guest);
 
   if (trusted) {
     trustedGuests.add(guest);
@@ -304,6 +329,51 @@ export function tryHandleWebHostDidAttach(host: WebContents, guest: WebContents)
   });
 
   return true;
+}
+
+/** Only called by the native window factory after initial independent origin authorization. */
+export function resolveActionOnlyPreloadPath():string {
+  // Reuse a single sandbox-compatible preload bundle; main process selects the exposed bridge.
+  return resolveWebHostPreloadPath();
+}
+
+export function registerStandaloneActionWindow(host:BrowserWindow,window:BrowserWindow){
+  if(host.isDestroyed()||window.isDestroyed()||window.getParentWindow()!==host)throw new Error("宿主窗口无效");
+  registerActionGuest(host.webContents,window.webContents,window);
+}
+
+function registerActionGuest(host:WebContents,guest:WebContents,window?:BrowserWindow){
+    const state={host,document:new ActionDocumentSession(),window};
+    actionGuests.set(guest,state);
+    const invalidate=()=>state.document.startNavigation();
+    guest.on("did-start-navigation",(details)=>{if(details.isMainFrame&&!details.isSameDocument)invalidate();});
+    guest.on("did-navigate",()=>state.document.commit());
+    guest.on("did-fail-load",(_e,_code,_description,_url,main)=>{if(main)invalidate();});
+    guest.once("destroyed",()=>{state.document.destroy();actionGuests.delete(guest);});
+    guest.on("render-process-gone",()=>invalidate());
+
+}
+
+export function captureActionGuest(event:IpcMainInvokeEvent,host:WebContents) {
+  const guest=event.sender;
+  const state=actionGuests.get(guest);
+  if(!state||state.host!==host||guest.isDestroyed()||host.isDestroyed()||(!state.window&&guest.hostWebContents!==host))return null;
+  const sourceWindow=state.window??BrowserWindow.fromWebContents(host);
+  if(!sourceWindow||sourceWindow.isDestroyed()||!sourceWindow.isVisible()||(state.window&&(state.window.getParentWindow()?.webContents!==host||state.window.webContents!==guest)))return null;
+  const frame=event.senderFrame;
+  if(!frame||frame!==guest.mainFrame)return null;
+  const document=state.document.capture();
+  if(!document)return null;
+  const signal=document.signal;
+  const url=frame.url;
+  const valid=()=>{try{return !signal.aborted&&!guest.isDestroyed()&&!host.isDestroyed()&&document.valid()&&!sourceWindow.isDestroyed()&&sourceWindow.isVisible()&&(!state.window||state.window.getParentWindow()?.webContents===host)&&guest.mainFrame===frame&&frame.url===url&&guest.getURL()===url;}catch{return false;}};
+  return valid()?{guest,url,signal,valid,sourceWindow}:null;
+}
+
+export async function isAuthorizedActionGuest(context:NonNullable<ReturnType<typeof captureActionGuest>>):Promise<boolean>{
+  if(!context.valid())return false;
+  const allowed=isTrustedActionDocument(context.url)||isTrustedActionDocument(context.url,await readTrustedActionOrigins(context.signal));
+  return allowed&&context.valid();
 }
 
 export function isActiveTrustedGuest(event: IpcMainEvent | IpcMainInvokeEvent): boolean {

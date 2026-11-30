@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
-import type { AnnouncementWebAction } from "../../src/types/announcement";
-import { isTrustedPisaH5UrlString } from "../webHost/webHostService";
+import { parseAction } from "../../src/action/protocol";
+import { LISTEN_TOGETHER_INVITE_CHANNEL } from "../listenTogether/listenTogetherInviteCoordinator";
+import { isTrustedActionDocument } from "../../src/action/trustedOrigins";
+import { readTrustedActionOrigins, registerStandaloneActionWindow, resolveActionOnlyPreloadPath, isTrustedPisaH5UrlString } from "../webHost/webHostService";
 
 let registered = false;
 
@@ -91,69 +93,76 @@ export function setupWindowIpc(getMainWindow: () => BrowserWindow | null) {
     return true;
   });
 
-  ipcMain.handle("window:open-announcement-action", async (_event, action: AnnouncementWebAction) => {
-    if (action?.type === "url") {
-      const url = normalizeHttpsUrl(action.url);
-      if (!url) throw new Error("公告跳转仅支持 HTTPS 链接");
-      if (action.openMode === "browser") {
+  ipcMain.handle("window:execute-action", async (event, uri: unknown) => {
+    const host = getMainWindow();
+    if (!host || host.isDestroyed() || event.sender !== host.webContents || event.senderFrame !== host.webContents.mainFrame) {
+      throw new Error("窗口动作来源未授权");
+    }
+    if (typeof uri !== "string") throw new Error("动作无效");
+    const action = parseAction(uri);
+    if (action.operation === "open_url") {
+      const {url: rawUrl, mode, title} = action.params;
+      const url = normalizeActionWebUrl(rawUrl);
+      if (!url) throw new Error("仅支持 HTTP 或 HTTPS 网页地址");
+      if (mode === "browser") {
         await shell.openExternal(url);
         return true;
       }
-      if (isTrustedPisaH5UrlString(url)) {
-        getMainWindow()?.webContents.send("webhost:open-in-app", {
-          url,
-          title: action.label?.trim() || "PisaMusic",
-        });
+      if (mode === "header" && isTrustedPisaH5UrlString(url)) {
+        host.webContents.send("webhost:open-in-app", { url, title: title?.trim() || "PisaMusic" });
         return true;
       }
-      return openAnnouncementWindow(url, getMainWindow, action.showHeaderBar !== false);
+      return openActionWindow(url, getMainWindow, mode === "header", title);
     }
-
-    if (action?.type === "protocol") {
-      const protocol = normalizeAnnouncementProtocol(action.value);
-      if (!protocol) throw new Error("公告协议地址无效");
-      await shell.openExternal(protocol);
+    if (action.operation === "join_room") {
+      // Reuse the existing invite UI and its login/switch-room confirmation.
+      host.webContents.send(LISTEN_TOGETHER_INVITE_CHANNEL, {type:"listen-together-join",roomId:action.params.room_id});
       return true;
     }
-
-    throw new Error("不支持的公告动作");
+    throw new Error("不支持该窗口动作");
   });
 }
 
-async function openAnnouncementWindow(
+async function openActionWindow(
   url: string,
   getMainWindow: () => BrowserWindow | null,
   showHeaderBar: boolean,
+  title?: string,
 ): Promise<boolean> {
+  const host=getMainWindow();
+  const actionTrusted=!!host&&!host.isDestroyed()&&(isTrustedActionDocument(url)||isTrustedActionDocument(url,await readTrustedActionOrigins()));
+  if(host?.isDestroyed())throw new Error("宿主窗口不可用");
   const win = new BrowserWindow({
     width: 1120,
     height: 760,
     minWidth: 720,
     minHeight: 520,
-    title: "PisaMusic",
+    title: title?.trim() || "PisaMusic",
     frame: showHeaderBar,
     show: false,
     autoHideMenuBar: true,
-    parent: getMainWindow() ?? undefined,
+    parent: host ?? undefined,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      partition: "pisa-announcement",
+      partition: "pisa-action-window",
+      ...(actionTrusted?{preload:resolveActionOnlyPreloadPath()}:{}),
     },
   });
+  if(actionTrusted&&host)registerStandaloneActionWindow(host,win);
   win.webContents.session.setPermissionCheckHandler(() => false);
   win.webContents.session.setPermissionRequestHandler((_contents, _permission, resolve) => resolve(false));
   win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
-    const safeUrl = normalizeHttpsUrl(targetUrl);
+    const safeUrl = normalizeActionWebUrl(targetUrl);
     if (safeUrl) void shell.openExternal(safeUrl).catch(() => undefined);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event) => {
-    if (!normalizeHttpsUrl(event.url)) event.preventDefault();
+    if (!normalizeActionWebUrl(event.url)) event.preventDefault();
   });
   win.webContents.on("will-redirect", (event) => {
-    if (!normalizeHttpsUrl(event.url)) event.preventDefault();
+    if (!normalizeActionWebUrl(event.url)) event.preventDefault();
   });
   if (!showHeaderBar) {
     win.webContents.on("before-input-event", (event, input) => {
@@ -184,17 +193,10 @@ function normalizeHttpUrl(raw?: string) {
   }
 }
 
-function normalizeHttpsUrl(raw?: string) {
+function normalizeActionWebUrl(raw?: string) {
+  if (!raw || !/^https?:\/\/[^/?#]+/i.test(raw) || /[\\\u0000-\u0020\u007f]/.test(raw) || /^https?:\/\/[^/?#]*@/i.test(raw)) return "";
   const url = normalizeHttpUrl(raw);
-  if (!url.startsWith("https://")) return "";
+  if (!url) return "";
   const parsed = new URL(url);
   return parsed.username || parsed.password ? "" : url;
-}
-
-function normalizeAnnouncementProtocol(raw?: string) {
-  if (!raw) return "";
-  const value = raw.trim();
-  return /^pisamusic:\/\/[A-Za-z0-9][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*$/i.test(value)
-    ? value
-    : "";
 }

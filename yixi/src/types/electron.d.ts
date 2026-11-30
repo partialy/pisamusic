@@ -813,12 +813,14 @@ type ElectronIpcApi = {
   restartApp: () => void;
   openDevTools: () => void;
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
-  openAnnouncementAction: (action: import("./announcement").AnnouncementWebAction) => Promise<boolean>;
+  executeWindowAction: (uri:string) => Promise<boolean>;
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   syncWebHostTheme: (theme: boolean | import("./sidebarMenu").WebHostThemeState) => Promise<boolean>;
   resolveWebHostH5Url: (routePath: string) => Promise<string>;
-  onWebHostOpenLogin: (callback: () => void) => () => void;
+  onWebHostAction: (callback:(id:string)=>void)=>()=>void;
+  claimWebHostAction: (id:string)=>Promise<string|null>;
+  finishWebHostAction: (id:string,result:import("../action/protocol").ActionResult)=>void;
   onWebHostNavigateBack: (callback: () => void) => () => void;
   onWebHostSetTitle: (callback: (title: string) => void) => () => void;
   onWebHostOpenInApp: (callback: (payload: import("./sidebarMenu").WebHostOpenRoutePayload) => void) => () => void;
