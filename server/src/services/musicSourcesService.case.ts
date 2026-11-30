@@ -55,8 +55,8 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     assert.equal(bootstrap.musicSources?.sources.kg.capabilities.includes("download"), false);
     assert.deepEqual(bootstrap.musicSources?.sources.qianqian.capabilities, ["search", "play", "download", "favorite"]);
     assert.equal(bootstrap.musicSources?.sources.fivesing.serviceBaseUrl, draft.sources.fivesing.serviceBaseUrl);
-    assert.deepEqual(bootstrap.musicSources?.sources.bilibili.capabilities, ["search", "play", "quality", "download", "favorite"]);
-    assert.deepEqual(bootstrap.musicSources?.sources.apple.capabilities, ["search", "play", "quality", "favorite"]);
+    assert.deepEqual(bootstrap.musicSources?.sources.bilibili.capabilities, ["search", "play", "quality", "download", "favorite", "playlistSearch", "playlistTracks"]);
+    assert.deepEqual(bootstrap.musicSources?.sources.apple.capabilities, ["search", "play", "quality", "favorite", "playlistSearch", "playlistTracks"]);
     assert.deepEqual(bootstrap.musicSources?.sources.spotify.capabilities, []);
     assert.equal(bootstrap.musicSources?.sources.soda.trialLabel, "123");
     assert.equal(bootstrap.musicSources?.sources.migu.trialLabel, undefined);
