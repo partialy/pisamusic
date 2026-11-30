@@ -253,8 +253,8 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
             complete -> getString(R.string.online_batch_complete, sourceSongs.size)
             else -> getString(R.string.online_batch_loading, sourceSongs.size)
         }
-        setActionEnabled(binding.allAction, complete && filteredSongs.isNotEmpty() && !busy)
-        setActionEnabled(binding.invertAction, complete && filteredSongs.isNotEmpty() && !busy)
+        setActionEnabled(binding.allAction, (complete || loadFailed) && filteredSongs.isNotEmpty() && !busy)
+        setActionEnabled(binding.invertAction, (complete || loadFailed) && filteredSongs.isNotEmpty() && !busy)
         val hasSelection = sourceSongs.any { playlistSongKey(it) in selectedKeys }
         setActionEnabled(binding.operationAction, hasSelection && !busy)
     }

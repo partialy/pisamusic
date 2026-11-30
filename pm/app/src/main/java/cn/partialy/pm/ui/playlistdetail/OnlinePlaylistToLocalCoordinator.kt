@@ -70,7 +70,7 @@ class OnlinePlaylistToLocalCoordinator(
                 dismiss()
                 val result = model.consumeResult() ?: return
                 if (result.stage == PlaylistConversionStage.SUCCESS) {
-                    PmMessageFlow.showSuccessThenNavigate(activity, activity.getString(R.string.playlist_convert_success,
+                    PmMessageFlow.showSuccessThenNavigate(activity, activity.getString(if (result.partial) R.string.playlist_convert_partial_success else R.string.playlist_convert_success,
                         result.songCount, result.skippedCount)) {
                         result.createdId?.let { LocalPlaylistDetailActivity.start(activity, it) }
                     }

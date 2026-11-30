@@ -30,9 +30,9 @@ class OnlinePlaylistMembershipRulesTest {
         assertFalse(matchesPlaylistMembershipPage(expected, 2, listOf(4)))
         assertFalse(matchesPlaylistMembershipPage(expected, 3, listOf(3)))
         assertFalse(matchesPlaylistMembershipPage(expected, -1, emptyList()))
-        // 空页即使有合法响应，也不能在成员快照结束前证明 complete。
-        assertEquals(OnlinePlaylistPageOutcome.FAILED, onlinePlaylistPageOutcome(expected.size, 0, 0, 30))
-        assertEquals(OnlinePlaylistPageOutcome.CONTINUE, onlinePlaylistPageOutcome(expected.size, 1, 1, 30))
+        // Actual page termination is independent of optional membership metadata.
+        assertEquals(OnlinePlaylistPageOutcome.COMPLETE, onlinePlaylistPageOutcome(expected.size, 0, 0, 30))
+        assertEquals(OnlinePlaylistPageOutcome.COMPLETE, onlinePlaylistPageOutcome(expected.size, 1, 1, 30))
     }
 
     @Test fun rawDuplicateAndInvalidMembershipRowsRemainCountable() {

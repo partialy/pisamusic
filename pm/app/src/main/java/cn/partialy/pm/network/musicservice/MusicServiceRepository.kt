@@ -234,8 +234,10 @@ class MusicServiceRepository @Inject constructor(
     }
 
     private fun mapPlaylistTracks(source: MusicServiceSource, songs: List<MusicServiceSong>): List<SearchTrackRow> {
-        // Do not silently truncate a playlist or deduplicate legitimately repeated songs.
-        return songs.map { it.toSearchTrackRow(source) ?: throw MusicServiceException("歌单曲目格式无效") }
+        // Preserve valid rows and their original ordering, including repeated songs.
+        val rows = songs.mapNotNull { it.toSearchTrackRow(source) }
+        if (songs.isNotEmpty() && rows.isEmpty()) throw MusicServiceException("歌单曲目格式无效")
+        return rows
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {

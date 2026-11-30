@@ -108,6 +108,7 @@ class MainActivity : BaseDownloadActivity() {
 
     @Inject
     lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var musicServicePlaylistRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository
 
     @Inject
     lateinit var thirdPartyAccountsRepository: ThirdPartyAccountsRepository
@@ -499,7 +500,7 @@ class MainActivity : BaseDownloadActivity() {
         }
         inflated.drawerLinkImportRow.setOnClickListener {
             closeMainDrawer()
-            PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository)
+            PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
         }
         inflated.drawerSleepTimerRow.setOnClickListener {
             closeMainDrawer()

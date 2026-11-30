@@ -1409,5 +1409,6 @@
     <string name="music_source_trial_tag">%1$s %2$s</string>
     <string name="music_source_none_available">暂无可搜索音源</string>
     <string name="music_source_action_unavailable">当前音源暂不支持此操作</string>
-    <string name="music_service_playlist_partial">已返回 %1$d 首，声明共 %2$d 首</string>
+    <string name="music_service_playlist_recommended">推荐</string>
+    <string name="music_service_playlist_discovery_failed">歌单加载失败，请重试</string>
 </resources>

@@ -5,6 +5,13 @@
     android:layout_height="match_parent"
     android:background="@color/home_page_bg">
 
+    <LinearLayout android:id="@+id/playlistSourceBar" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingStart="@dimen/pm_page_content_start" android:paddingEnd="@dimen/pm_page_content_start"
+        app:layout_constraintTop_toTopOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toEndOf="parent">
+        <com.google.android.material.button.MaterialButton android:id="@+id/playlistSourceButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="KG" style="?attr/materialButtonOutlinedStyle" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/playlistCategoryButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:visibility="gone" android:text="@string/music_service_playlist_recommended" style="?attr/materialButtonOutlinedStyle" />
+    </LinearLayout>
+
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefreshLayout"
         android:layout_width="0dp"
@@ -12,7 +19,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/playlistSourceBar">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/playlistRecyclerView"

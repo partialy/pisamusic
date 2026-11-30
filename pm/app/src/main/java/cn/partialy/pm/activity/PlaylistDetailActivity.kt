@@ -205,7 +205,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             } else {
                 emptyList()
             }
-            if (cachedSongs.isNotEmpty() && (trackCount <= 0 || cachedSongs.size >= trackCount)) {
+            if (cachedSongs.isNotEmpty()) {
                 contentAdapter.setStaticSongs(cachedSongs, R.string.no_data)
                 playlistApiTotalCount = cachedSongs.size
                 headerController.updateHeader(
@@ -337,9 +337,11 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             ).getOrNull()?.data
         }
         withContext(Dispatchers.Main) {
-            if (first == null) {
+            if (first == null || first.info == null) {
                 if (contentAdapter.visibleSongCount == 0) {
                     contentAdapter.setFirstPageFailed()
+                } else {
+                    cn.partialy.pm.ui.message.PmMessage.warning(this@PlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }
                 return@withContext
             }
@@ -353,58 +355,57 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             headerController.updateHeader(trackCountText = label)
             syncPlaylistCollectButton()
 
-            val currentLoaded = contentAdapter.currentSongs
-            if (currentLoaded.isNotEmpty() && total > 0 && currentLoaded.size >= total) {
-                return@withContext
-            }
-
+            val raw = first.info.orEmpty()
             contentAdapter.setFirstPageSuccess(
                 rows = mapped,
                 apiTotal = total,
                 apiPage = 1,
                 apiPageSize = FIRST_PAGE_SIZE,
             )
-            if (total > mapped.size) {
-                loadAllRemainingTracks(playlistId, total)
+            if (raw.size >= FIRST_PAGE_SIZE) {
+                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.hash })
+            } else {
+                contentAdapter.finishPagination()
+                playlistApiTotalCount = mapped.size
+                headerController.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
             }
         }
     }
 
     /** 分批流式加载歌单全部剩余歌曲 */
-    private fun loadAllRemainingTracks(playlistId: String, totalCount: Int) {
+    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<String>) {
         allTracksLoadJob?.cancel()
         contentAdapter.setLoadingRemaining(true)
         allTracksLoadJob = lifecycleScope.launch {
+            var failed = false
             try {
-                val pageSize = resolveDynamicBatchSize(totalCount)
-                val pageCount = ((totalCount + pageSize - 1) / pageSize).coerceAtLeast(1)
-                for (page in 1..pageCount) {
-                    if (!isActive) return@launch
+                val pageSize = FIRST_PAGE_SIZE
+                var offset = loadedCount
+                var page = 2
+                val seen = hashSetOf<List<String>>(firstIds)
+                while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        kgRepository.getPlaylistTrackAll(
-                            id = playlistId,
-                            page = page,
-                            pagesize = pageSize,
-                        ).getOrNull()?.data
-                    } ?: return@launch
-                    val songs = data.info.orEmpty().mapNotNull { it.toSongInfoOrNull() }
-                    if (songs.isEmpty()) return@launch
-                    withContext(Dispatchers.Main) {
-                        contentAdapter.appendFromApi(
-                            rows = songs,
-                            apiTotal = data.count.takeIf { it > 0 } ?: totalCount,
-                            apiPage = page,
-                            apiPageSize = pageSize,
-                        )
-                        enrichCurrentPlaylistQueueIfActive()
+                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize).getOrNull()?.data
                     }
-                    if (songs.size < pageSize) return@launch
+                    if (data == null) { failed = true; break }
+                    val raw = data.info
+                    if (raw == null || raw.size > pageSize) { failed = true; break }
+                    if (raw.isEmpty()) break
+                    if (!seen.add(raw.map { it.hash })) { failed = true; break }
+                    val songs = raw.mapNotNull { it.toSongInfoOrNull() }
+                    contentAdapter.appendFromApi(songs, totalCount, page, pageSize)
+                    enrichCurrentPlaylistQueueIfActive()
+                    offset += raw.size
+                    if (raw.size < pageSize) break
+                    page++
                 }
+                if (page > 10000) failed = true
             } finally {
-                withContext(NonCancellable) {
-                    withContext(Dispatchers.Main) {
-                        contentAdapter.setLoadingRemaining(false)
-                    }
+                if (isActive) {
+                    contentAdapter.finishPagination()
+                    playlistApiTotalCount = contentAdapter.currentSongs.size
+                    headerController.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, contentAdapter.currentSongs.size))
+                    if (failed) cn.partialy.pm.ui.message.PmMessage.warning(this@PlaylistDetailActivity, getString(R.string.playlist_partial_load_warning))
                 }
             }
         }

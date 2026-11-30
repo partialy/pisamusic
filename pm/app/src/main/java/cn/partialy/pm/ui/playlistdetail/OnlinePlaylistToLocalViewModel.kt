@@ -27,6 +27,7 @@ data class PlaylistConversionState(
     val skippedCount: Int = 0,
     val createdId: String? = null,
     val songCount: Int = 0,
+    val partial: Boolean = false,
 )
 
 /** 会话仅存在 ViewModel 内，不把整首列表放入 Intent/SavedState；进程重建不会自动重提。 */
@@ -75,7 +76,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                 }
                 ensureActive()
                 check(generation == AccountSessionStore.libraryGeneration) { "账号已变化，请重新操作" }
-                val complete = result?.takeIf { it.complete && !it.failed }
+                val complete = result?.takeIf { it.complete || (it.failed && it.songs.isNotEmpty()) }
                     ?: error("Playlist was not completely loaded")
                 check(complete.readCount == 0 || complete.songs.isNotEmpty()) {
                     "Nonempty source contained no valid song identifiers"
@@ -90,7 +91,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                             metadata.desc, rawRemotePlaylistCoverOrNull(source, metadata.cover).orEmpty())
                     }
                     mutableState.value = PlaylistConversionState(PlaylistConversionStage.SUCCESS,
-                        complete.readCount, complete.skippedCount, id, complete.songs.size)
+                        complete.readCount, complete.skippedCount, id, complete.songs.size, partial = complete.failed)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel

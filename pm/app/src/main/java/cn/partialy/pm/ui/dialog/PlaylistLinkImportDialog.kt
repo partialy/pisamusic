@@ -38,7 +38,7 @@ import kotlinx.coroutines.withTimeout
 
 /** 只解析并打开在线歌单，不写入收藏或本地歌单。 */
 object PlaylistLinkImportDialog {
-    fun show(activity: BaseActivity, repository: WyCookieRepository, kgRepository: KgRepository) {
+    fun show(activity: BaseActivity, repository: WyCookieRepository, kgRepository: KgRepository, musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository) {
         val binding = DialogPlaylistLinkImportBinding.inflate(LayoutInflater.from(activity))
         var request: Job? = null
         var busy = false
@@ -89,7 +89,8 @@ object PlaylistLinkImportDialog {
             .setConfirmButton(activity.getString(R.string.playlist_link_open), dismissOnConfirm = false) { dialog ->
                 if (busy) return@setConfirmButton
                 val parsed = PlaylistShareLinkParser.parse(binding.linkInput.text.toString())
-                if (parsed == PlaylistShareLinkResult.Invalid) {
+                val online = if (parsed == PlaylistShareLinkResult.Invalid) cn.partialy.pm.utils.playlistUtil.MusicServicePlaylistLinkParser.parse(binding.linkInput.text.toString()) else null
+                if (parsed == PlaylistShareLinkResult.Invalid && (online == null || !cn.partialy.pm.network.config.MusicSourceRuntime.can(online.source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_PARSE))) {
                     message(R.string.playlist_link_invalid)
                     return@setConfirmButton
                 }
@@ -117,7 +118,18 @@ object PlaylistLinkImportDialog {
                                     }
                                     open
                                 }
-                                PlaylistShareLinkResult.Invalid -> error("无效歌单链接")
+                                PlaylistShareLinkResult.Invalid -> {
+                                    val target = online ?: error("Invalid playlist link")
+                                    val (meta, tracks) = musicServiceRepository.parsePlaylist(target.source, target.link)
+                                    val id = requireNotNull(meta.id)
+                                    val songs = tracks.map { it.toSongInfo() }
+                                    val open: () -> Unit = {
+                                        cn.partialy.pm.activity.MusicServicePlaylistDetailActivity.start(activity, target.source.platform, id,
+                                            meta.name.orEmpty(), meta.cover.orEmpty(), meta.description.orEmpty(), songs.size,
+                                            snapshotToken = cn.partialy.pm.ui.playlistdetail.OnlinePlaylistBatchSessionStore.put(songs))
+                                    }
+                                    open
+                                }
                             }
                         }
                         if (closed || activity.isFinishing || activity.isDestroyed) return@launch

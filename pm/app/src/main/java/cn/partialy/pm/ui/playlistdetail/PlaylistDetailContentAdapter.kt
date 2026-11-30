@@ -176,6 +176,13 @@ class PlaylistDetailContentAdapter(
         rebuildRows()
     }
 
+    fun finishPagination() {
+        hasMore = false
+        loadingMore = false
+        loadingRemaining = false
+        rebuildRows()
+    }
+
     fun setLoadingRemaining(loading: Boolean) {
         if (loadingRemaining == loading) return
         loadingRemaining = loading

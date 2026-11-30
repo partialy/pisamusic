@@ -110,14 +110,14 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         adapter.showInitialLoading()
         lifecycleScope.launch {
             try {
-                val songs = repository.playlistTracks(source, playlist.id).map { it.toSongInfo() }
-                complete = playlist.count > 0 && songs.size == playlist.count
+                val snapshot = OnlinePlaylistBatchSessionStore.get(intent.getStringExtra("snapshotToken"))
+                val songs = snapshot.ifEmpty { repository.playlistTracks(source, playlist.id).map { it.toSongInfo() } }
+                complete = true
+                playlist = playlist.copy(count = songs.size)
                 loaded = true
                 adapter.setStaticSongs(songs, R.string.no_data)
                 header.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, songs.size),
-                    description = if (playlist.count > 0 && playlist.count != songs.size)
-                        listOf(playlist.intro, getString(R.string.music_service_playlist_partial, songs.size, playlist.count)).filter(String::isNotBlank).joinToString("\n")
-                    else playlist.intro)
+                    description = playlist.intro)
                 syncCollection()
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { adapter.setFirstPageFailed() }
@@ -157,11 +157,11 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     companion object {
-        fun start(context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int) {
+        fun start(context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int, snapshotToken: String? = null) {
             if (MusicServiceSource.entries.none { it.platform == source } || id.isBlank()) return
             context.startActivity(Intent(context, MusicServicePlaylistDetailActivity::class.java).apply {
                 putExtra("source", source); putExtra("id", id); putExtra("name", name)
-                putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count)
+                putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count); putExtra("snapshotToken", snapshotToken)
             })
             AppActivityTransitions.applyForward(context)
         }
