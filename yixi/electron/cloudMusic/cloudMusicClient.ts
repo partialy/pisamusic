@@ -1,4 +1,5 @@
-import { requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
+import { getCachedBootstrapSync, requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
+import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "../music/playbackLinkClient";
 import type {
   CloudMusicAssetReserveRequest,
@@ -54,6 +55,7 @@ export async function getCloudMusicTrackDetail(uuid: string): Promise<CloudMusic
 }
 
 export async function getCloudMusicPlayUrl(uuid: string): Promise<CloudMusicResourceUrl> {
+  if (!canMusicSource("cloud", "play", getCachedBootstrapSync())) throw new Error("网盘播放未启用");
   const cleanUuid = (uuid || "").trim();
   if (!cleanUuid) {
     throw new Error("曲目 UUID 不能为空");

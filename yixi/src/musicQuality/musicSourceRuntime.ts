@@ -210,7 +210,11 @@ export function canMusicSource(
   if (capability === "download" && bootstrap?.userPermissions?.downloadEnabled === false) {
     return false;
   }
-  if (source === "cloud") return true;
+  if (source === "cloud") {
+    if (capability !== "play" && capability !== "download") return true;
+    const cfg = bootstrap?.musicSources?.sources?.cloud;
+    return !cfg || (Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability));
+  }
   if (localMode && capability !== "favorite" && capability !== "playlist") {
     return false;
   }

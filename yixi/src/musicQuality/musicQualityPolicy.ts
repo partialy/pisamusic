@@ -107,7 +107,7 @@ function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
       kind: "ms",
       quality: value,
       rank: total - 1 - idx,
-      downloadable: source !== "apple" && source !== "jamendo" && source !== "joox" && value !== "preview",
+      downloadable: source !== "apple" && value !== "preview",
     };
   });
 }
@@ -192,7 +192,7 @@ export function parseDynamicQualityOption(
   if (isTrialMusicSource(prefix)) {
     if (rawValue === "preview" && prefix !== "soda" && prefix !== "apple") return null;
     const downloadable = (override?.downloadable ?? (prefix !== "apple" && rawValue !== "preview"))
-      && prefix !== "apple" && prefix !== "jamendo" && prefix !== "joox"
+      && prefix !== "apple"
       && rawValue !== "preview";
     return { key, source: prefix, label, shortLabel, kind: "ms", quality: rawValue, rank, downloadable };
   }
@@ -201,7 +201,7 @@ export function parseDynamicQualityOption(
 
 export function canQualityOptionDownload(source: QualitySource, option: MusicQualityOption): boolean {
   if (option.source !== source) return false;
-  if (source === "apple" || source === "jamendo" || source === "joox") return false;
+  if (source === "apple") return false;
   if (option.kind === "ms" && option.quality === "preview") return false;
   return option.downloadable !== false;
 }
