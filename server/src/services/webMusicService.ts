@@ -1,3 +1,5 @@
+import { resolveMusicLink, extractMediaUrl } from "./musicLinks/service";
+import { parseLinkRequest } from "./musicLinks/adapter";
 import { readAppConfig } from "../db/configStore";
 import { signGatewayUrl } from "./gatewaySigner";
 
@@ -239,55 +241,15 @@ export async function getWebSongUrl(
   id: string
 ): Promise<{ url: string }> {
   if (!id) return { url: "" };
-  const endpoints = (await getRuntimeEndpoints());
-
-  if (source === "wy") {
-    // 取链统一走 proxy-service，避免落到 wy-service 的非代理端点。
-    const proxyUrl = `${endpoints.wyProxy}/song/url?id=${encodeURIComponent(id)}&br=128000`;
-    try {
-      const res: any = await requestSignedGateway(proxyUrl);
-      const direct = res?.data?.[0]?.url;
-      if (direct) return { url: direct.replace(/http:\/\//g, "https://") };
-    } catch {
-      // 保持网页试听接口的空链接语义，由调用方展示不可播放提示。
-    }
+  try {
+    const variant = source === "wy" ? "br" : "quality";
+    const value = source === "wy" ? "128000" : source === "kg" ? "128" : "standard";
+    const response = await resolveMusicLink(parseLinkRequest(source, id, value, variant));
+    const direct = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
+    return { url: direct ? direct.replace(/^http:\/\//, "https://") : "" };
+  } catch {
     return { url: "" };
   }
-
-  if (source === "kg") {
-    // Lowest quality: 128
-    const proxyUrl = `${endpoints.kgProxy}/song/url?hash=${encodeURIComponent(id)}&quality=128`;
-    try {
-      const res: any = await requestSignedGateway(proxyUrl);
-      const direct = res?.url || res?.backupUrl || res?.data?.url;
-      if (typeof direct === "string" && direct) {
-        return { url: direct.replace(/http:\/\//g, "https://") };
-      }
-      if (Array.isArray(direct) && direct[0]) {
-        return { url: direct[0].replace(/http:\/\//g, "https://") };
-      }
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.warn(`[webMusic] kg resolveUrl failed:`, err);
-    }
-    return { url: "" };
-  }
-
-  if (source === "kw") {
-    // Lowest quality: standard
-    const proxyUrl = `${endpoints.kwProxy}/song/url?id=${encodeURIComponent(id)}&quality=standard`;
-    try {
-      const res: any = await requestSignedGateway(proxyUrl);
-      const direct = typeof res?.url === "string" ? res.url : res?.data?.url;
-      if (direct) return { url: direct.replace(/http:\/\//g, "https://") };
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.warn(`[webMusic] kw resolveUrl failed:`, err);
-    }
-    return { url: "" };
-  }
-
-  return { url: "" };
 }
 
 export async function getWebSongLyric(

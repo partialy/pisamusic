@@ -79,6 +79,14 @@ export class MusicCredentialStore {
     });
   }
 
+  async recordAttempt(id: string, expectedRevision: number, outcome: "success" | "failure" | "invalid" | "cooldown"): Promise<void> {
+    const now = Date.now();
+    const status = outcome === "success" ? "healthy" : outcome === "invalid" ? "invalid" : outcome === "cooldown" ? "cooldown" : null;
+    await this.db.execute(
+      "UPDATE music_source_credentials SET request_count=request_count+1,success_count=success_count+?,failure_count=failure_count+?,last_used_at=?,status=COALESCE(?,status),cooldown_until=CASE WHEN ? IS NULL THEN cooldown_until ELSE ? END,last_error=?,updated_at=? WHERE id=? AND revision=?",
+      [outcome === "success" ? 1 : 0, outcome === "success" ? 0 : 1, now, status, status, outcome === "cooldown" ? now + 60000 : null, outcome === "success" ? null : outcome, now, id, expectedRevision]);
+  }
+
   async updateAccount(id: string, expectedRevision: number, input: { name: string; enabled: boolean; priority: number }): Promise<boolean> {
     const row = await this.read(id);
     if (!row || row.revision !== expectedRevision) return false;

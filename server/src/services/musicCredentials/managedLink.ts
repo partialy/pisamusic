@@ -1,0 +1,60 @@
+import type { DbClient } from "../../db/core/types";
+import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
+import type { GatewaySignConfig } from "../gatewaySigner";
+import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
+import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
+import { neteaseRequestCookie } from "./cookie";
+import { CredentialPool, type CredentialSource } from "./pool";
+
+const pool = new CredentialPool();
+const MAX_ATTEMPTS = 2;
+type AttemptOutcome = "success" | "failure" | "invalid" | "cooldown";
+function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOutcome {
+  // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
+  const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
+  if (source === "wy" && Number(body.code) === 301) return "invalid";
+  if (reply.status === 429) return "cooldown";
+  const data = body.data;
+  const hasUrl = (v: unknown) => typeof v === "string" && !!v || Array.isArray(v) && v.some(item => typeof item === "string" && !!item);
+  const media = source === "wy" ? Number(body.code) === 200 && Array.isArray(data) && data.some(item => item && hasUrl(item.url))
+    : Number(body.error_code ?? 0) === 0 && (hasUrl(body.url) || hasUrl(body.backupUrl) || !!(data && typeof data === "object" && hasUrl((data as Record<string, unknown>).url)));
+  return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
+}
+
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch): Promise<MusicLinkResponse & { credentialId?: string }> {
+  const store = new MusicCredentialStore(db);
+  const [settings, rows] = await Promise.all([readCredentialSettings(db), store.list(source)]);
+  const mode = source === "kg" ? settings.kgMode : settings.wyMode;
+  const candidates = pool.candidates(source, rows.map(row => ({
+    id: row.id, source: row.source, enabled: Boolean(row.enabled), status: row.status,
+    priority: Number(row.priority), cooldownUntil: row.cooldown_until === null ? null : Number(row.cooldown_until),
+  })), mode);
+  const makeCookie = (raw?: string) => source === "wy"
+    ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
+    : raw;
+  let previous: MusicLinkResponse | undefined;
+  for (const candidate of candidates.slice(0, MAX_ATTEMPTS)) {
+    pool.markAttempt(source, candidate.id);
+    let secret;
+    try { secret = await store.readSecret(candidate.id); }
+    catch { throw new MusicLinkError(503, "音源凭据无法解密，请检查服务端配置"); }
+    if (!secret || !secret.row.enabled || secret.row.status === "invalid") continue;
+    if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
+    let reply;
+    try { reply = await requestProxyJson(target, signing, { cookie: makeCookie(secret.cookie), fetcher }); }
+    catch (error) {
+      await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
+      throw error;
+    }
+    const result = outcome(source, reply);
+    await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
+    const safe = { status: reply.status, body: publicProxyBody(reply.body), credentialId: secret.row.id };
+    if (result !== "invalid" && result !== "cooldown") return safe;
+    previous = safe;
+  }
+  if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS)) return previous;
+  // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
+  const reply = await requestProxyJson(target, signing, { cookie: makeCookie(), fetcher });
+  return { status: reply.status, body: publicProxyBody(reply.body) };
+}

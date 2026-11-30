@@ -1,4 +1,5 @@
 import type { BootstrapConfig } from "../../db/configStore";
+import { buildProxyTarget } from "../musicProxy/request";
 import { musicSourceTrustedEndpoints } from "../../config/musicSources";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
 
@@ -81,16 +82,14 @@ export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: Boots
   if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
   const legacy = source === "kg" || source === "wy";
   const location = legacy
-    ? bootstrap.endpoints[source === "kg" ? "kgSongUrl" : variant === "level" ? "wySongUrlV1" : "wySongUrl"]
+    ? bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"]
     : bootstrap.musicSources?.sources[source].serviceBaseUrl;
   const base = trustedMusicEndpoint(location, bootstrap);
   if (legacy) {
-    base.search = "";
-    base.searchParams.set(source === "kg" ? "hash" : "id", id);
-    base.searchParams.set(variant, value);
-    if (source === "kg" && kgDfid) base.searchParams.set("dfid", kgDfid);
-    if (request.realIp) base.searchParams.set("realIP", request.realIp);
-    return { url: base, method: "GET", body: "" };
+    const query = new URLSearchParams({ [source === "kg" ? "hash" : "id"]: id, [variant]: value });
+    if (source === "kg" && kgDfid) query.set("dfid", kgDfid);
+    if (request.realIp) query.set("realIP", request.realIp);
+    return { url: buildProxyTarget(source, base, variant === "level" ? "link-v1" : "link", query), method: "GET", body: "" };
   }
   const quality = source === "kw" && value === "exhigh" ? "high" : value;
   if (!base.pathname.endsWith("/")) base.pathname += "/";

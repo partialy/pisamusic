@@ -16,7 +16,7 @@ export class MusicLinkError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
-export type MusicLinkResponse = { status: number; body: unknown };
+export type MusicLinkResponse = { status: number; body: unknown; credentialId?: string };
 export type MusicLinkEntry = MusicLinkResponse & {
   mediaUrl: string;
   fetchedAt: number;
