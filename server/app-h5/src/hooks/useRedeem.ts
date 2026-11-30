@@ -43,7 +43,7 @@ export function useRedeem() {
     const trimmed = code.trim();
     if (!trimmed || busy.current) return;
     if (!isLoggedIn) {
-      if (isPreview || !requestHostLogin()) setMessage({ success: false, text: "请先登录账号" });
+      if (isPreview || !await requestHostLogin()) setMessage({ success: false, text: "请先登录账号" });
       return;
     }
     if (isPreview) {

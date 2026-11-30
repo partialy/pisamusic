@@ -26,7 +26,7 @@ function MobileQuotaQueryPage() {
     errorMsg,
     reload,
     triggerLogin,
-  } = useQuotaQuery({ autoPromptLogin: true });
+  } = useQuotaQuery();
 
   return (
     <H5HeaderLayout

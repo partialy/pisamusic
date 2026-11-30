@@ -1,3 +1,5 @@
+import { requestActionHost, hasActionHost } from "./actionHostBridge";
+import { buildAction } from "../shared/pmAction/protocol";
 import { useEffect, useState } from "react";
 import { getAdminPreviewState, PREVIEW_CONTEXT_EVENT } from "./previewBridge";
 import type { DownloadQuotaSnapshot, QuotaDimension } from "./quotaFormat";
@@ -40,7 +42,6 @@ export type HostBridge = {
     path: string,
     bodyJson?: string,
   ) => void | string | unknown | Promise<unknown>;
-  openLogin?: () => void;
 };
 
 declare global {
@@ -544,14 +545,15 @@ export async function requestHostSystemApi<T = unknown>(options: {
   return parsed as T;
 }
 
-/** 请求宿主客户端打开原生登录界面。 */
-export function requestHostLogin(): boolean {
-  const bridge = getHostBridge();
-  if (!bridge || typeof bridge.openLogin !== "function") return false;
-  try {
-    bridge.openLogin();
-    return true;
-  } catch {
-    return false;
-  }
+/** Opens the native login only through the independently authorized action channel. */
+export async function requestHostLogin():Promise<boolean>{
+  if(!hasActionHost())return false;
+  try{
+    const result=await requestActionHost(buildAction("open_login",{}));
+    return !!(result&&typeof result==="object"&&(result as {success?:unknown}).success===true);
+  }catch{return false;}
+}
+
+export async function requestHostAction(protocol:string):Promise<unknown>{
+  return requestActionHost(protocol);
 }

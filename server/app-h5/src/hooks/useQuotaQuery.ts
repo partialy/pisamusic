@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchHostDownloadQuota,
   getHostUserProfile,
@@ -59,15 +59,14 @@ function buildPreviewQuota(sim: SimulatedUserProfile): DownloadQuotaSnapshot {
   };
 }
 
-export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
-  const autoPromptLogin = options?.autoPromptLogin ?? true;
+export function useQuotaQuery() {
+  // Login is an explicit user action; never launch it during a data refresh.
   const { isPreview, profile: previewSim } = useAdminPreviewContext();
 
   const [hostProfile, setHostProfile] = useState<HostUserProfile | null>(null);
   const [hostQuota, setHostQuota] = useState<DownloadQuotaSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(() => !isPreview);
   const [errorMsg, setErrorMsg] = useState<string>("");
-  const autoLoginTriggeredRef = useRef(false);
 
   const reload = useCallback(async () => {
     if (isPreview) return;
@@ -80,10 +79,6 @@ export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
     if (!profile || !profile.isLoggedIn) {
       setHostQuota(null);
       setLoading(false);
-      if (autoPromptLogin && !autoLoginTriggeredRef.current) {
-        autoLoginTriggeredRef.current = true;
-        requestHostLogin();
-      }
       return;
     }
 
@@ -95,7 +90,7 @@ export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [isPreview, autoPromptLogin]);
+  }, [isPreview]);
 
   useEffect(() => {
     if (isPreview) {

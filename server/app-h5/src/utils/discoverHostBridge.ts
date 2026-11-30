@@ -49,7 +49,6 @@ export function createDiscoverHostBridge(channel: DiscoverHostChannel): HostBrid
     getUserProfile: () => request("getUserProfile"),
     fetchDownloadQuota: () => request("fetchDownloadQuota"),
     requestSystemApi: (_id, httpMethod, path, bodyJson) => request("requestSystemApi", { httpMethod, path, bodyJson }),
-    openLogin: () => notify("openLogin"),
     navigateBack: () => notify("navigateBack"),
     close: () => notify("close"),
   };
