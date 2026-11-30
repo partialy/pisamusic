@@ -14,7 +14,7 @@ const capabilityKeys = Object.keys(musicCapabilityLabels) as MusicCapability[];
 const legacyKeys: Partial<Record<MusicSourceId, readonly (typeof musicEndpointKeys[number])[]>> = {
   kg: ["kgBaseUrl", "kgSongUrl", "kgProxyUrl"],
   wy: ["wyBaseUrl", "wySongUrl", "wySongUrlV1", "wyProxyUrl"],
-  kw: ["kwBaseUrl", "kwProxyUrl"],
+  // W 搜索已由 Pisa Server 直接请求上游，无需配置旧代理地址。
 };
 
 function addresses(config: MusicSourcesConfig): Record<string, string> {
