@@ -210,6 +210,7 @@ export default function AdminLayout() {
             label: SUBGROUP_TITLE_MAP.content_assets,
             children: [
               leaf("musicSources", <CustomerServiceOutlined />),
+              leaf("musicCredentials", <KeyOutlined />),
               leaf("musicCache", <DatabaseOutlined />),
               leaf("cloudMusic", <CloudUploadOutlined />),
               leaf("files", <FolderOutlined />),

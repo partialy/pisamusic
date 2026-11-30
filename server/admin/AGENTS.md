@@ -80,3 +80,5 @@
 - 普通 JSON 请求使用现有 Admin JWT + AES-GCM `fetchWithAuth`；`multipart/form-data` 上传使用独立 XHR，带 JWT、`x-pm-random`，响应 JSON 仍通过 AES-GCM 解密；备份下载使用二进制响应，不经 JSON 解包。
 - 迁移维护时业务503；覆盖确认须说明目标停写、删除多余记录、先备份及文件资产不复制。`sync/COMPLETED` 恢复源库，`switch/READY_TO_SWITCH` 保持维护；两种引擎均可在无活动任务后确认恢复源库。Admin不改env、不自动切库或重启。
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
+
+- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY 托管账号、完整 Cookie 写入、旧 JSON 导入、优先级和平台参数；列表不返回凭据明文。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。当前刷新与取链接入待后续阶段。

@@ -43,6 +43,7 @@ const FeedbackManagementPage = lazy(() => import("./pages/FeedbackManagementPage
 const FaultReportsPage = lazy(() => import("./pages/FaultReportsPage"));
 const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
+const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
 const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
@@ -129,6 +130,7 @@ export default function App() {
               <Route path="/messages" element={<MessagesPage />} />
 
               <Route path="/music-sources" element={<MusicSourcesPage />} />
+              <Route path="/music-credentials" element={<MusicCredentialsPage />} />
               <Route path="/music-cache" element={<MusicCacheManagementPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
