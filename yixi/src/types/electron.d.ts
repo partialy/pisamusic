@@ -565,11 +565,11 @@ type PlaylistSearchParams = {
 };
 
 type PlaylistTagsParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
 };
 
 type TopPlaylistParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";
@@ -915,6 +915,7 @@ type ElectronIpcApi = {
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
   searchSuggest: <T = any>(payload: MusicSuggestParams) => Promise<T>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
+  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;

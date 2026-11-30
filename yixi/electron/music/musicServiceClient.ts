@@ -418,11 +418,9 @@ function validPlaylistRows<T extends { id?: string | null; source?: string | nul
 
 function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[]): CanonicalMusicServiceTrack[] {
   if (!Array.isArray(rows)) throw new Error("歌单曲目响应无效");
-  return rows.map(row => {
-    const mapped = row && toCanonicalTrack(source, row);
-    if (!mapped) throw new Error("歌单曲目格式无效");
-    return mapped.track;
-  });
+  const items = rows.flatMap(row => { const mapped = row && toCanonicalTrack(source, row); return mapped ? [mapped.track] : []; });
+  if (rows.length && !items.length) throw new Error("歌单曲目格式无效");
+  return items;
 }
 
 export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {

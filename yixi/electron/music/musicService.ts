@@ -29,7 +29,10 @@ import {
   searchMusicService,
   searchMusicServicePlaylists,
   getMusicServicePlaylistTracks,
+  parseMusicServicePlaylist, getMusicServiceRecommendedPlaylists, getMusicServicePlaylistCategories, getMusicServiceCategoryPlaylists, type MusicServicePlaylist,
 } from "./musicServiceClient";
+import { parseMusicServicePlaylistLink } from "../../src/playlist/musicServicePlaylistLink";
+import type { MusicServiceSource } from "../../src/musicQuality/musicSourceRuntime";
 import { toSourceQualityParams } from "./quality";
 import {
   normalizeMusicUrlParamsForCurrentAccount,
@@ -255,7 +258,7 @@ export async function searchPlaylists(params: PlaylistSearchParams) {
   if (isMusicServiceSource(params.source)) {
     const source = params.source;
     const rows = (params.page ?? 1) === 1 ? await searchMusicServicePlaylists(source, params.keywords, params.pageSize ?? 20) : [];
-    const items = rows.map(row => ({ id: row.id!, source, name: row.name || row.id!, desc: row.description || "", cover: row.cover?.startsWith("//") ? "https:" + row.cover : row.cover || "", tags: [], song_count: row.track_count ?? undefined, play_count: row.play_count ?? undefined }));
+    const items = rows.map(row => toCommonPlaylist(source, row));
     return { route: "music-service", items, hasMore: false };
   }
   const endpoints = await getRuntimeEndpointsCached();
@@ -290,7 +293,20 @@ export async function getKgPlaylistTags() {
   return getPlaylistTags({ source: "kg" });
 }
 
+function toCommonPlaylist(source: MusicServiceSource, row: MusicServicePlaylist) {
+  return { id: row.id!, source, name: row.name || row.id!, desc: row.description || "", cover: row.cover?.startsWith("//") ? "https:" + row.cover : row.cover || "", tags: [], song_count: row.track_count ?? undefined, play_count: row.play_count ?? undefined };
+}
+export async function parseOnlinePlaylist(params: { source: MusicServiceSource; link: string }) {
+  const link = parseMusicServicePlaylistLink(params.link);
+  if (!link || link.source !== params.source) throw new Error("无效歌单链接");
+  const parsed = await parseMusicServicePlaylist(link.source, link.link);
+  return { playlist: { ...toCommonPlaylist(link.source, parsed.playlist), song_count: parsed.songs.length }, songs: parsed.songs.map(track => ({ ...track, duration: track.durationMs })) };
+}
 export async function getPlaylistTags(params: PlaylistTagsParams) {
+  if (isMusicServiceSource(params.source)) {
+    const source = params.source;
+    return { items: await getMusicServicePlaylistCategories(source), recommended: canMusicSource(source, "playlistRecommended", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode)) };
+  }
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
@@ -301,6 +317,11 @@ export async function getPlaylistTags(params: PlaylistTagsParams) {
 }
 
 export async function getTopPlaylists(params: TopPlaylistParams) {
+  if (isMusicServiceSource(params.source)) {
+    const source = params.source;
+    const rows = (params.page ?? 1) !== 1 ? [] : params.categoryId === "__recommended" ? await getMusicServiceRecommendedPlaylists(source) : await getMusicServiceCategoryPlaylists(source, String(params.categoryId ?? ""), params.pageSize ?? 30);
+    return { items: rows.map(row => toCommonPlaylist(source, row)), hasMore: false };
+  }
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":

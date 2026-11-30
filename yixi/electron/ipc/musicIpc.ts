@@ -18,6 +18,7 @@ import {
   searchMusic,
   searchSuggest,
   searchPlaylists,
+  parseOnlinePlaylist,
 } from "../music/musicService";
 import type {
   DynamicCoverParams,
@@ -52,6 +53,7 @@ export function setupMusicApiIpc() {
   ipcMain.handle("music:search-playlists", (_event, params: PlaylistSearchParams) =>
     searchPlaylists(params)
   );
+  ipcMain.handle("music:playlist-parse", (_event, params: Parameters<typeof parseOnlinePlaylist>[0]) => parseOnlinePlaylist(params));
   ipcMain.handle("music:kg-playlist-tags", () => getKgPlaylistTags());
   ipcMain.handle("music:playlist-tags", (_event, params: PlaylistTagsParams) =>
     getPlaylistTags(params)

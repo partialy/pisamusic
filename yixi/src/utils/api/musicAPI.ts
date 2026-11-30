@@ -37,12 +37,12 @@ export async function getKgPlaylistTags<T = any>(): Promise<T> {
   return invokeMusicApi("getKgPlaylistTags", {}, () => window.electronAPI.getKgPlaylistTags<T>());
 }
 
-export async function getPlaylistTags<T = any>(payload: { source: "kg" | "wy" }): Promise<T> {
+export async function getPlaylistTags<T = any>(payload: { source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource }): Promise<T> {
   return invokeMusicApi("getPlaylistTags", payload, () => window.electronAPI.getPlaylistTags<T>(payload));
 }
 
 export async function getTopPlaylists<T = any>(payload: {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";

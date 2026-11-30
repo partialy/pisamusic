@@ -19,12 +19,12 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import { NButton } from "naive-ui";
 import { useRouter } from "vue-router";
 import AppModal from "@/components/common/AppModal.vue";
-import type { CommonPlaylist } from "@/types/song";
+import type { CommonPlaylist, Song } from "@/types/song";
 import { loadOnlinePlaylist } from "@/playlist/onlinePlaylistBatchLoader";
 import { saveConvertedPlaylist } from "@/playlist/onlinePlaylistConversion";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 
-const props = defineProps<{ show: boolean; playlist?: CommonPlaylist }>();
+const props = defineProps<{ show: boolean; playlist?: CommonPlaylist; songs?: Song[]; snapshotReady?: boolean; partial?: boolean; prepare?: (signal?: AbortSignal) => Promise<Song[]> }>();
 const emit = defineEmits<{ (event: "update:show", value: boolean): void }>();
 const router = useRouter();
 const phase = ref<"idle" | "loading" | "saving">("idle");
@@ -49,7 +49,7 @@ onBeforeUnmount(() => { generation++; controller?.abort(); stopIdentity(); });
 
 async function convert() {
   const playlist = props.playlist;
-  if (phase.value !== "idle" || !playlist || (playlist.source !== "kg" && playlist.source !== "wy")) return;
+  if (phase.value !== "idle" || !playlist || !["kg", "wy", "kw"].includes(playlist.source)) return;
   const current = ++generation;
   controller = new AbortController();
   phase.value = "loading";
@@ -57,12 +57,14 @@ async function convert() {
   try {
     const revision = await captureLibraryRevision();
     if (current !== generation || controller.signal.aborted) return;
-    const result = await loadOnlinePlaylist(playlist.source, playlist.id, {
+    const result = props.snapshotReady ? { playlist, songs: [...(props.songs || [])], warning: props.partial ? "partial" : undefined } : props.prepare ? { playlist, songs: await props.prepare(controller.signal), warning: props.partial ? "partial" : undefined } : await loadOnlinePlaylist(playlist.source as Exclude<CommonPlaylist["source"], "local">, playlist.id, {
+      fallback: playlist,
       signal: controller.signal,
       onProgress: (done, count) => { if (current === generation) { loaded.value = done; total.value = count; } },
     });
     if (current !== generation || controller.signal.aborted) return;
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新确认转换。");
+    if (result.warning) window.$message.warning("部分曲目读取失败，将保存已加载歌曲");
     phase.value = "saving";
     const created = await saveConvertedPlaylist(result.playlist, result.songs, revision);
     if (current !== generation) return;

@@ -369,10 +369,11 @@ const musicApiIpc = {
     pageSize?: number;
   }) => ipcRenderer.invoke("music:search-playlists", cloneIpcPayload(payload)),
   getKgPlaylistTags: () => ipcRenderer.invoke("music:kg-playlist-tags"),
-  getPlaylistTags: (payload: { source: "kg" | "wy" }) =>
+  parseOnlinePlaylist: (payload: { source: import("../src/musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => ipcRenderer.invoke("music:playlist-parse", cloneIpcPayload(payload)),
+  getPlaylistTags: (payload: { source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource }) =>
     ipcRenderer.invoke("music:playlist-tags", cloneIpcPayload(payload)),
   getTopPlaylists: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     categoryId?: string | number;
     cat?: string;
     order?: "hot" | "new";

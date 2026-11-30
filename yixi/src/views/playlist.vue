@@ -103,7 +103,9 @@ import { convertor } from "@/utils/convertor";
 import { reportError } from "@/utils/errorReporter";
 import { fetchAllPlaylistTracks } from "@/utils/playlistTracks";
 
-type PlaylistSource = "kg" | "wy";
+import { MUSIC_SERVICE_SOURCES, isMusicServiceSource, getSourceTagLabel, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+import { useRuntimeConfigStore } from "@/store";
+type PlaylistSource = "kg" | "wy" | MusicServiceSource;
 
 interface PlaylistTag {
   source: PlaylistSource;
@@ -115,10 +117,11 @@ interface PlaylistTag {
 
 const PAGE_SIZE = 30;
 
-const sourceOptions: SelectOption[] = [
-  { label: "KG", value: "kg" },
-  { label: "WY", value: "wy" },
-];
+const runtimeConfig = useRuntimeConfigStore();
+const sourceOptions = computed<SelectOption[]>(() => [
+  { label: "KG", value: "kg" }, { label: "WY", value: "wy" },
+  ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")).map(source => ({ label: getSourceTagLabel(source), value: source })),
+]);
 
 const playbackCommands = usePlaybackCommands();
 const activeSource = ref<PlaylistSource>("kg");
@@ -214,7 +217,7 @@ function handleTagAction(key: string) {
 }
 
 async function handleSourceChange(value: string | number | null) {
-  const source = value === "wy" ? "wy" : "kg";
+  const source: PlaylistSource = value === "wy" || (typeof value === "string" && isMusicServiceSource(value) && sourceOptions.value.some(option => option.value === value)) ? value : "kg";
   if (activeSource.value !== source) activeSource.value = source;
   searchKey.value = "";
   expandHeader();
@@ -244,6 +247,7 @@ async function reloadSource(source: PlaylistSource) {
     if (version !== requestVersion) return;
     tags.value = normalizeTags(source, response);
     selectedTag.value = tags.value[0] || createAllTag(source);
+    if (isMusicServiceSource(source) && !tags.value.length) { hasNext.value = false; return; }
     await loadPlaylists(true, version);
   } catch (error) {
     if (version !== requestVersion) return;
@@ -308,6 +312,7 @@ async function loadPlaylists(reset = false, version = requestVersion) {
 }
 
 async function fetchPlaylistPage(source: PlaylistSource, tag: PlaylistTag, page: number) {
+  if (isMusicServiceSource(source)) return getTopPlaylists({ source, categoryId: tag.id, page, pageSize: pagination.value.pageSize });
   if (source === "wy") {
     return getTopPlaylists({
       source,
@@ -327,6 +332,7 @@ async function fetchPlaylistPage(source: PlaylistSource, tag: PlaylistTag, page:
 }
 
 function convertPlaylistResponse(source: PlaylistSource, response: any): CommonPlaylist[] {
+  if (isMusicServiceSource(source)) return Array.isArray(response?.items) ? response.items : [];
   if (source === "wy") {
     return (response?.playlists || []).map((item: any) => convertor.WY.convertWYTopPlaylist(item));
   }
@@ -337,6 +343,7 @@ function convertPlaylistResponse(source: PlaylistSource, response: any): CommonP
 }
 
 function getResponseHasNext(source: PlaylistSource, response: any, loadedCount: number) {
+  if (isMusicServiceSource(source)) return false;
   if (source === "wy") return Boolean(response?.more);
   if (typeof response?.data?.has_next === "number") return response.data.has_next === 1;
   return loadedCount >= pagination.value.pageSize;
@@ -368,6 +375,15 @@ async function handleRandomPlay() {
 }
 
 function normalizeTags(source: PlaylistSource, response: any): PlaylistTag[] {
+  if (isMusicServiceSource(source)) {
+    const result: PlaylistTag[] = response?.recommended ? [{ source, id: "__recommended", name: "推荐", resourceCount: 0, children: [] }] : [];
+    const seen = new Set<string>();
+    for (const row of Array.isArray(response?.items) ? response.items : []) {
+      if (typeof row.id !== "string" || !row.id || seen.has(row.id)) continue;
+      seen.add(row.id); result.push({ source, id: row.id, name: String(row.name || row.id), resourceCount: toResourceCount(row.count), children: [] });
+    }
+    return result;
+  }
   if (source === "wy") return normalizeWyTags(response);
   return normalizeKgTags(response);
 }

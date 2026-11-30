@@ -24,11 +24,11 @@ export type PlaylistSearchParams = {
 };
 
 export type PlaylistTagsParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
 };
 
 export type TopPlaylistParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";
