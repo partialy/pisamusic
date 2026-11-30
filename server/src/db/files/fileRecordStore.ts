@@ -1,4 +1,5 @@
 import type { DbTransaction } from "../core/types";
+import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 import type { ReleasePlatform } from "../system/systemConfigStore";
 import type { PaginatedListData } from "../../types/response";
@@ -610,7 +611,9 @@ export async function deleteFileRecordAndCleanupReferencesWithDb(
 
 export async function deleteFileRecordAndCleanupReferences(id: string): Promise<FileRecordInfo> {
   const db = getAppDb();
-  return await db.transaction(async (tx) => await deleteFileRecordAndCleanupReferencesWithDb(tx, id));
+  const deleted = await db.transaction(async (tx) => await deleteFileRecordAndCleanupReferencesWithDb(tx, id));
+  invalidateAppConfigCache();
+  return deleted;
 }
 
 export async function readReleaseFileForHistory(historyId: string): Promise<ReleaseFileInfo | null> {

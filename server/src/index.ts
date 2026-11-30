@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { configManager } from "./config/configManager";
+import { invalidateAppConfigCache } from "./services/appConfigCache";
 import { readPlaintextPaths } from "./db/configStore";
 import { logInterceptor } from "./interceptor/logInterceptor";
 import { encryptionMiddleware, setPlaintextPaths } from "./middleware/encryption";
@@ -122,11 +123,14 @@ app.use(
   }),
 );
 
+const faultReportBodyLimit = process.env.HTTP_FAULT_REPORT_BODY_LIMIT?.trim() || "5mb";
+const jsonBodyLimit = process.env.HTTP_JSON_BODY_LIMIT?.trim() || "1mb";
+
 app.use(
   "/api/fault-reports",
-  express.json({ limit: configManager.get("http.faultReportBodyLimit", "5mb") }),
+  express.json({ limit: faultReportBodyLimit }),
 );
-app.use(express.json({ limit: configManager.get("http.jsonBodyLimit", "1mb") }));
+app.use(express.json({ limit: jsonBodyLimit }));
 app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
@@ -299,6 +303,7 @@ async function bootstrap(): Promise<void> {
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
     await configManager.initialize();
+    invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));

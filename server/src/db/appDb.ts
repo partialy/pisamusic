@@ -806,3 +806,7 @@ export function getAppDb(): DbClient {
   if (!singleton) throw new Error("数据库尚未初始化，请先 await initializeDatabase()");
   return singleton;
 }
+
+export function isInAppDbTransaction(): boolean {
+  return transactionContext.getStore() !== undefined;
+}

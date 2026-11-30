@@ -1,6 +1,7 @@
 import type { DbTransaction } from "../core/types";
 import { musicLinkDownloadRollout, musicLinkProxyRollout } from "../../config/musicLinkRollout";
-import { getAppDb } from "../appDb";
+import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
+import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
 import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
@@ -383,6 +384,7 @@ export async function replaceAppConfig(config: AppConfig): Promise<void> {
   await getAppDb().transaction(async (tx) => {
     await replaceAppConfigWithDb(tx, config);
   });
+  invalidateAppConfigCache();
 }
 
 export async function replaceAppConfigWithDb(db: DbTransaction, config: AppConfig): Promise<void> {
@@ -655,7 +657,10 @@ export async function replaceDiscover(db: DbTransaction, discover: DiscoverConfi
 }
 
 export async function readAppConfig(): Promise<AppConfig> {
-  return await getAppDb().transaction(readAppConfigWithDb);
+  if (isInAppDbTransaction()) {
+    return await getAppDb().transaction(readAppConfigWithDb);
+  }
+  return await getCachedAppConfig(() => getAppDb().transaction(readAppConfigWithDb));
 }
 
 export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig> {
@@ -824,7 +829,9 @@ export function shouldBlock(config: AppConfig): { blocked: boolean; reason: stri
 }
 
 export async function saveAppConfigSections(sections: EditableAppConfigSections): Promise<AppConfig> {
-  return await getAppDb().transaction(async (tx) => await saveAppConfigSectionsWithDb(tx, sections));
+  const saved = await getAppDb().transaction(async (tx) => await saveAppConfigSectionsWithDb(tx, sections));
+  invalidateAppConfigCache();
+  return saved;
 }
 
 export async function saveAppConfigSectionsWithDb(
