@@ -78,3 +78,10 @@
 - 配额按北京时间（`Asia/Shanghai` UTC+8）计算：每日 00:00、每周一 00:00、每月 1 日 00:00 刷新周期计数，总次数不重置；四档优先级为 `账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`，并支持注册赠送及兑换码获得的永久额外次数 `extraRemaining`（常规不足时自动拼额度抵扣，且不计入日/周/月/总已用）。`PublicUser.vipLevel` 仅用于客户端内部本地权益校验（如单次批量下载上限），客户端 UI 仍禁止展示 VIP 等级名称或推销标识。
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端 `/api/song-downloads/acquire` 不做批量上限硬拦截以平滑兼容旧客户端。
 - 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/acquire`（携带 `clientBatchId` 幂等）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
+
+## 评论富媒体契约（2026-11-30）
+
+- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 和评论 IPC 契约不变。
+- WY 主列表通过现有带 Cookie 签名请求通道，在本地 WY Cookie 基础上覆盖临时 os=android、appver=9.6.22；未登录仍发送两个版本字段。不回写 Set-Cookie，不把登录凭据放 query；其他评论请求沿用原匿名通道。
+- 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
+- 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。

@@ -560,3 +560,9 @@
 - **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；打开时即清红点并异步 `mark-read`。
 - **三方账号校验与 24h 自动刷新**：`cookieService.ts` 对 KG（502/无效状态）与 WY（`/user/account` `code=301/401` 或空 `userId`）区分 `valid / expired / unchecked`（过期与断网均不删 Cookie）；手动 KG 刷新强制执行 `/login/token`，WY 刷新调用 `/login/refresh` 并仅合并响应 `data.cookie` 中的 `MUSIC_U`；新增 24 小时自动刷新开关与尝试时间/结果持久化（`cookie-auto-refresh-state`），`main.ts` 显窗后执行到点自动刷新，`AllAccount.vue` 与 `MineAccountCards.vue` 展示失效标签、单源刷新与自动刷新状态栏。
 - **内嵌网页错误覆盖页与原位重试**：`WebPage.vue` 与 `Discover.vue` 统一接入 `src/utils/webViewError.ts` 与 `src/components/common/WebViewErrorOverlay.vue`（严格使用主题语义变量）；网络、HTTP >= 400 或 20s 超时故障时保留 `<webview>` 挂载并以覆盖页遮罩展示原因，重试期间维持覆盖页可见并原位导航/重载，直至 `did-finish-load` 成功（过滤 `pendingAttemptFailed` 避免 Chromium 错误页闪回）再平滑显露内容。
+
+## 评论富媒体（2026-11-30）
+
+- `electron/music/songComments.ts` 负责主列表富媒体映射与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
+- `SongCommentItem.vue` / `CommentMediaImage.vue` 渲染图片、预览、语音药丸和转写；`commentMedia.ts` 严格校验 CDN、匿名 fetch、禁止重定向、限制响应大小，使用临时 Blob URL 并在释放时回收。
+- `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。

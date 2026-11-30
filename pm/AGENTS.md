@@ -471,3 +471,9 @@
 - 本地缓存兼容：`LyricRepository` 为 `SongType.WY` 使用 `PM_WY_LYRIC_V1:` 前缀 JSON 打包（`source` 带 `_v2` 后缀）存入既有 `lyric_index` / 缓存文件，不动 SQLite 表结构；命中无 `_v2` 标记的旧 WY 缓存时自动联网刷新升级。
 - 状态与切换入口：偏好持久化由 `LyricDisplayPrefs.getSecondaryLyricMode / setSecondaryLyricMode` 管理（`TRANSLATION` / `ROMANIZATION` / `OFF`，默认翻译；缺失所选项时智能回退，显式 `OFF` 跨歌保持）；设置面板 `LyricSettingsSheet` 与 preview 同步支持配置和预览；歌词页右下角 `SecondaryLyricToggleView` 提供线条态双轨竖向药丸（上 `音`/下 `译`）或单轨圆形开关（关闭呈 `60%` 次级色，激活呈 `100%` 纯白，无副歌词自动隐藏）。
 - 多视图对齐：副歌词统一比主词小 `1sp`（下限 `11sp`）、保留宽松垂直间距，非当前行保持未唱色，当前行跟随主词进度平滑染色且不叠加弹跳/海浪/打字机等主词动效。完整歌词页 `AccompanistLyricsHost`（`AccompanistAlignedLine`）、自绘 `KaraokeLyricsView`（默认 + 6 款特效，由 `KaraokeLyricLayoutEngine.measureRowDualLayout` 与 `SecondaryLyricCanvasDrawer` 协同）、`LyricsAdapter` 全部适配；封面页 `CompactLyricsView` 在开启且存在可用副歌词时切换为单组「主词 + 副词」（类桌面歌词），关闭或无副歌词保持 3 行主词滚动；状态栏歌词 `StatusBarLyricView` 保持单行主词不变。
+
+## 评论富媒体（2026-11-30）
+
+- 原生评论页 `SongCommentsActivity`、`SongCommentAdapter` 支持 KG 图片缩略图与全屏预览、WY 语音药丸及转写。字段、Cookie 与行为规则遵循[跨端契约](../agents/CROSS_MODULE.md)；`SongCommentRepository` 使用 `CookieSessionHttp.extraCookies` 发起 WY 主列表请求，不回写音源 Cookie。
+- `CommentMedia` 使用独立无 Cookie、禁重定向的 OkHttp 客户端，限制传输和图片解码尺寸；语音使用内存 ByteArrayDataSource，不使用歌曲缓存或 MediaSession。`CommentVoicePlayer` 持有独立 ExoPlayer 和回调代次；`CommentVoiceTakeover` / `PlayerEngine` / `MusicController` 持有主曲接管权与专用暂停、恢复路径，不走普通手动播放意图。
+- 切歌、主动 seek、切音质、定时关闭与系统媒体控制取消接管；应用后台或关闭评论按条件恢复；音频焦点丢失、耳机拔出和共存阻塞不强制恢复。一起听启用/加入时拒绝或停止语音。实际焦点及交互需真机验收。
