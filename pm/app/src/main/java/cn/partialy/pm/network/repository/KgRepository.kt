@@ -13,10 +13,8 @@ import cn.partialy.pm.model.TopCardData
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
 import cn.partialy.pm.model.SearchSongResponse
-import cn.partialy.pm.model.KgSongUrlResponse
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.model.pickKgStreamUrl
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricVariants
@@ -24,7 +22,6 @@ import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.kg.DfidHolder
-import cn.partialy.pm.network.kg.KgUrlProxyApiService
 import cn.partialy.pm.network.cache.Cache
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -40,7 +37,6 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 class KgRepository @Inject constructor(
     private val api: KgApiService,
-    private val urlProxyApi: KgUrlProxyApiService,
     private val configManager: ConfigManager,
     private val dfidHolder: DfidHolder,
     private val cookieRepository: KugouCookieRepository,
@@ -400,64 +396,6 @@ class KgRepository @Inject constructor(
         if (p != null && p > 0L) return p
         val f = fallback.trim().toLongOrNull()
         return if (f != null && f > 0L) f else 0L
-    }
-
-    suspend fun getSongUrl(
-        hash: String,
-        quality: String = "128",
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Result<KgSongUrlResponse> {
-        return try {
-            if (!configManager.isRuntimeAvailable()) {
-                configManager.ensureBootstrapReadyIfNeeded()
-            }
-            ensureKgDfid(diagnostic)
-            val target = configManager.kgSongTarget()
-            val response = urlProxyApi.getSongUrl(
-                url = target.url,
-                runtimeState = target.state,
-                hash = hash,
-                quality = quality,
-                playbackTraceId = diagnostic?.traceId,
-                playbackMethodName = diagnostic?.methodName,
-            )
-            Result.success(response)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getDownloadUrl(
-        songInfo: SongInfo,
-        quality: String = "128",
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Map<String, String> {
-        return try {
-            var url = ""
-            var extName = ""
-            val response = getSongUrl(songInfo.id, quality, diagnostic)
-            response.onSuccess { res ->
-                if (res.failProcess?.isNotEmpty() == true && res.failProcess.contains("buy")) {
-                    return buildMap {
-                        put("url","buy")
-                    }
-                }
-                url = res.pickKgStreamUrl().orEmpty()
-                extName = res.extName ?: "mp3"
-            }
-            buildMap {
-                put("url", url)
-                put("songName", songInfo.artist + " - " + songInfo.name + "." + extName)
-            }
-        } catch (e: Exception) {
-            println("获取链接失败：$e")
-            buildMap {
-                put("url", "error")
-                put("songName","error")
-            }
-        }
     }
 
     suspend fun getBestLyric(hash: String): Result<RawLyric> {

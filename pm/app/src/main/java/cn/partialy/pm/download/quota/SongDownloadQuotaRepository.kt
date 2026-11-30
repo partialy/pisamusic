@@ -14,7 +14,7 @@ import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 下载配额仓库：提供下载前扣减与当前配额快照查询，均经加密接口并自动刷新设备/账号凭证。 */
+/** 下载配额仓库：提供下载前预检与当前配额快照查询，均经加密接口并自动刷新设备/账号凭证。 */
 @Singleton
 class SongDownloadQuotaRepository @Inject constructor(
     private val api: SystemApiService,
@@ -24,7 +24,7 @@ class SongDownloadQuotaRepository @Inject constructor(
         clientBatchId: String,
         songs: List<SongInfo>,
         choice: DownloadQualityChoice,
-        preparedTaskIds: List<String>? = null,
+        preparedTaskIds: List<String>,
     ): SongDownloadAcquireData = withContext(Dispatchers.IO) {
         val qualityKey = choice.toPlaybackQualityKey()
         val items = songs.mapIndexed { index, song ->
@@ -38,8 +38,8 @@ class SongDownloadQuotaRepository @Inject constructor(
                 cover = song.coverUrl,
                 durationMs = song.durationMs ?: song.duration?.takeIf { it >= 0 }?.toLong()?.times(1000L),
                 qualityKey = qualityKey,
-                taskId = preparedTaskIds?.get(index),
-                extra = if (preparedTaskIds == null) null else song.musicServiceExtra,
+                taskId = preparedTaskIds[index],
+                extra = song.musicServiceExtra,
             )
         }
         val requestBody = SongDownloadAcquireRequest(
@@ -50,8 +50,7 @@ class SongDownloadQuotaRepository @Inject constructor(
 
         val response = deviceRequest.execute { authHeader, deviceToken ->
             val result = try {
-                if (preparedTaskIds == null) api.acquireSongDownloadQuota(authHeader, deviceToken, requestBody)
-                else api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
+                api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
             } catch (error: HttpException) {
                 if (error.code() == 403) {
                     val msg = error.response()?.errorBody()?.string()

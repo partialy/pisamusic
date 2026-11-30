@@ -67,11 +67,6 @@ class CloudMusicRepository @Inject constructor(
         ?.lowercase()
         ?.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
 
-    /** 供下一阶段播放链路按需调用；返回的临时 URL 不持久化。 */
-    suspend fun getPlayResource(uuid: String): CloudMusicSignedResource = apiCall("获取网盘音乐播放地址失败") {
-        systemApiService.getCloudMusicPlayUrl(uuid)
-    }.requireData("获取网盘音乐播放地址失败").toSignedResource()
-
     /** 供下一阶段歌词链路按需调用；返回的临时 URL 不持久化。 */
     suspend fun getLyricsResource(uuid: String): CloudMusicSignedResource = apiCall("获取网盘音乐歌词地址失败") {
         systemApiService.getCloudMusicLyricsUrl(uuid)

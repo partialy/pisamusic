@@ -191,6 +191,10 @@ class DownloadTaskRepository @Inject constructor(
         update(taskId, generation) { it.copy(resumeEtag = etag, resumeLastModified = modified, resumeTotalBytes = total, resumeQualityKey = it.qualityKey, resumeResourceIdentity = identity, resumeFileModified = fileModified, downloadedBytes = it.targetPath?.let { path -> File(path + ".part").length() } ?: it.downloadedBytes) }
     }
 
+    fun updateServerBatch(taskId: String, generation: Long, batchId: String) {
+        update(taskId, generation) { it.copy(serverDownloadBatchId = batchId) }
+    }
+
     fun updateQuality(taskId: String, qualityKey: String) {
         update(taskId) { it.copy(qualityKey = qualityKey) }
     }

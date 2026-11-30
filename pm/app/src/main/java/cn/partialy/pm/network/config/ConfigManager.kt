@@ -116,8 +116,6 @@ class ConfigManager @Inject constructor(
         val gatewayEndpointPrefixes: Set<String>,
         val musicServiceSources: Set<String> = emptySet(),
         val musicSources: BootstrapMusicSources? = null,
-        val musicLinkProxySources: Set<String> = emptySet(),
-        val musicLinkDownloadSources: Set<String> = emptySet(),
         val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
         val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
     )
@@ -510,8 +508,6 @@ class ConfigManager @Inject constructor(
                 .filter(String::isNotEmpty)
                 .toSet(),
             musicSources = musicSources,
-            musicLinkProxySources = musicLinkProxy?.android.orEmpty().toSet(),
-            musicLinkDownloadSources = musicLinkDownload?.android.orEmpty().toSet(),
             musicServiceSources = if (endpoints.msBaseUrl == UNAVAILABLE_MUSIC_BASE) emptySet() else
                 musicService?.enabledSources.orEmpty().toSet().intersect(
                     MusicServiceSource.entries.map { it.platform }.toSet(),

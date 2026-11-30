@@ -143,13 +143,6 @@ interface SystemApiService {
         @Header("Authorization") authorization: String?,
     ): AppShareResponse
 
-    @POST("api/song-downloads/acquire")
-    suspend fun acquireSongDownloadQuota(
-        @Header("Authorization") authorization: String?,
-        @Header("x-pm-device-token") deviceToken: String,
-        @Body body: SongDownloadAcquireRequest,
-    ): SongDownloadAcquireResponse
-
     @GET("api/song-downloads/quota")
     suspend fun getSongDownloadQuota(
         @Header("Authorization") authorization: String?,
@@ -371,11 +364,6 @@ interface SystemApiService {
     suspend fun getCloudMusicTrack(
         @Path("uuid") uuid: String,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
-
-    @GET("api/cloud-music/tracks/{uuid}/play-url")
-    suspend fun getCloudMusicPlayUrl(
-        @Path("uuid") uuid: String,
-    ): CloudMusicEnvelope<CloudMusicSignedResourceDto>
 
     @GET("api/cloud-music/tracks/{uuid}/lyrics-url")
     suspend fun getCloudMusicLyricsUrl(

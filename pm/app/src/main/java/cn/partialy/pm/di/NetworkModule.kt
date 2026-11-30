@@ -17,11 +17,9 @@ import cn.partialy.pm.network.gateway.GatewaySignInterceptor
 import cn.partialy.pm.network.interceptor.AuthInterceptor
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.DfidInterceptor
-import cn.partialy.pm.network.kg.KgUrlProxyApiService
 import cn.partialy.pm.network.kw.KwSearchApiService
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.wy.WyApiService
-import cn.partialy.pm.network.wy.WyUrlProxyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import dagger.Module
 import dagger.Provides
@@ -120,26 +118,6 @@ object NetworkModule {
         }
         .build()
 
-    /** 蓝源取链：附带 dfid（见 apidoc /register/dev） */
-    @Provides
-    @Singleton
-    @Named("kg_proxy")
-    fun provideKgProxyOkHttpClient(
-        dfidHolder: DfidHolder,
-        runtimeEndpointInterceptor: RuntimeEndpointInterceptor,
-        gatewaySignInterceptor: GatewaySignInterceptor,
-        playbackTraceInterceptor: PlaybackTraceInterceptor,
-    ): OkHttpClient {
-        return OkHttpClient.Builder()
-            .addInterceptor(runtimeEndpointInterceptor)
-            .addInterceptor(AuthInterceptor(attachAccountToken = false))
-            .addInterceptor(DfidInterceptor(dfidHolder))
-            .addInterceptor(gatewaySignInterceptor)
-            .addInterceptor(playbackTraceInterceptor)
-            .addInterceptor(createHttpLogger())
-            .build()
-    }
-
     @Provides
     @Singleton
     fun provideSystemApiService(
@@ -183,19 +161,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideKgUrlProxyApiService(
-        @Named("kg_proxy") okHttpClient: OkHttpClient,
-    ): KgUrlProxyApiService {
-        return Retrofit.Builder()
-            .baseUrl(RuntimeEndpointKind.PROXY.placeholderBaseUrl)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(KgUrlProxyApiService::class.java)
-    }
-
-    @Provides
-    @Singleton
     fun provideWyApiService(
         okHttpClient: OkHttpClient,
     ): WyApiService {
@@ -205,19 +170,6 @@ object NetworkModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(WyApiService::class.java)
-    }
-
-    @Provides
-    @Singleton
-    fun provideWyUrlProxyApiService(
-        okHttpClient: OkHttpClient,
-    ): WyUrlProxyApiService {
-        return Retrofit.Builder()
-            .baseUrl(RuntimeEndpointKind.PROXY.placeholderBaseUrl)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(WyUrlProxyApiService::class.java)
     }
 
     @Provides

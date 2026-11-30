@@ -7,7 +7,7 @@ import cn.partialy.pm.R
 
 /**
  * 播放或下载使用的音质；可下载档位由 [downloadOptionsForSongType] 定义。
- * 网易分两类：song/url + br、[song/url/v1 + level](WyUrlProxyApiService)。
+ * 网易分两类：song/url + br、song/url/v1 + level。
  */
 sealed class DownloadQualityChoice {
     data class Kugou(val quality: String) : DownloadQualityChoice()

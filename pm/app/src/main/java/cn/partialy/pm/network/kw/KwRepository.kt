@@ -38,33 +38,12 @@ class KwRepository @Inject constructor(
         id: String,
         quality: String,
         diagnostic: PlaybackDiagnosticRequest? = null,
-        capability: MusicCapability = MusicCapability.PLAY,
     ): KwUrlResponse {
         val source = MusicServiceSource.KUWO
         val snapshot = musicServiceRepository.currentRuntime()
-        // 下载队列已在入队时受理，续传时沿用已受理权限。
-        val runtime = snapshot.forMusicService(source, capability, configManager.isLocalMode(),
-            acceptedDownload = capability == MusicCapability.DOWNLOAD) ?: return KwUrlResponse()
-        val url = musicServiceRepository.getUrl(source, id, quality, runtime, diagnostic, usePlaybackProxy = capability == MusicCapability.PLAY)
+        val runtime = snapshot.forMusicService(source, MusicCapability.PLAY, configManager.isLocalMode()) ?: return KwUrlResponse()
+        val url = musicServiceRepository.getUrl(source, id, quality, runtime, diagnostic)
         return KwUrlResponse(quality = quality, url = url)
     }
 
-    suspend fun getDownloadUrl(
-        songInfo: SongInfo,
-        quality: String,
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Map<String, String> {
-        return try {
-            val res = getTrackUrl(songInfo.id, quality, diagnostic, MusicCapability.DOWNLOAD)
-            val url = res.pickUrl().orEmpty()
-            if (!url.startsWith("http")) return mapOf("url" to "error", "songName" to "error")
-            val ext = if (quality.equals("lossless", ignoreCase = true)) "flac" else "mp3"
-            mapOf(
-                "url" to url,
-                "songName" to "${songInfo.artist} - ${songInfo.name}.$ext",
-            )
-        } catch (e: Exception) {
-            mapOf("url" to "error", "songName" to "error")
-        }
-    }
 }

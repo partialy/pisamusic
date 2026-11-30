@@ -19,12 +19,10 @@ import cn.partialy.pm.network.cookie.WyCookieRepository
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 
 @Singleton
 class WyRepository @Inject constructor(
     private val api: WyApiService,
-    private val urlProxy: WyUrlProxyApiService,
     private val configManager: ConfigManager,
     private val cookieRepository: WyCookieRepository,
 ) {
@@ -138,81 +136,6 @@ class WyRepository @Inject constructor(
         }
     }
 
-    suspend fun getSongUrl(
-        id: String,
-        br: Int? = null,
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Result<WySongUrlResponse> {
-        return try {
-            if (!configManager.isRuntimeAvailable()) {
-                configManager.ensureBootstrapReadyIfNeeded()
-            }
-            val target = configManager.wySongTarget()
-            val cacheKey = "${target.url}|wy_url_${id}_$br"
-            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
-            val body = urlProxy.songUrl(
-                url = target.url,
-                runtimeState = target.state,
-                id = id,
-                br = br,
-                playbackTraceId = diagnostic?.traceId,
-                playbackMethodName = diagnostic?.methodName,
-            )
-            cache.set(cacheKey, body)
-            Result.success(body)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getSongUrlV1(
-        id: String,
-        level: String,
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Result<WySongUrlResponse> {
-        return try {
-            val numericId = id.toLongOrNull()
-                ?: return Result.failure(IllegalArgumentException("wy songUrlV1: invalid id $id"))
-            if (!configManager.isRuntimeAvailable()) {
-                configManager.ensureBootstrapReadyIfNeeded()
-            }
-            val target = configManager.wySongV1Target()
-            val cacheKey = "${target.url}|wy_url_v1_${id}_$level"
-            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
-            val body = urlProxy.songUrlV1(
-                url = target.url,
-                runtimeState = target.state,
-                id = numericId,
-                level = level,
-                br = null,
-                playbackTraceId = diagnostic?.traceId,
-                playbackMethodName = diagnostic?.methodName,
-            )
-            cache.set(cacheKey, body)
-            Result.success(body)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getSongDownloadUrl(id: String, br: Int? = null): Result<WySongUrlResponse> {
-        return try {
-            val numericId = id.toLongOrNull()
-                ?: return Result.failure(IllegalArgumentException("wy songDownloadUrl: invalid id $id"))
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.proxyBaseUrl}|wy_dl_${id}_$br"
-            cache.get<WySongUrlResponse>(cacheKey)?.let { return Result.success(it) }
-            val body = urlProxy.songDownloadUrl(numericId, br)
-            cache.set(cacheKey, body)
-            Result.success(body)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     suspend fun getLyric(id: Long): Result<String> {
         return getBestLyric(id).map { it.text }
     }
@@ -266,39 +189,6 @@ class WyRepository @Inject constructor(
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)
-        }
-    }
-
-    /** song/url + br（与 pmNative 下载解析一致） */
-    suspend fun getDownloadUrlWithBr(
-        songInfo: SongInfo,
-        br: Int,
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Map<String, String> {
-        return try {
-            val res = getSongUrl(songInfo.id, br, diagnostic).getOrNull() ?: return wyDownloadErrorMap()
-            val url = res.pickFirstWyStreamUrl().orEmpty()
-            if (url.isEmpty()) return wyDownloadErrorMap()
-            wySuccessMap(songInfo, url, "mp3")
-        } catch (e: Exception) {
-            wyDownloadErrorMap()
-        }
-    }
-
-    /** song/url/v1 + level */
-    suspend fun getDownloadUrlWithLevel(
-        songInfo: SongInfo,
-        level: String,
-        diagnostic: PlaybackDiagnosticRequest? = null,
-    ): Map<String, String> {
-        return try {
-            val res = getSongUrlV1(songInfo.id, level, diagnostic).getOrNull() ?: return wyDownloadErrorMap()
-            val url = res.pickFirstWyStreamUrl().orEmpty()
-            if (url.isEmpty()) return wyDownloadErrorMap()
-            val ext = wyExtForLevel(level)
-            wySuccessMap(songInfo, url, ext)
-        } catch (e: Exception) {
-            wyDownloadErrorMap()
         }
     }
 
@@ -366,23 +256,3 @@ private fun formatWyPlayCount(n: Long): String {
         else -> String.format(Locale.CHINA, "%d播放", n)
     }
 }
-
-private fun WySongUrlResponse.pickFirstWyStreamUrl(): String? =
-    data.asSequence()
-        .mapNotNull { it.url?.takeIf { u -> u.startsWith("http") } }
-        .firstOrNull()
-
-private fun wyDownloadErrorMap(): Map<String, String> =
-    mapOf("url" to "error", "songName" to "error")
-
-private fun wySuccessMap(songInfo: SongInfo, url: String, ext: String): Map<String, String> =
-    mapOf(
-        "url" to url,
-        "songName" to "${songInfo.artist} - ${songInfo.name}.$ext",
-    )
-
-private fun wyExtForLevel(level: String): String =
-    when (level.lowercase()) {
-        "lossless", "hires", "jymaster" -> "flac"
-        else -> "mp3"
-    }

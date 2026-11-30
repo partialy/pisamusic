@@ -22,9 +22,6 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
-import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
-import cn.partialy.pm.network.repository.KgRepository
-import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -34,11 +31,8 @@ import javax.inject.Singleton
 
 @Singleton
 class PlayUrlGetter @Inject constructor(
-    private val kgRepository: KgRepository,
-    private val wyRepository: WyRepository,
     private val kwRepository: KwRepository,
     private val musicServiceRepository: MusicServiceRepository,
-    private val cloudMusicRepository: CloudMusicRepository,
     private val traceRegistry: PlaybackTraceRegistry,
     private val faultRecorder: PlaybackFaultRecorder,
     private val systemApi: SystemApiService,
@@ -51,8 +45,8 @@ class PlayUrlGetter @Inject constructor(
         if (runtime.musicSources == null) return serviceUrl
         val endpoints = runtime.endpoints
         return when (song.type) {
-            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl, "kg" in runtime.musicLinkProxySources).joinToString("|")
-            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1, "wy" in runtime.musicLinkProxySources).joinToString("|")
+            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl, "server-proxy").joinToString("|")
+            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1, "server-proxy").joinToString("|")
             else -> serviceUrl
         }
     }
@@ -137,11 +131,9 @@ class PlayUrlGetter @Inject constructor(
         quality: String,
         diagnostic: PlaybackDiagnosticRequest,
     ): String {
-        val res = if ("kg" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-            deviceRequest.execute { authorization, token ->
-                systemApi.getKgPlaybackLink(playbackHeaders(authorization, token, diagnostic), songInfo.id, quality)
-            }
-        } else kgRepository.getSongUrl(songInfo.id, quality, diagnostic).getOrThrow()
+        val res = deviceRequest.execute { authorization, token ->
+            systemApi.getKgPlaybackLink(playbackHeaders(authorization, token, diagnostic), songInfo.id, quality)
+        }
         if (res.failProcess?.isNotEmpty() == true && res.failProcess.contains("buy")) {
             return "buy"
         }
@@ -196,14 +188,11 @@ class PlayUrlGetter @Inject constructor(
         level: String? = null,
         bitrate: Int = 128000,
     ): String {
-        val result = if ("wy" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-            deviceRequest.execute { authorization, token ->
-                val headers = playbackHeaders(authorization, token, diagnostic)
-                if (level != null) systemApi.getWyLevelPlaybackLink(headers, id, level)
-                else systemApi.getWyPlaybackLink(headers, id, bitrate)
-            }
-        } else if (level != null) wyRepository.getSongUrlV1(id, level, diagnostic).getOrThrow()
-        else wyRepository.getSongUrl(id, bitrate, diagnostic).getOrThrow()
+        val result = deviceRequest.execute { authorization, token ->
+            val headers = playbackHeaders(authorization, token, diagnostic)
+            if (level != null) systemApi.getWyLevelPlaybackLink(headers, id, level)
+            else systemApi.getWyPlaybackLink(headers, id, bitrate)
+        }
         return result.data?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
     }
 
@@ -217,15 +206,13 @@ class PlayUrlGetter @Inject constructor(
     /** 云盘失败不进入第三方播放故障链；临时地址只返回给当次媒体项。 */
     private suspend fun getCloudUrl(songInfo: SongInfo): ResolvedPlayUrl {
         val url = try {
-            if ("cloud" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-                deviceRequest.execute { authorization, token ->
-                    val headers = buildMap {
-                        put("x-pm-device-token", token)
-                        if (authorization != null) put("Authorization", authorization)
-                    }
-                    systemApi.getCloudPlaybackLink(headers, MusicLinkPlayRequest(songInfo.id)).url
+            deviceRequest.execute { authorization, token ->
+                val headers = buildMap {
+                    put("x-pm-device-token", token)
+                    if (authorization != null) put("Authorization", authorization)
                 }
-            } else cloudMusicRepository.getPlayResource(songInfo.id).url
+                systemApi.getCloudPlaybackLink(headers, MusicLinkPlayRequest(songInfo.id)).url
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {

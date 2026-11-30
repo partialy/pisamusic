@@ -119,11 +119,9 @@ class MusicServiceRepository @Inject constructor(
         runtime: ConfigManager.RuntimeBootstrapState,
         diagnostic: PlaybackDiagnosticRequest? = null,
         songExtra: Map<String, String>? = null,
-        usePlaybackProxy: Boolean = true,
     ): String {
         val id = songId.trim()
         require(id.isNotBlank() && !configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
-        val path = if (quality == null) "api/v1/lib/song/url" else "api/v1/lib/song/url/quality"
         val request = MusicServiceUrlRequest(
             platform = source.platform,
             song = MusicServiceSongRef(
@@ -141,8 +139,7 @@ class MusicServiceRepository @Inject constructor(
             ),
             quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
         )
-        val proxyEnabled = usePlaybackProxy && source.platform in runtime.musicLinkProxySources
-        val result = if (proxyEnabled) deviceRequest.execute { authorization, token ->
+        val result = deviceRequest.execute { authorization, token ->
             val headers = buildMap {
                 put("x-pm-device-token", token)
                 if (authorization != null) put("Authorization", authorization)
@@ -152,7 +149,7 @@ class MusicServiceRepository @Inject constructor(
                 }
             }
             systemApi.getMusicServicePlaybackLink(source.platform, headers, MusicLinkPlayRequest(id, request.quality, request.song.extra))
-        } else api.getUrl(path, runtime, request, diagnostic?.traceId, diagnostic?.methodName)
+        }
         val url = result.checkedData()
         val parsed = url?.toHttpUrlOrNull()
             ?: throw MusicServiceException("music-service 未返回有效播放地址")
