@@ -51,3 +51,22 @@ test("独立配置拒绝未知能力及新签名目标，并检查继承地址",
   assert.equal(effectiveMusicSources(normalizeMusicSources(invalid, config, [])).sources.soda.serviceBaseUrl,
     `${gateway}/another-prefix/`);
 });
+
+test("cloud only controls play/download; existing settings migrate enabled", () => {
+  const cfg = defaults();
+  Reflect.deleteProperty(cfg.sources, "cloud");
+  restoreMusicSourceDefaults(cfg);
+  assert.deepEqual(effectiveMusicSources(cfg).sources.cloud.capabilities, ["play", "download"]);
+  const draft = structuredClone(cfg);
+  draft.sources.cloud.disabledCapabilities = ["play"];
+  draft.sources.cloud.enabled = false;
+  draft.sources.cloud.trial = true;
+  const saved = normalizeMusicSources(draft, cfg, []);
+  assert.equal(saved.sources.cloud.enabled, true);
+  assert.equal(saved.sources.cloud.trial, false);
+  assert.deepEqual(effectiveMusicSources(saved).sources.cloud.capabilities, ["download"]);
+  draft.sources.cloud.disabledCapabilities = ["download"];
+  assert.deepEqual(effectiveMusicSources(normalizeMusicSources(draft, cfg, [])).sources.cloud.capabilities, ["play"]);
+  draft.sources.cloud.disabledCapabilities = ["lyrics"];
+  assert.throws(() => normalizeMusicSources(draft, cfg, []));
+});

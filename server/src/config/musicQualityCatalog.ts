@@ -68,8 +68,8 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
   bilibili: [tier("bilibili:high", "高品质", 2), tier("bilibili:standard", "标准", 1), tier("bilibili:low", "低品质", 0)],
   apple: [tier("apple:preview", "试听片段", 0, false)],
   spotify: [],
-  jamendo: [tier("jamendo:standard", "标准", 0, false)],
-  joox: [tier("joox:standard", "标准", 0, false)],
+  jamendo: [tier("jamendo:standard", "标准", 0)],
+  joox: [tier("joox:standard", "标准", 0)],
   cloud: [tier("cloud:default", "默认", 0)],
 };
 

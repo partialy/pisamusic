@@ -137,7 +137,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
 }> {
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;
-  if (source !== "cloud" && !bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
+  if (!bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
     throw new MusicLinkError(403, "音源暂不支持此用途");
   }
   const audioFile = source === "cloud" ? await getPublicAudioFile(request.id) : undefined;

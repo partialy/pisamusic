@@ -13,8 +13,8 @@ test("new source defaults and media domains", () => {
     cfg.sources[source].enabled=true;
     const effective=effectiveMusicSources(cfg);
     assert.equal(effective.sources[source].capabilities.includes("play"),true);
-    assert.equal(effective.sources[source].capabilities.includes("download"),false);
-    assert.equal(effective.qualities[source].every(t=>!t.downloadable),true);
+    assert.equal(effective.sources[source].capabilities.includes("download"),true);
+    assert.equal(effective.qualities[source].every(t=>t.downloadable),true);
   }
   assert.ok(trustedMusicMediaUrl("https://prod-1.storage.jamendo.com/a.ogg","jamendo"));
   assert.ok(trustedMusicMediaUrl("https://hk.stream.music.joox.com/a.mp3","joox"));

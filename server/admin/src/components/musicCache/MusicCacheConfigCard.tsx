@@ -7,7 +7,7 @@ import {
 
 const DEFAULT_MINUTES = 10;
 const DEFAULT_KG_REFRESH_DAYS = 7;
-const cacheSourceIds: (MusicSourceId | "cloud")[] = ["cloud", ...musicSourceIds.filter(id => id !== "kg")];
+const cacheSourceIds: (MusicSourceId | "cloud")[] = ["cloud", ...musicSourceIds.filter(id => id !== "kg" && id !== "cloud")];
 
 function sourceLabel(id: MusicSourceId | "cloud") {
   return id === "cloud" ? "网盘" : musicSourceNames[id];

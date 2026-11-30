@@ -36,7 +36,7 @@ function planKey(caller: SongDownloadCaller, batchId: string) {
 }
 
 function supports(source: string): source is LinkSource {
-  return source !== "apple" && source !== "jamendo" && source !== "joox" && LINK_SOURCES.some(id => id === source);
+  return source !== "apple" && LINK_SOURCES.some(id => id === source);
 }
 
 async function checkPermission(caller: SongDownloadCaller) {
@@ -68,7 +68,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
     const raw = objectValue(rawItems[i]);
     const taskId = readId(raw.taskId);
     if (manifest[taskId]) throw new MusicLinkError(400, "下载批次含重复任务");
-    if (source !== "cloud" && !bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
+    if (!bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
       throw new MusicLinkError(403, "音源暂不支持下载");
     }
     const tiers = bootstrap.musicSources?.qualities[source].filter(tier => tier.downloadable) ?? [];
@@ -196,7 +196,7 @@ export async function getPreparedDownloadLink(
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
         await checkPermission(caller);
-        if (source !== "cloud" && !(await readAppConfig()).bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
+        if (!(await readAppConfig()).bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
           throw new MusicLinkError(403, "音源暂不支持下载");
         }
         if (source === "cloud") {

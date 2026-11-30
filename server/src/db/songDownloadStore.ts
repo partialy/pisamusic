@@ -563,8 +563,7 @@ export async function acquireDownloadQuotaTx(
     }
     if (sources) {
       const effective = effectiveMusicSources(sources).sources;
-      const blocked = input.items.find(({ source }) => source !== "cloud" &&
-        !effective[source].capabilities.includes("download"));
+      const blocked = input.items.find(({ source }) => !effective[source].capabilities.includes("download"));
       if (blocked) throw new SongDownloadSourceDisabledError(`音源 ${blocked.source} 暂不支持下载`);
     }
 

@@ -6,7 +6,7 @@ import {
 
 const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
-export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES] as const;
+export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES, "cloud"] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
 export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"] as const;
 export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
@@ -24,8 +24,9 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   bilibili: ["search", "play", "quality", "download", "favorite"],
   apple: ["search", "play", "quality", "favorite"],
   spotify: [],
-  jamendo: ["search", "play", "quality", "favorite"],
-  joox: ["search", "play", "quality", "lyrics", "favorite"],
+  jamendo: ["search", "play", "quality", "download", "favorite"],
+  joox: ["search", "play", "quality", "download", "lyrics", "favorite"],
+  cloud: ["play", "download"],
 };
 
 export const MUSIC_LEGACY_ENDPOINTS = [
@@ -109,6 +110,8 @@ function newTrialSource(): SourceConfig {
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
+  config.sources.cloud ??= { enabled: true, trial: false, disabledCapabilities: [] };
+  config.sources.cloud = { enabled: true, trial: false, disabledCapabilities: config.sources.cloud.disabledCapabilities.filter(cap => cap === "play" || cap === "download") };
   config.linkCache = { ...defaultMusicLinkCache(), ...config.linkCache };
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
@@ -125,7 +128,7 @@ export function migrateMusicSources(endpoints: Record<string, string>, legacy: M
     linkCache: defaultMusicLinkCache(),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
       key !== "msBaseUrl" && MUSIC_ENDPOINT_KEYS.has(key) && value.trim())) },
-    sources: sourceMap(id => id === "kg" || id === "wy" || id === "kw"
+    sources: sourceMap(id => id === "kg" || id === "wy" || id === "kw" || id === "cloud"
       ? { enabled: true, trial: false, disabledCapabilities: [] }
       : { ...newTrialSource(), enabled: enabled.has(id) }),
     kuwo: {
@@ -140,7 +143,7 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
   const qualities = effectiveMusicQualityCatalog(config.qualityOverrides);
   const sources = sourceMap(id => {
     const source = config.sources[id];
-    const usesService = id !== "kg" && id !== "wy";
+    const usesService = id !== "kg" && id !== "wy" && id !== "cloud";
     const serviceBaseUrl = usesService ? source.serviceBaseUrl || config.serviceBaseUrl : undefined;
     const onlyService = usesService && id !== "kw";
     const enabled = source.enabled && (!onlyService || Boolean(serviceBaseUrl));
@@ -298,6 +301,12 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
       return url ? [[key, url]] : [];
     })) },
     sources: sourceMap(id => {
+      if (id === "cloud") {
+        const raw = Object.prototype.hasOwnProperty.call(sources, id) ? record(sources[id]) : previous.sources.cloud;
+        const disabled = raw.disabledCapabilities;
+        if (!Array.isArray(disabled) || disabled.some(value => value !== "play" && value !== "download")) throw new MusicSourcesValidationError("网盘仅支持播放和下载控制");
+        return { enabled: true, trial: false, disabledCapabilities: MUSIC_SOURCE_CAPABILITIES.cloud.filter(capability => disabled.includes(capability)) };
+      }
       if (!Object.prototype.hasOwnProperty.call(sources, id) && MATRIX_ONLY_SOURCES.some(source => source === id)) {
         return previous.sources[id];
       }
