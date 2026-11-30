@@ -363,6 +363,8 @@ function scheduleDeferredStartupTasks() {
           taskIndex: index,
         });
       });
+      // load() 内已自启动；此处幂等兜底，确保规则红点时钟运行
+      sidebarMenuStore.startBadgeClock();
     });
     listeningPlaybackAdapter.sync(player.currentSong, player.isPlaying, player.duration * 1000);
     directMessageReady.value = true;
@@ -432,6 +434,7 @@ onBeforeUnmount(() => {
   themeStore.dispose();
   shortcutStore.dispose();
   stopShareInviteListener?.();
+  sidebarMenuStore.stopBadgeClock();
   if (handleWindowOnline) {
     window.removeEventListener("online", handleWindowOnline);
     handleWindowOnline = null;

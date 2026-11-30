@@ -1,3 +1,5 @@
+import type { SidebarBadgeRule } from "@/utils/sidebarBadgeRule";
+
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
@@ -22,6 +24,7 @@ export type PublicSidebarMenuItem = {
   badgeType: SidebarBadgeType;
   subtitleText: string;
   badgeVersion: number;
+  badgeRule?: SidebarBadgeRule;
   openType: SidebarOpenType;
   url: string;
   actionKey: string;
