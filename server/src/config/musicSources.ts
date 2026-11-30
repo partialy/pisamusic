@@ -15,14 +15,14 @@ const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "
 export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
   kg: stable,
   wy: stable,
-  kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks"],
-  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks"],
-  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks"],
-  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks"],
-  qianqian: ["search", "play", "quality", "download", "favorite"],
+  kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"],
+  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory"],
+  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
+  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
+  qianqian: ["search", "play", "quality", "download", "favorite", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
   fivesing: ["search", "play", "quality", "download", "lyrics", "favorite"],
-  bilibili: ["search", "play", "quality", "download", "favorite", "playlistSearch", "playlistTracks"],
-  apple: ["search", "play", "quality", "favorite", "playlistSearch", "playlistTracks"],
+  bilibili: ["search", "play", "quality", "download", "favorite", "playlistSearch", "playlistTracks", "playlistParse"],
+  apple: ["search", "play", "quality", "favorite", "playlistSearch", "playlistTracks", "playlistParse", "playlistCategories", "playlistCategory"],
   spotify: [],
   jamendo: ["search", "play", "quality", "download", "favorite"],
   joox: ["search", "play", "quality", "download", "lyrics", "favorite"],
@@ -150,7 +150,7 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(capability =>
       !source.disabledCapabilities.includes(capability) &&
       (id !== "qq" || capability !== "quality" || qualities.qq.length > 1) &&
-      (id !== "kw" || Boolean(serviceBaseUrl) || !["play", "quality", "download", "lyrics", "playlistSearch", "playlistTracks"].includes(capability))) : [];
+      (id !== "kw" || Boolean(serviceBaseUrl) || !(["play", "quality", "download", "lyrics"].includes(capability) || (capability.startsWith("playlist") && capability !== "playlist")))) : [];
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
