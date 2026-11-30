@@ -12,7 +12,7 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   realIp?: unknown;
   extra?: unknown;
 } = {}): MusicLinkRequest {
-  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : OPAQUE_ID;
+  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
   const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
   const mayOmitQuality = source !== "kg" && source !== "wy";
   if (typeof id !== "string" || !idPattern.test(id) ||
@@ -40,6 +40,8 @@ function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | 
   const { id, source } = request;
   switch (source) {
     case "qq": return { songmid: id };
+    case "jamendo": return { track_id: id };
+    case "joox": return { songid: id };
     case "soda": return { track_id: id };
     case "migu": return request.extra;
     case "qianqian": return { tsid: id };

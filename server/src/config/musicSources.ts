@@ -4,7 +4,7 @@ import {
   type MusicQualityOverrides, type MusicQualityTier,
 } from "./musicQualityCatalog";
 
-const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
+const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
 export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
@@ -24,6 +24,8 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   bilibili: ["search", "play", "quality", "download", "favorite"],
   apple: ["search", "play", "quality", "favorite"],
   spotify: [],
+  jamendo: ["search", "play", "quality", "favorite"],
+  joox: ["search", "play", "quality", "favorite"],
 };
 
 export const MUSIC_LEGACY_ENDPOINTS = [

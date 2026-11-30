@@ -36,7 +36,7 @@ function planKey(caller: SongDownloadCaller, batchId: string) {
 }
 
 function supports(source: string): source is LinkSource {
-  return source !== "apple" && LINK_SOURCES.some(id => id === source);
+  return source !== "apple" && source !== "jamendo" && source !== "joox" && LINK_SOURCES.some(id => id === source);
 }
 
 async function checkPermission(caller: SongDownloadCaller) {

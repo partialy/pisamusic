@@ -13,7 +13,7 @@ type MusicQualitySource = MusicSourceId | "cloud";
 
 export const MUSIC_QUALITY_ROW_IDS = [
   "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
-  "qianqian", "fivesing", "bilibili", "apple", "spotify", "cloud",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud",
 ] as const;
 export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
 
@@ -68,6 +68,8 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
   bilibili: [tier("bilibili:high", "高品质", 2), tier("bilibili:standard", "标准", 1), tier("bilibili:low", "低品质", 0)],
   apple: [tier("apple:preview", "试听片段", 0, false)],
   spotify: [],
+  jamendo: [tier("jamendo:standard", "标准", 0, false)],
+  joox: [tier("joox:standard", "标准", 0, false)],
   cloud: [tier("cloud:default", "默认", 0)],
 };
 
@@ -88,6 +90,8 @@ const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly Musi
   bilibili: MUSIC_QUALITY_CATALOG.bilibili,
   apple: MUSIC_QUALITY_CATALOG.apple,
   spotify: MUSIC_QUALITY_CATALOG.spotify,
+  jamendo: MUSIC_QUALITY_CATALOG.jamendo,
+  joox: MUSIC_QUALITY_CATALOG.joox,
   cloud: MUSIC_QUALITY_CATALOG.cloud,
 };
 

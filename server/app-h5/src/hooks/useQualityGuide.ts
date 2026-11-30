@@ -23,6 +23,8 @@ const SOURCE_META: Record<string, [string, string]> = {
   bilibili: ["B", "小电视"],
   apple: ["A", "水果"],
   spotify: ["P", "Spo"],
+  jamendo: ["JM", "Jamendo"],
+  joox: ["JX", "JOOX"],
 };
 
 type MusicSources = {

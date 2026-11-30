@@ -16,6 +16,8 @@ const SOURCE_DOMAINS: Record<LinkSource, string[]> = {
   fivesing: ["5sing.com", "kugou.com", "kugou.net"],
   bilibili: ["bilivideo.com", "bilivideo.cn", "hdslb.com"],
   apple: ["mzstatic.com", "apple.com"],
+  jamendo: ["prod-1.storage.jamendo.com"],
+  joox: ["hk.stream.music.joox.com", "ak-hk.stream.music.joox.com"],
   cloud: [],
 };
 
