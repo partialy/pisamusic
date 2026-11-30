@@ -31,17 +31,12 @@ async function load() {
   try {
     const raw = await fetchCommentMedia(props.image.url, "image", aborter.signal);
     if (generation !== g) return;
-    // Decode once, limit actual display dimensions, and keep the preview on a local object URL.
-    const declaredWidth = props.image.width ?? 0, declaredHeight = props.image.height ?? 0;
-    const declaredMax = Math.max(declaredWidth, declaredHeight);
-    const resize = declaredWidth > 0 && declaredHeight > 0 && declaredMax > 2048
-      ? { resizeWidth: Math.max(1, Math.round(declaredWidth * 2048 / declaredMax)), resizeHeight: Math.max(1, Math.round(declaredHeight * 2048 / declaredMax)) }
-      : undefined;
-    const bitmap = await createImageBitmap(raw, resize);
+    // Use decoded pixel dimensions, never upstream metadata, to preserve the actual aspect ratio.
+    const bitmap = await createImageBitmap(raw);
     let blob = raw;
     try {
       const maxDimension = Math.max(bitmap.width, bitmap.height);
-      if (resize || maxDimension > 2048) {
+      if (maxDimension > 2048) {
         const ratio = Math.min(1, 2048 / maxDimension);
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(bitmap.width * ratio));

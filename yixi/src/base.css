@@ -41,6 +41,16 @@ img {
   vertical-align: middle;
 }
 
+/* 大图预览不继承普通封面填满容器的规则：仅在超出视口时等比缩小。 */
+img.n-image-preview {
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  object-fit: contain;
+  flex: none;
+}
+
 /* 去除input默认样式 */
 input {
   border: none;
