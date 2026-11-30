@@ -30,14 +30,14 @@ export default function MusicCredentialsPage() {
     setLoading(true); setError("");
     getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal)
       .then(data => { if (!controller.signal.aborted) { setRows(data.list); setTotal(data.total); } })
-      .catch(() => { if (!controller.signal.aborted) setError("加载音源凭据失败"); })
+      .catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "加载音源凭据失败"); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [source, page, pageSize, reload]);
   useEffect(() => {
     const controller = new AbortController();
     getCredentialSettings(controller.signal).then(data => { if (!controller.signal.aborted) setSettings(data); })
-      .catch(() => { if (!controller.signal.aborted) setError("加载平台配置失败"); });
+      .catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "加载平台配置失败"); });
     return () => controller.abort();
   }, []);
   function open(next: Editor) {
@@ -72,12 +72,12 @@ export default function MusicCredentialsPage() {
     {error && <Alert type="error" showIcon message={error} />}
     <Card bordered={false} className={adminCardClasses} title="平台配置" extra={<Button type="primary" disabled={!settings} loading={saving} onClick={() => void saveSettings()}>保存配置</Button>}>
       {settings && <Form layout="vertical">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-3 gap-y-3 md:grid-cols-3 [&_.ant-form-item]:mb-0">
           <Form.Item label="酷狗账号调度"><Select options={modes} value={settings.kgMode} onChange={v => setSettings({ ...settings, kgMode: v })} /></Form.Item>
           <Form.Item label="网易云账号调度"><Select options={modes} value={settings.wyMode} onChange={v => setSettings({ ...settings, wyMode: v })} /></Form.Item>
           <Form.Item label="QQ 音乐账号调度"><Select options={modes} value={settings.qqMode} onChange={v => setSettings({ ...settings, qqMode: v })} /></Form.Item>
           <Form.Item label="网易云系统类型"><Input value={settings.wyOs} onChange={e => setSettings({ ...settings, wyOs: e.target.value })} /></Form.Item>
-          <Form.Item label="网易云客户端版本"><Input value={settings.wyAppver} onChange={e => setSettings({ ...settings, wyAppver: e.target.value })} /></Form.Item>
+          <Form.Item label="网易云客户端版本" className="md:col-span-2"><Input value={settings.wyAppver} onChange={e => setSettings({ ...settings, wyAppver: e.target.value })} /></Form.Item>
         </div>
       </Form>}
     </Card>
