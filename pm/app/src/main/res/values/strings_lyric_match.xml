@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_match_title">匹配歌词</string>
+    <string name="lyric_match_find">查找歌词</string>
+    <string name="lyric_match_rematch">重新匹配歌词</string>
+    <string name="lyric_match_remove">解除匹配</string>
+    <string name="lyric_match_remove_message">解除匹配后将恢复原本地歌词读取方式。</string>
+    <string name="lyric_match_removed">已解除歌词匹配</string>
+    <string name="lyric_match_back">返回</string>
+    <string name="lyric_match_clear">清空关键词</string>
+    <string name="lyric_match_search">搜索</string>
+    <string name="lyric_match_keyword">输入歌曲名称</string>
+    <string name="lyric_match_target">当前歌曲：%1$s · %2$s</string>
+    <string name="lyric_match_source">音源：%1$s</string>
+    <string name="lyric_match_no_sources">暂无可用歌词音源</string>
+    <string name="lyric_match_offline">联网后查找歌词</string>
+    <string name="lyric_match_retry">重试</string>
+    <string name="lyric_match_searching">正在搜索...</string>
+    <string name="lyric_match_search_empty">未找到歌曲</string>
+    <string name="lyric_match_search_failed">搜索失败，点击重试</string>
+    <string name="lyric_match_loading">歌词加载中...</string>
+    <string name="lyric_match_empty">暂无歌词</string>
+    <string name="lyric_match_failed">歌词加载失败</string>
+    <string name="lyric_match_word">逐字</string>
+    <string name="lyric_match_line">逐行</string>
+    <string name="lyric_match_translation">译</string>
+    <string name="lyric_match_roman">音译</string>
+    <string name="lyric_match_use">点击使用</string>
+    <string name="lyric_match_confirm_title">使用该歌词？</string>
+    <string name="lyric_match_confirm_message">将 %1$s 的歌词应用到本地歌曲 %2$s。</string>
+    <string name="lyric_match_version_warning">歌曲版本可能不同，歌词时间轴可能不一致。</string>
+    <string name="lyric_match_confirm">确认使用</string>
+    <string name="lyric_match_cancel">取消</string>
+    <string name="lyric_match_success">歌词匹配成功</string>
+    <string name="lyric_match_save_failed">歌词保存失败，请重试</string>
+    <string name="lyric_match_saving">正在保存...</string>
+    <string name="lyric_match_changed">当前歌曲已切换</string>
+</resources>
