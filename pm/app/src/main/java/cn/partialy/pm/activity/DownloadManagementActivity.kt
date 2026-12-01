@@ -164,6 +164,7 @@ class DownloadManagementActivity : BaseActivity() {
             task.status.canResume -> lifecycleScope.launch {
                 if (!withContext(Dispatchers.IO) { coordinator.resume(id) }) PmMessage.warning(this@DownloadManagementActivity, repository.find(id)?.pauseReason ?: getString(R.string.download_ui_resume_failed))
             }
+            task.status == DownloadTaskStatus.SAVE_FAILED -> retry(id)
             task.status == DownloadTaskStatus.COMPLETED -> withTaskFile(id) { latest, file -> playLocal(latest, file) }
             task.status.isTerminal -> showTaskMenu(id)
         }

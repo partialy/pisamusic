@@ -76,7 +76,12 @@ data class StagedDownloadArtifact(
     }
 }
 
-data class DownloadStagingManifest(val audio: StagedDownloadArtifact, val sidecars: List<StagedDownloadArtifact>) {
+data class DownloadStagingManifest(
+    val audio: StagedDownloadArtifact,
+    val sidecars: List<StagedDownloadArtifact>,
+    val wordLyricText: String? = null,
+    val wordLyricExtension: String? = null,
+) {
     init {
         require(audio.id == "audio")
         require(sidecars.all { it.id.startsWith("lyric:") })
@@ -87,6 +92,8 @@ data class DownloadStagingManifest(val audio: StagedDownloadArtifact, val sideca
         put("version", 1)
         put("audio", audio.json())
         put("sidecars", JSONArray(sidecars.map { it.json() }))
+        put("wordLyricText", wordLyricText)
+        put("wordLyricExtension", wordLyricExtension)
     }.toString()
 
     companion object {
@@ -97,6 +104,8 @@ data class DownloadStagingManifest(val audio: StagedDownloadArtifact, val sideca
             return DownloadStagingManifest(
                 StagedDownloadArtifact.decode(json.getJSONObject("audio")),
                 List(sidecars.length()) { StagedDownloadArtifact.decode(sidecars.getJSONObject(it)) },
+                json.optString("wordLyricText").takeIf { !json.isNull("wordLyricText") && it.isNotBlank() },
+                json.optString("wordLyricExtension").takeIf { !json.isNull("wordLyricExtension") && it in setOf("krc", "yrc") },
             )
         }
 

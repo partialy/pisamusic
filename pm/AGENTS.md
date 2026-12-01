@@ -489,3 +489,5 @@
 - 最终计划为 `docs/spec-plans/2026-12-01-pm-download-storage.md`。默认 MediaStore、SAF 自定义目录、旧 File 兼容模式；保持原 URI 修复及历史下载记录并集策略。
 - 第一批新增 `download/storage/` 的目的地与实际引用模型、三种后端、SAF 持久授权、目录探针、任务专属 staging 及 SHA-256 产物清单、发布日志与独立保存器；`pm_download_tasks.db` 仅增量升级 V6，旧记录和旧路径列保留。新配置 API 与保存器尚未接入活跃下载队列；不得先单独启用新存储设置 UI，也不得将 URI 强转 File。
 - 发布器按歌词先、音频后逐件登记和校验；不确定的创建/重命名结果保留 UNKNOWN 日志，不猜测归属或模糊删除。完整任务的原子提交、重试代次衔接、取消清理、恢复与 URI 消费者须在后续实现，完成前不切换新流程。
+
+- 第二批接入 SAVE_QUEUED / SAVING / SAVE_FAILED、同一两个 worker 的仅保存重试分支、事务完成提交、重启索引/清理重放与取消归属校验。下载内核对 .nomedia 工作目录不扫描。当前 stagedDownloadsEnabled=false；旧下载入口仍有效，URI 消费者、历史迁移与安全删除未全部适配前禁止打开该开关。

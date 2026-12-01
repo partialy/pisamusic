@@ -7,6 +7,7 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.download.MetadataWriteResult
 import cn.partialy.pm.download.MetadataWriteStatus
 import cn.partialy.pm.download.AudioFileTransaction
+import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.model.SongType
@@ -35,6 +36,7 @@ class DownloadTaskRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val helper = DownloadTaskDbOpenHelper(context)
+    internal val saveJournal = SqliteDownloadSaveJournal(helper)
     private val databaseDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + databaseDispatcher)
     private val stateLock = Any()
@@ -53,23 +55,24 @@ class DownloadTaskRepository @Inject constructor(
 
     internal var stopExecution: (String) -> Unit = {}
     internal var awaitExecution: suspend (String) -> Unit = {}
+    internal var cleanupCancelledStaging: suspend (String, Long) -> Unit = { _, _ -> }
 
     fun find(taskId: String): DownloadTask? = tasks.value.firstOrNull { it.id == taskId }
 
     fun canEnqueue(song: SongInfo, qualityKey: String): Boolean = synchronized(stateLock) {
         _tasks.value.none {
             it.source == song.type && it.songId == song.id && it.qualityKey == qualityKey &&
-                (it.status.isActive || (it.status == DownloadTaskStatus.COMPLETED && it.targetPath?.let(::File)?.isFile == true))
+                (it.status.isActive || (it.status == DownloadTaskStatus.COMPLETED && (it.finalRefJson != null || it.targetPath?.let(::File)?.isFile == true)))
         }
     }
 
     /** 原子发布排队任务，避免重复点击创建双份。 */
-    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null): DownloadTask? = synchronized(stateLock) {
+    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null, destination: DownloadDestination? = null): DownloadTask? = synchronized(stateLock) {
         if (!canEnqueue(song, qualityKey)) return@synchronized null
-        createTask(song, qualityKey, taskId, serverBatchId)
+        createTask(song, qualityKey, taskId, serverBatchId, destination)
     }
 
-    private fun createTask(song: SongInfo, qualityKey: String, taskId: String?, serverBatchId: String?): DownloadTask {
+    private fun createTask(song: SongInfo, qualityKey: String, taskId: String?, serverBatchId: String?, destination: DownloadDestination?): DownloadTask {
         val now = System.currentTimeMillis()
         val task = DownloadTask(
             id = taskId ?: UUID.randomUUID().toString(),
@@ -93,9 +96,11 @@ class DownloadTaskRepository @Inject constructor(
             completedAt = null,
             musicServiceExtra = song.musicServiceExtra?.miguPlaybackFields()?.takeIf { song.type == SongType.MIGU },
             serverDownloadBatchId = serverBatchId,
+            destinationSnapshotJson = destination?.encode(),
         )
+        // 入队前先落盘，再发布状态。
+        writeRowLocked(task)
         publish(task)
-        persist(task)
         return task
     }
 
@@ -116,6 +121,9 @@ class DownloadTaskRepository @Inject constructor(
     fun requeue(taskId: String): DownloadTask? = synchronized(stateLock) {
         val task = find(taskId) ?: return@synchronized null
         if (taskId in removingIds || taskId in removedIds || !cn.partialy.pm.download.DownloadResumePolicy.canRequeue(task.status.name, task.status == DownloadTaskStatus.COMPLETED && task.targetPath?.let { !File(it).exists() } == true)) return@synchronized null
+        // Saving work is retried by the separate save queue. Do not re-fetch a complete local file.
+        if (task.usesStaging && (task.stagingManifestJson != null || task.finalRefJson != null ||
+                (task.status == DownloadTaskStatus.CANCELLED && task.stagingPath != null))) return@synchronized null
         val restartFromZero = task.status == DownloadTaskStatus.COMPLETED || task.status == DownloadTaskStatus.CANCELLED
         val changed = task.copy(
             status = DownloadTaskStatus.QUEUED,
@@ -136,9 +144,10 @@ class DownloadTaskRepository @Inject constructor(
             metadataWarning = if (restartFromZero) null else task.metadataWarning,
             updatedAt = System.currentTimeMillis(),
         )
-        publish(changed)
-        persist(changed)
-        changed
+        val committed = changed.copy(rowRevision = task.rowRevision + 1)
+        writeRowLocked(committed)
+        publish(committed)
+        committed
     }
 
     /** 内核已经停止时，按最后接受的用户意图收敛；取消优先于暂停。 */
@@ -154,10 +163,10 @@ class DownloadTaskRepository @Inject constructor(
     /** 仅移除尚未取得文件所有权的重复占位行，不触碰已有任务/文件及暂停意图。 */
     fun discardResolvedDuplicate(taskId: String, generation: Long): Boolean = synchronized(stateLock) {
         val current = find(taskId) ?: return@synchronized false
-        if (!matches(taskId, generation) || current.targetPath != null || !current.status.hasUnfinishedIntent) return@synchronized false
+        if (!matches(taskId, generation) || current.workPath != null || !current.status.hasUnfinishedIntent) return@synchronized false
         val duplicate = _tasks.value.any { other ->
             other.id != current.id && other.source == current.source && other.songId == current.songId && other.qualityKey == current.qualityKey &&
-                (other.status.hasUnfinishedIntent || (other.status == DownloadTaskStatus.COMPLETED && other.targetPath?.let(::File)?.isFile == true)) && cn.partialy.pm.download.DownloadResumePolicy.resolvedDuplicateWins(false, other.targetPath != null, current.createdAt, current.id, other.createdAt, other.id)
+                (other.status.hasUnfinishedIntent || (other.status == DownloadTaskStatus.COMPLETED && (other.finalRefJson != null || other.targetPath?.let(::File)?.isFile == true))) && cn.partialy.pm.download.DownloadResumePolicy.resolvedDuplicateWins(false, other.workPath != null || other.finalRefJson != null, current.createdAt, current.id, other.createdAt, other.id)
         }
         if (!duplicate) return@synchronized false
         removedIds += taskId
@@ -184,11 +193,11 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     fun markPaused(taskId: String, generation: Long, reason: String? = null) {
-        update(taskId, generation) { it.copy(status = DownloadTaskStatus.PAUSED, downloadedBytes = it.targetPath?.let { path -> File(path + ".part").length() } ?: 0L, pauseReason = reason) }
+        update(taskId, generation) { it.copy(status = DownloadTaskStatus.PAUSED, downloadedBytes = it.workPath?.let { path -> File(path + ".part").length() } ?: 0L, pauseReason = reason) }
     }
 
     fun saveResume(taskId: String, generation: Long, etag: String?, modified: String?, total: Long, identity: String, fileModified: Long) {
-        update(taskId, generation) { it.copy(resumeEtag = etag, resumeLastModified = modified, resumeTotalBytes = total, resumeQualityKey = it.qualityKey, resumeResourceIdentity = identity, resumeFileModified = fileModified, downloadedBytes = it.targetPath?.let { path -> File(path + ".part").length() } ?: it.downloadedBytes) }
+        update(taskId, generation) { it.copy(resumeEtag = etag, resumeLastModified = modified, resumeTotalBytes = total, resumeQualityKey = it.qualityKey, resumeResourceIdentity = identity, resumeFileModified = fileModified, downloadedBytes = it.workPath?.let { path -> File(path + ".part").length() } ?: it.downloadedBytes) }
     }
 
     fun updateServerBatch(taskId: String, generation: Long, batchId: String) {
@@ -233,7 +242,8 @@ class DownloadTaskRepository @Inject constructor(
         update(taskId) {
             it.copy(
                 status = DownloadTaskStatus.PROCESSING,
-                targetPath = targetPath,
+                targetPath = if (it.usesStaging) it.targetPath else targetPath,
+                stagingPath = if (it.usesStaging) targetPath else it.stagingPath,
                 progress = 100,
             )
         }
@@ -310,6 +320,19 @@ class DownloadTaskRepository @Inject constructor(
     fun cancelTask(taskId: String) {
         val current = find(taskId) ?: return
         if (!current.status.isActive || current.status == DownloadTaskStatus.PROCESSING) return
+        if (current.usesStaging) {
+            scope.launch {
+                val cancelled = synchronized(stateLock) {
+                    val latest = find(taskId) ?: return@synchronized null
+                    if (!matches(taskId, current.attemptGeneration) || !latest.status.isActive || latest.status == DownloadTaskStatus.PROCESSING) return@synchronized null
+                    commitDurableLocked(latest, latest.copy(status = DownloadTaskStatus.CANCELLED, errorMessage = null))
+                } ?: return@launch
+                stopExecution(taskId)
+                awaitExecution(taskId)
+                cleanupCancelledStaging(taskId, cancelled.attemptGeneration)
+            }
+            return
+        }
         markCancelled(taskId)
         stopExecution(taskId)
         scope.launch {
@@ -332,6 +355,8 @@ class DownloadTaskRepository @Inject constructor(
     ): DownloadTaskRemovalResult {
         if (ids.isEmpty()) return DownloadTaskRemovalResult(0, emptyList())
         val snapshot = tasks.value.filter { it.id in ids }
+        // Until URI-aware deletion is wired, refuse to discard any new storage journal/reference.
+        if (snapshot.any { it.usesStaging }) return DownloadTaskRemovalResult(0, snapshot.filter { it.usesStaging }.map { it.id }, failedCount = snapshot.size)
         snapshot.filter { it.status.isActive }.forEach { cancelTask(it.id) }
         // PROCESSING 不可取消，先让同代次提交及 metadata 回调完整结束。
         synchronized(stateLock) { removingIds += ids.filter { find(it)?.status != DownloadTaskStatus.PROCESSING } }
@@ -437,6 +462,9 @@ class DownloadTaskRepository @Inject constructor(
                 DownloadTaskStatus.PREPARING -> setOf(DownloadTaskStatus.PREPARING, DownloadTaskStatus.PAUSING, DownloadTaskStatus.DOWNLOADING, DownloadTaskStatus.COMPLETED, DownloadTaskStatus.FAILED, DownloadTaskStatus.CANCELLED)
                 DownloadTaskStatus.DOWNLOADING -> setOf(DownloadTaskStatus.DOWNLOADING, DownloadTaskStatus.PAUSING, DownloadTaskStatus.PROCESSING, DownloadTaskStatus.COMPLETED, DownloadTaskStatus.FAILED, DownloadTaskStatus.CANCELLED)
                 DownloadTaskStatus.PROCESSING -> setOf(DownloadTaskStatus.PROCESSING, DownloadTaskStatus.COMPLETED, DownloadTaskStatus.FAILED)
+                DownloadTaskStatus.SAVE_QUEUED -> setOf(DownloadTaskStatus.CANCELLED)
+                DownloadTaskStatus.SAVING -> setOf(DownloadTaskStatus.CANCELLED)
+                DownloadTaskStatus.SAVE_FAILED -> setOf(DownloadTaskStatus.CANCELLED)
                 DownloadTaskStatus.PAUSING -> setOf(DownloadTaskStatus.PAUSING, DownloadTaskStatus.PAUSED, DownloadTaskStatus.CANCELLED)
                 DownloadTaskStatus.PAUSED -> setOf(DownloadTaskStatus.PAUSED, DownloadTaskStatus.QUEUED, DownloadTaskStatus.CANCELLED)
                 else -> emptySet()
@@ -455,30 +483,228 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
+    // Progress writes and durable transitions share the same serialization lock.
+    private fun writeRowLocked(task: DownloadTask) {
+        val db = helper.writableDatabase
+        val values = task.toContentValues()
+        val updated = db.update("download_tasks", values, "id=?", arrayOf(task.id))
+        if (updated == 0) db.insertOrThrow("download_tasks", null, values)
+    }
+
     private fun persist(task: DownloadTask) {
         scope.launch {
-            if (task.id in removedIds || task.id in removingIds) return@launch
-            helper.writableDatabase.insertWithOnConflict(
-                "download_tasks",
-                null,
-                synchronized(stateLock) { find(task.id)?.toContentValues() ?: return@launch },
-                android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
-            )
+            synchronized(stateLock) {
+                if (task.id in removedIds || task.id in removingIds) return@synchronized
+                val latest = find(task.id) ?: return@synchronized
+                writeRowLocked(latest)
+            }
+        }
+    }
+
+    /** New storage flow: critical transitions commit before StateFlow publication. */
+    private fun commitDurableLocked(current: DownloadTask, next: DownloadTask): DownloadTask {
+        require(current.id == next.id)
+        val committed = next.copy(rowRevision = current.rowRevision + 1, updatedAt = System.currentTimeMillis())
+        writeRowLocked(committed)
+        publish(committed)
+        return committed
+    }
+
+    suspend fun reserveStagingTarget(taskId: String, generation: Long, target: File): Boolean =
+        withContext(databaseDispatcher) {
+            val directory = DownloadStaging.requireOwnedDirectory(context, taskId, requireNotNull(target.parentFile))
+            require(DownloadStorageNames.directChild(directory, target.name) == target.absoluteFile)
+            synchronized(stateLock) {
+                val task = find(taskId) ?: return@synchronized false
+                if (!matches(taskId, generation) || !task.usesStaging ||
+                    task.status != DownloadTaskStatus.PREPARING || task.stagingManifestJson != null) return@synchronized false
+                if (task.stagingPath != null && task.stagingPath != target.absolutePath) return@synchronized false
+                commitDurableLocked(task, task.copy(stagingPath = target.absolutePath, fileName = target.name))
+                true
+            }
+        }
+
+    suspend fun beginSaving(
+        taskId: String,
+        generation: Long,
+        manifest: DownloadStagingManifest,
+        metadata: MetadataWriteResult,
+    ): Boolean = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized false
+            if (!matches(taskId, generation) || !task.usesStaging ||
+                task.status != DownloadTaskStatus.PROCESSING ||
+                task.stagingPath?.let { File(it).name } != manifest.audio.fileName) return@synchronized false
+            commitDurableLocked(task, task.copy(
+                status = DownloadTaskStatus.SAVING,
+                stagingManifestJson = manifest.encode(),
+                metadataStatus = metadata.status,
+                metadataWarning = metadata.warning,
+                progress = 100,
+                saveError = null,
+            ))
+            true
+        }
+    }
+
+    /** Retry transfers only the known journal entries; it never invokes a network operation. */
+    suspend fun queueSaveRetry(taskId: String): DownloadTask? = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized null
+            if (task.status != DownloadTaskStatus.SAVE_FAILED || !task.usesStaging ||
+                task.stagingManifestJson == null || task.stagingPath == null ||
+                taskId in removingIds || taskId in removedIds) return@synchronized null
+            val next = task.copy(status = DownloadTaskStatus.SAVE_QUEUED,
+                attemptGeneration = task.attemptGeneration + 1, saveError = null,
+                rowRevision = task.rowRevision + 1, updatedAt = System.currentTimeMillis())
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                db.execSQL("UPDATE download_artifact_journal SET generation=? WHERE task_id=? AND generation=?",
+                    arrayOf<Any>(next.attemptGeneration, task.id, task.attemptGeneration))
+                writeRowLocked(next)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            publish(next)
+            next
+        }
+    }
+
+    suspend fun claimSave(taskId: String, generation: Long): Boolean = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized false
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.SAVE_QUEUED) return@synchronized false
+            commitDurableLocked(task, task.copy(status = DownloadTaskStatus.SAVING))
+            true
+        }
+    }
+
+    suspend fun failSave(taskId: String, generation: Long, message: String) = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.SAVING) return@synchronized
+            commitDurableLocked(task, task.copy(status = DownloadTaskStatus.SAVE_FAILED, saveError = message.take(500)))
+        }
+    }
+
+    /** All final refs and journal states are committed in the same SQLite transaction. */
+    suspend fun completeSave(taskId: String, generation: Long, artifacts: PublishedDownloadArtifacts): Boolean =
+        withContext(databaseDispatcher) {
+            synchronized(stateLock) {
+                val task = find(taskId) ?: return@synchronized false
+                if (!matches(taskId, generation) || task.status != DownloadTaskStatus.SAVING) return@synchronized false
+                val manifest = DownloadStagingManifest.decode(requireNotNull(task.stagingManifestJson))
+                val planned = (manifest.sidecars + manifest.audio).associateBy { it.id }
+                val refs = (manifest.sidecars.map { it.id }.zip(artifacts.sidecars) + ("audio" to artifacts.audio)).toMap()
+                check(refs.keys == planned.keys && artifacts.sidecars.size == manifest.sidecars.size) { "保存产物不完整" }
+                val entries = saveJournal.entries(taskId, generation)
+                val destination = DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson))
+                check(entries.size == planned.size && entries.all {
+                    val artifact = planned[it.artifactId]
+                    it.destination == destination && it.state == DownloadPublishState.PUBLISHED &&
+                        it.ref == refs[it.artifactId] && artifact != null &&
+                        it.expectedSize == artifact.size && it.sha256 == artifact.sha256
+                }) { "保存事务尚未完成校验" }
+                val now = System.currentTimeMillis()
+                val completed = task.copy(
+                    status = DownloadTaskStatus.COMPLETED,
+                    finalRefJson = artifacts.audio.encode(),
+                    finalSidecarRefsJson = JSONArray(artifacts.sidecars.map { JSONObject(it.encode()) }).toString(),
+                    fileName = artifacts.audio.displayName,
+                    targetPath = null,
+                    sidecarPaths = emptyList(),
+                    progress = 100,
+                    downloadedBytes = manifest.audio.size,
+                    totalBytes = manifest.audio.size,
+                    saveError = null,
+                    errorMessage = null,
+                    completedAt = now,
+                    updatedAt = now,
+                    rowRevision = task.rowRevision + 1,
+                )
+                val db = helper.writableDatabase
+                db.beginTransaction()
+                try {
+                    entries.forEach { entry ->
+                        saveJournal.transition(entry, entry.copy(state = DownloadPublishState.COMMITTED, cleanupPending = true))
+                    }
+                    writeRowLocked(completed)
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                publish(completed)
+                true
+            }
+        }
+
+    /** Clear staging references only after local-index replay and exact work-file cleanup. */
+    suspend fun markSaveCleaned(taskId: String, generation: Long): Boolean = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized false
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.COMPLETED ||
+                !task.usesStaging || task.finalRefJson == null) return@synchronized false
+            val entries = saveJournal.entries(taskId, generation)
+            check(entries.isNotEmpty() && entries.all { it.state == DownloadPublishState.COMMITTED || it.state == DownloadPublishState.CLEANED })
+            val next = task.copy(stagingPath = null, stagingManifestJson = null,
+                rowRevision = task.rowRevision + 1, updatedAt = System.currentTimeMillis())
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                entries.filter { it.state == DownloadPublishState.COMMITTED }.forEach {
+                    saveJournal.transition(it, it.copy(state = DownloadPublishState.CLEANED, cleanupPending = false))
+                }
+                writeRowLocked(next)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            publish(next)
+            true
+        }
+    }
+
+    suspend fun markCancelledStagingCleaned(taskId: String, generation: Long): Boolean =
+        withContext(databaseDispatcher) {
+            synchronized(stateLock) {
+                val task = find(taskId) ?: return@synchronized false
+                if (!matches(taskId, generation) || task.status != DownloadTaskStatus.CANCELLED || !task.usesStaging) return@synchronized false
+                check(saveJournal.entries(taskId, generation).all { it.state == DownloadPublishState.DISCARDED })
+                commitDurableLocked(task, task.copy(stagingPath = null, stagingManifestJson = null, saveError = null))
+                true
+            }
+        }
+
+    suspend fun recordCancelledCleanupError(taskId: String, generation: Long, message: String) = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.CANCELLED || !task.usesStaging) return@synchronized
+            commitDurableLocked(task, task.copy(saveError = message.take(500)))
         }
     }
 
     private fun recoverInterruptedTasks() {
         val now = System.currentTimeMillis()
         val db = helper.writableDatabase
-        db.rawQuery("SELECT id, status, target_path FROM download_tasks WHERE status IN ('QUEUED','PREPARING','DOWNLOADING','PAUSING','PROCESSING')", null).use { cursor ->
+        db.execSQL("UPDATE download_tasks SET status='SAVE_FAILED', save_error='保存任务因应用重启中断', updated_at=? WHERE status IN ('SAVE_QUEUED','SAVING')", arrayOf<Any>(now))
+        db.rawQuery("SELECT id, status, target_path, destination_snapshot_json, staging_manifest_json FROM download_tasks WHERE status IN ('QUEUED','PREPARING','DOWNLOADING','PAUSING','PROCESSING')", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 val processing = cursor.getString(1) == DownloadTaskStatus.PROCESSING.name
                 val file = cursor.getString(2)?.let(::File)
-                val valid = processing && file != null && cn.partialy.pm.download.AudioMetadataVerifier.isReadable(file)
+                val usesStaging = !cursor.isNull(3)
+                val saveReady = usesStaging && !cursor.isNull(4)
+                val valid = !usesStaging && processing && file != null && cn.partialy.pm.download.AudioMetadataVerifier.isReadable(file)
                 val values = ContentValues().apply {
-                    put("status", if (valid) DownloadTaskStatus.COMPLETED.name else DownloadTaskStatus.PAUSED.name)
-                    put("pause_reason", if (valid) null as String? else "下载任务因应用重启中断")
+                    put("status", when {
+                        saveReady -> DownloadTaskStatus.SAVE_FAILED.name
+                        valid -> DownloadTaskStatus.COMPLETED.name
+                        else -> DownloadTaskStatus.PAUSED.name
+                    })
+                    if (saveReady) put("save_error", "保存任务因应用重启中断")
+                    put("pause_reason", if (valid || saveReady) null as String? else "下载任务因应用重启中断")
                     put("updated_at", now)
                     if (valid) { put("completed_at", now); put("progress", 100) }
                 }

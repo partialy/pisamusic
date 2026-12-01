@@ -9,6 +9,9 @@ enum class DownloadTaskStatus {
     PAUSING,
     PAUSED,
     PROCESSING,
+    SAVE_QUEUED,
+    SAVING,
+    SAVE_FAILED,
     COMPLETED,
     FAILED,
     CANCELLED,
@@ -19,7 +22,8 @@ enum class DownloadTaskStatus {
     val isTerminal get() = this in setOf(COMPLETED, FAILED, CANCELLED)
     val canPause get() = this in setOf(QUEUED, PREPARING, DOWNLOADING)
     val canResume get() = this == PAUSED
-    val ownsWorker get() = this in setOf(PREPARING, DOWNLOADING, PAUSING, PROCESSING)
+    val ownsWorker get() = this in setOf(PREPARING, DOWNLOADING, PAUSING, PROCESSING, SAVING)
+    val isSavePhase get() = this in setOf(SAVE_QUEUED, SAVING, SAVE_FAILED)
     val hasUnfinishedIntent get() = !isTerminal
 }
 
@@ -62,7 +66,10 @@ data class DownloadTask(
     val finalSidecarRefsJson: String? = null,
     val saveError: String? = null,
     val rowRevision: Long = 0,
-)
+) {
+    val usesStaging: Boolean get() = destinationSnapshotJson != null
+    val workPath: String? get() = if (usesStaging) stagingPath else targetPath
+}
 
 data class DownloadTaskRemovalResult(
     val removedCount: Int,

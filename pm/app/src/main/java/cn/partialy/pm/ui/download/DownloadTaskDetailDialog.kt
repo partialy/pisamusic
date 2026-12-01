@@ -130,6 +130,9 @@ object DownloadTaskDetailDialog {
             DownloadTaskStatus.PAUSING -> R.string.download_row_pausing
             DownloadTaskStatus.PAUSED -> R.string.download_row_paused
             DownloadTaskStatus.PROCESSING -> R.string.download_management_status_processing
+            DownloadTaskStatus.SAVE_QUEUED -> R.string.download_management_status_save_queued
+            DownloadTaskStatus.SAVING -> R.string.download_management_status_saving
+            DownloadTaskStatus.SAVE_FAILED -> R.string.download_management_status_save_failed
             DownloadTaskStatus.COMPLETED -> R.string.download_management_status_completed
             DownloadTaskStatus.FAILED -> R.string.download_management_status_failed
             DownloadTaskStatus.CANCELLED -> R.string.download_management_status_cancelled

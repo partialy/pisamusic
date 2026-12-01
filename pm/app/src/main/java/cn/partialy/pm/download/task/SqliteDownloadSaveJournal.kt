@@ -28,7 +28,7 @@ internal class SqliteDownloadSaveJournal(private val helper: DownloadTaskDbOpenH
             previous.temporaryName == next.temporaryName && previous.expectedName == next.expectedName &&
             previous.expectedSize == next.expectedSize && previous.sha256 == next.sha256)
         require(DownloadPublishTransitions.allows(previous.state, next.state))
-        if (next.state !in setOf(DownloadPublishState.INTENT, DownloadPublishState.UNKNOWN)) require(next.ref != null)
+        if (next.state !in setOf(DownloadPublishState.INTENT, DownloadPublishState.UNKNOWN, DownloadPublishState.DISCARDED)) require(next.ref != null)
         val changed = helper.writableDatabase.update(TABLE, next.values(),
             "task_id=? AND generation=? AND artifact_id=? AND state=?",
             arrayOf(previous.taskId, previous.generation.toString(), previous.artifactId, previous.state.name))

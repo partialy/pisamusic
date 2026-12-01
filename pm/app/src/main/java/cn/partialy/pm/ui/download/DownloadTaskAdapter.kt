@@ -142,6 +142,9 @@ class DownloadTaskAdapter(
             DownloadTaskStatus.PAUSING -> R.string.download_row_pausing
             DownloadTaskStatus.PAUSED -> R.string.download_row_paused
             DownloadTaskStatus.PROCESSING -> R.string.download_management_status_processing
+            DownloadTaskStatus.SAVE_QUEUED -> R.string.download_management_status_save_queued
+            DownloadTaskStatus.SAVING -> R.string.download_management_status_saving
+            DownloadTaskStatus.SAVE_FAILED -> R.string.download_management_status_save_failed
             else -> R.string.download_row_unknown_progress
         }).let { label ->
             if (task.status == DownloadTaskStatus.DOWNLOADING && task.totalBytes > 0) binding.root.context.getString(R.string.download_row_progress, task.progress.coerceIn(0, 100)) else label

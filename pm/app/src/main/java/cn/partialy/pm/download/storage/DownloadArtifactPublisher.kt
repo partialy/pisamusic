@@ -85,7 +85,7 @@ class DownloadArtifactPublisher(private val journal: DownloadSaveJournal) {
             transition(DownloadPublishState.UNKNOWN)
             error("保存事务发布结果不确定，需检查目标目录")
         }
-        check(entry.state !in setOf(DownloadPublishState.UNKNOWN, DownloadPublishState.CLEANED, DownloadPublishState.COMMITTED)) {
+        check(entry.state !in setOf(DownloadPublishState.UNKNOWN, DownloadPublishState.CLEANED, DownloadPublishState.COMMITTED, DownloadPublishState.DISCARDED)) {
             "保存事务状态不可重试"
         }
         if (entry.state == DownloadPublishState.INTENT) {
