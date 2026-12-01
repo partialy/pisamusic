@@ -37,10 +37,11 @@ import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../service
 import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
-import { h5ApiProxyConfigRouter } from "./h5ApiProxyConfig";
+import { h5ApiProxyConfigRouter, h5BootstrapRouter } from "./h5ApiProxyConfig";
 
 export const configRouter = Router();
 configRouter.use("/h5-api-proxy", h5ApiProxyConfigRouter);
+configRouter.use("/h5-bootstrap", h5BootstrapRouter);
 configRouter.get("/app-share", async (_req, res) => {
   res.setHeader("Cache-Control", "private, no-store"); res.vary("Authorization"); res.vary("x-pm-device-token");
   try { const share = (await getIdentityAppShare(_req)); return res.json(ok({ ...share, iconUrl: toAbsoluteUrl(share.iconUrl, _req) })); }
