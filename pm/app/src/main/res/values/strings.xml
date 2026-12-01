@@ -1022,6 +1022,8 @@
     <string name="sync_security_hint">多端同步采用账号隔离与增量加密传输，仅同步歌单与收藏元数据。</string>
     <string name="settings_download_title">下载设置</string>
     <string name="settings_download_directory_summary">设置音乐文件的保存目录</string>
+    <string name="settings_folder_access_title">文件夹访问权限</string>
+    <string name="settings_folder_access_summary">部分设备未开启会文件丢失。</string>
     <string name="settings_file_naming_title">文件名命名规则</string>
     <string name="settings_file_naming_summary">设置下载歌曲的文件名格式</string>
     <string name="settings_default_download_quality">默认下载音质</string>

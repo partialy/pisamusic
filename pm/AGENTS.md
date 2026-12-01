@@ -450,6 +450,9 @@
 - 封面引用补写、重传与 seed 沿用最近真实整项编辑时钟，不用上传完成时间制造新编辑；同代次后续改名/简介更新该时钟，引用时重新读取最新元信息。编辑页只改名称/简介时沿用后台已完成的新封面，不能将打开页面时的旧本地图重新排队。同设备空 cover 快照回声保留当前代次本机 fallback；其他设备实际清空仍生效。
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
 
+## 文件夹访问权限（2026-12-01）
+- `DownloadSettingsActivity` 顶部文件夹访问权限为系统授权状态：Android 11+ 使用 `Environment.isExternalStorageManager()` 与全部文件访问设置，Android 10 使用读写存储运行时权限；`SubSettingsActivity.onResume` 刷新，系统管理型开关不乐观更新、不持久化偏好。Android 11+ 目录选择走 SAF，无需额外媒体读取权限；下载器继续使用原有 File 路径。
+
 ## 意见反馈（2026-11-29 重构）
 
 - 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。`FeedbackActivity` 上报 `/api/feedback/v2`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。

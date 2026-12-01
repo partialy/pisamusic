@@ -112,7 +112,11 @@ class SubSettingsAdapter(
                 if (item.enabled) row.switchView.toggle()
             }
             row.switchView.setOnCheckedChangeListener { _, checked ->
-                if (item.enabled && checked != item.checked) onSwitchChanged(item, checked)
+                if (item.enabled && checked != item.checked) {
+                    // 系统权限由系统设置决定，点击只发起操作，不提前显示授权成功。
+                    if (item.systemManaged) row.switchView.isChecked = item.checked
+                    onSwitchChanged(item, checked)
+                }
             }
             return row.root
         }

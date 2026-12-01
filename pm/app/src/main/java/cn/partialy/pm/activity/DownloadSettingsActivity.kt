@@ -44,15 +44,19 @@ class DownloadSettingsActivity : SubSettingsActivity() {
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { permissions ->
-        if (
-            permissions.getOrDefault(Manifest.permission.READ_MEDIA_AUDIO, false) ||
-            permissions.getOrDefault(Manifest.permission.READ_EXTERNAL_STORAGE, false)
-        ) {
+    ) {
+        if (hasFolderAccessPermission()) {
             showDirectoryPicker()
         } else {
             showPermissionDeniedMessage()
         }
+    }
+
+    private val folderAccessPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        refreshSettings()
+        if (!hasFolderAccessPermission()) showPermissionDeniedMessage()
     }
 
     private val directoryPickerLauncher = registerForActivityResult(
@@ -66,6 +70,13 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         SubSettingsSection(
             id = "download",
             items = listOf(
+                SubSettingsItem.Switch(
+                    id = ITEM_FOLDER_ACCESS,
+                    title = getString(R.string.settings_folder_access_title),
+                    checked = hasFolderAccessPermission(),
+                    summary = getString(R.string.settings_folder_access_summary),
+                    systemManaged = true,
+                ),
                 SubSettingsItem.Option(
                     id = ITEM_DOWNLOAD_LOCATION,
                     title = getString(R.string.download_location),
@@ -195,6 +206,10 @@ class DownloadSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
+            ITEM_FOLDER_ACCESS -> {
+                changeFolderAccessPermission(checked)
+                return
+            }
             ITEM_WRITE_COVER -> SettingsPrefs.setWriteCoverEnabled(this, checked)
             ITEM_WRITE_TAGS -> SettingsPrefs.setWriteTagsEnabled(this, checked)
             ITEM_WRITE_LYRICS -> SettingsPrefs.setWriteLyricsEnabled(this, checked)
@@ -260,19 +275,44 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         }
     }
 
-    private fun checkStoragePermission() {
-        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-            )
+    private fun legacyStoragePermissions() = arrayOf(
+        Manifest.permission.READ_EXTERNAL_STORAGE,
+        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+    )
+
+    private fun hasFolderAccessPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
         } else {
-            arrayOf(
-                Manifest.permission.READ_EXTERNAL_STORAGE,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            )
+            legacyStoragePermissions().all { permission ->
+                ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+            }
         }
+
+    private fun changeFolderAccessPermission(checked: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val appSettings = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            if (runCatching { startActivity(appSettings) }.isFailure &&
+                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }.isFailure
+            ) {
+                showPermissionDeniedMessage()
+            }
+        } else if (checked) {
+            folderAccessPermissionLauncher.launch(legacyStoragePermissions())
+        } else {
+            openAppSettings()
+        }
+    }
+
+    private fun checkStoragePermission() {
+        // SAF 目录选择不需要媒体读取权限；全部文件访问由独立开关管理。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            showDirectoryPicker()
+            return
+        }
+        val permissions = legacyStoragePermissions()
         when {
             permissions.all { permission ->
                 ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -346,6 +386,7 @@ class DownloadSettingsActivity : SubSettingsActivity() {
     }
 
     companion object {
+        private const val ITEM_FOLDER_ACCESS = "folder_access"
         private const val ITEM_DOWNLOAD_LOCATION = "download_location"
         private const val ITEM_FILE_NAMING_RULE = "file_naming_rule"
         private const val ITEM_DOWNLOAD_QUALITY_KG = "download_quality_kg"
