@@ -497,3 +497,5 @@
 - 第四批：下载设置与队列共用 `DownloadStorageRollout.enabled`（仍 false）。三种模式、持久化 SAF 授权、带日志目录探针、保存失败换目录、旧断点复制校验及 PROCESSING 中断的本地保存恢复已接入。旧来源/发布对象无法确认时保留记录，不猜测删除；修复器暂拒绝新记录，待 URI 修复/删除/占用锁与缓存清理闭合后统一切流。
 
 - 第五批：`DownloadReferenceLeases` 覆盖 File/URI 和可确认物理别名，Media3 实际读取期间持有共享租约；修复仅对可校验归属的 MediaStore/兼容 File 执行，保持原引用，写回前完整备份并记录修复事务。重启匹配完整原/新 hash 可收敛，未知内容保留备份，SAF 安全写回未验证则禁用。新记录删除以 CLEANED→DELETING→DELETED 持久化并校验指纹；缓存管理通过统一删除入口，禁止递归清空下载目录或删除无归属文件。新版下载切流仍关闭，待最后边界及验收闭合。
+
+- 第六批：`DownloadStorageRollout.enabled=true`，默认 MediaStore 与 SAF/兼容设置及队列同步切流。探针覆盖真实发布/重命名，保存中断只按已验证引用恢复，确认缺失的重下新建任务，残留清理可手动重试。Kotlin/Java/Hilt 编译与 15 项下载相关单元测试通过；SAF 同 URI 修复及实际设备、provider 兼容性仍待验证，不能将不明状态当作文件丢失。未发版。

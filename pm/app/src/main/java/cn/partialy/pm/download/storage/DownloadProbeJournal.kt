@@ -14,11 +14,14 @@ internal class DownloadProbeJournal(context: Context, private val destination: D
 
     fun created(token: String, name: String, ref: DownloadArtifactRef) = record(token, name, ref)
 
-    private fun record(token: String, name: String, ref: DownloadArtifactRef?) {
+    fun publishing(token: String, name: String, ref: DownloadArtifactRef) = record(token, name, ref, true)
+
+    private fun record(token: String, name: String, ref: DownloadArtifactRef?, publishing: Boolean = false) {
         val value = JSONObject().apply {
             put("destination", destination.encode())
             put("name", name)
             put("ref", ref?.encode())
+            put("publishing", publishing)
             put("updatedAt", System.currentTimeMillis())
         }
         check(prefs.edit().putString(token, value.toString()).commit()) { "目录检测记录保存失败" }
@@ -34,7 +37,7 @@ internal class DownloadProbeJournal(context: Context, private val destination: D
             if (!DownloadDestinationPreferences.sameTarget(stored, destination)) return@forEach
             val name = value.optString("name")
             val ref = runCatching { DownloadArtifactRef.decode(value.getString("ref")) }.getOrNull()
-            val cleaned = ref != null && runCatching {
+            val cleaned = ref != null && !value.optBoolean("publishing") && runCatching {
                 val stat = backend.stat(ref)
                 if (stat.availability == DownloadArtifactAvailability.MISSING) {
                     true

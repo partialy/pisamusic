@@ -82,10 +82,22 @@ class DownloadArtifactPublisher(private val journal: DownloadSaveJournal) {
             error("保存事务创建结果不确定，需检查目标目录")
         }
         if (entry.state == DownloadPublishState.PUBLISHING) {
-            transition(DownloadPublishState.UNKNOWN)
-            error("保存事务发布结果不确定，需检查目标目录")
+            val recorded = requireNotNull(entry.ref)
+            val recovered = backend.recoverPublished(recorded, entry.expectedName)
+            if (recovered != null) {
+                verify(backend, recovered, artifact)
+                transition(DownloadPublishState.PUBLISHED, recovered)
+            } else if (backend.stat(recorded).let { it.availability == DownloadArtifactAvailability.AVAILABLE && it.displayName == entry.temporaryName }) {
+                verify(backend, recorded, artifact)
+                check(backend.listNames().none { it.equals(entry.expectedName, ignoreCase = true) }) { "目标文件已存在" }
+                checkActive()
+                transition(DownloadPublishState.PUBLISHED, backend.publish(recorded, entry.expectedName))
+            } else {
+                transition(DownloadPublishState.UNKNOWN)
+                error("保存事务发布结果不确定，需检查目标目录")
+            }
         }
-        check(entry.state !in setOf(DownloadPublishState.UNKNOWN, DownloadPublishState.CLEANED, DownloadPublishState.COMMITTED, DownloadPublishState.DISCARDED)) {
+        check(entry.state !in setOf(DownloadPublishState.UNKNOWN, DownloadPublishState.CLEANED, DownloadPublishState.COMMITTED, DownloadPublishState.DISCARDED, DownloadPublishState.DELETING, DownloadPublishState.DELETED)) {
             "保存事务状态不可重试"
         }
         if (entry.state == DownloadPublishState.INTENT) {

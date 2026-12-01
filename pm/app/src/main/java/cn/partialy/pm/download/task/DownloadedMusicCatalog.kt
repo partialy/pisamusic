@@ -65,7 +65,7 @@ class DownloadedMusicCatalog @Inject constructor(
         if (destination != null) {
             scan(destination).forEach { item ->
                 if ((destination to item.name) in blockedNames || (destination to item.name) in blockedFinalNames) return@forEach
-                if (item.name.matches(Regex("pm-(stage|probe)-[0-9a-fA-F-]{36}\\..+"))) return@forEach
+                if (item.name.matches(Regex("pm-(stage|probe)-[0-9a-fA-F-]{36}(-verified)?\\..+"))) return@forEach
                 add(item.reference) { DownloadTaskFileReader.readScanned(context, item.reference, item.name) }
             }
         }

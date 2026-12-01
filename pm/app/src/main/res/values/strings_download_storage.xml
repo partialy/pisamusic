@@ -29,4 +29,7 @@
     <string name="download_storage_retired_artifacts">原保存目录有 %1$d 个待确认或待清理的文件，未自动删除</string>
     <string name="download_storage_legacy_part_pending">历史断点文件待确认清理：%1$s</string>
     <string name="local_music_download_managed">部分文件由下载管理维护或仍待恢复，请到下载管理进行文件删除</string>
+    <string name="download_storage_retry_cleanup">重试残留文件清理</string>
+    <string name="download_storage_cleanup_done">待清理文件已处理</string>
+    <string name="download_storage_cleanup_pending">仍有文件无法确认，请检查原目录及权限</string>
 </resources>

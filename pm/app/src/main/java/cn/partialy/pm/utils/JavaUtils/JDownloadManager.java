@@ -233,7 +233,8 @@ public class JDownloadManager {
                 callback.onPaused(partialFile.length());
                 return;
             }
-            if (stagedFile.exists()) stagedFile.delete();
+            // A private completed-transfer artifact is retained for local recovery.
+            if (stagedFile.exists() && (!new File(downloadDir, ".nomedia").isFile() || isCancelled(taskId))) stagedFile.delete();
             if (isCancelled(taskId) || e instanceof DownloadCancelledException) {
                 if (partialFile.exists()) partialFile.delete();
                 if (!fileAlreadyExisted && file.exists()) {

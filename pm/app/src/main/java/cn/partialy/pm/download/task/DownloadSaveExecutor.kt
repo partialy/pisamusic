@@ -64,7 +64,7 @@ internal class DownloadSaveExecutor(
         } catch (error: Exception) {
             Log.w("DownloadSave", "stage=publish failed task=$taskId", error)
             val message = if (error is SecurityException) "文件夹权限不足，请重新授权"
-                else "保存文件失败，请检查目录、权限和剩余空间"
+                else error.message?.take(240) ?: "保存文件失败，请检查目录、权限和剩余空间"
             withContext(NonCancellable) { repository.failSave(taskId, generation, message) }
         }
     }
@@ -77,13 +77,28 @@ internal class DownloadSaveExecutor(
         if (task.metadataStatus != cn.partialy.pm.download.MetadataWriteStatus.INTERRUPTED) return@withContext null
         val audio = File(task.stagingPath ?: return@withContext null)
         val directory = DownloadStaging.requireOwnedDirectory(context, taskId, requireNotNull(audio.parentFile))
-        check(audio == DownloadStorageNames.directChild(directory, audio.name) && audio.isFile) {
-            "歌曲处理未完成，已保留本地文件，不重新取链"
+        require(audio == DownloadStorageNames.directChild(directory, audio.name))
+        val partial = DownloadStorageNames.directChild(directory, audio.name + ".part")
+        val processing = DownloadStorageNames.directChild(directory, audio.name + ".stage." + audio.extension)
+        // The PROCESSING row is durable before the kernel moves the complete transfer.
+        // Recover only a single candidate, never an ambiguous mixture of files.
+        cn.partialy.pm.download.AudioFileTransaction.recoverPending(directory)
+        check(directory.listFiles()?.none { it.name.endsWith(".pm-repair-journal") } == true) {
+            "歌曲标签处理仍需恢复，已保留本地文件"
         }
-        check(!DownloadStorageNames.directChild(directory, audio.name + ".part").exists() &&
-            !DownloadStorageNames.directChild(directory, audio.name + ".stage." + audio.extension).exists()) {
-            "歌曲处理文件仍需恢复，不重新取链"
+        if (!audio.isFile) {
+            val candidate = listOf(partial, processing).filter { it.isFile }.singleOrNull()
+                ?: error("歌曲处理文件无法确认，已保留")
+            if (candidate == partial) {
+                val expected = task.resumeTotalBytes ?: task.totalBytes
+                check(expected > 0 && candidate.length() == expected && task.downloadedBytes == expected) { "断点文件完整性无法确认" }
+                // Rename to a real extension so the audio parser can inspect the file.
+                Files.move(partial.toPath(), processing.toPath())
+            }
+            check(cn.partialy.pm.download.AudioMetadataVerifier.isReadable(processing)) { "歌曲处理文件无法校验" }
+            Files.move(processing.toPath(), audio.toPath())
         }
+        check(!partial.exists() && !processing.exists()) { "歌曲处理文件仍需恢复，不重新取链" }
         val sidecars = listOf("lrc", "krc", "yrc", "txt").map {
             DownloadStorageNames.directChild(directory, "${audio.nameWithoutExtension}.$it")
         }.filter { it.isFile && it.length() > 0 }
@@ -133,6 +148,9 @@ internal class DownloadSaveExecutor(
             DownloadPublishState.VERIFIED, DownloadPublishState.PUBLISHED)) { "存在归属不确定的保存文件，已保留待处理记录" }
         val backend = registry.backend(entry.destination)
         val ref = requireNotNull(entry.ref)
+        val lease = DownloadReferenceLeases.exclusive(context, listOf(ref.reference)) ?: error("文件正在使用")
+        lease.use {
+        check(!UriRepairJournal.hasUnresolved(context, ref.reference))
         val stat = backend.stat(ref)
         if (stat.availability != DownloadArtifactAvailability.MISSING) {
             check(stat.availability == DownloadArtifactAvailability.AVAILABLE) { "未能确认待清理文件状态" }
@@ -149,6 +167,28 @@ internal class DownloadSaveExecutor(
             check(backend.delete(ref)) { "无法清理保存文件" }
         }
         repository.saveJournal.transition(entry, entry.copy(state = DownloadPublishState.DISCARDED, cleanupPending = false))
+        }
+    }
+
+    /** Retry known retired objects after permission is restored. Unknown objects remain journaled. */
+    suspend fun retryRetired(taskId: String): Boolean = withContext(Dispatchers.IO) {
+        taskCleanupLocks.getOrPut(taskId) { Mutex() }.withLock {
+            val task = repository.find(taskId) ?: return@withLock false
+            if (!task.usesStaging || !task.status.isTerminal) return@withLock false
+            repository.retiredSaveArtifacts(task).forEach { entry ->
+                runCatching { discardEntry(entry) }.onFailure {
+                    Log.w("DownloadSave", "retired cleanup deferred", it)
+                }
+            }
+            val latest = repository.find(taskId) ?: return@withLock false
+            // A migrated old copy cannot be deleted without its original digest. If the user
+            // removed it manually, only clear the old path after an authoritative missing result.
+            val source = latest.targetPath
+            if (source != null && DownloadReadAccess.stat(context, "$source.part").availability == DownloadArtifactAvailability.MISSING) {
+                repository.clearLegacyMigrationSource(latest)
+            }
+            repository.find(taskId)?.let { repository.retiredSaveArtifacts(it).isEmpty() && it.targetPath == null } == true
+        }
     }
 
     /** Cancellation never sweeps a destination or deletes an object with uncertain ownership. */

@@ -115,6 +115,37 @@ class DownloadArtifactPublisherTest {
         assertArrayEquals(byteArrayOf(3), backend.contents["temporary.mp3"])
     }
 
+    @Test fun probeVerifiesRenameAndRemovesOnlyItsOwnObject() {
+        val backend = Backend().apply { contents["manual.txt"] = byteArrayOf(42) }
+        val result = DownloadDirectoryProbe.run(backend)
+        assertTrue(result.usable)
+        assertEquals(true, result.renamed)
+        assertEquals(setOf("manual.txt"), backend.contents.keys)
+        assertArrayEquals(byteArrayOf(42), backend.contents["manual.txt"])
+    }
+
+    @Test fun publishingIntentWithVerifiedOriginalRefCanResume() {
+        val dir = temporary.newFolder()
+        val audio = artifact(dir, "song.mp3", "audio", "audio/mpeg")
+        val backend = Backend()
+        val ref = backend.create("temporary.mp3", "audio/mpeg")
+        backend.contents[ref.reference] = File(dir, audio.fileName).readBytes()
+        val journal = Journal()
+        journal.data["audio"] = DownloadPublishEntry("task", 0, "audio", backend.destination,
+            DownloadPublishState.PUBLISHING, "temporary.mp3", "song.mp3", audio.size, audio.sha256, ref)
+        val output = DownloadArtifactPublisher(journal).publish("task", 0, dir,
+            DownloadStagingManifest(audio, emptyList()), backend, "song.mp3") {}
+        assertEquals("song.mp3", output.audio.reference)
+        assertEquals(1, backend.createCount)
+        assertEquals(DownloadPublishState.PUBLISHED, journal.data["audio"]?.state)
+    }
+
+    @Test fun basenameRespectsUtf8ByteLimit() {
+        val name = DownloadStorageNames.fitBasename("歌曲😀".repeat(100))
+        assertTrue(name.toByteArray(Charsets.UTF_8).size <= 180)
+        assertFalse(name.last().isHighSurrogate())
+    }
+
     @Test fun rejectsUnsafeNamesAndChecksDigest() {
         assertTrue(runCatching { DownloadStorageNames.requireSafe("../other.mp3") }.isFailure)
         assertTrue(runCatching { DownloadStorageNames.requireSafe("a\\b.mp3") }.isFailure)

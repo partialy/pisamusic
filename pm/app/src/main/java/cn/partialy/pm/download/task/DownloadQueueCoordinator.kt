@@ -158,7 +158,7 @@ class DownloadQueueCoordinator @Inject constructor(
                                 existing.qualityKey == qualityKey && existing.status == DownloadTaskStatus.COMPLETED &&
                                 missingEvidence[existing.id] != existing
                         }
-                        if (completed.any { it.finalReference?.let { ref -> DownloadReadAccess.stat(context, ref).availability == DownloadArtifactAvailability.AVAILABLE } == true }) {
+                        if (completed.any { DownloadTaskAvailability.stat(context, it).availability == DownloadArtifactAvailability.AVAILABLE }) {
                             completedSkipped += key
                         } else if (completed.isNotEmpty()) inaccessibleSkipped += key
                     } else {
@@ -301,16 +301,53 @@ class DownloadQueueCoordinator @Inject constructor(
             if (queued != null) queue.send(SaveRequest(queued.id, queued.attemptGeneration))
             return@withLock DownloadEnqueueSummary(if (queued != null) setOf(key) else emptySet(), emptySet(), if (queued == null) setOf(key) else emptySet())
         }
-        if (current?.status == DownloadTaskStatus.FAILED && current.targetPath?.let { AudioMetadataVerifier.isReadable(File(it)) } == true) {
+        if (current?.status == DownloadTaskStatus.FAILED && !current.usesStaging && current.targetPath?.let { AudioMetadataVerifier.isReadable(File(it)) } == true) {
             repairer.get().repairSelected(setOf(current.id))
             val restored = repository.find(current.id)?.status == DownloadTaskStatus.COMPLETED
             return@withLock DownloadEnqueueSummary(if (restored) setOf(key) else emptySet(), emptySet(), if (restored) emptySet() else setOf(key))
         }
         val missing = current?.takeIf { it.status == DownloadTaskStatus.COMPLETED &&
-            it.finalReference?.let { ref -> DownloadReadAccess.stat(context, ref).availability == DownloadArtifactAvailability.MISSING } == true }
-        val success = current != null && current.status.isTerminal &&
+            DownloadTaskAvailability.stat(context, it).availability == DownloadArtifactAvailability.MISSING }
+        val success = if (missing != null && stagedDownloadsEnabled) enqueueReplacement(missing)
+        else current != null && current.status.isTerminal &&
             DownloadResumePolicy.canRequeue(current.status.name, missing != null) && resumeTask(current, missing)
         DownloadEnqueueSummary(if (success) setOf(key) else emptySet(), emptySet(), if (success) emptySet() else setOf(key))
+    }
+
+    /** A confirmed missing final object starts a new download, preserving the old ownership journal. */
+    private suspend fun enqueueReplacement(missing: DownloadTask): Boolean = withContext(Dispatchers.IO) {
+        try {
+            if (repository.find(missing.id) != missing ||
+                DownloadTaskAvailability.stat(context, missing).availability != DownloadArtifactAvailability.MISSING) return@withContext false
+            val choice = playbackQualityChoiceFromKey(missing.qualityKey) ?: return@withContext false
+            if (!choice.canDownload(missing.source) || !MusicSourceRuntime.can(missing.source, MusicCapability.DOWNLOAD)) return@withContext false
+            val song = SongInfo(missing.songId, missing.source, missing.title, missing.artist, missing.coverUrl,
+                album = missing.album, musicServiceExtra = missing.musicServiceExtra)
+            val destination = DownloadPathManager.getDestination(context)
+            check(DownloadDirectoryProbe.run(DownloadStorageRegistry(context).backend(destination), context).usable)
+            val evidence = confirmedMissing(song, missing.qualityKey)
+            if (evidence[missing.id] != missing) return@withContext false
+            val task = repository.enqueueTask(song, missing.qualityKey, destination = destination, confirmedMissing = evidence)
+                ?: return@withContext false
+            val request = Request(task.id, song, choice, task.attemptGeneration, exactQuality = true)
+            requests[task.id] = request
+            queue.send(request)
+            true
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            Log.w("DownloadQueue", "replacement download preflight failed", e)
+            false
+        }
+    }
+
+    suspend fun retryCleanup(taskId: String): Boolean = withContext(Dispatchers.IO) {
+        executions[taskId]?.join()
+        val task = repository.find(taskId) ?: return@withContext false
+        if (!task.usesStaging || !task.status.isTerminal) return@withContext false
+        if (task.status == DownloadTaskStatus.COMPLETED) saveExecutor.finishCommitted(taskId, task.attemptGeneration)
+        if (task.status == DownloadTaskStatus.CANCELLED) saveExecutor.discardCancelled(taskId, task.attemptGeneration)
+        val retiredCleaned = saveExecutor.retryRetired(taskId)
+        repository.find(taskId)?.let { retiredCleaned && it.stagingPath == null && it.stagingManifestJson == null } == true
     }
 
     /** No network path is reachable from this operation. */
@@ -336,7 +373,7 @@ class DownloadQueueCoordinator @Inject constructor(
         repository.tasks.value.filter {
             it.status == DownloadTaskStatus.COMPLETED && it.source == song.type &&
                 it.songId == song.id && it.qualityKey == qualityKey &&
-                it.finalReference?.let { ref -> DownloadReadAccess.stat(context, ref).availability == DownloadArtifactAvailability.MISSING } == true
+                DownloadTaskAvailability.stat(context, it).availability == DownloadArtifactAvailability.MISSING
         }.associateBy { it.id }
 
     private suspend fun resolveViaServer(request: Request): ResolvedDownloadUrl {
@@ -357,7 +394,11 @@ class DownloadQueueCoordinator @Inject constructor(
     private suspend fun execute(request: Request) {
         try {
             repository.find(request.taskId)?.takeIf { it.usesStaging }?.let { task ->
-                DownloadStorageRegistry(context).backend(DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson))).checkDirectory()
+                val backend = DownloadStorageRegistry(context).backend(DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson)))
+                if (request.exactQuality || task.serverDownloadBatchId == null) {
+                    val probe = DownloadDirectoryProbe.run(backend, context)
+                    check(probe.usable) { probe.error ?: "下载目录检测失败" }
+                } else backend.checkDirectory()
                 val existing = task.stagingPath?.let(::File)
                 val directory = if (existing != null) DownloadStaging.requireOwnedDirectory(context, task.id, requireNotNull(existing.parentFile))
                     else DownloadStaging.directory(context, task.id)
@@ -559,7 +600,7 @@ class DownloadQueueCoordinator @Inject constructor(
                         override fun onCancelled() { repository.withAttempt(id, request.generation) { repository.markCancelled(id) }; finished.complete(Unit) }
                         override fun onFailure(e: Exception) {
                             refreshUrl = urlAttempt == 0 && listOf("HTTP 401", "HTTP 403", "HTTP 404").any { e.message?.contains(it) == true }
-                            if (!refreshUrl) repository.settleStoppedFailure(id, request.generation, DownloadFailureKind.STORAGE.description)
+                            if (!refreshUrl && !(task.usesStaging && repository.find(id)?.status == DownloadTaskStatus.PROCESSING)) repository.settleStoppedFailure(id, request.generation, DownloadFailureKind.STORAGE.description)
                             finished.complete(Unit)
                         }
                     },
@@ -583,7 +624,10 @@ class DownloadQueueCoordinator @Inject constructor(
                     }
                     break
                 }
-                if (!refreshUrl) break
+                if (!refreshUrl) {
+                    if (task.usesStaging && repository.find(id)?.status == DownloadTaskStatus.PROCESSING) repository.markStagingRecoveryNeeded(id, request.generation)
+                    break
+                }
                 if (repository.find(id)?.status != DownloadTaskStatus.DOWNLOADING) {
                     if (repository.find(id)?.status == DownloadTaskStatus.PAUSING) repository.markPaused(id, request.generation)
                     break

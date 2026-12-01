@@ -133,7 +133,8 @@ data class DownloadStagingManifest(
             val lyricArtifacts = sidecars.distinct().map {
                 val extension = it.extension.lowercase()
                 require(extension in setOf("lrc", "krc", "yrc", "txt") && it.nameWithoutExtension == audio.nameWithoutExtension) { "歌词文件名称不匹配" }
-                captureOne(it, "lyric:$extension", "text/plain")
+                // Unknown lyric suffixes must not acquire an automatic .txt extension.
+                captureOne(it, "lyric:$extension", if (extension == "txt") "text/plain" else "application/octet-stream")
             }
             return DownloadStagingManifest(audioArtifact, lyricArtifacts)
         }

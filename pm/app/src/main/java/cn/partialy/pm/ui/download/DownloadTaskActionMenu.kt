@@ -21,6 +21,7 @@ object DownloadTaskActionMenu {
         onDetails: () -> Unit,
         onDelete: () -> Unit,
         onRetry: () -> Unit,
+        onCleanup: (() -> Unit)? = null,
     ): BottomSheetDialog {
         val items = mutableListOf<ActionMenuItem>()
         if (task.status == DownloadTaskStatus.COMPLETED && file.readable) {
@@ -35,6 +36,7 @@ object DownloadTaskActionMenu {
                 if (!task.usesStaging || task.finalArtifact?.kind in setOf(cn.partialy.pm.download.storage.DownloadArtifactKind.MEDIA_STORE, cn.partialy.pm.download.storage.DownloadArtifactKind.LEGACY_FILE)) items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
             }
         }
+        onCleanup?.let { items += ActionMenuItem(R.drawable.ic_delete_24, activity.getString(R.string.download_storage_retry_cleanup), onClick = it) }
         items += ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.download_details_title), onClick = onDetails)
         items += ActionMenuItem(R.drawable.ic_delete_24, activity.getString(R.string.delete), R.color.pm_dialog_danger, onClick = onDelete)
         return ActionMenuBottomSheet.show(activity, items, bindHeader = { root ->

@@ -221,6 +221,7 @@ class DownloadManagementActivity : BaseActivity() {
             onDetails = { withTaskFile(id) { latest, fresh -> actionDialog = DownloadTaskDetailDialog.show(this, latest, fresh) } },
             onDelete = { showDeleteConfirmation { setOf(id) } },
             onRetry = { retry(id) },
+            onCleanup = if (task.usesStaging && task.status.isTerminal) {{ retryCleanup(id) }} else null,
         )
     }
     private fun playLocal(task: DownloadTask, file: DownloadTaskFileInfo) {
@@ -288,6 +289,13 @@ class DownloadManagementActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("save_target_task_id", saveTargetTaskId)
         super.onSaveInstanceState(outState)
+    }
+
+    private fun retryCleanup(id: String) {
+        lifecycleScope.launch {
+            if (coordinator.retryCleanup(id)) PmMessage.success(this@DownloadManagementActivity, R.string.download_storage_cleanup_done)
+            else PmMessage.warning(this@DownloadManagementActivity, R.string.download_storage_cleanup_pending)
+        }
     }
 
     private fun retry(id: String) {

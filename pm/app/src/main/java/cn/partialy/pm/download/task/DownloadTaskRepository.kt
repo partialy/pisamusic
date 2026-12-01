@@ -204,7 +204,11 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     fun updateServerBatch(taskId: String, generation: Long, batchId: String) {
-        update(taskId, generation) { it.copy(serverDownloadBatchId = batchId) }
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.PREPARING) return
+            commitDurableLocked(task, task.copy(serverDownloadBatchId = batchId))
+        }
     }
 
     fun updateQuality(taskId: String, qualityKey: String) {
@@ -394,7 +398,17 @@ class DownloadTaskRepository @Inject constructor(
                 continue
             }
             awaitExecution(id)
-            if (initial.status == DownloadTaskStatus.CANCELLED && initial.stagingPath != null) {
+            if (initial.status == DownloadTaskStatus.FAILED && initial.stagingPath != null) {
+                // Explicit history removal also discards private work, but never public artifacts
+                // without the same cancellation journal and ownership checks.
+                synchronized(stateLock) {
+                    val latest = find(id)
+                    if (latest == initial && id !in removingIds && id !in removedIds) {
+                        commitDurableLocked(latest, latest.copy(status = DownloadTaskStatus.CANCELLED))
+                    }
+                }
+            }
+            if (find(id)?.let { it.status == DownloadTaskStatus.CANCELLED && it.stagingPath != null } == true) {
                 cleanupCancelledStaging(id, initial.attemptGeneration)
             }
             val task = synchronized(stateLock) {
