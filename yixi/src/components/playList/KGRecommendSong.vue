@@ -7,7 +7,7 @@
       <n-image preview-disabled :src="cover" lazy />
     </div>
     <div class="info">
-      <div class="name">{{ props.song.name }}</div>
+      <div class="name"><SongTitle :name="props.song.name" :song="props.song" /></div>
       <div class="singer">{{props.song.singer}}</div>
     </div>
     <div class="operate">
@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { PlaylistPlayIcon, CollectIcon, MoreIcon } from "@/icons";
 import type { Song } from "@/types/song";
 import { getSongCover } from "@/utils/common";

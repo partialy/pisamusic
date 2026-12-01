@@ -52,7 +52,7 @@
             </button>
           </div>
           <div class="song-info">
-            <div class="song-name" :title="song.name">{{ song.name }}</div>
+            <div class="song-name" :title="song.name"><SongTitle :name="song.name" :song="song" /></div>
             <div class="song-meta" :title="song.album ? `${song.singer} · ${song.album}` : song.singer">
               <span>{{ song.singer }}</span>
               <template v-if="song.album">
@@ -97,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 
 defineOptions({ name: "RecommendSongPage" });

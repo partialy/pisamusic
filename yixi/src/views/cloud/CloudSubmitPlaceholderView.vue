@@ -341,7 +341,7 @@
 
             <div class="history-info-box">
               <div class="history-title-row">
-                <span class="history-title">{{ item.title || "未命名歌曲" }}</span>
+                <span class="history-title"><SongTitle :name="item.title || '未命名歌曲'" :song="{ source: 'cloud' }" /></span>
                 <span class="status-badge" :class="getStatusBadgeClass(item.status)">
                   <span class="badge-dot"></span>
                   {{ getStatusText(item.status) }}
@@ -470,6 +470,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { storeToRefs } from "pinia";

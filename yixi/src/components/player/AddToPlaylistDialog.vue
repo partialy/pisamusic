@@ -3,7 +3,7 @@
     <div class="song-line">
       <img :src="coverUrl" :alt="song?.name || ''" />
       <div class="song-info">
-        <div class="song-name">{{ targets.length > 1 ? `已选择 ${targets.length} 首歌曲` : song?.name || '未知歌曲' }}</div>
+        <div class="song-name"><SongTitle :name="targets.length > 1 ? `已选择 ${targets.length} 首歌曲` : song?.name || '未知歌曲'" :song="targets.length > 1 ? null : song" /></div>
         <div class="song-meta">重复歌曲将自动跳过，请选择添加目标</div>
       </div>
     </div>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, toRaw } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import { ChevronRight, Folder, ListMusic, ListPlus, Plus, X } from "lucide-vue-next";

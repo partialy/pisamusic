@@ -68,10 +68,10 @@
                         class="marquee-inner"
                         :class="{ 'is-playing': isPlaying }"
                     >
-                        <span ref="titleTextRef" class="marquee-text">{{ songName || '未播放' }}</span>
+                        <span ref="titleTextRef" class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" marquee /></span>
                         <template v-if="isTitleOverflowing">
                             <span class="marquee-gap"></span>
-                            <span class="marquee-text">{{ songName || '未播放' }}</span>
+                            <span class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" marquee /></span>
                             <span class="marquee-gap"></span>
                         </template>
                     </div>
@@ -179,6 +179,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { NIcon } from 'naive-ui';
 import { Disc3, Settings } from 'lucide-vue-next';
@@ -284,7 +285,7 @@ const checkTitleOverflow = async () => {
     }
 };
 
-watch(() => songName.value, () => {
+watch(() => [songName.value, currentSong.value?.source, currentSong.value?.showKuwoMusicServiceLabel], () => {
     void checkTitleOverflow();
 });
 
