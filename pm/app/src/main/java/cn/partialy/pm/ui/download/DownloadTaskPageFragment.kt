@@ -29,6 +29,7 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
         binding = views
         val host = requireActivity() as DownloadManagementActivity
         val adapter = DownloadTaskAdapter(
+            scope = viewLifecycleOwner.lifecycleScope,
             onTaskClick = { if (model.state.value.editing) model.toggle(it.id) else host.onDownloadTaskClick(it.id) },
             onTaskLongClick = { model.edit(true, it) },
             onTrailingClick = { host.onDownloadTaskTrailingClick(it.id) },

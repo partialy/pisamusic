@@ -256,9 +256,11 @@ abstract class BaseDownloadActivity : BaseActivity() {
                         PmMessage.success(this@BaseDownloadActivity, R.string.download_queue_added_single)
                     songs.size == 1 && summary.skippedKeys.isNotEmpty() -> {
                         val key = summary.skippedKeys.first()
-                        val text = if (key in summary.completedSkippedKeys) {
-                            R.string.download_queue_already_completed
-                        } else R.string.download_queue_already_queued
+                        val text = when (key) {
+                            in summary.inaccessibleSkippedKeys -> R.string.download_queue_existing_inaccessible
+                            in summary.completedSkippedKeys -> R.string.download_queue_already_completed
+                            else -> R.string.download_queue_already_queued
+                        }
                         PmMessage.info(this@BaseDownloadActivity, text)
                     }
                     summary.enqueuedKeys.isNotEmpty() -> PmMessage.success(this@BaseDownloadActivity, message)

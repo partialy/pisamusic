@@ -204,8 +204,7 @@ class DownloadManagementActivity : BaseActivity() {
             PmMessage.warning(this, R.string.listen_together_local_unsupported)
             return
         }
-        val target = task.targetPath?.let(::File)
-        if (task.status != DownloadTaskStatus.COMPLETED || !file.readable || target?.isFile != true || !target.canRead()) {
+        if (task.status != DownloadTaskStatus.COMPLETED || !file.readable || task.finalReference != file.song.id) {
             PmMessage.warning(this, R.string.download_ui_file_unplayable)
             return
         }

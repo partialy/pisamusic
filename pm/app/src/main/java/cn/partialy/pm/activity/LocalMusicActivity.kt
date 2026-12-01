@@ -42,7 +42,7 @@ import cn.partialy.pm.ui.local.LocalFragmentStateAdapter
 import cn.partialy.pm.ui.local.viewModels.DownloadedMusicViewModel
 import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
-import cn.partialy.pm.utils.DownloadManager
+import cn.partialy.pm.download.task.DownloadedMusicCatalog
 import cn.partialy.pm.utils.LocalSongProvider
 import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
@@ -58,7 +58,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private lateinit var binding: ActivityLocalMusicBinding
     private val localMusicViewModel by lazy { ViewModelProvider(this)[LocalMusicViewModel::class.java] }
     private val downloadedViewModel by lazy { ViewModelProvider(this)[DownloadedMusicViewModel::class.java] }
-    private val downloadManager: DownloadManager = DownloadManager.getInstance(context = this)
+    @Inject lateinit var downloadedMusicCatalog: DownloadedMusicCatalog
     private val localSongs = mutableListOf<SongInfo>()
     private val downloadedSongs = mutableListOf<SongInfo>()
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
@@ -367,7 +367,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun queryDownloadedMusic(): List<SongInfo> {
-        return downloadManager.getDownloadedFiles()
+        return downloadedMusicCatalog.load()
     }
 
     private fun queryLocalMusic(): List<SongInfo> {

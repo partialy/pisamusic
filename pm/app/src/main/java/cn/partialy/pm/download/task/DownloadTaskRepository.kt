@@ -37,6 +37,7 @@ class DownloadTaskRepository @Inject constructor(
 ) {
     private val helper = DownloadTaskDbOpenHelper(context)
     internal val saveJournal = SqliteDownloadSaveJournal(helper)
+    internal fun uncommittedDownloadArtifacts() = saveJournal.uncommittedEntries()
     private val databaseDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + databaseDispatcher)
     private val stateLock = Any()
@@ -59,16 +60,16 @@ class DownloadTaskRepository @Inject constructor(
 
     fun find(taskId: String): DownloadTask? = tasks.value.firstOrNull { it.id == taskId }
 
-    fun canEnqueue(song: SongInfo, qualityKey: String): Boolean = synchronized(stateLock) {
+    fun canEnqueue(song: SongInfo, qualityKey: String, confirmedMissing: Map<String, DownloadTask> = emptyMap()): Boolean = synchronized(stateLock) {
         _tasks.value.none {
             it.source == song.type && it.songId == song.id && it.qualityKey == qualityKey &&
-                (it.status.isActive || (it.status == DownloadTaskStatus.COMPLETED && (it.finalRefJson != null || it.targetPath?.let(::File)?.isFile == true)))
+                (it.status.isActive || (it.status == DownloadTaskStatus.COMPLETED && confirmedMissing[it.id] != it))
         }
     }
 
     /** 原子发布排队任务，避免重复点击创建双份。 */
-    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null, destination: DownloadDestination? = null): DownloadTask? = synchronized(stateLock) {
-        if (!canEnqueue(song, qualityKey)) return@synchronized null
+    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null, destination: DownloadDestination? = null, confirmedMissing: Map<String, DownloadTask> = emptyMap()): DownloadTask? = synchronized(stateLock) {
+        if (!canEnqueue(song, qualityKey, confirmedMissing)) return@synchronized null
         createTask(song, qualityKey, taskId, serverBatchId, destination)
     }
 
@@ -118,9 +119,9 @@ class DownloadTaskRepository @Inject constructor(
         cn.partialy.pm.download.DownloadResumePolicy.acceptsGeneration(generation, find(taskId)?.attemptGeneration ?: -1, taskId in removingIds || taskId in removedIds)
     }
 
-    fun requeue(taskId: String): DownloadTask? = synchronized(stateLock) {
+    fun requeue(taskId: String, confirmedMissing: DownloadTask? = null): DownloadTask? = synchronized(stateLock) {
         val task = find(taskId) ?: return@synchronized null
-        if (taskId in removingIds || taskId in removedIds || !cn.partialy.pm.download.DownloadResumePolicy.canRequeue(task.status.name, task.status == DownloadTaskStatus.COMPLETED && task.targetPath?.let { !File(it).exists() } == true)) return@synchronized null
+        if (taskId in removingIds || taskId in removedIds || !cn.partialy.pm.download.DownloadResumePolicy.canRequeue(task.status.name, task.status == DownloadTaskStatus.COMPLETED && task == confirmedMissing)) return@synchronized null
         // Saving work is retried by the separate save queue. Do not re-fetch a complete local file.
         if (task.usesStaging && (task.stagingManifestJson != null || task.finalRefJson != null ||
                 (task.status == DownloadTaskStatus.CANCELLED && task.stagingPath != null))) return@synchronized null
@@ -161,12 +162,12 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** 仅移除尚未取得文件所有权的重复占位行，不触碰已有任务/文件及暂停意图。 */
-    fun discardResolvedDuplicate(taskId: String, generation: Long): Boolean = synchronized(stateLock) {
+    fun discardResolvedDuplicate(taskId: String, generation: Long, confirmedMissing: Map<String, DownloadTask> = emptyMap()): Boolean = synchronized(stateLock) {
         val current = find(taskId) ?: return@synchronized false
         if (!matches(taskId, generation) || current.workPath != null || !current.status.hasUnfinishedIntent) return@synchronized false
         val duplicate = _tasks.value.any { other ->
             other.id != current.id && other.source == current.source && other.songId == current.songId && other.qualityKey == current.qualityKey &&
-                (other.status.hasUnfinishedIntent || (other.status == DownloadTaskStatus.COMPLETED && (other.finalRefJson != null || other.targetPath?.let(::File)?.isFile == true))) && cn.partialy.pm.download.DownloadResumePolicy.resolvedDuplicateWins(false, other.workPath != null || other.finalRefJson != null, current.createdAt, current.id, other.createdAt, other.id)
+                (other.status.hasUnfinishedIntent || (other.status == DownloadTaskStatus.COMPLETED && confirmedMissing[other.id] != other)) && cn.partialy.pm.download.DownloadResumePolicy.resolvedDuplicateWins(false, other.workPath != null || other.finalRefJson != null, current.createdAt, current.id, other.createdAt, other.id)
         }
         if (!duplicate) return@synchronized false
         removedIds += taskId

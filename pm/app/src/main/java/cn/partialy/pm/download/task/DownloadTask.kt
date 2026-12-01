@@ -1,6 +1,8 @@
 package cn.partialy.pm.download.task
 
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.download.storage.DownloadArtifactRef
+import org.json.JSONArray
 
 enum class DownloadTaskStatus {
     QUEUED,
@@ -69,6 +71,11 @@ data class DownloadTask(
 ) {
     val usesStaging: Boolean get() = destinationSnapshotJson != null
     val workPath: String? get() = if (usesStaging) stagingPath else targetPath
+    val finalArtifact: DownloadArtifactRef? get() = finalRefJson?.let { runCatching { DownloadArtifactRef.decode(it) }.getOrNull() }
+    val finalReference: String? get() = if (usesStaging) finalArtifact?.reference else targetPath
+    val finalSidecars: List<DownloadArtifactRef> get() = finalSidecarRefsJson?.let { raw ->
+        runCatching { val array = JSONArray(raw); List(array.length()) { DownloadArtifactRef.decode(array.getJSONObject(it).toString()) } }.getOrNull()
+    }.orEmpty()
 }
 
 data class DownloadTaskRemovalResult(

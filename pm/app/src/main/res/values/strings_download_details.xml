@@ -34,4 +34,7 @@
     <string name="download_details_source_kw">酷我</string>
     <string name="download_details_source_cloud">云盘</string>
     <string name="download_details_source_local">本地</string>
+    <string name="download_details_file_permission">文件访问权限不足，请重新授权</string>
+    <string name="download_details_volume_unavailable">存储设备暂不可用</string>
+    <string name="download_details_file_unknown">暂无法确认文件状态，请检查目录或访问权限</string>
 </resources>

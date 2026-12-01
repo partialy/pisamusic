@@ -17,6 +17,11 @@ internal class SqliteDownloadSaveJournal(private val helper: DownloadTaskDbOpenH
             buildList { while (cursor.moveToNext()) add(cursor.toEntry()) }
         }
 
+    fun uncommittedEntries(): List<DownloadPublishEntry> = helper.readableDatabase.query(TABLE, null,
+        "state NOT IN ('COMMITTED','CLEANED','DISCARDED')", null, null, null, null).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.toEntry()) }
+    }
+
     override fun insertIntent(entry: DownloadPublishEntry) {
         require(entry.state == DownloadPublishState.INTENT && entry.ref == null)
         helper.writableDatabase.insertOrThrow(TABLE, null, entry.values())
