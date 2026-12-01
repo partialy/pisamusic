@@ -5,6 +5,32 @@ import { fetchDynamicConfig } from "../utils/dynamicConfig";
 
 type RedeemResult = { rewardType: "vip" | "extra_downloads"; rewardAmount: number };
 
+let cachedRedeemRuleHtml: string | null = null;
+let inflightRedeemRule: Promise<string | null> | null = null;
+
+async function readRedeemRuleHtml(signal: AbortSignal): Promise<string | null> {
+  if (cachedRedeemRuleHtml !== null) {
+    return cachedRedeemRuleHtml;
+  }
+  if (inflightRedeemRule) {
+    return inflightRedeemRule;
+  }
+  const task = fetchDynamicConfig("redeem_rule", "html", signal).then((html) => {
+    if (typeof html === "string") {
+      cachedRedeemRuleHtml = html;
+    }
+    return html;
+  });
+  inflightRedeemRule = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightRedeemRule === task) {
+      inflightRedeemRule = null;
+    }
+  }
+}
+
 export function useRedeem() {
   const { isPreview, profile: preview } = useAdminPreviewContext();
   const [profile, setProfile] = useState<HostUserProfile | null>(null);
@@ -28,7 +54,7 @@ export function useRedeem() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchDynamicConfig("redeem_rule", "html", controller.signal)
+    void readRedeemRuleHtml(controller.signal)
       .then((html) => { if (!controller.signal.aborted) setRules(html ?? ""); })
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setRulesLoading(false); });

@@ -17,25 +17,34 @@ function errorMessage(error:unknown){
   if(error instanceof HostProxyError){if(error.httpStatus===404)return "该问题不存在或已隐藏";if(["PROXY_DISABLED","ORIGIN_NOT_ALLOWED","PATH_NOT_ALLOWED","METHOD_NOT_ALLOWED"].includes(error.code))return "当前页面接口尚未授权，请联系管理员";}
   return error instanceof Error?error.message:"加载失败，请重试";
 }
-async function readList(keyword:string,offset:number):Promise<Page>{
+let cachedFaqFirstPage: Page | null = null;
+const cachedFaqDetails = new Map<string, FaqDetail>();
+
+async function readList(keyword:string,offset:number,forceRefresh=false):Promise<Page>{
   if(getAdminPreviewState().authorized){const term=keyword.toLowerCase();const items=PREVIEW.filter(r=>(r.title+" "+r.answerHtml+" "+JSON.stringify(r.content)).toLowerCase().includes(term));return {list:items.slice(offset,offset+LIMIT).map(({content,...item})=>item),total:items.length,offset,limit:LIMIT,hasMore:offset+LIMIT<items.length};}
-  return requestHostSystemApi<Page>({method:"GET",path:"/api/v1/biss/faq/list?"+new URLSearchParams({offset:String(offset),limit:String(LIMIT),keyword})});
+  if(!forceRefresh&&keyword===""&&offset===0&&cachedFaqFirstPage){return cachedFaqFirstPage;}
+  const page=await requestHostSystemApi<Page>({method:"GET",path:"/api/v1/biss/faq/list?"+new URLSearchParams({offset:String(offset),limit:String(LIMIT),keyword})});
+  if(keyword===""&&offset===0){cachedFaqFirstPage=page;}
+  return page;
 }
-async function readDetail(id:string):Promise<FaqDetail>{
+async function readDetail(id:string,forceRefresh=false):Promise<FaqDetail>{
   if(!UUID.test(id))throw new Error("问题标识不合法");
   if(getAdminPreviewState().authorized){const item=PREVIEW.find(r=>r.id===id);if(!item)throw new Error("该问题不存在或已隐藏");return item;}
-  return requestHostSystemApi<FaqDetail>({method:"GET",path:"/api/v1/biss/faq/detail?id="+encodeURIComponent(id)});
+  if(!forceRefresh){const cached=cachedFaqDetails.get(id);if(cached)return cached;}
+  const detail=await requestHostSystemApi<FaqDetail>({method:"GET",path:"/api/v1/biss/faq/detail?id="+encodeURIComponent(id)});
+  cachedFaqDetails.set(id,detail);
+  return detail;
 }
 export function useFaqList(){
   const location=useLocation(),navigate=useNavigate();
   const keyword=(new URLSearchParams(location.search).get("faqKeyword")??"").slice(0,100);
   const [items,setItems]=useState<FaqListItem[]>([]),[total,setTotal]=useState(0),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[loadingMore,setLoadingMore]=useState(false),[error,setError]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({});
   const generation=useRef(0),pending=useRef(false),offset=useRef(0);
-  const fetchPage=useCallback(async(append:boolean,current:number)=>{
+  const fetchPage=useCallback(async(append:boolean,current:number,forceRefresh=false)=>{
     if(pending.current)return;
     pending.current=true;setError("");if(append)setLoadingMore(true);else setLoading(true);
     try{
-      const page=await readList(keyword.trim(),append?offset.current:0);
+      const page=await readList(keyword.trim(),append?offset.current:0,forceRefresh);
       if(generation.current!==current)return;
       offset.current=page.offset+page.list.length;setTotal(page.total);setHasMore(page.hasMore&&page.list.length>0);
       setItems(prev=>{const rows=append?[...prev,...page.list]:page.list;return [...new Map(rows.map(r=>[r.id,r])).values()];});
@@ -51,12 +60,12 @@ export function useFaqList(){
   }
   function openArticle(id:string){navigate({pathname:"/docs/"+encodeURIComponent(id),search:location.search},{state:{fromFaqList:true}});}
   const toggle=(id:string)=>setExpanded(prev=>({...prev,[id]:!prev[id]}));
-  const reload=()=>{reset();void fetchPage(false,generation.current);};
+  const reload=()=>{reset();void fetchPage(false,generation.current,true);};
   const loadMore=()=>{if(hasMore&&!loading)void fetchPage(true,generation.current);};
   return {keyword,setKeyword,items,total,hasMore,loading,loadingMore,error,expanded,toggle,openArticle,reload,loadMore};
 }
 export function useFaqDetail(id:string){
   const [detail,setDetail]=useState<FaqDetail|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[attempt,setAttempt]=useState(0);
-  useEffect(()=>{let active=true;setDetail(null);setLoading(true);setError("");void readDetail(id).then(data=>{if(active)setDetail(data);}).catch(e=>{if(active)setError(errorMessage(e));}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[id,attempt]);
+  useEffect(()=>{let active=true;setDetail(null);setLoading(true);setError("");void readDetail(id,attempt>0).then(data=>{if(active)setDetail(data);}).catch(e=>{if(active)setError(errorMessage(e));}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[id,attempt]);
   return {detail,loading,error,reload:()=>setAttempt(n=>n+1)};
 }

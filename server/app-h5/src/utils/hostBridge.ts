@@ -446,16 +446,55 @@ function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
   };
 }
 
+let profileGeneration = 0;
+let profileCacheInitialized = false;
+let cachedUserProfile: { generation: number; value: HostUserProfile | null } | null = null;
+let inflightUserProfile: { generation: number; promise: Promise<HostUserProfile | null> } | null = null;
+
+function ensureProfileCacheListener() {
+  if (profileCacheInitialized || typeof window === "undefined") return;
+  profileCacheInitialized = true;
+  window.addEventListener("pmAuthChanged", () => {
+    profileGeneration++;
+    cachedUserProfile = null;
+    inflightUserProfile = null;
+  });
+}
+
 /** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
 export async function getHostUserProfile(): Promise<HostUserProfile | null> {
+  ensureProfileCacheListener();
   const bridge = getDataHostBridge();
   if (!bridge || typeof bridge.getUserProfile !== "function") return null;
-  try {
-    const result = await bridge.getUserProfile();
-    return normalizeUserProfile(result);
-  } catch {
-    return null;
+
+  const gen = profileGeneration;
+  if (cachedUserProfile && cachedUserProfile.generation === gen) {
+    return cachedUserProfile.value;
   }
+  if (inflightUserProfile && inflightUserProfile.generation === gen) {
+    return inflightUserProfile.promise;
+  }
+
+  let task!: Promise<HostUserProfile | null>;
+  task = (async () => {
+    try {
+      const result = await bridge.getUserProfile!();
+      const normalized = normalizeUserProfile(result);
+      if (profileGeneration === gen) {
+        cachedUserProfile = { generation: gen, value: normalized };
+      }
+      return normalized;
+    } catch {
+      return null;
+    } finally {
+      if (inflightUserProfile?.promise === task) {
+        inflightUserProfile = null;
+      }
+    }
+  })();
+
+  inflightUserProfile = { generation: gen, promise: task };
+  return task;
 }
 
 /** 统一调度宿主异步回调或 Promise 直返，并管理超时清理。 */

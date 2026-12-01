@@ -155,13 +155,21 @@ export function useCheckin() {
 
   useEffect(() => {
     if (isPreview) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAuthChanged = () => {
-      setSuccessTip("");
-      setSelectedDayLog(null);
-      void reload();
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        setSuccessTip("");
+        setSelectedDayLog(null);
+        void reload();
+      }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
-    return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("pmAuthChanged", onAuthChanged);
+    };
   }, [isPreview, reload]);
 
   const activeProfile: HostUserProfile | null = isPreview

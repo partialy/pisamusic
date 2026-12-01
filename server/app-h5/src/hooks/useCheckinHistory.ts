@@ -104,11 +104,19 @@ export function useCheckinHistory() {
 
   useEffect(() => {
     if (isPreview) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAuthChanged = () => {
-      void fetchPage(0, false);
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void fetchPage(0, false);
+      }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
-    return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("pmAuthChanged", onAuthChanged);
+    };
   }, [isPreview, fetchPage]);
 
   return {

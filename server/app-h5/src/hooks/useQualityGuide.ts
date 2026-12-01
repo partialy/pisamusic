@@ -33,6 +33,32 @@ type MusicSources = {
   qualities: Record<string, Array<{ key: string; label: string }>>;
 };
 
+let cachedMusicSourcesConfig: MusicSources | null = null;
+let inflightMusicSourcesPromise: Promise<MusicSources> | null = null;
+
+async function readMusicSourcesConfig(forceRefresh: boolean, signal?: AbortSignal): Promise<MusicSources> {
+  if (!forceRefresh && cachedMusicSourcesConfig) {
+    return cachedMusicSourcesConfig;
+  }
+  if (!forceRefresh && inflightMusicSourcesPromise) {
+    return inflightMusicSourcesPromise;
+  }
+  const task = requestHostPublicApi<MusicSources>("/api/config/h5-music-sources", signal).then((config) => {
+    if (config?.sources && config?.qualities) {
+      cachedMusicSourcesConfig = config;
+    }
+    return config;
+  });
+  inflightMusicSourcesPromise = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightMusicSourcesPromise === task) {
+      inflightMusicSourcesPromise = null;
+    }
+  }
+}
+
 export function useQualityGuide() {
   const [sourceTab, setSourceTab] = useState<QualityTabKey>("all");
   const [sources, setSources] = useState<SourceMeta[]>([]);
@@ -46,7 +72,7 @@ export function useQualityGuide() {
     setError("");
     void (async () => {
       try {
-        const config = await requestHostPublicApi<MusicSources>("/api/config/h5-music-sources", controller.signal);
+        const config = await readMusicSourcesConfig(reloadKey > 0, controller.signal);
         if (!config?.sources || !config.qualities) throw new Error("音源配置加载失败");
         const next = Object.entries(config.sources)
           .filter(([, source]) => source.enabled === true)

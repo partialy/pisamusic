@@ -60,6 +60,34 @@ function readGainMethods(content: string): GainMethod[] {
   });
 }
 
+let cachedGainMethodContent: string | null = null;
+let hasCachedGainMethod = false;
+let inflightGainMethod: Promise<string | null> | null = null;
+
+async function readGainMethodConfig(forceRefresh: boolean, signal: AbortSignal): Promise<string | null> {
+  if (!forceRefresh && hasCachedGainMethod) {
+    return cachedGainMethodContent;
+  }
+  if (!forceRefresh && inflightGainMethod) {
+    return inflightGainMethod;
+  }
+  const task = fetchDynamicConfig("gain_method", "object_array", signal).then((content) => {
+    if (content) {
+      cachedGainMethodContent = content;
+      hasCachedGainMethod = true;
+    }
+    return content;
+  });
+  inflightGainMethod = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightGainMethod === task) {
+      inflightGainMethod = null;
+    }
+  }
+}
+
 export function useBoostQuota() {
   const { isPreview, profile } = useAdminPreviewContext();
   const [state, setState] = useState<GainMethodState>({ status: "loading" });
@@ -89,7 +117,7 @@ export function useBoostQuota() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchDynamicConfig("gain_method", "object_array", controller.signal)
+    void readGainMethodConfig(loadAttempt > 0, controller.signal)
       .then((content) => {
         if (controller.signal.aborted) return;
         if (!content) {
