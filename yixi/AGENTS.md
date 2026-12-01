@@ -575,3 +575,8 @@
 - 账号认证受保护接口由 Electron main 的 systemClient 补齐现有 Device Token，缺失时先上报，设备身份失效时单次刷新。验证码发送的限流结果通过 IPC 返回实际下次发送时间，登录/安全弹窗使用该时间倒计时；不向 renderer 暴露 Device Token。契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
 
 - QQ 在线歌词独立请求 Music Service /api/v1/lib/song/lyric/qq；QQLyricParser 统一转为现有 MusicLyricResult（YRC 放 krc，音译和翻译分别放 romalrc/tlyric），复用副歌词设置，明确 404/501 才回退旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
+
+## 多音源歌曲分享与一起听（2026-12-01）
+
+- `musicSourceRuntime.canShareOnlineSong` / runtimeConfig `canShareSong` 统一单曲分享判定：实际实现的在线源、有 ID、整体启用、在线模式，独立于旧 share 能力开关或试运行标签；歌单分享保持原规则。`shareModels` 保留咪咕白名单取链字段。
+- `LISTEN_TOGETHER_ALLOWED_SOURCES` 从实际已实现在线源集合派生（13 个，排除 LOCAL 与未实现 Spotify）；协议 `ListenTogetherSongSource` 与 Server/PM 对齐，`listenTogetherSong` 双向恢复源和必要咪咕参数，不传真实 URL、本地路径或凭据。原有取链、音质及房间权限不变。

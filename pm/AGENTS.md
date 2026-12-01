@@ -516,3 +516,9 @@
 - `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
 - `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
 - 验证：合并前 Kotlin 编译通过，独立 JUnit 歌词匹配及解析回归 21/21 通过；真实网络并发、SQLite 迁移、真机 UI 尚待验收。
+
+## 多音源歌曲分享与一起听（2026-12-01）
+
+- `MusicSourceRuntime.canShareSong()` 以已实现在线音源、有效 ID、整体启用及在线模式判断单曲分享，不再依赖 SHARE 或试运行标记；歌单分享继续沿用原规则。`ShareRepository` 同样校验源，空歌名/歌手采用中文占位。Spotify 尚无取链实现，不纳入。
+- `ListenTogetherModels` 支持 13 个已实现在线源（含 cloud），严格恢复 canonical source，拒绝 LOCAL/未知源；普通本地可播状态和已有取链权限不变。咪咕仅保留白名单 `musicServiceExtra`，不发送本地路径或实际播放地址；房间和队列各设备独立取链。与 Server/Yixi 同步升级。
+- 音质仅下载标签仅次级色文字居中；歌词匹配页去掉目标歌曲展示，搜索区底部间距 8dp、白字按钮，内部目标身份校验不变。

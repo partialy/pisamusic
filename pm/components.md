@@ -264,3 +264,5 @@
 
 - `activity_local_lyric_match.xml` / `LocalLyricMatchActivity.kt`：独立全屏匹配页、固定搜索区、三列 RecyclerView；`item_lyric_match_source.xml` / `item_lyric_match_status.xml` 为跨三列音源标题与状态行，`item_lyric_match_candidate.xml` 为等宽歌词预览卡片，复用 `SongSourceTagBinder` 和 `PmMinimalDialog`。
 - `LocalLyricMatchAdapter.kt`：按源分组、独立加载/失败/重试、静态歌词预览及点击确认；播放页查找入口为 `player_page_lyrics.xml` 的 `findLyricButton`，仅针对无有效歌词的本地歌曲。
+
+- 音质选择 `OptionPickerRows.kt` 的「仅下载」标签使用纯次级色文字，去锁图标；原禁用反馈不变。歌词匹配页面搜索区底部 8dp 间距、按钮白字，不显示当前歌曲行。

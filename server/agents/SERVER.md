@@ -174,3 +174,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Schema v22 新增账号防刷表，验证码发送采用持久化滑动窗口：用户、设备、IP、联系人任一维度 60 秒 1 次、30 分钟 5 次；供应商发送失败计次；验证码只保存带密钥摘要，错误尝试最多 5 次，原子消费。限流短期记录沿用每日维护任务清理，注册历史不清理。配置及代理链上线核对见 [账号防刷契约](../apidoc/user/authGuard.md)。
 
 - 取链日志 Schema v23 独立表 `music_link_logs`，播放、下载及官网取链开始插入、结束更新；并发合并使用共享操作诊断快照，身份与计次独立。`musicLinkLogs.retentionDays` 默认 7、范围 1~90；按小时分批自动清理，管理员可清理 N 天前或仅保留北京时间今天。日志详情仅 Admin JWT 可访问、no-store；媒体 URL 保留完整，响应仅保留白名单诊断字段，不记录认证凭据。`linkCache.probeEnabled` 默认 true，关闭仅跳过业务媒体可达性探测，仍保持可信 URL 校验、有效期及配额语义；独立健康探测不受影响。接口见 [取链日志](../apidoc/admin/musicLinkLogs.md)。
+
+## 多音源一起听（2026-12-01）
+
+- `listenTogetherTypes.ts` / `listenTogetherValidator.ts` 统一允许 kg、wy、kw、cloud、qq、soda、migu、qianqian、fivesing、bilibili、apple、jamendo、joox；不接受 LOCAL、Spotify 或未知源。房间切歌、songRef、队列均沿用同一源集合与 normalizeSong；咪咕扩展仅允许现有六个标识字段及合法值。实际播放 URL 置空，不传本地路径或凭据。无需数据库迁移或新增 Socket 事件。
