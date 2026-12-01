@@ -23,6 +23,8 @@ import { authRouter } from "./routes/auth";
 import { checkinRouter } from "./routes/checkin";
 import { cloudMusicRouter } from "./routes/cloudMusic";
 import { configRouter } from "./routes/config";
+import { businessApiRouter } from "./routes/businessApi";
+import { BUSINESS_API_PREFIX } from "./routes/businessApiRegistry";
 import { deviceRouter } from "./routes/device";
 import { feedbackRouter } from "./routes/feedback";
 import { faultReportsRouter } from "./routes/faultReports";
@@ -225,6 +227,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/setup", setupRouter);
 app.use("/api/config", configRouter);
+app.use(BUSINESS_API_PREFIX, businessApiRouter);
 app.use("/api/app-share", appShareRouter);
 app.use("/api/announcements", announcementsRouter);
 app.use("/api/analytics", analyticsRouter);

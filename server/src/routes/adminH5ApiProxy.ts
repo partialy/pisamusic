@@ -2,8 +2,13 @@ import { Router } from "express";
 import { H5ApiProxyConflictError, H5ApiProxyValidationError } from "../config/h5ApiProxyPolicy";
 import { getH5ApiProxyPolicy, saveH5ApiProxyPolicy } from "../services/h5ApiProxyService";
 import { fail, ok } from "../types/response";
+import { getBusinessApiManifest } from "./businessApi";
 
 export const adminH5ApiProxyRouter = Router();
+adminH5ApiProxyRouter.get("/manifest", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(ok(getBusinessApiManifest()));
+});
 adminH5ApiProxyRouter.get("/", async (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   try { res.json(ok(await getH5ApiProxyPolicy())); } catch (error) { next(error); }
