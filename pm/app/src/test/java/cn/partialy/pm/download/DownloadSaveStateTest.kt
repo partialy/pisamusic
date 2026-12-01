@@ -23,6 +23,15 @@ class DownloadSaveStateTest {
         assertFalse(DownloadTaskStatus.SAVE_FAILED.ownsWorker)
     }
 
+    @Test fun deletionRequiresCleanedArtifactAndDurableIntent() {
+        assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.COMMITTED, DownloadPublishState.DELETING))
+        assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.UNKNOWN, DownloadPublishState.DELETING))
+        assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.CLEANED, DownloadPublishState.DELETED))
+        assertTrue(DownloadPublishTransitions.allows(DownloadPublishState.CLEANED, DownloadPublishState.DELETING))
+        assertTrue(DownloadPublishTransitions.allows(DownloadPublishState.DELETING, DownloadPublishState.DELETED))
+        assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.DELETED, DownloadPublishState.PUBLISHED))
+    }
+
     @Test fun committedAndUnknownArtifactsCannotBeRolledBack() {
         assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.COMMITTED, DownloadPublishState.DISCARDED))
         assertFalse(DownloadPublishTransitions.allows(DownloadPublishState.UNKNOWN, DownloadPublishState.DISCARDED))

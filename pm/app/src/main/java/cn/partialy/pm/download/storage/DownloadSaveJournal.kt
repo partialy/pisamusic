@@ -1,7 +1,7 @@
 package cn.partialy.pm.download.storage
 
 enum class DownloadPublishState {
-    INTENT, CREATED, WRITTEN, VERIFIED, PUBLISHING, PUBLISHED, COMMITTED, CLEANED, DISCARDED, UNKNOWN,
+    INTENT, CREATED, WRITTEN, VERIFIED, PUBLISHING, PUBLISHED, COMMITTED, CLEANED, DISCARDED, DELETING, DELETED, UNKNOWN,
 }
 
 data class DownloadPublishEntry(
@@ -34,6 +34,8 @@ object DownloadPublishTransitions {
         DownloadPublishState.PUBLISHING -> to in setOf(DownloadPublishState.PUBLISHED, DownloadPublishState.UNKNOWN)
         DownloadPublishState.PUBLISHED -> to in setOf(DownloadPublishState.COMMITTED, DownloadPublishState.UNKNOWN, DownloadPublishState.DISCARDED)
         DownloadPublishState.COMMITTED -> to == DownloadPublishState.CLEANED
-        DownloadPublishState.CLEANED, DownloadPublishState.DISCARDED, DownloadPublishState.UNKNOWN -> false
+        DownloadPublishState.CLEANED -> to == DownloadPublishState.DELETING
+        DownloadPublishState.DELETING -> to == DownloadPublishState.DELETED
+        DownloadPublishState.DELETED, DownloadPublishState.DISCARDED, DownloadPublishState.UNKNOWN -> false
     }
 }

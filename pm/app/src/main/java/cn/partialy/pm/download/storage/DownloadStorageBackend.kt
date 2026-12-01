@@ -14,5 +14,7 @@ interface DownloadStorageBackend {
     fun stat(ref: DownloadArtifactRef): DownloadArtifactStat
     /** May return a different URI or name. Caller must persist the returned reference. */
     fun publish(ref: DownloadArtifactRef, finalName: String): DownloadArtifactRef
+    /** Return only a proven, already published object with the same durable identity. */
+    fun recoverPublished(ref: DownloadArtifactRef, finalName: String): DownloadArtifactRef? = null
     fun delete(ref: DownloadArtifactRef): Boolean
 }

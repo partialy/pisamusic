@@ -57,9 +57,22 @@ internal class SafDownloadBackend(context: Context, override val destination: Do
 
     override fun stat(ref: DownloadArtifactRef): DownloadArtifactStat = try {
         val target = uri(ref)
+        val directory = root()
+        check(directory.isDirectory && directory.canRead()) { "存储目录暂不可用" }
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE)
         val result = resolver.query(target, columns, null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN)
+            if (!cursor.moveToFirst()) {
+                // Only the system's local external-storage provider offers a reliable direct-directory listing.
+                val local = treeUri.authority == "com.android.externalstorage.documents"
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+                val absent = local && resolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { child ->
+                    val id = DocumentsContract.getDocumentId(target)
+                    var found = false
+                    while (child.moveToNext()) if (child.getString(0) == id) found = true
+                    !found
+                } == true
+                DownloadArtifactStat(if (absent) DownloadArtifactAvailability.MISSING else DownloadArtifactAvailability.UNKNOWN)
+            }
             else DownloadArtifactStat(DownloadArtifactAvailability.AVAILABLE,
                 if (cursor.isNull(1)) null else cursor.getLong(1), cursor.getString(0))
         } ?: DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN)

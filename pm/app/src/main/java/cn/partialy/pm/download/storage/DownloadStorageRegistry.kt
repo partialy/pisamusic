@@ -36,26 +36,34 @@ data class DownloadDirectoryProbeResult(
     val deleted: Boolean,
     val error: String?,
     val cleanupRef: DownloadArtifactRef? = null,
+    val pendingNames: List<String> = emptyList(),
 ) {
-    val usable: Boolean get() = created && written && readable && deleted && error == null
+    val usable: Boolean get() = created && written && readable && renamed == true && deleted && error == null
 }
 
 object DownloadDirectoryProbe {
+    private val probeLock = Any()
     /** Only delete the actual object created by this probe; report failures instead of sweeping. */
-    fun run(backend: DownloadStorageBackend): DownloadDirectoryProbeResult {
+    fun run(backend: DownloadStorageBackend, context: Context? = null): DownloadDirectoryProbeResult = synchronized(probeLock) {
         var ref: DownloadArtifactRef? = null
         var created = false
         var written = false
         var readable = false
-        val renamed: Boolean? = null
+        var renamed: Boolean? = null
+        var publishUncertain = false
         var deleted = false
         var error: String? = null
         val token = UUID.randomUUID().toString()
         val bytes = token.toByteArray(Charsets.UTF_8)
+        val name = "pm-probe-$token.txt"
+        val journal = context?.let { DownloadProbeJournal(it, backend.destination) }
+        val pending = journal?.retryKnownCleanup(backend).orEmpty()
         try {
             backend.checkDirectory()
-            ref = backend.create("pm-probe-$token.txt", "text/plain")
+            journal?.intent(token, name)
+            ref = backend.create(name, "text/plain")
             created = true
+            journal?.created(token, name, ref)
             backend.openOutput(ref).use { it.write(bytes) }
             written = true
             readable = backend.openInput(ref).use { input ->
@@ -69,20 +77,32 @@ object DownloadDirectoryProbe {
                 offset == actual.size && input.read() == -1 && actual.contentEquals(bytes)
             }
             check(readable) { "文件写入后校验失败" }
-            // Rename capability is advisory; do not rename a probe without a durable journal.
-            // The publisher will use its own journal when exercising rename.
+            val finalName = "pm-probe-$token-verified.txt"
+            // Persist intent before a rename that can invalidate the original URI.
+            journal?.publishing(token, finalName, ref)
+            publishUncertain = true
+            ref = backend.publish(ref, finalName)
+            journal?.created(token, finalName, ref)
+            publishUncertain = false
+            renamed = backend.stat(ref).let {
+                it.availability == DownloadArtifactAvailability.AVAILABLE && it.displayName == finalName
+            } && DownloadArtifactDigest.read(backend.openInput(ref)) == DownloadArtifactDigest.read(bytes.inputStream())
+            check(renamed == true) { "文件重命名后校验失败" }
         } catch (e: Exception) {
             error = when (e) {
                 is SecurityException -> "文件夹权限不足，请重新授权"
                 else -> e.message ?: "文件夹检测失败"
             }
         } finally {
-            ref?.let { artifact ->
+            if (!publishUncertain) ref?.let { artifact ->
                 deleted = runCatching { backend.delete(artifact) }.getOrDefault(false)
-                if (!deleted && error == null) error = "检测文件清理失败"
+                if (deleted) {
+                    runCatching { journal?.cleared(token) }.onFailure { if (error == null) error = "检测记录清理失败" }
+                } else if (error == null) error = "检测文件清理失败"
             }
         }
-        return DownloadDirectoryProbeResult(created, written, readable, renamed, deleted, error, ref.takeUnless { deleted })
+        DownloadDirectoryProbeResult(created, written, readable, renamed, deleted, error,
+            ref.takeUnless { deleted }, pending + if (!deleted) listOf(name) else emptyList())
     }
 }
 

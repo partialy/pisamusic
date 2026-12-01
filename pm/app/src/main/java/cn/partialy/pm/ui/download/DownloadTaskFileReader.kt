@@ -49,7 +49,8 @@ object DownloadTaskFileReader {
             return DownloadTaskFileInfo(fallback, false, false, historicalSize, null,
                 if (task.status == DownloadTaskStatus.COMPLETED) context.getString(R.string.download_details_file_unknown) else null)
         }
-        return readReference(context, fallback, task.fileName, historicalSize)
+        val recordedStat = cn.partialy.pm.download.task.DownloadTaskAvailability.stat(context, task)
+        return readReference(context, fallback, task.fileName, historicalSize, recordedStat)
     }
 
     fun readScanned(context: Context, reference: String, name: String): SongInfo? {
@@ -61,9 +62,9 @@ object DownloadTaskFileReader {
     }
 
     fun availability(context: Context, task: DownloadTask): DownloadArtifactAvailability =
-        task.finalReference?.let { DownloadReadAccess.stat(context, it).availability } ?: DownloadArtifactAvailability.UNKNOWN
+        cn.partialy.pm.download.task.DownloadTaskAvailability.stat(context, task).availability
 
-    private fun readReference(context: Context, fallback: SongInfo, displayName: String?, historicalSize: Long?): DownloadTaskFileInfo {
+    private fun readReference(context: Context, fallback: SongInfo, displayName: String?, historicalSize: Long?, recordedStat: DownloadArtifactStat? = null): DownloadTaskFileInfo {
         val reference = fallback.id
         fun unavailable(stat: DownloadArtifactStat): DownloadTaskFileInfo {
             val message = when (stat.availability) {
@@ -77,7 +78,7 @@ object DownloadTaskFileReader {
                 stat.size ?: historicalSize, null, context.getString(message), stat.availability)
         }
         fun read(): DownloadTaskFileInfo {
-            val stat = DownloadReadAccess.stat(context, reference)
+            val stat = recordedStat ?: DownloadReadAccess.stat(context, reference)
             if (stat.availability != DownloadArtifactAvailability.AVAILABLE) return unavailable(stat)
             return try {
                 val metadata: cn.partialy.pm.utils.LocalAudioMetadata
@@ -105,8 +106,16 @@ object DownloadTaskFileReader {
             }
         }
         return try {
-            if (DownloadReadAccess.isContent(reference)) read()
-            else DownloadFileLocks.withFile(File(reference), ::read)
+            val lease = cn.partialy.pm.download.storage.DownloadReferenceLeases.read(context, reference)
+                ?: return unavailable(DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN))
+            lease.use {
+                if (cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(context, reference)) {
+                    return DownloadTaskFileInfo(fallback, false, true, historicalSize, null,
+                        "文件存在待恢复的修复事务", DownloadArtifactAvailability.UNREADABLE)
+                }
+                if (DownloadReadAccess.isContent(reference)) read()
+                else DownloadFileLocks.withFile(File(reference), ::read)
+            }
         } catch (_: Exception) {
             unavailable(DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN))
         }

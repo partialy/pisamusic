@@ -28,6 +28,7 @@ import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDefaultDownloadQualityPicker
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
@@ -37,10 +38,18 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import cn.partialy.pm.download.storage.*
 
 @AndroidEntryPoint
 class DownloadSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_download_title) }
+
+    private var directoryBusy = false
+    private var directoryCheckSummary: String? = null
+    private val destination get() = runCatching { DownloadPathManager.getDestination(this) }.getOrNull()
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -63,26 +72,43 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
-        result.data?.data?.let(::saveDownloadPath)
+        val data = result.data ?: return@registerForActivityResult
+        val uri = data.data ?: return@registerForActivityResult
+        if (DownloadStorageRollout.enabled) validateTree(uri, data.flags) else saveDownloadPath(uri)
     }
 
     override fun createSettingsSections(): List<SubSettingsSection> = listOf(
         SubSettingsSection(
             id = "download",
-            items = listOf(
+            items = listOfNotNull(
                 SubSettingsItem.Switch(
                     id = ITEM_FOLDER_ACCESS,
                     title = getString(R.string.settings_folder_access_title),
                     checked = hasFolderAccessPermission(),
-                    summary = getString(R.string.settings_folder_access_summary),
+                    summary = getString(if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary),
                     systemManaged = true,
                 ),
+                if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
+                    id = ITEM_STORAGE_MODE,
+                    title = getString(R.string.download_storage_mode),
+                    value = destination?.let(DownloadDestinationPreferences::label) ?: getString(R.string.download_storage_invalid),
+                    summary = getString(R.string.download_storage_mode_summary),
+                    enabled = !directoryBusy,
+                ) else null,
                 SubSettingsItem.Option(
                     id = ITEM_DOWNLOAD_LOCATION,
                     title = getString(R.string.download_location),
-                    value = DownloadPathManager.getDisplayPath(this),
+                    value = if (DownloadStorageRollout.enabled) destination?.displayName ?: getString(R.string.download_storage_invalid) else DownloadPathManager.getDisplayPath(this),
+                    enabled = !directoryBusy,
                     summary = getString(R.string.settings_download_directory_summary),
                 ),
+                if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
+                    id = ITEM_PROBE_DIRECTORY,
+                    title = getString(R.string.download_storage_probe),
+                    value = directoryCheckSummary,
+                    summary = getString(R.string.download_storage_probe_summary),
+                    enabled = !directoryBusy && destination != null,
+                ) else null,
                 SubSettingsItem.Option(
                     id = ITEM_FILE_NAMING_RULE,
                     title = getString(R.string.settings_file_naming_title),
@@ -134,7 +160,9 @@ class DownloadSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
-            ITEM_DOWNLOAD_LOCATION -> checkStoragePermission()
+            ITEM_DOWNLOAD_LOCATION -> if (DownloadStorageRollout.enabled) showStorageModePicker() else checkStoragePermission()
+            ITEM_STORAGE_MODE -> showStorageModePicker()
+            ITEM_PROBE_DIRECTORY -> destination?.let { checkDestination(it, persist = false) }
             ITEM_FILE_NAMING_RULE -> showFileNamingRulePicker()
             ITEM_DOWNLOAD_QUALITY_KG -> showDefaultDownloadQualityPickerDialog(SongType.KG)
             ITEM_DOWNLOAD_QUALITY_WY -> showDefaultDownloadQualityPickerDialog(SongType.WY)
@@ -306,6 +334,98 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         }
     }
 
+    private fun showStorageModePicker() {
+        if (directoryBusy) return
+        lifecycleScope.launch {
+            val options = listOf(
+                SettingsOption("auto", getString(R.string.download_storage_auto)),
+                SettingsOption("saf", getString(R.string.download_storage_saf)),
+                SettingsOption("legacy", getString(R.string.download_storage_legacy)),
+            )
+            val index = when (destination) {
+                DownloadDestination.MediaStoreDefault -> 0
+                is DownloadDestination.SafTree -> 1
+                is DownloadDestination.LegacyFile -> 2
+                null -> -1
+            }
+            when (showSettingsOptionPicker(this@DownloadSettingsActivity, getString(R.string.download_storage_mode), options, selectedIndex = index).let { it?.id }) {
+                "auto" -> checkDestination(DownloadDestination.MediaStoreDefault, persist = true)
+                "saf" -> directoryPickerLauncher.launch(DownloadDestinationPreferences.treePicker())
+                "legacy" -> {
+                    if (!hasFolderAccessPermission()) {
+                        showPermissionDeniedMessage()
+                        return@launch
+                    }
+                    val old = runCatching { DownloadDestinationPreferences.legacy(this@DownloadSettingsActivity) }.getOrNull()
+                    if (old == null) showStorageMessage(getString(R.string.download_storage_invalid))
+                    else checkDestination(old, persist = true)
+                }
+            }
+        }
+    }
+
+    private fun validateTree(uri: Uri, flags: Int) {
+        if (directoryBusy) return
+        directoryBusy = true
+        refreshSettings()
+        lifecycleScope.launch {
+            val selected = try {
+                withContext(Dispatchers.IO) {
+                    DownloadDestinationPreferences.authorize(this@DownloadSettingsActivity, uri, flags)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                showStorageMessage(getString(R.string.download_storage_authorize_failed))
+                null
+            } finally {
+                directoryBusy = false
+                refreshSettings()
+            }
+            selected?.let { checkDestination(it, persist = true) }
+        }
+    }
+
+    private fun checkDestination(selected: DownloadDestination, persist: Boolean) {
+        if (directoryBusy) return
+        directoryBusy = true
+        directoryCheckSummary = getString(R.string.download_storage_checking)
+        refreshSettings()
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    DownloadDirectoryProbe.run(DownloadStorageRegistry(this@DownloadSettingsActivity).backend(selected), applicationContext)
+                        .also { if (it.usable && persist) DownloadPathManager.setDestination(this@DownloadSettingsActivity, selected) }
+                }
+                directoryCheckSummary = getString(if (result.usable) R.string.download_storage_probe_pass else R.string.download_storage_probe_fail)
+                fun status(ok: Boolean) = getString(if (ok) R.string.download_storage_probe_pass else R.string.download_storage_probe_fail)
+                val details = getString(R.string.download_storage_probe_result,
+                    status(result.created), status(result.written), status(result.readable),
+                    result.renamed?.let(::status) ?: getString(R.string.download_storage_not_verified), status(result.deleted))
+                PmMinimalDialog.Builder(this@DownloadSettingsActivity)
+                    .setTitle(getString(R.string.download_storage_probe))
+                    .setMessage(listOfNotNull(details, result.error,
+                        result.pendingNames.takeIf { it.isNotEmpty() }?.let {
+                            getString(R.string.download_storage_probe_cleanup_pending, it.take(5).joinToString("、"))
+                        }).joinToString("\n"))
+                    .setMessageGravity(android.view.Gravity.START)
+                    .setMessageMaxHeightDp(280)
+                    .setSingleButton(getString(R.string.dialog_ok))
+                    .show()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                directoryCheckSummary = getString(R.string.download_storage_probe_fail)
+                showStorageMessage(getString(R.string.download_storage_probe_fail))
+            } finally {
+                directoryBusy = false
+                refreshSettings()
+            }
+        }
+    }
+
+    private fun showStorageMessage(message: String) {
+        Snackbar.make(findViewById(android.R.id.content), message, Snackbar.LENGTH_LONG).show()
+    }
+
     private fun checkStoragePermission() {
         // SAF 目录选择不需要媒体读取权限；全部文件访问由独立开关管理。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -387,6 +507,8 @@ class DownloadSettingsActivity : SubSettingsActivity() {
 
     companion object {
         private const val ITEM_FOLDER_ACCESS = "folder_access"
+        private const val ITEM_STORAGE_MODE = "storage_mode"
+        private const val ITEM_PROBE_DIRECTORY = "probe_directory"
         private const val ITEM_DOWNLOAD_LOCATION = "download_location"
         private const val ITEM_FILE_NAMING_RULE = "file_naming_rule"
         private const val ITEM_DOWNLOAD_QUALITY_KG = "download_quality_kg"

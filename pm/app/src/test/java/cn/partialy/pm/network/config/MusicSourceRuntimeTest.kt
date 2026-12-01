@@ -138,7 +138,7 @@ class MusicSourceRuntimeTest {
     @Test fun onlyThreeSourcesHaveCategoriesAndRecommendationIsIndependent() {
         val caps = listOf("playlistCategories", "playlistCategory", "playlistRecommended", "playlistTracks")
         val state = legacy.copy(musicSources = BootstrapMusicSources(
-            mapOf("kg", "wy", "qq", "kw", "soda").associateWith { BootstrapMusicSource(true, false, caps, null) }, null))
+            listOf("kg", "wy", "qq", "kw", "soda").associateWith { BootstrapMusicSource(true, false, caps, null) }, null))
         for (type in listOf(SongType.KG, SongType.WY, SongType.QQ)) {
             assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORIES, state))
             assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORY, state))

@@ -37,7 +37,9 @@ class DownloadTaskRepository @Inject constructor(
 ) {
     private val helper = DownloadTaskDbOpenHelper(context)
     internal val saveJournal = SqliteDownloadSaveJournal(helper)
+    internal val repairJournal = UriRepairJournal(helper)
     internal fun uncommittedDownloadArtifacts() = saveJournal.uncommittedEntries()
+    internal fun retiredSaveArtifacts(task: DownloadTask) = saveJournal.uncommittedEntries().filter { it.taskId == task.id && it.generation != task.attemptGeneration }
     private val databaseDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + databaseDispatcher)
     private val stateLock = Any()
@@ -202,7 +204,11 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     fun updateServerBatch(taskId: String, generation: Long, batchId: String) {
-        update(taskId, generation) { it.copy(serverDownloadBatchId = batchId) }
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return
+            if (!matches(taskId, generation) || task.status != DownloadTaskStatus.PREPARING) return
+            commitDurableLocked(task, task.copy(serverDownloadBatchId = batchId))
+        }
     }
 
     fun updateQuality(taskId: String, qualityKey: String) {
@@ -240,6 +246,17 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     fun markProcessing(taskId: String, targetPath: String) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return
+            if (task.usesStaging) {
+                if (taskId in removingIds || taskId in removedIds ||
+                    task.status != DownloadTaskStatus.DOWNLOADING || task.stagingPath != targetPath) return
+                // Record the completed-transfer boundary before the kernel promotes its audio.
+                commitDurableLocked(task, task.copy(status = DownloadTaskStatus.PROCESSING,
+                    progress = 100, metadataStatus = MetadataWriteStatus.PENDING))
+                return
+            }
+        }
         update(taskId) {
             it.copy(
                 status = DownloadTaskStatus.PROCESSING,
@@ -353,11 +370,162 @@ class DownloadTaskRepository @Inject constructor(
         ids: Set<String>,
         deleteFiles: Boolean,
         isFileInUse: (String) -> Boolean = { false },
+    ): DownloadTaskRemovalResult = withContext(NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+        val staged = tasks.value.filter { it.id in ids && it.usesStaging }.map { it.id }.toSet()
+        val first = removeStagedTasks(staged, deleteFiles, isFileInUse)
+        val second = removeLegacyTasks(ids - staged, deleteFiles, isFileInUse)
+        DownloadTaskRemovalResult(first.removedCount + second.removedCount,
+            (first.failedPaths + second.failedPaths).distinct(),
+            first.deletedFileCount + second.deletedFileCount, first.sharedFileCount + second.sharedFileCount,
+            first.skippedInUseCount + second.skippedInUseCount, first.failedCount + second.failedCount)
+    }
+
+    private suspend fun removeStagedTasks(
+        ids: Set<String>, deleteFiles: Boolean, isFileInUse: (String) -> Boolean,
+    ): DownloadTaskRemovalResult {
+        var removed = 0
+        var deleted = 0
+        var shared = 0
+        var inUse = 0
+        var failures = 0
+        val failedPaths = mutableListOf<String>()
+        for (id in ids) {
+            val initial = find(id) ?: continue
+            // Active work must be stopped by the cancel flow, never hidden by history removal.
+            if (!initial.status.isTerminal) {
+                failures++
+                failedPaths += initial.finalReference ?: initial.fileName ?: id
+                continue
+            }
+            awaitExecution(id)
+            if (initial.status == DownloadTaskStatus.FAILED && initial.stagingPath != null) {
+                // Explicit history removal also discards private work, but never public artifacts
+                // without the same cancellation journal and ownership checks.
+                synchronized(stateLock) {
+                    val latest = find(id)
+                    if (latest == initial && id !in removingIds && id !in removedIds) {
+                        commitDurableLocked(latest, latest.copy(status = DownloadTaskStatus.CANCELLED))
+                    }
+                }
+            }
+            if (find(id)?.let { it.status == DownloadTaskStatus.CANCELLED && it.stagingPath != null } == true) {
+                cleanupCancelledStaging(id, initial.attemptGeneration)
+            }
+            val task = synchronized(stateLock) {
+                val current = find(id) ?: return@synchronized null
+                if (!current.status.isTerminal || id in removingIds || id in removedIds) return@synchronized null
+                removingIds += id
+                current
+            } ?: continue
+            val reference = task.finalReference
+            val refs = listOfNotNull(reference) + task.finalSidecars.map { it.reference }
+            var lease: java.io.Closeable? = null
+            try {
+                check(task.stagingPath == null && task.stagingManifestJson == null && task.targetPath == null) {
+                    "仍有待清理的下载文件"
+                }
+                val retired = retiredSaveArtifacts(task)
+                check(retired.isEmpty()) { "原保存目录仍有待处理文件" }
+                check(refs.none { UriRepairJournal.hasUnresolved(context, it) }) { "文件存在未恢复的修复事务" }
+                val entries = saveJournal.entries(id, task.attemptGeneration)
+                check(entries.all { it.state in setOf(DownloadPublishState.CLEANED, DownloadPublishState.DELETING,
+                    DownloadPublishState.DELETED, DownloadPublishState.DISCARDED) }) { "保存事务尚未完成清理" }
+                if (!deleteFiles) {
+                    // A deletion already in flight cannot be hidden by removing its history.
+                    check(entries.none { it.state == DownloadPublishState.DELETING }) { "仍有未确认的删除事务" }
+                } else if (reference != null) {
+                    lease = DownloadReferenceLeases.exclusive(context, refs)
+                    if (lease == null || refs.any(isFileInUse)) {
+                        inUse++
+                        continue
+                    }
+                    fun sharedWithOther(ref: String): Boolean {
+                        val keys = DownloadReferenceLeases.keys(context, ref)
+                        return tasks.value.any { other ->
+                            other.id != id && (listOfNotNull(other.finalReference) +
+                                (if (other.usesStaging) other.finalSidecars.map { it.reference } else other.sidecarPaths))
+                                .any { keys.any { key -> key in DownloadReferenceLeases.keys(context, it) } }
+                        }
+                    }
+                    val destination = DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson))
+                    val backend = DownloadStorageRegistry(context).backend(destination)
+                    val artifacts = listOf(requireNotNull(task.finalArtifact)) + task.finalSidecars
+                    check(artifacts.size == entries.count { it.state != DownloadPublishState.DISCARDED })
+                    val planned = artifacts.map { artifact ->
+                        entries.single { it.ref == artifact && it.destination == destination &&
+                            it.state != DownloadPublishState.DISCARDED }
+                    }
+                    val sharedAudio = sharedWithOther(reference)
+                    if (sharedAudio) shared++
+                    else {
+                        // Preflight every owned artifact before deleting anything; later failures retain the record.
+                        val owned = planned.filterNot { sharedWithOther(requireNotNull(it.ref).reference) }
+                        for (entry in owned) {
+                            if (entry.state == DownloadPublishState.DELETED) continue
+                            val ref = requireNotNull(entry.ref)
+                            val stat = backend.stat(ref)
+                            if (stat.availability != DownloadArtifactAvailability.MISSING) {
+                                check(stat.availability == DownloadArtifactAvailability.AVAILABLE &&
+                                    stat.displayName == entry.expectedName) { "无法确认文件状态或名称" }
+                                check(DownloadArtifactDigest.read(backend.openInput(ref)) ==
+                                    DownloadArtifactDigest.Value(entry.expectedSize, entry.sha256)) { "文件内容已变化，已保留" }
+                            }
+                        }
+                        // Audio last: partial sidecar deletion still leaves the playable file.
+                        for (entry in owned.sortedBy { it.artifactId == "audio" }) {
+                            if (entry.state == DownloadPublishState.DELETED) continue
+                            val ref = requireNotNull(entry.ref)
+                            check(!isFileInUse(ref.reference) && !sharedWithOther(ref.reference))
+                            val stat = backend.stat(ref)
+                            val deleting = if (entry.state == DownloadPublishState.CLEANED) {
+                                entry.copy(state = DownloadPublishState.DELETING).also { saveJournal.transition(entry, it) }
+                            } else entry
+                            if (stat.availability != DownloadArtifactAvailability.MISSING) {
+                                check(stat.availability == DownloadArtifactAvailability.AVAILABLE && stat.displayName == entry.expectedName)
+                                check(DownloadArtifactDigest.read(backend.openInput(ref)) ==
+                                    DownloadArtifactDigest.Value(entry.expectedSize, entry.sha256))
+                                check(backend.delete(ref)) { "文件删除失败" }
+                                if (entry.artifactId == "audio") deleted++
+                            }
+                            saveJournal.transition(deleting, deleting.copy(state = DownloadPublishState.DELETED))
+                            if (entry.artifactId == "audio") {
+                                runCatching { LocalMediaIndexDbStore(context).removeWordLyric(
+                                    SongInfo(ref.reference, SongType.LOCAL, task.title, task.artist, "")) }
+                            }
+                        }
+                    }
+                }
+                synchronized(stateLock) {
+                    check(find(id)?.attemptGeneration == task.attemptGeneration)
+                    check(helper.writableDatabase.delete("download_tasks", "id=?", arrayOf(id)) == 1)
+                    removedIds += id
+                    _tasks.value = _tasks.value.filterNot { it.id == id }
+                    removed++
+                }
+            } catch (error: Exception) {
+                failures++
+                failedPaths += reference ?: task.fileName ?: id
+                synchronized(stateLock) {
+                    find(id)?.let { latest ->
+                        commitDurableLocked(latest, latest.copy(errorMessage = error.message?.take(500) ?: "文件删除失败"))
+                    }
+                }
+            } finally {
+                lease?.close()
+                removingIds.remove(id)
+            }
+        }
+        return DownloadTaskRemovalResult(removed, failedPaths, deleted, shared, inUse, failures)
+    }
+
+    private suspend fun removeLegacyTasks(
+        ids: Set<String>,
+        deleteFiles: Boolean,
+        isFileInUse: (String) -> Boolean,
     ): DownloadTaskRemovalResult {
         if (ids.isEmpty()) return DownloadTaskRemovalResult(0, emptyList())
         val snapshot = tasks.value.filter { it.id in ids }
-        // Until URI-aware deletion is wired, refuse to discard any new storage journal/reference.
-        if (snapshot.any { it.usesStaging }) return DownloadTaskRemovalResult(0, snapshot.filter { it.usesStaging }.map { it.id }, failedCount = snapshot.size)
+        check(snapshot.none { it.usesStaging })
         snapshot.filter { it.status.isActive }.forEach { cancelTask(it.id) }
         // PROCESSING 不可取消，先让同代次提交及 metadata 回调完整结束。
         synchronized(stateLock) { removingIds += ids.filter { find(it)?.status != DownloadTaskStatus.PROCESSING } }
@@ -393,7 +561,9 @@ class DownloadTaskRepository @Inject constructor(
                             val representative = group.first().copy(sidecarPaths = group.flatMap { it.sidecarPaths }.distinct())
                             val target = File(representative.targetPath!!)
                             try {
-                                cn.partialy.pm.download.DownloadFileLocks.withFile(target) {
+                                val lease = DownloadReferenceLeases.exclusive(context, listOf(target.path) + representative.sidecarPaths)
+                                if (lease == null) { inUse += group.size; return@forEach }
+                                lease.use { cn.partialy.pm.download.DownloadFileLocks.withFile(target) {
                                     if (group.any { item -> item.targetPath?.let { !File(it).isAbsolute || File(it).absolutePath != File(it).canonicalPath } != false }) {
                                         failedPaths += group.mapNotNull { it.targetPath }
                                         failures += group.size
@@ -402,7 +572,7 @@ class DownloadTaskRepository @Inject constructor(
                                         inUse += group.size
                                     } else {
                                         val shared = tasks.value.any { other ->
-                                            other.id !in ids && other.targetPath?.let { runCatching { File(it).canonicalFile == target.canonicalFile }.getOrDefault(true) } == true
+                                            other.id !in ids && other.finalReference?.let { DownloadReferenceLeases.overlaps(context, it, target.path) } == true
                                         }
                                         if (shared) {
                                             sharedFiles++
@@ -416,7 +586,7 @@ class DownloadTaskRepository @Inject constructor(
                                             else { failures += group.size; failedTaskIds += group.map { it.id } }
                                         }
                                     }
-                                }
+                                } }
                             } catch (_: Exception) {
                                 failedPaths += group.mapNotNull { it.targetPath }
                                 failures += group.size
@@ -502,6 +672,73 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
+    /** Complete the repair and refresh the ownership fingerprint in the same transaction. */
+    internal fun finishUriRepair(record: UriRepairRecord, digest: DownloadArtifactDigest.Value, state: String) = synchronized(stateLock) {
+        val changed = tasks.value.filter { it.finalReference == record.reference && it.usesStaging }.map { task ->
+            check(task.id !in removingIds && task.id !in removedIds)
+            task.copy(downloadedBytes = digest.size, totalBytes = digest.size,
+                metadataStatus = if (state == "RESTORED") MetadataWriteStatus.INTERRUPTED else MetadataWriteStatus.SUCCESS,
+                metadataWarning = if (state == "RESTORED") "修复中断，已恢复原文件" else null,
+                rowRevision = task.rowRevision + 1, updatedAt = System.currentTimeMillis())
+        }
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val oldHash = record.originalHash
+            val values = ContentValues().apply {
+                put("sha256", digest.sha256)
+                put("expected_size", digest.size)
+                put("updated_at", System.currentTimeMillis())
+            }
+            val entries = tasks.value.flatMap { task ->
+                if (task.finalReference == record.reference) saveJournal.entries(task.id, task.attemptGeneration) else emptyList()
+            }.filter { it.artifactId == "audio" && it.ref?.reference == record.reference &&
+                it.state in setOf(DownloadPublishState.COMMITTED, DownloadPublishState.CLEANED) }
+            check(entries.isNotEmpty()) { "修复记录的文件归属无法确认" }
+            for (entry in entries) {
+                check(entry.sha256 == oldHash || entry.sha256 == digest.sha256)
+                check(db.update("download_artifact_journal", values,
+                    "task_id=? AND generation=? AND artifact_id=? AND sha256=?",
+                    arrayOf(entry.taskId, entry.generation.toString(), entry.artifactId, entry.sha256)) == 1)
+            }
+            changed.forEach(::writeRowLocked)
+            repairJournal.transition(record, state)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        changed.forEach(::publish)
+    }
+
+    /** Caller holds the legacy file lock, and has validated any copied partial file. */
+    internal fun commitLegacyMigration(expected: DownloadTask, destination: DownloadDestination, target: File?, bytes: Long?, modified: Long?): DownloadTask? =
+        synchronized(stateLock) {
+            val current = find(expected.id) ?: return@synchronized null
+            if (current != expected || current.usesStaging || current.id in removingIds || current.id in removedIds ||
+                current.status !in setOf(DownloadTaskStatus.PAUSED, DownloadTaskStatus.FAILED, DownloadTaskStatus.CANCELLED)) return@synchronized null
+            require((bytes == null && modified == null && target == null) ||
+                (bytes != null && bytes > 0 && modified != null && target != null))
+            if (current.status == DownloadTaskStatus.CANCELLED && bytes != null) return@synchronized null
+            commitDurableLocked(current, current.copy(
+                destinationSnapshotJson = destination.encode(),
+                // Retain the old source until its exact copy has been safely removed.
+                targetPath = if (bytes != null) current.targetPath else null,
+                stagingPath = target?.absolutePath,
+                fileName = target?.name ?: current.fileName,
+                downloadedBytes = bytes ?: 0,
+                resumeFileModified = modified,
+                resumeEtag = if (bytes == null) null else current.resumeEtag,
+                resumeLastModified = if (bytes == null) null else current.resumeLastModified,
+                resumeTotalBytes = if (bytes == null) null else current.resumeTotalBytes,
+                resumeQualityKey = if (bytes == null) null else current.resumeQualityKey,
+                resumeResourceIdentity = if (bytes == null) null else current.resumeResourceIdentity,
+            ))
+        }
+
+    internal fun clearLegacyMigrationSource(expected: DownloadTask): DownloadTask? = synchronized(stateLock) {
+        val current = find(expected.id) ?: return@synchronized null
+        if (current != expected || !current.usesStaging || current.id in removingIds || current.id in removedIds) return@synchronized null
+        commitDurableLocked(current, current.copy(targetPath = null))
+    }
+
     /** New storage flow: critical transitions commit before StateFlow publication. */
     private fun commitDurableLocked(current: DownloadTask, next: DownloadTask): DownloadTask {
         require(current.id == next.id)
@@ -549,19 +786,46 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** Retry transfers only the known journal entries; it never invokes a network operation. */
-    suspend fun queueSaveRetry(taskId: String): DownloadTask? = withContext(databaseDispatcher) {
+    suspend fun recordRecoveredManifest(expected: DownloadTask, manifest: DownloadStagingManifest): DownloadTask? = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(expected.id) ?: return@synchronized null
+            if (task != expected || !matches(task.id, task.attemptGeneration) ||
+                task.status != DownloadTaskStatus.SAVE_FAILED || task.stagingManifestJson != null ||
+                task.metadataStatus != MetadataWriteStatus.INTERRUPTED ||
+                task.stagingPath?.let { File(it).name } != manifest.audio.fileName) return@synchronized null
+            commitDurableLocked(task, task.copy(stagingManifestJson = manifest.encode(),
+                metadataWarning = "歌曲处理曾中断，已校验音频及现有独立歌词", progress = 100))
+        }
+    }
+
+    suspend fun markStagingRecoveryNeeded(taskId: String, generation: Long) = withContext(databaseDispatcher) {
+        synchronized(stateLock) {
+            val task = find(taskId) ?: return@synchronized
+            if (!matches(taskId, generation) || !task.usesStaging || task.status != DownloadTaskStatus.PROCESSING) return@synchronized
+            commitDurableLocked(task, task.copy(status = DownloadTaskStatus.SAVE_FAILED,
+                metadataStatus = MetadataWriteStatus.INTERRUPTED, saveError = "歌曲处理已完成但校验未完成，请重试保存"))
+        }
+    }
+
+    suspend fun queueSaveRetry(taskId: String, newDestination: DownloadDestination? = null, expectedGeneration: Long? = null): DownloadTask? = withContext(databaseDispatcher) {
         synchronized(stateLock) {
             val task = find(taskId) ?: return@synchronized null
             if (task.status != DownloadTaskStatus.SAVE_FAILED || !task.usesStaging ||
                 task.stagingManifestJson == null || task.stagingPath == null ||
                 taskId in removingIds || taskId in removedIds) return@synchronized null
+            if (expectedGeneration != null && task.attemptGeneration != expectedGeneration) return@synchronized null
+            val oldDestination = DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson))
+            val retarget = newDestination != null && newDestination != oldDestination
             val next = task.copy(status = DownloadTaskStatus.SAVE_QUEUED,
+                destinationSnapshotJson = if (retarget) requireNotNull(newDestination).encode() else task.destinationSnapshotJson,
                 attemptGeneration = task.attemptGeneration + 1, saveError = null,
                 rowRevision = task.rowRevision + 1, updatedAt = System.currentTimeMillis())
             val db = helper.writableDatabase
             db.beginTransaction()
             try {
-                db.execSQL("UPDATE download_artifact_journal SET generation=? WHERE task_id=? AND generation=?",
+                // Changing target starts a new publication journal. Keep previous records for
+                // cleanup and diagnostics; never reassign their objects to another destination.
+                if (!retarget) db.execSQL("UPDATE download_artifact_journal SET generation=? WHERE task_id=? AND generation=?",
                     arrayOf<Any>(next.attemptGeneration, task.id, task.attemptGeneration))
                 writeRowLocked(next)
                 db.setTransactionSuccessful()
@@ -614,7 +878,8 @@ class DownloadTaskRepository @Inject constructor(
                     finalRefJson = artifacts.audio.encode(),
                     finalSidecarRefsJson = JSONArray(artifacts.sidecars.map { JSONObject(it.encode()) }).toString(),
                     fileName = artifacts.audio.displayName,
-                    targetPath = null,
+                    // A legacy migration source may remain pending cleanup; it is not a playback reference.
+                    targetPath = task.targetPath,
                     sidecarPaths = emptyList(),
                     progress = 100,
                     downloadedBytes = manifest.audio.size,
@@ -690,13 +955,13 @@ class DownloadTaskRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val db = helper.writableDatabase
         db.execSQL("UPDATE download_tasks SET status='SAVE_FAILED', save_error='保存任务因应用重启中断', updated_at=? WHERE status IN ('SAVE_QUEUED','SAVING')", arrayOf<Any>(now))
-        db.rawQuery("SELECT id, status, target_path, destination_snapshot_json, staging_manifest_json FROM download_tasks WHERE status IN ('QUEUED','PREPARING','DOWNLOADING','PAUSING','PROCESSING')", null).use { cursor ->
+        db.rawQuery("SELECT id, status, target_path, destination_snapshot_json, staging_manifest_json, staging_path FROM download_tasks WHERE status IN ('QUEUED','PREPARING','DOWNLOADING','PAUSING','PROCESSING')", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 val processing = cursor.getString(1) == DownloadTaskStatus.PROCESSING.name
                 val file = cursor.getString(2)?.let(::File)
                 val usesStaging = !cursor.isNull(3)
-                val saveReady = usesStaging && !cursor.isNull(4)
+                val saveReady = usesStaging && (!cursor.isNull(4) || processing && !cursor.isNull(5))
                 val valid = !usesStaging && processing && file != null && cn.partialy.pm.download.AudioMetadataVerifier.isReadable(file)
                 val values = ContentValues().apply {
                     put("status", when {
@@ -704,7 +969,7 @@ class DownloadTaskRepository @Inject constructor(
                         valid -> DownloadTaskStatus.COMPLETED.name
                         else -> DownloadTaskStatus.PAUSED.name
                     })
-                    if (saveReady) put("save_error", "保存任务因应用重启中断")
+                    if (saveReady) put("save_error", if (cursor.isNull(4)) "歌曲处理被中断，需先校验本地音频" else "保存任务因应用重启中断")
                     put("pause_reason", if (valid || saveReady) null as String? else "下载任务因应用重启中断")
                     put("updated_at", now)
                     if (valid) { put("completed_at", now); put("progress", 100) }
@@ -728,6 +993,13 @@ class DownloadTaskRepository @Inject constructor(
                 while (cursor.moveToNext()) {
                     File(cursor.getString(0)).parentFile?.let(recoveryDirectories::add)
                 }
+            }
+        }
+        helper.readableDatabase.rawQuery("SELECT final_ref_json FROM download_tasks WHERE final_ref_json IS NOT NULL", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                runCatching { DownloadArtifactRef.decode(cursor.getString(0)) }.getOrNull()
+                    ?.takeIf { it.kind == DownloadArtifactKind.LEGACY_FILE }
+                    ?.let { File(it.reference).parentFile?.let(recoveryDirectories::add) }
             }
         }
         recoveryDirectories.forEach { directory ->
@@ -769,16 +1041,33 @@ class DownloadTaskRepository @Inject constructor(
         if (File(task.targetPath!!).absolutePath != target.path) return listOf(task.targetPath)
         val parent = target.parentFile ?: return listOfNotNull(task.targetPath)
         val failed = mutableListOf<String>()
+        if (UriRepairJournal.hasUnresolved(context, target.path)) return listOf(target.path)
+        // Historical paths have no durable digest. Require the embedded PM source tag
+        // before physically deleting an existing audio file at a possibly reused path.
+        val status = DownloadReadAccess.stat(context, target.path).availability
+        if (status != DownloadArtifactAvailability.MISSING) {
+            if (status != DownloadArtifactAvailability.AVAILABLE) return listOf(target.path)
+            val expected = cn.partialy.pm.utils.AudioSourceTag.value(task.source, task.songId)
+            val actual = runCatching { cn.partialy.pm.utils.AudioSourceTag.read(org.jaudiotagger.audio.AudioFileIO.read(target).tag) }.getOrNull()
+            if (expected == null || actual != expected) return listOf(target.path)
+        }
         val recordedPaths = buildList {
             add(target.path)
-            add(target.path + ".part")
-            add(target.path + ".stage." + target.extension)
+            // Completed historical records own their recorded audio/sidecars, not new
+            // temporary files that another app might have placed at a reused name.
+            if (task.status != DownloadTaskStatus.COMPLETED) {
+                add(target.path + ".part")
+                add(target.path + ".stage." + target.extension)
+            }
             task.sidecarPaths.forEach { rawPath ->
                 val sidecar = runCatching { File(rawPath).canonicalFile }.getOrNull()
                 if (sidecar == null || sidecar.parentFile != parent || File(rawPath).absolutePath != sidecar.path || sidecar.nameWithoutExtension != target.nameWithoutExtension || sidecar.extension.lowercase() !in setOf("lrc", "krc", "yrc")) {
                     failed += rawPath
                 } else {
-                    if (tasks.value.none { other -> other.id !in deletingIds && other.sidecarPaths.any { runCatching { File(it).canonicalFile == sidecar }.getOrDefault(true) } }) add(sidecar.path)
+                    if (tasks.value.none { other -> other.id !in deletingIds &&
+                        (other.sidecarPaths + other.finalSidecars.map { it.reference }).any {
+                            DownloadReferenceLeases.overlaps(context, it, sidecar.path)
+                        } }) add(sidecar.path)
                 }
             }
         }
@@ -786,7 +1075,7 @@ class DownloadTaskRepository @Inject constructor(
         if (failed.isNotEmpty()) return failed
         val invalid = recordedPaths.filter { !cn.partialy.pm.download.DownloadResumePolicy.safeRecordedPath(File(it), parent) }
         if (invalid.isNotEmpty()) return invalid
-        recordedPaths.distinct().forEach { rawPath ->
+        recordedPaths.distinct().sortedBy { it == target.path }.forEach { rawPath ->
             val file = File(rawPath)
             if (!cn.partialy.pm.download.DownloadResumePolicy.safeRecordedPath(file, parent)) {
                 failed += rawPath
@@ -794,7 +1083,7 @@ class DownloadTaskRepository @Inject constructor(
                 failed += rawPath
             }
         }
-        if (!target.exists()) {
+        if (DownloadReadAccess.stat(context, target.path).availability == DownloadArtifactAvailability.MISSING) {
             runCatching {
                 LocalMediaIndexDbStore(context).removeWordLyric(
                     SongInfo(target.absolutePath, SongType.LOCAL, task.title, task.artist, ""),

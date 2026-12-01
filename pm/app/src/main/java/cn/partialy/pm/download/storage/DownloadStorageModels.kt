@@ -95,6 +95,22 @@ object DownloadStorageNames {
         return name
     }
 
+    /** Leave room for the extension, collision suffix and intermediate sidecar names. */
+    fun fitBasename(value: String, maxBytes: Int = 180): String {
+        require(maxBytes > 0)
+        var index = 0
+        var bytes = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            val chars = Character.charCount(codePoint)
+            val count = value.substring(index, index + chars).toByteArray(Charsets.UTF_8).size
+            if (bytes + count > maxBytes) break
+            bytes += count
+            index += chars
+        }
+        return value.substring(0, index).trim().trimEnd('.').trimEnd().ifBlank { "music" }
+    }
+
     /** Only direct, canonical children; do not follow an existing symlink. */
     fun directChild(root: File, name: String): File {
         requireSafe(name)
