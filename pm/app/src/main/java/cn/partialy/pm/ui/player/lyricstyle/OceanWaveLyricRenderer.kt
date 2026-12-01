@@ -29,16 +29,6 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
         style = Paint.Style.FILL
     }
 
-    override fun extraVerticalPaddingPx(
-        config: LyricEffectConfig,
-        textSizePx: Float,
-        density: Float,
-    ): Float {
-        val jumpPx = config.ocean.jumpHeightDp * density
-        val waveExtra = if (config.ocean.showWaveLine) max(10f * density, textSizePx * 0.28f) else 0f
-        return jumpPx * 1.4f + textSizePx * 0.12f + waveExtra
-    }
-
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val glyphs = frame.layout.glyphs
         if (glyphs.isEmpty()) return

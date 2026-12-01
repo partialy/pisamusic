@@ -10,16 +10,6 @@ import kotlin.math.sin
  */
 internal class BounceLyricRenderer : LyricEffectRenderer {
 
-    override fun extraVerticalPaddingPx(
-        config: LyricEffectConfig,
-        textSizePx: Float,
-        density: Float,
-    ): Float {
-        val jumpPx = config.bounce.jumpHeightDp * density
-        val scaleExtra = textSizePx * (config.bounce.jumpScale - 1f).coerceAtLeast(0f)
-        return jumpPx * 1.4f + scaleExtra
-    }
-
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val glyphs = frame.layout.glyphs
         if (glyphs.isEmpty()) return
