@@ -57,12 +57,14 @@ internal class DefaultLyricLineRenderer(
 
             val sungWidth = calculateSungWidthInSegment(paint, line, segment, frame.positionMs)
             if (sungWidth > 0f) {
+                val clipTop = segmentBaseline - paint.textSize * 2.2f
+                val clipBottom = segmentBaseline + paint.textSize * 1.4f
                 canvas.save()
                 canvas.clipRect(
                     x,
-                    0f,
+                    clipTop,
                     x + sungWidth.coerceAtMost(paint.measureText(segment.text)),
-                    frame.viewHeight.toFloat(),
+                    clipBottom,
                 )
                 drawSegmentExceptRange(
                     canvas,
@@ -86,7 +88,8 @@ internal class DefaultLyricLineRenderer(
                 baseline = segmentBaseline,
                 clipLeft = frame.paddingLeft.toFloat(),
                 clipRight = (frame.viewWidth - frame.paddingRight).toFloat(),
-                viewHeight = frame.viewHeight.toFloat(),
+                clipTop = segmentBaseline - paint.textSize * 2.2f,
+                clipBottom = segmentBaseline + paint.textSize * 1.4f,
                 style = style,
                 baseColor = baseColor,
                 positionMs = frame.positionMs,
@@ -103,7 +106,8 @@ internal class DefaultLyricLineRenderer(
         baseline: Float,
         clipLeft: Float,
         clipRight: Float,
-        viewHeight: Float,
+        clipTop: Float,
+        clipBottom: Float,
         style: LyricDisplayStyle,
         baseColor: Int,
         positionMs: Long,
@@ -129,7 +133,7 @@ internal class DefaultLyricLineRenderer(
                     .coerceIn(clipLeft, clipRight)
 
                 canvas.save()
-                canvas.clipRect(clipLeft, 0f, clipRight, viewHeight)
+                canvas.clipRect(clipLeft, clipTop, clipRight, clipBottom)
                 canvas.translate(pivotX, baseline)
                 canvas.scale(scale, scale)
                 canvas.translate(-pivotX, -baseline)
@@ -139,7 +143,7 @@ internal class DefaultLyricLineRenderer(
 
                 if (sungRight > clipLeft) {
                     canvas.save()
-                    canvas.clipRect(clipLeft, 0f, sungRight, viewHeight)
+                    canvas.clipRect(clipLeft, clipTop, sungRight, clipBottom)
                     canvas.translate(pivotX, baseline)
                     canvas.scale(scale, scale)
                     canvas.translate(-pivotX, -baseline)

@@ -13,14 +13,19 @@ import kotlin.math.roundToInt
 internal data class KaraokeInterlude(val startMs: Long, val endMs: Long, val nextLineIndex: Int) {
     fun contains(positionMs: Long) = positionMs >= startMs && positionMs < endMs
 
-    fun visibility(positionMs: Long, animate: Boolean): Float = if (animate) {
-        minOf((positionMs - startMs) / 450f, (endMs - positionMs) / 375f).coerceIn(0f, 1f)
-    } else {
-        1f
+    fun visibility(positionMs: Long, animate: Boolean): Float {
+        if (!contains(positionMs)) return 0f
+        if (!animate) return 1f
+        val fadeIn = ((positionMs - startMs) / ENTER_DURATION_MS).coerceIn(0f, 1f)
+        val fadeOut = ((endMs - positionMs) / EXIT_DURATION_MS).coerceIn(0f, 1f)
+        val t = minOf(fadeIn, fadeOut)
+        return t * t * (3f - 2f * t)
     }
 
     companion object {
         private const val MIN_DURATION_MS = 5_000L
+        private const val ENTER_DURATION_MS = 480f
+        private const val EXIT_DURATION_MS = 420f
 
         fun build(lines: List<LyricLine>, format: LyricFormat): List<KaraokeInterlude> = buildList {
             if (format == LyricFormat.NONE) return@buildList
@@ -45,6 +50,38 @@ internal data class KaraokeInterlude(val startMs: Long, val endMs: Long, val nex
     }
 }
 
+internal sealed interface KaraokeVisualRow {
+    data class Lyric(val lyricIndex: Int, val line: LyricLine) : KaraokeVisualRow
+    data class Interlude(val interlude: KaraokeInterlude) : KaraokeVisualRow
+}
+
+internal data class KaraokeVisualTimeline(
+    val rows: List<KaraokeVisualRow>,
+    val lyricToVisualIndex: IntArray,
+    val interludeVisualIndexByInterlude: Map<KaraokeInterlude, Int>,
+) {
+    companion object {
+        val EMPTY = KaraokeVisualTimeline(emptyList(), IntArray(0), emptyMap())
+
+        fun build(lines: List<LyricLine>, interludes: List<KaraokeInterlude>): KaraokeVisualTimeline {
+            if (lines.isEmpty()) return EMPTY
+            val interludeByNext = interludes.groupBy { it.nextLineIndex }
+            val rows = ArrayList<KaraokeVisualRow>(lines.size + interludes.size)
+            val lyricToVisual = IntArray(lines.size)
+            val interludeMap = HashMap<KaraokeInterlude, Int>(interludes.size)
+            for (index in lines.indices) {
+                interludeByNext[index]?.forEach { interlude ->
+                    interludeMap[interlude] = rows.size
+                    rows.add(KaraokeVisualRow.Interlude(interlude))
+                }
+                lyricToVisual[index] = rows.size
+                rows.add(KaraokeVisualRow.Lyric(index, lines[index]))
+            }
+            return KaraokeVisualTimeline(rows, lyricToVisual, interludeMap)
+        }
+    }
+}
+
 internal class KaraokeInterludeDots {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
@@ -60,27 +97,38 @@ internal class KaraokeInterludeDots {
         density: Float,
     ) {
         val elapsedMs = positionMs - interlude.startMs
-        val durationMs = interlude.endMs - interlude.startMs
-        val progress = (elapsedMs.toFloat() / (durationMs - 750L)).coerceIn(0f, 1f)
-        val radius = 5f * density
-        val stride = 17f * density
+        val durationMs = (interlude.endMs - interlude.startMs).coerceAtLeast(1L)
+        val progress = (elapsedMs.toFloat() / (durationMs - 650L).coerceAtLeast(1L)).coerceIn(0f, 1f)
+        val radius = 5.5f * density
+        val stride = 20f * density
         val halfWidth = radius + stride
         val centerX = when (alignment) {
             LyricAlignment.START -> anchorX + halfWidth
             LyricAlignment.CENTER -> anchorX
             LyricAlignment.END -> anchorX - halfWidth
         }
-        if (animate) {
-            val scale = 1f - 0.05f * cos(elapsedMs / 1500.0 * 2 * PI).toFloat()
+        val scale = breathScale(elapsedMs, visibility, animate)
+        if (scale != 1f) {
             canvas.save()
             canvas.scale(scale, scale, centerX, centerY)
         }
         for (index in 0..2) {
             val light = (progress * 3f - index).coerceIn(0f, 1f)
             val brightness = light * light * (3f - 2f * light)
-            paint.alpha = (255f * visibility * (0.25f + 0.75f * brightness)).roundToInt()
+            paint.alpha = (255f * visibility * (0.25f + 0.75f * brightness)).roundToInt().coerceIn(0, 255)
             canvas.drawCircle(centerX + (index - 1) * stride, centerY, radius, paint)
         }
-        if (animate) canvas.restore()
+        if (scale != 1f) canvas.restore()
+    }
+
+    companion object {
+        private const val BREATH_PERIOD_MS = 3000.0
+
+        internal fun breathScale(elapsedMs: Long, visibility: Float, animate: Boolean): Float {
+            if (!animate) return 1f
+            val wave = 0.5f - 0.5f * cos(elapsedMs / BREATH_PERIOD_MS * 2.0 * PI).toFloat()
+            val breath = 0.88f + 0.34f * wave
+            return breath * (0.72f + 0.28f * visibility.coerceIn(0f, 1f))
+        }
     }
 }

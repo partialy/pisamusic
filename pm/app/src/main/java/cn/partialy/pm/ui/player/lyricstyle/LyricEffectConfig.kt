@@ -25,8 +25,8 @@ enum class LyricEffectStyleId(val id: String) {
 }
 
 object LyricRenderFps {
-    const val DEFAULT = 60
     const val UNLIMITED = 0
+    const val DEFAULT = UNLIMITED
     val ALLOWED_VALUES: List<Int> = listOf(30, 60, 90, 120, UNLIMITED)
 
     fun normalize(fps: Int): Int = if (fps in ALLOWED_VALUES) fps else DEFAULT

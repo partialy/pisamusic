@@ -6,7 +6,6 @@ import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.LyricAlignment
 import cn.partialy.pm.ui.player.LyricDisplayStyle
 import java.text.BreakIterator
-import kotlin.math.floor
 import kotlin.math.max
 
 data class WrappedSegment(
@@ -92,16 +91,28 @@ internal class KaraokeLyricLayoutEngine {
         val textSizeBits: Int,
         val bold: Boolean,
         val alignment: LyricAlignment,
-        val centerBaselineBits: Int,
+        val wrappedLineGapBits: Int,
         val lineEndMs: Long,
     )
 
+    private data class RowDualCacheKey(
+        val lineIdentity: Int,
+        val isSelected: Boolean,
+        val maxTextWidth: Int,
+        val currentTextSizeBits: Int,
+        val normalTextSizeBits: Int,
+        val wrappedLineGapBits: Int,
+        val effectiveSecondaryMode: SecondaryLyricMode,
+    )
+
     private val wrapCache = LinkedHashMap<WrapCacheKey, List<WrappedSegment>>(64, 0.75f, true)
+    private val rowDualCache = HashMap<RowDualCacheKey, RowDualLayout>(256)
     private var lastEffectKey: EffectCacheKey? = null
     private var lastEffectLayout: EffectLineLayout? = null
 
     fun clearCache() {
         wrapCache.clear()
+        rowDualCache.clear()
         lastEffectKey = null
         lastEffectLayout = null
     }
@@ -138,7 +149,6 @@ internal class KaraokeLyricLayoutEngine {
         paint: TextPaint,
         line: LyricLine,
         lineEndMs: Long,
-        centerBaseline: Float,
         maxTextWidth: Int,
         viewWidth: Int,
         paddingLeft: Int,
@@ -157,7 +167,7 @@ internal class KaraokeLyricLayoutEngine {
             textSizeBits = paint.textSize.toRawBits(),
             bold = paint.isFakeBoldText,
             alignment = alignment,
-            centerBaselineBits = centerBaseline.toRawBits(),
+            wrappedLineGapBits = wrappedLineGapPx.toRawBits(),
             lineEndMs = lineEndMs,
         )
         if (key == lastEffectKey && lastEffectLayout != null) {
@@ -174,7 +184,7 @@ internal class KaraokeLyricLayoutEngine {
         }
 
         val charTimings = buildCharTimings(line, fullText.length, lineEndMs)
-        val startBaseline = centerBaseline - (segments.size - 1) * lineHeight / 2f
+        val startBaseline = -(segments.size - 1) * lineHeight / 2f
 
         val glyphs = mutableListOf<EffectGlyph>()
         val runs = mutableListOf<EffectRun>()
@@ -297,6 +307,17 @@ internal class KaraokeLyricLayoutEngine {
         density: Float,
         scaledDensity: Float,
     ): RowDualLayout {
+        val cacheKey = RowDualCacheKey(
+            lineIdentity = System.identityHashCode(line),
+            isSelected = isSelected,
+            maxTextWidth = maxTextWidth,
+            currentTextSizeBits = currentTextSize.toRawBits(),
+            normalTextSizeBits = normalTextSize.toRawBits(),
+            wrappedLineGapBits = wrappedLineGapPx.toRawBits(),
+            effectiveSecondaryMode = effectiveSecondaryMode,
+        )
+        rowDualCache[cacheKey]?.let { return it }
+
         // 统一按激活态字号计算折行段数，确保切行缩放过程中折行断点恒定、不发生重排跳变
         paint.textSize = currentTextSize
         val mainSegments = wrapText(paint, line.lineText, maxTextWidth)
@@ -311,7 +332,7 @@ internal class KaraokeLyricLayoutEngine {
 
         val subText = line.secondaryText(effectiveSecondaryMode)
         if (subText.isNullOrBlank()) {
-            return RowDualLayout(
+            val result = RowDualLayout(
                 mainSegments = mainSegments,
                 secondarySegments = emptyList(),
                 mainTextSizePx = targetMainSize,
@@ -323,6 +344,8 @@ internal class KaraokeLyricLayoutEngine {
                 secondaryTopShiftY = 0f,
                 totalContentHeight = mainBlockH,
             )
+            rowDualCache[cacheKey] = result
+            return result
         }
 
         val activeSubSize = SecondaryLyricCanvasDrawer.secondaryTextSizePx(currentTextSize, scaledDensity)
@@ -342,7 +365,7 @@ internal class KaraokeLyricLayoutEngine {
         val subCenterShiftY = (mainBlockH + subGap) / 2f
         val secondaryTopShiftY = subCenterShiftY - (subSegmentCount - 1) * subLineHeight / 2f
 
-        return RowDualLayout(
+        val result = RowDualLayout(
             mainSegments = mainSegments,
             secondarySegments = secondarySegments,
             mainTextSizePx = targetMainSize,
@@ -354,6 +377,8 @@ internal class KaraokeLyricLayoutEngine {
             secondaryTopShiftY = secondaryTopShiftY,
             totalContentHeight = totalContentHeight,
         )
+        rowDualCache[cacheKey] = result
+        return result
     }
 
     fun rowStride(
@@ -363,125 +388,23 @@ internal class KaraokeLyricLayoutEngine {
         lyricRowGapPx: Float,
     ): Float = max(textHeight(paint, currentTextSize), textHeight(paint, normalTextSize)) + lyricRowGapPx
 
-    fun rowCenterOffset(
+    fun rowVisualHeight(
         paint: TextPaint,
-        lines: List<LyricLine>,
-        index: Int,
-        centerPosition: Float,
-        selectedIndex: Int,
-        maxTextWidth: Int,
+        line: LyricLine,
+        isSelected: Boolean,
         currentTextSize: Float,
         normalTextSize: Float,
-        wrappedLineGapPx: Float,
-        lyricRowGapPx: Float,
-        selectedExtraVerticalPaddingPx: Float,
-        effectiveSecondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
-        density: Float = 1f,
-        scaledDensity: Float = 1f,
-    ): Float {
-        val lower = floor(centerPosition).toInt().coerceIn(0, lines.lastIndex)
-        val upper = (lower + 1).coerceAtMost(lines.lastIndex)
-        val fraction = (centerPosition - lower).coerceIn(0f, 1f)
-        val fromLower = rowCenterOffsetFromAnchor(
-            paint, lines, index, lower, selectedIndex, maxTextWidth,
-            currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-            effectiveSecondaryMode, density, scaledDensity,
-        )
-        val fromUpper = rowCenterOffsetFromAnchor(
-            paint, lines, index, upper, selectedIndex, maxTextWidth,
-            currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-            effectiveSecondaryMode, density, scaledDensity,
-        )
-        return fromLower + (fromUpper - fromLower) * fraction
-    }
-
-    private fun rowCenterOffsetFromAnchor(
-        paint: TextPaint,
-        lines: List<LyricLine>,
-        index: Int,
-        anchor: Int,
-        selectedIndex: Int,
         maxTextWidth: Int,
-        currentTextSize: Float,
-        normalTextSize: Float,
         wrappedLineGapPx: Float,
-        lyricRowGapPx: Float,
         selectedExtraVerticalPaddingPx: Float,
         effectiveSecondaryMode: SecondaryLyricMode,
         density: Float,
         scaledDensity: Float,
     ): Float {
-        if (index == anchor) return 0f
-        var offset = 0f
-        if (index > anchor) {
-            for (i in anchor until index) {
-                offset += distanceBetweenRows(
-                    paint, lines, i, i + 1, selectedIndex, maxTextWidth,
-                    currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-                    effectiveSecondaryMode, density, scaledDensity,
-                )
-            }
-        } else {
-            for (i in index until anchor) {
-                offset -= distanceBetweenRows(
-                    paint, lines, i, i + 1, selectedIndex, maxTextWidth,
-                    currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-                    effectiveSecondaryMode, density, scaledDensity,
-                )
-            }
-        }
-        return offset
-    }
-
-    private fun distanceBetweenRows(
-        paint: TextPaint,
-        lines: List<LyricLine>,
-        first: Int,
-        second: Int,
-        selectedIndex: Int,
-        maxTextWidth: Int,
-        currentTextSize: Float,
-        normalTextSize: Float,
-        wrappedLineGapPx: Float,
-        lyricRowGapPx: Float,
-        selectedExtraVerticalPaddingPx: Float,
-        effectiveSecondaryMode: SecondaryLyricMode,
-        density: Float,
-        scaledDensity: Float,
-    ): Float {
-        val firstHeight = rowVisualHeight(
-            paint, lines, first, selectedIndex, maxTextWidth,
-            currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-            effectiveSecondaryMode, density, scaledDensity,
-        )
-        val secondHeight = rowVisualHeight(
-            paint, lines, second, selectedIndex, maxTextWidth,
-            currentTextSize, normalTextSize, wrappedLineGapPx, lyricRowGapPx, selectedExtraVerticalPaddingPx,
-            effectiveSecondaryMode, density, scaledDensity,
-        )
-        return (firstHeight + secondHeight) / 2f + lyricRowGapPx
-    }
-
-    private fun rowVisualHeight(
-        paint: TextPaint,
-        lines: List<LyricLine>,
-        index: Int,
-        selectedIndex: Int,
-        maxTextWidth: Int,
-        currentTextSize: Float,
-        normalTextSize: Float,
-        wrappedLineGapPx: Float,
-        lyricRowGapPx: Float,
-        selectedExtraVerticalPaddingPx: Float,
-        effectiveSecondaryMode: SecondaryLyricMode,
-        density: Float,
-        scaledDensity: Float,
-    ): Float {
-        if (index !in lines.indices) return rowStride(paint, currentTextSize, normalTextSize, lyricRowGapPx)
         val block = measureRowDualLayout(
             paint = paint,
-            line = lines[index],
-            isSelected = index == selectedIndex,
+            line = line,
+            isSelected = isSelected,
             currentTextSize = currentTextSize,
             normalTextSize = normalTextSize,
             maxTextWidth = maxTextWidth,
@@ -490,7 +413,7 @@ internal class KaraokeLyricLayoutEngine {
             density = density,
             scaledDensity = scaledDensity,
         )
-        val extra = if (index == selectedIndex) selectedExtraVerticalPaddingPx else 0f
+        val extra = if (isSelected) selectedExtraVerticalPaddingPx else 0f
         return block.totalContentHeight + extra
     }
 
