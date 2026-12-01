@@ -23,3 +23,10 @@
 - Android 系统 UI 完整冷启动续播卡片需要 MediaLibraryService，超出本次原定架构边界，待决策。服务恢复请求遵循系统后台限制；真机、OEM 通知和焦点交互待验收。
 - Windows KSP 增量跨盘缓存失败时使用单次参数 `-Pksp.incremental=false`，不改变项目默认配置。
 - 核心实现提交 99ed1607；最终 :app:compileDebugKotlin -Pksp.incremental=false 退出码 0，未执行完整测试及真机验收。
+
+## B 方案：MediaLibraryService（用户已确认）
+- 服务与会话迁移到 MediaLibraryService / MediaLibrarySession，注册 Media3 与平台 MediaBrowser 双入口；保留稳定会话、默认通知、30 秒心跳和现有播放器业务层。
+- Media3 自带系统 recent root；普通浏览只返回空根。控制器按可信身份与本进程 UID 校验，不开放完整歌单、任意外部 URI 或队列插入。
+- 仅元数据查询读取本地快照；真实续播恢复队列、刷新当前媒体项及云盘链接，校验请求代次/暂停代次/播放器/队列；主界面和播放页显式恢复普通冷启动。
+- Android 系统 UI 和设备厂商决定续播卡片是否展示；锁屏、进程回收、重启后系统卡片和蓝牙控制仍需真机验收。
+- 实现提交 0987b1a6；最终 `:app:compileDebugKotlin -Pksp.incremental=false` BUILD SUCCESSFUL，退出码 0；未运行完整测试、未生成安装包。
