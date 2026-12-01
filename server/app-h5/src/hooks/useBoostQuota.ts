@@ -64,14 +64,15 @@ let cachedGainMethodContent: string | null = null;
 let hasCachedGainMethod = false;
 let inflightGainMethod: Promise<string | null> | null = null;
 
-async function readGainMethodConfig(forceRefresh: boolean, signal: AbortSignal): Promise<string | null> {
+async function readGainMethodConfig(forceRefresh: boolean): Promise<string | null> {
   if (!forceRefresh && hasCachedGainMethod) {
     return cachedGainMethodContent;
   }
   if (!forceRefresh && inflightGainMethod) {
     return inflightGainMethod;
   }
-  const task = fetchDynamicConfig("gain_method", "object_array", signal).then((content) => {
+  // 模块级单飞请求不绑定单次挂载的 AbortSignal，避免 StrictMode / 重挂载误中止共享 Promise。
+  const task = fetchDynamicConfig("gain_method", "object_array").then((content) => {
     if (content) {
       cachedGainMethodContent = content;
       hasCachedGainMethod = true;
@@ -116,10 +117,10 @@ export function useBoostQuota() {
   }, [isPreview]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void readGainMethodConfig(loadAttempt > 0, controller.signal)
+    let active = true;
+    void readGainMethodConfig(loadAttempt > 0)
       .then((content) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         if (!content) {
           setState({ status: "error" });
           return;
@@ -127,9 +128,11 @@ export function useBoostQuota() {
         setState({ status: "ready", methods: readGainMethods(content) });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ status: "error" });
+        if (active) setState({ status: "error" });
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [loadAttempt]);
 
   const retry = () => {

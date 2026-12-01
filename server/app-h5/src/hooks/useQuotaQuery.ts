@@ -68,12 +68,12 @@ export function useQuotaQuery() {
   const [loading, setLoading] = useState<boolean>(() => !isPreview);
   const [errorMsg, setErrorMsg] = useState<string>("");
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (forceProfileRefresh = false) => {
     if (isPreview) return;
     setLoading(true);
     setErrorMsg("");
 
-    const profile = await getHostUserProfile();
+    const profile = await getHostUserProfile(forceProfileRefresh);
     setHostProfile(profile);
 
     if (!profile || !profile.isLoggedIn) {
@@ -98,7 +98,7 @@ export function useQuotaQuery() {
       setErrorMsg("");
       return;
     }
-    void reload();
+    void reload(false);
   }, [isPreview, reload]);
 
   useEffect(() => {
@@ -108,7 +108,7 @@ export function useQuotaQuery() {
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = undefined;
-        void reload();
+        void reload(true);
       }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
@@ -155,7 +155,7 @@ export function useQuotaQuery() {
     maskedContact,
     loading,
     errorMsg,
-    reload,
+    reload: () => reload(true),
     triggerLogin: requestHostLogin,
   };
 }

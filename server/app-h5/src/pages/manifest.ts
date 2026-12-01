@@ -36,6 +36,8 @@ export type H5PageManifestItem = {
 export type H5PageManifestDocument = {
   schemaVersion: number;
   basePath: string;
+  /** 聚合全部页面与公共模块的去重业务接口清单，供管理后台统一查看与一键放开。 */
+  apiCalls: H5PageApiCall[];
   pages: H5PageManifestItem[];
 };
 
@@ -189,10 +191,45 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   },
 ];
 
+export function collectAllH5ApiCalls(pages: H5PageManifestItem[] = H5_PAGE_MANIFEST): H5PageApiCall[] {
+  const merged = new Map<string, H5PageApiCall>();
+  const sorted = [...pages].sort((a, b) => a.sortOrder - b.sortOrder);
+  for (const page of sorted) {
+    for (const call of page.apiCalls) {
+      const key = `${call.method} ${call.path}`;
+      const existing = merged.get(key);
+      if (!existing) {
+        merged.set(key, {
+          method: call.method,
+          path: call.path,
+          ...(call.query
+            ? {
+                query: Object.fromEntries(
+                  Object.entries(call.query).map(([k, values]) => [k, [...new Set(values)]]),
+                ),
+              }
+            : {}),
+        });
+        continue;
+      }
+      if (call.query) {
+        const nextQuery: Record<string, string[]> = { ...(existing.query ?? {}) };
+        for (const [k, values] of Object.entries(call.query)) {
+          nextQuery[k] = [...new Set([...(nextQuery[k] ?? []), ...values])];
+        }
+        existing.query = nextQuery;
+      }
+    }
+  }
+  return [...merged.values()];
+}
+
 export function buildH5ManifestDocument(): H5PageManifestDocument {
+  const pages = [...H5_PAGE_MANIFEST].sort((a, b) => a.sortOrder - b.sortOrder);
   return {
     schemaVersion: H5_PAGE_MANIFEST_SCHEMA_VERSION,
     basePath: H5_BASE_PATH,
-    pages: [...H5_PAGE_MANIFEST].sort((a, b) => a.sortOrder - b.sortOrder),
+    apiCalls: collectAllH5ApiCalls(pages),
+    pages,
   };
 }
