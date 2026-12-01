@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { adminCardClasses } from "../../constants/theme";
 import { Button, Card, Form, Input, InputNumber, Space, message, Alert } from "antd";
 import { fetchGuestPlaybackPolicy, saveGuestPlaybackPolicy, type GuestPlaybackPolicy } from "../../api/songPlayback";
 export default function GuestPlaybackPolicySection() {
@@ -22,7 +23,7 @@ export default function GuestPlaybackPolicySection() {
     } finally { setSaving(false); }
   }
   return (
-    <Card title="游客播放策略" bordered={false} loading={loading}>
+    <Card title="游客播放策略" bordered={false} className={adminCardClasses} loading={loading}>
       <Form form={form} layout="vertical" onFinish={value => void save(value)} disabled={!ready || saving}>
         <Form.Item name="guestTotalLimit" label="游客播放次数" extra="-1 表示不限次数，0 表示必须登录。每次成功取链扣除一次，包含服务端缓存命中。" rules={[{ required: true, type: "integer", min: -1, max: 100000000, message: "请输入 -1~100000000 的整数" }]}>
           <InputNumber min={-1} max={100000000} precision={0} addonAfter="次" />
