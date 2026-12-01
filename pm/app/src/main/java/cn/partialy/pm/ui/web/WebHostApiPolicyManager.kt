@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.web
 
 import android.os.SystemClock
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.network.discovery.SystemServiceEndpointInterceptor
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import kotlinx.coroutines.CancellationException
@@ -59,13 +60,24 @@ class WebHostApiPolicyManager @Inject constructor(
         }
     }
 
-    /** 账号资料权限独立于代理白名单，仅既有业务页面来源可用。 */
+    /** 账号资料权限独立于代理白名单，正式版仅限 HTTPS 既有业务页面来源，开发版兼容已配置/授权的 HTTP 源。 */
     internal suspend fun allowsLegacyProfile(url: String): Boolean {
-        val origin = WebHostApiRules.documentOrigin(url, allowHttp = false) ?: return false
+        val allowHttp = BuildConfig.DEBUG
+        val origin = WebHostApiRules.documentOrigin(url, allowHttp = allowHttp) ?: return false
         val path = url.toHttpUrlOrNull()?.encodedPath ?: return false
         if (path != "/h5" && !path.startsWith("/h5/")) return false
         if (origin in setOf("https://pisamusic.partialy.cn", "https://pm.hs.partialy.cn")) return true
-        if (discovery.currentSnapshot().document.desktop.serviceOrigins.any { WebHostApiRules.documentOrigin(it.apiBaseUrl, allowHttp = false) == origin }) return true
-        return try { read().businessOrigin == origin } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+        if (discovery.currentSnapshot().document.desktop.serviceOrigins.any {
+                WebHostApiRules.documentOrigin(it.apiBaseUrl, allowHttp = allowHttp) == origin
+            }) return true
+        return try {
+            val current = read()
+            if (current.businessOrigin == origin) return true
+            allowHttp && current.enabled && current.rules.any { it.enabled && it.origin == origin }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 }

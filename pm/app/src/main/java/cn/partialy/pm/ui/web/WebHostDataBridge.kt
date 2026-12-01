@@ -5,6 +5,7 @@ import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.network.auth.AccountSessionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ internal class WebHostDataBridge(
 ) {
     private var attached = false
     @Volatile private var generation = 0L
+    private var startedOrigin: String? = null
     private var committedOrigin: String? = null
     private var pageJob = SupervisorJob(scope.coroutineContext[Job])
     private var replyToPage: JavaScriptReplyProxy? = null
@@ -45,7 +47,12 @@ internal class WebHostDataBridge(
             if (!mainFrame || !active()) return@addWebMessageListener
             val origin = WebHostApiRules.documentOrigin(source.toString()) ?: return@addWebMessageListener
             val url = webView.url.orEmpty()
-            if (origin != committedOrigin || origin != WebHostApiRules.documentOrigin(url) || !restrictDocument(url)) return@addWebMessageListener
+            val urlOrigin = WebHostApiRules.documentOrigin(url)
+            if (committedOrigin == null && startedOrigin != null && origin == startedOrigin && origin == urlOrigin && restrictDocument(url)) {
+                // 部分设备上 SPA 首屏脚本在 onPageCommitVisible 回调之前就已发起桥接调用，此时 source 与已加载 URL 来源一致即视为已提交。
+                committedOrigin = origin
+            }
+            if (origin != committedOrigin || origin != urlOrigin || !restrictDocument(url)) return@addWebMessageListener
             val raw = message.data.orEmpty()
             if (raw.length > 70_000) return@addWebMessageListener
             val request = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
@@ -66,7 +73,10 @@ internal class WebHostDataBridge(
             scope.launch(pageJob) {
                 try {
                     if (!validOnMain()) return@launch
-                    suspend fun legacyAllowed() = WebHostApiRules.documentOrigin(url, allowHttp = false) != null && (legacyProfile?.invoke(url) ?: policy.allowsLegacyProfile(url)) && validOnMain()
+                    suspend fun legacyAllowed() =
+                        WebHostApiRules.documentOrigin(url, allowHttp = BuildConfig.DEBUG) != null &&
+                            (legacyProfile?.invoke(url) ?: policy.allowsLegacyProfile(url)) &&
+                            validOnMain()
                     val payload = when (request.optString("method")) {
                         "verifyHostAccess" -> {
                             if (legacyAllowed()) {
@@ -97,8 +107,9 @@ internal class WebHostDataBridge(
         scope.launch { try { policy.read() } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
     }
 
-    fun onPageStarted() {
+    fun onPageStarted(url: String? = null) {
         generation++
+        startedOrigin = url?.takeIf(restrictDocument)?.let { WebHostApiRules.documentOrigin(it) }
         committedOrigin = null
         pageJob.cancel()
         pageJob = SupervisorJob(scope.coroutineContext[Job])
@@ -109,6 +120,12 @@ internal class WebHostDataBridge(
 
     fun onPageCommitted(url: String?) {
         committedOrigin = url?.takeIf(restrictDocument)?.let { WebHostApiRules.documentOrigin(it) }
+    }
+
+    fun onPageCommittedIfUnset(url: String?) {
+        if (committedOrigin == null) {
+            onPageCommitted(url)
+        }
     }
 
     fun syncAuth() {
@@ -126,6 +143,7 @@ internal class WebHostDataBridge(
         generation++
         pageJob.cancel()
         replyToPage = null
+        startedOrigin = null
         committedOrigin = null
         WebViewCompat.removeWebMessageListener(webView, channel)
     }

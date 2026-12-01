@@ -235,12 +235,16 @@ class DiscoverFragment : Fragment() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view,url,favicon)
                 actionBridge?.onPageStarted()
-                h5Bridge?.onPageStarted()
+                h5Bridge?.onPageStarted(url)
             }
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view,url)
                 actionBridge?.onPageCommitted(url)
                 h5Bridge?.onPageCommitted(url)
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                h5Bridge?.onPageCommittedIfUnset(url)
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val bridge = h5Bridge

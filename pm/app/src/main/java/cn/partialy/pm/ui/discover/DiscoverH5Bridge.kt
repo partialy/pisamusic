@@ -32,8 +32,9 @@ internal class DiscoverH5Bridge(
             (page.encodedPath == "/h5" || page.encodedPath.startsWith("/h5/"))
     }
     fun attach() = data.attach()
-    fun onPageStarted() = data.onPageStarted()
+    fun onPageStarted(url: String? = null) = data.onPageStarted(url)
     fun onPageCommitted(url: String?) = data.onPageCommitted(url)
+    fun onPageCommittedIfUnset(url: String?) = data.onPageCommittedIfUnset(url)
     fun syncAuth() = data.syncAuth()
     fun detach() = data.detach()
 

@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.web
 
 import android.content.Context
+import android.util.Log
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.discovery.SystemServiceEndpointInterceptor
@@ -98,11 +99,39 @@ class WebHostSystemApiProxy @Inject constructor(
             }
         } catch (_: TimeoutCancellationException) {
             failure("REQUEST_TIMEOUT", "请求超时，请稍后重试", 408)
-        } catch (e: CancellationException) { throw e }
-        catch (e: WebHostPolicyException) { failure(e.code, e.message.orEmpty()) }
-        catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: WebHostPolicyException) {
+            failure(e.code, e.message.orEmpty())
+        } catch (e: ConfigManager.ApiException) {
             if (!valid()) failure("CONTEXT_CHANGED", "页面或账号状态已变更")
-            else failure("NETWORK_ERROR", "网络请求失败", 0)
+            else {
+                Log.w(TAG, "System API proxy upstream error: method=$method path=$path code=${e.code}", e)
+                val status = e.httpStatus ?: if (e.code == 401) 401 else 500
+                failure(
+                    if (status == 401) "AUTH_EXPIRED" else "API_ERROR",
+                    e.message.ifBlank { "请求失败" },
+                    status,
+                )
+            }
+        } catch (e: IllegalStateException) {
+            if (!valid()) failure("CONTEXT_CHANGED", "页面或账号状态已变更")
+            else {
+                Log.w(TAG, "System API proxy credential/state error: method=$method path=$path", e)
+                failure("CREDENTIAL_ERROR", e.message?.takeIf { it.isNotBlank() } ?: "设备或账号状态异常，请重试", 401)
+            }
+        } catch (e: IllegalArgumentException) {
+            if (!valid()) failure("CONTEXT_CHANGED", "页面或账号状态已变更")
+            else {
+                Log.w(TAG, "System API proxy credential invalid: method=$method path=$path", e)
+                failure("CREDENTIAL_ERROR", e.message?.takeIf { it.isNotBlank() } ?: "设备凭证无效，请重试", 401)
+            }
+        } catch (e: Exception) {
+            if (!valid()) failure("CONTEXT_CHANGED", "页面或账号状态已变更")
+            else {
+                Log.w(TAG, "System API proxy network error: method=$method path=$path", e)
+                failure("NETWORK_ERROR", "网络请求失败", 0)
+            }
         }
     }
 
@@ -125,7 +154,7 @@ class WebHostSystemApiProxy @Inject constructor(
             req.header("x-pm-device-token", deviceToken)
         }
         if (authorized.auth in setOf("optional", "user") && expectedUserId.isNotBlank()) {
-            check(session.loggedIn && session.token.isNotBlank())
+            check(session.loggedIn && session.token.isNotBlank()) { "登录已失效，请重新登录" }
             req.header("Authorization", "Bearer ${session.token}")
         }
         if (authorized.method == "POST") req.post((body ?: "{}").toRequestBody(JSON_MEDIA_TYPE)) else req.get()
@@ -164,7 +193,7 @@ class WebHostSystemApiProxy @Inject constructor(
     private suspend fun refreshAccount(expectedUserId: String, identity: Long, failedToken: String? = null) {
         checkIdentity(expectedUserId, identity)
         val session = AccountSessionStore.read(context)
-        check(session.loggedIn)
+        check(session.loggedIn) { "登录已失效，请重新登录" }
         configManager.refreshAccountTokenSingleFlight(
             context = context,
             failedToken = failedToken,
@@ -178,6 +207,7 @@ class WebHostSystemApiProxy @Inject constructor(
         result.httpStatus == 401 || runCatching { JSONObject(result.bodyJson.orEmpty()).optInt("code", -1) == 401 }.getOrDefault(false)
 
     companion object {
+        private const val TAG = "WebHostSystemApiProxy"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
