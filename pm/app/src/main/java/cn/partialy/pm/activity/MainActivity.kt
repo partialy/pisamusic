@@ -222,9 +222,7 @@ class MainActivity : BaseDownloadActivity() {
         loveManager.preloadFromDiskAsync()
         playlistCollectionManager.preloadIndexFromDiskAsync()
         if (!isLocalMode() && syncManager.state().loggedIn) {
-            lifecycleScope.launch {
-                syncManager.syncNow()
-            }
+            cn.partialy.pm.sync.SyncWorkRunner.requestImmediate(applicationContext)
         }
         listeningManager.onAppStarted()
 
@@ -660,11 +658,6 @@ class MainActivity : BaseDownloadActivity() {
                     drawerDynamicMenusController?.render(state)
                     updateDrawerReconnectButton()
                 }
-            }
-        }
-        if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                runCatching { configManager.refreshSidebarMenu() }
             }
         }
     }

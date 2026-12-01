@@ -102,22 +102,35 @@ class SearchViewModel @Inject constructor(
 
     fun currentSearchKeyword(): String = currentKeyword
 
+    private data class SearchRuntimeKey(
+        val endpoints: ConfigManager.RuntimeEndpoints,
+        val kgSearch: Boolean,
+        val availableSources: List<SearchSource>,
+    )
+
     init {
         viewModelScope.launch {
-            var previous: ConfigManager.RuntimeBootstrapState? = null
-            configManager.runtimeChanges.collect { state ->
-                if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state)) {
-                    suggestionJob?.cancel()
-                    _suggestions.value = emptyList()
-                    _hotSearchKeywords.value = emptyList()
+            var previous: SearchRuntimeKey? = null
+            configManager.runtimeChanges
+                .collect { state ->
+                    val currentKey = SearchRuntimeKey(
+                        endpoints = state.endpoints,
+                        kgSearch = MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state),
+                        availableSources = availableSearchSources(),
+                    )
+                    if (currentKey == previous) return@collect
+                    if (!currentKey.kgSearch) {
+                        suggestionJob?.cancel()
+                        _suggestions.value = emptyList()
+                        _hotSearchKeywords.value = emptyList()
+                    }
+                    val selected = _searchSource.value
+                    refreshSearchSources()
+                    if (previous != null && selected != null && selected == _searchSource.value) {
+                        if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
+                    }
+                    previous = currentKey
                 }
-                val selected = _searchSource.value
-                refreshSearchSources()
-                if (previous != null && selected != null && selected == _searchSource.value) {
-                    if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
-                }
-                previous = state
-            }
         }
     }
 

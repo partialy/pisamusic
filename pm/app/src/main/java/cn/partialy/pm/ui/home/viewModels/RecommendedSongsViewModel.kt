@@ -19,6 +19,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -60,12 +63,34 @@ class RecommendedSongsViewModel @Inject constructor(
     private var topCardsJob: Job? = null
     private var recommendationsJob: Job? = null
 
+    private data class RecommendRuntimeKey(
+        val kgBaseUrl: String,
+        val wyBaseUrl: String,
+        val kgPlay: Boolean,
+        val kgPlaylist: Boolean,
+        val wyPlaylist: Boolean,
+        val wyNewSong: Boolean,
+    )
+
     init {
         viewModelScope.launch {
-            configManager.runtimeChanges.collect {
-                resetTopCards()
-                loadAll()
-            }
+            configManager.runtimeChanges
+                .filter { configManager.isRuntimeAvailable() }
+                .map { state ->
+                    RecommendRuntimeKey(
+                        kgBaseUrl = state.endpoints.kgBaseUrl,
+                        wyBaseUrl = state.endpoints.wyBaseUrl,
+                        kgPlay = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY, state),
+                        kgPlaylist = MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST, state),
+                        wyPlaylist = MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST, state),
+                        wyNewSong = MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY, state),
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    resetTopCards()
+                    loadAll()
+                }
         }
     }
 

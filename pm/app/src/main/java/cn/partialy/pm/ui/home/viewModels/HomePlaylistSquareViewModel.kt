@@ -44,6 +44,7 @@ class HomePlaylistSquareViewModel @Inject constructor(
     private var generation = 0
     private var page = 1
     private var hasMore = false
+    private var hasLoadedInitial = false
 
     fun recommendedAllowed(type: SongType): Boolean = when (type) {
         SongType.KG, SongType.WY -> MusicSourceRuntime.can(type, MusicCapability.PLAYLIST)
@@ -77,7 +78,14 @@ class HomePlaylistSquareViewModel @Inject constructor(
         load(reset = true)
     }
 
+    fun ensureInitialLoaded() {
+        if (hasLoadedInitial) return
+        hasLoadedInitial = true
+        loadInitial()
+    }
+
     fun loadInitial() {
+        hasLoadedInitial = true
         val available = supportedSources()
         if (source.value !in available) available.firstOrNull()?.let { source.value = it }
         load(reset = true, refreshCategories = true)

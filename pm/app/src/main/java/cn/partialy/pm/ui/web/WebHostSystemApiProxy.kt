@@ -79,15 +79,17 @@ class WebHostSystemApiProxy @Inject constructor(
                         return failure("CONTEXT_CHANGED", "页面或请求权限已变更")
                     return result
                 }
+                val capturedDeviceToken = ServerDevicePrefs.getMessageToken(context)
+                val capturedSessionToken = AccountSessionStore.read(context).token
                 var result = runOnce()
                 // 非幂等 POST 不自动重放，GET 凭证失效允许刷新一次。
                 if (initial.method == "GET" && initial.auth != "none" && result.errorCode == null &&
                     isUnauthorized(result) && valid()) {
                     authMutex.withLock {
                         checkIdentity(expectedUser, identity)
-                        refreshDevice(expectedUser, identity)
+                        refreshDevice(expectedUser, identity, failedMessageToken = capturedDeviceToken.ifBlank { null })
                         if (expectedUser.isNotBlank() && initial.auth in setOf("optional", "user"))
-                            refreshAccount(expectedUser, identity)
+                            refreshAccount(expectedUser, identity, failedToken = capturedSessionToken.ifBlank { null })
                     }
                     if (!valid()) return@withTimeout failure("CONTEXT_CHANGED", "页面或账号状态已变更")
                     result = runOnce()
@@ -149,24 +151,27 @@ class WebHostSystemApiProxy @Inject constructor(
         }
     }
 
-    private suspend fun refreshDevice(expectedUserId: String, identity: Long) {
-        val report = configManager.reportDevice(DeviceInfoCollector.build(context))
+    private suspend fun refreshDevice(expectedUserId: String, identity: Long, failedMessageToken: String? = null) {
+        configManager.refreshDeviceIdentitySingleFlight(
+            context = context,
+            failedMessageToken = failedMessageToken,
+            expectedUserId = expectedUserId,
+            expectedLibraryGeneration = identity,
+        )
         checkIdentity(expectedUserId, identity)
-        check(!report.locked) { "当前设备不可用" }
-        require(report.id.isNotBlank() && report.messageToken.isNotBlank())
-        ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
     }
 
-    private suspend fun refreshAccount(expectedUserId: String, identity: Long) {
+    private suspend fun refreshAccount(expectedUserId: String, identity: Long, failedToken: String? = null) {
         checkIdentity(expectedUserId, identity)
         val session = AccountSessionStore.read(context)
         check(session.loggedIn)
-        val refreshed = configManager.refreshAccountToken(session.token)
-        synchronized(AccountSessionStore.libraryBoundary) {
-            checkIdentity(expectedUserId, identity)
-            check(refreshed.user.id == expectedUserId && AccountSessionStore.read(context).token == session.token)
-            AccountSessionStore.save(context, refreshed)
-        }
+        configManager.refreshAccountTokenSingleFlight(
+            context = context,
+            failedToken = failedToken,
+            expectedUserId = expectedUserId,
+            expectedLibraryGeneration = identity,
+        )
+        checkIdentity(expectedUserId, identity)
     }
 
     private fun isUnauthorized(result: SystemApiProxyResult): Boolean =

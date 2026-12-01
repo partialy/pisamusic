@@ -59,8 +59,10 @@ class ListeningManager @Inject constructor(
         if (startupKey == key) return
         startupKey = key
         scope.launch {
-            flushPending(session.user.id, session.token)
-            refreshSummary(session.token)
+            val updatedByBatch = flushPending(session.user.id, session.token)
+            if (!updatedByBatch) {
+                refreshSummary(session.token)
+            }
         }
     }
 
@@ -69,9 +71,18 @@ class ListeningManager @Inject constructor(
         onAppStarted()
     }
 
+    private val summaryRefreshInFlight = AtomicBoolean(false)
+
     fun refreshSummary() {
         val session = AccountSessionStore.read(context)
-        if (session.loggedIn) scope.launch { refreshSummary(session.token) }
+        if (!session.loggedIn || !summaryRefreshInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                refreshSummary(session.token)
+            } finally {
+                summaryRefreshInFlight.set(false)
+            }
+        }
     }
 
     private suspend fun refreshSummary(token: String) {
@@ -182,19 +193,23 @@ class ListeningManager @Inject constructor(
         scope.launch { flushPending(session.user.id, session.token) }
     }
 
-    private suspend fun flushPending(accountId: String, token: String) {
+    private suspend fun flushPending(accountId: String, token: String): Boolean {
         val deviceId = ServerDevicePrefs.getDeviceId(context).trim()
-        if (deviceId.isBlank()) return
+        if (deviceId.isBlank()) return false
+        var updatedSummary = false
         while (true) {
             val pending = store.pending(accountId)
-            if (pending.isEmpty()) return
+            if (pending.isEmpty()) return updatedSummary
             val result = runCatching {
                 configManager.uploadListeningFragments(token, deviceId, ListeningBatchRequest(fragments = pending.map { it.fragment }))
-            }.getOrNull() ?: return
+            }.getOrNull() ?: return updatedSummary
             result.serverTimeMs?.let { serverOffsetMs = it - System.currentTimeMillis() }
             store.deletePending(accountId, result.accepted + result.duplicate)
-            result.summary?.let { _summary.value = it }
-            if (result.accepted.isEmpty() && result.duplicate.isEmpty()) return
+            result.summary?.let {
+                _summary.value = it
+                updatedSummary = true
+            }
+            if (result.accepted.isEmpty() && result.duplicate.isEmpty()) return updatedSummary
         }
     }
 

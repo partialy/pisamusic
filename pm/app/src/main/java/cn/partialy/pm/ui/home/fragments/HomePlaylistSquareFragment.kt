@@ -48,9 +48,11 @@ class HomePlaylistSquareFragment : Fragment() {
         setupRefresh()
         setupSourcePicker()
         observeViewModel()
-        if (savedInstanceState == null) {
-            viewModel.loadInitial()
-        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.ensureInitialLoaded()
     }
 
     private fun setupRefresh() {

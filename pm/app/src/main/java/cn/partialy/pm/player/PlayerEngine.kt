@@ -142,8 +142,6 @@ class PlayerEngine(
     private val commentVoiceTakeover = CommentVoiceTakeover()
     private var commentVoiceBlocked = false
     private var qualitySwitchPending = false
-    private var lastQualityPolicyCheckAt = 0L
-    private var qualityPolicyJob: Job? = null
     private var lastQualityRebind: Pair<String, Long>? = null
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
@@ -1498,32 +1496,7 @@ class PlayerEngine(
         progressUpdateJob = CoroutineScope(Dispatchers.Main).launch {
             while (isActive) {
                 updateProgressSnapshot()
-                checkPlaybackQualityPolicy()
                 delay(PROGRESS_UPDATE_INTERVAL_MS)
-            }
-        }
-    }
-
-    private fun checkPlaybackQualityPolicy() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastQualityPolicyCheckAt < 2_000L || qualityPolicyJob?.isActive == true) return
-        lastQualityPolicyCheckAt = now
-        val player = exoPlayer ?: return
-        val index = player.currentMediaItemIndex
-        val song = playlistManager.playList.value.getOrNull(index) ?: return
-        if (song.type in setOf(SongType.LOCAL, SongType.CLOUD)) return
-        if (qualitySwitchPending || mediaRefreshJob?.isActive == true) return
-        if (player.currentMediaItem?.let { !factory.hasCurrentCacheRoute(song, it) } == true) {
-            ensurePlayableAtIndex(index, player.playWhenReady)
-            return
-        }
-        qualityPolicyJob = engineScope.launch {
-            withContext(Dispatchers.IO) { factory.refreshPlaybackPolicy() }
-            if (player !== exoPlayer || player.currentMediaItemIndex != index ||
-                playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(song) ||
-                qualitySwitchPending || mediaRefreshJob?.isActive == true) return@launch
-            if (player.currentMediaItem?.let { !factory.hasCurrentCacheRoute(song, it) } == true) {
-                ensurePlayableAtIndex(index, player.playWhenReady)
             }
         }
     }
@@ -1576,7 +1549,6 @@ class PlayerEngine(
             }
 
             try {
-                if (expectedSong.type !in setOf(SongType.LOCAL, SongType.CLOUD)) withContext(Dispatchers.IO) { factory.refreshPlaybackPolicy() }
                 if (!factory.isSourceEnabled(expectedSong)) {
                     if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
                     if (autoPlay) handlePlaybackRequestFailure()

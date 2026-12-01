@@ -51,9 +51,18 @@ class CloudMusicViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var loadMoreJob: Job? = null
     private var requestGeneration = 0L
+    private var hasLoadedOnce = false
 
-    init {
-        refresh()
+    fun ensureLoaded(includeSummary: Boolean = true) {
+        if (hasLoadedOnce) return
+        hasLoadedOnce = true
+        val generation = nextGeneration()
+        searchJob?.cancel()
+        loadMoreJob?.cancel()
+        val keyword = _state.value.keyword
+        searchJob = viewModelScope.launch {
+            loadFirstPage(generation, keyword, preserveCurrentItems = true, includeSummary = includeSummary)
+        }
     }
 
     /** 输入变化后清空旧关键词结果；300ms 后再发起首屏请求。 */
@@ -76,7 +85,7 @@ class CloudMusicViewModel @Inject constructor(
         )
         searchJob = viewModelScope.launch {
             delay(SEARCH_DEBOUNCE_MS)
-            loadFirstPage(generation, normalized, preserveCurrentItems = false)
+            loadFirstPage(generation, normalized, preserveCurrentItems = false, includeSummary = false)
         }
     }
 
@@ -87,18 +96,19 @@ class CloudMusicViewModel @Inject constructor(
         loadMoreJob?.cancel()
         val keyword = _state.value.keyword
         searchJob = viewModelScope.launch {
-            loadFirstPage(generation, keyword, preserveCurrentItems = true)
+            loadFirstPage(generation, keyword, preserveCurrentItems = true, includeSummary = false)
         }
     }
 
     /** 保留当前关键词；已有同关键词列表时显示下拉刷新进度。 */
     fun refresh() {
+        hasLoadedOnce = true
         val generation = nextGeneration()
         searchJob?.cancel()
         loadMoreJob?.cancel()
         val keyword = _state.value.keyword
         searchJob = viewModelScope.launch {
-            loadFirstPage(generation, keyword, preserveCurrentItems = true)
+            loadFirstPage(generation, keyword, preserveCurrentItems = true, includeSummary = true)
         }
     }
 
@@ -155,6 +165,7 @@ class CloudMusicViewModel @Inject constructor(
         generation: Long,
         keyword: String,
         preserveCurrentItems: Boolean,
+        includeSummary: Boolean,
     ) {
         val before = _state.value
         val keepItems = preserveCurrentItems && before.keyword == keyword && before.items.isNotEmpty()
@@ -169,19 +180,20 @@ class CloudMusicViewModel @Inject constructor(
         )
         runCatching {
             coroutineScope {
-                val summary = async { repository.getSummary() }
-                val page = async { repository.search(keyword, 0, PAGE_SIZE) }
-                summary.await() to page.await()
+                val summaryDef = if (includeSummary) async { repository.getSummary() } else null
+                val pageDef = async { repository.search(keyword, 0, PAGE_SIZE) }
+                summaryDef?.await() to pageDef.await()
             }
         }.onSuccess { (summary, page) ->
             if (!isCurrent(generation)) return@onSuccess
             val nextOffset = page.offset + page.items.size
-            _state.value = _state.value.copy(
+            val currentState = _state.value
+            _state.value = currentState.copy(
                 keyword = keyword,
                 items = page.items.distinctBy(::songIdentity),
-                total = summary.total,
-                latestUpdatedAt = summary.latestUpdatedAt,
-                myContributions = summary.myContributions,
+                total = summary?.total ?: page.total,
+                latestUpdatedAt = summary?.latestUpdatedAt ?: currentState.latestUpdatedAt,
+                myContributions = summary?.myContributions ?: currentState.myContributions,
                 nextOffset = nextOffset,
                 hasMore = page.items.isNotEmpty() && nextOffset < page.total,
                 initialLoading = false,

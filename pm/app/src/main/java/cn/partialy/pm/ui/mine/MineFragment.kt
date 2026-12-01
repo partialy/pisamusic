@@ -75,7 +75,6 @@ class MineFragment : Fragment() {
         super.onResume()
         (activity as? MainActivity)?.refreshMineProfileBackgroundFromLogin()
         applyMineProfileTexts()
-        listeningManager.refreshSummary()
         applyMineAvatarDisplay()
         if ((activity as? MainActivity)?.isMineContentActive() == true) {
             restoreSystemBarStyleForCurrentHeader()

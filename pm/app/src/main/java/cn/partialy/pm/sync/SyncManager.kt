@@ -36,7 +36,7 @@ class SyncManager @Inject constructor(
         SyncPrefs.getState(context)
     }
 
-    suspend fun syncNow(): SyncPrefs.State = withContext(Dispatchers.IO) {
+    suspend fun syncNow(scheduleRetryOnError: Boolean = true): SyncPrefs.State = withContext(Dispatchers.IO) {
         mutex.withLock {
             syncGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
             val before = prepareAccountState() ?: return@withLock SyncPrefs.getState(context)
@@ -80,13 +80,15 @@ class SyncManager @Inject constructor(
                 if (isCurrentAccount(before.userId)) {
                     SyncPrefs.markSyncSuccess(context, before.userId, appliedVersion)
                     SyncClockAndStateStore.pruneOpHistory(helper.writableDatabase, before.userId)
+                    androidx.work.WorkManager.getInstance(context.applicationContext)
+                        .cancelUniqueWork("account-sync-retry")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (isCurrentAccount(before.userId)) {
                     SyncPrefs.markSyncError(context, before.userId, e.message ?: "同步失败")
-                    SyncWorkRunner.scheduleRetry(context)
+                    if (scheduleRetryOnError) SyncWorkRunner.scheduleRetry(context)
                 }
             }
             SyncPrefs.getState(context)

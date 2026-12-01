@@ -2,6 +2,9 @@ package cn.partialy.pm.network.config
 
 import android.util.Log
 import android.content.Context
+import android.os.SystemClock
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.sync.SyncPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.util.DeviceInfoCollector
@@ -347,18 +350,36 @@ class ConfigManager @Inject constructor(
     suspend fun revalidateRestoredRuntimeIfNeeded(
         request: AndroidStartupRequest,
         bearerToken: String?,
+        saveSnapshotForNotices: Boolean = false,
     ): AndroidStartupData? {
         if (localMode || startupBootstrapActive || processFreshBootstrapCompleted) return null
+        val now = SystemClock.elapsedRealtime()
+        if (lastRestoredRevalidateFailureAt != 0L && now - lastRestoredRevalidateFailureAt < 15_000L) {
+            return null
+        }
         return bootstrapMutex.withLock {
             if (localMode || startupBootstrapActive || processFreshBootstrapCompleted) {
                 return@withLock null
             }
-            executeStartupBootstrapLocked(
-                request = request,
-                bearerToken = bearerToken,
-                refreshDiscoveryInBackground = true,
-                saveSnapshotForNotices = false,
-            )
+            val lockedNow = SystemClock.elapsedRealtime()
+            if (lastRestoredRevalidateFailureAt != 0L && lockedNow - lastRestoredRevalidateFailureAt < 15_000L) {
+                return@withLock null
+            }
+            try {
+                val data = executeStartupBootstrapLocked(
+                    request = request,
+                    bearerToken = bearerToken,
+                    refreshDiscoveryInBackground = true,
+                    saveSnapshotForNotices = saveSnapshotForNotices,
+                )
+                lastRestoredRevalidateFailureAt = 0L
+                data
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                lastRestoredRevalidateFailureAt = SystemClock.elapsedRealtime()
+                throw error
+            }
         }
     }
 
@@ -431,19 +452,29 @@ class ConfigManager @Inject constructor(
     }
 
     private val playbackPolicyRefreshMutex = Mutex()
-    private var lastPlaybackPolicyRefresh = 0L
+    private val accountRefreshMutex = Mutex()
+    private val deviceReportMutex = Mutex()
+    @Volatile
+    private var lastRestoredRevalidateFailureAt = 0L
 
-    internal suspend fun refreshPlaybackPolicyIfDue(token: String?, force: Boolean = false) = playbackPolicyRefreshMutex.withLock {
-        if (localMode || !isRuntimeAvailable()) return@withLock
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!force && lastPlaybackPolicyRefresh != 0L && now - lastPlaybackPolicyRefresh < 60_000L) return@withLock
-        lastPlaybackPolicyRefresh = now
-        try { refreshUserPermissions(token) }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { /* Keep last known policy; server still checks each request. */ }
+    internal suspend fun refreshPlaybackPolicyIfDue(token: String?, force: Boolean = false) {
+        if (!force || localMode || !isRuntimeAvailable()) return
+        playbackPolicyRefreshMutex.withLock {
+            if (localMode || !isRuntimeAvailable()) return@withLock
+            try { refreshUserPermissionsLocked(token) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Keep last known policy; server still checks each request. */ }
+        }
     }
 
     suspend fun refreshUserPermissions(bearerToken: String?) {
+        if (localMode || !isRuntimeAvailable()) return
+        playbackPolicyRefreshMutex.withLock {
+            refreshUserPermissionsLocked(bearerToken)
+        }
+    }
+
+    private suspend fun refreshUserPermissionsLocked(bearerToken: String?) {
         if (localMode || !isRuntimeAvailable()) return
         val attemptGeneration = synchronized(runtimeStateLock) {
             if (localMode || !isRuntimeAvailable()) return
@@ -661,6 +692,96 @@ class ConfigManager @Inject constructor(
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "刷新登录失败" })
         return response.data
+    }
+
+    /**
+     * 全局单飞刷新账号 Token：入锁后若发现当前本地 Token 已与失败时传入的 [failedToken] 不同，
+     * 说明已被其他并发请求刷新过，直接复用当前会话而不重复请求服务端。
+     */
+    suspend fun refreshAccountTokenSingleFlight(
+        context: Context,
+        failedToken: String?,
+        expectedUserId: String? = null,
+        expectedLibraryGeneration: Long? = null,
+        clearOnAuthExpired: Boolean = false,
+    ): AccountAuthResult? = accountRefreshMutex.withLock {
+        val current = AccountSessionStore.read(context)
+        if (expectedLibraryGeneration != null && AccountSessionStore.libraryGeneration != expectedLibraryGeneration) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        if (expectedUserId != null && current.user.id != expectedUserId) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        if (!current.loggedIn || current.token.isBlank()) {
+            return@withLock null
+        }
+        if (failedToken != null && current.token != failedToken) {
+            return@withLock AccountAuthResult(
+                token = current.token,
+                expiresAt = current.expiresAt,
+                user = current.user,
+            )
+        }
+        val refreshed = try {
+            refreshAccountToken(current.token)
+        } catch (error: Throwable) {
+            if (clearOnAuthExpired && error is ApiException && (error.code == 401 || error.httpStatus == 401)) {
+                synchronized(AccountSessionStore.libraryBoundary) {
+                    val latest = AccountSessionStore.read(context)
+                    if (latest.token == current.token) {
+                        SyncPrefs.clearAccountState(context)
+                        AccountSessionStore.clear(context)
+                    }
+                }
+            }
+            throw error
+        }
+        synchronized(AccountSessionStore.libraryBoundary) {
+            if (expectedLibraryGeneration != null && AccountSessionStore.libraryGeneration != expectedLibraryGeneration) {
+                throw IllegalStateException("账号状态已变更，请重试")
+            }
+            val latest = AccountSessionStore.read(context)
+            if (expectedUserId != null && (latest.user.id != expectedUserId || refreshed.user.id != expectedUserId)) {
+                throw IllegalStateException("账号状态已变更，请重试")
+            }
+            if (latest.loggedIn && latest.user.id != refreshed.user.id) {
+                SyncPrefs.clearAccountState(context)
+            }
+            AccountSessionStore.save(context, refreshed)
+        }
+        refreshed
+    }
+
+    /**
+     * 全局单飞刷新设备凭证：若当前设备消息 Token 已与 [failedMessageToken] 不同且非空，直接复用。
+     */
+    suspend fun refreshDeviceIdentitySingleFlight(
+        context: Context,
+        failedMessageToken: String? = null,
+        expectedUserId: String? = null,
+        expectedLibraryGeneration: Long? = null,
+    ) = deviceReportMutex.withLock {
+        if (expectedLibraryGeneration != null && AccountSessionStore.libraryGeneration != expectedLibraryGeneration) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        if (expectedUserId != null && AccountSessionStore.read(context).user.id != expectedUserId) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        val currentToken = ServerDevicePrefs.getMessageToken(context)
+        val currentDeviceId = ServerDevicePrefs.getDeviceId(context)
+        if (failedMessageToken != null && currentToken.isNotBlank() && currentDeviceId.isNotBlank() && currentToken != failedMessageToken) {
+            return@withLock
+        }
+        val report = reportDevice(DeviceInfoCollector.build(context))
+        if (expectedLibraryGeneration != null && AccountSessionStore.libraryGeneration != expectedLibraryGeneration) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        if (expectedUserId != null && AccountSessionStore.read(context).user.id != expectedUserId) {
+            throw IllegalStateException("账号状态已变更，请重试")
+        }
+        check(!report.locked) { "当前设备不可用" }
+        require(report.id.isNotBlank() && report.messageToken.isNotBlank()) { "设备凭证无效" }
+        ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
     }
 
     suspend fun getAccountMe(token: String): AccountUser {
