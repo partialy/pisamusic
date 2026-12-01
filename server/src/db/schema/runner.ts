@@ -340,6 +340,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     }
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     if (row && ((Number(row.version) === 20 && row.status === "applied") || (Number(row.version) === 21 && row.status !== "applied"))) {
+      if (Number(row.version) === 20 && row.fingerprint !== schemaFingerprintV20) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v20 Schema 指纹不匹配，禁止升级 FAQ");
       await upgradeMysqlFaqItems(client, schemaFingerprint, validateRecoveryTable);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));

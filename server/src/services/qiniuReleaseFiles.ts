@@ -528,3 +528,14 @@ export function createPlaylistCoverUploadToken(input: { userId: string; playlist
   return { provider: PROVIDER, uploadToken: policy.uploadToken(getMac()), uploadUrl: getUploadUrl(), key, bucket,
     domain, cdnDomain, downloadUrl: buildUrl(key, "public-image"), expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000 };
 }
+
+/** FAQ 固定对象凭证，调用方须在返回前登记 pending 账本。 */
+export function createFaqImageUploadToken(input: { faqId: string; fileName: string; fileSize: number }): QiniuUploadTokenInfo {
+  if(!/^[0-9a-f-]{36}$/.test(input.faqId))throw new Error("问题标识无效");
+  const {bucket,domain,cdnDomain}=getSpaceConfig("public-image");
+  const key="pisamusic/faqs/"+input.faqId+"/"+randomUUID()+getExtension(input.fileName);
+  const policy=new qiniu.rs.PutPolicy({scope:bucket+":"+key,insertOnly:1,expires:TOKEN_TTL_SECONDS,
+    fsizeLimit:input.fileSize,mimeLimit:"image/jpeg;image/png;image/webp",detectMime:1,
+    returnBody:'{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}'});
+  return {provider:PROVIDER,uploadToken:policy.uploadToken(getMac()),uploadUrl:getUploadUrl(),key,bucket,domain,cdnDomain,downloadUrl:buildUrl(key,"public-image"),expiresAt:Date.now()+TOKEN_TTL_SECONDS*1000};
+}

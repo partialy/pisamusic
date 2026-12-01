@@ -1,9 +1,10 @@
 import { defaultH5ApiProxyPolicy } from "../config/h5ApiProxyPolicy";
 import { createBusinessApiRegistry, type BusinessApiManifestItem } from "./businessApiRegistry";
+import { registerFaqBusinessApis } from "./businessFaq";
 
 const registry = createBusinessApiRegistry();
 // 新业务模块在此调用 registerXxxBusinessApis(registry)，模块内通过 registry.register 同时注册路由和清单。
-// 当前没有新增业务需求，不创建占位接口。
+registerFaqBusinessApis(registry);
 export const businessApiRouter = registry.router;
 
 const legacyMetadata: Record<string, { name: string; description: string }> = {

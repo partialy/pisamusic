@@ -1,4 +1,5 @@
 import { deletePlaylistCoverFile } from "./playlistCoverCleanup";
+import { deleteFaqImageFile } from "./faqImageService";
 import { readAppShareConfig } from "../db/appShareStore";
 import { deletingAppShareIcons } from "./appShareIconLifecycle";
 import { deletingSidebarMenuIcons } from "./sidebarMenuService";
@@ -37,6 +38,7 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
   const file = (await readFileRecordById(id));
   if (!file) throw new Error("文件记录不存在");
 
+  if (file.usageType === "faq-image") return deleteFaqImageFile(id);
   if (file.usageType === "playlist-cover") return deletePlaylistCoverFile(id);
 
   if (file.usageType === "app-share-icon") {
