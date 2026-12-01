@@ -1268,7 +1268,8 @@ class PlayerEngine(
             persistState(force = true)
             true
         } catch (e: Exception) {
-            if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(e)) e.printStackTrace()
+            cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(e)?.let { throw it }
+            e.printStackTrace()
             false
         }
     }

@@ -359,11 +359,6 @@ export const useAudioStore = defineStore("audio", () => {
           window.$message?.info?.("当前音源暂不可播放");
           return;
         }
-        if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
-          listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "manual_next");
-        }
-        currentTime.value = 0;
-        duration.value = 0;
         song.url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source));
         if (requestGeneration !== playRequestGeneration) {
           electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
@@ -379,6 +374,11 @@ export const useAudioStore = defineStore("audio", () => {
             return;
           }
         }
+        if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
+          listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "manual_next");
+        }
+        currentTime.value = 0;
+        duration.value = 0;
         currentSong.value = song;
         recordPlayHistory(song);
         initPlayer(song.url); // 初始化播放器并加载歌曲
