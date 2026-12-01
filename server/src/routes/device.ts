@@ -3,11 +3,13 @@ import { Router } from "express";
 import { getDeviceDb } from "../db/deviceInfoDb";
 import {
   DeviceReportValidationError,
+  associateReportedDevice,
   androidDeviceFingerprint,
   reportAndroidDevice,
   reportDesktopDevice,
   resolveClientIp,
 } from "../services/deviceReportService";
+import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import { fail, ok } from "../types/response";
 
 export const deviceRouter = Router();
@@ -22,6 +24,8 @@ export const deviceFingerprint = androidDeviceFingerprint;
 deviceRouter.post("/desktop/report", async (req: Request, res: Response) => {
   try {
     const result = await reportDesktopDevice(req.body, resolveClientIp(req));
+    const user = await verifyUserToken(tokenFromRequest(req));
+    if (user) await associateReportedDevice(result,user.id,resolveClientIp(req));
     res.json(ok(result));
   } catch (e) {
     if (e instanceof DeviceReportValidationError) {
@@ -78,6 +82,8 @@ deviceRouter.get("/desktop/:id", async (req: Request, res: Response) => {
 deviceRouter.post("/report", async (req: Request, res: Response) => {
   try {
     const result = await reportAndroidDevice(req.body, resolveClientIp(req));
+    const user = await verifyUserToken(tokenFromRequest(req));
+    if (user) await associateReportedDevice(result,user.id,resolveClientIp(req));
     res.json(ok(result));
   } catch (e) {
     if (e instanceof DeviceReportValidationError) {

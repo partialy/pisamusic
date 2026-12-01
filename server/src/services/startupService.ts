@@ -12,6 +12,7 @@ import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/fee
 import { readPublicAnnouncements } from "./announcementService";
 import {
   reportAndroidDevice,
+  associateReportedDevice,
   reportDesktopDevice,
   type AndroidDeviceReportResult,
   type DesktopDeviceReportResult,
@@ -162,6 +163,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     }, true),
   ]);
 
+  if (authedUser) await associateReportedDevice(device,authedUser.id,params.input.clientIp);
   const [account, unreadMessages, userPermissions, unreadFeedbackReplies] = await Promise.all([
     resolveAccountPayload(rawToken, authedUser),
     listUnreadForIdentity(
