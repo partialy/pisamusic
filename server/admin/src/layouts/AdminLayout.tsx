@@ -307,6 +307,7 @@ export default function AdminLayout() {
               leaf("systemAvailability", <SettingOutlined />),
               leaf("systemEmail", <NotificationOutlined />),
               leaf("systemBootstrap", <DesktopOutlined />),
+                leaf("h5ApiProxy", <ApiOutlined />),
               leaf("systemFeedbackForm", <FormOutlined />),
               leaf("systemDiscover", <GlobalOutlined />),
             ],

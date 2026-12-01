@@ -34,6 +34,7 @@ export type AdminRouteKey =
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
+  | "h5ApiProxy"
   | "systemFeedbackForm"
   | "systemDiscover"
   | "systemGateway"
@@ -438,6 +439,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemBootstrap",
     path: "/system/bootstrap",
     title: "启动与更新",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "h5ApiProxy",
+    path: "/system/h5-api-proxy",
+    title: "H5 请求代理",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,

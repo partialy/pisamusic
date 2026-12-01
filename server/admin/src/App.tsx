@@ -31,6 +31,7 @@ const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
 const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
 const SystemEmailPage = lazy(() => import("./pages/system/SystemEmailPage"));
 const SystemBootstrapPage = lazy(() => import("./pages/system/SystemBootstrapPage"));
+const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
 const SystemFeedbackFormPage = lazy(() => import("./pages/system/SystemFeedbackFormPage"));
 const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
 const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
@@ -157,6 +158,7 @@ export default function App() {
               <Route path="/system/availability" element={<SystemAvailabilityPage />} />
               <Route path="/system/email" element={<SystemEmailPage />} />
               <Route path="/system/bootstrap" element={<SystemBootstrapPage />} />
+              <Route path="/system/h5-api-proxy" element={<H5ApiProxyPage />} />
               <Route path="/system/feedback-form" element={<SystemFeedbackFormPage />} />
               <Route path="/system/discover" element={<SystemDiscoverPage />} />
               <Route path="/system/gateway" element={<SystemGatewayPage />} />
