@@ -43,6 +43,7 @@ import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.fault.PlaybackFaultRecorder
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,7 @@ class PlayerEngine(
     private val onHardPauseObserved: () -> Unit,
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
+    private val onPlaybackRequested: () -> Unit = {},
     private val onSongEnded: () -> Boolean,
     private val isSongFavorite: (SongInfo) -> Boolean,
     private val toggleSongFavorite: (SongInfo) -> Boolean,
@@ -112,6 +114,7 @@ class PlayerEngine(
     private val stateStore = PlayerStateStore(context)
     private var lastPersistAtMs = 0L
     private var restoreAttempted = false
+    private var restoreJob: Job? = null
     private var lastFailurePauseAtMs = 0L
     private var lastManualNextAtMs = 0L
     private var lastManualPreviousAtMs = 0L
@@ -282,6 +285,7 @@ class PlayerEngine(
                 SettingsPrefs.getAudioCoexistenceMode(context) == SettingsPrefs.AudioCoexistenceMode.Off,
             )
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
             .apply {
                 applyPlayModeToPlayer(this, SettingsPrefs.getPlayMode(context))
@@ -298,15 +302,10 @@ class PlayerEngine(
     ): ExoPlayer {
         val oldPlayer = exoPlayer
         val oldSession = mediaSession
+        // 缓存由进程级播放引擎共享，重建时不关闭仍被新旧播放器引用的缓存。
         oldPlayer?.removeListener(playerListener)
-        oldSession?.release()
-        mediaSession = null
-        externalControlPlayer = null
+        oldPlayer?.pause()
         audioEffectsManager.release()
-        if (oldPlayer != null) {
-            oldPlayer.release()
-            playbackMediaCache.release()
-        }
 
         val player = buildPlayer(useAudioEffectsRenderer)
         usingAudioEffectsRenderer = useAudioEffectsRenderer
@@ -338,12 +337,20 @@ class PlayerEngine(
         )
         // 会话 id 固定，不随播放器重建变化，避免系统侧把它当成新会话而丢失媒体卡片和续播状态；
         // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
-        mediaSession = MediaSession.Builder(context, requireNotNull(externalControlPlayer))
-            .setId(SESSION_ID)
-            .setBitmapLoader(DataSourceBitmapLoader(context))
-            .setCallback(sessionCallback)
-            .setMediaButtonPreferences(buildMediaButtonPreferences())
-            .build()
+        val sessionPlayer = requireNotNull(externalControlPlayer)
+        if (oldSession == null) {
+            mediaSession = MediaSession.Builder(context, sessionPlayer)
+                .setId(SESSION_ID)
+                .setBitmapLoader(DataSourceBitmapLoader(context))
+                .setCallback(sessionCallback)
+                .setMediaButtonPreferences(buildMediaButtonPreferences())
+                .build()
+        } else {
+            oldSession.setPlayer(sessionPlayer)
+            oldPlayer?.release()
+            audioEffectsManager.bindAudioSession(player.audioSessionId)
+            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_PLAYER_REPLACED)
+        }
         lastMediaButtonState = null
         onPlayerChanged(player)
         return player
@@ -463,6 +470,7 @@ class PlayerEngine(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) onPlaybackRequested()
             val now = SystemClock.elapsedRealtime()
             val currentContext = pendingControlContext
             val matchedContext = currentContext?.takeIf {
@@ -517,6 +525,7 @@ class PlayerEngine(
             )
             _isPlaying.value = isPlaying
             if (isPlaying) {
+                onPlaybackRequested()
                 audioCoexistenceController.onPlaybackStarted()
                 startProgressUpdate()
             } else {
@@ -654,6 +663,34 @@ class PlayerEngine(
 
     private val sessionCallback = object : MediaSession.Callback {
 
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            val pauseRevision = hardPauseRevision
+            val job = engineScope.launch {
+                try {
+                    restoreJob?.join()
+                    val player = exoPlayer
+                    check(!released && player != null && this@PlayerEngine.mediaSession === mediaSession)
+                    check(hardPauseRevision == pauseRevision && !player.playWhenReady) { "Playback intent changed" }
+                    check(player.mediaItemCount > 0 && playlistManager.playList.value.isNotEmpty()) { "No saved queue" }
+                    val index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
+                    val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
+                    check(!factory.isPlaceholderMediaItem(items[index])) { "Saved song unavailable" }
+                    recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH,
+                        action = "playback_resumption", controllerPackage = controller.packageName)
+                    result.set(MediaSession.MediaItemsWithStartPosition(items, index, player.currentPosition.coerceAtLeast(0L)))
+                } catch (error: Exception) {
+                    result.setException(error)
+                }
+            }
+            result.addListener({ if (result.isCancelled) job.cancel() }, com.google.common.util.concurrent.MoreExecutors.directExecutor())
+            return result
+        }
+
         override fun onMediaButtonEvent(
             session: MediaSession,
             controllerInfo: MediaSession.ControllerInfo,
@@ -662,6 +699,9 @@ class PlayerEngine(
             if (intent.action == Intent.ACTION_MEDIA_BUTTON) {
                 val keyEvent = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
                 if (keyEvent?.action == KeyEvent.ACTION_DOWN) {
+                    // 冷启动队列尚未恢复时交给 Media3 的续播回调，而非吞掉播放键。
+                    if (exoPlayer?.mediaItemCount == 0 && keyEvent.keyCode in setOf(
+                            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) return false
                     when (keyEvent.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_NEXT -> {
                             recordDiagnostic(
@@ -1093,6 +1133,9 @@ class PlayerEngine(
         onManualPlayRequested(source)
         CoroutineScope(Dispatchers.Main).launch {
             try {
+                val pauseRevision = hardPauseRevision
+                if (exoPlayer?.mediaItemCount == 0) restoreJob?.join()
+                if (pauseRevision != hardPauseRevision) return@launch
                 val player = exoPlayer ?: return@launch
                 if (player.playWhenReady) {
                     recordDiagnostic(
@@ -1164,6 +1207,7 @@ class PlayerEngine(
 
     /** 供直接点歌等异步播放入口在取链前登记本机播放意图。 */
     fun onManualPlayRequested(source: PlaybackControlSource) {
+        onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
             audioCoexistenceController.onManualPlayRequested()
@@ -1764,7 +1808,7 @@ class PlayerEngine(
         if (restoreAttempted) return
         restoreAttempted = true
         val restoreGeneration = playlistManager.beginRestorePreparation()
-        CoroutineScope(Dispatchers.IO).launch {
+        restoreJob = engineScope.launch(Dispatchers.IO) {
             val state = stateStore.load() ?: return@launch
             if (state.songs.isEmpty()) return@launch
             val normalized = normalizePlaylist(

@@ -23,9 +23,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -61,6 +63,7 @@ class MusicController @Inject constructor(
     playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     audioEffectsManager: AudioEffectsManager,
     loveManager: LoveManager,
+    private val serviceCoordinator: PlaybackServiceCoordinator,
 ) {
     private val factory = MediaItemFactory(context, playbackMediaCache, playUrlGetter)
     private val playlistManager = PlaylistManager(factory)
@@ -98,6 +101,7 @@ class MusicController @Inject constructor(
             onHardPauseObserved = ::cancelPendingDirectPlay,
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
+            onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
             onSongEnded = { songEndedInterceptor?.invoke() == true },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
@@ -105,6 +109,16 @@ class MusicController @Inject constructor(
         engine.init()
         playbackScope.launch {
             loveManager.loveListFlow.collect { engine.onFavoriteListChanged() }
+        }
+        // Service 内部心跳无法发现自身已被销毁；进程仍在实际播放时检查服务令牌。
+        playbackScope.launch {
+            engine.isPlaying.collectLatest { playing ->
+                if (!playing) return@collectLatest
+                while (isActive) {
+                    delay(30_000L)
+                    serviceCoordinator.ensureStarted("playing_health_check")
+                }
+            }
         }
     }
 
@@ -130,6 +144,8 @@ class MusicController @Inject constructor(
     val playerEvents: SharedFlow<ExoPlayer> get() = _playerEvents
 
     // ==================== 播放控制 ====================
+
+    fun ensurePlaybackService() = serviceCoordinator.ensureStarted("app_foreground")
 
     fun isPlayListSource(sourceId: String): Boolean = playlistManager.sourceId == sourceId
 
@@ -335,6 +351,7 @@ class MusicController @Inject constructor(
 
     fun release() {
         cancelPendingDirectPlay()
+        playbackScope.coroutineContext[Job]?.cancel()
         playlistManager.release()
         engine.release()
     }
