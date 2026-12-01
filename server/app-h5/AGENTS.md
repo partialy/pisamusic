@@ -31,7 +31,7 @@
 
 ## 4. 登录重定向与加密 API 桥接契约（核心复用规范）
 
-- PM 发现页使用按 origin 注册的 `PisaDiscoverHost` WebMessage 通道，由 `discoverHostBridge.ts` 适配既有账号、登录、配额与加密接口。宿主挑战校验同时兼容同步桥接和异步应答。yixi 发现页继续复用 `PisaDesktopHost`。
+- PM 普通/全屏页使用 PisaHostData，发现页使用 PisaDiscoverHost；discoverHostBridge.ts 统一适配安全消息通道，PC 使用 PisaDesktopHost。AndroidWebHost 保留非敏感 UI 方法。
 
 由于服务端 `/api/*` 默认启用端到端 AES-GCM 加密，**禁止**向 H5 暴露原始用户 JWT 或完整明文手机/邮箱。所有涉及用户身份、登录重定向或系统加密接口的 H5 页面，必须统一复用以下桥接能力，**禁止为单个新业务页重复在原生端新增专用接口方法**：
 
@@ -41,8 +41,8 @@
    - 登录页关闭返回 WebView 时，宿主 `onResume` 自动检测账号变化并向页面派发 `window` 自定义事件 `pmAuthChanged`（`detail: { isLoggedIn, userId }`），H5 监听该事件即可自动刷新页面数据，无需自行实现登录表单。
 3. **调用服务端加密接口**：
    - 统一调用 `requestHostSystemApi<T>({ method, path, body })`（底层对接宿主 `requestSystemApi(callbackId, method, path, bodyJson)`）。
-   - `pm` 端由 `WebHostSystemApiProxy` 复用 `@Named("system_okhttp")` 完成服务发现、AES-GCM 加解密、自动附带 `Authorization` 与 `x-pm-device-token` 及 401 自动刷新重试；接口路径受原生白名单前缀保护（如 `/api/checkin`、`/api/redemption-codes`、`/api/song-downloads`）。
-   - 同时兼容 `PisaDesktopHost`（Promise 直返）与 `AndroidWebHost`（`window.__pmBridgeCallback` 回调）。
+   - 通过 requestHostSystemApi 统一发起 GET/POST 请求；宿主从可信系统服务获取 Admin 配置的 Origin、路径、鉴权模式及查询参数白名单。H5 不提供 URL、凭证或请求头；不得绕过代理直连业务接口。
+   - SDK 兼容安全 WebMessage 通道、PC Promise 与历史回调。仅授权 Admin 预览或独立 DEV 可读取固定公开配置接口。
 
 ## 5. 已上线页面路由清单
 
@@ -53,4 +53,4 @@
 - `/checkin`：每日签到（`CheckinPage.tsx`）
 - `/checkin/history`：签到记录流水（`CheckinHistoryPage.tsx`）
 - `/redeem`：兑换码中心（`RedeemPage.tsx` / `useRedeem.ts`），规则读取动态配置 `redeem_rule`（HTML），兑换通过宿主系统接口代理；后台预览不消耗真实兑换码。
-- 音质说明读取专用强制明文接口 `/api/config/h5-music-sources`，仅展示启用音源及后台配置的音质名称，不维护前端静态音质档位。
+- 音质说明通过宿主代理读取 /api/config/h5-music-sources，展示启用音源及后台配置音质；Admin 授权预览和独立 DEV 可直读固定公开配置。脱敏启动配置使用 /api/config/h5-bootstrap。

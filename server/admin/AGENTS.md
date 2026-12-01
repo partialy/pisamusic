@@ -84,3 +84,5 @@
 - 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ 托管账号、完整 Cookie 写入、旧 JSON 导入、优先级和平台参数；列表不返回凭据明文。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；系统与安全 → 运行与数据 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
 
 - 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
+
+「系统与安全 → 应用基础 → H5 请求代理」维护全局开关、HTTPS 来源及精确接口权限（GET/POST、凭证模式和查询参数）；保存使用版本检查，新增规则无需客户端发版。首次上线必须配置实际来源并启用策略。

@@ -1,0 +1,71 @@
+# H5 通用宿主 API 代理
+
+客户端通过可信系统服务获取权限策略，H5 只传递业务请求参数；实际目标由服务发现确定。授权域名指网页来源，不是网络请求目的地址。系统账号、设备凭证、签名密钥不得进入 H5。
+
+## 管理配置
+
+Admin「系统与安全 → 应用基础 → H5 请求代理」：
+
+- `GET /api/admin/system/h5-api-proxy` 查询，`PUT /api/admin/system/h5-api-proxy` 保存，复用管理员 JWT 和加密协议。
+- 配置保存至 `runtime_configs.h5.apiProxyPolicy` 内部记录，SQLite / MySQL 共用。版本不匹配返回 HTTP 409；保存后递增版本，`updatedAt` 为服务端毫秒时间戳。
+- 未保存策略时默认全局关闭，提供官方域名规则作为编辑模板。管理员必须先配置实际使用的 HTTPS 来源，再启用。
+
+示例：
+
+```json
+{
+  "enabled": true,
+  "version": 0,
+  "updatedAt": 0,
+  "rules": [{
+    "origin": "https://h5.example.com",
+    "enabled": true,
+    "description": "业务页面",
+    "endpoints": [{
+      "method": "GET",
+      "path": "/api/config/announcements",
+      "auth": "none",
+      "enabled": true
+    }, {
+      "method": "GET",
+      "path": "/api/config/get",
+      "auth": "none",
+      "enabled": true,
+      "query": { "id": ["gain_method", "redeem_rule"] }
+    }]
+  }]
+}
+```
+
+`auth`：`none` 不携带用户/设备凭证；`device` 仅设备凭证；`optional` 设备凭证及登录时的用户 JWT；`user` 必须已登录并携带两种凭证。仅 GET、POST。域名须为规范化 HTTPS Origin，接口精确路径，无通配符、编码路径、点段或 fragment；query 白名单存在时所有指定键必须出现且值须匹配，不接受其他键、重复键、嵌套键。动态配置接口必须限制 id。
+
+## 客户端配置下发
+
+`GET /api/config/h5-api-proxy`：系统服务发现 + AES-GCM，凭证模式为 none，返回标准响应中的完整策略及独立的 `businessOrigin`（既有业务域名，用于 PM 的脱敏账号权限判断，不自动授权 API）。响应 no-store。权限配置不通过 H5 下发或由 H5 修改。
+
+PM / Yixi 在网页准备阶段尝试获取；每次业务请求按缓存时间按需刷新，60 秒刷新窗口、5 分钟绝对缓存有效期、失败尝试最短间隔 5 秒。未授权时可限频强制刷新；无有效配置拒绝。缓存仅保存在客户端进程内，重启重新读取。配置撤销在下次成功刷新后生效，离线缓存最长保留 5 分钟，不宣称即时撤销已发送的请求。
+
+## H5 SDK
+
+```ts
+const announcements = await requestHostSystemApi<Notice[]>({
+  method: "GET",
+  path: "/api/config/announcements",
+});
+const config = await requestHostSystemApi({
+  method: "GET",
+  path: "/api/config/h5-bootstrap",
+});
+```
+
+原始 `/api/config/bootstrap` 不允许通过 H5 代理：其包含网关签名等原生运行配置。专用 `GET /api/config/h5-bootstrap` 显式投影 version、updatedAt、音源能力（不含内部地址）、音质 key/label 和匿名下载权限；不包含 gatewaySign、原生 endpoints 或内部音乐服务配置。维护时返回标准失败响应。新增其他公开字段须显式审查。
+
+宿主仅接受自身注册的当前 HTTPS 主 Frame，网络代理授权独立于原生动作、脱敏账号和其他宿主能力。PM 数据通道 `PisaHostData` / `PisaDiscoverHost`，Yixi 沙箱 preload + Main IPC。H5 SDK 统一处理 Promise、历史回调和 JSON 响应。禁止跨来源重定向、凭证/自定义 Header/绝对 URL 传入。请求 JSON 64 KiB，响应 wire body 2 MiB，宿主请求超时 15 秒；只允许 GET 在 401 时刷新凭证并重试，POST 不自动重放。
+
+响应封装：`{ ok, httpStatus, body, error, errorCode? }`；H5 SDK 解包标准业务响应，失败抛出 HostProxyError。常见权限错误：PROXY_DISABLED、ORIGIN_NOT_ALLOWED、PATH_NOT_ALLOWED、METHOD_NOT_ALLOWED、POLICY_UNAVAILABLE、LOGIN_REQUIRED、INVALID_PARAMS、CONTEXT_CHANGED、REQUEST_TIMEOUT、NETWORK_ERROR。接口自身的业务鉴权和权限检查保持不变。
+
+## 发布与验收
+
+1. 先部署 Server/Admin，配置实际业务域名及现有签到、兑换码、配额、动态配置、音质和导航规则，确认配置后启用。
+2. 协调发布新版 H5、Android 和 PC（旧客户端硬编码白名单不支持新增公开代理接口，新 Android 不再暴露旧敏感 JavascriptInterface）；强制升级窗口内完成切换，勿混合新旧协议长期运行。
+3. 实机校验普通/全屏/发现页、PC WebHost、Admin 预览，游客与登录、账号切换、导航、禁用/新增规则、跨域 iframe、重定向。未通过端到端联调前，不将本地编译成功视为生产可用。

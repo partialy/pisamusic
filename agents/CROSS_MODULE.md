@@ -32,6 +32,8 @@
 
 ## 发现页与业务 H5
 
+- PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放，使用脱敏 h5-bootstrap。
+
 - Admin 通过「系统配置 → 发现页配置」保存页面 URL，业务 H5 与「运营与发布 → 业务页面」保存的 origin 对齐。未配置业务域名时，官方站点下的 `/h5` 可作为默认业务来源。
 - [发现页接口](../server/apidoc/config/getDiscover.md)通过 `businessH5` 标识可接宿主的配置。PM 用来源限定的 WebMessage 通道，yixi 用桌面 WebHost。普通网页和本地模板沿用发现页各自的加载路径。生产客户端仅给 HTTPS 业务页面提供桥接。
 
