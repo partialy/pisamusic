@@ -1,5 +1,8 @@
 package cn.partialy.pm.service
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.R
@@ -56,7 +60,6 @@ class MusicService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        setForegroundServiceTimeoutMs(DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS)
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setNotificationId(NOTIFICATION_ID)
@@ -65,14 +68,20 @@ class MusicService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_pm_icon) }
         )
+        setForegroundServiceTimeoutMs(DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS)
+        setListener(object : MediaSessionService.Listener {
+            override fun onForegroundServiceStartNotAllowedException() {
+                recordHealth("foreground_start_not_allowed")
+                Log.w(TAG, "Media3 foreground service start not allowed by system")
+            }
+        })
+        recordHealth("notification_environment")
         watchdog = MediaSessionWatchdog(
             notificationManager = getSystemService(NotificationManager::class.java),
             notificationId = NOTIFICATION_ID,
             ensureSession = ::ensureSession,
-            refreshNotification = {
-                runCatching { triggerNotificationUpdate() }
-                    .onFailure { Log.w(TAG, "Media notification update failed", it) }
-            },
+            refreshNotification = ::refreshMediaNotification,
+            channelBlocked = { getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE },
             report = ::recordHealth,
         )
         ensureSession()
@@ -108,6 +117,23 @@ class MusicService : MediaLibraryService() {
         return true
     }
 
+    private fun refreshMediaNotification(allowControllerRebind: Boolean) {
+        runCatching {
+            val session = musicController.mediaSession ?: return
+            // 已注册但内部通知控制器断开时，仅在真实播放的限频恢复中重建服务侧绑定。
+            if (allowControllerRebind && sessions.contains(session) && session.mediaNotificationControllerInfo == null) {
+                recordHealth("notification_controller_missing")
+                removeSession(session)
+                attachedSession = null
+                ensureSession()
+            }
+            triggerNotificationUpdate()
+        }.onFailure {
+            recordHealth("notification_refresh_failed")
+            Log.w(TAG, "Media notification update failed", it)
+        }
+    }
+
     private fun observePlayer() {
         val player = musicController.exoPlayer
         if (observedPlayer !== player) {
@@ -120,6 +146,7 @@ class MusicService : MediaLibraryService() {
 
     private fun recordHealth(action: String) {
         val player = musicController.exoPlayer
+        val manager = getSystemService(NotificationManager::class.java)
         diagnostics.record(PlaybackDiagnosticEvent(
             eventType = PlaybackDiagnosticEventType.SESSION_HEALTH,
             action = action,
@@ -127,6 +154,15 @@ class MusicService : MediaLibraryService() {
                 playWhenReady = player?.playWhenReady == true,
                 isPlaying = player?.isPlaying == true,
                 playbackState = player?.playbackState ?: Player.STATE_IDLE,
+                suppressionReason = player?.playbackSuppressionReason ?: Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+            ),
+            details = mapOf(
+                "notification_permission" to (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED).toString(),
+                "notifications_enabled" to manager.areNotificationsEnabled().toString(),
+                "channel_importance" to (manager.getNotificationChannel(CHANNEL_ID)?.importance ?: -1).toString(),
+                "foreground" to isPlaybackOngoing.toString(),
+                "notification_controller" to (attachedSession?.mediaNotificationControllerInfo != null).toString(),
+                "session_registered" to (attachedSession?.let { sessions.contains(it) } == true).toString(),
             ),
         ))
     }
@@ -146,6 +182,7 @@ class MusicService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        clearListener()
         serviceScope.cancel()
         observedPlayer?.removeListener(playerListener)
         observedPlayer = null

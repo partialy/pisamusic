@@ -359,6 +359,7 @@ class PlayerEngine(
             recordDiagnostic(PlaybackDiagnosticEventType.SESSION_PLAYER_REPLACED)
         }
         lastMediaButtonState = null
+        refreshMediaButtonPreferences(force = true)
         onPlayerChanged(player)
         return player
     }
@@ -944,29 +945,50 @@ class PlayerEngine(
             }
         }
 
-        override fun onConnect(
+        override fun onConnectAsync(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            // Media3 1.11 的旧 onConnect 默认返回空命令占位结果，不能再从 super.onConnect 派生。
+            // 保持原有可信控制器边界；通知控制器为本进程 UID，亦使用完整的可信默认权限。
             if (!controller.isTrusted && controller.uid != android.os.Process.myUid()) {
-                return MediaSession.ConnectionResult.reject()
+                recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_rejected",
+                    controllerPackage = controller.packageName)
+                return Futures.immediateFuture(MediaSession.ConnectionResult.reject())
             }
-            val result = super.onConnect(session, controller)
-            val playerCommands = result.availablePlayerCommands.buildUpon()
+            val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                 .add(Player.COMMAND_SEEK_TO_NEXT)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_PLAY_PAUSE)
+                .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
                 .build()
-            val sessionCommands = result.availableSessionCommands.buildUpon()
+            // SET_MEDIA_ITEM 仍用于 Media3 最近播放恢复，onSetMediaItems 拒绝任意外部 URI。
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_FAVORITE, Bundle.EMPTY))
                 .add(SessionCommand(ACTION_NOTIFICATION_TOGGLE_LYRIC, Bundle.EMPTY))
                 .build()
-            return MediaSession.ConnectionResult.accept(sessionCommands, playerCommands)
+            return Futures.immediateFuture(
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailablePlayerCommands(playerCommands)
+                    .setAvailableSessionCommands(sessionCommands)
+                    .setMediaButtonPreferences(buildMediaButtonPreferences())
+                    .build()
+            )
         }
 
-        /** 后连接的控制器（含重建的通知）需要重新下发按钮和自定义命令。 */
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            session.setMediaButtonPreferences(controller, buildMediaButtonPreferences())
+            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_connected",
+                controllerPackage = controller.packageName, details = mapOf(
+                    "notification_controller" to session.isMediaNotificationController(controller).toString(),
+                    "trusted" to controller.isTrusted.toString(),
+                ))
+            // 使用统一布局，重连时也同步当前收藏与歌词状态。
+            refreshMediaButtonPreferences(force = true)
+        }
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH, "controller_disconnected",
+                controllerPackage = controller.packageName)
         }
 
         override fun onCustomCommand(
