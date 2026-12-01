@@ -27,6 +27,7 @@ export type BusinessPagesManifestResult = {
   fetchedAt: number;
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 };
 
