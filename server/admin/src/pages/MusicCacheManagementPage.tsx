@@ -75,6 +75,7 @@ export default function MusicCacheManagementPage() {
         </Space>
         <Space>
           <Button onClick={() => navigate("/music-sources")}>前往音源配置</Button>
+          <Button onClick={() => navigate("/music-link-logs")}>取链日志</Button>
           <Button icon={<ReloadOutlined />} onClick={() => {
             setAttempt(value => value + 1);
             setOverviewToken(value => value + 1);

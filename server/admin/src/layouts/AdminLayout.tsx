@@ -213,6 +213,7 @@ export default function AdminLayout() {
               leaf("musicSources", <CustomerServiceOutlined />),
               leaf("musicCredentials", <KeyOutlined />),
               leaf("musicCache", <DatabaseOutlined />),
+              leaf("musicLinkLogs", <DatabaseOutlined />),
               leaf("cloudMusic", <CloudUploadOutlined />),
               leaf("files", <FolderOutlined />),
             ],

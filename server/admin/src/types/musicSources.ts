@@ -64,6 +64,7 @@ export type MusicLinkCachePolicy = {
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
   kgPersistence: boolean;
+  probeEnabled?: boolean;
   kgDfid: string;
   mediaHosts: string[];
 };

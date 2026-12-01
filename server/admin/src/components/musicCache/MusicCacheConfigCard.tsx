@@ -28,7 +28,7 @@ type MusicCacheConfigCardProps = {
 export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, onSave }: MusicCacheConfigCardProps) {
   const current: MusicLinkCachePolicy = policy ?? {
     defaultMinutes: DEFAULT_MINUTES, kgRefreshDays: DEFAULT_KG_REFRESH_DAYS, sourceMinutes: {},
-    kgPersistence: true, kgDfid: "", mediaHosts: [],
+    kgPersistence: true, probeEnabled: true, kgDfid: "", mediaHosts: [],
   };
   const updateSourceMinutes = (id: MusicSourceId | "cloud", minutes: number | null) => {
     const sourceMinutes = { ...current.sourceMinutes };
@@ -55,6 +55,8 @@ export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, 
         </label>
       </Space>
       <Space wrap size="large">
+        <label>取链探测 <Switch className="ml-2" checked={current.probeEnabled !== false} onChange={probeEnabled => onChange({ ...current, probeEnabled })} /></label>
+        <div className="text-xs text-slate-500">关闭后跳过媒体可达性探测，失效链接可能直接发给客户端；域名校验及独立健康检测不受影响。</div>
         <label>酷狗持久化缓存 <Switch className="ml-2" checked={current.kgPersistence} onChange={kgPersistence => onChange({ ...current, kgPersistence })} /></label>
         <Typography.Text type="secondary">关闭后仅使用内存和 Redis，仍按配置天数缓存，不删除数据库记录。</Typography.Text>
       </Space>
