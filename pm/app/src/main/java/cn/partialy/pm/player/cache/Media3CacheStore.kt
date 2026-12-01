@@ -99,12 +99,14 @@ class Media3CacheStore @Inject constructor(
                 cacheDataSourceFactory = cacheDataSourceFactory,
                 directDataSourceFactory = directDataSourceFactory,
                 context = applicationContext,
+                registry = registry,
             )
         }
         return ProgressiveMediaSource.Factory(routingDataSourceFactory)
             .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
                 override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-                    if (cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null) return androidx.media3.common.C.TIME_UNSET
+                    if (cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null ||
+                        cn.partialy.pm.network.api.PlaybackQualityChangedException.find(loadErrorInfo.exception) != null) return androidx.media3.common.C.TIME_UNSET
                     return super.getRetryDelayMsFor(loadErrorInfo)
                 }
             })
@@ -152,6 +154,7 @@ private class PlaybackRoutingDataSource(
     private val cacheDataSourceFactory: DataSource.Factory,
     private val directDataSourceFactory: DataSource.Factory,
     private val context: android.content.Context,
+    private val registry: OriginUrlRegistry,
 ) : DataSource {
     private val transferListeners = mutableListOf<TransferListener>()
     private var activeDelegate: DataSource? = null
@@ -171,6 +174,7 @@ private class PlaybackRoutingDataSource(
         }
         return try {
             val uri = dataSpec.uri
+            LogicalMediaUri.parse(uri.toString())?.let(registry::requireAllowed)
             val reference = when (uri.scheme) {
                 "content" -> uri.toString()
                 "file", null -> uri.path?.takeIf { it.startsWith("/") }

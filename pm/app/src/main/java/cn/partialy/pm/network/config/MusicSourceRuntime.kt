@@ -84,6 +84,8 @@ object MusicSourceRuntime {
         return if (enabled) source?.trialLabel?.trim()?.takeIf { it.isNotEmpty() } ?: defaultLabel else null
     }
 
+    fun nonVipQualityCount(): Int = stateProvider?.invoke()?.nonVipQualityCount ?: 1
+
     internal fun qualityTiers(type: SongType): List<BootstrapMusicQuality>? =
         stateProvider?.invoke()?.musicSources?.qualities?.get(type.toCanonicalSource())
 

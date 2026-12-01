@@ -126,7 +126,7 @@
 - `MediaItemFactory` 创建延迟解析的 `MediaItem`。
 - `PlayUrlGetter` 负责 KG / WY / KW / LOCAL 播放地址解析和音质降级。
 - PisaMusic 系统账号 VIP 仅由外层 `server` 的公开 `vip` / `vipExpiresAt` / `vipLevel` 下发并由 `AccountSessionStore` 内部保存（`vipLevel` 仅用于内部本地权益匹配如批量下载上限）；它与 `MusicCookieManager` 管理的 KG / WY 第三方账号及其 VIP 完全分离。除“我的”页可在邮箱下为有效 VIP 显示金色纯到期时间标签外，Android 其他页面、侧拉栏、弹窗均不得展示系统 VIP 等级或标识。
-- 听歌与下载音质不再区分游客 / 普通用户 / VIP：`MusicQualityAccessPolicy` 对全部音源全量开放完整原始档位，不再禁用或附加“需登录 / 联系作者解锁”角标。未配置播放音质时 KG 仍默认 `kg:128`、WY 默认 `wy-br:128000`（第一档），CLOUD 默认 `cloud:default`，KW 维持空值沿用自动选档；保存值仅校验与音源类型匹配。
+- 播放与下载音质权限分离：非会员（含游客、已过期会员）按 Bootstrap `playbackQuality.nonVipQualityCount`（默认 1，范围 1~4）开放生效目录前 N 档；WY 仅 level、SODA 试听不计入正常档位，超限回退第一档；播放选档锁定项右侧显示锁图标及“仅下载”，下载目录和配额保持独立。有效 VIP 不限档，本地音乐及网盘保持原行为。播放回退不覆盖原偏好，Media3 缓存读取前验证允许音质和路由，服务端 `X-PM-Playback-Quality` 与请求不一致时重绑有效档位而非混写，已有未知来源缓存使用新版本键隔离。策略前台及播放期间限频刷新。
 - 批量下载由启动配置 `bootstrap.batchDownload`（`ConfigManager.getBatchDownloadPolicy()`，持久化至 `BootstrapRuntimeCache`）结合 `BatchDownloadPolicy` 本地校验：未登录用户禁止批量下载，三类批量管理页操作菜单中的“下载”项置灰，点击提示“该功能需登录使用”并跳转 `LoginActivity`（单曲下载仍走游客下载配额）；已登录用户按过滤本地/不可播/去重后的实际需下载数（`plan.validCount`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出拦截并提示“为防止触发接口限流，单次下载最多n首！”，超过 100 首且未超当前 VIP 上限时保留二次确认。
 - 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。

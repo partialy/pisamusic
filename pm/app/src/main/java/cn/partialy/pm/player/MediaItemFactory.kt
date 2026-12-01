@@ -59,10 +59,6 @@ class MediaItemFactory(
             savedChoice,
             MusicQualityAccessState(session.loggedIn, session.vipActive),
         )
-        val allowedKey = allowedChoice?.toPlaybackQualityKey()
-        if (savedKey != null && allowedKey != null && savedKey != allowedKey) {
-            SettingsPrefs.setPlaybackQualityKey(context, song.type, allowedKey)
-        }
         return allowedChoice
     }
 
@@ -70,6 +66,16 @@ class MediaItemFactory(
      * 构造可立即播放的媒体项。Cloud 每次调用都会重新向 server 签发临时地址，
      * 因此只能在真正准备播放或切换音质时使用。
      */
+    internal suspend fun refreshPlaybackPolicy(force: Boolean = false) = playUrlGetter.refreshPlaybackPolicy(force)
+
+    internal fun createEffectiveMediaItem(song: SongInfo, effectiveKey: String, resolvedUrl: String?): MediaItem {
+        val choice = requireNotNull(playbackQualityChoiceFromKey(effectiveKey))
+        require(playUrlGetter.isPlaybackChoiceAllowed(song.type, choice)) { "播放音质策略已变化" }
+        val key = playUrlGetter.cacheQualityKey(song, effectiveKey)
+        if (resolvedUrl != null) playbackMediaCache.bindResolvedOrigin(song, key, resolvedUrl)
+        return playbackMediaCache.mediaItem(song, key)
+    }
+
     suspend fun createMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
         val choice = savedPlaybackQualityChoice(song)
@@ -86,7 +92,7 @@ class MediaItemFactory(
     internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
         if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return true
         val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
-        return key == playUrlGetter.cacheQualityKey(song, key)
+        return playUrlGetter.isPlaybackCacheKeyAllowed(song, key)
     }
 
     internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
@@ -113,6 +119,7 @@ class MediaItemFactory(
         if (song.type == SongType.CLOUD) {
             return buildCloudMediaItem(song, choice)
         }
+        require(playUrlGetter.isPlaybackChoiceAllowed(song.type, choice)) { "当前音质仅下载" }
         val qualityKey = playUrlGetter.cacheQualityKey(song, choice.toPlaybackQualityKey())
         if (choice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
         return playbackMediaCache.mediaItem(song, qualityKey)

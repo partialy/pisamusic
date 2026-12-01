@@ -118,6 +118,7 @@ class ConfigManager @Inject constructor(
         val musicSources: BootstrapMusicSources? = null,
         val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
         val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
+        val nonVipQualityCount: Int = 1,
     )
 
     internal data class RuntimeUrlTarget(
@@ -421,6 +422,19 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
+    private val playbackPolicyRefreshMutex = Mutex()
+    private var lastPlaybackPolicyRefresh = 0L
+
+    internal suspend fun refreshPlaybackPolicyIfDue(token: String?, force: Boolean = false) = playbackPolicyRefreshMutex.withLock {
+        if (localMode || !isRuntimeAvailable()) return@withLock
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && lastPlaybackPolicyRefresh != 0L && now - lastPlaybackPolicyRefresh < 60_000L) return@withLock
+        lastPlaybackPolicyRefresh = now
+        try { refreshUserPermissions(token) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Keep last known policy; server still checks each request. */ }
+    }
+
     suspend fun refreshUserPermissions(bearerToken: String?) {
         if (localMode || !isRuntimeAvailable()) return
         val attemptGeneration = synchronized(runtimeStateLock) {
@@ -443,12 +457,14 @@ class ConfigManager @Inject constructor(
             runtimeBootstrapState.value = current.copy(
                 userPermissions = nextPermissions,
                 musicSources = nextSources,
+                nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..4 } ?: current.nonVipQualityCount,
             )
             bootstrapRuntimeCache.readBootstrap()?.let { cached ->
                 bootstrapRuntimeCache.saveBootstrap(
                     cached.copy(
                         userPermissions = nextPermissions,
                         musicSources = payload.musicSources ?: cached.musicSources,
+                        playbackQuality = payload.playbackQuality ?: cached.playbackQuality,
                     ),
                 )
             }
@@ -514,6 +530,7 @@ class ConfigManager @Inject constructor(
                 ),
             batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
             userPermissions = userPermissions ?: BootstrapUserPermissions(),
+            nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..4 } ?: 1,
         )
     }
 

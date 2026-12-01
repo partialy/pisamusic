@@ -24,6 +24,7 @@ data class BootstrapConfigData(
     val musicSources: BootstrapMusicSources? = null,
     val batchDownload: BootstrapBatchDownloadConfig? = null,
     val userPermissions: BootstrapUserPermissions? = null,
+    val playbackQuality: BootstrapPlaybackQuality? = null,
 )
 
 
@@ -31,9 +32,12 @@ data class BootstrapUserPermissions(
     val downloadEnabled: Boolean = true,
 )
 
+data class BootstrapPlaybackQuality(val nonVipQualityCount: Int? = null)
+
 data class UserPermissionsRefreshData(
     val downloadEnabled: Boolean = true,
     val musicSources: BootstrapMusicSources? = null,
+    val playbackQuality: BootstrapPlaybackQuality? = null,
 )
 
 data class UserPermissionsResponse(

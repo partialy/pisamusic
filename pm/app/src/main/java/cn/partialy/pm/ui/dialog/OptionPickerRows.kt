@@ -178,6 +178,14 @@ internal class OptionPickerRows private constructor(
                     cornerRadius = 12f * context.resources.displayMetrics.density
                     setColor(ColorUtils.setAlphaComponent(primaryColor, 24))
                 }
+                if (!option.enabled && option.badge == context.getString(R.string.playback_quality_only_download)) {
+                    badge.setTextColor(disabledTextColor)
+                    badge.background = null
+                    badge.setPadding(0, 0, 0, 0)
+                    badge.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_login_lock_24, 0, 0, 0)
+                    badge.compoundDrawablePadding = (4 * context.resources.displayMetrics.density).toInt()
+                    badge.compoundDrawableTintList = ColorStateList.valueOf(disabledTextColor)
+                }
                 ImageViewCompat.setImageTintList(check, ColorStateList.valueOf(primaryColor))
                 val handlesClick = option.enabled || onDisabledOptionClick != null
                 card.isClickable = handlesClick

@@ -17,6 +17,8 @@ interface PlaybackMediaCache {
     /** 确认指定档位的源站地址，复用进程内短期地址注册表。 */
     suspend fun prepareOrigin(song: SongInfo, qualityKey: String)
 
+    fun bindResolvedOrigin(song: SongInfo, qualityKey: String, url: String) { error("Resolved origin binding unsupported") }
+
     fun placeholderMediaItem(song: SongInfo): MediaItem
 
     /** 返回该在线媒体项冻结的规范化实际音质；身份不一致或无法解析时返回 null。 */

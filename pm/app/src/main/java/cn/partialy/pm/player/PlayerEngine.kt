@@ -141,6 +141,9 @@ class PlayerEngine(
     private val commentVoiceTakeover = CommentVoiceTakeover()
     private var commentVoiceBlocked = false
     private var qualitySwitchPending = false
+    private var lastQualityPolicyCheckAt = 0L
+    private var qualityPolicyJob: Job? = null
+    private var lastQualityRebind: Pair<String, Long>? = null
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
 
@@ -569,6 +572,14 @@ class PlayerEngine(
                 exoPlayer?.pause()
                 return
             }
+            if (recoverEffectiveQuality(error)) return
+            val player = exoPlayer
+            val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
+            if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) &&
+                player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it) } == true) {
+                ensurePlayableAtIndex(player.currentMediaItemIndex, player.playWhenReady)
+                return
+            }
             val summary = buildPlaybackErrorSummary(error)
             recordPlaybackFailure(error, summary)
             logPlaybackFailure(summary)
@@ -600,6 +611,48 @@ class PlayerEngine(
                 if (onSongEnded()) exoPlayer?.pause()
             }
         }
+    }
+
+    /** A successful server downgrade already consumed its quota. Rebind the returned URL,
+     * never issue a second request merely to put the same bytes under a different key. */
+    private fun recoverEffectiveQuality(error: Throwable): Boolean {
+        val changed = cn.partialy.pm.network.api.PlaybackQualityChangedException.find(error) ?: return false
+        val player = exoPlayer ?: return false
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return false
+        if (changed.songKey != factory.keyOf(song) || changed.accountGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) return false
+        val identity = factory.keyOf(song) + "|" + changed.effectiveKey
+        val now = SystemClock.elapsedRealtime()
+        if (lastQualityRebind?.let { it.first == identity && now - it.second < 10_000L } == true) return false
+        lastQualityRebind = identity to now
+        val token = mediaRefreshGate.next()
+        val pauseRevision = hardPauseRevision
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val shouldPlay = player.playWhenReady
+        val account = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        mediaRefreshJob?.cancel()
+        mediaRefreshJob = engineScope.launch {
+            try {
+                val item = withContext(Dispatchers.IO) {
+                    factory.refreshPlaybackPolicy(force = true)
+                    check(account == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration)
+                    factory.createEffectiveMediaItem(song, changed.effectiveKey, changed.resolvedUrl)
+                }
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
+                    player.currentMediaItemIndex != index || playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(song) ||
+                    account != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) return@launch
+                replaceMediaItemAndRefreshCurrent(index, item, position)
+                player.seekTo(index, position)
+                player.prepare()
+                if (shouldPlay && pauseRevision == hardPauseRevision) player.play() else player.pause()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Playback quality rebind failed", failure)
+                if (mediaRefreshGate.isLatest(token) && player === exoPlayer) player.pause()
+            }
+        }
+        return true
     }
 
     private fun recordPlaybackFailure(error: PlaybackException, summary: PlaybackErrorSummary?) {
@@ -1377,6 +1430,7 @@ class PlayerEngine(
             true
         } catch (e: Exception) {
             cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(e)?.let { throw it }
+            if (recoverEffectiveQuality(e)) return false
             e.printStackTrace()
             false
         }
@@ -1387,7 +1441,32 @@ class PlayerEngine(
         progressUpdateJob = CoroutineScope(Dispatchers.Main).launch {
             while (isActive) {
                 updateProgressSnapshot()
+                checkPlaybackQualityPolicy()
                 delay(PROGRESS_UPDATE_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun checkPlaybackQualityPolicy() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastQualityPolicyCheckAt < 2_000L || qualityPolicyJob?.isActive == true) return
+        lastQualityPolicyCheckAt = now
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return
+        if (song.type in setOf(SongType.LOCAL, SongType.CLOUD)) return
+        if (qualitySwitchPending || mediaRefreshJob?.isActive == true) return
+        if (player.currentMediaItem?.let { !factory.hasCurrentCacheRoute(song, it) } == true) {
+            ensurePlayableAtIndex(index, player.playWhenReady)
+            return
+        }
+        qualityPolicyJob = engineScope.launch {
+            withContext(Dispatchers.IO) { factory.refreshPlaybackPolicy() }
+            if (player !== exoPlayer || player.currentMediaItemIndex != index ||
+                playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(song) ||
+                qualitySwitchPending || mediaRefreshJob?.isActive == true) return@launch
+            if (player.currentMediaItem?.let { !factory.hasCurrentCacheRoute(song, it) } == true) {
+                ensurePlayableAtIndex(index, player.playWhenReady)
             }
         }
     }
@@ -1440,6 +1519,7 @@ class PlayerEngine(
             }
 
             try {
+                if (expectedSong.type !in setOf(SongType.LOCAL, SongType.CLOUD)) withContext(Dispatchers.IO) { factory.refreshPlaybackPolicy() }
                 if (!factory.isSourceEnabled(expectedSong)) {
                     if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
                     if (autoPlay) handlePlaybackRequestFailure()

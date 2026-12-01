@@ -1,5 +1,8 @@
 package cn.partialy.pm.model
 
+import cn.partialy.pm.R
+import cn.partialy.pm.network.config.MusicSourceRuntime
+
 /** PisaMusic 系统账号的音质访问状态，不包含任何第三方音乐账号信息。 */
 data class MusicQualityAccessState(
     val loggedIn: Boolean,
@@ -23,7 +26,7 @@ sealed interface DownloadQualityResolution {
 /**
  * KG/WY/KW 共用的音质目录、可用性与已保存音质回退规则。
  *
- * 听歌与下载音质不再区分游客/普通/VIP，全部音源均开放完整音质档位。
+ * 下载音质不受播放限制；非会员在线播放按生效目录前 N 档。
  */
 object MusicQualityAccessPolicy {
     const val DOWNLOAD_QUALITY_ASK = "ask"
@@ -39,6 +42,45 @@ object MusicQualityAccessPolicy {
         @Suppress("UNUSED_PARAMETER") access: MusicQualityAccessState,
     ): Boolean = choice.matchesSongType(type) &&
         downloadOptionsForSongType(type).any { option -> option.choice == choice }
+
+    fun allowedPlaybackOptions(
+        type: SongType,
+        access: MusicQualityAccessState,
+        count: Int = MusicSourceRuntime.nonVipQualityCount(),
+        catalog: List<DownloadQualityOption> = playbackOptionsForSongType(type),
+    ): List<DownloadQualityOption> {
+        if (access.vipActive || type == SongType.LOCAL || type == SongType.CLOUD) return catalog
+        return catalog.filter {
+            (type != SongType.WY || it.choice is DownloadQualityChoice.NeteaseLevel) &&
+                !(type == SongType.SODA && (it.choice as? DownloadQualityChoice.MusicService)?.quality == "preview")
+        }.distinctBy { it.choice }.take(count.takeIf { it in 1..4 } ?: 1)
+    }
+
+    fun playbackOptions(type: SongType, access: MusicQualityAccessState): List<DownloadQualityOption> {
+        val catalog = playbackOptionsForSongType(type)
+        val allowed = allowedPlaybackOptions(type, access, catalog = catalog).map { it.choice }.toSet()
+        return catalog.filterNot { !access.vipActive && type == SongType.SODA &&
+            (it.choice as? DownloadQualityChoice.MusicService)?.quality == "preview" }.map {
+            if (it.choice in allowed) it else it.copy(enabled = false, badgeRes = R.string.playback_quality_only_download)
+        }
+    }
+
+    fun isPlaybackChoiceAllowed(type: SongType, choice: DownloadQualityChoice?, access: MusicQualityAccessState): Boolean {
+        if (type == SongType.LOCAL || type == SongType.CLOUD) return true
+        if (choice == null) return access.vipActive
+        return allowedPlaybackOptions(type, access).any { it.choice == choice }
+    }
+
+    /** Convert an old bitrate preference without changing the stored preference. */
+    fun canonicalPlaybackChoice(type: SongType, choice: DownloadQualityChoice?, access: MusicQualityAccessState): DownloadQualityChoice? {
+        if (type != SongType.WY || access.vipActive || choice !is DownloadQualityChoice.NeteaseBr) return choice
+        return DownloadQualityChoice.NeteaseLevel(when {
+            choice.br <= 128000 -> "standard"
+            choice.br <= 192000 -> "higher"
+            choice.br <= 320000 -> "exhigh"
+            else -> "lossless"
+        })
+    }
 
     /**
      * 各音源默认播放音质：KG / WY 统一默认第一档（KG 128 kbps、WY [码率] 128 kbps），
@@ -59,9 +101,13 @@ object MusicQualityAccessPolicy {
     fun allowedChoiceOrFallback(
         type: SongType,
         choice: DownloadQualityChoice?,
-        @Suppress("UNUSED_PARAMETER") access: MusicQualityAccessState,
+        access: MusicQualityAccessState,
     ): DownloadQualityChoice? {
-        val options = playbackOptionsForSongType(type)
+        val options = allowedPlaybackOptions(type, access)
+        if (!access.vipActive && type != SongType.LOCAL && type != SongType.CLOUD) {
+            val canonical = canonicalPlaybackChoice(type, choice, access)
+            return options.firstOrNull { it.choice == canonical }?.choice ?: options.firstOrNull()?.choice
+        }
         if (choice == null) {
             val default = defaultChoice(type) ?: return null
             return default.takeIf { candidate -> options.any { it.choice == candidate } } ?: options.firstOrNull()?.choice

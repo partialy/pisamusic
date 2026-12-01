@@ -393,7 +393,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = playbackOptionsForSongType(song.type)
+            val options = cn.partialy.pm.model.MusicQualityAccessPolicy.playbackOptions(song.type, access)
             if (options.isEmpty()) {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
@@ -409,13 +409,13 @@ class PlayerActivity : BaseDownloadActivity() {
                 options = options,
                 selectedQualityKey = currentQualityKey,
                 song = song,
-                onRestrictedOptionClick = { openQualityRestrictionAction(access) },
+
             ) ?: return@launch
 
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
-            val stillAllowed = playbackOptionsForSongType(song.type).any { it.choice == selected.choice }
+            val stillAllowed = cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(song.type, selected.choice, readMusicQualityAccessState())
             if (!stillAllowed) {
                 PmMessage.warning(this@PlayerActivity, getString(R.string.download_quality_unavailable_reselect))
                 return@launch

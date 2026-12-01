@@ -12,6 +12,7 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.api.MusicLinkPlayRequest
 import cn.partialy.pm.network.api.SystemApiService
+import cn.partialy.pm.network.api.checkPlaybackHttp
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.utils.SongCoverUrl
 import javax.inject.Inject
@@ -57,6 +58,8 @@ class MusicServiceRepository @Inject constructor(
     private val coverRequests = Semaphore(3)
 
     internal fun currentRuntime(): ConfigManager.RuntimeBootstrapState = configManager.getRuntimeBootstrapState()
+
+    internal suspend fun refreshPlaybackPolicy(token: String?, force: Boolean) = configManager.refreshPlaybackPolicyIfDue(token, force)
 
     fun runtimeFor(
         source: MusicServiceSource,
@@ -144,7 +147,7 @@ class MusicServiceRepository @Inject constructor(
                     MusicServiceSource.KUWO, MusicServiceSource.APPLE -> null
                 },
             ),
-            quality = if (source == MusicServiceSource.KUWO && quality == "exhigh") "high" else quality,
+            quality = quality,
         )
         val result = deviceRequest.execute { authorization, token ->
             val headers = buildMap {
@@ -155,9 +158,14 @@ class MusicServiceRepository @Inject constructor(
                     put("X-PM-Playback-Method", diagnostic.methodName)
                 }
             }
-            systemApi.getMusicServicePlaybackLink(source.platform, headers, MusicLinkPlayRequest(id, request.quality, request.song.extra))
+            systemApi.getMusicServicePlaybackLink(source.platform, headers, MusicLinkPlayRequest(id, request.quality, request.song.extra)).checkPlaybackHttp()
         }
-        val url = result.checkedData()
+        val url = cn.partialy.pm.network.api.requirePlaybackBody(result, quality?.let { "${source.platform}:$it" }) { body ->
+            runCatching { body.checkedData() }.getOrNull()?.takeIf { url ->
+                val parsed = url.toHttpUrlOrNull()
+                parsed != null && !(source == MusicServiceSource.SODA && parsed.fragment?.startsWith("auth=") == true)
+            }
+        }.checkedData()
         val parsed = url?.toHttpUrlOrNull()
             ?: throw MusicServiceException("music-service 未返回有效播放地址")
         if (source == MusicServiceSource.SODA && parsed.fragment?.startsWith("auth=") == true) {
