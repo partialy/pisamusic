@@ -89,3 +89,5 @@
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
 
 - 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
+
+- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。

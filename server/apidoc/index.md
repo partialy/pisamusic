@@ -18,6 +18,7 @@
 - [App 推广追踪](./appShare/tracking.md)：公开短码校验与访问上报、7天下载归因、管理员分享记录/详情/失效/CSV导出，Android/PC来源筛选与独立下载平台统计。
 - [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、后台预览及域名批量替换。
 - [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
+- [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及七牛图片生命周期。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)

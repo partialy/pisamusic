@@ -55,3 +55,5 @@
 - `/checkin/history`：签到记录流水（`CheckinHistoryPage.tsx`）
 - `/redeem`：兑换码中心（`RedeemPage.tsx` / `useRedeem.ts`），规则读取动态配置 `redeem_rule`（HTML），兑换通过宿主系统接口代理；后台预览不消耗真实兑换码。
 - 音质说明通过宿主代理读取 /api/config/h5-music-sources，展示启用音源及后台配置音质；Admin 授权预览和独立 DEV 可直读固定公开配置。新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 注册真实路由及 Manifest，再通过 Admin 按精确方法和路径授权。已有接口不迁移，不新增宿主专用方法。
+
+- `/docs` 常见问题列表、`/docs/:id` 图文详情：Mobile/Desktop 独立布局，复用 `useFaq.ts` 标题/正文服务端分页搜索与 `useSafeHtmlNodes` 安全渲染。公共导航及 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail` 登记 apiCalls；Admin iframe 模拟数据，不调用真实业务接口。详情返回保留关键词，PC Shell 统一标题与导航。不得新增宿主专用桥接。

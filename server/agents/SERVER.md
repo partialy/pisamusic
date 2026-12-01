@@ -164,3 +164,5 @@
 H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默认关闭；管理接口版本冲突返回 409，客户端通过 /api/config/h5-api-proxy 获取策略。禁止向 H5 暴露原生 bootstrap 的签名及内部配置；业务按需新增独立接口，不维护专用聚合启动配置。新 H5 业务数据接口统一使用 `/api/v1/biss/**`，在 `src/routes/businessApi.ts` 装配业务模块，模块通过 `BusinessApiRegistry.register({ name, description, method, path, auth }, ...handlers)` 同时注册路由和 Manifest。`path` 为相对前缀的小写精确路径，必须提供中文名称和描述；`auth` 为宿主推荐凭证模式，不替代服务端业务鉴权。禁止绕过注册器直接挂载新业务路由、自动授权前缀或创建占位接口；已有接口不迁移。业务页面 Manifest v2 透传经校验的 `apiCalls`（method、path、可选 query），旧版或无效声明保留为未知；远端页面清单只声明依赖，不能作为鉴权模式或自动授权依据。详见 ../apidoc/config/h5ApiProxy.md。
 
 - Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。
+
+- FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
