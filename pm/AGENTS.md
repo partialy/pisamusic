@@ -505,3 +505,5 @@
 - 第六批：`DownloadStorageRollout.enabled=true`，默认 MediaStore 与 SAF/兼容设置及队列同步切流。探针覆盖真实发布/重命名，保存中断只按已验证引用恢复，确认缺失的重下新建任务，残留清理可手动重试。Kotlin/Java/Hilt 编译与 15 项下载相关单元测试通过；SAF 同 URI 修复及实际设备、provider 兼容性仍待验证，不能将不明状态当作文件丢失。未发版。
 
 - 账号认证发送、注册、登录与重置接口使用 ConfigManager 管理现有 Device Token（缺少时自动上报，仅设备身份失效时重试一次）；验证码倒计时读取服务端 nextSendAt 或 retryAfterSeconds，普通密码错误不刷新设备。服务端契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
+
+- QQ 歌词独立请求 Music Service /api/v1/lib/song/lyric/qq，由 QQLyricParser 将分轨 QRC 转为现有 YRC/LRC 与副歌词，QQ 缓存以 network_music_service_qq_v2 标识；旧合并歌词仅保守保留主轨，404/501 时回退旧接口，非 QQ 的取数与缓存保持原逻辑。下载逐字用 YRC，逐行及内嵌用标准 LRC。

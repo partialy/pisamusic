@@ -3,6 +3,8 @@ package cn.partialy.pm.network.musicservice
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.lyric.QQLyricParser
+import retrofit2.HttpException
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SongType
@@ -193,6 +195,18 @@ class MusicServiceRepository @Inject constructor(
             name = song.name, artist = song.artist, album = song.album,
             duration = song.durationMs?.div(1000)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: song.duration,
         ))
+        if (source == MusicServiceSource.QQ) {
+            try {
+                val response = api.getQQLyrics(runtime, request)
+                if (response.code !in listOf(404, 501)) {
+                    val tracks = response.checkedData() ?: return null
+                    return QQLyricParser.structured(tracks.format, tracks.original, tracks.romanization, tracks.translation)
+                }
+            } catch (error: HttpException) {
+                if (error.code() !in listOf(404, 501)) throw error
+            }
+            return QQLyricParser.legacy(api.getLyrics(runtime, request).checkedData().orEmpty())
+        }
         val text = api.getLyrics(runtime, request).checkedData()?.trim().orEmpty()
         if (text.isEmpty() || text.length > 2 * 1024 * 1024) return null
         val parsed = LyricParser.parseBest(text, "network_music_service")

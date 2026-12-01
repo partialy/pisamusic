@@ -37,6 +37,9 @@ interface MusicServiceApi {
         @Body request: MusicServiceUrlRequest,
     ): MusicServiceResponse<String>
 
+    @POST("api/v1/lib/song/lyric/qq")
+    suspend fun getQQLyrics(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Body request: MusicServiceUrlRequest): MusicServiceResponse<QQStructuredLyrics>
+
     @GET("api/v1/lib/song/parse")
     suspend fun parseSong(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
@@ -94,6 +97,9 @@ interface MusicServiceApi {
         @Query("platform") platform: String,
     ): MusicServiceResponse<List<MusicServiceQuality>>
 }
+
+@Keep
+data class QQStructuredLyrics(val format: String?, val original: String?, val romanization: String?, val translation: String?)
 
 @Keep
 data class MusicServiceResponse<T>(

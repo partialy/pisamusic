@@ -133,7 +133,7 @@ object LyricParser {
     private val krcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
     private val krcWordRegex = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
     private val yrcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
-    private val yrcWordRegex = Regex("""\((\d+),(\d+),\d+\)([^(]*)""")
+    private val yrcWordRegex = Regex("""\((\d+),(\d+),\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)""")
 
     fun parseContent(raw: RawLyric): LyricContent {
         val text = raw.text.trim()

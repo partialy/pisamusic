@@ -81,7 +81,13 @@ class DownloadLyricResolver @Inject constructor(
             .toDownloadVariants()
 
         SongType.CLOUD -> fetchCloudVariants(song)
-        SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> {
+        SongType.QQ -> {
+            val raw = musicServiceRepository.getLyrics(song)
+            if (raw == null) DownloadLyricVariants.EMPTY
+            else if (raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset(), line = DownloadLyricAsset(cn.partialy.pm.lyric.QQLyricParser.toLrc(LyricParser.parseContent(raw).lines), "lrc"))
+            else DownloadLyricVariants(line = raw.toDownloadAsset())
+        }
+        SongType.KW, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> {
             val raw = musicServiceRepository.getLyrics(song)
             if (raw == null) DownloadLyricVariants.EMPTY
             else if (raw.format == LyricFormat.KRC || raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset())

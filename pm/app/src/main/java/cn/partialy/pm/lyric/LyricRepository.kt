@@ -35,7 +35,7 @@ class LyricRepository @Inject constructor(
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
         when {
             song.type == SongType.LOCAL -> loadLocalLyrics(song)
-            !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> LyricContent.noLyrics()
+            !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> if (song.type == SongType.QQ) readBestRemoteCache(song) ?: LyricContent.noLyrics() else LyricContent.noLyrics()
             else -> loadRemoteLyrics(song)
         }
     }
@@ -143,6 +143,11 @@ class LyricRepository @Inject constructor(
 
     private suspend fun loadRemoteLyrics(song: SongInfo): LyricContent {
         val cached = readBestRemoteCache(song)
+        if (song.type == SongType.QQ) {
+            if (cached?.source == QQLyricParser.SOURCE_V2) return cached
+            val fetched = fetchRemoteLyrics(song)
+            return if (fetched.hasLyrics) fetched else cached ?: LyricContent.noLyrics()
+        }
         val needsWyUpgrade = song.type == SongType.WY && cached != null && !cached.source.endsWith(WY_V2_SOURCE_SUFFIX)
         if (cached?.hasWordTiming == true && !needsWyUpgrade) return cached
         if (cached != null && MusicServiceSource.forSongType(song.type) != null) return cached
@@ -176,6 +181,9 @@ class LyricRepository @Inject constructor(
         decodeCachedBundle(song, text, source)?.let { bundled ->
             val parsed = LyricParser.parseContent(bundled)
             return if (parsed.hasLyrics) parsed else LyricContent.noLyrics()
+        }
+        if (song.type == SongType.QQ && source != QQLyricParser.SOURCE_V2 && source != QQLyricParser.SOURCE_LEGACY) {
+            return QQLyricParser.legacy(text)?.let(LyricParser::parseContent) ?: LyricContent.noLyrics()
         }
         val parsed = LyricParser.parseBest(text, source)
         return if (song.type == SongType.CLOUD && !parsed.hasLyrics) {
