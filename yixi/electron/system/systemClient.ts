@@ -789,12 +789,19 @@ export function clearAccountSession(): AccountSession {
   return emptyAccountSession();
 }
 
+function unwrapVerificationSend(response: ApiResponse<{expiresAt:number;nextSendAt:number}>) {
+  if (!response.success && response.errorKey==="VERIFICATION_RATE_LIMITED" && (response.retryAfterSeconds??0)>0) {
+    return {expiresAt:0,nextSendAt:Date.now()+response.retryAfterSeconds!*1000,rateLimited:true,message:response.msg};
+  }
+  return {...unwrapResponse(response),rateLimited:false,message:""};
+}
+
 export async function sendAccountEmailCode(payload: { email: string; purpose: "register" | "login" | "reset_password" }) {
   const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/email-code", {
     method: "POST",
     body: payload,
   });
-  return unwrapResponse(response);
+  return unwrapVerificationSend(response);
 }
 
 export async function registerAccount(payload: { email: string; username: string; password: string; code: string }) {
@@ -868,7 +875,7 @@ export async function sendProfileEmailCode(payload: { email: string }) {
     token: session.token,
     body: payload,
   });
-  return unwrapResponse(response);
+  return unwrapVerificationSend(response);
 }
 
 export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string }) {
@@ -1203,7 +1210,21 @@ async function ensureBootstrap() {
   return bootstrapPromise;
 }
 
-export async function requestSystem<T>(path: string, options: RequestOptions = {}) {
+const DEVICE_AUTH_PATHS = new Set(["/api/auth/email-code","/api/auth/phone-code","/api/auth/register","/api/auth/login/password","/api/auth/login/code","/api/auth/password/reset","/api/auth/profile/email-code","/api/auth/profile/phone-code"]);
+let authDeviceRefresh: Promise<string> | undefined;
+function ensureAuthDeviceToken(force = false): Promise<string> {
+  if (!force && deviceMessageToken?.trim()) return Promise.resolve(deviceMessageToken);
+  if (!authDeviceRefresh) authDeviceRefresh = refreshDesktopDeviceMessageToken().finally(() => { authDeviceRefresh = undefined; });
+  return authDeviceRefresh;
+}
+export async function requestSystem<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  const needsDevice = DEVICE_AUTH_PATHS.has(path);
+  const call = (deviceToken?: string) => requestSystemEnvelope<T>(path, deviceToken ? {...options,headers:{...options.headers,"x-pm-device-token":deviceToken}} : options);
+  const result = await call(needsDevice ? await ensureAuthDeviceToken() : undefined);
+  if (needsDevice && (result as ApiResponse<T> & {errorKey?:string}).errorKey === "DEVICE_IDENTITY_INVALID") return call(await ensureAuthDeviceToken(true));
+  return result;
+}
+function requestSystemEnvelope<T>(path: string, options: RequestOptions) {
   return requestSystemResponse(path, options, (response, raw) => {
     const body = parseResponseRaw<T>(response, raw);
     return { body, failed: !isSystemEnvelopeSuccess(body), code: body.code, message: body.msg };

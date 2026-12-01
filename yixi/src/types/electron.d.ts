@@ -413,6 +413,8 @@ type AccountEmailCodePayload = {
 type AccountEmailCodeResult = {
   expiresAt: number;
   nextSendAt: number;
+  rateLimited?: boolean;
+  message?: string;
 };
 
 type AccountPasswordLoginPayload = {

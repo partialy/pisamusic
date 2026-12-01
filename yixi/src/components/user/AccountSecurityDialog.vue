@@ -100,12 +100,14 @@ async function sendCode() {
   if (!assertEmail(email)) return;
   sending.value = true;
   try {
-    if (props.mode === "change-email") {
-      await window.electronAPI.sendProfileEmailCode({ email });
-    } else {
-      await window.electronAPI.sendAccountEmailCode({ email, purpose: "reset_password" });
+    const result = props.mode === "change-email"
+      ? await window.electronAPI.sendProfileEmailCode({ email })
+      : await window.electronAPI.sendAccountEmailCode({ email, purpose: "reset_password" });
+    startCountdown(result.nextSendAt);
+    if (result.rateLimited) {
+      window.$message.warning(result.message || "验证码发送过于频繁，请稍后再试");
+      return;
     }
-    startCountdown();
     window.$message.success("验证码已发送");
   } catch (error) {
     window.$message.error(errorMessage(error, "验证码发送失败"));
@@ -174,9 +176,9 @@ function assertEmail(email: string, showMessage = true) {
   return valid;
 }
 
-function startCountdown() {
+function startCountdown(nextSendAt: number) {
   if (countdownTimer !== null) window.clearInterval(countdownTimer);
-  countdown.value = 60;
+  countdown.value = Math.max(0, Math.ceil((nextSendAt - Date.now()) / 1000));
   countdownTimer = window.setInterval(() => {
     countdown.value -= 1;
     if (countdown.value <= 0 && countdownTimer !== null) {
