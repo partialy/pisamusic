@@ -262,3 +262,6 @@ html[data-platform="pc"] body {
 .yixi-row-hover:hover {
   background-color: var(--yixi-surface-row-hover);
 }
+
+.faq-desktop-pill { border: 1px solid var(--yixi-border); background: var(--yixi-surface-subtle); color: var(--yixi-text-primary); border-radius: 9999px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
+.faq-desktop-pill:disabled { opacity: .55; cursor: default; }

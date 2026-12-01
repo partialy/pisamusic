@@ -174,15 +174,18 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
   {
     key: "docs",
     path: "/docs",
-    title: "使用文档与常见问题",
-    subtitle: "客户端功能指引与常见问题解答（规划中占位页）",
+    title: "常见问题",
+    subtitle: "关于软件的使用方式和常见问题解决方案",
     category: "docs",
-    status: "placeholder",
+    status: "ready",
     recommendedOpenMode: "fullscreen_web",
     recommendedShowHeaderBar: false,
     supportsMockUser: false,
     sortOrder: 80,
-    apiCalls: pageApiCalls(),
+    apiCalls: pageApiCalls(
+      { method: "GET", path: "/api/v1/biss/faq/list" },
+      { method: "GET", path: "/api/v1/biss/faq/detail" },
+    ),
   },
 ];
 

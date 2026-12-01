@@ -500,3 +500,19 @@ body {
 .h5-redeem-rules table { max-width: 100%; border-collapse: collapse; }
 .h5-redeem-rules td, .h5-redeem-rules th { padding: 0.25em 0.5em; border: 1px solid currentColor; }
 .h5-redeem-rules pre { white-space: pre-wrap; }
+
+/* FAQ 安全 HTML 排版及原比例图片预览。 */
+.h5-faq-html { font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.h5-faq-html p, .h5-faq-html blockquote, .h5-faq-html pre { margin: 0 0 .75em; }
+.h5-faq-html ul { list-style: disc; padding-left: 1.5em; margin: .5em 0; }
+.h5-faq-html ol { list-style: decimal; padding-left: 1.5em; margin: .5em 0; }
+.h5-faq-html h1, .h5-faq-html h2, .h5-faq-html h3, .h5-faq-html h4, .h5-faq-html h5, .h5-faq-html h6 { font-size: 1.1em; font-weight: 650; margin: .8em 0 .4em; }
+.h5-faq-html a { text-decoration: underline; text-underline-offset: 2px; }
+.h5-faq-html pre { white-space: pre-wrap; overflow-x: auto; }
+.h5-faq-html table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.h5-faq-html td, .h5-faq-html th { padding: .4em; border: 1px solid currentColor; }
+.h5-faq-html blockquote { padding-left: .75em; border-left: 2px solid currentColor; }
+.faq-image-dialog { margin: auto; max-width: 96vw; max-height: 92dvh; border: 0; padding: 12px; background: transparent; color: white; overflow: auto; }
+.faq-image-dialog::backdrop { background: rgba(0,0,0,.85); }
+.faq-image-full { display: block; width: auto; height: auto; max-width: calc(96vw - 24px); max-height: calc(92dvh - 24px); object-fit: contain; margin: auto; }
+.faq-image-close { position: sticky; top: 0; display: flex; margin: 0 0 8px auto; padding: 6px; border-radius: 9999px; background: rgba(0,0,0,.55); }
