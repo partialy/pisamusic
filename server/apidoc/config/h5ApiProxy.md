@@ -39,6 +39,24 @@ Admin「系统与安全 → 应用基础 → H5 请求代理」：
 
 `auth`：`none` 不携带用户/设备凭证；`device` 仅设备凭证；`optional` 设备凭证及登录时的用户 JWT；`user` 必须已登录并携带两种凭证。仅 GET、POST。域名须为规范化 HTTPS Origin，接口精确路径，无通配符、编码路径、点段或 fragment；query 白名单存在时所有指定键必须出现且值须匹配，不接受其他键、重复键、嵌套键。动态配置接口必须限制 id。
 
+## 业务接口 Manifest
+
+`GET /api/admin/system/h5-api-proxy/manifest`：复用管理员 JWT 和既有请求协议，返回 `data: BusinessApiCatalogItem[]`。字段为 `name`（中文名称）、`description`（中文说明）、`method`、`path`（完整路径）、`auth`（推荐凭证模式）、`kind`（business / legacy）、可选 `query`（已有查询参数限制）。Admin 可搜索、多选、批量填充；仍可手动填写，已添加的相同 method + path 不重复添加。已存在的授权规则独立存储，清单变化不会修改规则或自动授权。
+
+新增 H5 专用业务接口统一使用 `/api/v1/biss/**`。在 `server/src/routes/businessApi.ts` 装配业务模块，模块内使用注册器同时注册真实路由和清单。例如（仅展示开发方式，不是已上线接口）：
+
+```ts
+registry.register({
+  name: "活动列表",
+  description: "获取可参与的活动",
+  method: "GET",
+  path: "/activity/list",
+  auth: "user",
+}, requireUserJwt, listActivities);
+```
+
+其中处理器必须由实际业务实现并执行相应鉴权，auth 只是 Admin 推荐模式。注册器禁止路径参数、通配符、重复方法和路径，避免路由与清单漂移。旧接口不迁移；当前提供已知的签到、兑换码、配额、配置和公告等快捷选项（kind=legacy），新业务有需求再注册，不创建占位接口。
+
 ## 客户端配置下发
 
 `GET /api/config/h5-api-proxy`：系统服务发现 + AES-GCM，凭证模式为 none，返回标准响应中的完整策略及独立的 `businessOrigin`（既有业务域名，用于 PM 的脱敏账号权限判断，不自动授权 API）。响应 no-store。权限配置不通过 H5 下发或由 H5 修改。
