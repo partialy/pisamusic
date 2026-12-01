@@ -11,6 +11,7 @@ import {
   readUserByIdentifier,
   readUserByUsername,
   toPublicUser,
+  touchUserLastLoginAt,
   touchUserLogin,
   updateUserPassword,
   updateUserProfile,
@@ -317,6 +318,7 @@ authRouter.post("/password/reset", async (req, res) => {
 
 authRouter.post("/refresh", requireUserJwt, async (req: UserAuthedRequest, res) => {
   const auth = getUserAuth(req);
+  await touchUserLastLoginAt(auth.userId);
   return res.json(ok(await issueToken(auth.user), "登录已刷新"));
 });
 

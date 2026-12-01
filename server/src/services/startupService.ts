@@ -8,6 +8,7 @@ import {
   type ReleaseInfo,
 } from "../db/configStore";
 import { verifyUserToken } from "../middleware/requireUserJwt";
+import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
 import {
@@ -280,6 +281,9 @@ async function resolveAccountPayload(
   if (!authedUser) {
     return { status: "expired", session: null };
   }
-  const session = await issueUserAuthToken(authedUser);
+  const [, session] = await Promise.all([
+    touchUserLastLoginAt(authedUser.id),
+    issueUserAuthToken(authedUser),
+  ]);
   return { status: "refreshed", session };
 }
