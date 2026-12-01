@@ -5,4 +5,7 @@ export type FaqSummary={id:string;title:string;type:FaqType;summary:string;visib
 export type FaqDraft={id:string;title:string;type:FaqType;answerHtml:string;content:FaqContent|null;visible:boolean;sortOrder:number;expectedUpdatedAt?:number};
 export type FaqDetail=Omit<FaqSummary,"summary">&{answerHtml:string;content:FaqContent|null;plainText:string};
 export type FaqPage<T>={list:T[];total:number;offset:number;limit:number;hasMore:boolean};
+export type FaqBatchDraft=Omit<FaqDraft,"type"|"content"|"expectedUpdatedAt">&{type:"text";content:null};
+export type FaqBatchRow={draft:FaqBatchDraft;status:"pending"|"failed"|"uncertain"|"conflict"|"saved";message:string};
+export type FaqBatchResult={total:number;succeeded:number;failed:number;results:Array<{id:string;index:number;status:"created"|"already_saved";updatedAt:number}|{id:string;index:number;status:"failed";code:number;message:string}>};
 export type FaqFilters={offset:number;limit:number;keyword:string;type:"all"|FaqType;visible:"all"|"true"|"false"};

@@ -1,5 +1,5 @@
 import {useRef,useState} from "react";
-import {Alert,Button,Col,Input,InputNumber,Modal,Radio,Row,Space,Switch,Typography,message} from "antd";
+import {Alert,Button,Col,Modal,Radio,Row,Space,Typography,message} from "antd";
 import {EditOutlined} from "@ant-design/icons";
 import {MODAL_BODY_SCROLL_CLASS,MODAL_WIDTH} from "../../constants/theme";
 import {ModalTitle} from "../ui/ModalTitle";
@@ -7,6 +7,7 @@ import {discardFaqImages,saveFaq,uploadFaqImage} from "../../api/faqs";
 import type {FaqBlock,FaqDetail,FaqDraft} from "../../types/faq";
 import {FaqBlocksEditor} from "./FaqBlocksEditor";
 import {FaqContentPreview} from "./FaqContentPreview";
+import {FaqBasicFields,FaqTextEditor} from "./FaqTextEditor";
 
 function initial(item?:FaqDetail):FaqDraft{
   return item?{id:item.id,title:item.title,type:item.type,answerHtml:item.answerHtml,content:item.content,visible:item.visible,sortOrder:item.sortOrder,expectedUpdatedAt:item.updatedAt}:
@@ -49,12 +50,11 @@ export function FaqEditModal({item,onClose,onSaved}:{item?:FaqDetail;onClose:()=
     footer={<Space><Button disabled={busy} onClick={close}>取消</Button><Button type="primary" loading={saving} disabled={uploading||!draft.title.trim()||(draft.type==="text"?!draft.answerHtml.trim():!blocks.length)} onClick={()=>void save()}>保存</Button></Space>}>
     <div className={MODAL_BODY_SCROLL_CLASS}>
       {error&&<Alert type="error" showIcon message={error} description="若数据已被其他管理员更新，请保留当前内容并重新加载详情。"/>}
-      <div><Typography.Text strong>问题标题</Typography.Text><Input value={draft.title} maxLength={200} showCount disabled={busy} onChange={e=>update("title",e.target.value)} placeholder="请输入问题标题"/></div>
-      <Space wrap size="large"><Space>类型<Radio.Group value={draft.type} disabled={busy} onChange={e=>update("type",e.target.value)} options={[{label:"文字",value:"text"},{label:"图文",value:"article"}]}/></Space><Space>排序<InputNumber value={draft.sortOrder} precision={0} disabled={busy} onChange={v=>update("sortOrder",v??0)}/></Space><Space>显示<Switch checked={draft.visible} disabled={busy} onChange={v=>update("visible",v)}/></Space></Space>
+      <FaqBasicFields draft={draft} disabled={busy} onChange={patch=>setDraft(prev=>({...prev,...patch}))} extra={<Space>类型<Radio.Group value={draft.type} disabled={busy} onChange={e=>update("type",e.target.value)} options={[{label:"文字",value:"text"},{label:"图文",value:"article"}]}/></Space>}/>
       {uploading&&<Alert type="info" showIcon message={"图片上传中 "+progress+"%（上传结束后可保存或取消）"}/>}
-      <Row gutter={[16,16]}><Col xs={24} lg={14}><Typography.Title level={5}>内容编辑</Typography.Title>
-        {draft.type==="text"?<Input.TextArea rows={14} value={draft.answerHtml} disabled={busy} maxLength={10000} showCount placeholder="输入 HTML 片段，仅支持安全排版标签" onChange={e=>update("answerHtml",e.target.value)}/>:<FaqBlocksEditor blocks={blocks} disabled={busy} onChange={changeBlocks} onUpload={upload}/>}
-      </Col><Col xs={24} lg={10}><Typography.Title level={5}>实时预览</Typography.Title><div className="border rounded-lg p-3 dark:border-slate-700"><Typography.Title level={5}>{draft.title||"问题标题"}</Typography.Title><FaqContentPreview type={draft.type} answerHtml={draft.answerHtml} blocks={blocks}/></div></Col></Row>
+      {draft.type==="text"?<FaqTextEditor draft={draft} disabled={busy} onChange={html=>update("answerHtml",html)}/>:<Row gutter={[16,16]}><Col xs={24} lg={14}><Typography.Title level={5}>内容编辑</Typography.Title>
+        <FaqBlocksEditor blocks={blocks} disabled={busy} onChange={changeBlocks} onUpload={upload}/>
+      </Col><Col xs={24} lg={10}><Typography.Title level={5}>实时预览</Typography.Title><div className="border rounded-lg p-3 dark:border-slate-700"><Typography.Title level={5}>{draft.title||"问题标题"}</Typography.Title><FaqContentPreview type={draft.type} answerHtml={draft.answerHtml} blocks={blocks}/></div></Col></Row>}
     </div>
   </Modal>;
 }
