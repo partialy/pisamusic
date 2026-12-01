@@ -4,6 +4,9 @@ import android.content.Context
 import cn.partialy.pm.download.task.DownloadTask
 import cn.partialy.pm.download.task.DownloadTaskRepository
 import cn.partialy.pm.download.task.DownloadTaskStatus
+import cn.partialy.pm.download.task.UriAudioRepairTransaction
+import cn.partialy.pm.download.task.UriRepairJournal
+import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.model.SongInfo
@@ -55,17 +58,17 @@ class AudioMetadataRepairer @Inject constructor(
                     skipped++
                     continue
                 }
-                // The old File repairer must not treat a migrated source path as a final file.
-                if (task.usesStaging) { skipped++; continue }
                 val result = try {
-                    repairOne(task)
+                    val ref = task.finalReference
+                    if (ref == null) MetadataWriteResult(MetadataWriteStatus.SKIPPED, "没有可修复的文件")
+                    else repairWithLease(task, ref)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
                     MetadataWriteResult(MetadataWriteStatus.FAILED, error.message ?: "歌曲信息修复失败")
                 }
                 repository.updateMetadata(id, result)
-                if (task.status == DownloadTaskStatus.FAILED) {
+                if (!task.usesStaging && task.status == DownloadTaskStatus.FAILED) {
                     task.targetPath?.takeIf { AudioMetadataVerifier.isReadable(File(it)) }
                         ?.let { repository.recoverAsCompleted(id, it, task.sidecarPaths) }
                 }
@@ -79,9 +82,31 @@ class AudioMetadataRepairer @Inject constructor(
         }
     }
 
-    private suspend fun repairOne(task: DownloadTask): MetadataWriteResult {
-        val file = task.targetPath?.let(::File)
-            ?: return MetadataWriteResult(MetadataWriteStatus.FAILED, "音频文件路径缺失")
+    private suspend fun repairWithLease(task: DownloadTask, reference: String): MetadataWriteResult {
+        if (task.usesStaging) {
+            UriAudioRepairTransaction(context, repository).recoverPending(reference)
+        }
+        val lease = DownloadReferenceLeases.exclusive(context, listOf(reference))
+            ?: return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "歌曲正在被播放器或其他文件操作使用")
+        try {
+            val current = musicController.currentSong.value
+            if (current?.type == SongType.LOCAL && DownloadReferenceLeases.overlaps(context, current.id, reference) ||
+                (!DownloadReadAccess.isContent(reference) && DownloadFileLocks.isPlaybackReserved(File(reference)))) {
+                return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "歌曲正在被播放器使用")
+            }
+            if (UriRepairJournal.hasUnresolved(context, reference)) {
+                return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "文件存在待恢复的修复事务")
+            }
+            if (!repository.matches(task.id, task.attemptGeneration)) return MetadataWriteResult(MetadataWriteStatus.SKIPPED, "下载记录已变化")
+            return if (task.usesStaging) {
+                UriAudioRepairTransaction(context, repository).run(task) {
+                    repairOne(task, it, reference, privateStage = true)
+                }
+            } else repairOne(task, File(reference), reference)
+        } finally { lease.close() }
+    }
+
+    private suspend fun repairOne(task: DownloadTask, file: File, localReference: String, privateStage: Boolean = false): MetadataWriteResult {
         if (!file.isFile) return MetadataWriteResult(MetadataWriteStatus.FAILED, "音频文件已不存在")
         // KW 仅补来源字段，不开启原来跳过的歌词、封面和普通标签写入。
         val canWriteMetadata = task.source != SongType.KW
@@ -110,7 +135,7 @@ class AudioMetadataRepairer @Inject constructor(
         val existingSource = AudioSourceTag.read(tag)
         val sourceInfo = expectedSource.takeIf { existingSource == null }
         val sourceConflict = expectedSource != null && existingSource != null && existingSource != expectedSource
-        val local = song.copy(id = file.absolutePath, type = SongType.LOCAL)
+        val local = song.copy(id = localReference, type = SongType.LOCAL)
         val oldLyrics = field(FieldKey.LYRICS)
         val oldParsed = LyricParser.parseBest(oldLyrics, "embedded")
         val oldWord = if (oldParsed.hasWordTiming) {
@@ -146,14 +171,14 @@ class AudioMetadataRepairer @Inject constructor(
         )) }
         if (listOf(title, artist, album, lyrics).all(String::isBlank) &&
             (cover == null || cover.isEmpty()) && sourceInfo == null) {
-            AudioMediaScanner.refresh(context, file)
+            if (!privateStage) AudioMediaScanner.refresh(context, file)
             return if (warnings.isNotEmpty()) MetadataWriteResult(MetadataWriteStatus.PARTIAL, warnings.joinToString("；"))
             else MetadataWriteResult(MetadataWriteStatus.SKIPPED, "没有需要补写的信息")
         }
         repository.updateMetadata(task.id, MetadataWriteResult(MetadataWriteStatus.PENDING))
         withContext(NonCancellable) {
             AudioMetadataEmbedder.embedSafely(file, title, artist, album, lyrics, cover, sourceInfo)?.let(warnings::add)
-            AudioMediaScanner.refresh(context, file)
+            if (!privateStage) AudioMediaScanner.refresh(context, file)
         }
         return if (warnings.isNotEmpty()) MetadataWriteResult(MetadataWriteStatus.PARTIAL, warnings.joinToString("；"))
             else MetadataWriteResult(MetadataWriteStatus.SUCCESS)

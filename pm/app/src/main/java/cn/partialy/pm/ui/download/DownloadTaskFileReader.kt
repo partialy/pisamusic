@@ -105,8 +105,16 @@ object DownloadTaskFileReader {
             }
         }
         return try {
-            if (DownloadReadAccess.isContent(reference)) read()
-            else DownloadFileLocks.withFile(File(reference), ::read)
+            val lease = cn.partialy.pm.download.storage.DownloadReferenceLeases.read(context, reference)
+                ?: return unavailable(DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN))
+            lease.use {
+                if (cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(context, reference)) {
+                    return DownloadTaskFileInfo(fallback, false, true, historicalSize, null,
+                        "文件存在待恢复的修复事务", DownloadArtifactAvailability.UNREADABLE)
+                }
+                if (DownloadReadAccess.isContent(reference)) read()
+                else DownloadFileLocks.withFile(File(reference), ::read)
+            }
         } catch (_: Exception) {
             unavailable(DownloadArtifactStat(DownloadArtifactAvailability.UNKNOWN))
         }

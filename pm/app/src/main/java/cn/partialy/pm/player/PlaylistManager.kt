@@ -255,7 +255,12 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         val generation = preparationGate.nextReplacement()
         val localFile = song.takeIf { it.type == SongType.LOCAL }?.id?.let(::File)?.takeIf { it.isAbsolute }
         var reservation: DownloadPlaybackReservations.Handle? = null
+        var referenceLease: java.io.Closeable? = null
         try {
+            if (song.type == SongType.LOCAL) {
+                withContext(Dispatchers.IO) { referenceLease = factory.reserveLocal(song.id) }
+                if (referenceLease == null) return false
+            }
             if (localFile != null) {
                 // 赋值在 IO 块内部：若返回主线程时取消，finally 仍能释放已取得的预留。
                 withContext(Dispatchers.IO) { reservation = DownloadFileLocks.reserveForPlayback(localFile) }
@@ -291,7 +296,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
             }
         } finally {
             // 成功时 currentSong 已发布；失败、过期请求与取消均释放短期预留。
-            withContext(NonCancellable + Dispatchers.IO) { reservation?.close() }
+            withContext(NonCancellable + Dispatchers.IO) { try { reservation?.close() } finally { referenceLease?.close() } }
         }
     }
 

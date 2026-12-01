@@ -18,7 +18,7 @@ internal class SqliteDownloadSaveJournal(private val helper: DownloadTaskDbOpenH
         }
 
     fun uncommittedEntries(): List<DownloadPublishEntry> = helper.readableDatabase.query(TABLE, null,
-        "state NOT IN ('COMMITTED','CLEANED','DISCARDED')", null, null, null, null).use { cursor ->
+        "state NOT IN ('COMMITTED','CLEANED','DISCARDED','DELETED')", null, null, null, null).use { cursor ->
         buildList { while (cursor.moveToNext()) add(cursor.toEntry()) }
     }
 

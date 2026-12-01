@@ -162,12 +162,15 @@
     <string name="cache_category_downloaded">已下载歌曲</string>
     <string name="cache_desc_song">在线播放等产生的临时数据，清理后不影响已下载歌曲。</string>
     <string name="cache_desc_lyric">在线匹配或缓存的歌词文本，清理后再次播放会重新加载。</string>
-    <string name="cache_desc_downloaded">通过本应用下载到「下载目录」的音频文件。</string>
+    <string name="cache_desc_downloaded">本应用下载记录对应的音频和歌词，不含手动放入目录的文件。</string>
     <string name="cache_downloaded_count">（%1$d 首）</string>
+    <string name="cache_downloaded_storage_detail">%1$d 首 · 下载暂存 %2$s · 修复备份 %3$s · 不可访问 %4$d 首</string>
+    <string name="cache_downloaded_cleanup_partial">部分下载文件未清理，请到下载管理查看</string>
+    <string name="cache_downloaded_cleanup_done">下载文件清理完成</string>
     <string name="cache_confirm_title">确认清理</string>
     <string name="cache_confirm_song">确定清理歌曲缓存？</string>
     <string name="cache_confirm_lyric">确定清理歌词缓存？</string>
-    <string name="cache_confirm_downloaded">将删除下载目录下的全部文件，且不可恢复。确定继续？</string>
+    <string name="cache_confirm_downloaded">仅清理可确认归属的已完成下载文件与记录。正在使用、权限不足或归属不明的文件将保留，手动放入目录的文件不会被清理。确定继续？</string>
     <string name="cache_limit_current">当前上限：%1$d MB</string>
     <string name="cache_limit_current_auto">当前上限：自动（当前 %1$d MB）</string>
     <string name="cache_limit_dialog_title">设置歌曲缓存上限</string>

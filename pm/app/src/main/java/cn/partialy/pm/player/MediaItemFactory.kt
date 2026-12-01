@@ -33,6 +33,9 @@ class MediaItemFactory(
         const val PLACEHOLDER_URI_PREFIX = "pm://placeholder/"
     }
 
+    internal fun reserveLocal(reference: String): java.io.Closeable? =
+        cn.partialy.pm.download.storage.DownloadReferenceLeases.read(context, reference)
+
     /** 生成 type_id 唯一键 */
     fun keyOf(song: SongInfo): String = "${song.type}_${song.id}"
 

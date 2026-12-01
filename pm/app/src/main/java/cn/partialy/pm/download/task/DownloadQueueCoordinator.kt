@@ -73,8 +73,9 @@ class DownloadQueueCoordinator @Inject constructor(
         }
         repository.awaitExecution = { id -> executions[id]?.join(); Unit }
         repository.cleanupCancelledStaging = { id, generation -> saveExecutor.discardCancelled(id, generation) }
-        // Replay committed index/cleanup only; never start a network request during recovery.
+        // Replay local repair and committed index/cleanup only; never start a network request.
         scope.launch {
+            UriAudioRepairTransaction(context, repository).recoverPending()
             repository.tasks.value.filter { it.usesStaging && it.stagingPath != null }.forEach {
                 when (it.status) {
                     DownloadTaskStatus.COMPLETED -> saveExecutor.finishCommitted(it.id, it.attemptGeneration)

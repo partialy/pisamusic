@@ -495,3 +495,5 @@
 - 第三批：本地音乐已下载与播放自动切换共用 `DownloadedMusicCatalog`，采用历史任务＋当前目录可见音频，依据实际 URI、规范路径、可验证 inode 去重。只读 URI/路径统一由 `DownloadReadAccess` 处理；列表异步探测，权限不足/存储不可用/状态未知不视为丢失，重复下载仅在已确认文件不存在时放行。歌词使用 `LocalLyricFileAccess` 及已登记 sidecar，LOCAL id 保持真实引用。URI 写回、删除与播放占用保护未完成前不得启用新版下载入口。
 
 - 第四批：下载设置与队列共用 `DownloadStorageRollout.enabled`（仍 false）。三种模式、持久化 SAF 授权、带日志目录探针、保存失败换目录、旧断点复制校验及 PROCESSING 中断的本地保存恢复已接入。旧来源/发布对象无法确认时保留记录，不猜测删除；修复器暂拒绝新记录，待 URI 修复/删除/占用锁与缓存清理闭合后统一切流。
+
+- 第五批：`DownloadReferenceLeases` 覆盖 File/URI 和可确认物理别名，Media3 实际读取期间持有共享租约；修复仅对可校验归属的 MediaStore/兼容 File 执行，保持原引用，写回前完整备份并记录修复事务。重启匹配完整原/新 hash 可收敛，未知内容保留备份，SAF 安全写回未验证则禁用。新记录删除以 CLEANED→DELETING→DELETED 持久化并校验指纹；缓存管理通过统一删除入口，禁止递归清空下载目录或删除无归属文件。新版下载切流仍关闭，待最后边界及验收闭合。
