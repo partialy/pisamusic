@@ -569,3 +569,5 @@
 - `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。
 
 - 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。
+
+- 游客播放配额错误通过 Electron IPC 结构化传递，`useGuestPlaybackQuota` 与 `GuestPlaybackQuotaModal` 全局展示；缓存缺口取链也执行限制，完整音频缓存无需取链时不扣次，耗尽不自动切歌。
