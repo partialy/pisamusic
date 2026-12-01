@@ -18,6 +18,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.api.MusicLinkPlayRequest
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
+import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
@@ -221,7 +222,8 @@ class PlayUrlGetter @Inject constructor(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            GuestPlaybackQuotaException.parse(error)?.let { throw it }
             "error"
         }
         return ResolvedPlayUrl(url.takeIf(::isValidUrl) ?: "error")
@@ -240,6 +242,7 @@ class PlayUrlGetter @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            GuestPlaybackQuotaException.parse(error)?.let { traceRegistry.take(diagnostic.traceId); throw it }
             thrown = error
             "error"
         }
