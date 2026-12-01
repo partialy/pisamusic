@@ -84,7 +84,7 @@ export function normalizeH5ApiPath(value: unknown): string {
 
 function normalizeQuery(value: unknown, path: string): Record<string, string[]> | undefined {
   if (value === undefined) {
-    if (path === "/api/config/get") invalid("动态配置接口必须限制 id 参数");
+    if (path.toLowerCase() === "/api/config/get") invalid("动态配置接口必须限制 id 参数");
     return undefined;
   }
   const input = record(value);
@@ -96,7 +96,7 @@ function normalizeQuery(value: unknown, path: string): Record<string, string[]> 
       raw.some(v => typeof v !== "string" || !v.length || v.length > 256)) invalid("查询参数白名单格式无效");
     result[key] = [...new Set(raw as string[])];
   }
-  if (path === "/api/config/get" && (!result.id || Object.keys(result).length !== 1)) invalid("动态配置接口只允许受限 id 参数");
+  if (path.toLowerCase() === "/api/config/get" && (!result.id || Object.keys(result).length !== 1)) invalid("动态配置接口只允许受限 id 参数");
   return result;
 }
 
