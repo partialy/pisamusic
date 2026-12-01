@@ -59,6 +59,11 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.network.search.SongSearchRepository
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.toCanonicalSong
@@ -124,6 +129,8 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var mediaIndexDb: LocalMediaIndexDbStore
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var lyricRepository: LyricRepository
+    @Inject lateinit var localLyricMatches: LocalLyricMatchRepository
+    @Inject lateinit var songSearch: SongSearchRepository
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
@@ -148,6 +155,13 @@ class PlayerActivity : BaseDownloadActivity() {
     private var lyricScrollState: Int = RecyclerView.SCROLL_STATE_IDLE
     private var lyricCenterSeekIndex: Int = -1
     private var lyricLoadJob: Job? = null
+    private var lyricRequestRevision = 0L
+    private var lyricLoading = true
+    private var localHasManualMatch = false
+    private var displayedLyricSongKey: String? = null
+    private val lyricMatchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) PmMessage.success(this, R.string.lyric_match_success)
+    }
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var playerBackgroundController: PlayerBackgroundController
     private var karaokeBasePaddingTop: Int = -1
@@ -505,10 +519,67 @@ class PlayerActivity : BaseDownloadActivity() {
             },
         )
         playerActionsDialog?.dismiss()
-        playerActionsDialog = PlayerActionGrid.show(this, song, listOf(upper, lower))
+        val localActions = if (song.type == SongType.LOCAL && song.availableForPlayback) buildList {
+            add(PlayerActionGrid.Item(R.drawable.ic_search_24, R.string.lyric_match_rematch) { openLocalLyricMatch(song) })
+            if (localHasManualMatch && displayedLyricSongKey == songIdentityKey(song)) add(PlayerActionGrid.Item(R.drawable.ic_close_24dp, R.string.lyric_match_remove, emphasis = true) { removeLocalLyricMatch(song) })
+        } else emptyList()
+        playerActionsDialog = PlayerActionGrid.show(this, song, listOf(upper, lower) + listOf(localActions).filter { it.isNotEmpty() })
     }
 
+    private fun openLocalLyricMatch(song: SongInfo? = musicController.currentSong.value) {
+        if (song == null || song.type != SongType.LOCAL || !song.availableForPlayback ||
+            musicController.currentSong.value?.let(::songIdentityKey) != songIdentityKey(song)) return
+        if (configManager.isLocalMode() || songSearch.lyricSources().isEmpty()) {
+            PmMessage.warning(this, if (configManager.isLocalMode()) R.string.lyric_match_offline else R.string.lyric_match_no_sources)
+            return
+        }
+        lyricMatchLauncher.launch(Intent(this, LocalLyricMatchActivity::class.java).putExtra("targetKey", songIdentityKey(song)))
+    }
+    private fun removeLocalLyricMatch(song: SongInfo) {
+        PmMinimalDialog.show(this, title = getString(R.string.lyric_match_remove),
+            message = getString(R.string.lyric_match_remove_message), cancelText = getString(R.string.lyric_match_cancel),
+            confirmText = getString(R.string.lyric_match_remove), onConfirm = {
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) lifecycleScope.launch {
+                    try {
+                        localLyricMatches.remove(song)
+                        PmMessage.success(this@PlayerActivity, R.string.lyric_match_removed)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { PmMessage.error(this@PlayerActivity, R.string.lyric_match_save_failed) }
+                }
+            })
+    }
+    private fun reloadLyrics(song: SongInfo?, showLoading: Boolean) {
+        lyricLoadJob?.cancel()
+        val revision = ++lyricRequestRevision
+        if (song == null) {
+            lyricLoading = false; localHasManualMatch = false; displayedLyricSongKey = null
+            submitLyrics(LyricContent.noLyrics()); return
+        }
+        val key = songIdentityKey(song)
+        if (showLoading) {
+            lyricLoading = true; localHasManualMatch = false; displayedLyricSongKey = key
+            submitLyrics(LyricContent.message(getString(R.string.player_lyric_loading)))
+        }
+        lyricLoadJob = lifecycleScope.launch {
+            val loaded = lyricRepository.loadLyrics(song)
+            val hasMatch = song.type == SongType.LOCAL && localLyricMatches.get(song) != null
+            ensureActive()
+            if (revision == lyricRequestRevision && musicController.currentSong.value?.let(::songIdentityKey) == key) {
+                lyricLoading = false; localHasManualMatch = hasMatch; displayedLyricSongKey = key
+                submitLyrics(loaded)
+            }
+        }
+    }
     private fun observePlaybackState() {
+        pages.lyrics.findLyricButton.setOnClickListener { openLocalLyricMatch() }
+        lifecycleScope.launch {
+            combine(musicController.currentSong, localLyricMatches.versions) { song, _ ->
+                Triple(song, song?.let(::songIdentityKey), localLyricMatches.version(song))
+            }.distinctUntilChanged { old, new -> old.second == new.second && old.third == new.third }
+                .collect { (song, key, version) ->
+                    if (song?.type == SongType.LOCAL && key == displayedLyricSongKey && version != 0L) reloadLyrics(song, false)
+                }
+        }
         lifecycleScope.launch {
             combine(
                 musicController.playbackState,
@@ -536,17 +607,12 @@ class PlayerActivity : BaseDownloadActivity() {
                         ?.setCurrentPlayingSong(null)
                     pages.bindSong(null)
                     playerBackgroundController.bind(songKey = "empty", model = null)
-                    submitLyrics(LyricContent.noLyrics())
+                    reloadLyrics(null, false)
                     return@collectLatest
                 }
 
-                submitLyrics(LyricContent.message(getString(R.string.player_lyric_loading)))
                 val lyricSongKey = songIdentityKey(song)
-                lyricLoadJob = lifecycleScope.launch {
-                    val loadedLyrics = lyricRepository.loadLyrics(song)
-                    val currentSongKey = musicController.currentSong.value?.let(::songIdentityKey)
-                    if (currentSongKey == lyricSongKey) submitLyrics(loadedLyrics)
-                }
+                reloadLyrics(song, true)
 
                 (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                     ?.setCurrentPlayingSong(song)
@@ -1377,6 +1443,9 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun submitLyrics(content: LyricContent) {
+        val current = musicController.currentSong.value
+        pages.lyrics.findLyricButton.visibility = if (!lyricLoading && !content.hasLyrics && current?.type == SongType.LOCAL && current.availableForPlayback) View.VISIBLE else View.GONE
+        if (lyricRows.isNotEmpty() && lyricContent == content) return
         pages.lyrics.karaokeLyricsView.resetContent()
         lyricContent = content
         lyricRows = content.displayLines
