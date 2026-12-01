@@ -55,6 +55,8 @@ class AudioMetadataRepairer @Inject constructor(
                     skipped++
                     continue
                 }
+                // The old File repairer must not treat a migrated source path as a final file.
+                if (task.usesStaging) { skipped++; continue }
                 val result = try {
                     repairOne(task)
                 } catch (error: CancellationException) {

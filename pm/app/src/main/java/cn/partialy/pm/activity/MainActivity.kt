@@ -229,9 +229,9 @@ class MainActivity : BaseDownloadActivity() {
         }
         listeningManager.onAppStarted()
 
-        DownloadPathManager.createDownloadDirectory(
-            DownloadPathManager.getDownloadPath(this)
-        )
+        if (!cn.partialy.pm.download.storage.DownloadStorageRollout.enabled) {
+            DownloadPathManager.createDownloadDirectory(DownloadPathManager.getDownloadPath(this))
+        }
 
         startService(Intent(this, MusicService::class.java))
 

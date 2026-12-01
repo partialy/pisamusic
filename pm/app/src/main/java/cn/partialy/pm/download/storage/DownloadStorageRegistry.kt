@@ -36,13 +36,15 @@ data class DownloadDirectoryProbeResult(
     val deleted: Boolean,
     val error: String?,
     val cleanupRef: DownloadArtifactRef? = null,
+    val pendingNames: List<String> = emptyList(),
 ) {
     val usable: Boolean get() = created && written && readable && deleted && error == null
 }
 
 object DownloadDirectoryProbe {
+    private val probeLock = Any()
     /** Only delete the actual object created by this probe; report failures instead of sweeping. */
-    fun run(backend: DownloadStorageBackend): DownloadDirectoryProbeResult {
+    fun run(backend: DownloadStorageBackend, context: Context? = null): DownloadDirectoryProbeResult = synchronized(probeLock) {
         var ref: DownloadArtifactRef? = null
         var created = false
         var written = false
@@ -52,10 +54,15 @@ object DownloadDirectoryProbe {
         var error: String? = null
         val token = UUID.randomUUID().toString()
         val bytes = token.toByteArray(Charsets.UTF_8)
+        val name = "pm-probe-$token.txt"
+        val journal = context?.let { DownloadProbeJournal(it, backend.destination) }
+        val pending = journal?.retryKnownCleanup(backend).orEmpty()
         try {
             backend.checkDirectory()
-            ref = backend.create("pm-probe-$token.txt", "text/plain")
+            journal?.intent(token, name)
+            ref = backend.create(name, "text/plain")
             created = true
+            journal?.created(token, name, ref)
             backend.openOutput(ref).use { it.write(bytes) }
             written = true
             readable = backend.openInput(ref).use { input ->
@@ -79,10 +86,13 @@ object DownloadDirectoryProbe {
         } finally {
             ref?.let { artifact ->
                 deleted = runCatching { backend.delete(artifact) }.getOrDefault(false)
-                if (!deleted && error == null) error = "检测文件清理失败"
+                if (deleted) {
+                    runCatching { journal?.cleared(token) }.onFailure { if (error == null) error = "检测记录清理失败" }
+                } else if (error == null) error = "检测文件清理失败"
             }
         }
-        return DownloadDirectoryProbeResult(created, written, readable, renamed, deleted, error, ref.takeUnless { deleted })
+        DownloadDirectoryProbeResult(created, written, readable, renamed, deleted, error,
+            ref.takeUnless { deleted }, pending + if (!deleted && created) listOf(name) else emptyList())
     }
 }
 

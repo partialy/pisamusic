@@ -34,6 +34,8 @@ data class DownloadEnqueueSummary(
     val inaccessibleSkippedKeys: Set<String> = emptySet(),
 )
 
+enum class SaveTargetRetryResult { QUEUED, QUEUED_WITH_PENDING_CLEANUP, FAILED }
+
 /** 仅保证进程存活期间执行；两个 FIFO worker 的槽位涵盖取链到文件处理全流程。 */
 @Singleton
 class DownloadQueueCoordinator @Inject constructor(
@@ -52,8 +54,9 @@ class DownloadQueueCoordinator @Inject constructor(
     private data class SaveRequest(override val taskId: String, override val generation: Long) : QueueRequest
     private data class FinishedStaging(val audio: File, val lyrics: LyricSidecarWriteResult, val metadata: MetadataWriteResult)
     private val saveExecutor = DownloadSaveExecutor(context, repository)
+    private val legacyMigration = LegacyDownloadMigration(context, repository)
     // Enable together with URI readers, settings, repair and deletion in the final rollout commit.
-    private val stagedDownloadsEnabled = false
+    private val stagedDownloadsEnabled get() = DownloadStorageRollout.enabled
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<QueueRequest>(Channel.UNLIMITED)
     private val enqueueLock = Mutex()
@@ -169,7 +172,13 @@ class DownloadQueueCoordinator @Inject constructor(
 
                 val destination = if (stagedDownloadsEnabled) {
                     try {
-                        DownloadPathManager.getDestination(context).also { DownloadStorageRegistry(context).backend(it).checkDirectory() }
+                        DownloadPathManager.getDestination(context).also {
+                            val probe = DownloadDirectoryProbe.run(DownloadStorageRegistry(context).backend(it), context)
+                            check(probe.usable) { probe.error ?: "下载目录检测失败" }
+                            check(listOfNotNull(context.getExternalFilesDir(null), context.filesDir).any { root ->
+                                root.isDirectory && root.canWrite() && root.usableSpace > 0
+                            }) { "下载临时空间不可用" }
+                        }
                     } catch (_: Exception) {
                         failed += pendingSongs.map { "${it.type}:${it.id}" }
                         return@withLock DownloadEnqueueSummary(enqueued, skipped, failed, completedSkipped, inaccessibleSkippedKeys = inaccessibleSkipped)
@@ -236,13 +245,30 @@ class DownloadQueueCoordinator @Inject constructor(
         return count
     }
 
-    private suspend fun resumeTask(task: DownloadTask, missing: DownloadTask? = null): Boolean {
+    private suspend fun resumeTask(original: DownloadTask, missing: DownloadTask? = null): Boolean {
+        executions[original.id]?.join()
+        val task = try {
+            withContext(Dispatchers.IO) {
+                val latest = repository.find(original.id) ?: return@withContext null
+                if (latest.status != original.status || latest.attemptGeneration != original.attemptGeneration) return@withContext null
+                if (stagedDownloadsEnabled && !latest.usesStaging && latest.status != DownloadTaskStatus.COMPLETED) legacyMigration.migrate(latest)
+                else latest
+            }
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            repository.setPauseReason(original.id, error.message ?: "旧下载任务迁移失败，请检查原目录")
+            return false
+        } ?: return false
         val choice = playbackQualityChoiceFromKey(task.qualityKey) ?: return false
         if (!choice.canDownload(task.source)) {
             repository.setPauseReason(task.id, DownloadFailureKind.ACCESS.description)
             return false
         }
         val target = task.workPath?.let(::File)
+        if (task.usesStaging && target != null && (target.isFile || File(target.path + ".stage." + target.extension).exists())) {
+            repository.setPauseReason(task.id, "本地音频尚需校验或恢复，已保留文件，不重新取链")
+            return false
+        }
         if (target != null && (!target.isAbsolute || target.canonicalPath != target.absolutePath || target.parentFile?.let { !it.isDirectory || !it.canWrite() } != false)) {
             repository.setPauseReason(task.id, "原下载目录不可用")
             return false
@@ -264,7 +290,13 @@ class DownloadQueueCoordinator @Inject constructor(
         if (current?.status == DownloadTaskStatus.SAVE_FAILED) {
             // Only local save work. No online source or quality gating and no quota call.
             executions[current.id]?.join()
-            val queued = repository.queueSaveRetry(current.id)
+            val ready = try { saveExecutor.prepareSaveRetry(current.id) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Log.w("DownloadQueue", "local staging recovery deferred task=${current.id}", error)
+                null
+            }
+            val queued = ready?.let { repository.queueSaveRetry(it.id, expectedGeneration = it.attemptGeneration) }
             if (queued != null) queue.send(SaveRequest(queued.id, queued.attemptGeneration))
             return@withLock DownloadEnqueueSummary(if (queued != null) setOf(key) else emptySet(), emptySet(), if (queued == null) setOf(key) else emptySet())
         }
@@ -279,6 +311,24 @@ class DownloadQueueCoordinator @Inject constructor(
             DownloadResumePolicy.canRequeue(current.status.name, missing != null) && resumeTask(current, missing)
         DownloadEnqueueSummary(if (success) setOf(key) else emptySet(), emptySet(), if (success) emptySet() else setOf(key))
     }
+
+    /** No network path is reachable from this operation. */
+    suspend fun retrySaveAt(taskId: String, destination: DownloadDestination): SaveTargetRetryResult =
+        scope.async {
+            enqueueLock.withLock {
+                executions[taskId]?.join()
+                try {
+                    val (queued, pending) = saveExecutor.retryAtDestination(taskId, destination)
+                    if (queued == null) return@withLock SaveTargetRetryResult.FAILED
+                    queue.send(SaveRequest(queued.id, queued.attemptGeneration))
+                    if (pending) SaveTargetRetryResult.QUEUED_WITH_PENDING_CLEANUP else SaveTargetRetryResult.QUEUED
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    Log.w("DownloadQueue", "save target unavailable task=$taskId", e)
+                    SaveTargetRetryResult.FAILED
+                }
+            }
+        }.await()
 
     /** Provider I/O happens outside repository stateLock; evidence is tied to exact row snapshots. */
     private fun confirmedMissing(song: SongInfo, qualityKey: String): Map<String, DownloadTask> =
@@ -519,10 +569,16 @@ class DownloadQueueCoordinator @Inject constructor(
                     // Still occupying the original worker: do not enqueue and wait for another slot.
                     val directory = DownloadStaging.requireOwnedDirectory(context, id, requireNotNull(staged.audio.parentFile))
                     val word = lyrics.originalWordAsset
-                    val manifest = DownloadStagingManifest.capture(directory, staged.audio, staged.lyrics.savedPaths.map(::File))
-                        .copy(wordLyricText = word?.text, wordLyricExtension = word?.extension)
-                    if (repository.beginSaving(id, request.generation, manifest, staged.metadata)) {
-                        saveExecutor.execute(id, request.generation)
+                    try {
+                        val manifest = DownloadStagingManifest.capture(directory, staged.audio, staged.lyrics.savedPaths.map(::File))
+                            .copy(wordLyricText = word?.text, wordLyricExtension = word?.extension)
+                        if (repository.beginSaving(id, request.generation, manifest, staged.metadata)) {
+                            saveExecutor.execute(id, request.generation)
+                        }
+                    } catch (error: CancellationException) { throw error }
+                    catch (error: Exception) {
+                        repository.markStagingRecoveryNeeded(id, request.generation)
+                        Log.w("DownloadQueue", "local staging verification deferred task=$id", error)
                     }
                     break
                 }

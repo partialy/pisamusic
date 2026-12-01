@@ -493,3 +493,5 @@
 - 第二批接入 SAVE_QUEUED / SAVING / SAVE_FAILED、同一两个 worker 的仅保存重试分支、事务完成提交、重启索引/清理重放与取消归属校验。下载内核对 .nomedia 工作目录不扫描。当前 stagedDownloadsEnabled=false；旧下载入口仍有效，URI 消费者、历史迁移与安全删除未全部适配前禁止打开该开关。
 
 - 第三批：本地音乐已下载与播放自动切换共用 `DownloadedMusicCatalog`，采用历史任务＋当前目录可见音频，依据实际 URI、规范路径、可验证 inode 去重。只读 URI/路径统一由 `DownloadReadAccess` 处理；列表异步探测，权限不足/存储不可用/状态未知不视为丢失，重复下载仅在已确认文件不存在时放行。歌词使用 `LocalLyricFileAccess` 及已登记 sidecar，LOCAL id 保持真实引用。URI 写回、删除与播放占用保护未完成前不得启用新版下载入口。
+
+- 第四批：下载设置与队列共用 `DownloadStorageRollout.enabled`（仍 false）。三种模式、持久化 SAF 授权、带日志目录探针、保存失败换目录、旧断点复制校验及 PROCESSING 中断的本地保存恢复已接入。旧来源/发布对象无法确认时保留记录，不猜测删除；修复器暂拒绝新记录，待 URI 修复/删除/占用锁与缓存清理闭合后统一切流。

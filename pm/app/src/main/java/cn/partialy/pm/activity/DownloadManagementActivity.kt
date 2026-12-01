@@ -14,6 +14,11 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import cn.partialy.pm.download.storage.*
+import cn.partialy.pm.download.task.SaveTargetRetryResult
+import cn.partialy.pm.utils.DownloadPathManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -70,6 +75,16 @@ class DownloadManagementActivity : BaseActivity() {
     private val model: DownloadManagementViewModel by viewModels()
     private lateinit var binding: ActivityDownloadManagementBinding
     private var menu: PopupWindow? = null
+    private var saveTargetTaskId: String? = null
+    private var saveTargetBusy = false
+    private val saveTargetPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = saveTargetTaskId
+        saveTargetTaskId = null
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode != RESULT_OK || id == null || uri == null) return@registerForActivityResult
+        changeSaveTarget(id) { DownloadDestinationPreferences.authorize(applicationContext, uri, data.flags) }
+    }
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) { model.selectPage(position); hideKeyboard() }
     }
@@ -77,6 +92,7 @@ class DownloadManagementActivity : BaseActivity() {
         binding = ActivityDownloadManagementBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        saveTargetTaskId = savedInstanceState?.getString("save_target_task_id")
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         binding.downloadManagementRoot.applySystemBarsInsets(protectIme = true) { insets ->
@@ -164,7 +180,7 @@ class DownloadManagementActivity : BaseActivity() {
             task.status.canResume -> lifecycleScope.launch {
                 if (!withContext(Dispatchers.IO) { coordinator.resume(id) }) PmMessage.warning(this@DownloadManagementActivity, repository.find(id)?.pauseReason ?: getString(R.string.download_ui_resume_failed))
             }
-            task.status == DownloadTaskStatus.SAVE_FAILED -> retry(id)
+            task.status == DownloadTaskStatus.SAVE_FAILED -> showSaveOptions(task)
             task.status == DownloadTaskStatus.COMPLETED -> withTaskFile(id) { latest, file -> playLocal(latest, file) }
             task.status.isTerminal -> showTaskMenu(id)
         }
@@ -172,6 +188,7 @@ class DownloadManagementActivity : BaseActivity() {
     fun onDownloadTaskTrailingClick(id: String) {
         val task = repository.find(id) ?: return
         if (task.status.isTerminal) { showTaskMenu(id); return }
+        if (task.status == DownloadTaskStatus.SAVE_FAILED) { showSaveOptions(task); return }
         if (task.status == DownloadTaskStatus.PROCESSING || actionDialog?.isShowing == true) return
         actionDialog = PmMinimalDialog.Builder(this).setTitle(getString(R.string.download_queue_cancel_title))
             .setMessage(getString(R.string.download_queue_cancel_message)).setCancelButton()
@@ -182,7 +199,14 @@ class DownloadManagementActivity : BaseActivity() {
         actionJob = lifecycleScope.launch {
             try {
                 val task = repository.find(id) ?: return@launch
-                val file = DownloadTaskFileReader.read(applicationContext, task)
+                val file = DownloadTaskFileReader.read(applicationContext, task).let { info ->
+                    val pending = withContext(Dispatchers.IO) { repository.retiredSaveArtifacts(task) }
+                    val legacySource = task.targetPath?.takeIf { task.usesStaging }?.let { "$it.part" }
+                    val warnings = listOfNotNull(info.error,
+                        pending.takeIf { it.isNotEmpty() }?.let { getString(R.string.download_storage_retired_artifacts, it.size) },
+                        legacySource?.let { getString(R.string.download_storage_legacy_part_pending, it) })
+                    info.copy(error = warnings.joinToString("\n").ifBlank { null })
+                }
                 val latest = repository.find(id) ?: return@launch
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || latest.status != task.status || latest.attemptGeneration != task.attemptGeneration) return@launch
                 action(latest, file)
@@ -211,6 +235,61 @@ class DownloadManagementActivity : BaseActivity() {
         // play 只切换/追加当前歌曲；起播结果由已有播放器状态处理。
         musicController.play(file.song)
     }
+    private fun showSaveOptions(task: DownloadTask) {
+        if (saveTargetBusy || actionDialog?.isShowing == true || task.status != DownloadTaskStatus.SAVE_FAILED) return
+        val options = arrayOf(
+            getString(R.string.download_storage_save_retry),
+            getString(R.string.download_storage_use_current),
+            getString(R.string.download_storage_use_default),
+            getString(R.string.download_storage_choose_tree),
+            getString(R.string.download_details_title),
+            getString(R.string.download_queue_cancel_action),
+        )
+        actionDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.download_storage_save_options)
+            .setItems(options) { dialog, index ->
+                dialog.dismiss()
+                when (index) {
+                    0 -> retry(task.id)
+                    1 -> changeSaveTarget(task.id) { DownloadPathManager.getDestination(applicationContext) }
+                    2 -> changeSaveTarget(task.id) { DownloadDestination.MediaStoreDefault }
+                    3 -> {
+                        saveTargetTaskId = task.id
+                        saveTargetPicker.launch(DownloadDestinationPreferences.treePicker())
+                    }
+                    4 -> withTaskFile(task.id) { latest, fresh -> actionDialog = DownloadTaskDetailDialog.show(this, latest, fresh) }
+                    5 -> {
+                        actionDialog = PmMinimalDialog.Builder(this).setTitle(getString(R.string.download_queue_cancel_title))
+                            .setMessage(getString(R.string.download_queue_cancel_message)).setCancelButton()
+                            .setConfirmButton(getString(R.string.download_queue_cancel_action)) { repository.cancelTask(task.id) }.show()
+                    }
+                }
+            }.setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun changeSaveTarget(id: String, select: () -> DownloadDestination) {
+        if (saveTargetBusy) return
+        saveTargetBusy = true
+        lifecycleScope.launch {
+            try {
+                val destination = withContext(Dispatchers.IO) { select() }
+                val result = withContext(Dispatchers.IO) { coordinator.retrySaveAt(id, destination) }
+                when (result) {
+                    SaveTargetRetryResult.QUEUED -> PmMessage.success(this@DownloadManagementActivity, R.string.download_storage_retry_queued)
+                    SaveTargetRetryResult.QUEUED_WITH_PENDING_CLEANUP -> PmMessage.warning(this@DownloadManagementActivity, R.string.download_storage_old_cleanup_pending)
+                    SaveTargetRetryResult.FAILED -> PmMessage.warning(this@DownloadManagementActivity, R.string.download_storage_target_failed)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { PmMessage.warning(this@DownloadManagementActivity, R.string.download_storage_target_failed) }
+            finally { saveTargetBusy = false }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("save_target_task_id", saveTargetTaskId)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun retry(id: String) {
         lifecycleScope.launch {
             try {
