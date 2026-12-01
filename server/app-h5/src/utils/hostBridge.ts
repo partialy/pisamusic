@@ -48,6 +48,7 @@ declare global {
   interface Window {
     AndroidWebHost?: HostBridge;
     PisaDiscoverHost?: DiscoverHostChannel;
+    PisaHostData?: DiscoverHostChannel;
     PisaDesktopHost?: HostBridge;
     NativeBridge?: HostBridge;
     AndroidBridge?: HostBridge;
@@ -61,6 +62,7 @@ declare global {
 const HOST_CHALLENGE_SALT = "pisa-h5-host-guard-v1";
 const HOST_SIG_PREFIX = "pmh5:";
 let discoverHostBridge: HostBridge | undefined;
+let secureDataBridge: HostBridge | undefined;
 
 export function getHostBridge(): HostBridge | null {
   if (typeof window === "undefined") return null;
@@ -75,6 +77,20 @@ export function getHostBridge(): HostBridge | null {
     window.AndroidBridge ||
     null
   );
+}
+
+/** Android 的 UI Bridge 与敏感数据消息通道分离。 */
+function getDataHostBridge(): HostBridge | null {
+  if (typeof window === "undefined") return null;
+  if (window.PisaHostData) {
+    secureDataBridge ??= createDiscoverHostBridge(window.PisaHostData);
+    return secureDataBridge;
+  }
+  if (window.PisaDiscoverHost) {
+    discoverHostBridge ??= createDiscoverHostBridge(window.PisaDiscoverHost);
+    return discoverHostBridge;
+  }
+  return getHostBridge();
 }
 
 export function readUrlQueryParam(name: string): string | null {
@@ -432,7 +448,7 @@ function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
 
 /** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
 export async function getHostUserProfile(): Promise<HostUserProfile | null> {
-  const bridge = getHostBridge();
+  const bridge = getDataHostBridge();
   if (!bridge || typeof bridge.getUserProfile !== "function") return null;
   try {
     const result = await bridge.getUserProfile();
@@ -463,32 +479,29 @@ async function invokeBridgeCallback(
   try {
     const directReturn = invoker(callbackId);
     if (directReturn !== undefined && directReturn !== null) {
-      pendingBridgeCallbacks.delete(callbackId);
-      window.clearTimeout(timerId);
-      return await directReturn;
+      return await Promise.race([Promise.resolve(directReturn), callbackPromise]);
     }
     return await callbackPromise;
-  } catch (err) {
+  } finally {
     pendingBridgeCallbacks.delete(callbackId);
     window.clearTimeout(timerId);
-    throw err;
   }
 }
 
 /** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
 export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<DownloadQuotaSnapshot> {
-  const bridge = getHostBridge();
-  if (!bridge || typeof bridge.fetchDownloadQuota !== "function") {
-    throw new Error("当前宿主暂不支持配额查询");
-  }
+  return normalizeQuotaSnapshot(await requestHostSystemApi({
+    method: "GET", path: "/api/song-downloads/quota", timeoutMs,
+  }));
+}
 
-  try {
-    const resolved = await invokeBridgeCallback("quota", timeoutMs, "查询下载配额超时，请重试", (callbackId) =>
-      bridge.fetchDownloadQuota!(callbackId),
-    );
-    return normalizeQuotaSnapshot(resolved);
-  } catch (err) {
-    throw err instanceof Error ? err : new Error("查询下载配额失败");
+export class HostProxyError extends Error {
+  readonly code: string;
+  readonly httpStatus: number;
+  constructor(message: string, code = "REQUEST_FAILED", httpStatus = 0) {
+    super(message);
+    this.code = code;
+    this.httpStatus = httpStatus;
   }
 }
 
@@ -499,7 +512,8 @@ export async function requestHostSystemApi<T = unknown>(options: {
   body?: unknown;
   timeoutMs?: number;
 }): Promise<T> {
-  const bridge = getHostBridge();
+  if (getAdminPreviewState().authorized) throw new HostProxyError("后台预览不允许真实业务请求", "PREVIEW_ONLY");
+  const bridge = getDataHostBridge();
   if (!bridge || typeof bridge.requestSystemApi !== "function") {
     throw new Error("当前宿主暂不支持系统接口代理");
   }
@@ -519,6 +533,11 @@ export async function requestHostSystemApi<T = unknown>(options: {
   const envelope = parsed as Record<string, unknown>;
   if ("ok" in envelope) {
     const body = parseJsonOrValue(envelope.body);
+    if (envelope.ok !== true) {
+      const message = typeof envelope.error === "string" && envelope.error ? envelope.error : "请求失败";
+      throw new HostProxyError(message, typeof envelope.errorCode === "string" ? envelope.errorCode : "REQUEST_FAILED",
+        typeof envelope.httpStatus === "number" ? envelope.httpStatus : 0);
+    }
     if (body && typeof body === "object" && !Array.isArray(body)) {
       const apiRes = body as Record<string, unknown>;
       if ("success" in apiRes) {
@@ -527,10 +546,7 @@ export async function requestHostSystemApi<T = unknown>(options: {
         }
         throw new Error(typeof apiRes.msg === "string" && apiRes.msg ? apiRes.msg : "请求失败");
       }
-      if (envelope.ok === true) return body as T;
-    }
-    if (envelope.ok !== true) {
-      throw new Error(typeof envelope.error === "string" && envelope.error ? envelope.error : "网络请求失败");
+      return body as T;
     }
     return body as T;
   }
@@ -543,6 +559,27 @@ export async function requestHostSystemApi<T = unknown>(options: {
   }
 
   return parsed as T;
+}
+
+/** 仅以下三个已公开的配置接口允许 Admin 预览或独立 DEV 模式直接读取。 */
+export async function requestHostPublicApi<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const publicPaths = new Set(["/api/config/get", "/api/config/h5-music-sources", "/api/config/h5-nav"]);
+  const pathname = path.split("?")[0];
+  if (!publicPaths.has(pathname)) throw new HostProxyError("不是公开配置接口", "PATH_NOT_ALLOWED");
+  signal?.throwIfAborted();
+  if (getAdminPreviewState().authorized || (import.meta.env.DEV && !getDataHostBridge())) {
+    if (pathname === "/api/config/get") {
+      const id = new URLSearchParams(path.split("?")[1] ?? "").get("id");
+      if (id !== "gain_method" && id !== "redeem_rule") throw new HostProxyError("配置项未授权", "PATH_NOT_ALLOWED");
+    }
+    const response = await fetch(path, { headers: { Accept: "application/json" }, credentials: "omit", cache: "no-store", signal });
+    const body = await response.json() as { success?: boolean; data?: T; msg?: string };
+    if (!response.ok || body.success !== true) throw new HostProxyError(body.msg || "读取公开配置失败", "REQUEST_FAILED", response.status);
+    return body.data as T;
+  }
+  const data = await requestHostSystemApi<T>({ method: "GET", path });
+  signal?.throwIfAborted();
+  return data;
 }
 
 /** Opens the native login only through the independently authorized action channel. */

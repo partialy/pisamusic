@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { H5_PAGE_MANIFEST, type H5PageManifestItem } from "../pages/manifest";
 import { useAdminPreviewContext } from "./previewBridge";
+import { requestHostPublicApi } from "./hostBridge";
 
 export type H5NavConfig = {
   enabled: boolean;
@@ -42,15 +43,7 @@ export async function fetchH5NavConfig(forceRefresh = false): Promise<H5NavConfi
 
   const run = async (): Promise<H5NavConfig | null> => {
     try {
-      const response = await fetch("/api/config/h5-nav", {
-        headers: { Accept: "application/json" },
-        credentials: "omit",
-        cache: "no-store",
-      });
-      if (!response.ok) return null;
-      const body = (await response.json()) as { success?: boolean; data?: unknown } | null;
-      if (body?.success !== true) return null;
-      const normalized = normalizeNavConfig(body.data);
+      const normalized = normalizeNavConfig(await requestHostPublicApi("/api/config/h5-nav"));
       if (normalized) {
         cachedNavConfig = normalized;
       }
