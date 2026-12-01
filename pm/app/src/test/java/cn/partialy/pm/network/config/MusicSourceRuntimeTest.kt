@@ -25,6 +25,22 @@ class MusicSourceRuntimeTest {
     )
 
     @Test
+    fun songSharingIgnoresShareCapabilityButKeepsSourceEnablement() {
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            sources = mapOf(
+                "migu" to BootstrapMusicSource(true, true, listOf("play"), null),
+                "qq" to BootstrapMusicSource(false, false, listOf("play", "share"), null),
+            ), kuwo = null,
+        ))
+        assertTrue(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state))
+        assertFalse(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.SHARE, state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.QQ, "id", state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "", state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state, localMode = true))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.LOCAL, "id", state))
+    }
+
+    @Test
     fun legacyBootstrapRetainsItsPreviousBehavior() {
         assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, legacy))
         val withoutKuwoTrial = legacy.copy(musicServiceSources = setOf("soda"))
