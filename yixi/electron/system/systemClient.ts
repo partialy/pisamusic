@@ -59,6 +59,7 @@ type RequestOptions = {
   headers?: Record<string, string>;
   recordFailure?: boolean;
   signal?: AbortSignal;
+  maxResponseBytes?: number;
 };
 
 type DesktopStartupSnapshot = {
@@ -1209,6 +1210,35 @@ export async function requestSystem<T>(path: string, options: RequestOptions = {
   });
 }
 
+/** H5 代理保留真实 HTTP 状态，与业务错误码分别处理。 */
+export function requestSystemWithStatus<T>(path: string, options: RequestOptions = {}) {
+  return requestSystemResponse(path, options, (response, raw) => {
+    const body = parseResponseRaw<T>(response, raw);
+    return { body: { httpStatus: response.status, body }, failed: !isSystemEnvelopeSuccess(body), code: body.code, message: body.msg };
+  });
+}
+
+async function readSystemResponseText(response: Response, maxBytes?: number): Promise<string> {
+  if (maxBytes === undefined) return response.text();
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("响应体积超过限制");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0, result = "";
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return result + decoder.decode();
+      size += chunk.value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); throw new Error("响应体积超过限制"); }
+      result += decoder.decode(chunk.value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
+}
+
 export class SystemPayloadError extends Error {
   readonly status: number;
 
@@ -1284,7 +1314,7 @@ async function requestSystemResponse<T>(
       redirect: "error",
       signal: options.signal,
     });
-    const raw = await response.text();
+    const raw = await readSystemResponseText(response, options.maxResponseBytes);
     const parsed = parse(response, raw);
     if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
       recordNetworkError({
