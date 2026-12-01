@@ -508,3 +508,11 @@
 - 账号认证发送、注册、登录与重置接口使用 ConfigManager 管理现有 Device Token（缺少时自动上报，仅设备身份失效时重试一次）；验证码倒计时读取服务端 nextSendAt 或 retryAfterSeconds，普通密码错误不刷新设备。服务端契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
 
 - QQ 歌词独立请求 Music Service /api/v1/lib/song/lyric/qq，由 QQLyricParser 将分轨 QRC 转为现有 YRC/LRC 与副歌词，QQ 缓存以 network_music_service_qq_v2 标识；旧合并歌词仅保守保留主轨，404/501 时回退旧接口，非 QQ 的取数与缓存保持原逻辑。下载逐字用 YRC，逐行及内嵌用标准 LRC。
+
+## 本地歌曲手动歌词匹配（2026-12-01）
+
+- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。`LocalLyricMatchActivity` 按已启用且具备搜索与取词实现的音源分组，每源首页最多三首，固定三列预览；点击有效候选经确认后保存。
+- `SongSearchRepository` 复用普通搜索单页路由，匹配预览不翻页、不补封面、不取播放地址；`LocalLyricMatchViewModel` 搜索/取词并发分别为 3/6，各项超时 15 秒，使用任务代次隔离重搜、重试与切歌。
+- `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
+- `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
+- 验证：合并前 Kotlin 编译通过，独立 JUnit 歌词匹配及解析回归 21/21 通过；真实网络并发、SQLite 迁移、真机 UI 尚待验收。
