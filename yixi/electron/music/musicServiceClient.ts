@@ -13,6 +13,8 @@ import {
 } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "./playbackLinkClient";
 
+import type { QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
+
 const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   kw: "kuwo",
   qq: "qq",
@@ -185,6 +187,22 @@ export async function getMusicServiceUrl(
   return parsed.toString();
 }
 
+export async function getQQStructuredLyrics(id: string, songExtra?: Record<string,string>): Promise<QQStructuredLyrics | null> {
+  const baseUrl = resolveMusicServiceBaseUrl("qq", "lyrics");
+  if (!baseUrl || !id.trim()) return null;
+  try {
+    const response = await requestSignedGateway<MusicServiceResponse<QQStructuredLyrics>>(buildServiceUrl(baseUrl, "api/v1/lib/song/lyric/qq"), {
+      method:"POST",body:{platform:"qq",song:{id,source:"qq",extra:buildUrlRequestExtra("qq",id,songExtra)}},
+    });
+    if (response?.code === 404 || response?.code === 501) return null;
+    const data=unwrapMusicServiceData(response);
+    if(!data)throw new Error("QQ ??????");
+    return data;
+  } catch(error) {
+    if ([404,501].includes((error as {status?:number})?.status??0)) return null;
+    throw error;
+  }
+}
 export async function getMusicServiceLyrics(source: MusicServiceSource, id: string, songExtra?: Record<string, string>): Promise<string> {
   const baseUrl = resolveMusicServiceBaseUrl(source, "lyrics");
   if (!baseUrl || !id.trim()) return "";

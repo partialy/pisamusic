@@ -179,7 +179,7 @@ export const useLyricStore = defineStore("lyric", {
       let wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
       let lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
 
-      if (song.source === "wy") {
+      if (song.source === "wy" || song.source === "qq") {
         const yrcTrans = lyric.ytlrc || lyric.tlyric || "";
         const yrcRoma = lyric.yromalrc || lyric.romalrc || "";
         const lrcTrans = lyric.tlyric || lyric.ytlrc || "";

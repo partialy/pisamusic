@@ -28,6 +28,7 @@ import {
 import {
   getMusicServiceUrl,
   getMusicServiceLyrics,
+  getQQStructuredLyrics,
   searchMusicService,
   searchMusicServicePlaylists,
   getMusicServicePlaylistTracks,
@@ -501,6 +502,8 @@ async function resolveTrialMusicUrl(
   return "";
 }
 
+import { parseQQStructured, parseQQLegacy } from "../../src/utils/common/QQLyricParser";
+
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
 
 export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricResult> {
@@ -520,6 +523,11 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
       return fetchKgLyrics(params.hash || params.id || "");
     case "wy":
       return fetchWyLyrics(params.id || params.hash || "");
+    case "qq": {
+      const id=params.hash || params.id || "";
+      const tracks=await getQQStructuredLyrics(id,params.musicServiceExtra);
+      return tracks?parseQQStructured(tracks):parseQQLegacy(await getMusicServiceLyrics("qq",id,params.musicServiceExtra));
+    }
     default: {
       if (!isMusicServiceSource(params.source)) return emptyLyrics();
       const text = await getMusicServiceLyrics(params.source, params.hash || params.id || "", params.musicServiceExtra);
