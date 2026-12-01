@@ -152,6 +152,7 @@ class MainActivity : BaseDownloadActivity() {
     private var feedbackUnreadJob: Job? = null
 
     private var localModeReason: String? = null
+    private var reconnectInProgress = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
 
     private val drawerScanLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -172,6 +173,9 @@ class MainActivity : BaseDownloadActivity() {
         setContentView(binding.root)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
         super.onCreate(savedInstanceState)
+
+        applyLocalModeFromIntent(intent)
+        if (isLocalMode()) configManager.enterLocalMode()
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
 
@@ -196,10 +200,6 @@ class MainActivity : BaseDownloadActivity() {
         observeThirdPartyAccounts()
         observeSidebarMenu()
         applyInsets()
-        applyLocalModeFromIntent(intent)
-        if (isLocalMode()) {
-            configManager.enterLocalMode()
-        }
 
         applyWyProfileBackgroundFromLogin()
 
@@ -244,6 +244,8 @@ class MainActivity : BaseDownloadActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyLocalModeFromIntent(intent)
+        if (isLocalMode() && !configManager.isLocalMode()) configManager.enterLocalMode()
+        updateDrawerReconnectButton()
         handlePendingDiscover(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
@@ -260,7 +262,23 @@ class MainActivity : BaseDownloadActivity() {
         if (reason.isNotEmpty()) localModeReason = reason
     }
 
-    private fun isLocalMode(): Boolean = !localModeReason.isNullOrBlank()
+    private fun isLocalMode(): Boolean = configManager.isLocalMode() || !localModeReason.isNullOrBlank()
+
+    private fun updateDrawerReconnectButton() {
+        drawerContentBinding?.drawerReconnectButton?.apply {
+            isVisible = isLocalMode()
+            isEnabled = !reconnectInProgress
+        }
+    }
+
+    private fun reconnectFromLocalMode() {
+        if (!isLocalMode() || reconnectInProgress || isFinishing || isDestroyed) return
+        reconnectInProgress = true
+        updateDrawerReconnectButton()
+        // 重走现有冷启动，不结束进程或播放器服务；旧 Main 必须退出，避免 SINGLE_TOP 复用本地模式状态。
+        SplashActivity.startReconnect(this)
+        finish()
+    }
 
     private fun showLocalModeNoticeIfNeeded() {
         localModeReason?.takeIf { it.isNotBlank() } ?: return
@@ -427,6 +445,7 @@ class MainActivity : BaseDownloadActivity() {
         musicController.ensurePlaybackService()
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
+        updateDrawerReconnectButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
         sidebarMenuRepository.recomputeForNow()
     }
@@ -495,6 +514,7 @@ class MainActivity : BaseDownloadActivity() {
             FeedbackActivity.start(this)
             closeMainDrawer()
         }
+        inflated.drawerReconnectButton.setOnClickListener { reconnectFromLocalMode() }
         bindFeedbackUnreadDot(inflated)
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             closeMainDrawer()
@@ -522,6 +542,7 @@ class MainActivity : BaseDownloadActivity() {
             render(sidebarMenuRepository.state.value)
         }
         drawerContentBinding = inflated
+        updateDrawerReconnectButton()
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
@@ -637,6 +658,7 @@ class MainActivity : BaseDownloadActivity() {
                 sidebarMenuRepository.state.collect { state ->
                     binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
                     drawerDynamicMenusController?.render(state)
+                    updateDrawerReconnectButton()
                 }
             }
         }
