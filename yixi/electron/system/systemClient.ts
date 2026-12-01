@@ -151,6 +151,7 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
         ...current,
         userPermissions: { downloadEnabled: data.downloadEnabled !== false },
         ...(data.musicSources ? { musicSources: data.musicSources } : {}),
+        ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
       };
       persistBootstrapCache(next);
       if (startupSnapshot) {

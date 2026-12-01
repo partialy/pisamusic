@@ -57,11 +57,13 @@ export type BootstrapMusicService = {
 };
 
 export type UserPermissionsRefreshData = {
+  playbackQuality?: { nonVipQualityCount?: number };
   downloadEnabled: boolean;
   musicSources?: BootstrapMusicSources;
 };
 
 export type BootstrapConfig = {
+  playbackQuality?: { nonVipQualityCount?: number };
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;

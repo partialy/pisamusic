@@ -96,7 +96,7 @@ async function open(songs: Song[]) {
   for (const source of plan.value.groups.keys()) {
     qualities[source] = normalizeQualityKeyForAccess(
       source,
-      audio.getPreferredQualityKey(source),
+      audio.getPreferredQualityKey(source, true),
       getQualityAccessLevel(user),
       runtimeConfig.bootstrapSnapshot,
       true,

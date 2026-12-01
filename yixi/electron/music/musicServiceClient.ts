@@ -142,6 +142,7 @@ export async function getMusicServiceUrl(
     capability?: MusicCapability;
     acceptedDownload?: boolean;
     songExtra?: Record<string, string>;
+    onQuality?: (key: string) => void;
   } = {},
 ): Promise<string> {
   const trimmedId = songId.trim();
@@ -157,9 +158,12 @@ export async function getMusicServiceUrl(
 
   const extra = buildUrlRequestExtra(source, trimmedId, options.songExtra);
   const requestedQuality = quality?.trim() || undefined;
-  const response = (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
+  const result = await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
     body: { id: trimmedId, quality: requestedQuality, extra },
-  })).payload;
+  });
+  const effective = result.headers.get("x-pm-playback-quality");
+  if (!effective && requestedQuality) throw new Error("服务端未返回播放音质标识");
+  const response = result.payload;
 
   const rawUrl = unwrapMusicServiceData(response);
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {
@@ -177,6 +181,7 @@ export async function getMusicServiceUrl(
   if (source === "soda" && parsed.hash.startsWith("#auth=")) {
     throw new Error("汽水该档位未返回可直接播放的音频");
   }
+  if (effective) options.onQuality?.(effective);
   return parsed.toString();
 }
 

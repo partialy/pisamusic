@@ -55,6 +55,10 @@ export async function requestMusicProxy<T>(route: string, purpose: "play" | "dow
   return result;
 }
 
-export async function requestPlaybackLink(route: string, params: Record<string, string>): Promise<unknown> {
-  return (await requestMusicProxy<unknown>(route, "play", { query: params })).payload;
+export async function requestPlaybackLink(route: string, params: Record<string, string>, onQuality?: (key: string) => void): Promise<unknown> {
+  const result = await requestMusicProxy<unknown>(route, "play", { query: params });
+  const key = result.headers.get("x-pm-playback-quality");
+  if (!key) throw new Error("服务端未返回播放音质标识");
+  onQuality?.(key);
+  return result.payload;
 }

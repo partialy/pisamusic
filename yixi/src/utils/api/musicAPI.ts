@@ -103,7 +103,7 @@ export async function getDynamicCover<T = any>(id: string | number): Promise<T> 
   return invokeMusicApi("getDynamicCover", payload, () => window.electronAPI.getDynamicCover<T>(payload));
 }
 
-export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) {
+export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, onQuality?: (key?: string) => void) {
   const rawSong = toRaw(song);
   const musicServiceExtra = sanitizeMusicServiceExtra(rawSong.source, rawSong.musicServiceExtra);
   const payload = {
@@ -115,9 +115,10 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
-    const url = await window.electronAPI.resolvePlayableUrl(payload);
-    if (typeof url !== "string") throw new GuestPlaybackQuotaError(url);
-    return url || "";
+    const result = await window.electronAPI.resolvePlayableUrl(payload);
+    if (!("url" in result)) throw new GuestPlaybackQuotaError(result);
+    onQuality?.(result.qualityKey);
+    return result.url || "";
   } catch (error) {
     if (error instanceof GuestPlaybackQuotaError) throw error;
     void reportError(error, {

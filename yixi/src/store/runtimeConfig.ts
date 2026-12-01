@@ -34,6 +34,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     endpoints: null as RuntimeEndpoints | null,
     batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
     downloadEnabled: true,
+    nonVipQualityCount: 1,
     localMode: false,
     musicSources: null as BootstrapMusicSources | null,
     musicServiceEnabledSources: [] as string[],
@@ -47,6 +48,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         musicService: { enabledSources: state.musicServiceEnabledSources },
         musicSources: state.musicSources ?? undefined,
         userPermissions: { downloadEnabled: state.downloadEnabled },
+        playbackQuality: { nonVipQualityCount: state.nonVipQualityCount },
       };
     },
   },
@@ -77,6 +79,8 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         this.batchDownloadPolicy = normalizeBatchDownloadPolicy(bootstrap.batchDownload);
       }
       this.downloadEnabled = bootstrap.userPermissions?.downloadEnabled !== false;
+      const count = bootstrap.playbackQuality?.nonVipQualityCount;
+      this.nonVipQualityCount = typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
       this.musicSources = bootstrap.musicSources ?? null;
       this.musicServiceEnabledSources = Array.isArray(bootstrap.musicService?.enabledSources)
         ? [...bootstrap.musicService.enabledSources]

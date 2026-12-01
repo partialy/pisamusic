@@ -27,7 +27,7 @@ export type QualityAccessOption = MusicQualityOption & {
   enabled: boolean;
   loginRequired: boolean;
   unlockRequired: boolean;
-  badge?: "需登录" | "解锁";
+  badge?: "需登录" | "解锁" | "仅下载";
 };
 
 export type PlaybackQualityPreference = Partial<Record<QualitySource, string>>;
@@ -244,18 +244,27 @@ function resolveCatalogForSource(
   return forDownload ? legacy.filter((opt) => canQualityOptionDownload(source, opt)) : legacy;
 }
 
+export function getAllowedPlaybackOptions(source: QualitySource, access: QualityAccessLevel, bootstrap?: BootstrapConfigLike | null): MusicQualityOption[] {
+  const catalog = resolveCatalogForSource(source, bootstrap);
+  if (access === "vip" || source === "cloud") return catalog;
+  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
+  const limit = typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
+  return catalog.filter(opt => (source !== "wy" || opt.kind === "wy-level") && !(source === "soda" && opt.quality === "preview")).slice(0, limit);
+}
+
 export function getVisibleQualityOptions(
   source: QualitySource,
-  _access: QualityAccessLevel,
+  access: QualityAccessLevel,
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): QualityAccessOption[] {
-  return resolveCatalogForSource(source, bootstrap, forDownload).map((opt) => ({
-    ...opt,
-    enabled: true,
-    loginRequired: false,
-    unlockRequired: false,
-  }));
+  const allowed = new Set(getAllowedPlaybackOptions(source, access, bootstrap).map(opt => opt.key));
+  return resolveCatalogForSource(source, bootstrap, forDownload)
+    .filter(opt => forDownload || access === "vip" || source !== "soda" || opt.quality !== "preview")
+    .map(opt => {
+      const enabled = forDownload || allowed.has(opt.key);
+      return { ...opt, enabled, loginRequired: false, unlockRequired: false, ...(!enabled ? { badge: "仅下载" as const } : {}) };
+    });
 }
 
 export function isKnownQualityKey(
@@ -277,19 +286,21 @@ export function isKnownQualityKey(
 export function isQualityKeyAllowed(
   source: QualitySource,
   qualityKey: string | null | undefined,
-  _access: QualityAccessLevel,
+  access: QualityAccessLevel,
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): boolean {
-  return isKnownQualityKey(source, qualityKey, bootstrap, forDownload);
+  if (forDownload || access === "vip" || source === "cloud") return isKnownQualityKey(source, qualityKey, bootstrap, forDownload);
+  return getAllowedPlaybackOptions(source, access, bootstrap).some(opt => opt.key === qualityKey);
 }
 
 export function getDefaultQualityKey(
   source: QualitySource,
-  _access: QualityAccessLevel = "vip",
+  access: QualityAccessLevel = "vip",
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): string {
+  if (!forDownload && access !== "vip" && source !== "cloud") return getAllowedPlaybackOptions(source, access, bootstrap)[0]?.key ?? "";
   const options = resolveCatalogForSource(source, bootstrap, forDownload);
   switch (source) {
     case "cloud":
@@ -317,6 +328,10 @@ export function normalizeQualityKeyForAccess(
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): string {
+  if (!forDownload && access !== "vip" && source === "wy" && requestedKey?.startsWith("wy-br:")) {
+    const br = Number(requestedKey.slice(6));
+    if (Number.isFinite(br) && br > 0) requestedKey = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
+  }
   if (requestedKey && isQualityKeyAllowed(source, requestedKey, access, bootstrap, forDownload)) {
     return requestedKey;
   }

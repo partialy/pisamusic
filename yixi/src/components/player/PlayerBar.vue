@@ -254,7 +254,7 @@ const canDownloadCurrent = computed(() => Boolean(
     true,
   ).length > 0,
 ));
-const currentQualityKey = computed(() => player.getPreferredQualityKey(currentSong.value?.source) || "");
+const currentQualityKey = computed(() => player.currentEffectiveQualityKey || player.getPreferredQualityKey(currentSong.value?.source) || "");
 const currentQualityOption = computed(() => {
   return getQualityOption(currentQualityKey.value, runtimeConfig.bootstrapSnapshot) || qualityOptions.value[0] || null;
 });

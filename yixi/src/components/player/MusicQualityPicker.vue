@@ -31,9 +31,10 @@
       >
         <span class="option-label" :title="option.label">{{ option.label }}</span>
         <div class="option-trailing">
-          <span v-if="!option.enabled" class="access-badge">{{ option.badge || "需登录" }}</span>
+          <span v-if="!option.enabled && option.badge === '仅下载'" class="download-only"><n-icon :component="Lock" :size="14" />仅下载</span>
+          <span v-else-if="!option.enabled" class="access-badge">{{ option.badge || "需登录" }}</span>
           <n-icon
-            v-if="option.key === modelValue"
+            v-if="option.enabled && option.key === modelValue"
             :component="Check"
             class="option-check"
             :size="16"
@@ -47,7 +48,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { NIcon, NPopover } from "naive-ui";
-import { Check } from "lucide-vue-next";
+import { Check, Lock } from "lucide-vue-next";
 import type { QualityAccessOption } from "@/musicQuality/musicQualityPolicy";
 
 const props = withDefaults(
@@ -75,6 +76,7 @@ const emit = defineEmits<{
 const showPopover = ref(false);
 
 function handleSelect(option: QualityAccessOption) {
+  if (!option.enabled && option.badge === "仅下载") return;
   showPopover.value = false;
   if (!option.enabled) {
     if (option.unlockRequired) {
@@ -146,6 +148,8 @@ function handleSelect(option: QualityAccessOption) {
     flex-shrink: 0;
     color: var(--color-primary);
   }
+
+  .download-only { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
 
   .access-badge {
     flex-shrink: 0;
