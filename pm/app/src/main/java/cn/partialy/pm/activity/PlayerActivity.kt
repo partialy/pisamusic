@@ -178,6 +178,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicController.ensurePlaybackService()
         try {
             binding = ActivityPlayerBinding.inflate(layoutInflater)
             setContentView(binding.root)

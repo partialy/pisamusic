@@ -60,7 +60,6 @@ import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.repository.SystemRepository
-import cn.partialy.pm.service.MusicService
 import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.ModernDialog
 import cn.partialy.pm.ui.dialog.PlaylistLinkImportDialog
@@ -233,7 +232,7 @@ class MainActivity : BaseDownloadActivity() {
             DownloadPathManager.getDownloadPath(this)
         )
 
-        startService(Intent(this, MusicService::class.java))
+        musicController.ensurePlaybackService()
 
         handlePendingDiscover(intent)
         handlePendingSettingsAction(intent)
@@ -425,6 +424,7 @@ class MainActivity : BaseDownloadActivity() {
 
     override fun onResume() {
         super.onResume()
+        musicController.ensurePlaybackService()
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
