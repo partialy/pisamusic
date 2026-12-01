@@ -28,6 +28,7 @@ import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDefaultDownloadQualityPicker
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
@@ -400,13 +401,16 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                 val details = getString(R.string.download_storage_probe_result,
                     status(result.created), status(result.written), status(result.readable),
                     result.renamed?.let(::status) ?: getString(R.string.download_storage_not_verified), status(result.deleted))
-                MaterialAlertDialogBuilder(this@DownloadSettingsActivity)
-                    .setTitle(R.string.download_storage_probe)
+                PmMinimalDialog.Builder(this@DownloadSettingsActivity)
+                    .setTitle(getString(R.string.download_storage_probe))
                     .setMessage(listOfNotNull(details, result.error,
                         result.pendingNames.takeIf { it.isNotEmpty() }?.let {
                             getString(R.string.download_storage_probe_cleanup_pending, it.take(5).joinToString("、"))
                         }).joinToString("\n"))
-                    .setPositiveButton(R.string.dialog_ok, null).show()
+                    .setMessageGravity(android.view.Gravity.START)
+                    .setMessageMaxHeightDp(280)
+                    .setSingleButton(getString(R.string.dialog_ok))
+                    .show()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 directoryCheckSummary = getString(R.string.download_storage_probe_fail)
