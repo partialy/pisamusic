@@ -1085,7 +1085,7 @@ class PlayerEngine(
         .setCustomIconResId(icon)
         .setDisplayName(label)
         .setEnabled(enabled)
-        .setSlots(slot)
+        .setSlots(slot, CommandButton.SLOT_OVERFLOW)
         .build()
 
     /** 收藏列表在播放页等外部入口变化时，由 MusicController 调用同步通知图标。 */
