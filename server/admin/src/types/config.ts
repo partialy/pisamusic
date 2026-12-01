@@ -89,7 +89,7 @@ export type DesktopUpdateAssetInfo = {
 
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image";
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;

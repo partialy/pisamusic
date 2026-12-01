@@ -40,6 +40,7 @@ import {
   MessageOutlined,
   MobileOutlined,
   NotificationOutlined,
+  QuestionCircleOutlined,
   ReloadOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
@@ -239,6 +240,7 @@ export default function AdminLayout() {
             children: [
               leaf("update", <CloudUploadOutlined />),
               leaf("announcements", <NotificationOutlined />),
+              leaf("faqs", <QuestionCircleOutlined />),
               leaf("content", <FileTextOutlined />),
               leaf("appShare", <ShareAltOutlined />),
             ],
