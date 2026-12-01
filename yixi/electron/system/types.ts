@@ -8,6 +8,8 @@ export type ApiResponse<T> = {
   code: number;
   data: T | null;
   success: boolean;
+  errorKey?: string;
+  retryAfterSeconds?: number;
 };
 
 export type GatewaySignConfig = {

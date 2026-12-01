@@ -168,3 +168,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
 
 - FAQ 批量创建 `POST /api/admin/faqs/batch`：仅文字问题，每批1~5条、明文 JSON ≤512KiB，复用 normalizeFaq 与独立事务，返回逐项结果。相同 UUID/内容幂等，冲突不覆盖；verifyOnlyIds 仅核对待确认记录，未找到返回单项404，禁止自动恢复删除记录。详见 [FAQ](../apidoc/faq/overview.md#批量添加与-markdown-导入)。
+
+## 账号注册与验证码防刷
+- 认证发送、注册、登录及验证码重置接口必须验证现有 Device Token；注册限制按平台与指纹统计独立历史，默认 2 个，由运行配置 auth.deviceRegistrationLimitEnabled / auth.deviceRegistrationMaxAccounts 控制。删除用户或设备不恢复历史额度，既有账号登录不扣额度。登录及启动/设备上报建立用户设备多对多关联。
+- Schema v22 新增账号防刷表，验证码发送采用持久化滑动窗口：用户、设备、IP、联系人任一维度 60 秒 1 次、30 分钟 5 次；供应商发送失败计次；验证码只保存带密钥摘要，错误尝试最多 5 次，原子消费。限流短期记录沿用每日维护任务清理，注册历史不清理。配置及代理链上线核对见 [账号防刷契约](../apidoc/user/authGuard.md)。

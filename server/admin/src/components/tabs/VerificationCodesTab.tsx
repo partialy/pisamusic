@@ -219,26 +219,6 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
       },
     },
     {
-      title: "验证码",
-      dataIndex: "code",
-      key: "code",
-      width: 120,
-      render: (code: string) => (
-        <div className="flex items-center gap-1">
-          <Text code className="!font-mono !font-bold text-sm tracking-wider text-blue-600">
-            {code}
-          </Text>
-          <Button
-            type="text"
-            size="small"
-            icon={<CopyOutlined className="text-xs text-slate-400 hover:text-slate-600" />}
-            onClick={() => copyText(code, "验证码已复制")}
-            className="!px-1 !h-6"
-          />
-        </div>
-      ),
-    },
-    {
       title: "状态",
       key: "status",
       width: 110,

@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Request } from "express";
+import { getClientIp } from "../middleware/clientIp";
+import { verifyDeviceMessageToken } from "../middleware/deviceMessageToken";
+import { upsertUserDeviceRelation } from "../db/userDeviceStore";
 import { recordDeviceDailyActivity } from "../db/analyticsStore";
 import { getDeviceDb } from "../db/deviceInfoDb";
 import { issueDeviceMessageToken } from "../middleware/deviceMessageToken";
@@ -44,13 +47,12 @@ function asRecord(v: unknown): Record<string, unknown> {
 }
 
 export function resolveClientIp(req: Request): string {
-  const xf = req.headers["x-forwarded-for"];
-  if (typeof xf === "string" && xf.length > 0) {
-    const first = xf.split(",")[0]?.trim();
-    if (first) return clip(first, 128);
-  }
-  const rip = typeof req.ip === "string" && req.ip.length > 0 ? req.ip : req.socket?.remoteAddress;
-  return clip(String(rip ?? ""), 128);
+  return getClientIp(req);
+}
+
+export async function associateReportedDevice(device: DeviceReportResult, userId: string, ip: string): Promise<void> {
+  const identity = await verifyDeviceMessageToken(device.messageToken);
+  if (identity) await upsertUserDeviceRelation({userId,identity,ip});
 }
 
 export function androidDeviceFingerprint(androidId: string, model: string): string {

@@ -571,3 +571,5 @@
 - 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。
 
 - 游客播放配额错误通过 Electron IPC 结构化传递，`useGuestPlaybackQuota` 与 `GuestPlaybackQuotaModal` 全局展示；缓存缺口取链也执行限制，完整音频缓存无需取链时不扣次，耗尽不自动切歌。
+
+- 账号认证受保护接口由 Electron main 的 systemClient 补齐现有 Device Token，缺失时先上报，设备身份失效时单次刷新。验证码发送的限流结果通过 IPC 返回实际下次发送时间，登录/安全弹窗使用该时间倒计时；不向 renderer 暴露 Device Token。契约见 [账号防刷](../server/apidoc/user/authGuard.md)。

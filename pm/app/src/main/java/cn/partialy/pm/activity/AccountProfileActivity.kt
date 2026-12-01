@@ -341,9 +341,13 @@ class AccountProfileActivity : BaseActivity() {
                         }.onSuccess {
                             PmMessage.success(this@AccountProfileActivity, getString(R.string.account_profile_email_code_sent))
                             cooldownJob?.cancel()
-                            cooldownJob = startCooldown(sendCodeButton)
+                            cooldownJob = startCooldown(sendCodeButton, it.nextSendAt)
                         }.onFailure {
-                            sendCodeButton.isEnabled = true
+                            val retry = (it as? ConfigManager.ApiException)?.retryAfterSeconds ?: 0
+                            if (retry > 0) {
+                                cooldownJob?.cancel()
+                                cooldownJob = startCooldown(sendCodeButton, System.currentTimeMillis() + retry * 1000L)
+                            } else sendCodeButton.isEnabled = true
                             PmMessage.error(this@AccountProfileActivity, it.message ?: getString(R.string.account_profile_email_code_failed))
                         }
                     }
@@ -379,9 +383,9 @@ class AccountProfileActivity : BaseActivity() {
             .show()
     }
 
-    private fun startCooldown(button: TextView): Job {
+    private fun startCooldown(button: TextView, nextSendAt: Long): Job {
         return lifecycleScope.launch {
-            var remaining = 60
+            var remaining = ((nextSendAt - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L).toInt()
             while (remaining > 0) {
                 button.text = getString(R.string.account_profile_send_code_countdown, remaining)
                 delay(1000)

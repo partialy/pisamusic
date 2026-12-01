@@ -290,9 +290,10 @@ class LoginActivity : BaseActivity() {
             }.onSuccess {
                 PmMessage.success(this@LoginActivity, R.string.account_login_code_sent)
                 sendCodeLoading.setLoading(false)
-                startCodeCountDown()
+                startCodeCountDown(it.nextSendAt)
             }.onFailure { error ->
                 sendCodeLoading.setLoading(false)
+                (error as? ConfigManager.ApiException)?.retryAfterSeconds?.takeIf { it > 0 }?.let { startCodeCountDown(System.currentTimeMillis() + it * 1000L) }
                 PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.account_login_failed))
             }
         }
@@ -311,19 +312,20 @@ class LoginActivity : BaseActivity() {
             }.onSuccess {
                 sendCodeLoading.setLoading(false)
                 PmMessage.success(this@LoginActivity, R.string.account_login_code_sent)
-                startCodeCountDown()
+                startCodeCountDown(it.nextSendAt)
             }.onFailure { error ->
                 sendCodeLoading.setLoading(false)
+                (error as? ConfigManager.ApiException)?.retryAfterSeconds?.takeIf { it > 0 }?.let { startCodeCountDown(System.currentTimeMillis() + it * 1000L) }
                 PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.account_login_failed))
             }
         }
     }
 
-    private fun startCodeCountDown() {
+    private fun startCodeCountDown(nextSendAt: Long) {
         codeCountDownTimer?.cancel()
         codeCountingDown = true
         binding.accountLoginSendCodeButton.isEnabled = false
-        codeCountDownTimer = object : CountDownTimer(CODE_COUNTDOWN_MS, 1000L) {
+        codeCountDownTimer = object : CountDownTimer((nextSendAt - System.currentTimeMillis()).coerceAtLeast(1000L), 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 val seconds = (millisUntilFinished / 1000L).coerceAtLeast(1L)
                 binding.accountLoginSendCodeButton.text =
@@ -391,7 +393,6 @@ class LoginActivity : BaseActivity() {
     }
 
     companion object {
-        private const val CODE_COUNTDOWN_MS = 60_000L
 
         fun start(context: Context) {
             context.startActivity(Intent(context, LoginActivity::class.java))

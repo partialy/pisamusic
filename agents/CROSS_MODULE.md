@@ -4,6 +4,8 @@
 
 ## 账号、权益与同步
 
+- 注册、密码/验证码登录、验证码发送及重置密码统一携带可信 Device Token；新账号含验证码自动注册按平台与指纹限制，既有账号登录不受注册数量影响。用户设备关系和注册历史独立；验证码全用途共享用户/设备/IP/联系人双窗口，HTTP 429 返回 retryAfterSeconds，客户端使用 nextSendAt / retryAfterSeconds 倒计时。详见 [账号防刷契约](../server/apidoc/user/authGuard.md)。
+
 - PM 和 yixi 系统账号登录入口异步读取 [`login_page_notice`](../server/apidoc/config/getDynamicConfig.md#登录通知)。两端提取首条有效 `title="1"` 条目作为左上角标题，正文最多展示三行，溢出区域可滚动。无有效通知时隐藏该区域。
 
 - Server管理员与用户JWT均绑定当前数据库的 `installationId`。独立安装的数据库隔离登录态，完整复制保留源身份；升级前不带该字段的旧token需要重新登录，用户DTO与同步协议不变。未安装或复制未完成时业务HTTP/Socket返回不可用，安装流程仅由Admin处理，见[首次安装](../server/apidoc/system/setup.md)。

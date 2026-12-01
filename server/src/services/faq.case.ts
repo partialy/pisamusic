@@ -32,7 +32,7 @@ test("内容判别、查询参数与业务 Manifest",()=>{
   const paths=getBusinessApiManifest().filter(x=>x.kind==="business");
   assert.ok(paths.some(x=>x.path==="/api/v1/biss/faq/list"&&x.auth==="none"));
   assert.ok(paths.some(x=>x.path==="/api/v1/biss/faq/detail"&&x.auth==="none"));
-  assert.equal(SCHEMA_VERSION,21);assert.notEqual(schemaFingerprint,schemaFingerprintV20);
+  assert.ok(SCHEMA_VERSION>=21);assert.notEqual(schemaFingerprint,schemaFingerprintV20);
   assert.equal(MYSQL_TABLES.filter(t=>t.name==="faq_items").length,1);
 });
 test("SQLite 分页、正文搜索、隐藏过滤与字面通配符",async()=>{

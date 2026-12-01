@@ -1,3 +1,4 @@
+import { cleanupAuthGuardHistory } from "./authGuardCleanup";
 import { cleanupPlaylistCovers } from "./playlistCoverCleanup";
 import { configManager } from "../config/configManager";
 import { readOperationState, trackBusinessRequest } from "../operations/maintenance";
@@ -22,6 +23,7 @@ export function startSyncCleanup(): void {
       if (!readOperationState().maintenance) {
         await cleanupSyncHistory();
         if (!readOperationState().maintenance) await cleanupPlaylistCovers();
+        if (!readOperationState().maintenance) await cleanupAuthGuardHistory();
         lastDay = day;
       }
     }

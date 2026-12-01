@@ -1,6 +1,11 @@
 package cn.partialy.pm.network.config
 
 import android.util.Log
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.util.DeviceInfoCollector
+import cn.partialy.pm.model.AccountEmailCodeResult
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.model.AboutInfo
@@ -65,6 +70,7 @@ class ConfigManager @Inject constructor(
     private val startupSnapshotStore: StartupSnapshotStore,
     private val bootstrapRuntimeCache: BootstrapRuntimeCache,
     private val sidebarMenuRepository: SidebarMenuRepository,
+    @ApplicationContext private val appContext: Context? = null,
 ) {
     constructor(
         systemApiService: SystemApiService,
@@ -92,6 +98,8 @@ class ConfigManager @Inject constructor(
         val code: Int,
         override val message: String,
         val httpStatus: Int? = null,
+        val errorKey: String = "",
+        val retryAfterSeconds: Int = 0,
     ) : RuntimeException(message)
 
     data class RuntimeEndpoints(
@@ -248,7 +256,7 @@ class ConfigManager @Inject constructor(
         val message = apiMessage.ifBlank {
             message().takeIf { it.isNotBlank() } ?: fallbackMessage
         }
-        return ApiException(apiCode, message, httpStatus)
+        return ApiException(apiCode, message, httpStatus, parsed?.optString("errorKey").orEmpty(), parsed?.optInt("retryAfterSeconds") ?: 0)
     }
 
     suspend fun refreshServiceDiscovery(): ServiceDiscoverySnapshot = serviceDiscoveryManager.refresh()
@@ -576,47 +584,73 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    suspend fun sendAccountEmailCode(email: String, purpose: String) {
-        val response = systemCall("验证码发送失败") {
-            systemApiService.sendAccountEmailCode(AccountEmailCodeRequest(email, purpose))
-        }
-        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "验证码发送失败" })
+    private val authDeviceMutex = Mutex()
+
+    private suspend fun authDeviceToken(force: Boolean = false): String = authDeviceMutex.withLock {
+        val context = checkNotNull(appContext) { "设备身份不可用" }
+        val cached = ServerDevicePrefs.getMessageToken(context)
+        if (!force && cached.isNotBlank() && ServerDevicePrefs.getDeviceId(context).isNotBlank()) return@withLock cached
+        val report = reportDevice(DeviceInfoCollector.build(context))
+        check(!report.locked || (report.lockEndTime != null && report.lockEndTime <= System.currentTimeMillis())) { "当前设备不可用" }
+        check(report.id.isNotBlank() && report.messageToken.isNotBlank()) { "设备身份不可用" }
+        ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
+        report.messageToken
     }
 
-    suspend fun sendAccountPhoneCode(phone: String, purpose: String) {
-        val response = systemCall("验证码发送失败") {
-            systemApiService.sendAccountPhoneCode(AccountPhoneCodeRequest(phone, purpose))
+    private suspend fun <T> authDeviceCall(fallback: String, block: suspend (String) -> T): T {
+        val token = authDeviceToken()
+        return try {
+            systemCall(fallback) { block(token) }
+        } catch (error: ApiException) {
+            if (error.errorKey != "DEVICE_IDENTITY_INVALID") throw error
+            val refreshed = authDeviceToken(force = true)
+            systemCall(fallback) { block(refreshed) }
+        }
+    }
+
+    suspend fun sendAccountEmailCode(email: String, purpose: String): AccountEmailCodeResult {
+        val response = authDeviceCall("验证码发送失败") { deviceToken ->
+            systemApiService.sendAccountEmailCode(deviceToken, AccountEmailCodeRequest(email, purpose))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "验证码发送失败" })
+        return response.data
+    }
+
+    suspend fun sendAccountPhoneCode(phone: String, purpose: String): AccountEmailCodeResult {
+        val response = authDeviceCall("验证码发送失败") { deviceToken ->
+            systemApiService.sendAccountPhoneCode(deviceToken, AccountPhoneCodeRequest(phone, purpose))
+        }
+        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "验证码发送失败" })
+        return response.data
     }
 
     suspend fun registerAccount(email: String?, username: String, password: String, code: String, phone: String? = null): AccountAuthResult {
-        val response = systemCall("注册失败") {
-            systemApiService.registerAccount(AccountRegisterRequest(email, username, password, code, phone))
+        val response = authDeviceCall("注册失败") { deviceToken ->
+            systemApiService.registerAccount(deviceToken, AccountRegisterRequest(email, username, password, code, phone))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "注册失败" })
         return response.data
     }
 
     suspend fun loginAccountByPassword(identifier: String, password: String): AccountAuthResult {
-        val response = systemCall("登录失败") {
-            systemApiService.loginAccountByPassword(AccountPasswordLoginRequest(identifier, password))
+        val response = authDeviceCall("登录失败") { deviceToken ->
+            systemApiService.loginAccountByPassword(deviceToken, AccountPasswordLoginRequest(identifier, password))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "登录失败" })
         return response.data
     }
 
     suspend fun loginAccountByCode(email: String?, code: String, phone: String? = null): AccountAuthResult {
-        val response = systemCall("登录失败") {
-            systemApiService.loginAccountByCode(AccountCodeLoginRequest(email, code, phone))
+        val response = authDeviceCall("登录失败") { deviceToken ->
+            systemApiService.loginAccountByCode(deviceToken, AccountCodeLoginRequest(email, code, phone))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "登录失败" })
         return response.data
     }
 
     suspend fun resetAccountPassword(email: String?, code: String, password: String, phone: String? = null) {
-        val response = systemCall("密码重置失败") {
-            systemApiService.resetAccountPassword(AccountPasswordResetRequest(email, code, password, phone))
+        val response = authDeviceCall("密码重置失败") { deviceToken ->
+            systemApiService.resetAccountPassword(deviceToken, AccountPasswordResetRequest(email, code, password, phone))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "密码重置失败" })
     }
@@ -657,9 +691,10 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    suspend fun sendAccountProfileEmailCode(token: String, email: String) {
-        val response = systemCall("验证码发送失败") {
+    suspend fun sendAccountProfileEmailCode(token: String, email: String): AccountEmailCodeResult {
+        val response = authDeviceCall("验证码发送失败") { deviceToken ->
             systemApiService.sendAccountProfileEmailCode(
+                deviceToken = deviceToken,
                 authorization = "Bearer $token",
                 body = AccountProfileEmailCodeRequest(email),
             )
@@ -667,11 +702,13 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0) {
             throw ApiException(response.code, response.msg.ifBlank { "验证码发送失败" })
         }
+        return response.data
     }
 
-    suspend fun sendAccountProfilePhoneCode(token: String, phone: String) {
-        val response = systemCall("验证码发送失败") {
+    suspend fun sendAccountProfilePhoneCode(token: String, phone: String): AccountEmailCodeResult {
+        val response = authDeviceCall("验证码发送失败") { deviceToken ->
             systemApiService.sendAccountProfilePhoneCode(
+                deviceToken = deviceToken,
                 authorization = "Bearer $token",
                 body = AccountProfilePhoneCodeRequest(phone),
             )
@@ -679,6 +716,7 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0) {
             throw ApiException(response.code, response.msg.ifBlank { "验证码发送失败" })
         }
+        return response.data
     }
 
     suspend fun updateAccountProfile(

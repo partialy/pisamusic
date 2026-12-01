@@ -275,6 +275,19 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 10000 && v <= 3600000 ? null : "必须在 10000 到 3600000 毫秒之间"),
   },
 
+  {
+    key: "auth.deviceRegistrationLimitEnabled", group: "auth", groupLabel: "认证与会话",
+    label: "启用设备注册限制", description: "限制每台设备历史注册账号数量，不影响已有账号登录",
+    type: "boolean", defaultValue: true, parse: v => parseBoolean(v,true),
+  },
+  {
+    key: "auth.deviceRegistrationMaxAccounts", group: "auth", groupLabel: "认证与会话",
+    label: "单设备最大注册账号数", description: "删除账号或设备记录不释放注册额度",
+    type: "number", defaultValue: 2, min: 1, max: 100,
+    parse: v => parseNumberInRange(v,1,100,2),
+    validate: v => typeof v === "number" && Number.isInteger(v) && v>=1 && v<=100 ? null : "必须为1至100的整数",
+  },
+
   // 同步限制
   {
     key: "sync.maxChangesPerPush",

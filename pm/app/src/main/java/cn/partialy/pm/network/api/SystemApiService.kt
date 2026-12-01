@@ -256,22 +256,22 @@ interface SystemApiService {
     ): cn.partialy.pm.model.FeedbackMarkReadResponse
 
     @POST("api/auth/email-code")
-    suspend fun sendAccountEmailCode(@Body body: AccountEmailCodeRequest): AccountEmailCodeResponse
+    suspend fun sendAccountEmailCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountEmailCodeRequest): AccountEmailCodeResponse
 
     @POST("api/auth/phone-code")
-    suspend fun sendAccountPhoneCode(@Body body: AccountPhoneCodeRequest): AccountEmailCodeResponse
+    suspend fun sendAccountPhoneCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPhoneCodeRequest): AccountEmailCodeResponse
 
     @POST("api/auth/register")
-    suspend fun registerAccount(@Body body: AccountRegisterRequest): AccountAuthResponse
+    suspend fun registerAccount(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountRegisterRequest): AccountAuthResponse
 
     @POST("api/auth/login/password")
-    suspend fun loginAccountByPassword(@Body body: AccountPasswordLoginRequest): AccountAuthResponse
+    suspend fun loginAccountByPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordLoginRequest): AccountAuthResponse
 
     @POST("api/auth/login/code")
-    suspend fun loginAccountByCode(@Body body: AccountCodeLoginRequest): AccountAuthResponse
+    suspend fun loginAccountByCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountCodeLoginRequest): AccountAuthResponse
 
     @POST("api/auth/password/reset")
-    suspend fun resetAccountPassword(@Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
+    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
 
     @POST("api/auth/refresh")
     suspend fun refreshAccountToken(@Header("Authorization") authorization: String): AccountAuthResponse
@@ -287,12 +287,14 @@ interface SystemApiService {
 
     @POST("api/auth/profile/email-code")
     suspend fun sendAccountProfileEmailCode(
+        @Header("x-pm-device-token") deviceToken: String,
         @Header("Authorization") authorization: String,
         @Body body: AccountProfileEmailCodeRequest,
     ): AccountEmailCodeResponse
 
     @POST("api/auth/profile/phone-code")
     suspend fun sendAccountProfilePhoneCode(
+        @Header("x-pm-device-token") deviceToken: String,
         @Header("Authorization") authorization: String,
         @Body body: AccountProfilePhoneCodeRequest,
     ): AccountEmailCodeResponse

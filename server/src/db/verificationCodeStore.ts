@@ -119,7 +119,7 @@ function mapRowToRecord(row: VerificationCodeRow): VerificationCodeRecord {
     channel: row.channel,
     target: row.target,
     purpose: row.purpose,
-    code: row.code,
+    code: "",
     userId: row.user_id,
     user,
     deviceId: row.device_id,
@@ -208,9 +208,9 @@ export async function listVerificationCodeRecords(query: VerificationCodeQuery):
   if (query.keyword) {
     const term = `%${query.keyword.trim()}%`;
     conditions.push(
-      "(v.target LIKE ? OR v.device_id LIKE ? OR v.client_ip LIKE ? OR v.code LIKE ? OR u.username LIKE ? OR u.id LIKE ?)",
+      "(v.target LIKE ? OR v.device_id LIKE ? OR v.client_ip LIKE ? OR u.username LIKE ? OR u.id LIKE ?)",
     );
-    params.push(term, term, term, term, term, term);
+    params.push(term, term, term, term, term);
   }
 
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
