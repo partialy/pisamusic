@@ -10,7 +10,7 @@
       <div ref="songBanner" class="song-banner">
         <img v-if="cover && !coverFailed" :src="cover" alt="" @error="coverFailed = true" />
         <div>
-          <strong>{{ song.name }}</strong>
+          <strong><SongTitle :name="song.name" :song="song" /></strong>
           <span>{{ song.singer }}</span>
         </div>
       </div>
@@ -52,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { X } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";

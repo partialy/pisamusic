@@ -31,7 +31,7 @@
         <span class="rank">TOP{{ index + 1 }}</span>
         <img class="cover" :src="getSongCover(song, 240)" :alt="song.name" />
         <span class="song-info">
-          <span class="song-name">{{ song.name }}</span>
+          <span class="song-name"><SongTitle :name="song.name" :song="song" /></span>
           <span class="song-meta">{{ song.singer }} · {{ formatDuration(song.duration) }}</span>
         </span>
       </button>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { NButton, NSkeleton } from "naive-ui";
 import type { Song } from "@/types/song";
 import { formatDuration, getSongCover } from "@/utils/common";
