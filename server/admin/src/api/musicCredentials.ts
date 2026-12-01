@@ -1,10 +1,20 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
-export type CredentialSource = "kg" | "wy" | "qq";
-export type CredentialSettings = { kgMode: "round-robin" | "priority"; wyMode: "round-robin" | "priority"; qqMode: "round-robin" | "priority"; wyOs: string; wyAppver: string };
+export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
+export type CredentialSettings = {
+  kgMode: "round-robin" | "priority";
+  wyMode: "round-robin" | "priority";
+  qqMode: "round-robin" | "priority";
+  miguMode: "round-robin" | "priority";
+  fivesingMode: "round-robin" | "priority";
+  qianqianMode: "round-robin" | "priority";
+  wyOs: string;
+  wyAppver: string;
+};
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
+  submitted_by_user_id?: string | null;
 }
 const base = "/api/admin/music-credentials";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -19,6 +29,7 @@ export const getCredentialSettings = (signal?: AbortSignal) => request<Credentia
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
+export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 

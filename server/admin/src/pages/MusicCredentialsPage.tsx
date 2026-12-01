@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Form, Input, InputNumber, Modal, Radio, Select, Space, Switch, Table, Tag, Tooltip, Upload, message } from "antd";
-import { EditOutlined, EyeOutlined, HistoryOutlined, KeyOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Tooltip, Upload, message } from "antd";
+import { DeleteOutlined, EditOutlined, EyeOutlined, HistoryOutlined, KeyOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
 import { adminCardClasses, MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
-import { createCredential, getCredentials, getCredentialSettings, replaceCredentialCookie, saveCredentialSettings, updateCredential, refreshCredential,
+import { createCredential, deleteCredential, getCredentials, getCredentialSettings, replaceCredentialCookie, saveCredentialSettings, updateCredential, refreshCredential,
   getCredentialCookie, getRefreshHistory, getRefreshResponse, getRefreshStatus, type RefreshTicket, type RefreshRun, type RefreshRawResponse,
   type CredentialRow, type CredentialSettings, type CredentialSource } from "../api/musicCredentials";
 
 type Editor = { kind: "create" } | { kind: "edit" | "cookie"; row: CredentialRow };
-type Fields = { name?: string; enabled?: boolean; priority?: number; cookie?: string };
+type Fields = { name?: string; priority?: number; cookie?: string };
 const statusLabels: Record<string, string> = { pending: "待验证", healthy: "正常", cooldown: "冷却中", invalid: "已失效" };
 const statusColors: Record<string, string> = { pending: "default", healthy: "green", cooldown: "orange", invalid: "red" };
 const refreshLabels: Record<string, string> = { waiting: "等待执行", running: "刷新中", success: "成功", failure: "失败", interrupted: "已中断", unconfirmed: "结果待确认" };
 const modes = [{ label: "轮询", value: "round-robin" }, { label: "优先级", value: "priority" }];
+const refreshableSources = new Set<CredentialSource>(["kg", "wy", "qq"]);
 function date(value: number | null) { return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—"; }
 
 export default function MusicCredentialsPage() {
@@ -34,6 +35,8 @@ export default function MusicCredentialsPage() {
   const [historyRows, setHistoryRows] = useState<RefreshRun[]>([]), [historyTotal, setHistoryTotal] = useState(0), [historyLoading, setHistoryLoading] = useState(false);
   const [view, setView] = useState<{ row: CredentialRow; runId?: string }>();
   const [viewText, setViewText] = useState(""), [viewLoading, setViewLoading] = useState(false), [viewError, setViewError] = useState("");
+  const [togglingId, setTogglingId] = useState<string>();
+  const [deletingId, setDeletingId] = useState<string>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,11 +118,20 @@ export default function MusicCredentialsPage() {
     } catch (err) { msg.error(err instanceof Error ? err.message : "提交刷新任务失败"); }
     finally { setSubmittingRefresh(undefined); }
   }
+  useEffect(() => {
+    if (!editor) return;
+    form.resetFields();
+    if (editor.kind === "create") {
+      form.setFieldsValue({ name: "", priority: 0, cookie: "" });
+    } else if (editor.kind === "edit") {
+      form.setFieldsValue({ name: editor.row.name, priority: editor.row.priority });
+    } else {
+      form.setFieldsValue({ cookie: "" });
+    }
+  }, [editor, form]);
   function openHistory(row: CredentialRow) { setHistoryRows([]); setHistoryTotal(0); setHistoryPage(1); setHistory(row); }
   function open(next: Editor) {
-    setLegacy(undefined); setLegacyName(""); form.resetFields();
-    form.setFieldsValue(next.kind === "create" ? { name: "", priority: 0 } :
-      { name: next.row.name, priority: next.row.priority, enabled: Boolean(next.row.enabled), cookie: "" });
+    setLegacy(undefined); setLegacyName("");
     setEditor(next);
   }
   function close() { form.resetFields(); setLegacy(undefined); setLegacyName(""); setEditor(undefined); }
@@ -131,11 +143,39 @@ export default function MusicCredentialsPage() {
     try {
       if (editor.kind === "create") await createCredential({ source, name: values.name, priority: values.priority,
         ...(legacy === undefined ? { cookie: values.cookie } : { legacy }) });
-      else if (editor.kind === "edit") await updateCredential(editor.row.id, { revision: editor.row.revision, name: values.name, enabled: values.enabled, priority: values.priority });
+      else if (editor.kind === "edit") await updateCredential(editor.row.id, { revision: editor.row.revision, name: values.name, enabled: Boolean(editor.row.enabled), priority: values.priority });
       else await replaceCredentialCookie(editor.row.id, { revision: editor.row.revision, cookie: values.cookie });
       msg.success("保存成功"); close(); setReload(v => v + 1);
     } catch (err) { msg.error(err instanceof Error ? err.message : "保存失败"); }
     finally { setSaving(false); }
+  }
+  async function toggleEnabled(row: CredentialRow, checked: boolean) {
+    if (togglingId) return;
+    setTogglingId(row.id);
+    try {
+      const updated = await updateCredential(row.id, { revision: row.revision, name: row.name, enabled: checked, priority: row.priority });
+      setRows(prev => prev.map(item => item.id === row.id ? updated : item));
+      msg.success(checked ? "账号已启用" : "账号已禁用");
+    } catch (err) {
+      msg.error(err instanceof Error ? err.message : "切换状态失败");
+      setReload(v => v + 1);
+    } finally {
+      setTogglingId(undefined);
+    }
+  }
+  async function handleDelete(row: CredentialRow) {
+    if (deletingId) return;
+    setDeletingId(row.id);
+    try {
+      await deleteCredential(row.id);
+      msg.success("账号已删除");
+      if (rows.length === 1 && page > 1) setPage(p => p - 1);
+      else setReload(v => v + 1);
+    } catch (err) {
+      msg.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeletingId(undefined);
+    }
   }
   async function saveSettings() {
     if (!settings || saving) return;
@@ -152,6 +192,9 @@ export default function MusicCredentialsPage() {
           <Form.Item label="酷狗账号调度"><Select options={modes} value={settings.kgMode} onChange={v => setSettings({ ...settings, kgMode: v })} /></Form.Item>
           <Form.Item label="网易云账号调度"><Select options={modes} value={settings.wyMode} onChange={v => setSettings({ ...settings, wyMode: v })} /></Form.Item>
           <Form.Item label="QQ 音乐账号调度"><Select options={modes} value={settings.qqMode} onChange={v => setSettings({ ...settings, qqMode: v })} /></Form.Item>
+          <Form.Item label="咪咕音乐账号调度"><Select options={modes} value={settings.miguMode} onChange={v => setSettings({ ...settings, miguMode: v })} /></Form.Item>
+          <Form.Item label="5sing 账号调度"><Select options={modes} value={settings.fivesingMode} onChange={v => setSettings({ ...settings, fivesingMode: v })} /></Form.Item>
+          <Form.Item label="千千音乐账号调度"><Select options={modes} value={settings.qianqianMode} onChange={v => setSettings({ ...settings, qianqianMode: v })} /></Form.Item>
           <Form.Item label="网易云系统类型"><Input value={settings.wyOs} onChange={e => setSettings({ ...settings, wyOs: e.target.value })} /></Form.Item>
           <Form.Item label="网易云客户端版本" className="md:col-span-2"><Input value={settings.wyAppver} onChange={e => setSettings({ ...settings, wyAppver: e.target.value })} /></Form.Item>
         </div>
@@ -163,21 +206,26 @@ export default function MusicCredentialsPage() {
     </Space>}>
       <Radio.Group className="mb-4" value={source} onChange={e => { setSource(e.target.value); setPage(1); setRows([]); }}>
         <Radio.Button value="kg">酷狗音乐</Radio.Button><Radio.Button value="wy">网易云音乐</Radio.Button><Radio.Button value="qq">QQ 音乐</Radio.Button>
+        <Radio.Button value="migu">咪咕音乐</Radio.Button><Radio.Button value="fivesing">5sing</Radio.Button><Radio.Button value="qianqian">千千音乐</Radio.Button>
       </Radio.Group>
-      <Alert className="mb-4" type="info" showIcon message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；刷新结果及原始响应可在刷新历史中查看。" />
-      <Table<CredentialRow> rowKey="id" size="middle" bordered loading={loading} dataSource={rows} scroll={{ x: 850 }}
+      <Alert className="mb-4" type="info" showIcon message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿默认不启用，需手动开启。" />
+      <Table<CredentialRow> rowKey="id" size="middle" bordered loading={loading} dataSource={rows} scroll={{ x: 960 }}
         pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: (p, s) => { setPage(p); setPageSize(s); } }}
         columns={[
           { title: "账号名称", dataIndex: "name" },
+          { title: "启用", width: 76, align: "center", render: (_, r) => <Switch size="small" checked={Boolean(r.enabled)} loading={togglingId === r.id} disabled={!!togglingId && togglingId !== r.id} onChange={checked => void toggleEnabled(r, checked)} /> },
           { title: "状态", render: (_, r) => <Tag color={r.enabled ? statusColors[r.status] : "default"}>{r.enabled ? statusLabels[r.status] || "未知" : "已禁用"}</Tag> },
           { title: "优先级", dataIndex: "priority" }, { title: "请求次数", dataIndex: "request_count" },
           { title: "最近刷新", render: (_, r) => <Space direction="vertical" size={0}>{date(r.last_refresh_at)}{refreshStates[r.id] && <Tag color={refreshStates[r.id] === "success" ? "green" : refreshStates[r.id] === "failure" ? "red" : "default"}>{refreshLabels[refreshStates[r.id]] ?? "待确认"}</Tag>}</Space> }, { title: "最近使用", render: (_, r) => date(r.last_used_at) },
-          { title: "操作", render: (_, r) => <Space>
+          { title: "操作", render: (_, r) => <Space size={0}>
             <Tooltip title="编辑账号"><Button type="link" size="small" icon={<EditOutlined />} onClick={() => open({ kind: "edit", row: r })} /></Tooltip>
-            <Tooltip title="立即刷新"><Button type="link" size="small" icon={<ReloadOutlined />} loading={pending?.row.id === r.id || submittingRefresh === r.id} disabled={!r.enabled || !!pending || !!submittingRefresh} onClick={() => void startRefresh(r)} /></Tooltip>
+            <Tooltip title={refreshableSources.has(r.source) ? "立即刷新" : "该音源暂不支持刷新"}><Button type="link" size="small" icon={<ReloadOutlined />} loading={pending?.row.id === r.id || submittingRefresh === r.id} disabled={!refreshableSources.has(r.source) || !r.enabled || !!pending || !!submittingRefresh} onClick={() => void startRefresh(r)} /></Tooltip>
             <Tooltip title="刷新历史"><Button type="link" size="small" icon={<HistoryOutlined />} onClick={() => openHistory(r)} /></Tooltip>
             <Tooltip title="查看 Cookie"><Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setView({row: r})} /></Tooltip>
             <Tooltip title="更换 Cookie"><Button type="link" size="small" icon={<KeyOutlined />} onClick={() => open({ kind: "cookie", row: r })} /></Tooltip>
+            <Popconfirm title="确定删除该账号？" description="删除后将无法恢复，关联的刷新任务也会一并清理。" okText="删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => void handleDelete(r)}>
+              <Tooltip title="删除账号"><Button type="link" size="small" danger icon={<DeleteOutlined />} loading={deletingId === r.id} /></Tooltip>
+            </Popconfirm>
           </Space> }
         ]} />
     </Card>
@@ -203,7 +251,6 @@ export default function MusicCredentialsPage() {
           <Form.Item name="name" label="账号名称" rules={[{ required: true, message: "请输入账号名称" }]}><Input maxLength={128} /></Form.Item>
           <Form.Item name="priority" label="优先级" rules={[{ required: true, message: "请输入优先级" }]}><InputNumber min={0} max={100000} precision={0} className="w-full" /></Form.Item>
         </>}
-        {editor?.kind === "edit" && <Form.Item name="enabled" label="启用账号" valuePropName="checked"><Switch /></Form.Item>}
         {editor?.kind !== "edit" && <>
           {editor?.kind === "create" && <Space className="mb-3"><Upload accept=".json,application/json" showUploadList={false} beforeUpload={file => {
             void file.text().then(raw => { const parsed = JSON.parse(raw); if (!Array.isArray(parsed?.cookies)) throw new Error(); setLegacy(parsed); setLegacyName(file.name); form.setFieldValue("cookie", ""); })
