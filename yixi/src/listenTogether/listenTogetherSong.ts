@@ -1,7 +1,7 @@
 // yixi Song 与一起听协议歌曲的映射。
 // 约束：不向房间发送本地 filePath 与真实播放 URL；接收远端歌曲后由本端自行取链播放。
 
-import { LISTEN_TOGETHER_ALLOWED_SOURCES } from "../musicQuality/musicSourceRuntime";
+import { LISTEN_TOGETHER_ALLOWED_SOURCES, sanitizeMusicServiceExtra } from "../musicQuality/musicSourceRuntime";
 import type { Song } from "../types/song";
 import type {
   ListenTogetherSong,
@@ -14,7 +14,7 @@ const FALLBACK_SONG_NAME = "未知歌曲";
 const FALLBACK_SINGER = "未知歌手";
 
 function isProtocolSongSource(source: string): source is ListenTogetherSongSource {
-  return source === "local" || (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(source);
+  return (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(source);
 }
 
 function assertProtocolSongSource(source: string): ListenTogetherSongSource {
@@ -51,6 +51,7 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
     duration: Math.max(0, Math.floor(song.duration || 0)),
     ...(typeof song.vip === "boolean" ? { vip: song.vip } : {}),
     ...(song.size ? { size: { ...song.size } } : {}),
+    musicServiceExtra: sanitizeMusicServiceExtra(source, song.musicServiceExtra),
   };
 }
 
@@ -61,7 +62,7 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
 export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
   return {
     id: remote.id,
-    source: remote.source,
+    source: assertProtocolSongSource(remote.source),
     urlParam: remote.source === "cloud" ? remote.id : remote.urlParam || remote.id,
     name: remote.name,
     singer: remote.singer,
@@ -72,6 +73,7 @@ export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
     duration: Math.max(0, Math.floor(remote.duration || 0)),
     ...(typeof remote.vip === "boolean" ? { vip: remote.vip } : {}),
     ...(remote.size ? { size: { ...remote.size } } : {}),
+    musicServiceExtra: sanitizeMusicServiceExtra(remote.source, remote.musicServiceExtra),
   };
 }
 

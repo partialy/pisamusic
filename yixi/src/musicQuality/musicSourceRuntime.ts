@@ -121,13 +121,8 @@ export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
   ...TRIAL_MUSIC_SOURCES,
 ];
 
-export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly AllSongSource[] = [
-  "kg",
-  "qq",
-  "wy",
-  "kw",
-  "cloud",
-];
+export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly OnlineMusicSource[] =
+  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local");
 
 export const MIGU_EXTRA_KEYS = [
   "content_id",
@@ -264,6 +259,18 @@ export function canMusicSource(
     default:
       return false;
   }
+}
+
+/** The old share capability continues to govern existing playlist sharing only. */
+export function canShareOnlineSong(
+  source: string | null | undefined, id: string,
+  bootstrap?: BootstrapConfigLike | null, localMode = false,
+): boolean {
+  if (!isAllSongSource(source) || source === "local" || !id.trim() || localMode) return false;
+  if (source === "cloud") return true;
+  const matrix = bootstrap?.musicSources;
+  if (matrix) return matrix.sources?.[source]?.enabled === true;
+  return canMusicSource(source, "play", bootstrap, localMode);
 }
 
 export function getMusicSourceTrialLabel(

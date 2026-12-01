@@ -88,7 +88,7 @@ const createSongOptions = (song: Song) => {
   const canPlay = song.playable !== false && (song.source === "local" || runtimeConfig.can(song.source, "play"));
   const canFavorite = song.source === "local" || runtimeConfig.can(song.source, "favorite");
   const canPlaylist = song.source === "local" || runtimeConfig.can(song.source, "playlist");
-  const canShare = runtimeConfig.can(song.source, "share");
+  const canShare = runtimeConfig.canShareSong(song.source, song.id);
   const canDownload =
     props.showDownload
     && song.source !== "local"

@@ -7,6 +7,7 @@ import {
 } from "@/batch/batchDownloadPolicy";
 import {
   canMusicSource,
+  canShareOnlineSong,
   getKuwoRouteConfig,
   getMusicSourceTrialLabel,
   type BootstrapConfigLike,
@@ -63,6 +64,10 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
 
     can(source: string | null | undefined, capability: MusicCapability): boolean {
       return canMusicSource(source, capability, this.bootstrapSnapshot, this.localMode);
+    },
+
+    canShareSong(source: string | null | undefined, id: string): boolean {
+      return canShareOnlineSong(source, id, this.bootstrapSnapshot, this.localMode);
     },
 
     trialLabel(source: string | null | undefined, defaultLabel = "试运行"): string | null {

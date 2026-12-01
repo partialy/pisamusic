@@ -109,7 +109,7 @@ const canDownloadSong = computed(() => Boolean(
     true,
   ).length > 0,
 ));
-const canShareItem = computed(() => !song.value || runtimeConfig.can(song.value.source, 'share'));
+const canShareItem = computed(() => !song.value || runtimeConfig.canShareSong(song.value.source, song.value.id));
 const coverUrl = computed(() => {
   if (song.value) return localCover.value || getSongCover(song.value, 720);
   if (displayPlaylist.value?.source === 'local') return getPlaylistCover(displayPlaylist.value, 720);
