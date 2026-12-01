@@ -166,3 +166,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。
 
 - FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
+
+- FAQ 批量创建 `POST /api/admin/faqs/batch`：仅文字问题，每批1~5条、明文 JSON ≤512KiB，复用 normalizeFaq 与独立事务，返回逐项结果。相同 UUID/内容幂等，冲突不覆盖；verifyOnlyIds 仅核对待确认记录，未找到返回单项404，禁止自动恢复删除记录。详见 [FAQ](../apidoc/faq/overview.md#批量添加与-markdown-导入)。

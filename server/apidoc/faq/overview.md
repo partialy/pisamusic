@@ -26,6 +26,7 @@ URL 仅下发时动态水合，不落库。未知、隐藏 ID 返回404；非法
 | GET | / | offset/limit（最大100）、keyword、type=all/text/article、visible=all/true/false；列表含 summary/visible/createdAt/updatedAt |
 | GET | /:id | 完整编辑内容与水合图片 |
 | POST | / | 创建，body: id,title,type,answerHtml,content,visible,sortOrder |
+| POST | /batch | 文字问题批量创建/核对，items（1~5条）、可选 verifyOnlyIds |
 | PUT | /:id | 同创建字段，另加 expectedUpdatedAt |
 | PATCH | /:id/visible | {visible,expectedUpdatedAt} |
 | DELETE | /:id | JSON body: {expectedUpdatedAt} |
@@ -34,6 +35,60 @@ URL 仅下发时动态水合，不落库。未知、隐藏 ID 返回404；非法
 | POST | /images/discard | {faqId,fileIds} → {accepted:true} |
 
 更新、显隐及删除使用 updatedAt 乐观锁，版本不一致409。FAQ 写入/图片引用同步在同一数据库事务完成。删除问题为实体删除，图片物理清理异步处理。
+
+
+## 批量添加与 Markdown 导入
+
+Admin 常见问题页新增「批量添加」（最多5条）及「文件导入」（单个 UTF-8 .md 文件，最大5 MiB，最多99个候选块，包含异常块）。两种模式共用文字问题编辑弹窗，支持标题、HTML 正文、排序、显隐、实时安全预览、移除和失败重试；原单条文字/图文编辑不变。文件只在浏览器本地解析，不上传原文件、不直接写入数据库。
+
+模板：
+
+~~~markdown
+---
+
+## 1. 问题标题？
+
+```html
+<p>问题正文。</p>
+```
+
+---
+
+## 2. 另一个问题？
+
+```html
+<p>另一段正文。</p>
+```
+
+---
+~~~
+
+每个问题必须由独占行的 --- 包围，内部只有一个「## 正整数. 标题」和一个完整的 html 代码围栏；--- 为保留边界（正文需要分隔线时使用 <hr>）。允许空白行、UTF-8 BOM、CRLF。异常块不解析，显示块编号、行号与原因；合法块可编辑后保存，重复编号/标题只提示，不按标题覆盖。导入标题去掉序号，排序默认使用序号，默认显示。
+
+`POST /api/admin/faqs/batch` 请求 body：
+
+```json
+{
+  "items": [
+    {
+      "id": "ca1d33a3-7568-4385-aabd-a3c40fb7edb8",
+      "title": "问题标题？",
+      "type": "text",
+      "answerHtml": "<p>正文。</p>",
+      "content": null,
+      "visible": true,
+      "sortOrder": 1
+    }
+  ],
+  "verifyOnlyIds": []
+}
+```
+
+- 每批1~5条、明文 JSON 最大512 KiB；沿用 Admin JWT、AES-GCM、标准响应。非法批次结构、非法/重复 UUID、非法待确认标识整批拒绝（400），体积超限413。批内字段/内容错误逐条处理。仅文字新建，仍执行 normalizeFaq / HTML 清洗、单项体积限制与独立事务。
+- 标准成功响应 data 为 {total,succeeded,failed,results}，每条为 {id,index,status:"created"|"already_saved",updatedAt} 或 {id,index,status:"failed",code,message}；HTTP 200 只代表处理批次完成，可能部分失败。相同 UUID 与规范化内容相同则幂等成功，不更新记录；不同内容409，不覆盖。
+- 结果不明确时保留原 UUID/内容，重试将对应 UUID 放入 verifyOnlyIds，仅查询核对、不执行创建；未找到记录返回单项404，管理员确认后才可再次提交创建。避免自动恢复可能已删除的记录。
+- Admin 串行分批（≤5条且满足字节预算），保留成功项、失败项修改后重试，结果待确认项锁定编辑；全局错误/网络异常暂停，当前标签页按安装实例暂存草稿，可在重新登录后恢复。关闭标签页或禁用浏览器存储时不保证草稿保留。请求超时45秒。
+- 无数据库 Schema、H5 API、PM/Yixi 或图片权限变更。详见 FAQ 现有内容限制；测试覆盖 SQLite 部分成功、幂等、待确认核对以及前端解析、切批和草稿恢复。
 
 ## 内容与图片限制
 
