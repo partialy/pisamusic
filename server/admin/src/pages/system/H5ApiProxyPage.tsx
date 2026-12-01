@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Input, Popconfirm, Select, Space, Spin, Switch, Typography, message } from "antd";
 import { CopyOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { fetchH5ApiProxyPolicy, saveH5ApiProxyPolicy, type ProxyPolicy, type ProxyOrigin, type ProxyEndpoint, type ProxyAuth } from "../../api/h5ApiProxy";
+import { fetchH5ApiProxyPolicy, saveH5ApiProxyPolicy, fetchBusinessApiManifest, type BusinessApiManifestItem, type ProxyPolicy, type ProxyOrigin, type ProxyEndpoint, type ProxyAuth } from "../../api/h5ApiProxy";
+import { BusinessApiPicker } from "../../components/h5ApiProxy/BusinessApiPicker";
 
 const AUTH_OPTIONS: { value: ProxyAuth; label: string }[] = [
   { value: "none", label: "无需凭证" }, { value: "device", label: "仅设备" },
@@ -35,6 +36,9 @@ export default function H5ApiProxyPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [manifest, setManifest] = useState<BusinessApiManifestItem[]>([]);
+  const [manifestLoading, setManifestLoading] = useState(true);
+  const [manifestError, setManifestError] = useState("");
   const dirty = !!policy && JSON.stringify(policy) !== baseline;
   const accept = (data: ProxyPolicy) => { setPolicy(data); setBaseline(JSON.stringify(data)); };
   async function load() {
@@ -42,7 +46,12 @@ export default function H5ApiProxyPage() {
     try { accept(await fetchH5ApiProxyPolicy()); } catch (e) { setError(errorText(e)); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void load(); }, []);
+  async function loadManifest() {
+    setManifestLoading(true); setManifestError("");
+    try { setManifest(await fetchBusinessApiManifest()); }
+    catch (e) { setManifestError(errorText(e)); } finally { setManifestLoading(false); }
+  }
+  useEffect(() => { void load(); void loadManifest(); }, []);
   function updateOrigin(index: number, value: ProxyOrigin) {
     setPolicy(p => p && ({ ...p, rules: p.rules.map((r, i) => i === index ? value : r) }));
   }
@@ -57,8 +66,8 @@ export default function H5ApiProxyPage() {
   return <div className="space-y-4">
     <Alert type="warning" showIcon message="安全提示" description="仅授权完全受控的 HTTPS 业务域名。路径精确匹配，不授予原生动作权限。配置生效需要支持动态策略的客户端版本。" />
     <Card title="H5 请求代理" extra={<Space>
-      <Popconfirm title="重新加载将放弃未保存的配置，是否继续？" disabled={!dirty} onConfirm={() => void load()}>
-        <Button icon={<ReloadOutlined />} onClick={() => { if (!dirty) void load(); }}>重新加载</Button>
+      <Popconfirm title="重新加载将放弃未保存的配置，是否继续？" disabled={!dirty} onConfirm={() => { void load(); void loadManifest(); }}>
+        <Button icon={<ReloadOutlined />} onClick={() => { if (!dirty) { void load(); void loadManifest(); } }}>重新加载</Button>
       </Popconfirm>
       <Button type="primary" disabled={!dirty} loading={saving} onClick={() => void save()}>保存配置</Button>
     </Space>}>
@@ -81,7 +90,10 @@ export default function H5ApiProxyPage() {
         {rule.endpoints.map((item, i) => <EndpointEditor key={i} item={item}
           change={next => updateOrigin(index, { ...rule, endpoints: rule.endpoints.map((r, j) => j === i ? next : r) })}
           remove={() => updateOrigin(index, { ...rule, endpoints: rule.endpoints.filter((_, j) => j !== i) })} />)}
-        <Button icon={<PlusOutlined />} onClick={() => updateOrigin(index, { ...rule, endpoints: [...rule.endpoints, emptyEndpoint()] })}>添加接口规则</Button>
+        <BusinessApiPicker manifest={manifest} endpoints={rule.endpoints} loading={manifestLoading} error={manifestError}
+          onRetry={() => void loadManifest()}
+          onAdd={items => updateOrigin(index, { ...rule, endpoints: [...rule.endpoints, ...items] })}
+          onManual={() => updateOrigin(index, { ...rule, endpoints: [...rule.endpoints, emptyEndpoint()] })} />
       </div>
     </Card>)}
     <Button type="dashed" block icon={<PlusOutlined />} onClick={() => setPolicy({ ...policy, rules: [...policy.rules, { origin: "", enabled: true, endpoints: [] }] })}>添加业务域名</Button>
