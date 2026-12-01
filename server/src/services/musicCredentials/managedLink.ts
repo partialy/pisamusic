@@ -22,7 +22,7 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOut
   return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, body?: string): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, body?: string, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
   const store = new MusicCredentialStore(db);
   const [settings, rows] = await Promise.all([readCredentialSettings(db), store.list(source)]);
   const mode = source === "kg" ? settings.kgMode : source === "qq" ? settings.qqMode : settings.wyMode;
@@ -45,12 +45,15 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     if (!secret || !secret.row.enabled || secret.row.status === "invalid") continue;
     if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
     let reply;
+    const started=Date.now();
     try { reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(secret.cookie), fetcher }); }
     catch (error) {
+      observe?.({credentialId:candidate.id,outcome:'failure',durationMs:Date.now()-started});
       await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
       throw error;
     }
     const result = outcome(source, reply);
+    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
     await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
     const safeBody = publicProxyBody(reply.body);
     if (source === "qq") {
@@ -68,6 +71,10 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
   }
   if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS)) return previous;
   // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
-  const reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(), fetcher });
-  return { status: reply.status, body: publicProxyBody(reply.body) };
+  const started=Date.now();
+  try {
+    const reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(), fetcher });
+    observe?.({credentialId:null,outcome:outcome(source,reply),status:reply.status,durationMs:Date.now()-started});
+    return { status: reply.status, body: publicProxyBody(reply.body) };
+  } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }
 }

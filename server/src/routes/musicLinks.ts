@@ -1,3 +1,5 @@
+import { MusicLinkTrace, safeLogText } from "../services/musicLinks/trace";
+import { extractMediaUrl } from "../services/musicLinks/service";
 import { Router, type Request, type Response } from "express";
 import { getClientIp } from "../middleware/clientIp";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
@@ -23,6 +25,12 @@ function parseSource(source: unknown): LinkSource {
 function linkRoute(variant?: LinkVariant) {
   return async (req: Request, res: Response) => {
     res.set("Cache-Control", "private, no-store");
+    const trace=new MusicLinkTrace(req.params.source, req.query.purpose === 'play' || req.query.purpose === 'download' ? req.query.purpose : 'unknown', getClientIp(req));
+    let resultStatus: 'success' | 'failed' | 'rejected' = 'failed';
+    let failureMessage: string | undefined;
+    let unexpected=false;
+    await trace.begin();
+    trace.add('request',{method:req.method});
     try {
       const source = parseSource(req.params.source);
       const purpose = req.query.purpose;
@@ -34,25 +42,40 @@ function linkRoute(variant?: LinkVariant) {
           (variant === "level" && source !== "wy")) {
         throw new MusicLinkError(400, "用途或请求方法无效");
       }
-      const identity = await resolveDeviceCaller(req, res);
-      if (!identity) return;
+      trace.setStage('identity');
+      const identity = await resolveDeviceCaller(req, res, (id,kind)=>trace.identify(null,id,kind));
+      if (!identity) { resultStatus='rejected'; failureMessage='身份校验未通过'; return; }
+      trace.identify(identity.user?.id??null,identity.deviceIdentity.deviceId,identity.deviceIdentity.kind);
+      trace.add('account',{vip:isPlaybackVip(identity.user),loggedIn:Boolean(identity.user)});
       if (purpose === "download") {
-        const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed);
+        trace.setStage('download_plan');
+        const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed, trace);
+        resultStatus='success';
         res.set("x-pm-download-quality", result.quality);
         return res.status(result.status).json(result.body);
       }
       const wire = legacy ? req.query : objectValue(req.body);
       const quality = variant ?? (source === "wy" ? "br" : "quality");
+      trace.setStage('request');
       const request = parseLinkRequest(source, wire[source === "kg" ? "hash" : "id"], wire[quality], quality, {
         realIp: wire.realIP, extra: wire.extra,
       });
+      trace.song(request.id, (source==='wy'?'wy-'+quality:source)+':'+request.value);
+      trace.setStage('quality');
       const { bootstrap } = await readAppConfig();
       const effective = normalizePlaybackQuality(request, isPlaybackVip(identity.user),
         getPlaybackQualityPolicy().nonVipQualityCount, bootstrap.musicSources?.qualities[source]);
-      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request));
+      trace.effective(effective.quality??null);
+      trace.setStage('quota');
+      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request,'play',trace),trace);
+      resultStatus=result.status>=200 && result.status<300 && Boolean(extractMediaUrl(source,result.body))?'success':'failed';
+
       if (effective.quality) res.set("x-pm-playback-quality", effective.quality);
       return res.status(result.status).json(result.body);
     } catch (error) {
+      trace.error(error);
+      if (error instanceof GuestPlaybackQuotaError || error instanceof MusicDownloadQuotaError) { resultStatus='rejected'; failureMessage=error.message; trace.row.error_message=safeLogText(error.message); trace.row.error_stage='quota'; trace.row.error_code=error instanceof GuestPlaybackQuotaError ? error.data.reason : "DOWNLOAD_QUOTA_EXCEEDED"; }
+      else if (error instanceof MusicLinkError) { resultStatus=[400,401,403,404,409].includes(error.status)?'rejected':'failed'; failureMessage=error.message; }
       if (error instanceof GuestPlaybackQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.data });
       if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.quota });
       if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
@@ -60,7 +83,11 @@ function linkRoute(variant?: LinkVariant) {
       if (req.params.source === "cloud" && (cloudStatus === 403 || cloudStatus === 404) && error instanceof Error) {
         return res.status(cloudStatus).json(fail(error.message, cloudStatus));
       }
+      unexpected=true;
       throw error;
+    } finally {
+      const interrupted=res.destroyed && !res.writableFinished;
+      await trace.finish(interrupted?'interrupted':resultStatus,interrupted?null:unexpected?500:res.statusCode,failureMessage);
     }
   };
 }

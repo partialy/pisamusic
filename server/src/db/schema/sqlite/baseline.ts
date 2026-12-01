@@ -6,6 +6,7 @@ import { CHECKIN_SQL } from "../checkinSchema";
 import { MUSIC_LINK_CACHE_SQL } from "../musicLinkCacheSchema";
 import { MUSIC_CREDENTIAL_SQL } from "../musicCredentialSchema";
 import { SONG_PLAYBACK_SQL } from "../songPlaybackSchema";
+import { MUSIC_LINK_LOGS_SQL } from '../musicLinkLogsSchema';
 import { AUTH_GUARD_SQL } from '../authGuardSchema';
 import { FAQ_SQL } from "../faqSchema";
 import { SCHEDULED_TASK_SQL } from "../scheduledTaskSchema";
@@ -775,4 +776,4 @@ CREATE TABLE IF NOT EXISTS app_share_daily_stats (
  PRIMARY KEY(day,scope,share_record_key,platform_bucket)
 );
 CREATE INDEX IF NOT EXISTS idx_app_share_daily_record ON app_share_daily_stats(share_record_key,day);
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;

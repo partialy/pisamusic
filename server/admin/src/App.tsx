@@ -46,6 +46,7 @@ const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
 const ScheduledTasksPage = lazy(() => import("./pages/ScheduledTasksPage"));
 const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
+const MusicLinkLogsPage = lazy(() => import("./pages/MusicLinkLogsPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
 const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
@@ -136,6 +137,7 @@ export default function App() {
               <Route path="/scheduled-tasks" element={<ScheduledTasksPage />} />
               <Route path="/music-credentials" element={<MusicCredentialsPage />} />
               <Route path="/music-cache" element={<MusicCacheManagementPage />} />
+              <Route path="/music-link-logs" element={<MusicLinkLogsPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />

@@ -254,6 +254,7 @@
 | 保存系统配置片段 | `POST` | `/api/admin/app-config-sections` | [./admin/saveAppConfigSections.md](./admin/saveAppConfigSections.md) |
 | 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
+| 取链日志查询、详情、保留策略与清理 | `GET/PUT/POST` | `/api/admin/music-link-logs` | [./admin/musicLinkLogs.md](./admin/musicLinkLogs.md) |
 | 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |

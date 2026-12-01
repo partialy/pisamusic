@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { MusicLinkTrace } from "../services/musicLinks/trace";
+import { getClientIp } from "../middleware/clientIp";
 import {
   type WebMusicSource,
   getWebRecommendations,
@@ -44,19 +46,25 @@ webMusicRouter.get("/recommend", async (req, res) => {
 });
 
 webMusicRouter.get("/url", async (req, res) => {
+  const trace=new MusicLinkTrace(parseSource(req.query.source),'web',getClientIp(req),'web');
+  let status: 'success'|'failed'|'rejected'='failed';
+  await trace.begin();
   try {
     const source = parseSource(req.query.source);
     const id = String(req.query.id ?? "").trim();
     if (!id) {
+      status='rejected';
       res.status(400).json(fail("id 不能为空", 400));
       return;
     }
-    const result = await getWebSongUrl(source, id);
+    const result = await getWebSongUrl(source, id,trace);
+    if(result.url) { status='success'; trace.row.media_url=result.url; }
     res.json(ok(result));
   } catch (err) {
+    trace.error(err);
     const message = err instanceof Error ? err.message : "获取播放地址失败";
     res.status(500).json(fail(message, 500));
-  }
+  } finally { await trace.finish(res.destroyed && !res.writableFinished?'interrupted':status,res.statusCode); }
 });
 
 webMusicRouter.get("/lyric", async (req, res) => {

@@ -12,7 +12,8 @@ import { resolveUserPermissions } from "../../db/userPermissionStore";
 import { parseSongDownloadRequest, resolveSubject, type SongDownloadCaller } from "../songDownloadService";
 import { getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { objectValue, parseLinkRequest } from "./adapter";
-import { probeMusicMedia, trustedMusicMediaUrl } from "./mediaProbe";
+import type { MusicLinkTrace } from "./trace";
+import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { extractMediaUrl, resolveMusicLink } from "./service";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type MusicLinkRequest } from "./types";
 
@@ -155,7 +156,7 @@ function actualQuality(candidate: Candidate, task: PreparedItem, body: unknown, 
 }
 
 export async function getPreparedDownloadLink(
-  caller: SongDownloadCaller, source: LinkSource, body: unknown, isClosed = () => false,
+  caller: SongDownloadCaller, source: LinkSource, body: unknown, isClosed = () => false, trace?: MusicLinkTrace,
 ) {
   const input = objectValue(body);
   const taskId = readId(input.taskId);
@@ -166,6 +167,7 @@ export async function getPreparedDownloadLink(
   const manifest = JSON.parse(saved.manifest_json) as Manifest;
   const task = Object.prototype.hasOwnProperty.call(manifest, taskId) ? manifest[taskId] : undefined;
   if (!task || task.item.source !== source) throw new MusicLinkError(404, "下载任务不存在或音源不匹配");
+  trace?.song(task.item.songId,task.candidates[0]?.key??null);
   const savedIssued = JSON.parse(saved.issued_json) as Record<string, string>;
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
   const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
@@ -176,18 +178,22 @@ export async function getPreparedDownloadLink(
     if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
     if (Date.now() >= deadline) throw new MusicLinkError(504, "下载取链超时");
     try {
-      const result = await resolveMusicLink(candidate.request, "download");
+      trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key});
+      const result = await resolveMusicLink(candidate.request, "download",trace);
       if (result.status < 200 || result.status >= 300) continue;
       const url = selectDownloadUrl(source, result.body, task.item.durationMs);
-      if (!url) continue;
+      if (!url) { trace?.add("fallback",{reason:"no_full_audio",quality:candidate.key}); continue; }
       if (!result.probed) {
-        const status = await probeMusicMedia(url, source, (await readStoredMusicSources(getAppDb()))?.linkCache?.mediaHosts ?? []);
-        if (typeof status !== "number" || status < 200 || status >= 300) continue;
+        const probePolicy=(await readStoredMusicSources(getAppDb()))?.linkCache;
+        trace?.setStage("media_probe");
+        const status = await probeMusicMediaWithPolicy(url,source,probePolicy?.probeEnabled !== false,probePolicy?.mediaHosts ?? [],data=>trace?.add("media_probe",data));
+        if (status !== "skipped" && (typeof status !== "number" || status < 200 || status >= 300)) continue;
       }
       const quality = actualQuality(candidate, task, result.body, url);
       if (!quality) continue;
       const chosen = candidate.key + "/" + quality;
       if (previous && previous !== chosen) continue;
+      trace?.setStage("quota");
       await getAppDb().transaction(async tx => {
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
         if (!trustedMusicMediaUrl(url, source, (await readStoredMusicSources(tx))?.linkCache?.mediaHosts ?? [])) {
@@ -220,10 +226,12 @@ export async function getPreparedDownloadLink(
         if (!charge.allowed) throw new MusicDownloadQuotaError(charge.quota);
         await issueMusicDownloadTask(tx, key, { ...issued, [taskId]: chosen });
       });
+      trace?.effective(quality); trace?.add("quota",{status:"committed"});
       return { ...result, quality };
     } catch (error) {
       if (error instanceof MusicLinkError && [400, 401, 403, 409, 499].includes(error.status)) throw error;
       if (!(error instanceof MusicLinkError)) throw error;
+      trace?.error(error); trace?.add("fallback",{quality:candidate.key,reason:"attempt_failed"});
       lastError = error;
     }
   }

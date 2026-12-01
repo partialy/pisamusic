@@ -34,6 +34,7 @@ import { messagesRouter } from "./routes/messages";
 import { musicLinksRouter } from "./routes/musicLinks";
 import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/cache";
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
+import { startMusicLinkLogCleanup, stopMusicLinkLogCleanup } from "./services/musicLinks/logAdmin";
 import { startMusicLinkStatsFlusher } from "./services/musicLinks/stats";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
@@ -331,6 +332,8 @@ async function bootstrap(): Promise<void> {
   startMusicLinkCache();
   startMusicLinkCleanup();
   startMusicLinkStatsFlusher();
+  startMusicLinkLogCleanup();
+  httpServer.once("close", stopMusicLinkLogCleanup);
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {
