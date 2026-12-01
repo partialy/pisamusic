@@ -6,7 +6,7 @@ export type ProxyEndpoint = {
   description?: string; query?: Record<string, string[]>;
 };
 export type ProxyOrigin = { origin: string; enabled: boolean; description?: string; endpoints: ProxyEndpoint[] };
-export type ProxyPolicy = { enabled: boolean; version: number; updatedAt: number; rules: ProxyOrigin[] };
+export type ProxyPolicy = { enabled: boolean; version: number; updatedAt: number; rules: ProxyOrigin[]; allowHttpOrigin?: boolean };
 export type BusinessApiManifestItem = Pick<ProxyEndpoint, "method" | "path" | "auth" | "query"> & {
   name: string; description: string; kind: "business" | "legacy";
 };

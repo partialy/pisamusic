@@ -58,14 +58,23 @@ function description(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 200) invalid("备注最多 200 个字符");
   return value.trim();
 }
-export function normalizeH5ApiOrigin(value: unknown): string {
+/** pnpm dev 使用 ts-node-dev；普通 node 启动默认保持正式环境限制。 */
+export function allowsDevH5HttpOrigin(): boolean {
+  return process.env.NODE_ENV === "development" ||
+    (process.env.NODE_ENV !== "production" && process.env.TS_NODE_DEV === "true");
+}
+
+export function normalizeH5ApiOrigin(value: unknown, allowHttp = allowsDevH5HttpOrigin()): string {
   if (typeof value !== "string" || value.length > 300) invalid("业务域名格式无效");
   const clean = value.trim();
   let url: URL;
   try { url = new URL(clean); } catch { return invalid("业务域名格式无效"); }
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" ||
-      url.search || url.hash || !/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?\/?$/.test(clean)) {
-    invalid("业务域名必须为精确 HTTPS Origin，禁止路径、凭证及通配符");
+  if ((url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) ||
+      url.username || url.password || url.pathname !== "/" ||
+      url.search || url.hash || !/^https?:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?\/?$/.test(clean)) {
+    invalid(allowHttp
+      ? "开发模式下业务域名必须为精确 HTTP/HTTPS Origin，可包含端口，禁止路径、凭证及通配符"
+      : "业务域名必须为精确 HTTPS Origin，可包含端口，禁止路径、凭证及通配符");
   }
   return url.origin;
 }
@@ -100,14 +109,14 @@ function normalizeQuery(value: unknown, path: string): Record<string, string[]> 
   return result;
 }
 
-export function normalizeH5ApiProxyPolicy(value: unknown): Pick<H5ApiProxyPolicy, "enabled" | "rules"> {
+export function normalizeH5ApiProxyPolicy(value: unknown, allowHttp = allowsDevH5HttpOrigin()): Pick<H5ApiProxyPolicy, "enabled" | "rules"> {
   const input = record(value);
   const enabled = bool(input.enabled);
   if (!Array.isArray(input.rules) || input.rules.length > 32) invalid("最多支持 32 个业务域名");
   const origins = new Set<string>();
   const rules = input.rules.map(raw => {
     const item = record(raw);
-    const origin = normalizeH5ApiOrigin(item.origin);
+    const origin = normalizeH5ApiOrigin(item.origin, allowHttp);
     if (origins.has(origin)) invalid("业务域名重复");
     origins.add(origin);
     if (!Array.isArray(item.endpoints) || item.endpoints.length > 100) invalid("每个业务域名最多支持 100 条规则");
@@ -131,9 +140,12 @@ export function normalizeH5ApiProxyPolicy(value: unknown): Pick<H5ApiProxyPolicy
   return { enabled, rules };
 }
 
-export function parseStoredH5ApiProxyPolicy(value: unknown): H5ApiProxyPolicy {
+export function parseStoredH5ApiProxyPolicy(value: unknown, allowHttp = allowsDevH5HttpOrigin()): H5ApiProxyPolicy {
   const input = record(value);
   if (typeof input.version !== "number" || !Number.isSafeInteger(input.version) || input.version < 0 ||
       typeof input.updatedAt !== "number" || !Number.isSafeInteger(input.updatedAt) || input.updatedAt < 0) invalid("配置版本无效");
-  return { ...normalizeH5ApiProxyPolicy(input), version: input.version, updatedAt: input.updatedAt };
+  // 已存开发规则切回正式模式后不下发 HTTP；其他 HTTPS 规则继续有效。
+  const policy = normalizeH5ApiProxyPolicy(input, true);
+  return { ...policy, rules: allowHttp ? policy.rules : policy.rules.filter(rule => rule.origin.startsWith("https://")),
+    version: input.version, updatedAt: input.updatedAt };
 }
