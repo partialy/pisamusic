@@ -182,9 +182,9 @@ internal class OptionPickerRows private constructor(
                     badge.setTextColor(disabledTextColor)
                     badge.background = null
                     badge.setPadding(0, 0, 0, 0)
-                    badge.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_login_lock_24, 0, 0, 0)
-                    badge.compoundDrawablePadding = (4 * context.resources.displayMetrics.density).toInt()
-                    badge.compoundDrawableTintList = ColorStateList.valueOf(disabledTextColor)
+                    badge.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+                    badge.gravity = android.view.Gravity.CENTER_VERTICAL
+                    badge.compoundDrawablePadding = 0
                 }
                 ImageViewCompat.setImageTintList(check, ColorStateList.valueOf(primaryColor))
                 val handlesClick = option.enabled || onDisabledOptionClick != null

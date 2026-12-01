@@ -43,7 +43,6 @@ class LocalLyricMatchActivity : BaseActivity() {
             binding.results.updatePadding(bottom = bars.bottom + (8 * resources.displayMetrics.density).toInt())
         }
         val target = vm.target ?: run { finish(); return }
-        binding.targetText.text = getString(R.string.lyric_match_target, target.name, target.artist)
         val adapter = LocalLyricMatchAdapter(vm::retry, vm::retry, ::confirm)
         binding.results.layoutManager = GridLayoutManager(this, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
