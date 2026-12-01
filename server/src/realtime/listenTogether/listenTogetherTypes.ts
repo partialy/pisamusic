@@ -13,7 +13,8 @@ export const LISTEN_TOGETHER_OFFLINE_GRACE_MS = 30_000;
 
 export type ListenTogetherStatus = "playing" | "paused" | "ended";
 export type ListenTogetherMemberRole = "host" | "member";
-export type ListenTogetherSongSource = "kg" | "qq" | "wy" | "kw" | "cloud";
+export const LISTEN_TOGETHER_SOURCES = ["kg", "wy", "kw", "cloud", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"] as const;
+export type ListenTogetherSongSource = typeof LISTEN_TOGETHER_SOURCES[number];
 
 export type ListenTogetherMemberLeaveReason =
   | "left"
@@ -44,6 +45,7 @@ export type ListenTogetherSong = {
   vip?: boolean;
   size?: Record<string, number>;
   filePath?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 export type ListenTogetherSongSnapshot = Pick<
