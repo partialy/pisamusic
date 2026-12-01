@@ -185,26 +185,34 @@ class KaraokeLyricsView @JvmOverloads constructor(
     fun setRenderingActive(active: Boolean) {
         renderingActive = active
         cancelFrame()
-        if (active && isShown && windowVisibility == VISIBLE) {
-            val nowUptime = SystemClock.uptimeMillis()
-            anchorUptimeMs = nowUptime
-            lastFrameTimeNanos = 0L
-            frameLimiter.reset()
-            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
-                positionMs = provider.invoke()
-                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
-                if (resolvedIndex in lines.indices) {
-                    currentIndex = resolvedIndex
-                }
-                refreshInterlude()
-                if (!browseController.isBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
-                }
-                invalidate()
+        if (active) {
+            resumeRenderingIfReady()
+        }
+    }
+
+    private fun resumeRenderingIfReady() {
+        if (!renderingActive || !isAttachedToWindow || !isShown || windowVisibility != VISIBLE) {
+            cancelFrame()
+            return
+        }
+        val nowUptime = SystemClock.uptimeMillis()
+        anchorUptimeMs = nowUptime
+        lastFrameTimeNanos = 0L
+        frameLimiter.reset()
+        positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+            positionMs = provider.invoke()
+            val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+            if (resolvedIndex in lines.indices) {
+                currentIndex = resolvedIndex
             }
-            if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
-                ensureFrameScheduled()
+            refreshInterlude()
+            if (!browseController.isBrowsing) {
+                cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
             }
+            invalidate()
+        }
+        if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
+            ensureFrameScheduled()
         }
     }
 
@@ -374,28 +382,24 @@ class KaraokeLyricsView @JvmOverloads constructor(
         return true
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resumeRenderingIfReady()
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (renderingActive && visibility == VISIBLE) {
-            val nowUptime = SystemClock.uptimeMillis()
-            anchorUptimeMs = nowUptime
-            lastFrameTimeNanos = 0L
-            frameLimiter.reset()
-            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
-                positionMs = provider.invoke()
-                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
-                if (resolvedIndex in lines.indices) {
-                    currentIndex = resolvedIndex
-                }
-                refreshInterlude()
-                if (!browseController.isBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
-                }
-                invalidate()
-            }
-            if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
-                ensureFrameScheduled()
-            }
+        if (visibility == VISIBLE) {
+            resumeRenderingIfReady()
+        } else {
+            cancelFrame()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            resumeRenderingIfReady()
         } else {
             cancelFrame()
         }
