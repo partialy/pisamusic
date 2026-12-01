@@ -15,8 +15,12 @@ export async function saveChallenge(input:{channel:ContactChannel;contact:string
   const scope=key(input.channel,input.contact,input.purpose);
   await getAppDb().transaction(async tx=>{
     await lockAuthScopes(tx,[scope]);
-    const existing=await tx.queryOne<Challenge>("SELECT * FROM auth_verification_challenges WHERE scope_key=?",[scope]);
-    if (existing && Number(existing.expires_at)>input.expiresAt) return;
+    const existing=await tx.queryOne<Challenge & {issued_at:number|null}>("SELECT c.*,v.created_at AS issued_at FROM auth_verification_challenges c LEFT JOIN verification_code_records v ON v.id=c.record_id WHERE c.scope_key=?",[scope]);
+    const incoming=await tx.queryOne<{created_at:number}>("SELECT created_at FROM verification_code_records WHERE id=?",[input.recordId]);
+    if (existing && incoming && existing.issued_at!==null && Number(existing.issued_at)>Number(incoming.created_at)) {
+      await tx.execute("UPDATE verification_code_records SET status='expired' WHERE id=? AND status='sent'",[input.recordId]);
+      return;
+    }
     if (existing) {
       await tx.execute("UPDATE verification_code_records SET status='expired' WHERE id=? AND status='sent'",[existing.record_id]);
       await tx.execute("DELETE FROM auth_verification_challenges WHERE scope_key=?",[scope]);

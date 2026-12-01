@@ -27,6 +27,7 @@ import { getClientIp } from "../middleware/clientIp";
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import { assertCanRegister, registerUserWithDevice } from "../services/registrationGuardService";
 import { respondAuthGuardError } from "../services/authGuardError";
+import { authScopeKey } from "../db/authGuardLockStore";
 import { upsertUserDeviceRelation } from "../db/userDeviceStore";
 
 import { fail, ok } from "../types/response";
@@ -138,7 +139,7 @@ function handleError(res: Response, error: unknown, fallback: string): void {
 import type { Request } from "express";
 import type { SendContactCodeMeta } from "../services/emailCodeService";
 
-function deviceKey(identity: DeviceMessageIdentity): string { return identity.kind + ":" + identity.fingerprint; }
+function deviceKey(identity: DeviceMessageIdentity): string { return authScopeKey("device-identity",identity.kind + ":" + identity.fingerprint); }
 
 function extractSendMeta(req: Request, identity: DeviceMessageIdentity, userId?: string | null, bindDevice=false): SendContactCodeMeta {
   return { deviceId:identity.deviceId, deviceKey:deviceKey(identity), clientIp:getClientIp(req), userAgent:(req.header("user-agent") || "").trim(), userId:userId??null,bindDevice };

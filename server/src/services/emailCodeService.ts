@@ -17,7 +17,7 @@ export function getVerificationSendCooldownMs(): number { return Math.max(60_000
 export async function sendContactCode(channel:ContactChannel,contact:string,purpose:ContactCodePurpose,meta:SendContactCodeMeta = {}) {
   contact=channel==="email"?contact.toLowerCase():contact;
   const now=Date.now(), cooldown=getVerificationSendCooldownMs();
-  await reserveVerificationSend(channel,contact,meta,cooldown,now);
+  const nextSendAt=await reserveVerificationSend(channel,contact,meta,cooldown,now);
   const code=String(randomInt(0,1_000_000)).padStart(6,"0"), expiresAt=now+getVerificationCodeTtlMs();
   const record={channel,target:contact,purpose,code:"",userId:meta.userId,deviceId:meta.deviceId,clientIp:meta.clientIp,userAgent:meta.userAgent,createdAt:now,expiresAt};
   try {
@@ -29,7 +29,7 @@ export async function sendContactCode(channel:ContactChannel,contact:string,purp
   }
   const recordId=await insertVerificationCodeRecord({...record,status:"sent"});
   await saveChallenge({channel,contact,purpose,code,recordId,expiresAt,deviceKey:meta.bindDevice?meta.deviceKey??"":""});
-  return {expiresAt,nextSendAt:now+cooldown};
+  return {expiresAt,nextSendAt};
 }
 export async function verifyContactCode(channel:ContactChannel,contact:string,purpose:ContactCodePurpose,code:string,deviceKey?:string) {
   return consumeChallenge(channel,channel==="email"?contact.toLowerCase():contact,purpose,code,deviceKey);
