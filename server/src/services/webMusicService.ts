@@ -216,16 +216,20 @@ export async function getWebRecommendations(source: WebMusicSource): Promise<{ s
 
 export async function getWebSongUrl(
   source: WebMusicSource,
-  id: string
+  id: string,
+  trace?: import('./musicLinks/trace').MusicLinkTrace,
 ): Promise<{ url: string }> {
   if (!id) return { url: "" };
   try {
     const variant = source === "wy" ? "br" : "quality";
     const value = source === "wy" ? "128000" : source === "kg" ? "128" : "standard";
-    const response = await resolveMusicLink(parseLinkRequest(source, id, value, variant));
+    trace?.song(id,(source==='wy'?'wy-'+variant:source)+':'+value);
+    trace?.effective((source==='wy'?'wy-'+variant:source)+':'+value);
+    const response = await resolveMusicLink(parseLinkRequest(source, id, value, variant),'play',trace);
     const direct = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
     return { url: direct ? direct.replace(/^http:\/\//, "https://") : "" };
-  } catch {
+  } catch (error) {
+    trace?.error(error);
     return { url: "" };
   }
 }

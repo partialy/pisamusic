@@ -70,12 +70,13 @@ export type MusicLinkCachePolicy = {
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
   kgPersistence: boolean;
+  probeEnabled: boolean;
   kgDfid: string;
   mediaHosts: string[];
 };
 
 export function defaultMusicLinkCache(): MusicLinkCachePolicy {
-  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, kgDfid: "", mediaHosts: [] };
+  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, probeEnabled: true, kgDfid: "", mediaHosts: [] };
 }
 
 export type PublicMusicSources = {
@@ -371,6 +372,8 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
     if ((id !== "cloud" && !isMusicSourceId(id)) || id === "kg") throw new MusicSourcesValidationError("取链缓存含无效音源");
     sourceMinutes[id] = boundedInteger(minutes, 1440, `${id} 缓存分钟数`);
   }
+  const probeEnabled = policy.probeEnabled === undefined ? previous.probeEnabled ?? true : policy.probeEnabled;
+  if (typeof probeEnabled !== 'boolean') throw new MusicSourcesValidationError('取链探测必须为布尔值');
   const kgPersistence = policy.kgPersistence === undefined ? previous.kgPersistence : policy.kgPersistence;
   const kgDfid = policy.kgDfid === undefined ? previous.kgDfid : policy.kgDfid;
   const mediaHosts = policy.mediaHosts === undefined ? previous.mediaHosts : policy.mediaHosts;
@@ -378,7 +381,7 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
   if (typeof kgDfid !== "string" || (kgDfid.trim() && !/^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid.trim()))) throw new MusicSourcesValidationError("酷狗 DFID 格式无效");
   if (!Array.isArray(mediaHosts) || mediaHosts.length > 100 || mediaHosts.some(host => !normalizeMusicMediaHost(host))) throw new MusicSourcesValidationError("可信媒体主机必须为合法域名，最多100项");
   return {
-    kgPersistence, kgDfid: kgDfid.trim(), mediaHosts: [...new Set(mediaHosts.map(host => normalizeMusicMediaHost(host)!))],
+    kgPersistence, probeEnabled, kgDfid: kgDfid.trim(), mediaHosts: [...new Set(mediaHosts.map(host => normalizeMusicMediaHost(host)!))],
     defaultMinutes: boundedInteger(policy.defaultMinutes, 1440, "默认缓存分钟数"),
     kgRefreshDays: boundedInteger(policy.kgRefreshDays, 90, "酷狗刷新天数"),
     sourceMinutes,
