@@ -278,10 +278,19 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::lyricsAdapter.isInitialized) updateLyricTime(currentPlaybackPositionMs())
     }
 
+    override fun onPause() {
+        if (isFinishing) pauseActiveRendering()
+        super.onPause()
+    }
+
     override fun onStop() {
+        pauseActiveRendering()
+        super.onStop()
+    }
+
+    private fun pauseActiveRendering() {
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
-        super.onStop()
     }
 
     @OptIn(UnstableApi::class)
@@ -1769,6 +1778,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     override fun finish() {
+        pauseActiveRendering()
         super.finish()
         AppActivityTransitions.applyPlayerBack(this)
     }

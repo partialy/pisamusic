@@ -276,13 +276,6 @@ object SettingsPrefs {
         prefs(context).edit().putString("player_flow_background_config", json.toString()).apply()
     }
 
-    fun getPlayerPageIndex(context: Context): Int =
-        ((prefs(context).all["player_page_index"] as? Int) ?: 0).coerceIn(0, 1)
-
-    fun setPlayerPageIndex(context: Context, index: Int) {
-        prefs(context).edit().putInt("player_page_index", index.coerceIn(0, 1)).apply()
-    }
-
     fun computeAutoAudioCacheMb(): Long {
         val availableBytes = runCatching {
             val path = Environment.getExternalStorageDirectory().absolutePath
