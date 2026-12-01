@@ -5,6 +5,8 @@ import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
 import { GuestPlaybackQuotaError, resolvePlaybackWithQuota } from "../services/songPlaybackService";
 import { resolveMusicLink } from "../services/musicLinks/service";
+import { isPlaybackVip, normalizePlaybackQuality } from "../services/musicLinks/playbackQualityPolicy";
+import { getPlaybackQualityPolicy } from "../config/playbackQualityPolicy";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from "../services/musicLinks/types";
 import { fail, ok } from "../types/response";
 import { readAppConfig } from "../db/configStore";
@@ -44,7 +46,11 @@ function linkRoute(variant?: LinkVariant) {
       const request = parseLinkRequest(source, wire[source === "kg" ? "hash" : "id"], wire[quality], quality, {
         realIp: wire.realIP, extra: wire.extra,
       });
-      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(request));
+      const { bootstrap } = await readAppConfig();
+      const effective = normalizePlaybackQuality(request, isPlaybackVip(identity.user),
+        getPlaybackQualityPolicy().nonVipQualityCount, bootstrap.musicSources?.qualities[source]);
+      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request));
+      if (effective.quality) res.set("x-pm-playback-quality", effective.quality);
       return res.status(result.status).json(result.body);
     } catch (error) {
       if (error instanceof GuestPlaybackQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.data });

@@ -64,6 +64,7 @@ export type EmailConfig = {
 };
 
 import type { PublicUserPermissions } from "../userPermissionStore";
+import { getPlaybackQualityPolicy, type PlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 
 export type BootstrapConfig = {
   version: string;
@@ -73,6 +74,7 @@ export type BootstrapConfig = {
   musicSources?: PublicMusicSources;
   batchDownload?: BatchDownloadPolicyConfig;
   userPermissions?: PublicUserPermissions;
+  playbackQuality?: PlaybackQualityPolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -775,6 +777,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       endpoints: projectMusicEndpoints(managedSources, endpoints),
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
+      playbackQuality: getPlaybackQualityPolicy(),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
