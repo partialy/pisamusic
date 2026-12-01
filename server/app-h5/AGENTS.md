@@ -53,4 +53,4 @@
 - `/checkin`：每日签到（`CheckinPage.tsx`）
 - `/checkin/history`：签到记录流水（`CheckinHistoryPage.tsx`）
 - `/redeem`：兑换码中心（`RedeemPage.tsx` / `useRedeem.ts`），规则读取动态配置 `redeem_rule`（HTML），兑换通过宿主系统接口代理；后台预览不消耗真实兑换码。
-- 音质说明通过宿主代理读取 /api/config/h5-music-sources，展示启用音源及后台配置音质；Admin 授权预览和独立 DEV 可直读固定公开配置。脱敏启动配置使用 /api/config/h5-bootstrap。
+- 音质说明通过宿主代理读取 /api/config/h5-music-sources，展示启用音源及后台配置音质；Admin 授权预览和独立 DEV 可直读固定公开配置。新增业务按需提供独立接口，并通过 Admin 授权。

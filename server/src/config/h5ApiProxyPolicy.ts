@@ -33,7 +33,6 @@ const initialEndpoints: H5ApiEndpointRule[] = [
   { method: "GET", path: "/api/config/h5-music-sources", auth: "none", enabled: true },
   { method: "GET", path: "/api/config/h5-nav", auth: "none", enabled: true },
   { method: "GET", path: "/api/config/announcements", auth: "none", enabled: true },
-  { method: "GET", path: "/api/config/h5-bootstrap", auth: "none", enabled: true },
 ];
 
 export function defaultH5ApiProxyPolicy(): H5ApiProxyPolicy {

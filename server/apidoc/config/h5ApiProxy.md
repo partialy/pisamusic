@@ -52,13 +52,9 @@ const announcements = await requestHostSystemApi<Notice[]>({
   method: "GET",
   path: "/api/config/announcements",
 });
-const config = await requestHostSystemApi({
-  method: "GET",
-  path: "/api/config/h5-bootstrap",
-});
 ```
 
-原始 `/api/config/bootstrap` 不允许通过 H5 代理：其包含网关签名等原生运行配置。专用 `GET /api/config/h5-bootstrap` 显式投影 version、updatedAt、音源能力（不含内部地址）、音质 key/label 和匿名下载权限；不包含 gatewaySign、原生 endpoints 或内部音乐服务配置。维护时返回标准失败响应。新增其他公开字段须显式审查。
+原始 `/api/config/bootstrap` 不允许通过 H5 代理：其包含网关签名等原生运行配置。不额外提供 H5 聚合启动接口。新增业务按需设计独立接口，完成数据及权限审查后再由 Admin 授权。
 
 宿主仅接受自身注册的当前 HTTPS 主 Frame，网络代理授权独立于原生动作、脱敏账号和其他宿主能力。PM 数据通道 `PisaHostData` / `PisaDiscoverHost`，Yixi 沙箱 preload + Main IPC。H5 SDK 统一处理 Promise、历史回调和 JSON 响应。禁止跨来源重定向、凭证/自定义 Header/绝对 URL 传入。请求 JSON 64 KiB，响应 wire body 2 MiB，宿主请求超时 15 秒；只允许 GET 在 401 时刷新凭证并重试，POST 不自动重放。
 
