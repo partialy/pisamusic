@@ -1,11 +1,12 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Alert,Button,Card,Input,Modal,Select,Space,Switch,Table,Tag,Tooltip,Typography,message} from "antd";
-import {DeleteOutlined,EditOutlined,EyeOutlined,PlusOutlined,ReloadOutlined,UnorderedListOutlined} from "@ant-design/icons";
+import {DeleteOutlined,EditOutlined,EyeOutlined,PlusOutlined,ReloadOutlined,UnorderedListOutlined,FileTextOutlined} from "@ant-design/icons";
 import type {ColumnsType} from "antd/es/table";
 import {getFaq,listFaqs,removeFaq,setFaqVisible} from "../api/faqs";
-import type {FaqDetail,FaqFilters,FaqSummary} from "../types/faq";
+import type {FaqDetail,FaqFilters,FaqSummary,FaqBatchDraft} from "../types/faq";
 import {FaqEditModal} from "../components/faqs/FaqEditModal";
 import {FaqBatchEditModal} from "../components/faqs/FaqBatchEditModal";
+import {FaqMarkdownImportModal} from "../components/faqs/FaqMarkdownImportModal";
 import {clearFaqBatchSession,readFaqBatchSession,type FaqBatchSession} from "../utils/faqBatch";
 import {FaqContentPreview} from "../components/faqs/FaqContentPreview";
 import {adminCardClasses,MODAL_BODY_SCROLL_CLASS,MODAL_WIDTH} from "../constants/theme";
@@ -13,7 +14,7 @@ import {ModalTitle} from "../components/ui/ModalTitle";
 const INITIAL:FaqFilters={offset:0,limit:20,keyword:"",type:"all",visible:"all"};
 export default function FaqManagementPage(){
   const [filters,setFilters]=useState(INITIAL),[keyword,setKeyword]=useState(""),[items,setItems]=useState<FaqSummary[]>([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(""),[editing,setEditing]=useState<{item?:FaqDetail}|null>(null),[preview,setPreview]=useState<FaqDetail|null>(null),[busy,setBusy]=useState("");
-  const [batch,setBatch]=useState<{mode:"manual"|"import";restored?:FaqBatchSession}|null>(null),[recoverable,setRecoverable]=useState(()=>readFaqBatchSession());
+  const [batch,setBatch]=useState<{mode:"manual"|"import";restored?:FaqBatchSession;initialDrafts?:FaqBatchDraft[]}|null>(null),[recoverable,setRecoverable]=useState(()=>readFaqBatchSession()),[importing,setImporting]=useState(false);
   function openBatch(){if(recoverable){setBatch({mode:recoverable.mode,restored:recoverable});}else setBatch({mode:"manual"});}
   const generation=useRef(0);
   const load=useCallback(async()=>{const id=++generation.current;setLoading(true);setError("");try{const page=await listFaqs(filters);if(id===generation.current){setItems(page.list);setTotal(page.total);if(!page.list.length&&filters.offset>0&&page.total<=filters.offset)setFilters(prev=>({...prev,offset:Math.max(0,Math.floor(Math.max(0,page.total-1)/prev.limit)*prev.limit)}));}}catch(e){if(id===generation.current)setError(e instanceof Error?e.message:"加载失败");}finally{if(id===generation.current)setLoading(false);}},[filters]);
@@ -34,12 +35,13 @@ export default function FaqManagementPage(){
     <Space wrap><Input.Search allowClear value={keyword} maxLength={100} onChange={e=>{setKeyword(e.target.value);if(!e.target.value)setFilters(prev=>({...prev,keyword:"",offset:0}));}} onSearch={search} placeholder="搜索标题或正文" style={{width:260}}/>
     <Select value={filters.type} onChange={type=>setFilters(p=>({...p,type,offset:0}))} options={[{label:"全部类型",value:"all"},{label:"文字",value:"text"},{label:"图文",value:"article"}]} style={{width:120}}/>
     <Select value={filters.visible} onChange={visible=>setFilters(p=>({...p,visible,offset:0}))} options={[{label:"全部状态",value:"all"},{label:"显示中",value:"true"},{label:"已隐藏",value:"false"}]} style={{width:120}}/></Space>
-    <Space wrap><Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>void load()}>刷新</Button><Button icon={<UnorderedListOutlined/>} onClick={openBatch}>批量添加</Button><Button type="primary" icon={<PlusOutlined/>} onClick={()=>setEditing({})}>新增问题</Button></Space>
+    <Space wrap><Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>void load()}>刷新</Button><Button icon={<UnorderedListOutlined/>} onClick={openBatch}>批量添加</Button><Button icon={<FileTextOutlined/>} onClick={()=>{if(recoverable){openBatch();void message.info("请先处理已暂存的批量草稿");}else setImporting(true);}}>文件导入</Button><Button type="primary" icon={<PlusOutlined/>} onClick={()=>setEditing({})}>新增问题</Button></Space>
     </div></Card>
     {recoverable&&!batch&&<Alert type="info" showIcon message="本标签页有未完成的批量编辑" action={<Space><Button size="small" onClick={openBatch}>恢复草稿</Button><Button size="small" onClick={()=>Modal.confirm({title:"放弃暂存草稿？",content:"已经保存的问题不会回滚。",onOk:()=>{clearFaqBatchSession();setRecoverable(null);}})}>放弃</Button></Space>}/>}
     {error&&<Alert type="error" showIcon message={error}/>}
     <Card className={adminCardClasses} size="small"><Table rowKey="id" size="middle" bordered loading={loading} columns={columns} dataSource={items} scroll={{x:760}} locale={{emptyText:"暂无常见问题"}} pagination={{total,current:Math.floor(filters.offset/filters.limit)+1,pageSize:filters.limit,showSizeChanger:true,showTotal:n=>"共 "+n+" 条",onChange:(page,limit)=>setFilters(prev=>({...prev,offset:(page-1)*limit,limit}))}}/></Card>
-    {batch&&<FaqBatchEditModal mode={batch.mode} restored={batch.restored} onClose={()=>{setBatch(null);setRecoverable(readFaqBatchSession());}} onSaved={()=>void load()}/>}
+    {importing&&<FaqMarkdownImportModal onClose={()=>setImporting(false)} onParsed={drafts=>{setImporting(false);setBatch({mode:"import",initialDrafts:drafts});}}/>}
+    {batch&&<FaqBatchEditModal mode={batch.mode} restored={batch.restored} initialDrafts={batch.initialDrafts} onClose={()=>{setBatch(null);setRecoverable(readFaqBatchSession());}} onSaved={()=>void load()}/>}
     {editing&&<FaqEditModal item={editing.item} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);void load();}}/>}
     {preview&&<Modal open title={<ModalTitle title={preview.title} icon={<EyeOutlined/>}/>} width={MODAL_WIDTH.lg} onCancel={()=>setPreview(null)} footer={<Button onClick={()=>setPreview(null)}>关闭</Button>}><div className={MODAL_BODY_SCROLL_CLASS}><FaqContentPreview type={preview.type} answerHtml={preview.answerHtml} blocks={preview.content?.blocks??[]}/></div></Modal>}
   </div>;

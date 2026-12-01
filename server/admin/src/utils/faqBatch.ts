@@ -15,7 +15,8 @@ export function faqDraftError(draft:FaqBatchDraft):string{
   return "";
 }
 export function batchBytes(items:FaqBatchDraft[]):number{
-  return new TextEncoder().encode(JSON.stringify({items})).byteLength;
+  // 按最坏情况包含全部待核对标识，为实际请求保留足够空间。
+  return new TextEncoder().encode(JSON.stringify({items,verifyOnlyIds:items.map(item=>item.id)})).byteLength;
 }
 export function splitFaqBatches(items:FaqBatchDraft[],maxItems=FAQ_BATCH_MAX_ITEMS):FaqBatchDraft[][]{
   if(!Number.isInteger(maxItems)||maxItems<1||maxItems>FAQ_BATCH_MAX_ITEMS)throw new Error("批次大小不合法");

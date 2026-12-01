@@ -79,7 +79,8 @@ export function FaqBatchEditModal({mode,initialDrafts,restored,onClose,onSaved}:
         updateRows(prior.map(row=>ids.has(row.draft.id)?{draft:payloads.get(row.draft.id)!,status:"uncertain",message:"保存结果待确认"}:row));
         try{
           changed=true; // 即使响应丢失，也可能已有记录写入。
-          const result=await batchCreateFaqs(batch);
+          const verifyOnlyIds=prior.filter(row=>ids.has(row.draft.id)&&row.status==="uncertain").map(row=>row.draft.id);
+          const result=await batchCreateFaqs(batch,verifyOnlyIds);
           const next=applyFaqBatchResult(rowsRef.current,batch,result);
           updateRows(next);
           if(next.some(row=>ids.has(row.draft.id)&&row.status==="uncertain")){setNotice("部分保存结果待确认，已暂停后续提交。请重试核对原请求。");break;}
@@ -88,7 +89,7 @@ export function FaqBatchEditModal({mode,initialDrafts,restored,onClose,onSaved}:
             updateRows(rowsRef.current.map(row=>ids.has(row.draft.id)?prior.find(r=>r.draft.id===row.draft.id)!:row));
             setMaxItems(1);setNotice("请求体超过服务器限制，已暂停；再次保存将按单条提交。");
           }else{
-            setNotice(error instanceof FaqApiError&&error.status===401?"登录已失效，重新登录后可恢复本标签页草稿。":"请求未确认，已暂停后续提交。再次保存将使用原标识核对，不会覆盖已有记录。");
+            setNotice(error instanceof FaqApiError&&error.status===401?"登录已失效，重新登录后可恢复本标签页草稿。":"请求未确认，已暂停后续提交。再次保存将只核对待确认记录，不会自动新建或覆盖。");
           }
           break;
         }
@@ -125,7 +126,7 @@ export function FaqBatchEditModal({mode,initialDrafts,restored,onClose,onSaved}:
         <div className="min-w-0 space-y-3">
           {current?<><Space wrap><Button size="small" icon={<ArrowUpOutlined/>} disabled={saving||rows[0]?.draft.id===selected} onClick={()=>move(-1)}>上移</Button><Button size="small" icon={<ArrowDownOutlined/>} disabled={saving||rows.at(-1)?.draft.id===selected} onClick={()=>move(1)}>下移</Button><Button size="small" danger icon={<DeleteOutlined/>} disabled={saving||current.status==="saved"} onClick={remove}>移除</Button></Space>
             {current.message&&<Alert type={current.status==="uncertain"?"warning":"error"} showIcon message={current.message}/>}
-            {current.status==="uncertain"&&<Typography.Text type="secondary">待确认问题暂不可编辑。再次保存以原内容核对；已成功记录不会重复创建。</Typography.Text>}
+            {current.status==="uncertain"&&<Typography.Text type="secondary">待确认问题暂不可编辑。再次保存先核对原记录，不会新建；未查到记录时须确认后再保存。</Typography.Text>}
             {current.status==="conflict"&&<Typography.Text type="secondary">同一标识已有不同内容，请核对主列表；不能在此覆盖。可移除该草稿。</Typography.Text>}
             <FaqBasicFields draft={current.draft} disabled={!editable} onChange={patch}/>
             <FaqTextEditor draft={current.draft} disabled={!editable} onChange={answerHtml=>patch({answerHtml})}/>

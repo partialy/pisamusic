@@ -13,7 +13,7 @@ const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringif
 export function listFaqs(filters:FaqFilters){const query=new URLSearchParams(Object.entries(filters).map(([k,v])=>[k,String(v)]));return request<FaqPage<FaqSummary>>("?"+query);}
 export const getFaq=(id:string)=>request<FaqDetail>("/"+encodeURIComponent(id));
 export const saveFaq=(draft:FaqDraft)=>request<FaqDetail>(draft.expectedUpdatedAt===undefined?"":"/"+encodeURIComponent(draft.id),json(draft.expectedUpdatedAt===undefined?"POST":"PUT",draft));
-export const batchCreateFaqs=(items:FaqBatchDraft[])=>request<FaqBatchResult>("/batch",{...json("POST",{items}),signal:AbortSignal.timeout(45000)});
+export const batchCreateFaqs=(items:FaqBatchDraft[],verifyOnlyIds:string[]=[])=>request<FaqBatchResult>("/batch",{...json("POST",{items,verifyOnlyIds}),signal:AbortSignal.timeout(45000)});
 export const setFaqVisible=(id:string,visible:boolean,expectedUpdatedAt:number)=>request<{id:string;visible:boolean;updatedAt:number}>("/"+encodeURIComponent(id)+"/visible",json("PATCH",{visible,expectedUpdatedAt}));
 export const removeFaq=(id:string,expectedUpdatedAt:number)=>request<{id:string}>("/"+encodeURIComponent(id),json("DELETE",{expectedUpdatedAt}));
 export const discardFaqImages=(faqId:string,fileIds:string[])=>request<{accepted:boolean}>("/images/discard",json("POST",{faqId,fileIds}));
