@@ -145,7 +145,7 @@ async function open(target: Song | null | undefined) {
   directory.value = settingStore.local.downloadDirectory;
   qualityKey.value = normalizeQualityKeyForAccess(
     target.source,
-    player.getPreferredQualityKey(target.source),
+    player.getPreferredQualityKey(target.source, true),
     access,
     runtimeConfig.bootstrapSnapshot,
     true,

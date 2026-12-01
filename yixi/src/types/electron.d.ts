@@ -247,6 +247,7 @@ type BootstrapMusicSources = {
 };
 
 type BootstrapConfig = {
+  playbackQuality?: { nonVipQualityCount?: number };
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
@@ -932,6 +933,7 @@ type ElectronIpcApi = {
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
   resolveMusicUrl: <T = any>(payload: MusicUrlParams) => Promise<T>;
+  onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => () => void;
   onGuestPlaybackQuota: (callback: (failure: import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure & { cacheKey: string }) => void) => () => void;
   resolvePlayableUrl: (track: TrackSnapshot | {
     source: PlayableMusicSource;
@@ -942,7 +944,7 @@ type ElectronIpcApi = {
     quality?: string;
     br?: number;
     level?: string;
-  }) => Promise<string | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure>;
+  }) => Promise<{ url: string; qualityKey?: string } | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure>;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
   qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
   qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;

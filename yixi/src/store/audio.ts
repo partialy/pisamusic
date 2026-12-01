@@ -59,6 +59,7 @@ type AudioStateSnapshot = {
 type InitPlayerOptions = {
   autoPlay?: boolean;
   seek?: number;
+  qualityKey?: string;
 };
 
 /**
@@ -96,6 +97,9 @@ export const useAudioStore = defineStore("audio", () => {
   const loading = ref(false); // 音频加载状态
   const firstPlay = ref(true);
   const qualityPreference = ref<PlaybackQualityPreference>({});
+  const currentEffectiveQualityKey = ref<string>();
+  let lastPlaybackPolicyRefresh = 0;
+  let policyRecoveryInFlight = false;
 
   // 私有变量 - 用于更新播放进度的定时器
   // @ts-ignore
@@ -200,6 +204,7 @@ export const useAudioStore = defineStore("audio", () => {
   const initPlayer = (url: string, options: InitPlayerOptions = {}): void => {
     cancelCommentVoice();
     destroyPlayer(); // 先销毁现有的播放器
+    currentEffectiveQualityKey.value = options.qualityKey;
 
     const autoPlay = options.autoPlay ?? true;
     const seekTo = Math.max(0, options.seek ?? 0);
@@ -268,12 +273,14 @@ export const useAudioStore = defineStore("audio", () => {
       }, // 跳转时的处理
       onloaderror: () => {
         if (toRaw(player.value) !== instance) return;
+        if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
       },
       onplayerror: () => {
         if (toRaw(player.value) !== instance) return;
+        if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
         pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
@@ -359,7 +366,8 @@ export const useAudioStore = defineStore("audio", () => {
           window.$message?.info?.("当前音源暂不可播放");
           return;
         }
-        song.url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source));
+        let effectiveKey: string | undefined;
+        song.url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source), key => { effectiveKey = key; });
         if (requestGeneration !== playRequestGeneration) {
           electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
           return;
@@ -381,13 +389,18 @@ export const useAudioStore = defineStore("audio", () => {
         duration.value = 0;
         currentSong.value = song;
         recordPlayHistory(song);
-        initPlayer(song.url); // 初始化播放器并加载歌曲
+        initPlayer(song.url, { qualityKey: effectiveKey }); // 初始化播放器并加载歌曲
         // 先卸载旧播放器，再发布包含 main 预留 token 的瞬时 DTO；持久化仍走裁剪 DTO。
         electronAPI.changeCurrentSong({ ...normalizeSong(song), url: song.url });
         shouldSignalPlay = true;
         return;
       }
 
+      if (currentSong.value && !isCurrentPlaybackQualityAllowed()) {
+        await recoverCurrentQuality(true);
+        return;
+      }
+      if (currentSong.value && !player.value) { await play(currentSong.value); return; }
       if (player.value) {
         if (shouldAttachAudioAnalyser()) {
           void audioAnalyser.resume();
@@ -664,7 +677,7 @@ export const useAudioStore = defineStore("audio", () => {
     }
     const access = currentAccessLevel();
     if (!isQualityKeyAllowed(option.source, option.key, access, runtimeConfig.bootstrapSnapshot)) {
-      window.$message.warning("当前音质需要更高权限");
+      window.$message.warning("当前音质仅下载");
       return false;
     }
 
@@ -674,15 +687,17 @@ export const useAudioStore = defineStore("audio", () => {
     const previousUrl = song.url;
     loading.value = true;
     try {
-      const nextUrl = await getPlayableUrlByMusicApi(song, option.key);
+      let effectiveKey: string | undefined;
+      const nextUrl = await getPlayableUrlByMusicApi(song, option.key, key => { effectiveKey = key; });
       if (requestGeneration !== playRequestGeneration) return false;
       if (!nextUrl) throw new Error("play url is empty");
-      await setPreferredQualityKey(option.source, option.key);
+      if (effectiveKey === option.key) await setPreferredQualityKey(option.source, option.key);
       if (requestGeneration !== playRequestGeneration) return false;
       const nextSong = { ...song, url: nextUrl };
       currentSong.value = nextSong;
       replaceSongInPlaylist(nextSong);
-      initPlayer(nextUrl, { autoPlay: shouldResume, seek: position });
+      initPlayer(nextUrl, { autoPlay: shouldResume, seek: position, qualityKey: effectiveKey });
+      if (effectiveKey !== option.key) { window.$message.info("播放音质已自动调整"); return false; }
       window.$message.success(`已切换到 ${option.shortLabel}`);
       return true;
     } catch (error) {
@@ -704,14 +719,14 @@ export const useAudioStore = defineStore("audio", () => {
     }
   };
 
-  const getPreferredQualityKey = (source?: Song["source"]) => {
+  const getPreferredQualityKey = (source?: Song["source"], forDownload = false) => {
     if (!source || !isQualitySource(source)) return undefined;
     const access = currentAccessLevel();
     const saved = qualityPreference.value[source];
-    if (!saved && source !== "kg" && source !== "wy" && source !== "cloud") {
+    if ((forDownload || access === "vip") && !saved && source !== "kg" && source !== "wy" && source !== "cloud") {
       return undefined;
     }
-    return normalizeQualityKeyForAccess(source, saved, access, runtimeConfig.bootstrapSnapshot);
+    return normalizeQualityKeyForAccess(source, saved, access, runtimeConfig.bootstrapSnapshot, forDownload);
   };
 
   const setPreferredQualityKey = async (source: QualitySource, qualityKey: string) => {
@@ -726,6 +741,57 @@ export const useAudioStore = defineStore("audio", () => {
     qualityPreference.value = nextPreference;
     await electronAPI.setSetting(PLAYBACK_QUALITY_SETTING_KEY, nextPreference, 1);
   };
+
+  const isCurrentPlaybackQualityAllowed = () => {
+    const song = currentSong.value;
+    if (!song || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
+    return isQualityKeyAllowed(song.source, currentEffectiveQualityKey.value, currentAccessLevel(), runtimeConfig.bootstrapSnapshot);
+  };
+
+  const recoverCurrentQuality = async (autoPlay: boolean) => {
+    const song = currentSong.value;
+    if (!song || !isQualitySource(song.source) || song.source === "cloud" || policyRecoveryInFlight) return;
+    const position = currentTime.value;
+    const generation = ++playRequestGeneration;
+    policyRecoveryInFlight = true;
+    pendingStart = false;
+    player.value?.pause();
+    destroyPlayer();
+    isPlaying.value = false;
+    electronAPI.isPlaying(false);
+    loading.value = true;
+    try {
+      let effectiveKey: string | undefined;
+      const url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source), key => { effectiveKey = key; });
+      if (generation !== playRequestGeneration || currentSong.value !== song) return;
+      if (!url || !effectiveKey || !isQualityKeyAllowed(song.source, effectiveKey, currentAccessLevel(), runtimeConfig.bootstrapSnapshot)) {
+        showLimitedWarning("播放音质策略已变化，请重新播放");
+        return;
+      }
+      const nextSong = { ...song, url };
+      currentSong.value = nextSong;
+      replaceSongInPlaylist(nextSong);
+      initPlayer(url, { autoPlay, seek: position, qualityKey: effectiveKey });
+    } catch (error) {
+      if (generation === playRequestGeneration && error instanceof GuestPlaybackQuotaError) presentGuestPlaybackQuota(error.failure);
+    } finally {
+      policyRecoveryInFlight = false;
+      if (generation === playRequestGeneration) loading.value = false;
+    }
+  };
+
+  const refreshPlaybackQualityPolicy = async () => {
+    if (Date.now() - lastPlaybackPolicyRefresh < 60_000) return;
+    lastPlaybackPolicyRefresh = Date.now();
+    const bootstrap = await electronAPI.refreshUserPermissions?.().catch(() => null);
+    if (bootstrap) runtimeConfig.applyBootstrap(bootstrap);
+  };
+
+  watch(() => [currentAccessLevel(), runtimeConfig.nonVipQualityCount, runtimeConfig.musicSources], () => {
+    if (loading.value || policyRecoveryInFlight || isCurrentPlaybackQualityAllowed()) return;
+    void recoverCurrentQuality(isPlaying.value || pendingStart);
+  }, { deep: true });
+  window.addEventListener("focus", () => { void refreshPlaybackQualityPolicy(); });
 
   // 私有方法
 
@@ -755,6 +821,8 @@ export const useAudioStore = defineStore("audio", () => {
   const updateCurrentTime = (): void => {
     if (player.value) {
       currentTime.value = player.value.seek();
+      if (!loading.value && !policyRecoveryInFlight && !isCurrentPlaybackQualityAllowed()) void recoverCurrentQuality(isPlaying.value || pendingStart);
+      else if (isPlaying.value) void refreshPlaybackQualityPolicy();
     }
   };
 
@@ -792,6 +860,7 @@ export const useAudioStore = defineStore("audio", () => {
     cancelCommentVoice();
     pendingStart = false;
     stopProgressUpdate();
+    currentEffectiveQualityKey.value = undefined;
     if (player.value) {
       player.value.off(); // 移除所有事件监听
       player.value.stop(); // 停止播放
@@ -1045,6 +1114,27 @@ export const useAudioStore = defineStore("audio", () => {
     return `${song.source}:${song.id}`;
   };
 
+  electronAPI.onPlaybackQualityChanged?.(change => {
+    const song = currentSong.value;
+    if (!song || loading.value || policyRecoveryInFlight || song.url !== "pisacache://media/" + change.cacheKey || !isQualitySource(song.source)) return;
+    const generation = ++playRequestGeneration;
+    const shouldResume = isPlaying.value || pendingStart;
+    const position = currentTime.value;
+    pendingStart = false;
+    destroyPlayer();
+    isPlaying.value = false;
+    electronAPI.isPlaying(false);
+    void (async () => {
+      const bootstrap = await electronAPI.refreshUserPermissions?.().catch(() => null);
+      if (generation !== playRequestGeneration || currentSong.value !== song) return;
+      if (bootstrap) runtimeConfig.applyBootstrap(bootstrap);
+      if (!isQualityKeyAllowed(song.source as QualitySource, change.qualityKey, currentAccessLevel(), runtimeConfig.bootstrapSnapshot)) return;
+      const nextSong = { ...song, url: change.url };
+      currentSong.value = nextSong;
+      replaceSongInPlaylist(nextSong);
+      initPlayer(change.url, { autoPlay: shouldResume, seek: position, qualityKey: change.qualityKey });
+    })();
+  });
   electronAPI.onGuestPlaybackQuota?.(failure => {
     if (currentSong.value?.url !== "pisacache://media/" + failure.cacheKey) return;
     pause();
@@ -1067,6 +1157,7 @@ export const useAudioStore = defineStore("audio", () => {
     repeatMode,
     loading,
     qualityPreference,
+    currentEffectiveQualityKey,
 
     // Getters
     progress,

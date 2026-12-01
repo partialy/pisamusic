@@ -106,7 +106,7 @@
 - 播放和下载由 main 统一通过 Server 取链代理，下载预检后保存批次及任务 ID，每次成功下载取链独立扣次。旧本地任务缺少批次时重新预检，不保留直连回退。renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
 
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
-- 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
+- 播放与下载音质分离：游客、普通用户及已过期会员按 Bootstrap `playbackQuality.nonVipQualityCount`（默认 1，范围 1~4）取音源目录前 N 档，WY 统一 level，SODA 试听不计入正常档位，超限回退第一档；播放菜单禁用项显示锁图标及“仅下载”。有效 VIP、下载、本地及网盘维持各自原有规则，播放自动回退不覆盖偏好。Electron 主进程在缓存读、源站取链、流式传输及缓存持久化前校验音质与路由；使用 `X-PM-Playback-Quality` 确定缓存键及 UI 生效档位，新版本键隔离旧缓存，降档重新绑定不混写。即使关闭媒体缓存也通过受控协议在线播放，不写入缓存。非会员 WY level 请求不带 PC 固定 realIP，与 Android 请求一致；实际回源及账号切换、一起听等设备联调待验收。
 - PisaMusic VIP 只允许在桌面端 Header 昵称尾部显示金色斜体方块 `V`，并在 `/user/profile` 为有效 VIP 显示“特权到期时间”；不得扩展为等级名称、会员中心或其他 VIP 标识。有效性统一实时判断 `vip === true && vipExpiresAt > Date.now()`，`vipLevel` 仅在内部持久化供批量下载上限等本地权益匹配使用。
 - 批量下载由启动配置 `bootstrap.batchDownload`（经 `useRuntimeConfigStore.batchDownloadPolicy` 同步）结合 `src/batch/batchDownloadPolicy.ts` 本地校验：`BatchActionBar.vue` 中未登录用户的“下载”按钮置灰（`.is-dimmed` 且保持可点击），点击提示“该功能需登录使用”并打开登录弹窗（单曲下载仍允许走游客配额）；已登录用户按实际需下载数（`planBatchDownloads(songs).count`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出时提示“为防止触发接口限流，单次下载最多n首！”并阻断打开弹窗/入队；超过 100 首且未超当前 VIP 上限时保留二次确认复选框。
 - `music:resolve-playable-url` 支持 `qualityKey`；KG/WY 播放取链统一使用对应 proxy 地址且不注入 Cookie（无论是否登录第三方账号）；renderer 不直接持有 service URL 或 Cookie。

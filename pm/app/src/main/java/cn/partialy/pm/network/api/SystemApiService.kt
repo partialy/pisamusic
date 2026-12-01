@@ -88,7 +88,7 @@ interface SystemApiService {
         @Path("source") source: String,
         @HeaderMap headers: Map<String, String>,
         @Body body: MusicLinkPlayRequest,
-    ): MusicServiceResponse<String>
+    ): Response<MusicServiceResponse<String>>
 
     @POST("api/music/v2/cloud/song/url?purpose=play")
     suspend fun getCloudPlaybackLink(
@@ -116,21 +116,21 @@ interface SystemApiService {
         @HeaderMap headers: Map<String, String>,
         @Query("hash") hash: String,
         @Query("quality") quality: String,
-    ): KgSongUrlResponse
+    ): Response<KgSongUrlResponse>
 
     @GET("api/music/v2/wy/song/url?purpose=play")
     suspend fun getWyPlaybackLink(
         @HeaderMap headers: Map<String, String>,
         @Query("id") id: String,
         @Query("br") bitrate: Int,
-    ): WySongUrlResponse
+    ): Response<WySongUrlResponse>
 
     @GET("api/music/v2/wy/song/url/v1?purpose=play")
     suspend fun getWyLevelPlaybackLink(
         @HeaderMap headers: Map<String, String>,
         @Query("id") id: String,
         @Query("level") level: String,
-    ): WySongUrlResponse
+    ): Response<WySongUrlResponse>
 
     @POST("api/playlist-covers/upload-token")
     suspend fun coverUploadToken(@Header("Authorization") authorization: String,

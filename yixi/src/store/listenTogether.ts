@@ -759,8 +759,9 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
   ): Promise<boolean> {
     const seq = ++loadSeq;
     let url = "";
+    let qualityKey: string | undefined;
     try {
-      url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source));
+      url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source), key => { qualityKey = key; });
     } catch (error) {
       if (error instanceof GuestPlaybackQuotaError) { if (seq === loadSeq) presentGuestPlaybackQuota(error.failure); return false; }
       void reportError(error, {
@@ -781,6 +782,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
     audio.initPlayer(url, {
       autoPlay: options.autoPlay,
       seek: protocolMsToPlayerSeconds(options.seekMs ?? 0),
+      qualityKey,
     });
     return true;
   }

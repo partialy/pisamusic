@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Spin, message } from "antd";
 import { fetchTierPolicies, saveTierPolicies } from "../../api/songDownloads";
+import PlaybackQualityPolicySection from "../../components/songPlayback/PlaybackQualityPolicySection";
 import GuestPlaybackPolicySection from "../../components/songPlayback/GuestPlaybackPolicySection";
 import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
 import type { AdminTierPoliciesPayload } from "../../types/songDownloads";
@@ -51,6 +52,7 @@ export default function DownloadQuotaPage() {
   return (
     <div className="space-y-4">
     <GuestPlaybackPolicySection />
+    <PlaybackQualityPolicySection />
     <TierPoliciesSection
       policies={policies}
       saving={saving}

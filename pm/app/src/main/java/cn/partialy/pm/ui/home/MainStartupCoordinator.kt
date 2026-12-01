@@ -236,6 +236,8 @@ class MainStartupCoordinator(
 
     fun onResume() {
         appUpdateInstaller.retryPendingInstall()
+        val token = cn.partialy.pm.network.auth.AccountSessionStore.read(activity).token.ifBlank { null }
+        configManager.refreshUserPermissionsInBackground(token)
     }
 
     fun onDestroy() {

@@ -114,7 +114,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         if (!MusicSourceRuntime.can(type, MusicCapability.QUALITY)) return
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = playbackOptionsForSongType(type)
+            val options = cn.partialy.pm.model.MusicQualityAccessPolicy.playbackOptions(type, access)
             val currentChoice = effectivePlaybackQualityChoice(this@PlaybackSettingsActivity, type, access)
             val selected = showDownloadQualityPicker(
                 context = this@PlaybackSettingsActivity,
@@ -125,8 +125,9 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     qualitySourceDisplayName(this@PlaybackSettingsActivity, type),
                 ),
                 selectedQualityKey = currentChoice?.toPlaybackQualityKey(),
-                onRestrictedOptionClick = { openQualityRestrictionAction(access) },
+
             ) ?: return@launch
+            if (!cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(type, selected.choice, readMusicQualityAccessState())) return@launch
             SettingsPrefs.setPlaybackQualityKey(
                 this@PlaybackSettingsActivity,
                 type,

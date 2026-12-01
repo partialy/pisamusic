@@ -40,6 +40,7 @@ import {
   normalizeMusicUrlParamsForCurrentAccount,
   normalizePlayableTrackForCurrentAccount,
   type CanonicalMusicUrlParams,
+  getCurrentQualityAccessLevel,
 } from "./qualityAccess";
 import type {
   DynamicCoverParams,
@@ -61,14 +62,14 @@ import type {
 
 const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
   apple: ["preview"],
-  jamendo: [null, "standard"],
-  joox: [null, "standard"],
-  qq: ["standard", null],
-  soda: ["high", "higher", "standard", "lossless", "hires", "spatial", "preview", null],
-  migu: ["high", "standard", "lossless", "hires", "spatial", "master", "low", null],
-  qianqian: ["high", "standard", "lossless", "low", null],
-  fivesing: ["high", "higher", "standard", null],
-  bilibili: ["high", "standard", "low", null],
+  jamendo: ["standard"],
+  joox: ["standard"],
+  qq: ["standard"],
+  soda: ["high", "higher", "standard", "lossless", "hires", "spatial", "preview"],
+  migu: ["high", "standard", "lossless", "hires", "spatial", "master", "low"],
+  qianqian: ["high", "standard", "lossless", "low"],
+  fivesing: ["high", "higher", "standard"],
+  bilibili: ["high", "standard", "low"],
 };
 
 export async function searchMusic(params: MusicSearchParams) {
@@ -177,7 +178,7 @@ export async function resolveMusicUrl(params: MusicUrlParams) {
   return resolveCanonicalMusicUrl(canonicalParams);
 }
 
-async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
+async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams, onQuality?: (key: string) => void) {
   if (params.source === "cloud") {
     return getCloudMusicPlayUrl(params.id);
   }
@@ -187,14 +188,14 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
 
   switch (params.source) {
     case "kg":
-      return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" });
+      return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" }, onQuality);
     case "wy":
       return quality?.level
-        ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, realIP: WY_PLAYBACK_REAL_IP })
-        : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP });
+        ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, ...(getCurrentQualityAccessLevel() === "vip" ? { realIP: WY_PLAYBACK_REAL_IP } : {}) }, onQuality)
+        : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP }, onQuality);
     case "kw":
       return {
-        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play" }),
+        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play", onQuality }),
       };
     default: {
       if (isTrialMusicSource(params.source)) {
@@ -202,7 +203,7 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams) {
           params.source,
           params.id,
           quality?.quality,
-          sanitizeMusicServiceExtra(params.source, params.musicServiceExtra),
+          sanitizeMusicServiceExtra(params.source, params.musicServiceExtra), onQuality,
         );
         return { url };
       }
@@ -421,7 +422,7 @@ export async function getDynamicCover(params: DynamicCoverParams) {
   );
 }
 
-export async function resolvePlayableUrl(track: PlayableTrackPayload) {
+export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
   if (track.source === "local") {
     const resolved = resolveLocalTrack(track as import("../database/types").TrackSnapshot, captureAccountLibrary().repo);
     if (resolved.playable !== true || !resolved.filePath) return "";
@@ -453,7 +454,7 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload) {
     br: canonicalTrack.br,
     level: canonicalTrack.level,
     musicServiceExtra: canonicalTrack.musicServiceExtra,
-  });
+  }, onQuality);
 
   switch (canonicalTrack.source) {
     case "cloud":
@@ -474,11 +475,12 @@ async function resolveTrialMusicUrl(
   id: string,
   explicitQuality: string | undefined,
   songExtra?: Record<string, string>,
+  onQuality?: (key: string) => void,
 ): Promise<string> {
   if (explicitQuality) {
     return getMusicServiceUrl(source, id, explicitQuality, {
       capability: "play",
-      songExtra,
+      songExtra, onQuality,
     });
   }
   const order = MS_AUTO_ORDER[source] ?? [null];
@@ -487,7 +489,7 @@ async function resolveTrialMusicUrl(
     try {
       const url = await getMusicServiceUrl(source, id, quality, {
         capability: "play",
-        songExtra,
+        songExtra, onQuality,
       });
       if (url) return url;
     } catch (error) {

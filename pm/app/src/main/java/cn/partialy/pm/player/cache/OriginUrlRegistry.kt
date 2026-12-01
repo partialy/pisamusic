@@ -32,6 +32,7 @@ class OriginUrlRegistry private constructor(
     private val routeIdentity: (OriginUrlDescriptor) -> Any?,
     private val nowMillis: () -> Long,
     private val ttlMillis: Long,
+    private val allowed: (OriginUrlDescriptor) -> Boolean = { true },
 ) {
     @Inject
     constructor(playUrlGetter: PlayUrlGetter) : this(
@@ -48,6 +49,7 @@ class OriginUrlRegistry private constructor(
         routeIdentity = { descriptor -> playUrlGetter.originRouteIdentity(descriptor.song) },
         nowMillis = System::currentTimeMillis,
         ttlMillis = DEFAULT_TTL_MILLIS,
+        allowed = { playUrlGetter.isPlaybackCacheKeyAllowed(it.song, it.qualityKey) },
     )
 
     internal constructor(
@@ -72,12 +74,25 @@ class OriginUrlRegistry private constructor(
 
     fun descriptor(cacheKey: String): OriginUrlDescriptor? = descriptors[cacheKey]
 
+    fun bindResolved(cacheKey: String, url: String) {
+        requireAllowed(cacheKey)
+        val descriptor = requireNotNull(descriptors[cacheKey])
+        resolvedOrigins[cacheKey] = ResolvedOrigin(url.requireHttpUrl(), nowMillis(), routeIdentity(descriptor))
+    }
+
+    fun requireAllowed(cacheKey: String) {
+        val descriptor = descriptors[cacheKey] ?: throw IOException("播放缓存描述不存在")
+        if (!allowed(descriptor)) throw IOException("播放音质策略已变化，请重新播放")
+    }
+
     suspend fun resolve(cacheKey: String): String {
+        requireAllowed(cacheKey)
         val descriptor = descriptors[cacheKey]
             ?: throw IOException("origin descriptor is not registered for cache key: $cacheKey")
         resolvedOrigins[cacheKey]?.takeIf { isReusable(it, descriptor) }?.let { return it.url }
 
         return resolutionLocks.getOrPut(cacheKey) { Mutex() }.withLock {
+            requireAllowed(cacheKey)
             resolvedOrigins[cacheKey]?.takeIf { isReusable(it, descriptor) }?.let { return@withLock it.url }
             resolveAndStore(cacheKey, descriptor)
         }
@@ -89,9 +104,11 @@ class OriginUrlRegistry private constructor(
      * 并发请求若已先完成刷新，后到的旧地址 401/403 直接复用新地址，不能把它再次失效。
      */
     suspend fun refreshAfterRejection(cacheKey: String, rejectedUrl: String): String {
+        requireAllowed(cacheKey)
         val descriptor = descriptors[cacheKey]
             ?: throw IOException("origin descriptor is not registered for cache key: $cacheKey")
         return resolutionLocks.getOrPut(cacheKey) { Mutex() }.withLock {
+            requireAllowed(cacheKey)
             resolvedOrigins[cacheKey]
                 ?.takeIf { isReusable(it, descriptor) }
                 ?.takeIf { it.url != rejectedUrl }
@@ -112,7 +129,9 @@ class OriginUrlRegistry private constructor(
         descriptor: OriginUrlDescriptor,
     ): String {
         val route = routeIdentity(descriptor)
+        if (!allowed(descriptor)) throw IOException("播放音质策略已变化")
         val resolvedUrl = resolver(descriptor).requireHttpUrl()
+        if (!allowed(descriptor)) throw IOException("播放音质策略已变化")
         resolvedOrigins[cacheKey] = ResolvedOrigin(
             url = resolvedUrl,
             resolvedAt = nowMillis(),

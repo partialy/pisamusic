@@ -84,12 +84,14 @@ export function applyUserPermissionsToBootstrap(
 
 export async function getPublicUserPermissionsPayload(userId: string | null): Promise<{
   downloadEnabled: boolean;
+  playbackQuality?: BootstrapConfig["playbackQuality"];
   musicSources?: PublicMusicSources;
 }> {
   const [cfg, permissions] = await Promise.all([readAppConfig(), resolveUserPermissions(userId)]);
   const projected = applyUserPermissionsToBootstrap(cfg.bootstrap, permissions);
   return {
     downloadEnabled: permissions.downloadEnabled,
+    playbackQuality: projected.playbackQuality,
     ...(projected.musicSources ? { musicSources: projected.musicSources } : {}),
   };
 }
