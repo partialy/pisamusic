@@ -1,0 +1,106 @@
+package cn.partialy.pm.download.storage
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
+import java.security.MessageDigest
+import java.util.UUID
+
+class DownloadStorageRegistry(context: Context) {
+    private val app = context.applicationContext
+    fun backend(destination: DownloadDestination): DownloadStorageBackend = when (destination) {
+        DownloadDestination.MediaStoreDefault -> MediaStoreDownloadBackend(app)
+        is DownloadDestination.SafTree -> SafDownloadBackend(app, destination)
+        is DownloadDestination.LegacyFile -> LegacyFileDownloadBackend(destination)
+    }
+
+    /** Persist only the read/write flags actually returned by the system picker. */
+    fun authorizeTree(uri: Uri, resultFlags: Int): DownloadDestination.SafTree {
+        require(DocumentsContract.isTreeUri(uri)) { "请选择文件夹" }
+        val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val flags = resultFlags and readWrite
+        require(flags == readWrite) { "需要文件夹读写权限" }
+        app.contentResolver.takePersistableUriPermission(uri, flags)
+        val name = DocumentFile.fromTreeUri(app, uri)?.name ?: "已授权文件夹"
+        return DownloadDestination.SafTree(uri.toString(), name)
+    }
+}
+
+data class DownloadDirectoryProbeResult(
+    val created: Boolean,
+    val written: Boolean,
+    val readable: Boolean,
+    val renamed: Boolean?,
+    val deleted: Boolean,
+    val error: String?,
+    val cleanupRef: DownloadArtifactRef? = null,
+) {
+    val usable: Boolean get() = created && written && readable && deleted && error == null
+}
+
+object DownloadDirectoryProbe {
+    /** Only delete the actual object created by this probe; report failures instead of sweeping. */
+    fun run(backend: DownloadStorageBackend): DownloadDirectoryProbeResult {
+        var ref: DownloadArtifactRef? = null
+        var created = false
+        var written = false
+        var readable = false
+        val renamed: Boolean? = null
+        var deleted = false
+        var error: String? = null
+        val token = UUID.randomUUID().toString()
+        val bytes = token.toByteArray(Charsets.UTF_8)
+        try {
+            backend.checkDirectory()
+            ref = backend.create("pm-probe-$token.txt", "text/plain")
+            created = true
+            backend.openOutput(ref).use { it.write(bytes) }
+            written = true
+            readable = backend.openInput(ref).use { input ->
+                val actual = ByteArray(bytes.size)
+                var offset = 0
+                while (offset < actual.size) {
+                    val count = input.read(actual, offset, actual.size - offset)
+                    if (count <= 0) break
+                    offset += count
+                }
+                offset == actual.size && input.read() == -1 && actual.contentEquals(bytes)
+            }
+            check(readable) { "文件写入后校验失败" }
+            // Rename capability is advisory; do not rename a probe without a durable journal.
+            // The publisher will use its own journal when exercising rename.
+        } catch (e: Exception) {
+            error = when (e) {
+                is SecurityException -> "文件夹权限不足，请重新授权"
+                else -> e.message ?: "文件夹检测失败"
+            }
+        } finally {
+            ref?.let { artifact ->
+                deleted = runCatching { backend.delete(artifact) }.getOrDefault(false)
+                if (!deleted && error == null) error = "检测文件清理失败"
+            }
+        }
+        return DownloadDirectoryProbeResult(created, written, readable, renamed, deleted, error, ref.takeUnless { deleted })
+    }
+}
+
+object DownloadArtifactDigest {
+    data class Value(val size: Long, val sha256: String)
+    fun read(input: java.io.InputStream): Value {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var size = 0L
+        input.use {
+            while (true) {
+                val count = it.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                digest.update(buffer, 0, count)
+                size += count
+            }
+        }
+        return Value(size, digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) })
+    }
+}

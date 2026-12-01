@@ -55,6 +55,13 @@ data class DownloadTask(
     val pauseReason: String? = null,
     val musicServiceExtra: Map<String, String>? = null,
     val serverDownloadBatchId: String? = null,
+    val destinationSnapshotJson: String? = null,
+    val stagingPath: String? = null,
+    val stagingManifestJson: String? = null,
+    val finalRefJson: String? = null,
+    val finalSidecarRefsJson: String? = null,
+    val saveError: String? = null,
+    val rowRevision: Long = 0,
 )
 
 data class DownloadTaskRemovalResult(

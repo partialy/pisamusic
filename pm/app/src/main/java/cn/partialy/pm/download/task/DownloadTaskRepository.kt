@@ -609,6 +609,13 @@ class DownloadTaskRepository @Inject constructor(
         put("pause_reason", pauseReason)
         put("music_service_extra", musicServiceExtra?.let { JSONObject(it).toString() })
         put("server_download_batch_id", serverDownloadBatchId)
+        put("destination_snapshot_json", destinationSnapshotJson)
+        put("staging_path", stagingPath)
+        put("staging_manifest_json", stagingManifestJson)
+        put("final_ref_json", finalRefJson)
+        put("final_sidecar_refs_json", finalSidecarRefsJson)
+        put("save_error", saveError)
+        put("row_revision", rowRevision)
     }
 
     private fun Cursor.toDownloadTask(): DownloadTask {
@@ -653,6 +660,13 @@ class DownloadTaskRepository @Inject constructor(
             resumeFileModified = getNullableLong("resume_file_modified"),
             pauseReason = getNullableString("pause_reason"),
             serverDownloadBatchId = getNullableString("server_download_batch_id"),
+            destinationSnapshotJson = getNullableString("destination_snapshot_json"),
+            stagingPath = getNullableString("staging_path"),
+            stagingManifestJson = getNullableString("staging_manifest_json"),
+            finalRefJson = getNullableString("final_ref_json"),
+            finalSidecarRefsJson = getNullableString("final_sidecar_refs_json"),
+            saveError = getNullableString("save_error"),
+            rowRevision = getLong(getColumnIndexOrThrow("row_revision")),
             musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
                 runCatching {
                     val data = JSONObject(raw)
