@@ -1,0 +1,36 @@
+# 账号注册限制与验证码防刷
+
+## 设备身份与注册限制
+
+以下认证请求必须携带现有设备上报取得的 x-pm-device-token。修改联系方式验证码接口另外需要账号 JWT。
+
+- POST /api/auth/register、/api/auth/login/password、/api/auth/login/code
+- POST /api/auth/email-code、/api/auth/phone-code、/api/auth/password/reset
+- POST /api/auth/profile/email-code、/api/auth/profile/phone-code
+
+注册与未注册联系人的快捷登录共享设备注册历史，默认最多 2 个账号；历史登录不扣配额，删除设备/账号不释放配额。注册验证码与设备指纹摘要绑定。Admin 运行策略配置 auth.deviceRegistrationLimitEnabled、auth.deviceRegistrationMaxAccounts（1～100），即时生效。
+
+## 验证码
+
+发送成功 data 为 { expiresAt, nextSendAt }（毫秒时间戳）。用户（已知时）、设备、IP、规范化邮箱或手机号各自统计最近 60 秒最多 1 次及最近 30 分钟最多 5 次，所有用途和渠道共享适用维度；更长的现有重发冷却配置继续生效。供应商发送失败计次，限流拒绝不计次。验证码单次消费，连续错误 5 次后失效；此前尚未消费的内存验证码需要重新发送。
+
+错误返回保留 code/msg/data/success，并附 errorKey；限流包含 retryAfterSeconds 和 Retry-After HTTP 头。
+| HTTP | errorKey | 说明 |
+| --- | --- | --- |
+| 401 | DEVICE_IDENTITY_INVALID | 自动上报刷新一次 |
+| 403 | DEVICE_LOCKED | 当前设备不可用 |
+| 403 | DEVICE_REGISTER_LIMIT_REACHED | 当前设备注册达到上限，请登录已注册的账号。 |
+| 429 | VERIFICATION_RATE_LIMITED | 验证码发送过于频繁，请按服务端等待时间重试 |
+
+## 管理接口（Admin JWT）
+- GET /api/admin/users/:id/devices
+- GET /api/admin/users/:id/related-users
+- GET /api/admin/device/:id/users
+- GET /api/admin/desktop-device/:id/users
+
+均支持 offset/limit 与标准分页响应。设备相关分页额外提供当前策略与历史注册次数，关联账号列表仅包含现存用户。共享设备只查询直接关系。新验证码不保留明文，管理记录不展示历史明文。
+
+## 上线
+- Schema v22 支持 SQLite 与 MySQL 5.7；存量账号下一次登录或已登录设备上报后补关联，不推断历史注册来源。
+- 与新版 PM/yixi 同批上线，旧客户端缺少设备凭证会被拒绝。需确认代理拓扑与 trust proxy=1 一致且边缘代理覆盖客户端伪造的转发头。
+- 共享公网 IP 会共享验证码限流，但不共享注册名额；现有客户端指纹不等同硬件级可信证明。

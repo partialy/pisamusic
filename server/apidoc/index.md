@@ -18,6 +18,7 @@
 - [App 推广追踪](./appShare/tracking.md)：公开短码校验与访问上报、7天下载归因、管理员分享记录/详情/失效/CSV导出，Android/PC来源筛选与独立下载平台统计。
 - [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、后台预览及域名批量替换。
 - [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
+- [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
 - [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及七牛图片生命周期。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
@@ -48,13 +49,13 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| 发送邮箱验证码 | `POST` | `/api/auth/email-code` | 无 | [./user/sendEmailCode.md](./user/sendEmailCode.md) |
-| 发送手机号验证码 | `POST` | `/api/auth/phone-code` | 无 | [./user/sendPhoneCode.md](./user/sendPhoneCode.md) |
-| 邮箱验证码注册 | `POST` | `/api/auth/register` | 无 | [./user/register.md](./user/register.md) |
-| 用户名/邮箱密码登录 | `POST` | `/api/auth/login/password` | 无 | [./user/loginByPassword.md](./user/loginByPassword.md) |
-| 邮箱/手机号验证码快捷登录 | `POST` | `/api/auth/login/code` | 无 | [./user/loginByCode.md](./user/loginByCode.md) |
+| 发送邮箱验证码 | `POST` | `/api/auth/email-code` | 设备 Token | [./user/sendEmailCode.md](./user/sendEmailCode.md) |
+| 发送手机号验证码 | `POST` | `/api/auth/phone-code` | 设备 Token | [./user/sendPhoneCode.md](./user/sendPhoneCode.md) |
+| 邮箱验证码注册 | `POST` | `/api/auth/register` | 设备 Token | [./user/register.md](./user/register.md) |
+| 用户名/邮箱密码登录 | `POST` | `/api/auth/login/password` | 设备 Token | [./user/loginByPassword.md](./user/loginByPassword.md) |
+| 邮箱/手机号验证码快捷登录 | `POST` | `/api/auth/login/code` | 设备 Token | [./user/loginByCode.md](./user/loginByCode.md) |
 | 登录态修改密码 | `POST` | `/api/auth/password/change` | User Token | [./user/changePassword.md](./user/changePassword.md) |
-| 邮箱验证码重置密码 | `POST` | `/api/auth/password/reset` | 无 | [./user/resetPassword.md](./user/resetPassword.md) |
+| 邮箱验证码重置密码 | `POST` | `/api/auth/password/reset` | 设备 Token | [./user/resetPassword.md](./user/resetPassword.md) |
 | 刷新登录令牌 | `POST` | `/api/auth/refresh` | User Token | [./user/refreshToken.md](./user/refreshToken.md) |
 | 获取当前登录用户信息 | `GET` | `/api/auth/me` | User Token | [./user/getMe.md](./user/getMe.md) |
 | 获取头像上传凭证 | `POST` | `/api/auth/avatar/upload-token` | User Token | [./user/getAvatarUploadToken.md](./user/getAvatarUploadToken.md) |
