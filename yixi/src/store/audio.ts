@@ -4,6 +4,7 @@ import { Howl } from "howler"; // 音频播放库
 import { ref, computed, toRaw, watch } from "vue";
 import type { Song } from "@/types/song";
 import { getSongCover } from "../utils/common";
+import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composables/useGuestPlaybackQuota";
 import { getDynamicCover, getPlayableUrlByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
@@ -358,11 +359,6 @@ export const useAudioStore = defineStore("audio", () => {
           window.$message?.info?.("当前音源暂不可播放");
           return;
         }
-        if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
-          listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "manual_next");
-        }
-        currentTime.value = 0;
-        duration.value = 0;
         song.url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source));
         if (requestGeneration !== playRequestGeneration) {
           electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
@@ -378,6 +374,11 @@ export const useAudioStore = defineStore("audio", () => {
             return;
           }
         }
+        if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
+          listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "manual_next");
+        }
+        currentTime.value = 0;
+        duration.value = 0;
         currentSong.value = song;
         recordPlayHistory(song);
         initPlayer(song.url); // 初始化播放器并加载歌曲
@@ -399,6 +400,10 @@ export const useAudioStore = defineStore("audio", () => {
       if (song?.source === "local") electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
       if (requestGeneration !== playRequestGeneration) return;
       loading.value = false;
+      if (error instanceof GuestPlaybackQuotaError) {
+        presentGuestPlaybackQuota(error.failure);
+        return;
+      }
       console.error("播放歌曲失败:", error);
       void reportError(error, {
         scope: "audio",
@@ -683,6 +688,7 @@ export const useAudioStore = defineStore("audio", () => {
     } catch (error) {
       if (requestGeneration !== playRequestGeneration) return false;
       song.url = previousUrl;
+      if (error instanceof GuestPlaybackQuotaError) { presentGuestPlaybackQuota(error.failure); return false; }
       void reportError(error, {
         scope: "audio",
         action: "switchCurrentQuality",
@@ -918,9 +924,10 @@ export const useAudioStore = defineStore("audio", () => {
     }
 
     if (shouldAutoSkipPlaybackFailure(failureSkipCount, playlist.value.length)) {
+      const failureGeneration = playRequestGeneration;
       setTimeout(() => {
         handlingPlaybackFailure = false;
-        next();
+        if (failureGeneration === playRequestGeneration) next();
       }, 300);
       return;
     }
@@ -1038,6 +1045,12 @@ export const useAudioStore = defineStore("audio", () => {
     return `${song.source}:${song.id}`;
   };
 
+  electronAPI.onGuestPlaybackQuota?.(failure => {
+    if (currentSong.value?.url !== "pisacache://media/" + failure.cacheKey) return;
+    pause();
+    destroyPlayer();
+    presentGuestPlaybackQuota(failure);
+  });
   // 初始化 - 加载保存的状态
   void loadState();
 

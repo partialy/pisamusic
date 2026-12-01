@@ -257,3 +257,5 @@
 ## 网页加载失败覆盖页（2026-11-26）
 
 - `ui/web/WebPageErrorOverlayController.kt` + `assets/error/error.html`：用于 `WebContentActivity`、`FullscreenWebContentActivity` 与 `WyWebPlaylistLoginActivity` 网页加载失败时隐藏原 `WebView` 并叠层展示本地错误页，支持 `hasHeaderBar` 自适应悬浮磨砂返回键、`isDarkMode` 深浅色（`data-theme` + `prefers-color-scheme`）、点击直接关闭与重试期间保持 loading 直至原 `WebView` 加载完成后销毁替换。
+
+- 游客播放配额提示：`GuestPlaybackQuotaDialog`（复用 `PmMinimalDialog`，去登录/取消，前后台事件统一去重）。

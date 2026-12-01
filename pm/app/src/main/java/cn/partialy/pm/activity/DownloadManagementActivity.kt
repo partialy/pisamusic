@@ -164,6 +164,7 @@ class DownloadManagementActivity : BaseActivity() {
             task.status.canResume -> lifecycleScope.launch {
                 if (!withContext(Dispatchers.IO) { coordinator.resume(id) }) PmMessage.warning(this@DownloadManagementActivity, repository.find(id)?.pauseReason ?: getString(R.string.download_ui_resume_failed))
             }
+            task.status == DownloadTaskStatus.SAVE_FAILED -> retry(id)
             task.status == DownloadTaskStatus.COMPLETED -> withTaskFile(id) { latest, file -> playLocal(latest, file) }
             task.status.isTerminal -> showTaskMenu(id)
         }
@@ -203,8 +204,7 @@ class DownloadManagementActivity : BaseActivity() {
             PmMessage.warning(this, R.string.listen_together_local_unsupported)
             return
         }
-        val target = task.targetPath?.let(::File)
-        if (task.status != DownloadTaskStatus.COMPLETED || !file.readable || target?.isFile != true || !target.canRead()) {
+        if (task.status != DownloadTaskStatus.COMPLETED || !file.readable || task.finalReference != file.song.id) {
             PmMessage.warning(this, R.string.download_ui_file_unplayable)
             return
         }

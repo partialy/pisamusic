@@ -15,9 +15,16 @@ import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 import com.google.android.material.color.MaterialColors
+import cn.partialy.pm.download.storage.DownloadReadAccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class DownloadTaskAdapter(
+    private val scope: CoroutineScope,
     private val onTaskClick: (DownloadTask) -> Unit,
     private val onTaskLongClick: (DownloadTask) -> Unit,
     private val onTrailingClick: (DownloadTask) -> Unit,
@@ -61,6 +68,7 @@ class DownloadTaskAdapter(
     override fun onViewAttachedToWindow(holder: TaskViewHolder) {
         super.onViewAttachedToWindow(holder)
         attached += holder
+        holder.refreshFileStatus()
         holder.updateActivity()
     }
     override fun onViewDetachedFromWindow(holder: TaskViewHolder) {
@@ -81,6 +89,7 @@ class DownloadTaskAdapter(
 
     inner class TaskViewHolder(private val binding: ItemDownloadTaskBinding) : RecyclerView.ViewHolder(binding.root) {
         private var task: DownloadTask? = null
+        private var fileProbe: Job? = null
         private var current = false
         private val progressBackground = DownloadProgressBackgroundDrawable(
             MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorPrimary),
@@ -117,10 +126,13 @@ class DownloadTaskAdapter(
             btnMore.isEnabled = value.status != DownloadTaskStatus.PROCESSING
             btnMore.alpha = if (btnMore.isEnabled) 1f else 0.35f
             statusTagTextView.isVisible = value.status.isTerminal
-            if (value.status.isTerminal) DownloadStatusTagBinder.bind(statusTagTextView, value)
+            if (value.status.isTerminal) {
+                DownloadStatusTagBinder.bind(statusTagTextView, value)
+                refreshFileStatus()
+            } else fileProbe?.cancel()
             statusTextView.isVisible = !value.status.isTerminal
             statusTextView.text = statusText(value)
-            current = value.targetPath != null && currentLocalPath != null && samePath(value.targetPath, currentLocalPath!!)
+            current = value.finalReference != null && currentLocalPath != null && sameReference(value.finalReference!!, currentLocalPath!!)
             currentSongCoverMask.isVisible = current
             titleTextView.setTextColor(MaterialColors.getColor(root, if (current) com.google.android.material.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface))
             progressBackground.update(value.progress, value.totalBytes <= 0, value.status == DownloadTaskStatus.DOWNLOADING, !value.status.isTerminal)
@@ -133,22 +145,39 @@ class DownloadTaskAdapter(
             binding.playingSpectrumView.setPlaybackState(current, playing && active && ValueAnimator.areAnimatorsEnabled())
         }
         fun stopActivity() {
+            fileProbe?.cancel()
             progressBackground.setActive(false)
             binding.playingSpectrumView.setPlaybackState(current, false)
         }
+        fun refreshFileStatus() {
+            fileProbe?.cancel()
+            val snapshot = task ?: return
+            if (snapshot.status != DownloadTaskStatus.COMPLETED) return
+            val context = binding.root.context.applicationContext
+            fileProbe = scope.launch {
+                val availability = withContext(Dispatchers.IO) { DownloadTaskFileReader.availability(context, snapshot) }
+                if (task == snapshot) DownloadStatusTagBinder.bind(binding.statusTagTextView, snapshot, availability)
+            }
+        }
+
         private fun statusText(task: DownloadTask): String = binding.root.context.getString(when (task.status) {
             DownloadTaskStatus.QUEUED -> R.string.download_management_status_queued
             DownloadTaskStatus.PREPARING -> R.string.download_management_status_preparing
             DownloadTaskStatus.PAUSING -> R.string.download_row_pausing
             DownloadTaskStatus.PAUSED -> R.string.download_row_paused
             DownloadTaskStatus.PROCESSING -> R.string.download_management_status_processing
+            DownloadTaskStatus.SAVE_QUEUED -> R.string.download_management_status_save_queued
+            DownloadTaskStatus.SAVING -> R.string.download_management_status_saving
+            DownloadTaskStatus.SAVE_FAILED -> R.string.download_management_status_save_failed
             else -> R.string.download_row_unknown_progress
         }).let { label ->
             if (task.status == DownloadTaskStatus.DOWNLOADING && task.totalBytes > 0) binding.root.context.getString(R.string.download_row_progress, task.progress.coerceIn(0, 100)) else label
         }
     }
 
-    private fun samePath(first: String, second: String): Boolean = runCatching { File(first).canonicalPath == File(second).canonicalPath }.getOrDefault(false)
+    private fun sameReference(first: String, second: String): Boolean =
+        first == second || (!DownloadReadAccess.isContent(first) && !DownloadReadAccess.isContent(second) &&
+            runCatching { File(first).absolutePath == File(second).absolutePath }.getOrDefault(false))
 
     private object TaskDiffCallback : DiffUtil.ItemCallback<DownloadTask>() {
         override fun areItemsTheSame(oldItem: DownloadTask, newItem: DownloadTask) = oldItem.id == newItem.id

@@ -20,7 +20,7 @@
 ## 管理功能约束
 
 - 菜单与页面结构（2026-11-29 起）采用三级：一级分组 → 二级子组 → 页面。顶层入口为「仪表盘 / 接口文档 / 任务中心」，一级分组为「用户与账号 / 内容与资源 / 运营与增长 / 数据与监测 / 系统与安全」。分组、子组与路由统一定义在 `src/router/adminRoutes.tsx`，菜单渲染在 `src/layouts/AdminLayout.tsx`，路由挂载在 `src/App.tsx`；新增页面必须同步三处。
-- 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、下载配额策略 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
+- 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`）；下载与使用（歌曲下载 `/song-downloads`）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
@@ -86,3 +86,5 @@
 - 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
 
 「系统与安全 → 应用基础 → H5 请求代理」维护全局开关、HTTPS 来源及精确接口权限（GET/POST、凭证模式和查询参数）；保存使用版本检查，新增规则无需客户端发版。优先通过 `/api/admin/system/h5-api-proxy/manifest` 获取可搜索、多选的接口清单，自动填入路径、方法、推荐凭证模式及描述（有查询参数限制时一并填入）；手动填写继续支持旧接口和特殊接口。Manifest 不自动授予权限，保存规则后才生效。「业务页面」每项提供「查看接口」弹窗，读取页面 apiCalls 与 Server 接口清单、当前白名单；支持单条/批量复制及针对已保存 HTTPS 业务域名一键放开。使用版本检查保存，仅添加、启用目标规则或合并同键固定查询值，不修改已有不同鉴权或移除查询限制，不开启代理总开关及已有域名开关；未知接口需手动确认。首次上线必须配置实际来源并启用策略。
+
+- 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。

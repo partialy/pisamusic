@@ -3,6 +3,7 @@ import { getClientIp } from "../middleware/clientIp";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
 import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
+import { GuestPlaybackQuotaError, resolvePlaybackWithQuota } from "../services/songPlaybackService";
 import { resolveMusicLink } from "../services/musicLinks/service";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from "../services/musicLinks/types";
 import { fail, ok } from "../types/response";
@@ -43,9 +44,10 @@ function linkRoute(variant?: LinkVariant) {
       const request = parseLinkRequest(source, wire[source === "kg" ? "hash" : "id"], wire[quality], quality, {
         realIp: wire.realIP, extra: wire.extra,
       });
-      const result = await resolveMusicLink(request);
+      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(request));
       return res.status(result.status).json(result.body);
     } catch (error) {
+      if (error instanceof GuestPlaybackQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.data });
       if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.quota });
       if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
       const cloudStatus = objectValue(error).statusCode;

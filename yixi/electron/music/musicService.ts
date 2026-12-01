@@ -3,6 +3,7 @@ import path from "node:path";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
 import type { TrackSnapshot } from "../database/types";
 import { reserveLocalPlayback } from "../download/localPlaybackReservation";
+import { getGuestPlaybackQuota } from "./guestPlaybackQuota";
 import { requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
@@ -490,6 +491,7 @@ async function resolveTrialMusicUrl(
       });
       if (url) return url;
     } catch (error) {
+      if (getGuestPlaybackQuota(error)) throw error;
       lastError = error;
     }
   }

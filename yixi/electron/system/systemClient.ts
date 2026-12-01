@@ -1242,9 +1242,11 @@ async function readSystemResponseText(response: Response, maxBytes?: number): Pr
 export class SystemPayloadError extends Error {
   readonly status: number;
 
-  constructor(status: number, message: string) {
+  readonly data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -1256,7 +1258,7 @@ export function requestSystemPayloadWithHeaders<T>(path: string, options: Reques
   return requestSystemResponse(path, { ...options, recordFailure: false }, (response, raw) => {
     if (!response.ok) {
       const failure = parseResponseRaw<unknown>(response, raw);
-      throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`);
+      throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`, failure?.data);
     }
     return { body: { payload: parseGatewayResponseRaw<T>(response, raw), headers: response.headers }, failed: false };
   });

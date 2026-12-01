@@ -2,16 +2,37 @@ package cn.partialy.pm.utils
 
 import android.content.Context
 import android.os.Environment
+import cn.partialy.pm.download.storage.DownloadDestination
 import java.io.File
 import java.util.Locale
 
 object DownloadPathManager {
     private const val PREFS_NAME = "download_settings"
     private const val KEY_DOWNLOAD_PATH = "download_path"
+    private const val KEY_DESTINATION = "download_destination_v1"
 
     fun getDefaultPath(): String {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         return File(downloadDir, "Pisa Music").absolutePath
+    }
+
+    /** 新存储流程的配置入口；旧流程切换前不读取此值。 */
+    fun getDestination(context: Context): DownloadDestination {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString(KEY_DESTINATION, null)?.let { return DownloadDestination.decode(it) }
+        val oldPath = getDownloadPath(context)
+        val defaultPath = getDefaultPath()
+        return if (oldPath.trimEnd('/') == defaultPath.trimEnd('/')) {
+            DownloadDestination.MediaStoreDefault
+        } else {
+            DownloadDestination.LegacyFile(oldPath)
+        }
+    }
+
+    /** 仅在新存储流程已验证配置后调用；不覆盖旧版绝对路径。 */
+    fun setDestination(context: Context, destination: DownloadDestination) {
+        check(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_DESTINATION, destination.encode()).commit()) { "下载目录配置保存失败" }
     }
 
     fun getDownloadPath(context: Context): String {

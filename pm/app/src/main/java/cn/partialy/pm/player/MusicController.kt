@@ -302,7 +302,7 @@ class MusicController @Inject constructor(
             throw error
         } catch (error: Throwable) {
             error.printStackTrace()
-            if (autoPlay) engine.handlePlaybackRequestFailure()
+            if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
             false
         } finally {
             synchronized(playJobLock) {

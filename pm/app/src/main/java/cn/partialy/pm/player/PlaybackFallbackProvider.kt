@@ -3,7 +3,7 @@ package cn.partialy.pm.player
 import android.content.Context
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.cache.PlaybackMediaCache
-import cn.partialy.pm.utils.DownloadManager
+import cn.partialy.pm.download.task.DownloadedMusicCatalog
 import cn.partialy.pm.utils.LocalSongProvider
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,6 +20,7 @@ class PlaybackFallbackProvider @Inject constructor(
     @ApplicationContext private val context: Context,
     private val localSongProvider: LocalSongProvider,
     private val playbackMediaCache: PlaybackMediaCache,
+    private val downloadedMusicCatalog: DownloadedMusicCatalog,
 ) {
     fun load(
         mode: SettingsPrefs.AutoSwitchListMode,
@@ -33,7 +34,7 @@ class PlaybackFallbackProvider @Inject constructor(
             )
             SettingsPrefs.AutoSwitchListMode.Downloaded -> PlaybackFallbackList(
                 mode = mode,
-                songs = DownloadManager.getInstance(context).getDownloadedFiles(),
+                songs = downloadedMusicCatalog.load(),
             )
             SettingsPrefs.AutoSwitchListMode.Cached -> {
                 PlaybackFallbackList(

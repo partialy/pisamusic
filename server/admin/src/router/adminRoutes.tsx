@@ -194,7 +194,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "downloadQuota",
     path: "/download-quota",
-    title: "下载配额策略",
+    title: "播放与下载",
     groupKey: "account_group",
     subGroupKey: "account_permission",
     groupTitle: GROUP_TITLE_MAP.account_group,

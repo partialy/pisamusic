@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.download
 
 import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.R
+import cn.partialy.pm.download.storage.DownloadArtifactAvailability
 import cn.partialy.pm.download.task.DownloadTask
 import cn.partialy.pm.download.task.DownloadTaskStatus
 import cn.partialy.pm.model.SongInfo
@@ -24,14 +25,14 @@ object DownloadTaskActionMenu {
         val items = mutableListOf<ActionMenuItem>()
         if (task.status == DownloadTaskStatus.COMPLETED && file.readable) {
             items += ActionMenuItem(R.drawable.ic_play_24, activity.getString(R.string.download_details_play), onClick = onPlay)
-            items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
+            if (!task.usesStaging) items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
         } else if (task.status == DownloadTaskStatus.COMPLETED && file.exists) {
             // 存在但损坏的音频不满足核心重下条件；保留诊断/修复及安全删除入口。
-            items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
-        } else {
+            if (!task.usesStaging) items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
+        } else if (task.status != DownloadTaskStatus.COMPLETED || file.availability == DownloadArtifactAvailability.MISSING) {
             items += ActionMenuItem(R.drawable.ic_download_24, activity.getString(R.string.download_details_retry), onClick = onRetry)
             if (task.status == DownloadTaskStatus.FAILED && file.readable) {
-                items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
+                if (!task.usesStaging) items += ActionMenuItem(R.drawable.ic_edit_24, activity.getString(R.string.download_management_repair_action), onClick = onRepair)
             }
         }
         items += ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.download_details_title), onClick = onDetails)

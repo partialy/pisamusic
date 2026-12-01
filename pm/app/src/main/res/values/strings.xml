@@ -1343,6 +1343,9 @@
     <string name="download_management_status_preparing">正在准备</string>
     <string name="download_management_status_downloading">下载中 %1$d%%</string>
     <string name="download_management_status_processing">正在处理文件</string>
+    <string name="download_management_status_save_queued">等待保存</string>
+    <string name="download_management_status_saving">正在保存文件</string>
+    <string name="download_management_status_save_failed">保存失败</string>
     <string name="download_management_status_completed">下载完成</string>
     <string name="download_management_status_failed">下载失败</string>
     <string name="download_management_status_cancelled">已取消</string>

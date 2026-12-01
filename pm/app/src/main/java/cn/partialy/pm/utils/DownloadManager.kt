@@ -5,7 +5,6 @@ import android.content.Context
 import cn.partialy.pm.network.musicservice.musicServiceMediaHeaders
 import android.os.Handler
 import android.os.Looper
-import cn.partialy.pm.R
 import cn.partialy.pm.download.LyricSidecarWriteResult
 import cn.partialy.pm.download.LyricSidecarWriter
 import cn.partialy.pm.download.ResolvedDownloadLyrics
@@ -17,7 +16,6 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.JavaUtils.JDownloadManager
 import cn.partialy.pm.utils.SettingsPrefs
-import org.jaudiotagger.audio.AudioFileIO
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
@@ -184,69 +182,7 @@ class DownloadManager private constructor(private val context: Context) {
         mainHandler.post { callback.onCancelled() }
     }
 
-    fun getDownloadedFiles(): List<SongInfo> {
-        // 获取下载的文件
-        val downloadDir = File(DownloadPathManager.getDownloadPath(context))
-        val files = downloadDir.listFiles { file ->
-            file.isFile && file.extension.lowercase() in AUDIO_FILE_EXTENSIONS
-        }
-        val list : MutableList<SongInfo> = mutableListOf()
-        files?.forEach { file ->
-            try {
-                // 读取元数据
-                val audioFile = runCatching { AudioFileIO.read(file) }.getOrNull()
-                val metadata = LocalAudioMetadataReader.read(context, file)
-                if (audioFile?.audioHeader == null && metadata.durationSeconds == null) return@forEach
-                
-                // 更安全的文件名解析
-                val fileNameParts = file.name.split(" - ", limit = 2)
-                val (fileSinger, fileNameWithExt) = if (fileNameParts.size == 2) {
-                    fileNameParts[0] to fileNameParts[1]
-                } else {
-                    "" to file.name
-                }
-                
-                val fileSongName = fileNameWithExt.substringBeforeLast(".")
-                
-                val title = metadata.title ?: fileSongName
-                val artist = metadata.artist ?: fileSinger
-                val album = metadata.album ?: context.getString(R.string.download_unknown_album)
-
-                val coverBytes = AudioEmbeddedArtReader.readEmbeddedCoverBytesWithTag(
-                    context,
-                    file,
-                    audioFile?.tag,
-                )
-
-                val duration = metadata.durationSeconds
-                val id = file.path
-
-                list.add(
-                    SongInfo(
-                        id = id,
-                        name = title,
-                        type = SongType.LOCAL,
-                        artist = artist,
-                        album = album,
-                        coverUrl = "",
-                        embeddedCoverArt = coverBytes,
-                        duration = duration,
-                        durationMs = duration?.toLong()?.times(1000),
-                    )
-                )
-            } catch (e: Exception) {
-                e.printStackTrace()
-                println(e)
-            }
-        }
-        list.sortBy { it.name }
-        return list
-    }
-
     companion object {
-        private val AUDIO_FILE_EXTENSIONS = setOf(
-            "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff",
-        )
         private val mainHandler = Handler(Looper.getMainLooper())
         private val sidecarExecutor = Executors.newSingleThreadExecutor()
         private val processingTaskIds = ConcurrentHashMap.newKeySet<String>()

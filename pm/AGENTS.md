@@ -484,3 +484,15 @@
 - 切歌、主动 seek、切音质、定时关闭与系统媒体控制取消接管；应用后台或关闭评论按条件恢复；音频焦点丢失、耳机拔出和共存阻塞不强制恢复。一起听启用/加入时拒绝或停止语音。实际焦点及交互需真机验收。
 
 - 酷我 W 搜索使用 SystemApiService.searchKuwoLegacy + KwRepository，直接请求 Pisa Server 的 offset/limit 分页接口；不再创建旧 KW proxy Retrofit。WN 仍走 music-service；重复页无新增曲目即停止加载，保留现有统一取链与下载配额。
+
+## 下载存储架构改造（2026-12-01，实施中）
+
+- 最终计划为 `docs/spec-plans/2026-12-01-pm-download-storage.md`。默认 MediaStore、SAF 自定义目录、旧 File 兼容模式；保持原 URI 修复及历史下载记录并集策略。
+- 第一批新增 `download/storage/` 的目的地与实际引用模型、三种后端、SAF 持久授权、目录探针、任务专属 staging 及 SHA-256 产物清单、发布日志与独立保存器；`pm_download_tasks.db` 仅增量升级 V6，旧记录和旧路径列保留。新配置 API 与保存器尚未接入活跃下载队列；不得先单独启用新存储设置 UI，也不得将 URI 强转 File。
+- 发布器按歌词先、音频后逐件登记和校验；不确定的创建/重命名结果保留 UNKNOWN 日志，不猜测归属或模糊删除。完整任务的原子提交、重试代次衔接、取消清理、恢复与 URI 消费者须在后续实现，完成前不切换新流程。
+
+- 第二批接入 SAVE_QUEUED / SAVING / SAVE_FAILED、同一两个 worker 的仅保存重试分支、事务完成提交、重启索引/清理重放与取消归属校验。下载内核对 .nomedia 工作目录不扫描。当前 stagedDownloadsEnabled=false；旧下载入口仍有效，URI 消费者、历史迁移与安全删除未全部适配前禁止打开该开关。
+
+- 第三批：本地音乐已下载与播放自动切换共用 `DownloadedMusicCatalog`，采用历史任务＋当前目录可见音频，依据实际 URI、规范路径、可验证 inode 去重。只读 URI/路径统一由 `DownloadReadAccess` 处理；列表异步探测，权限不足/存储不可用/状态未知不视为丢失，重复下载仅在已确认文件不存在时放行。歌词使用 `LocalLyricFileAccess` 及已登记 sidecar，LOCAL id 保持真实引用。URI 写回、删除与播放占用保护未完成前不得启用新版下载入口。
+
+- 游客播放配额耗尽通过 `GuestPlaybackQuotaException` 与 `GuestPlaybackQuotaDialog` 统一处理；Media3 不重试或自动切歌，后台事件在 Activity 恢复时展示，登录入口复用 LoginActivity。

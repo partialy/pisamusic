@@ -565,6 +565,10 @@ class PlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             cancelCommentVoice()
             super.onPlayerError(error)
+            if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
+                exoPlayer?.pause()
+                return
+            }
             val summary = buildPlaybackErrorSummary(error)
             recordPlaybackFailure(error, summary)
             logPlaybackFailure(summary)
@@ -1372,6 +1376,7 @@ class PlayerEngine(
             persistState(force = true)
             true
         } catch (e: Exception) {
+            cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(e)?.let { throw it }
             e.printStackTrace()
             false
         }
@@ -1514,6 +1519,10 @@ class PlayerEngine(
                 throw error
             } catch (error: Throwable) {
                 if (!mediaRefreshGate.isLatest(token)) return@launch
+                if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
+                    exoPlayer?.pause()
+                    return@launch
+                }
                 Log.w(TAG, "Failed to refresh media item before playback: $expectedKey", error)
                 if (autoPlay) handlePlaybackRequestFailure() else exoPlayer?.pause()
             }

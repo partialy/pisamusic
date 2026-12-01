@@ -108,7 +108,7 @@ class LocalMediaIndexDbStore(context: Context) {
 
     /**
      * 逐字歌词采用独立的持久索引，避免普通 LRC 的缓存更新覆盖 KRC/YRC。
-     * LOCAL 的 song.id 使用最终音频绝对路径。
+     * LOCAL 的 song.id 使用最终音频实际引用（绝对路径或 content URI）。
      */
     fun getWordLyricIndex(song: SongInfo): LyricIndex? {
         helper.readableDatabase.query(

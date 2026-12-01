@@ -130,6 +130,9 @@ object DownloadTaskDetailDialog {
             DownloadTaskStatus.PAUSING -> R.string.download_row_pausing
             DownloadTaskStatus.PAUSED -> R.string.download_row_paused
             DownloadTaskStatus.PROCESSING -> R.string.download_management_status_processing
+            DownloadTaskStatus.SAVE_QUEUED -> R.string.download_management_status_save_queued
+            DownloadTaskStatus.SAVING -> R.string.download_management_status_saving
+            DownloadTaskStatus.SAVE_FAILED -> R.string.download_management_status_save_failed
             DownloadTaskStatus.COMPLETED -> R.string.download_management_status_completed
             DownloadTaskStatus.FAILED -> R.string.download_management_status_failed
             DownloadTaskStatus.CANCELLED -> R.string.download_management_status_cancelled
@@ -149,7 +152,16 @@ object DownloadTaskDetailDialog {
         row(R.string.download_details_artist, file.song.artist, true)
         row(R.string.download_details_source, null, sourceTag = task.source)
         row(R.string.download_details_quality, DownloadQualityLabelFormatter.format(activity, task.qualityKey))
-        row(R.string.download_details_state, activity.getString(if (!file.exists && (task.targetPath != null || task.status == DownloadTaskStatus.COMPLETED)) R.string.download_row_missing else stateRes))
+        val displayedState = if (task.status == DownloadTaskStatus.COMPLETED) {
+            when (file.availability) {
+                cn.partialy.pm.download.storage.DownloadArtifactAvailability.MISSING -> R.string.download_row_missing
+                cn.partialy.pm.download.storage.DownloadArtifactAvailability.PERMISSION_REQUIRED -> R.string.download_row_permission
+                cn.partialy.pm.download.storage.DownloadArtifactAvailability.VOLUME_UNAVAILABLE -> R.string.download_row_volume_unavailable
+                cn.partialy.pm.download.storage.DownloadArtifactAvailability.UNKNOWN, cn.partialy.pm.download.storage.DownloadArtifactAvailability.UNREADABLE -> R.string.download_row_unavailable
+                else -> stateRes
+            }
+        } else stateRes
+        row(R.string.download_details_state, activity.getString(displayedState))
         row(R.string.download_details_metadata, activity.getString(metadataRes))
         row(R.string.download_details_album, file.song.album, true)
         row(R.string.download_details_duration, file.durationMs?.takeIf { it > 0 }?.let { milliseconds ->
@@ -158,14 +170,19 @@ object DownloadTaskDetailDialog {
             else String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60)
         })
         row(R.string.download_details_size, file.sizeBytes?.let { android.text.format.Formatter.formatShortFileSize(activity, it) })
-        row(R.string.download_details_path, task.targetPath, copyable = true, stacked = true)
+        row(R.string.download_details_path, task.finalReference, copyable = true, stacked = true)
+        task.destinationSnapshotJson?.let { raw ->
+            runCatching { cn.partialy.pm.download.storage.DownloadDestination.decode(raw).displayName }.getOrNull()?.let {
+                row(R.string.download_location, it, copyable = true, stacked = true)
+            }
+        }
         row(R.string.download_details_created, time(task.createdAt))
-        if (task.status == DownloadTaskStatus.FAILED || task.status == DownloadTaskStatus.CANCELLED) {
+        if (task.status == DownloadTaskStatus.FAILED || task.status == DownloadTaskStatus.CANCELLED || task.status.isSavePhase) {
             row(R.string.download_details_updated, time(task.updatedAt))
         } else {
             row(R.string.download_details_completed, time(task.completedAt))
         }
-        val errors = listOfNotNull(file.error, task.errorMessage, task.metadataWarning)
+        val errors = listOfNotNull(file.error, task.errorMessage, task.metadataWarning, task.saveError)
             .map { it.trim() }.filter(String::isNotBlank).distinct()
         if (errors.isNotEmpty()) row(R.string.download_details_error, errors.joinToString("\n"))
         dialog = PmSlotDialog.Builder(activity)

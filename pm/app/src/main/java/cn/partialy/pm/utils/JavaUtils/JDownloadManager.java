@@ -223,7 +223,8 @@ public class JDownloadManager {
             }
             if (isCancelled(taskId)) throw new DownloadCancelledException();
             Files.move(stagedFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            AudioMediaScanner.refresh(context, file);
+            // App-owned staging directories are never added to the media library.
+            if (!new File(downloadDir, ".nomedia").isFile()) AudioMediaScanner.refresh(context, file);
             final String outcome = metadataStatus;
             final String warning = metadataWarning;
             new Handler(Looper.getMainLooper()).post(() -> callback.onSuccess(file.getPath(), outcome, warning));

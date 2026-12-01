@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Spin, message } from "antd";
 import { fetchTierPolicies, saveTierPolicies } from "../../api/songDownloads";
+import GuestPlaybackPolicySection from "../../components/songPlayback/GuestPlaybackPolicySection";
 import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
 import type { AdminTierPoliciesPayload } from "../../types/songDownloads";
 
@@ -48,11 +49,14 @@ export default function DownloadQuotaPage() {
   }
 
   return (
+    <div className="space-y-4">
+    <GuestPlaybackPolicySection />
     <TierPoliciesSection
       policies={policies}
       saving={saving}
       onChange={setPolicies}
       onSave={() => void handleSave()}
     />
+    </div>
   );
 }

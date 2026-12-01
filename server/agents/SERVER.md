@@ -162,3 +162,5 @@
 - 酷我 W 搜索改由 `services/musicProxy/kuwoSearch.ts` 直连官方搜索 API，`GET /api/music/v2/kw/song/search` 使用 offset/limit 及标准分页响应；官网共用该 service。WN 仍走 music-service，播放与下载保持统一取链。旧 kwBaseUrl/kwProxyUrl 仅作历史配置兼容。详见 [酷我搜索](../apidoc/music/kuwoSearch.md)。
 
 H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默认关闭；管理接口版本冲突返回 409，客户端通过 /api/config/h5-api-proxy 获取策略。禁止向 H5 暴露原生 bootstrap 的签名及内部配置；业务按需新增独立接口，不维护专用聚合启动配置。新 H5 业务数据接口统一使用 `/api/v1/biss/**`，在 `src/routes/businessApi.ts` 装配业务模块，模块通过 `BusinessApiRegistry.register({ name, description, method, path, auth }, ...handlers)` 同时注册路由和 Manifest。`path` 为相对前缀的小写精确路径，必须提供中文名称和描述；`auth` 为宿主推荐凭证模式，不替代服务端业务鉴权。禁止绕过注册器直接挂载新业务路由、自动授权前缀或创建占位接口；已有接口不迁移。业务页面 Manifest v2 透传经校验的 `apiCalls`（method、path、可选 query），旧版或无效声明保留为未知；远端页面清单只声明依赖，不能作为鉴权模式或自动授权依据。详见 ../apidoc/config/h5ApiProxy.md。
+
+- Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。

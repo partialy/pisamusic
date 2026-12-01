@@ -1,3 +1,4 @@
+import { GuestPlaybackQuotaError } from "@/composables/useGuestPlaybackQuota";
 import type { Song } from "@/types/song";
 import { reportError } from "@/utils/errorReporter";
 import { sanitizeMusicServiceExtra, type OnlineMusicSource } from "@/musicQuality/musicSourceRuntime";
@@ -115,8 +116,10 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
   };
   try {
     const url = await window.electronAPI.resolvePlayableUrl(payload);
+    if (typeof url !== "string") throw new GuestPlaybackQuotaError(url);
     return url || "";
   } catch (error) {
+    if (error instanceof GuestPlaybackQuotaError) throw error;
     void reportError(error, {
       scope: "music",
       action: "resolvePlayableUrl",
