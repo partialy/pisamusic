@@ -18,6 +18,11 @@ import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.LibraryResult
+import androidx.media3.common.MediaMetadata
+import com.google.common.collect.ImmutableList
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import cn.partialy.pm.audioeffect.AudioEffectsRenderersFactory
@@ -91,7 +96,7 @@ class PlayerEngine(
         private set
     var externalControlPlayer: Player? = null
         private set
-    var mediaSession: MediaSession? = null
+    var mediaSession: MediaLibrarySession? = null
         private set
 
     private var lastMediaButtonState: MediaButtonState? = null
@@ -115,6 +120,7 @@ class PlayerEngine(
     private var lastPersistAtMs = 0L
     private var restoreAttempted = false
     private var restoreJob: Job? = null
+    private val resumptionGate = LatestRequestGate()
     private var lastFailurePauseAtMs = 0L
     private var lastManualNextAtMs = 0L
     private var lastManualPreviousAtMs = 0L
@@ -239,7 +245,6 @@ class PlayerEngine(
         initPlayer()
         observeAudioRendererPolicy()
         observeMediaButtonState()
-        restoreIfPossible()
     }
 
     /** 通知按钮图标跟随当前歌曲、收藏态、播放态和状态栏歌词开关变化。 */
@@ -339,10 +344,9 @@ class PlayerEngine(
         // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
         val sessionPlayer = requireNotNull(externalControlPlayer)
         if (oldSession == null) {
-            mediaSession = MediaSession.Builder(context, sessionPlayer)
+            mediaSession = MediaLibrarySession.Builder(context, sessionPlayer, sessionCallback)
                 .setId(SESSION_ID)
                 .setBitmapLoader(DataSourceBitmapLoader(context))
-                .setCallback(sessionCallback)
                 .setMediaButtonPreferences(buildMediaButtonPreferences())
                 .build()
         } else {
@@ -552,6 +556,7 @@ class PlayerEngine(
             reason: Int,
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                resumptionGate.invalidate()
                 cancelCommentVoice()
                 lastSeekDiscontinuityAtMs = SystemClock.elapsedRealtime()
             }
@@ -661,7 +666,23 @@ class PlayerEngine(
 
     // ==================== MediaSession.Callback ====================
 
-    private val sessionCallback = object : MediaSession.Callback {
+    private val sessionCallback = object : MediaLibrarySession.Callback {
+        // 普通浏览只提供空根；系统最近播放树由 Media3 内部处理，不公开个人歌单或真实 URI。
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            LibraryResult.ofItem(MediaItem.Builder().setMediaId("pm_library_root")
+                .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build())
+                .build(), params)
+        )
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
+            page: Int, pageSize: Int, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            if (parentId == "pm_library_root") Futures.immediateFuture(LibraryResult.ofItemList(emptyList(), params))
+            else Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+
 
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
@@ -670,19 +691,43 @@ class PlayerEngine(
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             val pauseRevision = hardPauseRevision
+            val token = if (isForPlayback) resumptionGate.next() else null
             val job = engineScope.launch {
                 try {
+                    check(!released && this@PlayerEngine.mediaSession === mediaSession)
+                    if (!isForPlayback) {
+                        // 开机卡片只读取本地快照，不准备播放器、不签发云盘地址。
+                        val song = playlistManager.currentSong.value ?: withContext(Dispatchers.IO) {
+                            stateStore.load()?.let { state -> state.songs.getOrNull(state.currentIndex)?.toSongInfo() }
+                        }
+                        check(song != null && song.availableForPlayback) { "No saved song" }
+                        val item = MediaItem.Builder().setMediaId("pm_recent")
+                            .setMediaMetadata(MediaMetadata.Builder().setTitle(song.name).setArtist(song.artist)
+                                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).setIsBrowsable(false).setIsPlayable(true).build())
+                            .build()
+                        result.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, 0L))
+                        return@launch
+                    }
+                    restoreIfPossible(prepareCurrent = false)
                     restoreJob?.join()
                     val player = exoPlayer
                     check(!released && player != null && this@PlayerEngine.mediaSession === mediaSession)
-                    check(hardPauseRevision == pauseRevision && !player.playWhenReady) { "Playback intent changed" }
-                    check(player.mediaItemCount > 0 && playlistManager.playList.value.isNotEmpty()) { "No saved queue" }
+                    check(token != null && resumptionGate.isLatest(token) && hardPauseRevision == pauseRevision && !player.playWhenReady)
+                    val songs = playlistManager.playList.value
+                    check(player.mediaItemCount > 0 && player.mediaItemCount == songs.size) { "No saved queue" }
                     val index = player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
-                    val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
-                    check(!factory.isPlaceholderMediaItem(items[index])) { "Saved song unavailable" }
+                    val song = songs[index]
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    val items = (0 until player.mediaItemCount).map(player::getMediaItemAt).toMutableList()
+                    // 真正续播时重新生成当前媒体项，尤其是已过期的云盘签名链接。
+                    items[index] = withContext(Dispatchers.IO) { factory.createMediaItem(song) }
+                    check(!released && exoPlayer === player && this@PlayerEngine.mediaSession === mediaSession &&
+                        resumptionGate.isLatest(token) && hardPauseRevision == pauseRevision &&
+                        !player.playWhenReady && playlistManager.playList.value == songs &&
+                        player.currentMediaItemIndex == index) { "Playback intent changed" }
                     recordDiagnostic(PlaybackDiagnosticEventType.SESSION_HEALTH,
                         action = "playback_resumption", controllerPackage = controller.packageName)
-                    result.set(MediaSession.MediaItemsWithStartPosition(items, index, player.currentPosition.coerceAtLeast(0L)))
+                    result.set(MediaSession.MediaItemsWithStartPosition(items, index, position))
                 } catch (error: Exception) {
                     result.setException(error)
                 }
@@ -846,6 +891,9 @@ class PlayerEngine(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            if (!controller.isTrusted && controller.uid != android.os.Process.myUid()) {
+                return MediaSession.ConnectionResult.reject()
+            }
             val result = super.onConnect(session, controller)
             val playerCommands = result.availablePlayerCommands.buildUpon()
                 .add(Player.COMMAND_SEEK_TO_NEXT)
@@ -898,10 +946,20 @@ class PlayerEngine(
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs)
-            )
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (mediaItems.size == 1 && mediaItems[0].mediaId in setOf("pm_recent", "androidx.media3.session.recent.item")) {
+                return onPlaybackResumption(session, controller, true)
+            }
+            // 外部不能直接替换 PM 业务队列或传入任意 URI。
+            return Futures.immediateFailedFuture(UnsupportedOperationException("External queue replacement is not supported"))
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> =
+            Futures.immediateFailedFuture(UnsupportedOperationException("External queue insertion is not supported"))
     }
 
     // ==================== 媒体通知按钮 ====================
@@ -1106,6 +1164,7 @@ class PlayerEngine(
     // ==================== 进度 ====================
 
     fun seekToProgress(progress: Int) {
+        resumptionGate.invalidate()
         cancelCommentVoice()
         exoPlayer?.let { player ->
             player.seekTo((progress.toLong() * player.duration) / 100)
@@ -1113,6 +1172,7 @@ class PlayerEngine(
     }
 
     fun seekToPositionMs(positionMs: Long) {
+        resumptionGate.invalidate()
         cancelCommentVoice()
         exoPlayer?.let { player ->
             val d = player.duration
@@ -1134,7 +1194,10 @@ class PlayerEngine(
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 val pauseRevision = hardPauseRevision
-                if (exoPlayer?.mediaItemCount == 0) restoreJob?.join()
+                if (exoPlayer?.mediaItemCount == 0) {
+                    restoreIfPossible(prepareCurrent = false)
+                    restoreJob?.join()
+                }
                 if (pauseRevision != hardPauseRevision) return@launch
                 val player = exoPlayer ?: return@launch
                 if (player.playWhenReady) {
@@ -1207,6 +1270,7 @@ class PlayerEngine(
 
     /** 供直接点歌等异步播放入口在取链前登记本机播放意图。 */
     fun onManualPlayRequested(source: PlaybackControlSource) {
+        resumptionGate.invalidate()
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
@@ -1343,6 +1407,7 @@ class PlayerEngine(
 
     /** 新的列表或直接播放请求可使尚未返回的 Cloud 签发结果失去提交资格。 */
     fun invalidatePendingMediaRefresh() {
+        resumptionGate.invalidate()
         cancelCommentVoice()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
@@ -1636,6 +1701,7 @@ class PlayerEngine(
         details: Map<String, String> = emptyMap(),
     ) {
         hardPauseRevision += 1L
+        resumptionGate.invalidate()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
@@ -1804,8 +1870,8 @@ class PlayerEngine(
     }
 
     /** 启动时在 IO 构造完整逻辑队列，Main 一次性交付且不自动播放。 */
-    private fun restoreIfPossible() {
-        if (restoreAttempted) return
+    internal fun restoreIfPossible(prepareCurrent: Boolean = true) {
+        if (restoreAttempted || playlistManager.playList.value.isNotEmpty()) return
         restoreAttempted = true
         val restoreGeneration = playlistManager.beginRestorePreparation()
         restoreJob = engineScope.launch(Dispatchers.IO) {
@@ -1826,7 +1892,7 @@ class PlayerEngine(
             ) ?: return@launch
             val restoredItems = prepared.items.toMutableList()
             var restoredIndex = prepared.currentIndex
-            if (factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) {
+            if (prepareCurrent && factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) {
                 var resolvedIndex: Int? = null
                 for (offset in prepared.values.indices) {
                     val candidateIndex = (prepared.currentIndex + offset) % prepared.values.size
@@ -1864,7 +1930,7 @@ class PlayerEngine(
                     clearMediaItems()
                     setMediaItems(restoredItems, restoredIndex, restoredPosition)
                     applyPlayMode(SettingsPrefs.getPlayMode(context))
-                    if (!factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) prepare()
+                    if (prepareCurrent && !factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) prepare()
                     pause()
                 }
             }

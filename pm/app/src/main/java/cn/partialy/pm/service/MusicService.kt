@@ -9,7 +9,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.player.MusicController
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
 /** Media3 管理前台服务及通知；PlayerEngine 持有稳定会话。 */
 @AndroidEntryPoint
 @UnstableApi
-class MusicService : MediaSessionService() {
+class MusicService : MediaLibraryService() {
     @Inject lateinit var musicController: MusicController
     @Inject lateinit var serviceCoordinator: PlaybackServiceCoordinator
     @Inject lateinit var diagnostics: PlaybackDiagnosticRecorder
@@ -155,7 +156,7 @@ class MusicService : MediaSessionService() {
         super.onDestroy()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         musicController.mediaSession
 
     private companion object {

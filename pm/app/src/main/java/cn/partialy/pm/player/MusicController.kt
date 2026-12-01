@@ -6,7 +6,7 @@ import android.content.Context
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
@@ -125,7 +125,7 @@ class MusicController @Inject constructor(
     /** 供播放页、一起听和播放确认读取当前播放器；MediaSession 由 MusicService 托管 */
     val exoPlayer: ExoPlayer? get() = engine.exoPlayer
     val externalControlPlayer: Player? get() = engine.externalControlPlayer
-    val mediaSession: MediaSession? get() = engine.mediaSession
+    val mediaSession: MediaLibrarySession? get() = engine.mediaSession
 
     // ==================== 状态（直接转发） ====================
 
@@ -145,7 +145,10 @@ class MusicController @Inject constructor(
 
     // ==================== 播放控制 ====================
 
-    fun ensurePlaybackService() = serviceCoordinator.ensureStarted("app_foreground")
+    fun ensurePlaybackService() {
+        engine.restoreIfPossible()
+        serviceCoordinator.ensureStarted("app_foreground")
+    }
 
     fun isPlayListSource(sourceId: String): Boolean = playlistManager.sourceId == sourceId
 
@@ -321,6 +324,7 @@ class MusicController @Inject constructor(
     }
 
     fun clearPlayList() {
+        engine.invalidatePendingMediaRefresh()
         engine.cancelCommentVoice()
         replacementPending = false
         playlistManager.clearPlayList(engine.getStateStore())
