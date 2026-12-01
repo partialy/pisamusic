@@ -8,7 +8,7 @@ Admin「系统与安全 → 应用基础 → H5 请求代理」：
 
 - `GET /api/admin/system/h5-api-proxy` 查询，`PUT /api/admin/system/h5-api-proxy` 保存，复用管理员 JWT 和加密协议。
 - 配置保存至 `runtime_configs.h5.apiProxyPolicy` 内部记录，SQLite / MySQL 共用。版本不匹配返回 HTTP 409；保存后递增版本，`updatedAt` 为服务端毫秒时间戳。
-- 未保存策略时默认全局关闭，提供官方域名规则作为编辑模板。管理员必须先配置实际使用的 HTTPS 来源，再启用。
+- 未保存策略时默认全局关闭，提供官方域名规则作为编辑模板。管理员必须先配置实际使用的来源，再启用。开发运行模式（pnpm dev / NODE_ENV=development）允许 HTTP/HTTPS 纯 Origin（含自定义端口，例如 http://192.168.9.10:5174）；其他运行模式仅 HTTPS。Admin 查询和保存返回 allowHttpOrigin 表示当前 Server 是否允许 HTTP。生产读取历史开发配置时过滤 HTTP 规则，HTTPS 规则仍正常；生产保存以当前可见的 HTTPS 规则为准。
 
 示例：
 
@@ -37,7 +37,7 @@ Admin「系统与安全 → 应用基础 → H5 请求代理」：
 }
 ```
 
-`auth`：`none` 不携带用户/设备凭证；`device` 仅设备凭证；`optional` 设备凭证及登录时的用户 JWT；`user` 必须已登录并携带两种凭证。仅 GET、POST。域名须为规范化 HTTPS Origin，接口精确路径，无通配符、编码路径、点段或 fragment；query 白名单存在时所有指定键必须出现且值须匹配，不接受其他键、重复键、嵌套键。动态配置接口必须限制 id。
+`auth`：`none` 不携带用户/设备凭证；`device` 仅设备凭证；`optional` 设备凭证及登录时的用户 JWT；`user` 必须已登录并携带两种凭证。仅 GET、POST。域名须为规范化 Origin（正式环境 HTTPS；开发环境 HTTP/HTTPS，协议、主机和非默认端口精确匹配），接口精确路径，无通配符、编码路径、点段或 fragment；query 白名单存在时所有指定键必须出现且值须匹配，不接受其他键、重复键、嵌套键。动态配置接口必须限制 id。
 
 ## 业务接口 Manifest
 
@@ -78,7 +78,7 @@ const announcements = await requestHostSystemApi<Notice[]>({
 
 原始 `/api/config/bootstrap` 不允许通过 H5 代理：其包含网关签名等原生运行配置。不额外提供 H5 聚合启动接口。新增业务按需设计独立接口，完成数据及权限审查后再由 Admin 授权。
 
-宿主仅接受自身注册的当前 HTTPS 主 Frame，网络代理授权独立于原生动作、脱敏账号和其他宿主能力。PM 数据通道 `PisaHostData` / `PisaDiscoverHost`，Yixi 沙箱 preload + Main IPC。H5 SDK 统一处理 Promise、历史回调和 JSON 响应。禁止跨来源重定向、凭证/自定义 Header/绝对 URL 传入。请求 JSON 64 KiB，响应 wire body 2 MiB，宿主请求超时 15 秒；只允许 GET 在 401 时刷新凭证并重试，POST 不自动重放。
+宿主仅接受自身注册的当前 HTTPS 主 Frame（PM Debug / Yixi 未打包开发版本允许已授权 HTTP 主 Frame；正式客户端忽略 HTTP 规则），网络代理授权独立于原生动作、脱敏账号和其他宿主能力。PM 数据通道 `PisaHostData` / `PisaDiscoverHost`，Yixi 沙箱 preload + Main IPC。H5 SDK 统一处理 Promise、历史回调和 JSON 响应。禁止跨来源重定向、凭证/自定义 Header/绝对 URL 传入。请求 JSON 64 KiB，响应 wire body 2 MiB，宿主请求超时 15 秒；只允许 GET 在 401 时刷新凭证并重试，POST 不自动重放。
 
 响应封装：`{ ok, httpStatus, body, error, errorCode? }`；H5 SDK 解包标准业务响应，失败抛出 HostProxyError。常见权限错误：PROXY_DISABLED、ORIGIN_NOT_ALLOWED、PATH_NOT_ALLOWED、METHOD_NOT_ALLOWED、POLICY_UNAVAILABLE、LOGIN_REQUIRED、INVALID_PARAMS、CONTEXT_CHANGED、REQUEST_TIMEOUT、NETWORK_ERROR。接口自身的业务鉴权和权限检查保持不变。
 
