@@ -74,6 +74,18 @@ object MusicSourceRuntime {
         }
     }
 
+    /** Song sharing is implemented locally; the old SHARE flag still belongs to playlist sharing. */
+    fun canShareSong(type: SongType, id: String): Boolean =
+        canShareSong(type, id, stateProvider?.invoke(), localProvider?.invoke() == true)
+
+    internal fun canShareSong(type: SongType, id: String, state: ConfigManager.RuntimeBootstrapState?, localMode: Boolean = false): Boolean {
+        if (type == SongType.LOCAL || id.isBlank() || localMode) return false
+        if (type == SongType.CLOUD) return true
+        val matrix = state?.musicSources
+        if (matrix != null) return matrix.sources?.get(type.toCanonicalSource())?.enabled == true
+        return can(type, MusicCapability.PLAY, state, localMode)
+    }
+
     fun trialLabel(type: SongType, defaultLabel: String): String? =
         trialLabel(type, defaultLabel, stateProvider?.invoke())
 

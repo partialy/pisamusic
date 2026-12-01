@@ -312,7 +312,7 @@ class PlayerActivity : BaseDownloadActivity() {
         binding.collapseButton.setOnClickListener { finish() }
 
         binding.shareButton.setOnClickListener {
-            musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.SHARE) }
+            musicController.currentSong.value?.takeIf { MusicSourceRuntime.canShareSong(it.type, it.id) }
                 ?.let { ShareBottomSheet.showSong(this, it) }
         }
         binding.listenTogetherChip.setOnClickListener { showListenTogetherSheet() }
@@ -511,7 +511,7 @@ class PlayerActivity : BaseDownloadActivity() {
         )
         val lower = listOf(
             PlayerActionGrid.Item(R.drawable.ic_info_24, R.string.song_more_detail) { ShareDetailActivity.startSongDetail(this, song.toCanonicalSong()) },
-            PlayerActionGrid.Item(R.drawable.ic_share_24, R.string.song_more_share, can(MusicCapability.SHARE)) { ShareBottomSheet.showSong(this, song) },
+            PlayerActionGrid.Item(R.drawable.ic_share_24, R.string.song_more_share, MusicSourceRuntime.canShareSong(song.type, song.id)) { ShareBottomSheet.showSong(this, song) },
             PlayerActionGrid.Item(R.drawable.ic_status_bar_lyric_24, R.string.settings_status_bar_lyric_title) { StatusBarLyricSettingsActivity.start(this) },
             PlayerActionGrid.Item(R.drawable.ic_lyric_setting, R.string.player_actions_lyric_settings) { openLyricSettings() },
             PlayerActionGrid.Item(R.drawable.ic_sider_feedback_24, R.string.view_song_comments, SongCommentsActivity.supports(song)) {
@@ -600,7 +600,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
                 binding.commentButton.isEnabled = SongCommentsActivity.supports(song)
                 binding.commentButton.alpha = if (binding.commentButton.isEnabled) 1f else 0.42f
-                binding.shareButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.SHARE)) View.VISIBLE else View.INVISIBLE
+                binding.shareButton.visibility = if (song != null && MusicSourceRuntime.canShareSong(song.type, song.id)) View.VISIBLE else View.INVISIBLE
                 binding.qualityButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)

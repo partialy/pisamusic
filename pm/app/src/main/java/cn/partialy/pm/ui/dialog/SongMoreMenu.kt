@@ -101,7 +101,7 @@ object SongMoreMenu {
             ) {
                 ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
             })
-            if (deps.showShare && MusicSourceRuntime.can(song.type, MusicCapability.SHARE)) {
+            if (deps.showShare && MusicSourceRuntime.canShareSong(song.type, song.id)) {
                 add(ActionMenuItem(
                     R.drawable.ic_share_24,
                     activity.getString(R.string.song_more_share),
