@@ -105,6 +105,36 @@ object NetworkModule {
             .build()
     }
 
+    /** H5 代理明确控制凭证，不允许隐式账号、Cookie、重定向或非幂等请求自动重放。 */
+    @Provides
+    @Singleton
+    @Named("h5_system_okhttp")
+    fun provideH5SystemOkHttpClient(
+        systemServiceEndpointInterceptor: SystemServiceEndpointInterceptor,
+        encryptionInterceptor: SystemEncryptionInterceptor,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(systemServiceEndpointInterceptor)
+        .addInterceptor(encryptionInterceptor)
+        .addInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            val body = response.body
+            try {
+                if (body != null && (body.contentLength() > 2L * 1024 * 1024 ||
+                        body.source().request(2L * 1024 * 1024 + 1))) {
+                    throw java.io.IOException("响应体积超过限制")
+                }
+                response
+            } catch (error: Exception) {
+                response.close()
+                throw error
+            }
+        }
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
     /** 已由 server 签发的歌词临时 URL 专用；不得加入系统 AES 或音乐网关请求头。 */
     @Provides
     @Singleton
