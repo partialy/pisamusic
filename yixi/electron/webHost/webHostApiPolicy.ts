@@ -1,3 +1,4 @@
+import { app } from "electron";
 import { requestSystem, unwrapResponse } from "../system/systemClient";
 import { parseProxyPolicy, authorizeProxyRequest, ProxyPolicyError, type Policy, type AuthorizedProxyRequest } from "./webHostApiRules";
 export { documentOrigin, ProxyPolicyError, type ProxyAuth } from "./webHostApiRules";
@@ -21,7 +22,7 @@ export async function readProxyPolicy(force = false): Promise<Policy> {
       const raw = unwrapResponse(await requestSystem<unknown>("/api/config/h5-api-proxy", {
         token: null, recordFailure: false, signal: AbortSignal.timeout(5000), maxResponseBytes: 256 * 1024,
       }));
-      const value = parseProxyPolicy(raw);
+      const value = parseProxyPolicy(raw, !app.isPackaged);
       cached = { value, at: performance.now() };
       return value;
     } catch {

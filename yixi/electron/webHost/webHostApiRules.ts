@@ -23,13 +23,13 @@ function bool(value: unknown): boolean {
   if (typeof value !== "boolean") throw new Error("配置格式无效");
   return value;
 }
-export function documentOrigin(raw: string): string | null {
+export function documentOrigin(raw: string, allowHttp = false): string | null {
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" && !url.username && !url.password ? url.origin : null;
+    return (url.protocol === "https:" || (allowHttp && url.protocol === "http:")) && !url.username && !url.password ? url.origin : null;
   } catch { return null; }
 }
-export function parseProxyPolicy(raw: unknown): Policy {
+export function parseProxyPolicy(raw: unknown, allowHttp = false): Policy {
   const p = object(raw);
   if (typeof p.version !== "number" || !Number.isSafeInteger(p.version) || p.version < 0 ||
       typeof p.updatedAt !== "number" || !Number.isSafeInteger(p.updatedAt) || p.updatedAt < 0 ||
@@ -37,7 +37,7 @@ export function parseProxyPolicy(raw: unknown): Policy {
   const origins = new Set<string>();
   const rules = p.rules.map(value => {
     const rule = object(value);
-    if (typeof rule.origin !== "string" || documentOrigin(rule.origin) !== rule.origin ||
+    if (typeof rule.origin !== "string" || documentOrigin(rule.origin, true) !== rule.origin ||
         origins.has(rule.origin) || !Array.isArray(rule.endpoints) || rule.endpoints.length > 100) throw new Error("来源配置无效");
     origins.add(rule.origin);
     const seen = new Set<string>();
@@ -64,7 +64,7 @@ export function parseProxyPolicy(raw: unknown): Policy {
     });
     return { origin: rule.origin, enabled: bool(rule.enabled), endpoints };
   });
-  return { enabled: bool(p.enabled), version: p.version, updatedAt: p.updatedAt, rules };
+  return { enabled: bool(p.enabled), version: p.version, updatedAt: p.updatedAt, rules: rules.filter(rule => allowHttp || rule.origin.startsWith("https://")) };
 }
 
 export function authorizeProxyRequest(policy: Policy, origin: string, rawMethod: string, rawPath: string): AuthorizedProxyRequest {
