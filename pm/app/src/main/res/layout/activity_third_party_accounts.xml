@@ -152,6 +152,36 @@
                 <include
                     android:id="@+id/qqAccount"
                     layout="@layout/item_third_party_account" />
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:id="@+id/miguAccountDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="76dp" />
+
+                <include
+                    android:id="@+id/miguAccount"
+                    layout="@layout/item_third_party_account" />
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:id="@+id/fivesingAccountDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="76dp" />
+
+                <include
+                    android:id="@+id/fivesingAccount"
+                    layout="@layout/item_third_party_account" />
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:id="@+id/qianqianAccountDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="76dp" />
+
+                <include
+                    android:id="@+id/qianqianAccount"
+                    layout="@layout/item_third_party_account" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

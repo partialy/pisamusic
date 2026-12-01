@@ -427,4 +427,22 @@ interface SystemApiService {
         @Path("uuid") uuid: String,
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
+
+    @POST("api/music-credentials/contribute")
+    suspend fun contributeMusicCredential(
+        @Header("Authorization") authorization: String,
+        @Body body: MusicCredentialContributeRequest,
+    ): Response<MusicCredentialContributeResponse>
 }
+
+data class MusicCredentialContributeRequest(
+    val source: String,
+    val cookie: String,
+    val accountId: String? = null,
+)
+
+data class MusicCredentialContributeResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = false,
+)

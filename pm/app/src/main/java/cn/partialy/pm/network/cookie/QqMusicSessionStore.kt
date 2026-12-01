@@ -76,7 +76,7 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
     internal fun read(): QqMusicSession? = synchronized(AccountSessionStore.libraryBoundary) {
         runCatching {
             val payload = file().readFully()
-            require(payload.size in 30..32768 && payload[0] == 1.toByte())
+            require(payload.size in 30..131072 && payload[0] == 1.toByte())
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, requireNotNull(key(false)), GCMParameterSpec(128, payload.copyOfRange(1, 13)))
             val data = JSONObject(String(cipher.doFinal(payload.copyOfRange(13, payload.size)), Charsets.UTF_8))
