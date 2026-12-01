@@ -43,6 +43,7 @@ export type BusinessPagesManifestResult = {
   fetchedAt: number;
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 };
 
@@ -189,6 +190,7 @@ export async function saveH5NavConfig(raw: unknown): Promise<H5NavConfig> {
 function parseManifestJson(raw: unknown): {
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -216,14 +218,17 @@ function parseManifestJson(raw: unknown): {
     }))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  const topLevelApiCalls = parsePageApiCalls(obj.apiCalls);
+
   return {
     schemaVersion: typeof obj.schemaVersion === "number" ? obj.schemaVersion : 1,
     basePath: typeof obj.basePath === "string" && obj.basePath.startsWith("/") ? obj.basePath : "/h5",
+    ...(topLevelApiCalls ? { apiCalls: topLevelApiCalls } : {}),
     pages,
   };
 }
 
-function readLocalManifestFile(): { schemaVersion: number; basePath: string; pages: H5PageManifestItem[] } | null {
+function readLocalManifestFile(): { schemaVersion: number; basePath: string; apiCalls?: H5PageApiCall[]; pages: H5PageManifestItem[] } | null {
   const candidates = [
     path.resolve(process.cwd(), "web-h5/pages-manifest.json"),
     path.resolve(__dirname, "../../web-h5/pages-manifest.json"),
