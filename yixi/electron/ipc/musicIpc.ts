@@ -36,6 +36,7 @@ import type {
   WyPersonalizedNewSongParams,
   WyPersonalizedPlaylistParams,
 } from "../music/types";
+import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { prepareMediaPlaybackUrl } from "../mediaCache";
 
 let registered = false;
@@ -82,8 +83,13 @@ export function setupMusicApiIpc() {
     getDynamicCover(params)
   );
   ipcMain.handle("music:resolve-url", (_event, params: MusicUrlParams) => resolveMusicUrl(params));
-  ipcMain.handle("music:resolve-playable-url", (_event, track: PlayableTrackPayload) =>
-    prepareMediaPlaybackUrl(track)
-  );
+  ipcMain.handle("music:resolve-playable-url", async (_event, track: PlayableTrackPayload) => {
+    try { return await prepareMediaPlaybackUrl(track); }
+    catch (error) {
+      const quota = getGuestPlaybackQuota(error);
+      if (quota) return quota;
+      throw error;
+    }
+  });
   ipcMain.handle("music:fetch-lyrics", (_event, params: MusicLyricParams) => fetchLyrics(params));
 }

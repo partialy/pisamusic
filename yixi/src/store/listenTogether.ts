@@ -48,6 +48,7 @@ import {
   songRefOf,
   toListenTogetherSong,
 } from "@/listenTogether/listenTogetherSong";
+import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composables/useGuestPlaybackQuota";
 import { getPlayableUrlByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { reportError } from "@/utils/errorReporter";
@@ -761,6 +762,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
     try {
       url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source));
     } catch (error) {
+      if (error instanceof GuestPlaybackQuotaError) { if (seq === loadSeq) presentGuestPlaybackQuota(error.failure); return false; }
       void reportError(error, {
         scope: "listenTogether",
         action: "loadSongGated",

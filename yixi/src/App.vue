@@ -29,6 +29,7 @@
               <AppDialogHost />
             </div>
             <ImportUnassociatedLibrary :logged-in="userStore.isLogin" auto-prompt :show-entry="false" />
+            <GuestPlaybackQuotaModal />
             <AppDirectMessagePopup :ready="directMessageReady" :online="directMessageOnline" />
             <AppFeedbackReplyPopup :ready="directMessageReady" :online="directMessageOnline" />
             <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
@@ -50,6 +51,7 @@ import {
 import { defineAsyncComponent, h, onBeforeUnmount, ref, Transition, watch, watchEffect } from "vue";
 import { useRouter } from "vue-router";
 import PlayerBar from "./components/player/PlayerBar.vue";
+import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal.vue";
 
 const MainPlayer = defineAsyncComponent(() => import("./components/player/MainPlayer.vue"));
 const EqualizerModal = defineAsyncComponent(() => import("./components/equalizer/EqualizerModal.vue"));
