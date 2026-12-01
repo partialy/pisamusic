@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.web
 
+import cn.partialy.pm.BuildConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
@@ -27,10 +28,10 @@ internal object WebHostApiRules {
     private val denied = listOf("/api/admin", "/api/auth", "/api/device", "/api/setup", "/api/config/startup",
         "/api/config/desktop-startup", "/api/config/bootstrap", "/api/config/h5-api-proxy")
 
-    fun documentOrigin(raw: String): String? {
+    fun documentOrigin(raw: String, allowHttp: Boolean = BuildConfig.DEBUG): String? {
         if (raw.any { it.code <= 32 || it.code == 127 || it == '\\' }) return null
         val url = raw.toHttpUrlOrNull() ?: return null
-        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
+        if ((!url.isHttps && !allowHttp) || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
         return url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().removeSuffix("/")
     }
 
@@ -50,7 +51,7 @@ internal object WebHostApiRules {
         return long
     }
 
-    fun parse(raw: JSONObject): WebHostApiPolicy {
+    fun parse(raw: JSONObject, allowHttp: Boolean = BuildConfig.DEBUG): WebHostApiPolicy {
         val version = number(raw, "version")
         number(raw, "updatedAt")
         val rules = raw.getJSONArray("rules")
@@ -59,7 +60,7 @@ internal object WebHostApiRules {
         val parsed = (0 until rules.length()).map { index ->
             val rule = rules.getJSONObject(index)
             val origin = string(rule, "origin")
-            require(documentOrigin(origin) == origin && origins.add(origin))
+            require(documentOrigin(origin, allowHttp = true) == origin && origins.add(origin))
             val endpoints = rule.getJSONArray("endpoints")
             require(endpoints.length() <= 100)
             val seen = mutableSetOf<String>()
@@ -89,8 +90,8 @@ internal object WebHostApiRules {
             }
             WebHostApiOrigin(origin, boolean(rule, "enabled"), parsedEndpoints)
         }
-        val businessOrigin = raw.optString("businessOrigin").takeIf { it.isNotEmpty() && documentOrigin(it) == it }
-        return WebHostApiPolicy(boolean(raw, "enabled"), version, parsed, businessOrigin)
+        val businessOrigin = raw.optString("businessOrigin").takeIf { it.isNotEmpty() && documentOrigin(it, allowHttp = false) == it }
+        return WebHostApiPolicy(boolean(raw, "enabled"), version, parsed.filter { allowHttp || it.origin.startsWith("https://") }, businessOrigin)
     }
 
     fun authorize(policy: WebHostApiPolicy, origin: String, rawMethod: String, rawPath: String): WebHostAuthorizedRequest {

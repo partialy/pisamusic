@@ -40,7 +40,7 @@ internal class WebHostDataBridge(
         if (attached || !isSupported()) return
         attached = true
         // Listener 可能出现在任意 Frame，但每次调用由系统提供实际来源及主 Frame 标记，
-        // 仅已提交的 HTTPS 文档且满足独立动态授权才可访问业务数据。
+        // 仅已提交且满足独立动态授权的文档才可访问业务数据，HTTP 限开发构建。
         WebViewCompat.addWebMessageListener(webView, channel, setOf("*")) { _, message, source, mainFrame, reply ->
             if (!mainFrame || !active()) return@addWebMessageListener
             val origin = WebHostApiRules.documentOrigin(source.toString()) ?: return@addWebMessageListener
@@ -66,7 +66,7 @@ internal class WebHostDataBridge(
             scope.launch(pageJob) {
                 try {
                     if (!validOnMain()) return@launch
-                    suspend fun legacyAllowed() = (legacyProfile?.invoke(url) ?: policy.allowsLegacyProfile(url)) && validOnMain()
+                    suspend fun legacyAllowed() = WebHostApiRules.documentOrigin(url, allowHttp = false) != null && (legacyProfile?.invoke(url) ?: policy.allowsLegacyProfile(url)) && validOnMain()
                     val payload = when (request.optString("method")) {
                         "verifyHostAccess" -> {
                             if (legacyAllowed()) {
@@ -108,7 +108,7 @@ internal class WebHostDataBridge(
     }
 
     fun onPageCommitted(url: String?) {
-        committedOrigin = url?.takeIf(restrictDocument)?.let(WebHostApiRules::documentOrigin)
+        committedOrigin = url?.takeIf(restrictDocument)?.let { WebHostApiRules.documentOrigin(it) }
     }
 
     fun syncAuth() {
