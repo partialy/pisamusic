@@ -4,7 +4,7 @@ import com.google.gson.JsonParser
 import java.io.File
 
 fun main(args: Array<String>) {
-    val cases = JsonParser.parseString(File(args[0]).readText()).asJsonArray
+    val cases = JsonParser().parse(File(args[0]).readText()).asJsonArray
     for (item in cases) {
         val obj = item.asJsonObject
         val uri = obj.get("uri").asString

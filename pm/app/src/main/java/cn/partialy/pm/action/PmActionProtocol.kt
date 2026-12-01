@@ -16,7 +16,7 @@ data class PmActionResult(val success: Boolean, val code: String, val message: S
 class PmActionException(val code: String, message: String) : IllegalArgumentException(message)
 
 object PmActionProtocol {
-    private val actions: JsonObject by lazy { JsonParser.parseString(PmActionSchema.JSON).asJsonObject.getAsJsonObject("actions") }
+    private val actions: JsonObject by lazy { JsonParser().parse(PmActionSchema.JSON).asJsonObject.getAsJsonObject("actions") }
     private val uriPattern = Regex("^pm://action/([a-z][a-z0-9_]*)(?:\\?([^#]+))?$")
     private val keyPattern = Regex("[a-z][a-z0-9_]*")
     private val valuePattern = Regex("(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*")
