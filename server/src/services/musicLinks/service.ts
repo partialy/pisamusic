@@ -11,6 +11,7 @@ import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusi
 import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./adapter";
 import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
+import { isCredentialSource } from "../musicCredentials/pool";
 import {
   combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
@@ -112,7 +113,7 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
   upstreamInFlight.set(source, count + 1);
   try {
-    if (managed && (source === "kg" || source === "wy" || source === "qq")) {
+    if (managed && isCredentialSource(source)) {
       const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing, undefined, credentialId, target.body, data=>trace?.add('credential',data));
       log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
       if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);

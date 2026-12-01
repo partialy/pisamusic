@@ -5,10 +5,10 @@ import { readCredentialSettings } from "../../db/system/musicCredentialSettingsS
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
-import type { CredentialSource } from "./pool";
+import { isRefreshableCredentialSource } from "./pool";
 import type { RefreshResponse } from "./refreshResponse";
 import { refreshQqCookie } from "./qqRefresh";
-type GatewayCredentialSource = Exclude<CredentialSource, "qq">;
+type GatewayCredentialSource = "kg" | "wy";
 
 const refreshes = new Set<string>();
 function fields(value: unknown): Record<string, unknown> {
@@ -90,6 +90,7 @@ export async function refreshMusicCredential(db: DbClient, id: string, targetFor
     if (!secret || !secret.row.enabled) return { success: false, reason: "账号不存在或已禁用" };
     revision = secret.row.revision;
     const source = secret.row.source;
+    if (!isRefreshableCredentialSource(source)) return { success: false, reason: "该音源暂不支持自动或手动刷新" };
     let next: string;
     if (source === "qq") next = await refreshQqCookie(secret.cookie, options);
     else {

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
+import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
-import type { CredentialSource, CredentialStatus } from "../services/musicCredentials/pool";
+import { isCredentialSource, type CredentialSource, type CredentialStatus } from "../services/musicCredentials/pool";
 
 interface CredentialRow {
   id: string; source: CredentialSource; name: string; cookie_encrypted: string; enabled: number;
@@ -11,9 +12,10 @@ interface CredentialRow {
   last_used_at: number | null; last_checked_at: number | null; last_refresh_at: number | null;
   request_count: number; success_count: number; failure_count: number; last_error: string | null;
   created_at: number; updated_at: number;
+  submitted_by_user_id: string | null; account_fingerprint: string | null;
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
-const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at";
+const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
 const context = (source: CredentialSource, id: string) => "music-credential:" + source + ":" + id;
 type Event = "create" | "edit" | "refresh" | "check" | "status";
 type Result = "success" | "failure";
@@ -22,7 +24,7 @@ async function log(tx: DbTransaction, row: { id: string; source: CredentialSourc
     [randomUUID(), row.id, row.source, event, result, null, now]);
 }
 function validSource(source: string): asserts source is CredentialSource {
-  if (source !== "kg" && source !== "wy" && source !== "qq") throw new Error("不支持的托管音源");
+  if (!isCredentialSource(source)) throw new Error("不支持的托管音源");
 }
 function validName(name: string) {
   if (!name.trim() || [...name].length > 128) throw new Error("账号名称无效");
@@ -52,17 +54,71 @@ export class MusicCredentialStore {
     return { row, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
   }
 
-  async create(input: { source: CredentialSource; name: string; cookie: string; priority?: number }): Promise<string> {
+  async create(input: {
+    source: CredentialSource;
+    name: string;
+    cookie: string;
+    priority?: number;
+    enabled?: boolean;
+    submittedByUserId?: string | null;
+    accountFingerprint?: string | null;
+  }): Promise<string> {
     validSource(input.source);
     const id = randomUUID(), now = Date.now(), name = validName(input.name);
     const priority = validPriority(input.priority ?? 0);
+    const enabled = input.enabled === false ? 0 : 1;
     const encrypted = encryptCredential(validateCookie(input.cookie), context(input.source, id));
+    const fingerprint = input.accountFingerprint ?? resolveCredentialFingerprint(input.source, input.cookie);
     await this.db.transaction(async tx => {
-      await tx.execute("INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [id, input.source, name, encrypted, 1, "pending", priority, 1, 0, 0, 0, now, now]);
+      await tx.execute(
+        "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [id, input.source, name, encrypted, enabled, "pending", priority, 1, 0, 0, 0, now, now, input.submittedByUserId ?? null, fingerprint],
+      );
       await log(tx, { id, source: input.source }, "create", "success", now);
     });
     return id;
+  }
+
+  /** 用户投稿原子查重并写入（默认不启用）。 */
+  async createContributed(input: {
+    source: CredentialSource;
+    name: string;
+    cookie: string;
+    submittedByUserId: string;
+    accountFingerprint: string;
+  }): Promise<{ created: true; id: string } | { created: false; duplicate: true }> {
+    validSource(input.source);
+    const id = randomUUID(), now = Date.now(), name = validName(input.name);
+    const encrypted = encryptCredential(validateCookie(input.cookie), context(input.source, id));
+    return this.db.transaction(async tx => {
+      const existing = await tx.queryOne<{ id: string }>(
+        "SELECT id FROM music_source_credentials WHERE source=? AND account_fingerprint=? LIMIT 1",
+        [input.source, input.accountFingerprint],
+      );
+      if (existing) return { created: false, duplicate: true };
+      await tx.execute(
+        "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [id, input.source, name, encrypted, 0, "pending", 0, 1, 0, 0, 0, now, now, input.submittedByUserId, input.accountFingerprint],
+      );
+      await log(tx, { id, source: input.source }, "create", "success", now);
+      return { created: true, id };
+    });
+  }
+
+  /** 删除账号及关联日志和定时刷新任务。 */
+  async deleteAccount(id: string): Promise<boolean> {
+    return this.db.transaction(async tx => {
+      const existing = await tx.queryOne<{ id: string }>("SELECT id FROM music_source_credentials WHERE id=?", [id]);
+      if (!existing) return false;
+      const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE resource_key=?", ["credential:" + id]);
+      for (const task of tasks) {
+        await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [task.id]);
+        await tx.execute("DELETE FROM scheduled_tasks WHERE id=?", [task.id]);
+      }
+      await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
+      const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
+      return result.affectedRows === 1;
+    });
   }
 
   /** 人工保存及后台刷新使用同一个 CAS，陈旧请求永远不能覆盖新凭据。 */

@@ -7,5 +7,6 @@ export const MUSIC_CREDENTIAL_SQL = musicCredentialTables.map(table => {
   return "CREATE TABLE IF NOT EXISTS " + table.name + " (\n" + fields.join(",\n") + "\n);\n";
 }).join("\n") + `
 CREATE INDEX IF NOT EXISTS idx_music_credential_source ON music_source_credentials(source, enabled, priority);
+CREATE INDEX IF NOT EXISTS idx_music_credential_fingerprint ON music_source_credentials(source, account_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_music_credential_log_time ON music_source_credential_logs(credential_id, created_at);
 `;

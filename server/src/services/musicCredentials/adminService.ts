@@ -6,7 +6,7 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
 import { validateCookie } from "./cookie";
-import type { CredentialSource } from "./pool";
+import { isCredentialSource, type CredentialSource } from "./pool";
 
 export class CredentialAdminError extends Error {
   constructor(message: string, public readonly status = 400) { super(message); }
@@ -16,7 +16,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function source(value: unknown): CredentialSource {
-  if (value !== "kg" && value !== "wy" && value !== "qq") throw new CredentialAdminError("不支持的托管音源");
+  if (!isCredentialSource(value)) throw new CredentialAdminError("不支持的托管音源");
   return value;
 }
 function revision(value: unknown): number {
@@ -70,6 +70,11 @@ export async function replaceAdminCredentialCookie(id: string, body: unknown) {
   const store = new MusicCredentialStore(getAppDb());
   if (!await store.replaceCookie(id, revision(input.revision), cookie(input.cookie))) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
   return store.read(id);
+}
+export async function deleteAdminCredential(id: string) {
+  const deleted = await new MusicCredentialStore(getAppDb()).deleteAccount(id);
+  if (!deleted) throw new CredentialAdminError("账号不存在", 404);
+  return { deleted: true };
 }
 export function getAdminCredentialSettings() { return readCredentialSettings(getAppDb()); }
 export async function saveAdminCredentialSettings(body: unknown) {

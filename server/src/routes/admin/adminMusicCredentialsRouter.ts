@@ -4,7 +4,7 @@ import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHist
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
-import { CredentialAdminError, createAdminCredential, getAdminCredentialSettings, listAdminCredentials,
+import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialSettings, listAdminCredentials,
   replaceAdminCredentialCookie, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
 import { queueCredentialRefresh, TaskAdminError } from "../../services/scheduledTasks/taskService";
@@ -34,6 +34,7 @@ adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));
+adminMusicCredentialsRouter.delete("/:id", route(req => deleteAdminCredential(String(req.params.id))));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
 adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {
   const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));

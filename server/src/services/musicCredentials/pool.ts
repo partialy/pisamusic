@@ -1,4 +1,13 @@
-export type CredentialSource = "kg" | "wy" | "qq";
+export const CREDENTIAL_SOURCES = ["kg", "wy", "qq", "migu", "fivesing", "qianqian"] as const;
+export const REFRESHABLE_CREDENTIAL_SOURCES = ["kg", "wy", "qq"] as const;
+export type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
+export type RefreshableCredentialSource = (typeof REFRESHABLE_CREDENTIAL_SOURCES)[number];
+export function isCredentialSource(value: unknown): value is CredentialSource {
+  return typeof value === "string" && (CREDENTIAL_SOURCES as readonly string[]).includes(value);
+}
+export function isRefreshableCredentialSource(value: unknown): value is RefreshableCredentialSource {
+  return typeof value === "string" && (REFRESHABLE_CREDENTIAL_SOURCES as readonly string[]).includes(value);
+}
 export type CredentialStatus = "pending" | "healthy" | "cooldown" | "invalid";
 export type PoolMode = "round-robin" | "priority";
 export interface CredentialCandidate {

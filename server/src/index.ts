@@ -31,6 +31,7 @@ import { faultReportsRouter } from "./routes/faultReports";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
 import { messagesRouter } from "./routes/messages";
+import { musicCredentialsRouter } from "./routes/musicCredentials";
 import { musicLinksRouter } from "./routes/musicLinks";
 import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/cache";
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
@@ -145,6 +146,7 @@ app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: ()
 app.use(createIpRateLimitMiddleware({ group: "release-query", getPolicy: () => ({ paths: ["/api/config/releases/history", "/api/config/releases/detail"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "redemption-redeem", getPolicy: () => ({ paths: ["/api/redemption-codes/redeem"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(createIpRateLimitMiddleware({ group: "checkin-submit", getPolicy: () => ({ paths: ["/api/checkin"], windowSeconds: 60, maxRequests: 20 }) }));
+app.use(createIpRateLimitMiddleware({ group: "music-credential-contribute", getPolicy: () => ({ paths: ["/api/music-credentials/contribute"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 
@@ -245,6 +247,7 @@ app.use("/api/listening", listeningRouter);
 app.use("/api/messages", messagesRouter);
 app.use("/api/shares", sharesRouter);
 app.use("/api/song-downloads", songDownloadsRouter);
+app.use("/api/music-credentials", musicCredentialsRouter);
 app.use("/api/music/v2", musicLinksRouter);
 app.use("/api/redemption-codes", redemptionRouter);
 app.use("/api/checkin", checkinRouter);

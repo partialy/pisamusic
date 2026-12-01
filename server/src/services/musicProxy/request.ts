@@ -4,11 +4,11 @@ import { captureRefreshResponse, type RefreshResponse } from "../musicCredential
 import type { CredentialSource } from "../musicCredentials/pool";
 
 export type ProxyOperation = "link" | "link-v1" | "refresh" | "register";
-const paths: Record<Exclude<CredentialSource, "qq">, Partial<Record<ProxyOperation, string>>> = {
+const paths: Record<"kg" | "wy", Partial<Record<ProxyOperation, string>>> = {
   kg: { link: "song/url", refresh: "login/token", register: "register/dev" },
   wy: { link: "song/url", "link-v1": "song/url/v1", refresh: "login/refresh" },
 };
-export function buildProxyTarget(source: Exclude<CredentialSource, "qq">, base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
+export function buildProxyTarget(source: "kg" | "wy", base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
   const suffix = paths[source][operation];
   if (!suffix || base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
     throw new MusicLinkError(503, "音源代理端点配置无效");

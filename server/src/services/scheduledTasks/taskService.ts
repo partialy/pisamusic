@@ -4,6 +4,7 @@ import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { encryptCredential } from "../musicCredentials/secret";
+import { isRefreshableCredentialSource } from "../musicCredentials/pool";
 import { parseLinkRequest } from "../musicLinks/adapter";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { LINK_SOURCES, type LinkSource, type LinkVariant } from "../musicLinks/types";
@@ -36,7 +37,9 @@ export async function createScheduledTask(input: unknown) {
   const spec: TaskSpec = { id, name, type: "COOKIE_REFRESH", config: {}, scheduleType: "fixed", enabled: data.enabled !== false };
   if (data.type === "COOKIE_REFRESH") {
     const credentialId = String(data.credentialId ?? "");
-    if (!await new MusicCredentialStore(db).read(credentialId)) throw new TaskAdminError("账号不存在", 404);
+    const cred = await new MusicCredentialStore(db).read(credentialId);
+    if (!cred) throw new TaskAdminError("账号不存在", 404);
+    if (!isRefreshableCredentialSource(cred.source)) throw new TaskAdminError("该音源暂不支持自动或手动刷新", 400);
     spec.config = { credentialId };
     spec.resourceKey = "credential:" + credentialId;
     if (data.scheduleType === "random") {
@@ -72,6 +75,7 @@ export async function queueCredentialRefresh(id: string) {
   const db = getAppDb(), store = new ScheduledTaskStore(db);
   const row = await new MusicCredentialStore(db).read(id);
   if (!row || !row.enabled) throw new TaskAdminError("账号不存在或已禁用", 404);
+  if (!isRefreshableCredentialSource(row.source)) throw new TaskAdminError("该音源暂不支持自动或手动刷新", 400);
   const key = "credential:" + id, task = await store.readResource(key);
   if (task) {
     if (task.status === "running" || task.lease_owner) return { success: true, reason: "账号刷新正在执行", taskId: task.id, taskRevision: task.revision, runId: task.lease_owner };

@@ -410,10 +410,22 @@ function migrateWebsiteDomains(db: DatabaseSync) {
   }
 }
 
+function prepareMusicCredentialsColumns(db: DatabaseSync) {
+  const cols = getColumnNames(db, "music_source_credentials");
+  if (cols.size === 0) return;
+  if (!cols.has("submitted_by_user_id")) {
+    db.exec(`ALTER TABLE music_source_credentials ADD COLUMN submitted_by_user_id TEXT`);
+  }
+  if (!cols.has("account_fingerprint")) {
+    db.exec(`ALTER TABLE music_source_credentials ADD COLUMN account_fingerprint TEXT`);
+  }
+}
+
 export function runPreSchemaMigrations(db: DatabaseSync): void {
   migrateListenTogether(db);
   migrateWebsiteDomains(db);
   prepareFeedbackColumns(db);
+  prepareMusicCredentialsColumns(db);
 }
 
 export function runPostSchemaMigrations(db: DatabaseSync): void {

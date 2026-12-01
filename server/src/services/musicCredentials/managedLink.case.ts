@@ -20,7 +20,16 @@ test("托管取链轮询、Cookie 参数覆盖、权限拒绝不切换及匿名�
     const store = new MusicCredentialStore(db);
     const a = await store.create({ source: "wy", name: "主账号", cookie: "MUSIC_U=a=b; os=pc; other=", priority: 1 });
     const b = await store.create({ source: "wy", name: "备用", cookie: "MUSIC_U=b", priority: 2 });
-    await writeCredentialSettings(db, { kgMode: "round-robin", wyMode: "round-robin", qqMode: "round-robin", wyOs: "android", wyAppver: "9.6.22" });
+    await writeCredentialSettings(db, {
+      kgMode: "round-robin",
+      wyMode: "round-robin",
+      qqMode: "round-robin",
+      miguMode: "round-robin",
+      fivesingMode: "round-robin",
+      qianqianMode: "round-robin",
+      wyOs: "android",
+      wyAppver: "9.6.22",
+    });
     const fetcher: typeof fetch = async (_url, init) => {
       calls.push(new Headers(init?.headers).get("Cookie") ?? "");
       return new Response(JSON.stringify({ code: 200, data: [{ url: "https://music.126.net/audio" }] }), { headers: { "content-type": "application/json" } });
