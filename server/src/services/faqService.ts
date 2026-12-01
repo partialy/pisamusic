@@ -1,9 +1,9 @@
 import { getAppDb } from "../db/appDb";
 import { listFaqs,mapFaq,readFaq,writeFaq,type FaqRow } from "../db/faqStore";
-import type { DbTransaction } from "../db/core/types";
+import type { DbClient, DbTransaction } from "../db/core/types";
 import { readFaqImageForDisplay,reconcileFaqImages } from "../db/files/faqImageStore";
 import { faqImageUrl } from "./faqImageService";
-import { FaqError,expectedVersion,faqId,faqObject,imageIds,normalizeFaq,sizeOf,type FaqContent } from "./faqContent";
+import { FaqError,expectedVersion,faqId,faqObject,imageIds,normalizeFaq,sizeOf,type FaqContent,type FaqInput } from "./faqContent";
 import { parseFaqQuery } from "./faqQuery";
 import { ok } from "../types/response";
 
@@ -51,6 +51,16 @@ function checkVersion(row:FaqRow|null,version:unknown):FaqRow{
   if(Number(row.updated_at)!==expectedVersion(version))throw new FaqError("问题已被更新，请重新加载后操作",409);
   return row;
 }
+async function persistFaq(tx:DbTransaction,input:FaqInput,current:FaqRow|null){
+  const id=input.id;
+  await reconcileFaqImages(tx,id,current?imageIds(mapFaq(current).content):[],imageIds(input.content));
+  const updatedAt=await writeFaq(tx,input,current);
+  const saved=await readFaq(id,tx);
+  if(!saved)throw new FaqError("保存常见问题失败",500);
+  const detail=await publicDetail(saved,tx);
+  return {...mapFaq(saved),content:detail.content,updatedAt};
+}
+
 export async function saveFaq(raw:unknown,rawId?:unknown){
   const body=faqObject(raw),creating=rawId===undefined,id=faqId(creating?body.id:rawId);
   const input=normalizeFaq(id,body);
@@ -58,12 +68,7 @@ export async function saveFaq(raw:unknown,rawId?:unknown){
     const current=await readFaq(id,tx,true);
     if(creating&&current)throw new FaqError("问题标识已存在",409);
     if(!creating)checkVersion(current,body.expectedUpdatedAt);
-    await reconcileFaqImages(tx,id,current?imageIds(mapFaq(current).content):[],imageIds(input.content));
-    const updatedAt=await writeFaq(tx,input,current);
-    const saved=await readFaq(id,tx);
-    if(!saved)throw new FaqError("保存常见问题失败",500);
-    const detail=await publicDetail(saved,tx); // 保存时验证水合后的真实响应预算。
-    return {...mapFaq(saved),content:detail.content,updatedAt};
+    return persistFaq(tx,input,current);
   });
 }
 export async function setFaqVisible(rawId:unknown,raw:unknown){
@@ -83,4 +88,64 @@ export async function removeFaq(rawId:unknown,raw:unknown){
     await reconcileFaqImages(tx,id,imageIds(mapFaq(row).content),[]);
     await tx.execute("DELETE FROM faq_items WHERE id=?",[id]);return {id};
   });
+}
+
+export const FAQ_BATCH_MAX_ITEMS=5;
+export const FAQ_BATCH_MAX_BYTES=512*1024;
+type BatchSuccess={id:string;index:number;status:"created"|"already_saved";updatedAt:number};
+type BatchFailure={id:string;index:number;status:"failed";code:number;message:string};
+type BatchResult=BatchSuccess|BatchFailure;
+
+function existingBatchFaq(row:FaqRow,input:FaqInput,index:number):BatchSuccess {
+  if(row.type!=="text"||row.title!==input.title||row.answer_html!==input.answerHtml||
+    Boolean(Number(row.visible))!==input.visible||Number(row.sort_order)!==input.sortOrder||row.blocks_json!==""){
+    throw new FaqError("问题标识已存在，内容不一致，请核对已保存记录",409);
+  }
+  return {id:input.id,index,status:"already_saved",updatedAt:Number(row.updated_at)};
+}
+
+async function createBatchFaq(input:FaqInput,index:number,db:DbClient):Promise<BatchSuccess>{
+  try{
+    return await db.transaction(async tx=>{
+      const current=await readFaq(input.id,tx,true);
+      if(current)return existingBatchFaq(current,input,index);
+      const saved=await persistFaq(tx,input,null);
+      return {id:input.id,index,status:"created",updatedAt:saved.updatedAt};
+    });
+  }catch(error){
+    if(error instanceof FaqError)throw error;
+    // MySQL 同 UUID 并发插入、死锁或提交结果不确定时，回读已提交记录。
+    const current=await readFaq(input.id,db);
+    if(current)return existingBatchFaq(current,input,index);
+    throw error;
+  }
+}
+
+export async function createFaqBatch(raw:unknown,db:DbClient=getAppDb()){
+  const body=faqObject(raw);
+  if(!Array.isArray(body.items)||body.items.length<1||body.items.length>FAQ_BATCH_MAX_ITEMS)
+    throw new FaqError("每批须包含1至5条问题");
+  if(sizeOf(body)>FAQ_BATCH_MAX_BYTES)throw new FaqError("批量请求超过512 KiB",413);
+  const items=body.items.map(faqObject);
+  const ids=items.map(item=>faqId(item.id));
+  if(new Set(ids).size!==ids.length)throw new FaqError("批量问题标识重复");
+  const results:BatchResult[]=[];
+  for(let index=0;index<items.length;index++){
+    const item=items[index],id=ids[index];
+    try{
+      if(item.type!=="text"||item.content!==null||Object.hasOwn(item,"expectedUpdatedAt"))
+        throw new FaqError("批量添加仅支持新建文字问题");
+      const input=normalizeFaq(id,item);
+      results.push(await createBatchFaq(input,index,db));
+    }catch(error){
+      if(error instanceof FaqError){
+        results.push({id,index,status:"failed",code:error.status,message:error.message});
+      }else{
+        console.error("[faq-batch] 创建问题失败",id,error);
+        results.push({id,index,status:"failed",code:500,message:"保存结果待确认，请使用原问题标识重试"});
+      }
+    }
+  }
+  const succeeded=results.filter(item=>item.status!=="failed").length;
+  return {total:results.length,succeeded,failed:results.length-succeeded,results};
 }
