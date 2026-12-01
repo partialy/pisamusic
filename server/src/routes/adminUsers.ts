@@ -1,3 +1,4 @@
+import { listUserDevices, listRelatedUsers } from '../db/adminUserDeviceStore';
 import { Router } from "express";
 import { ACCOUNT_AVATAR_KEYS } from "../db/userStore";
 import {
@@ -219,6 +220,16 @@ adminUsersRouter.get("/:id", async (req, res) => {
   }
 });
 
+adminUsersRouter.get("/:id/devices", async (req,res) => {
+  const id=normalizeUserId(req.params.id);
+  if (!id.ok) return res.status(400).json(fail(id.msg,400));
+  return res.json(ok(await listUserDevices(id.value,req.query.offset,req.query.limit)));
+});
+adminUsersRouter.get("/:id/related-users", async (req,res) => {
+  const id=normalizeUserId(req.params.id);
+  if (!id.ok) return res.status(400).json(fail(id.msg,400));
+  return res.json(ok(await listRelatedUsers(id.value,req.query.offset,req.query.limit)));
+});
 adminUsersRouter.get("/:id/library", async (req, res) => {
   try {
     const id = normalizeUserId(req.params.id);

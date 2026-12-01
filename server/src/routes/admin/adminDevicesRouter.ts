@@ -1,3 +1,4 @@
+import { listDeviceUsers } from '../../db/adminUserDeviceStore';
 import { Router } from "express";
 import { getDeviceDb } from "../../db/deviceInfoDb";
 import { deleteSubjectQuotaState } from "../../db/songDownloadStore";
@@ -147,6 +148,16 @@ adminDevicesRouter.get("/device/list", async (req, res) => {
   }
 });
 
+adminDevicesRouter.get("/device/:id/users", async (req,res)=>{
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
+  const page=await listDeviceUsers("android",req.params.id,req.query.offset,req.query.limit);
+  return page?res.json(ok(page)):res.status(404).json(fail("设备不存在",404));
+});
+adminDevicesRouter.get("/desktop-device/:id/users", async (req,res)=>{
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
+  const page=await listDeviceUsers("desktop",req.params.id,req.query.offset,req.query.limit);
+  return page?res.json(ok(page)):res.status(404).json(fail("设备不存在",404));
+});
 adminDevicesRouter.get("/device/:id", async (req, res) => {
   const id = String(req.params.id ?? "").trim();
   if (!UUID_RE.test(id)) return res.status(400).json(fail("Invalid device ID", 400));

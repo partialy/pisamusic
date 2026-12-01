@@ -12,6 +12,7 @@ import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import type { AdminDirectMessagePage, DesktopDeviceInfo, DeviceInfo } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
+import UserDeviceRelationsPanel from "../user/UserDeviceRelationsPanel";
 import UserDirectMessagesPanel from "../user/UserDirectMessagesPanel";
 
 const { Text } = Typography;
@@ -192,6 +193,10 @@ export default function DeviceDetailModal({
           </Descriptions.Item>
         </Descriptions>
 
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <h4 className="mb-3 text-xs font-bold text-slate-700">关联账户</h4>
+          <UserDeviceRelationsPanel path={"/api/admin/"+(desktop?"desktop-device":"device")+"/"+encodeURIComponent(device.id)+"/users"} mode="accounts"/>
+        </div>
         {extras.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <h4 className="mb-3 text-xs font-bold text-slate-700">
