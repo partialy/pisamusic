@@ -77,15 +77,16 @@ class MusicServiceRepository @Inject constructor(
         page: Int,
         limit: Int,
         runtime: ConfigManager.RuntimeBootstrapState,
+        preview: Boolean = false,
     ): List<SearchTrackRow> {
         require(keyword.isNotBlank() && page in 1..MUSIC_SERVICE_MAX_SEARCH_PAGE && limit in 1..200)
         require(!configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
         val songs = api.search(runtime, source.platform, keyword.trim(), page, limit).checkedData().orEmpty()
-        val rows = songs.mapNotNull { it.toSearchTrackRow(source) }
+        val rows = (if (preview) songs.take(limit) else songs).mapNotNull { it.toSearchTrackRow(source) }
         if (songs.isNotEmpty() && rows.isEmpty()) {
             throw MusicServiceException("music-service 歌曲数据格式无效")
         }
-        return if (source == MusicServiceSource.FIVESING) resolveFivesingCovers(rows, runtime) else rows
+        return if (!preview && source == MusicServiceSource.FIVESING) resolveFivesingCovers(rows, runtime) else rows
     }
 
     private suspend fun resolveFivesingCovers(
