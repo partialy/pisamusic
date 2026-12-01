@@ -123,13 +123,13 @@ export function useCheckin() {
   const [successTip, setSuccessTip] = useState("");
   const [selectedDayLog, setSelectedDayLog] = useState<CheckinLogItem | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (forceProfileRefresh = false) => {
     if (isPreview) return;
     setLoading(true);
     setErrorMsg("");
     try {
       const [profile, data] = await Promise.all([
-        getHostUserProfile(),
+        getHostUserProfile(forceProfileRefresh),
         requestHostSystemApi<CheckinStatusPayload>({ method: "GET", path: "/api/checkin/status" }),
       ]);
       setHostProfile(profile);
@@ -150,7 +150,7 @@ export function useCheckin() {
       setSelectedDayLog(null);
       return;
     }
-    void reload();
+    void reload(false);
   }, [isPreview, previewState.preset, reload]);
 
   useEffect(() => {
@@ -162,7 +162,7 @@ export function useCheckin() {
         timer = undefined;
         setSuccessTip("");
         setSelectedDayLog(null);
-        void reload();
+        void reload(true);
       }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
@@ -322,7 +322,7 @@ export function useCheckin() {
     calendarMeta,
     buttonText,
     handleCheckin,
-    reload,
+    reload: () => reload(true),
     triggerLogin: requestHostLogin,
   };
 }

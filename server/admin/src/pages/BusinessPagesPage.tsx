@@ -14,6 +14,7 @@ import {
   message,
 } from "antd";
 import {
+  ApiOutlined,
   AppstoreOutlined,
   CopyOutlined,
   DesktopOutlined,
@@ -37,6 +38,7 @@ import {
 } from "../api/businessPages";
 import { BusinessDomainReplaceModal } from "../components/businessPages/BusinessDomainReplaceModal";
 import { BusinessPageApisModal } from "../components/businessPages/BusinessPageApisModal";
+import { collectManifestApiCalls } from "../components/businessPages/pageApiAuthorization";
 import { adminCardClasses } from "../constants/theme";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import type {
@@ -102,7 +104,7 @@ export default function BusinessPagesPage() {
   const [mockUserPreset, setMockUserPreset] = useState<MockUserPresetKey>("guest");
   const [iframeVersion, setIframeVersion] = useState(0);
   const [replaceModalOpen, setReplaceModalOpen] = useState(false);
-  const [apiModalPage, setApiModalPage] = useState<{ page: H5PageManifestItem; origin: string; savedDomain: string; fallback: boolean } | null>(null);
+  const [apiModalOpen, setApiModalOpen] = useState(false);
 
   const [savedNavConfig, setSavedNavConfig] = useState<H5NavConfig>({
     enabled: true,
@@ -153,6 +155,11 @@ export default function BusinessPagesPage() {
 
   const effectiveOrigin = useMemo(
     () => (manifest?.domain || manifest?.effectiveOrigin || "").trim(),
+    [manifest],
+  );
+
+  const allManifestApiCalls = useMemo(
+    () => (manifest ? collectManifestApiCalls(manifest.pages, manifest.apiCalls) : undefined),
     [manifest],
   );
 
@@ -387,6 +394,16 @@ export default function BusinessPagesPage() {
               <span>页面目录</span>
             </div>
           }
+          extra={
+            <Button
+              size="small"
+              icon={<ApiOutlined />}
+              disabled={!manifest}
+              onClick={() => setApiModalOpen(true)}
+            >
+              调用接口{allManifestApiCalls?.length ? `（${allManifestApiCalls.length}）` : ""}
+            </Button>
+          }
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-700/70 dark:bg-slate-900/50">
@@ -530,10 +547,6 @@ export default function BusinessPagesPage() {
                         </div>
                       </div>
 
-                      <div className="flex justify-end" onClick={e => e.stopPropagation()}>
-                        <Button size="small" type="text" onClick={() => setApiModalPage({ page, origin: effectiveOrigin,
-                          savedDomain, fallback: manifest?.source === "local_artifact" && !!manifest.remoteError })}>查看接口</Button>
-                      </div>
                       {page.subtitle && (
                         <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
                           {page.subtitle}
@@ -688,7 +701,16 @@ export default function BusinessPagesPage() {
         </Card>
       </div>
 
-      {apiModalPage && <BusinessPageApisModal {...apiModalPage} onClose={() => setApiModalPage(null)} />}
+      {apiModalOpen && manifest && (
+        <BusinessPageApisModal
+          pages={manifest.pages}
+          apiCalls={manifest.apiCalls}
+          origin={effectiveOrigin}
+          savedDomain={savedDomain}
+          fallback={manifest.source === "local_artifact" && !!manifest.remoteError}
+          onClose={() => setApiModalOpen(false)}
+        />
+      )}
       <BusinessDomainReplaceModal
         open={replaceModalOpen}
         currentDomain={domainInput.trim() || savedDomain}

@@ -90,7 +90,7 @@ internal object WebHostApiRules {
             }
             WebHostApiOrigin(origin, boolean(rule, "enabled"), parsedEndpoints)
         }
-        val businessOrigin = raw.optString("businessOrigin").takeIf { it.isNotEmpty() && documentOrigin(it, allowHttp = false) == it }
+        val businessOrigin = raw.optString("businessOrigin").takeIf { it.isNotEmpty() && documentOrigin(it, allowHttp = allowHttp) == it }
         return WebHostApiPolicy(boolean(raw, "enabled"), version, parsed.filter { allowHttp || it.origin.startsWith("https://") }, businessOrigin)
     }
 

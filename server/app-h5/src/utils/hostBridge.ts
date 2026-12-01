@@ -395,6 +395,8 @@ function normalizeUserProfile(raw: unknown): HostUserProfile | null {
   const parsed = parseJsonOrValue(raw);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const record = parsed as Record<string, unknown>;
+  // 宿主未放行或未就绪时可能返回空对象 "{}"，不得误当成有效游客态永久缓存。
+  if (!("isLoggedIn" in record)) return null;
   const isLoggedIn = Boolean(record.isLoggedIn);
   return {
     isLoggedIn,
@@ -462,10 +464,16 @@ function ensureProfileCacheListener() {
 }
 
 /** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
-export async function getHostUserProfile(): Promise<HostUserProfile | null> {
+export async function getHostUserProfile(forceRefresh = false): Promise<HostUserProfile | null> {
   ensureProfileCacheListener();
   const bridge = getDataHostBridge();
   if (!bridge || typeof bridge.getUserProfile !== "function") return null;
+
+  if (forceRefresh) {
+    profileGeneration++;
+    cachedUserProfile = null;
+    inflightUserProfile = null;
+  }
 
   const gen = profileGeneration;
   if (cachedUserProfile && cachedUserProfile.generation === gen) {
@@ -480,7 +488,7 @@ export async function getHostUserProfile(): Promise<HostUserProfile | null> {
     try {
       const result = await bridge.getUserProfile!();
       const normalized = normalizeUserProfile(result);
-      if (profileGeneration === gen) {
+      if (normalized && profileGeneration === gen) {
         cachedUserProfile = { generation: gen, value: normalized };
       }
       return normalized;

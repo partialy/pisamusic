@@ -3,7 +3,7 @@ import { requestHostPublicApi } from "./hostBridge";
 export async function fetchDynamicConfig(
   id: string,
   type: "html" | "object_array",
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const query = new URLSearchParams({ id });
   const item = await requestHostPublicApi<{ id?: string; type?: string; content?: unknown }>(`/api/config/get?${query}`, signal);
