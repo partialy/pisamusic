@@ -5,6 +5,7 @@
 ## 1. 技术栈与构建
 
 - **技术栈**：React 19 + TypeScript + Vite + Tailwind CSS v4 + `@heroui/react` v3 + `lucide-react`。
+- 页面元数据 `src/pages/manifest.ts` 必须维护 `apiCalls`（请求方式、精确路径、可选固定查询参数），包括共享导航接口及关联子页面的依赖；新增、删除、修改调用时同步声明。后台按此显示和快捷授权，禁止登记未实际调用的业务接口或写入凭证。
 - **构建命令**：`pnpm --dir server/app-h5 build`（执行 `tsc --noEmit && vite build`），通过 `vite.config.ts` 自动生成 `server/web-h5/pages-manifest.json` 供管理后台「业务页面」消费。
 
 ## 2. 双端视图架构与 UI 样式红线
