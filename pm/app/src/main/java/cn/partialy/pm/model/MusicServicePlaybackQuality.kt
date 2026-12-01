@@ -18,14 +18,23 @@ enum class MusicServicePlaybackQuality(val wireValue: String, @StringRes val lab
     companion object {
         fun catalog(type: SongType): List<MusicServicePlaybackQuality> = when (type) {
             SongType.QQ -> listOf(STANDARD)
-            SongType.SODA -> listOf(HIRES, LOSSLESS, SPATIAL, HIGH, HIGHER, STANDARD, PREVIEW)
-            SongType.MIGU -> listOf(MASTER, SPATIAL, HIRES, LOSSLESS, HIGH, STANDARD, LOW)
-            SongType.QIANQIAN -> listOf(LOSSLESS, HIGH, STANDARD, LOW)
-            SongType.FIVESING -> listOf(HIGH, HIGHER, STANDARD)
-            SongType.BILIBILI -> listOf(HIGH, STANDARD, LOW)
+            SongType.SODA -> listOf(STANDARD, HIGHER, HIGH, SPATIAL, LOSSLESS, HIRES, PREVIEW)
+            SongType.MIGU -> listOf(LOW, STANDARD, HIGH, LOSSLESS, HIRES, SPATIAL, MASTER)
+            SongType.QIANQIAN -> listOf(LOW, STANDARD, HIGH, LOSSLESS)
+            SongType.FIVESING -> listOf(STANDARD, HIGHER, HIGH)
+            SongType.BILIBILI -> listOf(LOW, STANDARD, HIGH)
             SongType.APPLE -> listOf(PREVIEW)
             SongType.JAMENDO, SongType.JOOX -> listOf(STANDARD)
             else -> emptyList()
+        }
+
+        // 试听不是完整歌曲音质，SODA 显示在最后但仍保留原 rank=0。
+        fun rank(type: SongType, wireValue: String): Int {
+            val tiers = catalog(type)
+            if (type != SongType.SODA) return tiers.indexOfFirst { it.wireValue == wireValue }
+            if (wireValue == PREVIEW.wireValue) return 0
+            val index = tiers.indexOfFirst { it.wireValue == wireValue }
+            return if (index < 0) -1 else index + 1
         }
 
         fun autoOrder(type: SongType): List<MusicServicePlaybackQuality> = when (type) {

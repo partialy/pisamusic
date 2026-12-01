@@ -84,11 +84,11 @@ const MS_VALUE_META: Record<string, { label: string; shortLabel: string }> = {
 
 const MS_DEFAULT_TIERS: Record<TrialMusicSource, readonly string[]> = {
   qq: ["standard"],
-  soda: ["hires", "lossless", "spatial", "high", "higher", "standard", "preview"],
-  migu: ["master", "spatial", "hires", "lossless", "high", "standard", "low"],
-  qianqian: ["lossless", "high", "standard", "low"],
-  fivesing: ["high", "higher", "standard"],
-  bilibili: ["high", "standard", "low"],
+  soda: ["standard", "higher", "high", "spatial", "lossless", "hires", "preview"],
+  migu: ["low", "standard", "high", "lossless", "hires", "spatial", "master"],
+  qianqian: ["low", "standard", "high", "lossless"],
+  fivesing: ["standard", "higher", "high"],
+  bilibili: ["low", "standard", "high"],
   apple: ["preview"],
   jamendo: ["standard"],
   joox: ["standard"],
@@ -96,7 +96,6 @@ const MS_DEFAULT_TIERS: Record<TrialMusicSource, readonly string[]> = {
 
 function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
   const tiers = MS_DEFAULT_TIERS[source];
-  const total = tiers.length;
   return tiers.map((value, idx) => {
     const meta = MS_VALUE_META[value] ?? { label: value, shortLabel: value.toUpperCase() };
     return {
@@ -106,7 +105,8 @@ function buildTrialCatalog(source: TrialMusicSource): MusicQualityOption[] {
       shortLabel: meta.shortLabel,
       kind: "ms",
       quality: value,
-      rank: total - 1 - idx,
+      // SODA 的试听放在展示末尾，但语义等级仍为 0。
+      rank: source === "soda" ? (value === "preview" ? 0 : idx + 1) : idx,
       downloadable: source !== "apple" && value !== "preview",
     };
   });
