@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.dialog
 
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.listen.supportsListenTogether
 import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
@@ -87,7 +88,7 @@ object SongMoreMenu {
             ) {
                 showAddToTargets(activity, song, deps.musicController, deps.playlistCollectionManager, deps.allowQueueTarget)
             })
-            deps.onListenTogetherClick?.takeIf { !song.type.isPlaybackTrial && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
+            deps.onListenTogetherClick?.takeIf { song.supportsListenTogether() && MusicSourceRuntime.can(song.type, MusicCapability.PLAY) }?.let { onListenTogetherClick ->
                 add(ActionMenuItem(
                     R.drawable.ic_listen_together_24,
                     activity.getString(R.string.listen_together_title),

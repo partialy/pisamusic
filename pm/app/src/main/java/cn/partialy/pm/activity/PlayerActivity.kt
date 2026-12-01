@@ -47,6 +47,7 @@ import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.databinding.LayoutListenTogetherBottomSheetBinding
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.listen.supportsListenTogether
 import cn.partialy.pm.listen.ListenTogetherMember
 import cn.partialy.pm.listen.ListenTogetherScanLink
 import cn.partialy.pm.share.ShareLink
@@ -495,7 +496,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 PmMessage.success(this, if (nowLiked) R.string.share_favorited else R.string.share_unfavorited)
             },
             PlayerActionGrid.Item(R.drawable.ic_listen_together_24, R.string.listen_together_title,
-                !song.type.isPlaybackTrial && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
+                song.supportsListenTogether() && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
             PlayerActionGrid.Item(R.drawable.ic_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
                 SongMoreMenu.showAddToTargets(this, song, musicController, playlistCollectionManager)
             },

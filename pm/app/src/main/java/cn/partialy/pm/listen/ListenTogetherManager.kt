@@ -1482,7 +1482,6 @@ class ListenTogetherManager @Inject constructor(
     private fun emitUnsupportedSource(source: String?) {
         val message = when {
             source.equals("local", ignoreCase = true) -> R.string.listen_together_local_unsupported
-            SongType.fromCanonicalSource(source.orEmpty()).isPlaybackTrial -> R.string.music_service_trial_playback_only
             else -> R.string.listen_together_song_sync_failed
         }
         emitMessage(text(message), ListenTogetherMessageType.WARNING)
