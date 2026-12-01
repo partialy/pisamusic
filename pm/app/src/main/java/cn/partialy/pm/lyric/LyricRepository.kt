@@ -14,6 +14,7 @@ import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import cn.partialy.pm.download.storage.DownloadReadAccess
@@ -41,13 +42,13 @@ class LyricRepository @Inject constructor(
     }
 
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
+        mediaIndexDb.getLocalLyricMatch(song)?.let { validMatch(it.raw) }?.let { return it }
         readIndexedWordLyrics(song)?.let { return it }
         readSiblingWordLyrics(song)?.let { return it }
         readEmbeddedLyrics(song)?.let { return it }
         readSiblingLyrics(song)?.let { return it }
         readIndexedLyrics(song)?.let { return it }
         readLegacyLocalCache(song)?.let { return it }
-        fetchLocalLyricsByKeywords(song)?.let { return it }
         return LyricContent.noLyrics()
     }
 
@@ -120,27 +121,6 @@ class LyricRepository @Inject constructor(
         return content
     }
 
-    private suspend fun fetchLocalLyricsByKeywords(song: SongInfo): LyricContent? {
-        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS)) return null
-        val keywords = if (DownloadReadAccess.isContent(song.id)) {
-            listOf(song.artist, song.name).filter { it.isNotBlank() }.joinToString(" ")
-        } else buildLocalLyricKeywords(File(song.id))
-        if (keywords.isBlank()) return null
-        val raw = try {
-            kgRepository.getBestLyricByKeywords(keywords).getOrNull()
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        val content = LyricParser.parseContent(raw)
-        if (!content.hasLyrics) return null
-        runCatching {
-            val cachedText = encodeCacheText(song, raw)
-            LocalLyricFileAccess.cacheFile(context, song.id).writeText(cachedText)
-            mediaIndexDb.upsertLyric(song, cachedText, source = raw.source)
-        }
-        return content
-    }
-
     private suspend fun loadRemoteLyrics(song: SongInfo): LyricContent {
         val cached = readBestRemoteCache(song)
         if (song.type == SongType.QQ) {
@@ -193,24 +173,23 @@ class LyricRepository @Inject constructor(
         }
     }
 
+    private suspend fun requestRawLyrics(song: SongInfo): RawLyric? = when (song.type) {
+        SongType.KG -> kgRepository.getBestLyric(song.id).getOrThrow()
+        SongType.WY -> song.id.toLongOrNull()?.let { wyRepository.getBestLyric(it).getOrThrow() }
+        SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
+        else -> null
+    }
+    suspend fun fetchMatchCandidate(song: SongInfo): RawLyric? = withContext(Dispatchers.IO) {
+        if (song.type == SongType.LOCAL || !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS)) return@withContext null
+        val raw = requestRawLyrics(song) ?: return@withContext null
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        raw.takeIf { validMatch(it) != null }
+    }
     private suspend fun fetchRemoteLyrics(song: SongInfo): LyricContent {
         if (song.type == SongType.CLOUD) return fetchCloudLyrics(song)
-        val raw = try {
-            when (song.type) {
-                SongType.KG -> kgRepository.getBestLyric(song.id).getOrNull()
-                SongType.WY -> {
-                    val id = song.id.toLongOrNull() ?: return LyricContent.noLyrics()
-                    wyRepository.getBestLyric(id).getOrNull()
-                }
-                SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
-                SongType.CLOUD, SongType.LOCAL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> null
-            }
-        } catch (cancelled: CancellationException) {
+        val raw = try { requestRawLyrics(song) } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            null
-        } ?: return LyricContent.noLyrics()
-
+        } catch (_: Exception) { null } ?: return LyricContent.noLyrics()
         val cacheSource = if (song.type == SongType.WY) "${raw.source}$WY_V2_SOURCE_SUFFIX" else raw.source
         val content = LyricParser.parseContent(raw.copy(source = cacheSource))
         if (content.hasLyrics) {
@@ -304,19 +283,6 @@ class LyricRepository @Inject constructor(
                 lines = lines,
             )
         }
-    }
-
-    private fun buildLocalLyricKeywords(file: File): String {
-        val raw = file.nameWithoutExtension.trim()
-        if (raw.isEmpty()) return ""
-        val sep = " - "
-        val index = raw.indexOf(sep)
-        if (index > 0) {
-            val artist = raw.substring(0, index).trim()
-            val title = raw.substring(index + sep.length).trim()
-            return listOf(artist, title).filter { it.isNotEmpty() }.joinToString(" ").ifBlank { raw }
-        }
-        return raw
     }
 
     private companion object {

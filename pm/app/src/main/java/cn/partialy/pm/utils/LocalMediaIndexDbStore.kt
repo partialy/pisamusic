@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.lyric.*
 
 class LocalMediaIndexDbStore(context: Context) {
     private val helper = Helper(context.applicationContext)
@@ -150,6 +151,32 @@ class LocalMediaIndexDbStore(context: Context) {
         helper.writableDatabase.delete("word_lyric_index", "song_key = ?", arrayOf(song.mediaKey()))
     }
 
+    fun getLocalLyricMatch(song: SongInfo): LocalLyricMatchRecord? {
+        if (song.type != SongType.LOCAL) return null
+        helper.readableDatabase.query("local_lyric_match", null, "song_key = ?", arrayOf(song.mediaKey()), null, null, null).use { c ->
+            if (!c.moveToFirst()) return null
+            fun value(name: String) = c.getString(c.getColumnIndexOrThrow(name))
+            val format = runCatching { LyricFormat.valueOf(value("format")) }.getOrNull() ?: return null
+            val duration = c.getColumnIndexOrThrow("source_duration_ms")
+            return LocalLyricMatchRecord(value("source_type"), value("source_song_id"), value("source_song_name"), value("source_artist"),
+                if (c.isNull(duration)) null else c.getLong(duration), RawLyric(value("lyric"), format, "local_manual", value("translated_text"), value("roman_text")))
+        }
+    }
+    fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord) {
+        require(song.type == SongType.LOCAL && validMatch(record.raw) != null)
+        val values = ContentValues().apply {
+            put("song_key", song.mediaKey()); put("source_type", record.sourceType); put("source_song_id", record.sourceSongId)
+            put("source_song_name", record.sourceName); put("source_artist", record.sourceArtist); put("source_duration_ms", record.durationMs)
+            put("format", record.raw.format.name); put("lyric", record.raw.text); put("translated_text", record.raw.translatedText)
+            put("roman_text", record.raw.romanText); put("updated_at", System.currentTimeMillis())
+        }
+        check(helper.writableDatabase.insertWithOnConflict("local_lyric_match", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+    }
+    fun removeLocalLyricMatch(song: SongInfo) {
+        require(song.type == SongType.LOCAL)
+        helper.writableDatabase.delete("local_lyric_match", "song_key = ?", arrayOf(song.mediaKey()))
+    }
+
     fun clearLyrics() {
         helper.writableDatabase.delete("lyric_index", null, null)
         helper.writableDatabase.delete("word_lyric_index", null, null)
@@ -167,7 +194,11 @@ class LocalMediaIndexDbStore(context: Context) {
     private fun SongInfo.mediaKey(): String = mediaKey(type, id)
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+        private fun createMatchTable(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS local_lyric_match (song_key TEXT PRIMARY KEY NOT NULL, source_type TEXT NOT NULL, source_song_id TEXT NOT NULL, source_song_name TEXT NOT NULL, source_artist TEXT NOT NULL, format TEXT NOT NULL, lyric TEXT NOT NULL, translated_text TEXT, roman_text TEXT, source_duration_ms INTEGER, updated_at INTEGER NOT NULL)")
+        }
         override fun onCreate(db: SQLiteDatabase) {
+            createMatchTable(db)
             db.execSQL(
                 """
                 CREATE TABLE lyric_index (
@@ -209,6 +240,7 @@ class LocalMediaIndexDbStore(context: Context) {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 3) createMatchTable(db)
             if (oldVersion < 2) {
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS word_lyric_index (
@@ -224,7 +256,7 @@ class LocalMediaIndexDbStore(context: Context) {
 
     companion object {
         private const val DB_NAME = "pm_media_index.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
 
         fun mediaKey(type: SongType, id: String): String = "${type.name}:$id"
     }
