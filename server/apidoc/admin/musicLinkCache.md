@@ -16,7 +16,7 @@
 | `cumulative` | 进程启动以来的累计口径，来自 `music_link_cache_stats`。 |
 | `top[]` | 累计命中 Top 10，含 `key`、`source`、`songId`、`variant`、`quality` 与计数。 |
 
-统计只覆盖进入缓存流程的取链请求；缓存直链探测通过才计为命中，未命中即视为一次真实取链。小时维度写入内存缓冲后按 30 秒批量落库到 `music_link_cache_stats_hourly`，保留 31 天。
+统计只覆盖进入缓存流程的取链请求；启用取链探测时缓存直链探测通过才计为命中；关闭探测时按可信媒体域名及缓存有效期判断命中，未命中即视为一次真实取链。小时维度写入内存缓冲后按 30 秒批量落库到 `music_link_cache_stats_hourly`，保留 31 天。
 
 `GET /api/admin/music-sources/cache-stats` 保留为兼容旧后台构建的简化接口，返回 `cumulative` 平铺字段与 `top`。
 
