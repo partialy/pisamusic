@@ -45,6 +45,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     var onBrowseLineChanged: ((Int) -> Unit)? = null
     var onBrowseEnded: (() -> Unit)? = null
+    var positionProvider: (() -> Long)? = null
 
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
@@ -79,7 +80,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private var positionMs: Long = 0L
 
     private val cascadeScroll = LyricCascadeScrollController()
-    private var lastFrameUptimeMs: Long = 0L
+    private var lastFrameTimeNanos: Long = 0L
     private var wasBrowsing: Boolean = false
 
     private val browseController = KaraokeBrowseController(
@@ -100,30 +101,42 @@ class KaraokeLyricsView @JvmOverloads constructor(
         frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
             frameScheduled = false
             if (!renderingActive || !isShown || windowVisibility != VISIBLE) return@FrameCallback
-            val frameUptimeMs = frameTimeNanos / 1_000_000L
-            val dtMs = if (lastFrameUptimeMs > 0L) {
-                (frameUptimeMs - lastFrameUptimeMs).coerceIn(1L, 32L).toFloat()
+            val nowUptimeMs = SystemClock.uptimeMillis()
+            val dtMs = if (lastFrameTimeNanos > 0L) {
+                ((frameTimeNanos - lastFrameTimeNanos) / 1_000_000f).coerceIn(1f, 32f)
             } else {
                 16f
             }
-            lastFrameUptimeMs = frameUptimeMs
+            lastFrameTimeNanos = frameTimeNanos
             var needNextFrame = false
             var stateFinishedThisFrame = false
 
             if (isPlaying && lines.isNotEmpty() && currentIndex in lines.indices) {
-                positionMs = anchorPositionMs + (frameUptimeMs - anchorUptimeMs).coerceAtLeast(0L)
+                positionMs = positionProvider?.invoke()
+                    ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
+                var lineAdvanced = false
+                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                if (resolvedIndex in lines.indices && resolvedIndex != currentIndex) {
+                    currentIndex = resolvedIndex
+                    lineAdvanced = true
+                }
                 val previousInterlude = activeInterlude
-                if (refreshInterlude()) {
-                    if (previousInterlude != null && positionMs >= previousInterlude.endMs) {
-                        currentIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                val interludeChanged = refreshInterlude()
+                if (interludeChanged && previousInterlude != null && positionMs >= previousInterlude.endMs) {
+                    val afterInterludeIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                    if (afterInterludeIndex in lines.indices && afterInterludeIndex != currentIndex) {
+                        currentIndex = afterInterludeIndex
+                        lineAdvanced = true
                     }
+                }
+                if (lineAdvanced || interludeChanged) {
                     updateCascadeTarget(animateInterludes)
                 }
                 needNextFrame = true
             }
 
             if (browseController.isBrowsing) {
-                if (browseController.stepAnimation(frameUptimeMs)) {
+                if (browseController.stepAnimation(nowUptimeMs)) {
                     needNextFrame = true
                 }
                 if (!browseController.isBrowsing) {
@@ -160,9 +173,23 @@ class KaraokeLyricsView @JvmOverloads constructor(
         if (active && isShown && windowVisibility == VISIBLE) {
             val nowUptime = SystemClock.uptimeMillis()
             anchorUptimeMs = nowUptime
-            lastFrameUptimeMs = nowUptime
+            lastFrameTimeNanos = 0L
             frameLimiter.reset()
-            ensureFrameScheduled()
+            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+                positionMs = provider.invoke()
+                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                if (resolvedIndex in lines.indices) {
+                    currentIndex = resolvedIndex
+                }
+                refreshInterlude()
+                if (!browseController.isBrowsing) {
+                    cascadeScroll.snapTo(playbackFocusIndex, playbackSelectedIndex)
+                }
+                invalidate()
+            }
+            if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
+                ensureFrameScheduled()
+            }
         }
     }
 
@@ -241,9 +268,11 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val predicted = if (wasPlaying) anchorPositionMs + (nowUptime - anchorUptimeMs).coerceAtLeast(0L) else this.positionMs
         val jumped = abs(predicted - positionMs) > POSITION_RESYNC_THRESHOLD_MS
 
-        anchorPositionMs = positionMs
-        anchorUptimeMs = nowUptime
-        this.positionMs = positionMs
+        if (positionProvider != null || linesChanged || !wasPlaying || !isPlaying || jumped) {
+            anchorPositionMs = positionMs
+            anchorUptimeMs = nowUptime
+            this.positionMs = positionMs
+        }
         val interludeChanged = refreshInterlude()
 
         browseController.onLinesUpdated()
@@ -270,7 +299,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 frameLimiter.reset()
             }
             if (!frameScheduled) {
-                lastFrameUptimeMs = nowUptime
+                lastFrameTimeNanos = 0L
             }
             ensureFrameScheduled()
         } else {
@@ -329,12 +358,26 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (renderingActive && visibility == VISIBLE && (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation)) {
+        if (renderingActive && visibility == VISIBLE) {
             val nowUptime = SystemClock.uptimeMillis()
             anchorUptimeMs = nowUptime
-            lastFrameUptimeMs = nowUptime
+            lastFrameTimeNanos = 0L
             frameLimiter.reset()
-            ensureFrameScheduled()
+            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+                positionMs = provider.invoke()
+                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                if (resolvedIndex in lines.indices) {
+                    currentIndex = resolvedIndex
+                }
+                refreshInterlude()
+                if (!browseController.isBrowsing) {
+                    cascadeScroll.snapTo(playbackFocusIndex, playbackSelectedIndex)
+                }
+                invalidate()
+            }
+            if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
+                ensureFrameScheduled()
+            }
         } else {
             cancelFrame()
         }

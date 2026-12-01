@@ -140,7 +140,12 @@ class StatusBarLyricOverlayController @Inject constructor(
             return
         }
 
-        val current = LyricParser.findCurrentLine(latestLines, latestPositionMs)
+        val effectivePositionMs = if (latestPlaying) {
+            musicController.currentSmoothPositionMs()
+        } else {
+            latestPositionMs
+        }
+        val current = LyricParser.findCurrentLine(latestLines, effectivePositionMs)
         val shouldShowLiveLyric = (config.enabled || settingsPreviewActive) &&
             latestPlaying &&
             current != null &&
@@ -155,7 +160,7 @@ class StatusBarLyricOverlayController @Inject constructor(
                 config = config,
                 index = current.index,
                 line = current.line,
-                positionMs = latestPositionMs,
+                positionMs = effectivePositionMs,
                 useWordProgress = useWordProgress,
                 lineProgress = current.progress,
                 elapsedMs = current.elapsedMs,

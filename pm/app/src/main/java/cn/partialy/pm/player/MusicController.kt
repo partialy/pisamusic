@@ -332,6 +332,8 @@ class MusicController @Inject constructor(
 
     // ==================== 进度 ====================
 
+    fun currentSmoothPositionMs(): Long = engine.currentSmoothPositionMs()
+
     fun seekToProgress(progress: Int) = engine.seekToProgress(progress)
 
     fun seekToPositionMs(positionMs: Long) = engine.seekToPositionMs(positionMs)

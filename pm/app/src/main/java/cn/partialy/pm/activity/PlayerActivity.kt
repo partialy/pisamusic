@@ -109,10 +109,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -149,8 +147,6 @@ class PlayerActivity : BaseDownloadActivity() {
     private var lastUserLyricScrollAtMs: Long = 0L
     private var lyricScrollState: Int = RecyclerView.SCROLL_STATE_IDLE
     private var lyricCenterSeekIndex: Int = -1
-    private var playerVisible = false
-    private var karaokeSyncJob: Job? = null
     private var lyricLoadJob: Job? = null
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var playerBackgroundController: PlayerBackgroundController
@@ -183,6 +179,8 @@ class PlayerActivity : BaseDownloadActivity() {
             binding = ActivityPlayerBinding.inflate(layoutInflater)
             setContentView(binding.root)
             pages = PlayerPagesController(binding, savedInstanceState?.getInt("player_page"))
+            pages.cover.compactLyrics.positionProvider = ::currentPlaybackPositionMs
+            pages.lyrics.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
             pages.accompanistLyrics.onSeek = listenTogetherManager::requestSeek
             playerBackgroundController = PlayerBackgroundController(
@@ -275,17 +273,14 @@ class PlayerActivity : BaseDownloadActivity() {
 
     override fun onStart() {
         super.onStart()
-        playerVisible = true
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
-        if (::lyricsAdapter.isInitialized) startKaraokeSync()
+        if (::lyricsAdapter.isInitialized) updateLyricTime(currentPlaybackPositionMs())
     }
 
     override fun onStop() {
-        playerVisible = false
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
-        stopKaraokeSync()
         super.onStop()
     }
 
@@ -513,7 +508,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 .collect { (playbackState, isPlaying) ->
                     playbackButtonStateRenderer.render(playbackState, isPlaying)
                     pages.setPlayback(isPlaying)
-                    updateCompactLyrics(currentPlaybackPositionMs())
+                    updateLyricTime(currentPlaybackPositionMs())
                 }
         }
 
@@ -566,6 +561,9 @@ class PlayerActivity : BaseDownloadActivity() {
         lifecycleScope.launch {
             musicController.currentPosition.collect { position ->
                 binding.currentTimeTextView.text = formatTime(position.toInt())
+                if (!musicController.isPlaying.value || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    updateLyricTime(currentPlaybackPositionMs())
+                }
             }
         }
 
@@ -1462,7 +1460,6 @@ class PlayerActivity : BaseDownloadActivity() {
         applyListenTogetherLyricSpacing()
         pages.lyrics.lyricCenterSeekOverlay.visibility = View.GONE
         if (!usingAccompanist) updateKaraokeLyricsView(position)
-        startKaraokeSync()
     }
 
     private fun updateCompactLyrics(positionMs: Long) {
@@ -1475,22 +1472,6 @@ class PlayerActivity : BaseDownloadActivity() {
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(this),
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
-    }
-
-    private fun startKaraokeSync() {
-        if (!playerVisible || karaokeSyncJob?.isActive == true) return
-        karaokeSyncJob = lifecycleScope.launch {
-            while (isActive) {
-                val position = currentPlaybackPositionMs()
-                updateLyricTime(position)
-                delay(KARAOKE_SYNC_INTERVAL_MS)
-            }
-        }
-    }
-
-    private fun stopKaraokeSync() {
-        karaokeSyncJob?.cancel()
-        karaokeSyncJob = null
     }
 
     private fun updateKaraokeLyricsView(positionMs: Long, index: Int? = null) {
@@ -1525,7 +1506,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun currentPlaybackPositionMs(): Long =
-        musicController.exoPlayer?.currentPosition ?: musicController.currentPosition.value
+        musicController.currentSmoothPositionMs()
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::pages.isInitialized) outState.putInt("player_page", pages.currentPage)
@@ -1538,7 +1519,6 @@ class PlayerActivity : BaseDownloadActivity() {
         lyricLoadJob?.cancel()
         lyricLoadJob = null
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
-        stopKaraokeSync()
         if (::playerBackgroundController.isInitialized) playerBackgroundController.release()
         if (::pages.isInitialized) pages.release()
         super.onDestroy()
@@ -1794,7 +1774,6 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     companion object {
-        private const val KARAOKE_SYNC_INTERVAL_MS = 100L
         private const val EXTRA_LISTEN_TOGETHER_ROOM_ID =
             "cn.partialy.pm.extra.LISTEN_TOGETHER_ROOM_ID"
 

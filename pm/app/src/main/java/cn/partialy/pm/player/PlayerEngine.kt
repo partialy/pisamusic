@@ -128,6 +128,7 @@ class PlayerEngine(
     private var progressUpdateJob: Job? = null
     private var audioRendererStateJob: Job? = null
     private var released = false
+    private val lyricClock = PlaybackLyricClock()
     private var usingAudioEffectsRenderer = false
     private var audioEffectsRendererDisabledForSession = false
     private val audioRendererRetryKeys = mutableSetOf<String>()
@@ -278,6 +279,8 @@ class PlayerEngine(
 
     private fun buildPlayer(useAudioEffectsRenderer: Boolean): ExoPlayer {
         val builder = ExoPlayer.Builder(context)
+            // 规避 Media3 1.11.1 默认开启动态调度导致的 currentPosition 休眠冻结回归（androidx/media#3286），升级至 1.12.0+ 后可移除。
+            .experimentalSetDynamicSchedulingEnabled(false)
         if (useAudioEffectsRenderer) {
             builder.setRenderersFactory(
                 AudioEffectsRenderersFactory(
@@ -360,6 +363,7 @@ class PlayerEngine(
         }
         lastMediaButtonState = null
         refreshMediaButtonPreferences(force = true)
+        lyricClock.reset(startPositionMs)
         onPlayerChanged(player)
         return player
     }
@@ -442,6 +446,7 @@ class PlayerEngine(
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
             syncPlaybackCacheAt(previousIndex)
+            lyricClock.reset(player.currentPosition.coerceAtLeast(0L))
             val newIndex = player.currentMediaItemIndex
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -532,6 +537,10 @@ class PlayerEngine(
                 controlSource = PlaybackControlSource.UNKNOWN,
             )
             _isPlaying.value = isPlaying
+            lyricClock.onPlayingChanged(
+                isPlaying = isPlaying,
+                positionMs = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: _currentPosition.value,
+            )
             if (isPlaying) {
                 onPlaybackRequested()
                 audioCoexistenceController.onPlaybackStarted()
@@ -559,10 +568,14 @@ class PlayerEngine(
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            lyricClock.reset(newPosition.positionMs.coerceAtLeast(0L))
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 resumptionGate.invalidate()
                 cancelCommentVoice()
                 lastSeekDiscontinuityAtMs = SystemClock.elapsedRealtime()
+            }
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || exoPlayer?.isPlaying != true) {
+                updateProgressSnapshot()
             }
         }
 
@@ -1242,11 +1255,28 @@ class PlayerEngine(
 
     // ==================== 进度 ====================
 
+    fun currentSmoothPositionMs(): Long {
+        val player = exoPlayer ?: return _currentPosition.value.coerceAtLeast(0L)
+        return lyricClock.sample(
+            rawPositionMs = player.currentPosition.coerceAtLeast(0L),
+            isPlaying = player.isPlaying,
+            playbackSpeed = player.playbackParameters.speed,
+        )
+    }
+
     fun seekToProgress(progress: Int) {
         resumptionGate.invalidate()
         cancelCommentVoice()
         exoPlayer?.let { player ->
-            player.seekTo((progress.toLong() * player.duration) / 100)
+            val targetMs = if (player.duration > 0L) {
+                ((progress.toLong() * player.duration) / 100L).coerceIn(0L, player.duration)
+            } else {
+                0L
+            }
+            player.seekTo(targetMs)
+            lyricClock.reset(targetMs)
+            _currentPosition.value = targetMs
+            _progress.value = progress.toLong().coerceIn(0L, 100L)
         }
     }
 
@@ -1258,6 +1288,11 @@ class PlayerEngine(
             val clamped =
                 if (d > 0) positionMs.coerceIn(0L, d) else positionMs.coerceAtLeast(0L)
             player.seekTo(clamped)
+            lyricClock.reset(clamped)
+            _currentPosition.value = clamped
+            if (d > 0) {
+                _progress.value = ((clamped * 100L) / d).coerceIn(0L, 100L)
+            }
         }
     }
 
@@ -2044,6 +2079,7 @@ class PlayerEngine(
                     if (prepareCurrent && !factory.isPlaceholderMediaItem(restoredItems[restoredIndex])) prepare()
                     pause()
                 }
+                lyricClock.reset(restoredPosition)
             }
         }
     }
@@ -2066,6 +2102,7 @@ class PlayerEngine(
         mediaRefreshJob = null
         engineJob.cancel()
         stopProgressUpdate()
+        lyricClock.clear()
         val player = exoPlayer
         exoPlayer = null
         externalControlPlayer = null
