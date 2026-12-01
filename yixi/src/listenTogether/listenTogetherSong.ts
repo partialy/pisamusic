@@ -41,7 +41,7 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
   return {
     id: song.id,
     source,
-    urlParam: source === "cloud" ? song.id : song.urlParam || song.id,
+    urlParam: source === "kg" || source === "wy" || source === "kw" ? song.urlParam || song.id : song.id,
     name: song.name || FALLBACK_SONG_NAME,
     singer: song.singer || FALLBACK_SINGER,
     album: song.album || "",
@@ -63,7 +63,7 @@ export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
   return {
     id: remote.id,
     source: assertProtocolSongSource(remote.source),
-    urlParam: remote.source === "cloud" ? remote.id : remote.urlParam || remote.id,
+    urlParam: remote.source === "kg" || remote.source === "wy" || remote.source === "kw" ? remote.urlParam || remote.id : remote.id,
     name: remote.name,
     singer: remote.singer,
     album: remote.album || "",

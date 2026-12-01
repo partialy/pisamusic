@@ -123,7 +123,9 @@ export function normalizeSong(value: unknown): ListenTogetherSong {
   return {
     id,
     source,
-    urlParam: source === "cloud" ? id : optionalString(value.urlParam, 500) || id,
+    // Non-legacy sources resolve playback from the stable native id, never a supplied URL.
+    urlParam: source === "kg" || source === "wy" || source === "kw"
+      ? optionalString(value.urlParam, 500) || id : id,
     name,
     singer,
     album: optionalString(value.album, 200),

@@ -130,12 +130,12 @@ export default function MusicSourcesPage() {
               onChange={enabled => updateSource(id, { enabled })} /> },
             { title: "试运行", render: (_, id) => id === "cloud" ? "—" : <Switch size="small" aria-label={`${musicSourceNames[id]}试运行`}
               checked={draft.sources[id].trial} onChange={trial => updateSource(id, { trial })} /> },
-            { title: "\u6b4c\u66f2\u5206\u4eab", render: (_, id) => baseline.supported[id].includes("play")
-              ? <Typography.Text type="success">\u5df2\u63a5\u5165</Typography.Text> : <Typography.Text type="secondary">\u672a\u63a5\u5165</Typography.Text> },
-            { title: "\u4e00\u8d77\u542c", render: (_, id) => baseline.supported[id].includes("play")
-              ? <Typography.Text type="success">\u5df2\u63a5\u5165</Typography.Text> : <Typography.Text type="secondary">\u672a\u63a5\u5165</Typography.Text> },
+            { title: "歌曲分享", render: (_, id) => baseline.supported[id].includes("play")
+              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
+            { title: "一起听", render: (_, id) => baseline.supported[id].includes("play")
+              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
             ...capabilityKeys.map(capability => ({
-              title: capability === "share" ? "\u6b4c\u5355\u5206\u4eab\uff08\u539f\u914d\u7f6e\uff09" : musicCapabilityLabels[capability],
+              title: capability === "share" ? "歌单分享（原配置）" : musicCapabilityLabels[capability],
               render: (_: unknown, id: MusicSourceId) => {
                 if (id === "cloud" && !baseline.supported[id].includes(capability)) return "—";
                 if (!baseline.supported[id].includes(capability)) return <Typography.Text type="secondary">未接入</Typography.Text>;
