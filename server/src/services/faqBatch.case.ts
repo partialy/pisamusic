@@ -64,3 +64,21 @@ test("并发同 UUID 只创建一次",async()=>{
     assert.equal((await db.queryOne<{n:number}>("SELECT COUNT(*) AS n FROM faq_items"))?.n,1);
   }finally{await db.close();}
 });
+
+test("待确认请求只核对原记录，不复活已删除的问题",async()=>{
+  const db=await fixture();
+  try{
+    const a=draft(),b=draft();
+    await createFaqBatch({items:[a]},db);
+    const r=await createFaqBatch({items:[a,b],verifyOnlyIds:[a.id,b.id]},db);
+    assert.equal(r.results[0].status,"already_saved");
+    assert.equal(r.results[1].status==="failed"&&r.results[1].code,404);
+    assert.equal(await readFaq(String(b.id),db),null);
+    await db.execute("DELETE FROM faq_items WHERE id=?",[String(a.id)]);
+    const absent=await createFaqBatch({items:[a],verifyOnlyIds:[a.id]},db);
+    assert.equal(absent.results[0].status==="failed"&&absent.results[0].code,404);
+    assert.equal(await readFaq(String(a.id),db),null);
+    await assert.rejects(createFaqBatch({items:[b],verifyOnlyIds:[randomUUID()]},db),FaqError);
+    assert.equal((await createFaqBatch({items:[b]},db)).succeeded,1);
+  }finally{await db.close();}
+});

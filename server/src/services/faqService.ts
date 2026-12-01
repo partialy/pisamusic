@@ -104,11 +104,12 @@ function existingBatchFaq(row:FaqRow,input:FaqInput,index:number):BatchSuccess {
   return {id:input.id,index,status:"already_saved",updatedAt:Number(row.updated_at)};
 }
 
-async function createBatchFaq(input:FaqInput,index:number,db:DbClient):Promise<BatchSuccess>{
+async function createBatchFaq(input:FaqInput,index:number,db:DbClient,verifyOnly:boolean):Promise<BatchSuccess>{
   try{
     return await db.transaction(async tx=>{
       const current=await readFaq(input.id,tx,true);
       if(current)return existingBatchFaq(current,input,index);
+      if(verifyOnly)throw new FaqError("未查到此前保存的记录，请确认需要新建后再次保存",404);
       const saved=await persistFaq(tx,input,null);
       return {id:input.id,index,status:"created",updatedAt:saved.updatedAt};
     });
@@ -129,6 +130,9 @@ export async function createFaqBatch(raw:unknown,db:DbClient=getAppDb()){
   const items=body.items.map(faqObject);
   const ids=items.map(item=>faqId(item.id));
   if(new Set(ids).size!==ids.length)throw new FaqError("批量问题标识重复");
+  const verifyOnlyIds=body.verifyOnlyIds??[];
+  if(!Array.isArray(verifyOnlyIds)||verifyOnlyIds.length>ids.length||verifyOnlyIds.some(id=>typeof id!=="string"||!ids.includes(id))||new Set(verifyOnlyIds).size!==verifyOnlyIds.length)throw new FaqError("待确认问题标识不合法");
+  const verifyOnly=new Set(verifyOnlyIds);
   const results:BatchResult[]=[];
   for(let index=0;index<items.length;index++){
     const item=items[index],id=ids[index];
@@ -136,7 +140,7 @@ export async function createFaqBatch(raw:unknown,db:DbClient=getAppDb()){
       if(item.type!=="text"||item.content!==null||Object.hasOwn(item,"expectedUpdatedAt"))
         throw new FaqError("批量添加仅支持新建文字问题");
       const input=normalizeFaq(id,item);
-      results.push(await createBatchFaq(input,index,db));
+      results.push(await createBatchFaq(input,index,db,verifyOnly.has(id)));
     }catch(error){
       if(error instanceof FaqError){
         results.push({id,index,status:"failed",code:error.status,message:error.message});
