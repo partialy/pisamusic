@@ -24,7 +24,7 @@
       <div class="song-name" :style="{
         color: active ? 'var(--color-primary)' : 'var(--color-text-default)',
       }">
-        <span>{{ song?.name }}</span>
+        <SongTitle :name="song?.name" :song="song" />
       </div>
       <div class="song-artist" :style="{
         color: active ? 'var(--color-primary)' : 'var(--color-text-default)',
@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { Playing } from ".";
 import { defaultSongCover, formatDuration, getSongCover } from "@/utils/common";
 import { useAudioStore } from "@/store";
