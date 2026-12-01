@@ -391,7 +391,7 @@ export function captureProxyGuest(event: IpcMainEvent | IpcMainInvokeEvent) {
       guest.hostWebContents !== state.host || frame !== guest.mainFrame) return null;
   const document = state.document.capture();
   if (!document) return null;
-  const origin = documentOrigin(frame.url);
+  const origin = documentOrigin(frame.url, !app.isPackaged);
   if (!origin) return null;
   const attempt = currentAuthAttempt();
   const account = getAccountSession();
@@ -400,7 +400,7 @@ export function captureProxyGuest(event: IpcMainEvent | IpcMainInvokeEvent) {
     try {
       return document.valid() && !guest.isDestroyed() && !state.host.isDestroyed() &&
         guest.hostWebContents === state.host && guest.mainFrame === frame &&
-        documentOrigin(frame.url) === origin && documentOrigin(guest.getURL()) === origin && currentAuthAttempt() === attempt &&
+        documentOrigin(frame.url, !app.isPackaged) === origin && documentOrigin(guest.getURL(), !app.isPackaged) === origin && currentAuthAttempt() === attempt &&
         (getAccountSession().loggedIn ? getAccountSession().user.id : "") === userId;
     } catch { return false; }
   };

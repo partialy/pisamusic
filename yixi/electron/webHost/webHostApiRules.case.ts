@@ -31,3 +31,17 @@ test("禁用及敏感规则不能授权", () => {
   assert.equal(documentOrigin("https://h5.example.com/h5/#/"), origin);
   assert.equal(documentOrigin("https://user@h5.example.com/h5"), null);
 });
+
+test("开发 HTTP 来源含端口精确授权，正式策略不授权 HTTP", () => {
+  const raw = { ...policy, rules: [...policy.rules, { ...policy.rules[0], origin: "http://localhost:5174" }] };
+  assert.equal(documentOrigin("http://localhost:5174/h5/#/", true), "http://localhost:5174");
+  assert.equal(documentOrigin("http://localhost:5174/h5/#/"), null);
+  const dev = parseProxyPolicy(raw, true);
+  assert.equal(authorizeProxyRequest(dev, "http://localhost:5174", "GET", "/api/config/get?id=gain_method").auth, "none");
+  for (const source of ["http://localhost:5175", "http://localhost", "https://localhost:5174"]) {
+    assert.throws(() => authorizeProxyRequest(dev, source, "GET", "/api/config/get?id=gain_method"));
+  }
+  const release = parseProxyPolicy(raw);
+  assert.equal(release.rules.length, 1);
+  assert.throws(() => authorizeProxyRequest(release, "http://localhost:5174", "GET", "/api/config/get?id=gain_method"));
+});

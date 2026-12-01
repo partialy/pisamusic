@@ -64,7 +64,7 @@ export default function H5ApiProxyPage() {
   if (loading) return <Spin />;
   if (!policy) return <Alert type="error" showIcon message={error || "读取配置失败"} action={<Button onClick={() => void load()}>重新加载</Button>} />;
   return <div className="space-y-4">
-    <Alert type="warning" showIcon message="安全提示" description="仅授权完全受控的 HTTPS 业务域名。路径精确匹配，不授予原生动作权限。配置生效需要支持动态策略的客户端版本。" />
+    <Alert type="warning" showIcon message="安全提示" description={policy.allowHttpOrigin ? "开发模式：允许完全受控的 HTTP/HTTPS 业务域名（含端口），HTTP 仅用于开发客户端。路径精确匹配，不授予原生动作权限。" : "仅授权完全受控的 HTTPS 业务域名（可包含端口）。路径精确匹配，不授予原生动作权限。配置生效需要支持动态策略的客户端版本。"} />
     <Card title="H5 请求代理" extra={<Space>
       <Popconfirm title="重新加载将放弃未保存的配置，是否继续？" disabled={!dirty} onConfirm={() => { void load(); void loadManifest(); }}>
         <Button icon={<ReloadOutlined />} onClick={() => { if (!dirty) { void load(); void loadManifest(); } }}>重新加载</Button>
@@ -83,7 +83,7 @@ export default function H5ApiProxyPage() {
       <div className="space-y-3">
         <Space wrap>
           <Switch checked={rule.enabled} onChange={enabled => updateOrigin(index, { ...rule, enabled })} />
-          <Input aria-label="业务域名" placeholder="https://h5.example.com" style={{ width: 320 }} value={rule.origin} onChange={e => updateOrigin(index, { ...rule, origin: e.target.value })} />
+          <Input aria-label="业务域名" placeholder={policy.allowHttpOrigin ? "http://192.168.9.10:5174" : "https://h5.example.com:8443"} style={{ width: 320 }} value={rule.origin} onChange={e => updateOrigin(index, { ...rule, origin: e.target.value })} />
           <Input aria-label="域名备注" placeholder="域名备注" value={rule.description ?? ""} onChange={e => updateOrigin(index, { ...rule, description: e.target.value })} />
         </Space>
         <Typography.Text strong>接口白名单（{rule.endpoints.length}）</Typography.Text>

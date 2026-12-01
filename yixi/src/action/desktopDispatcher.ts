@@ -60,7 +60,8 @@ export async function executeDesktopAction(uri:string,router:Router,options?:{me
   dispatcher.register("open_url",async action=>{
     if(action.operation!=="open_url")return;
     const {url,mode,title}=action.params;
-    if(options?.menuKey&&mode==="header"){
+    // 侧栏和宫格的内嵌网页沿用主界面路由；仅显式浏览器模式交给窗口动作。
+    if(options?.menuKey&&mode!=="browser"){
       await push({path:"/web",query:{url,title:title||"PisaMusic",menuKey:options.menuKey}});return;
     }
     if(!await window.electronAPI.executeWindowAction(buildAction("open_url",action.params)))

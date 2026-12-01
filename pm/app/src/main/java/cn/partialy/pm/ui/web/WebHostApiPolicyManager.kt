@@ -61,11 +61,11 @@ class WebHostApiPolicyManager @Inject constructor(
 
     /** 账号资料权限独立于代理白名单，仅既有业务页面来源可用。 */
     internal suspend fun allowsLegacyProfile(url: String): Boolean {
-        val origin = WebHostApiRules.documentOrigin(url) ?: return false
+        val origin = WebHostApiRules.documentOrigin(url, allowHttp = false) ?: return false
         val path = url.toHttpUrlOrNull()?.encodedPath ?: return false
         if (path != "/h5" && !path.startsWith("/h5/")) return false
         if (origin in setOf("https://pisamusic.partialy.cn", "https://pm.hs.partialy.cn")) return true
-        if (discovery.currentSnapshot().document.desktop.serviceOrigins.any { WebHostApiRules.documentOrigin(it.apiBaseUrl) == origin }) return true
+        if (discovery.currentSnapshot().document.desktop.serviceOrigins.any { WebHostApiRules.documentOrigin(it.apiBaseUrl, allowHttp = false) == origin }) return true
         return try { read().businessOrigin == origin } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
     }
 }

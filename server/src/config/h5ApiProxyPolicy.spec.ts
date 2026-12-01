@@ -10,10 +10,25 @@ test("默认权限关闭，保留已知业务规则", () => {
 });
 
 test("仅允许精确 HTTPS 来源", () => {
-  assert.equal(normalizeH5ApiOrigin("https://H5.example.com:443/"), "https://h5.example.com");
+  assert.equal(normalizeH5ApiOrigin("https://H5.example.com:443/", false), "https://h5.example.com");
   for (const source of ["http://h5.example.com", "https://*.example.com", "https://h5.example.com/path", "https://u@h5.example.com", "https://h5.example.com?x=1"]) {
-    assert.throws(() => normalizeH5ApiOrigin(source));
+    assert.throws(() => normalizeH5ApiOrigin(source, false));
   }
+});
+
+test("开发模式允许 HTTP 及端口，正式模式过滤已保存 HTTP 规则", () => {
+  assert.equal(normalizeH5ApiOrigin("http://LOCALHOST:5174/", true), "http://localhost:5174");
+  assert.equal(normalizeH5ApiOrigin("http://192.168.9.10:5174", true), "http://192.168.9.10:5174");
+  assert.equal(normalizeH5ApiOrigin("https://h5.example.com:8443", false), "https://h5.example.com:8443");
+  for (const source of ["http://localhost:65536", "http://localhost:5174/h5", "http://u@localhost:5174", "http://*.example.com:5174", "http://localhost:5174?x=1", "http://localhost:5174#"]) {
+    assert.throws(() => normalizeH5ApiOrigin(source, true));
+  }
+  const policy = defaultH5ApiProxyPolicy();
+  policy.rules.push({ origin: "http://localhost:5174", enabled: true, endpoints: [] });
+  assert.equal(normalizeH5ApiProxyPolicy(policy, true).rules.length, 2);
+  assert.throws(() => normalizeH5ApiProxyPolicy(policy, false));
+  assert.equal(parseStoredH5ApiProxyPolicy(policy, false).rules.length, 1);
+  assert.equal(parseStoredH5ApiProxyPolicy(policy, true).rules.length, 2);
 });
 
 test("拒绝绕过路径和敏感系统接口", () => {
