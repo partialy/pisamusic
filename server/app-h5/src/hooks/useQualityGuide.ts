@@ -1,3 +1,4 @@
+import { requestHostPublicApi } from "../utils/hostBridge";
 import { useEffect, useState } from "react";
 
 export type SourceId = string;
@@ -45,18 +46,8 @@ export function useQualityGuide() {
     setError("");
     void (async () => {
       try {
-        const response = await fetch("/api/config/h5-music-sources", {
-          headers: { Accept: "application/json" },
-          credentials: "omit",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("音源配置加载失败");
-        const body = await response.json() as { success: boolean; data?: MusicSources; msg?: string };
-        const config = body.data;
-        if (!body.success || !config?.sources || !config.qualities) {
-          throw new Error(body.msg || "音源配置加载失败");
-        }
+        const config = await requestHostPublicApi<MusicSources>("/api/config/h5-music-sources", controller.signal);
+        if (!config?.sources || !config.qualities) throw new Error("音源配置加载失败");
         const next = Object.entries(config.sources)
           .filter(([, source]) => source.enabled === true)
           .map(([id]): SourceMeta => {

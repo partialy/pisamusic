@@ -4,6 +4,18 @@ export type H5PageStatus = "ready" | "placeholder";
 
 export type H5PageCategory = "home" | "quota" | "quality" | "activity" | "docs";
 
+export type H5PageApiCall = {
+  method: "GET" | "POST";
+  path: string;
+  /** 仅固定值限制；分页等动态查询参数不在此登记。 */
+  query?: Record<string, string[]>;
+};
+
+const pageApiCalls = (...calls: H5PageApiCall[]): H5PageApiCall[] => [
+  { method: "GET", path: "/api/config/h5-nav" },
+  ...calls,
+];
+
 export type H5PageManifestItem = {
   key: string;
   path: string;
@@ -18,6 +30,7 @@ export type H5PageManifestItem = {
   /** 是否支持后台模拟游客/登录/VIP 用户预览态 */
   supportsMockUser: boolean;
   sortOrder: number;
+  apiCalls: H5PageApiCall[];
 };
 
 export type H5PageManifestDocument = {
@@ -26,7 +39,7 @@ export type H5PageManifestDocument = {
   pages: H5PageManifestItem[];
 };
 
-export const H5_PAGE_MANIFEST_SCHEMA_VERSION = 1;
+export const H5_PAGE_MANIFEST_SCHEMA_VERSION = 2;
 export const H5_BASE_PATH = "/h5";
 export const QUALITY_GUIDE_SUBTITLE = "KG和WY相对稳定，其他源偶尔会失败，建议优先使用稳定的源";
 export const BOOST_PAGE_TITLE = "提升配额";
@@ -44,6 +57,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 1,
+    apiCalls: pageApiCalls(),
   },
   {
     key: "quota-rules",
@@ -56,6 +70,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: false,
     sortOrder: 10,
+    apiCalls: pageApiCalls(),
   },
   {
     key: "quality",
@@ -68,6 +83,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: false,
     sortOrder: 20,
+    apiCalls: pageApiCalls({ method: "GET", path: "/api/config/h5-music-sources" }),
   },
   {
     key: "quota",
@@ -80,6 +96,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 30,
+    apiCalls: pageApiCalls({ method: "GET", path: "/api/song-downloads/quota" }),
   },
   {
     key: "boost",
@@ -92,6 +109,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 40,
+    apiCalls: pageApiCalls({ method: "GET", path: "/api/config/get", query: { id: ["gain_method"] } }),
   },
   {
     key: "checkin",
@@ -104,6 +122,12 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 50,
+    apiCalls: pageApiCalls(
+      { method: "GET", path: "/api/checkin/status" },
+      { method: "POST", path: "/api/checkin" },
+      // 签到记录为签到页的子路由，不新增导航入口。
+      { method: "GET", path: "/api/checkin/history" },
+    ),
   },
   {
     key: "activity",
@@ -116,6 +140,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 60,
+    apiCalls: pageApiCalls(),
   },
   {
     key: "redeem",
@@ -128,6 +153,10 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: true,
     sortOrder: 70,
+    apiCalls: pageApiCalls(
+      { method: "GET", path: "/api/config/get", query: { id: ["redeem_rule"] } },
+      { method: "POST", path: "/api/redemption-codes/redeem" },
+    ),
   },
   {
     key: "contact",
@@ -140,18 +169,23 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     recommendedShowHeaderBar: false,
     supportsMockUser: false,
     sortOrder: 75,
+    apiCalls: pageApiCalls(),
   },
   {
     key: "docs",
     path: "/docs",
-    title: "使用文档与常见问题",
-    subtitle: "客户端功能指引与常见问题解答（规划中占位页）",
+    title: "常见问题",
+    subtitle: "关于软件的使用方式和常见问题解决方案",
     category: "docs",
-    status: "placeholder",
+    status: "ready",
     recommendedOpenMode: "fullscreen_web",
     recommendedShowHeaderBar: false,
     supportsMockUser: false,
     sortOrder: 80,
+    apiCalls: pageApiCalls(
+      { method: "GET", path: "/api/v1/biss/faq/list" },
+      { method: "GET", path: "/api/v1/biss/faq/detail" },
+    ),
   },
 ];
 

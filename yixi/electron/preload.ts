@@ -413,6 +413,7 @@ const musicApiIpc = {
     level?: string;
     musicServiceExtra?: Record<string, string>;
   }) => ipcRenderer.invoke("music:resolve-url", cloneIpcPayload(payload)),
+  onGuestPlaybackQuota: (callback: (failure: { reason: string; message: string; cacheKey: string }) => void) => on("music:playback-quota", callback),
   resolvePlayableUrl: (track: any) =>
     ipcRenderer.invoke("music:resolve-playable-url", cloneIpcPayload(track)),
   fetchLyrics: (payload: {

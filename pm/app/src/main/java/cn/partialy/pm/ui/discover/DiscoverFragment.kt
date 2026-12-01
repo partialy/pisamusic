@@ -37,7 +37,7 @@ import cn.partialy.pm.activity.FeedbackActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverBinding
-import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
+import cn.partialy.pm.ui.web.WebHostApiPolicyManager
 import cn.partialy.pm.model.DiscoverInfo
 import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
@@ -60,7 +60,7 @@ class DiscoverFragment : Fragment() {
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
     @Inject
-    lateinit var quotaRepository: SongDownloadQuotaRepository
+    lateinit var apiPolicy: WebHostApiPolicyManager
 
     @Inject
     lateinit var apiProxy: WebHostSystemApiProxy
@@ -225,7 +225,7 @@ class DiscoverFragment : Fragment() {
                 showErrorPage()
                 return
             }
-            h5Bridge = DiscoverH5Bridge(this, webView, businessUrl, quotaRepository, apiProxy).also { it.attach() }
+            h5Bridge = DiscoverH5Bridge(this, webView, businessUrl, apiProxy, apiPolicy).also { it.attach() }
         }
         webView.settings.mixedContentMode = if (h5Bridge != null) WebSettings.MIXED_CONTENT_NEVER_ALLOW
             else WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -235,10 +235,12 @@ class DiscoverFragment : Fragment() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view,url,favicon)
                 actionBridge?.onPageStarted()
+                h5Bridge?.onPageStarted()
             }
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view,url)
                 actionBridge?.onPageCommitted(url)
+                h5Bridge?.onPageCommitted(url)
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val bridge = h5Bridge

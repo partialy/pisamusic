@@ -1,3 +1,4 @@
+import { authorizeDynamicProxy, cachedProxyOriginAllowed, documentOrigin, ProxyPolicyError, readProxyPolicy, type ProxyAuth } from "./webHostApiPolicy";
 import { ActionDocumentSession } from "../../src/action/hostSecurity";
 import { isTrustedActionDocument, normalizeTrustedActionOrigins, TRUSTED_ACTION_ORIGINS_ID } from "../../src/action/trustedOrigins";
 import { parseAction, parseBinding, selectAction } from "../../src/action/protocol";
@@ -6,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { getAppDatabase } from "../database";
-import { identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
+import { currentAuthAttempt, identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
 import {
   getAccountSession,
   getDesktopDeviceClientId,
@@ -14,6 +15,7 @@ import {
   refreshAccountSession,
   refreshDesktopDeviceMessageToken,
   requestSystem,
+  requestSystemWithStatus,
   unwrapResponse,
 } from "../system/systemClient";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
@@ -28,12 +30,7 @@ export const WEB_HOST_PARTITION = "pisa-webhost";
 const HOST_CHALLENGE_SALT = "pisa-h5-host-guard-v1";
 const HOST_SIG_PREFIX = "pmh5:";
 const DEFAULT_OFFICIAL_ORIGIN = "https://pisamusic.partialy.cn";
-const ALLOWED_SYSTEM_API_METHODS = new Set(["GET", "POST"]);
-const ALLOWED_SYSTEM_API_PREFIXES = [
-  "/api/checkin",
-  "/api/redemption-codes",
-  "/api/song-downloads",
-];
+
 
 type ApprovedWebHostSource = {
   url: string;
@@ -46,6 +43,7 @@ type SystemApiProxyResult = {
   httpStatus: number;
   body: unknown;
   error: string | null;
+  errorCode?: string;
 };
 
 const approvedSources = new WeakMap<WebContents, ApprovedWebHostSource>();
@@ -53,6 +51,7 @@ const pendingTrustedAttach = new WeakMap<WebContents, {legacy:boolean;action:boo
 const actionGuests = new WeakMap<WebContents,{host:WebContents;document:ActionDocumentSession;window?:BrowserWindow}>();
 const preparingActions = new WeakMap<WebContents,AbortController>();
 const trustedGuests = new Set<WebContents>();
+const proxyGuests = new WeakMap<WebContents, { host: WebContents; document: ActionDocumentSession }>();
 const serverTrustedH5Origins = new Set<string>();
 
 let preferredServerH5Origin = "";
@@ -218,7 +217,8 @@ export async function prepareWebHostUrl(host: WebContents, rawUrl: string): Prom
   approvedSources.delete(host);
   const preparation=new AbortController();
   preparingActions.set(host,preparation);
-  const actionTrusted = isTrustedActionDocument(finalUrl) || isTrustedActionDocument(finalUrl,await readTrustedActionOrigins(preparation.signal));
+  const [dynamicActionOrigins] = await Promise.all([readTrustedActionOrigins(preparation.signal), readProxyPolicy().catch(() => undefined)]);
+  const actionTrusted = isTrustedActionDocument(finalUrl, dynamicActionOrigins);
   if(host.isDestroyed()||preparation.signal.aborted)throw new Error("宿主窗口不可用");
   preparingActions.delete(host);
   approvedSources.set(host, { url: finalUrl, trustedHost, actionTrusted });
@@ -258,11 +258,8 @@ export function tryAttachWebHostWebview(
   const trusted = Boolean(approved.trustedHost && parsedSrc && isTrustedPisaH5Url(parsedSrc));
   pendingTrustedAttach.set(host, {legacy:trusted,action:approved.actionTrusted});
 
-  if (trusted || approved.actionTrusted) {
-    preferences.preload = resolveWebHostPreloadPath();
-  } else {
-    delete preferences.preload;
-  }
+  // 只暴露受控 IPC；实际数据访问分别由主进程的独立权限校验决定。
+  preferences.preload = resolveWebHostPreloadPath();
 
   Object.assign(preferences, {
     nodeIntegration: false,
@@ -284,6 +281,7 @@ export function tryHandleWebHostDidAttach(host: WebContents, guest: WebContents)
   pendingTrustedAttach.delete(host);
   if(!approval){guest.close({waitForBeforeUnload:false});return true;}
   const trusted = approval.legacy;
+  registerProxyGuest(host, guest);
   if(approval.action) registerActionGuest(host,guest);
 
   if (trusted) {
@@ -375,6 +373,44 @@ export async function isAuthorizedActionGuest(context:NonNullable<ReturnType<typ
   const allowed=isTrustedActionDocument(context.url)||isTrustedActionDocument(context.url,await readTrustedActionOrigins(context.signal));
   return allowed&&context.valid();
 }
+
+function registerProxyGuest(host: WebContents, guest: WebContents) {
+  const document = new ActionDocumentSession();
+  proxyGuests.set(guest, { host, document });
+  guest.on("did-start-navigation", details => { if (details.isMainFrame && !details.isSameDocument) document.startNavigation(); });
+  guest.on("did-navigate", () => document.commit());
+  guest.on("did-fail-load", (_event, _code, _description, _url, main) => { if (main) document.startNavigation(); });
+  guest.on("render-process-gone", () => document.startNavigation());
+  guest.once("destroyed", () => { document.destroy(); proxyGuests.delete(guest); });
+}
+export function captureProxyGuest(event: IpcMainEvent | IpcMainInvokeEvent) {
+  const guest = event.sender;
+  const state = proxyGuests.get(guest);
+  const frame = event.senderFrame;
+  if (!state || !frame || guest.isDestroyed() || state.host.isDestroyed() ||
+      guest.hostWebContents !== state.host || frame !== guest.mainFrame) return null;
+  const document = state.document.capture();
+  if (!document) return null;
+  const origin = documentOrigin(frame.url);
+  if (!origin) return null;
+  const attempt = currentAuthAttempt();
+  const account = getAccountSession();
+  const userId = account.loggedIn ? account.user.id : "";
+  const valid = () => {
+    try {
+      return document.valid() && !guest.isDestroyed() && !state.host.isDestroyed() &&
+        guest.hostWebContents === state.host && guest.mainFrame === frame &&
+        documentOrigin(frame.url) === origin && documentOrigin(guest.getURL()) === origin && currentAuthAttempt() === attempt &&
+        (getAccountSession().loggedIn ? getAccountSession().user.id : "") === userId;
+    } catch { return false; }
+  };
+  return valid() ? { origin, signal: document.signal, valid } : null;
+}
+export function isCachedAuthorizedProxyGuest(event: IpcMainEvent | IpcMainInvokeEvent) {
+  const ctx = captureProxyGuest(event);
+  return !!ctx && cachedProxyOriginAllowed(ctx.origin);
+}
+type ProxyGuestContext = NonNullable<ReturnType<typeof captureProxyGuest>>;
 
 export function isActiveTrustedGuest(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const sender = event.sender;
@@ -520,19 +556,6 @@ export function getMaskedHostUserProfile() {
   };
 }
 
-function sanitizeAllowedSystemPath(rawPath: string): string | null {
-  const clean = rawPath.trim();
-  if (!clean.startsWith("/") || clean.startsWith("//")) return null;
-  if (clean.includes("..") || clean.includes("\r") || clean.includes("\n")) return null;
-  const lower = clean.toLowerCase();
-  if (lower.includes("http:") || lower.includes("https:")) return null;
-  const pathOnly = clean.split("?")[0]?.split("#")[0] ?? "";
-  const matched = ALLOWED_SYSTEM_API_PREFIXES.some(
-    (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`),
-  );
-  return matched ? clean : null;
-}
-
 async function runWithCredentialRefreshLock(task: () => Promise<void>): Promise<void> {
   while (credentialRefreshLock) {
     await credentialRefreshLock.catch(() => undefined);
@@ -548,7 +571,7 @@ async function runWithCredentialRefreshLock(task: () => Promise<void>): Promise<
   }
 }
 
-async function ensureHostCredentials(expectedUserId: string): Promise<{ deviceToken: string; token: string | null }> {
+async function ensureHostCredentials(expectedUserId: string, auth: ProxyAuth): Promise<{ deviceToken: string; token: string | null }> {
   const deviceId = getDesktopDeviceClientId();
   let deviceToken = getDesktopDeviceMessageToken()?.trim() ?? "";
   let sessionInfo = getAccountSession();
@@ -558,7 +581,7 @@ async function ensureHostCredentials(expectedUserId: string): Promise<{ deviceTo
   }
 
   const needsAccountRefresh =
-    Boolean(expectedUserId) &&
+    (auth === "optional" || auth === "user") && Boolean(expectedUserId) &&
     sessionInfo.loggedIn &&
     sessionInfo.expiresAt <= Date.now() + 60_000;
 
@@ -571,7 +594,7 @@ async function ensureHostCredentials(expectedUserId: string): Promise<{ deviceTo
       if ((current.loggedIn ? current.user.id : "") !== expectedUserId) {
         throw new Error("账号状态已变更，请重试");
       }
-      if (expectedUserId && current.loggedIn && current.expiresAt <= Date.now() + 60_000) {
+      if ((auth === "optional" || auth === "user") && expectedUserId && current.loggedIn && current.expiresAt <= Date.now() + 60_000) {
         await refreshAccountSession({ forceNetwork: true });
       }
     });
@@ -585,7 +608,7 @@ async function ensureHostCredentials(expectedUserId: string): Promise<{ deviceTo
   if ((sessionInfo.loggedIn ? sessionInfo.user.id : "") !== expectedUserId) {
     throw new Error("账号状态已变更，请重试");
   }
-  if (expectedUserId && (!sessionInfo.loggedIn || !sessionInfo.token)) {
+  if ((auth === "optional" || auth === "user") && expectedUserId && (!sessionInfo.loggedIn || !sessionInfo.token)) {
     throw new Error("登录已失效，请重新登录");
   }
   if (!deviceToken) {
@@ -594,11 +617,11 @@ async function ensureHostCredentials(expectedUserId: string): Promise<{ deviceTo
 
   return {
     deviceToken,
-    token: expectedUserId && sessionInfo.loggedIn ? sessionInfo.token : null,
+    token: (auth === "optional" || auth === "user") && expectedUserId && sessionInfo.loggedIn ? sessionInfo.token : null,
   };
 }
 
-async function refreshHostCredentialsOn401(expectedUserId: string): Promise<void> {
+async function refreshHostCredentialsOn401(expectedUserId: string, auth: ProxyAuth): Promise<void> {
   await runWithCredentialRefreshLock(async () => {
     const rev = identityRevision();
     await refreshDesktopDeviceMessageToken();
@@ -609,7 +632,7 @@ async function refreshHostCredentialsOn401(expectedUserId: string): Promise<void
     if ((current.loggedIn ? current.user.id : "") !== expectedUserId) {
       throw new Error("账号状态已变更，请重试");
     }
-    if (expectedUserId) {
+    if ((auth === "optional" || auth === "user") && expectedUserId) {
       if (!current.loggedIn) {
         throw new Error("登录已失效，请重新登录");
       }
@@ -621,87 +644,66 @@ async function refreshHostCredentialsOn401(expectedUserId: string): Promise<void
   });
 }
 
-export async function executeHostSystemApi(input: {
-  method: string;
-  path: string;
-  bodyJson?: string;
+export async function executeHostSystemApi(context: ProxyGuestContext, input: {
+  method: string; path: string; bodyJson?: string;
 }): Promise<SystemApiProxyResult> {
-  const cleanMethod = String(input.method ?? "").trim().toUpperCase();
-  if (!ALLOWED_SYSTEM_API_METHODS.has(cleanMethod)) {
-    return { ok: false, httpStatus: 400, body: null, error: "不支持的请求方法" };
-  }
-
-  const cleanPath = sanitizeAllowedSystemPath(String(input.path ?? ""));
-  if (!cleanPath) {
-    return { ok: false, httpStatus: 400, body: null, error: "接口路径不在允许范围内" };
-  }
-
-  let parsedBody: unknown;
-  if (cleanMethod === "POST") {
-    const trimmed = typeof input.bodyJson === "string" ? input.bodyJson.trim() : "";
-    if (trimmed) {
-      try {
-        parsedBody = JSON.parse(trimmed);
-      } catch {
-        return { ok: false, httpStatus: 400, body: null, error: "请求体格式无效" };
-      }
-    } else {
-      parsedBody = {};
-    }
-  }
-
-  const initialSession = getAccountSession();
-  const expectedUserId = initialSession.loggedIn ? initialSession.user.id : "";
-
-  const runRequestOnce = async (): Promise<SystemApiProxyResult> => {
-    const creds = await ensureHostCredentials(expectedUserId);
-    const response = await requestSystem<unknown>(cleanPath, {
-      method: cleanMethod as "GET" | "POST",
-      token: creds.token,
-      headers: {
-        "x-pm-device-token": creds.deviceToken,
-      },
-      ...(cleanMethod === "POST" ? { body: parsedBody } : {}),
-      recordFailure: false,
-    });
-    const ok = Boolean(response.success && response.code === 0);
-    const httpStatus = ok ? 200 : response.code === 401 ? 401 : 400;
-    return {
-      ok,
-      httpStatus,
-      body: response,
-      error: ok ? null : response.msg || "请求失败",
-    };
-  };
-
+  const failure = (errorCode: string, error: string, httpStatus = 403): SystemApiProxyResult =>
+    ({ ok: false, httpStatus, body: null, error, errorCode });
+  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(15000)]);
+  const valid = () => context.valid() && !signal.aborted;
   try {
-    let result = await runRequestOnce();
-    if (result.httpStatus === 401) {
-      await refreshHostCredentialsOn401(expectedUserId);
-      result = await runRequestOnce();
+    if (!valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+    const initial = await authorizeDynamicProxy(context.origin, input.method, input.path);
+    if (!valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+    let parsedBody: unknown;
+    if (initial.method === "POST") {
+      const raw = input.bodyJson?.trim() || "{}";
+      if (Buffer.byteLength(raw, "utf8") > 64 * 1024) return failure("INVALID_PARAMS", "请求体积超过限制", 400);
+      try { parsedBody = JSON.parse(raw); } catch { return failure("INVALID_PARAMS", "请求体格式无效", 400); }
+    } else if (input.bodyJson !== undefined) return failure("INVALID_PARAMS", "GET 不支持请求体", 400);
+    const account = getAccountSession();
+    const expectedUserId = account.loggedIn ? account.user.id : "";
+    if (initial.auth === "user" && !expectedUserId) return failure("LOGIN_REQUIRED", "请先登录", 401);
+
+    const runOnce = async (): Promise<SystemApiProxyResult> => {
+      const authorized = await authorizeDynamicProxy(context.origin, initial.method, initial.path);
+      if (!valid() || authorized.auth !== initial.auth) return failure("CONTEXT_CHANGED", "页面或请求权限已变更");
+      const creds = initial.auth === "none" ? { token: null, deviceToken: "" } : await ensureHostCredentials(expectedUserId, initial.auth);
+      if (!valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+      const latest = await authorizeDynamicProxy(context.origin, initial.method, initial.path);
+      if (!valid() || latest.auth !== initial.auth) return failure("CONTEXT_CHANGED", "页面或请求权限已变更");
+      const { body, httpStatus } = await requestSystemWithStatus<unknown>(initial.path, {
+        method: initial.method, token: creds.token,
+        ...(creds.deviceToken ? { headers: { "x-pm-device-token": creds.deviceToken } } : {}),
+        ...(initial.method === "POST" ? { body: parsedBody } : {}),
+        signal, maxResponseBytes: 2 * 1024 * 1024, recordFailure: false,
+      });
+      if (!valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+      const current = await authorizeDynamicProxy(context.origin, initial.method, initial.path);
+      if (!valid() || current.auth !== initial.auth) return failure("CONTEXT_CHANGED", "页面或请求权限已变更");
+      const ok = httpStatus >= 200 && httpStatus < 300 && body.success === true && body.code === 0;
+      return { ok, httpStatus, body, error: ok ? null : body.msg || "请求失败" };
+    };
+    let result = await runOnce();
+    // 非幂等业务写入不能自动重试；GET 凭证过期可以刷新后重试一次。
+    if (initial.method === "GET" && initial.auth !== "none" && !result.errorCode &&
+        (result.httpStatus === 401 || (result.body as { code?: number } | null)?.code === 401) && valid()) {
+      await refreshHostCredentialsOn401(expectedUserId, initial.auth);
+      if (!valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+      result = await runOnce();
     }
     return result;
   } catch (error) {
-    return {
-      ok: false,
-      httpStatus: 0,
-      body: null,
-      error: error instanceof Error && error.message ? error.message : "网络请求失败",
-    };
+    if (!context.valid()) return failure("CONTEXT_CHANGED", "页面或账号状态已变更");
+    if (signal.aborted) return failure("REQUEST_TIMEOUT", "请求超时，请稍后重试", 408);
+    if (error instanceof ProxyPolicyError) return failure(error.code, error.message);
+    return failure("NETWORK_ERROR", "网络请求失败", 0);
   }
 }
 
-export async function fetchHostDownloadQuota(): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-  const result = await executeHostSystemApi({
-    method: "GET",
-    path: "/api/song-downloads/quota",
-  });
+export async function fetchHostDownloadQuota(context: ProxyGuestContext): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  const result = await executeHostSystemApi(context, { method: "GET", path: "/api/song-downloads/quota" });
   const body = result.body as { success?: boolean; code?: number; data?: unknown; msg?: string } | null;
-  if (result.ok && body?.success && body.code === 0 && body.data) {
-    return { ok: true, data: body.data };
-  }
-  return {
-    ok: false,
-    error: result.error || body?.msg || "查询下载配额失败",
-  };
+  if (result.ok && body?.success && body.code === 0 && body.data) return { ok: true, data: body.data };
+  return { ok: false, error: result.error || body?.msg || "查询下载配额失败" };
 }

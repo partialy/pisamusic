@@ -4,6 +4,8 @@ import { dialog, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInv
 import type { WebHostThemeState } from "../../src/types/sidebarMenu";
 import {
   captureActionGuest,
+  captureProxyGuest,
+  isCachedAuthorizedProxyGuest,
   isAuthorizedActionGuest,
   executeHostSystemApi,
   fetchHostDownloadQuota,
@@ -71,7 +73,7 @@ export function setupWebHostIpc(getMainWindow: () => BrowserWindow | null) {
   });
 
   ipcMain.on("webhost:verify-host-access", (event, nonce: string) => {
-    if (!isActiveTrustedGuest(event)) {
+    if (!isActiveTrustedGuest(event) && !isCachedAuthorizedProxyGuest(event)) {
       event.returnValue = "";
       return;
     }
@@ -196,16 +198,17 @@ export function setupWebHostIpc(getMainWindow: () => BrowserWindow | null) {
     if (!isActiveTrustedGuest(event)) {
       return { ok: false, error: "无权查询下载配额" };
     }
-    return fetchHostDownloadQuota();
+    const context = captureProxyGuest(event);
+    if (!context) return { ok: false, error: "页面状态已变更" };
+    return fetchHostDownloadQuota(context);
   });
 
   ipcMain.handle(
     "webhost:request-system-api",
     async (event, payload: { method: string; path: string; bodyJson?: string }) => {
-      if (!isActiveTrustedGuest(event)) {
-        return { ok: false, httpStatus: 403, body: null, error: "无权访问宿主系统代理" };
-      }
-      return executeHostSystemApi({
+      const context = captureProxyGuest(event);
+      if (!context) return { ok: false, httpStatus: 403, body: null, error: "无权访问宿主系统代理", errorCode: "ORIGIN_NOT_ALLOWED" };
+      return executeHostSystemApi(context, {
         method: String(payload?.method ?? ""),
         path: String(payload?.path ?? ""),
         bodyJson: typeof payload?.bodyJson === "string" ? payload.bodyJson : undefined,

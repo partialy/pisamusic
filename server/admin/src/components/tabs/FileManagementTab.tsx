@@ -25,7 +25,7 @@ const { Text } = Typography;
 
 type FileFilters = {
   status: "uploaded" | "deleted" | "pending" | "all";
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "all";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "all";
   keyword: string;
 };
 
@@ -221,9 +221,9 @@ export default function FileManagementTab({
           <Tooltip title={record.status === "deleted" ? "文件已删除" : "删除七牛文件与记录"}>
             <Popconfirm
               title="确认删除该七牛文件？"
-              description={record.usageType === "playlist-cover" ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。" : "删除后将调用七牛云物理删除对象，并清理发布引用。"}
+              description={record.usageType === "faq-image" ? "已引用的常见问题图片不可删除；未引用图片登记回收。" : record.usageType === "playlist-cover" ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。" : "删除后将调用七牛云物理删除对象，并清理发布引用。"}
               onConfirm={() => onDelete(record)}
-              disabled={record.status === "deleted" || deletingId === record.id}
+              disabled={record.status === "deleted" || deletingId === record.id || (record.usageType === "faq-image" && record.referencedBy.length > 0)}
               okText="确认删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -233,7 +233,7 @@ export default function FileManagementTab({
                 danger
                 size="small"
                 icon={<DeleteOutlined />}
-                disabled={record.status === "deleted" || deletingId === record.id}
+                disabled={record.status === "deleted" || deletingId === record.id || (record.usageType === "faq-image" && record.referencedBy.length > 0)}
                 loading={deletingId === record.id}
               />
             </Popconfirm>
@@ -293,6 +293,7 @@ export default function FileManagementTab({
               { label: "歌单封面", value: "playlist-cover" },
               { label: "公告图片", value: "announcement-image" },
               { label: "反馈回复图片", value: "feedback-reply-image" },
+              { label: "常见问题图片", value: "faq-image" },
             ]}
           />
 

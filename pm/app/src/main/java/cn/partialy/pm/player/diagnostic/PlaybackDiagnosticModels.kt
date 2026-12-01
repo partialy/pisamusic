@@ -11,6 +11,9 @@ enum class PlaybackDiagnosticEventType {
     AUDIO_COEXISTENCE_BLOCKING,
     ASYNC_PLAY_APPLIED,
     ASYNC_PLAY_DROPPED,
+    SESSION_PLAYER_REPLACED,
+    SERVICE_LIFECYCLE,
+    SESSION_HEALTH,
 }
 
 enum class PlaybackControlSource {

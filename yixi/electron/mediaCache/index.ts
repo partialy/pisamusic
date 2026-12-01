@@ -1,4 +1,5 @@
 import { protocol } from "electron";
+import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { resolvePlayableUrl } from "../music/musicService";
 import { normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
 import { logger } from "../utils/logger";
@@ -50,6 +51,7 @@ export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
   try {
     return await manager.preparePlaybackUrl(canonicalTrack);
   } catch (error) {
+    if (getGuestPlaybackQuota(error)) throw error;
     logger.warn("媒体缓存准备失败，已回退为在线播放", {
       message: error instanceof Error ? error.message : String(error),
     });

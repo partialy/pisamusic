@@ -32,6 +32,8 @@
 
 ## 发现页与业务 H5
 
+- PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放；新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 同源注册路由和 Manifest，Admin 支持枚举选择和手动填写；Manifest 不自动授权，已有接口不迁移。H5 页面 Manifest v2 的 `apiCalls` 登记实际调用的精确方法、路径及固定查询限制；Admin「业务页面 → 查看接口」用 Server 清单确定推荐鉴权，使用版本化白名单保存机制快捷授权当前正式 HTTPS 业务域名。
+
 - Admin 通过「系统配置 → 发现页配置」保存页面 URL，业务 H5 与「运营与发布 → 业务页面」保存的 origin 对齐。未配置业务域名时，官方站点下的 `/h5` 可作为默认业务来源。
 - [发现页接口](../server/apidoc/config/getDiscover.md)通过 `businessH5` 标识可接宿主的配置。PM 用来源限定的 WebMessage 通道，yixi 用桌面 WebHost。普通网页和本地模板沿用发现页各自的加载路径。生产客户端仅给 HTTPS 业务页面提供桥接。
 
@@ -85,3 +87,7 @@
 - WY 主列表通过现有带 Cookie 签名请求通道，在本地 WY Cookie 基础上覆盖临时 os=android、appver=9.6.22；未登录仍发送两个版本字段。不回写 Set-Cookie，不把登录凭据放 query；其他评论请求沿用原匿名通道。
 - 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
+
+- 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
+
+- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。

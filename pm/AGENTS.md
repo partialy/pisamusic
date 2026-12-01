@@ -83,7 +83,7 @@
 - `player/`：播放器门面、播放列表、ExoPlayer / MediaSession 包装、播放状态持久化。
 - `utils/` 和 `util/`：下载、本地音乐、设置、设备信息、歌词、封面、异常处理等工具。
 - `model/`：歌曲、搜索行、系统 API 数据、设备上报、下载音质等模型。
-- `service/`：`MusicService` 前台 `MediaSessionService`。
+- `service/`：`MusicService` 前台 `MediaLibraryService`。
 - `assets/`：内置网页资源，例如发现页、本地设置、反馈、歌词颜色等页面。
 
 ## 播放器规则
@@ -116,9 +116,10 @@
 
 
 - `MusicController` 是 UI 和 Service 使用的统一播放器门面，也是 App 级播放单例；`MusicService` 只负责托管 `PlayerEngine` 的 `MediaSession`（`addSession()` + `setSessionActivity()` 指向 `PlayerActivity`）、发布系统媒体通知和状态栏歌词，不在 `onDestroy()` 中释放播放器。只有明确的应用级退出 / 进程级清理流程才调用 `MusicController.release()`。
-- 媒体通知由 Media3 默认 `DefaultMediaNotificationProvider` 发布（沿用通知 id 13 与 `music_channel` 渠道、小图标 `ic_pm_icon`），标题/歌手/封面取自 `MediaItem.MediaMetadata`，上一首/下一首取自 `Player` 命令；禁止恢复手写 `PlayerNotificationManager` 或自行 `startForeground()`。会话 id 固定为 `PisamusicMusicSession`，播放器因音频渲染器策略重建时由 Service 侧同步替换托管会话；媒体会话通知本身豁免 Android 13+ 的通知权限，工程内不要依赖通知权限保证播放通知可见。
+- 媒体通知由 Media3 默认 `DefaultMediaNotificationProvider` 发布（沿用通知 id 13 与 `music_channel` 渠道、小图标 `ic_pm_icon`），标题/歌手/封面取自 `MediaItem.MediaMetadata`，上一首/下一首取自 `Player` 命令；禁止恢复手写 `PlayerNotificationManager` 或自行 `startForeground()`。会话 id 固定为 `PisamusicMusicSession`，播放器因音频渲染器策略重建时通过 `MediaSession.setPlayer()` 更换底层播放器，保留会话与共享缓存；媒体会话通知本身豁免 Android 13+ 的通知权限，工程内不要依赖通知权限保证播放通知可见。
+- `PlaybackServiceCoordinator` 在界面进入、真实播放请求与实际播放状态变化时协调 `MusicService` 启动，服务实例令牌防止旧实例销毁覆盖新实例，启动失败记录诊断且限频；进程级播放期间每 30 秒检查服务实例令牌，正常不重复启动；不强行绕过系统后台启动限制。`MusicService` 使用 Media3 默认前台超时，`MediaSessionWatchdog` 事件驱动及 30 秒检查仅对真实播放/缓冲中的会话处理异常；通知已出现后消失不强制重发，首次未发布只尝试一次。正常检查不联网、不抢音频焦点。`PlayerEngine` 使用 `WAKE_MODE_LOCAL` 与 `WAKE_LOCK`；`MediaButtonReceiver` 和 `onPlaybackResumption` 复用已有冷启动队列恢复任务，不自动恢复普通冷启动播放；使用 `MediaLibraryService` / `MediaLibrarySession` 和平台 MediaBrowser 双入口；会话仍由 PlayerEngine 持有。普通媒体库仅空根，系统最近播放树交由 Media3；仅可信控制器或本进程接入，拒绝外部任意 URI、队列插入及替换。`isForPlayback=false` 只读取当前歌曲或本地持久化快照的标题与歌手，不触发恢复或取链；真实续播恢复队列并刷新当前媒体项（包括云盘临时地址），使用请求代次、暂停代次、播放器及队列身份防止迟到结果。普通主界面/播放页仍恢复队列但不自动播放。
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
-- `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.5.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
+- `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.11.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。
 - 主播放页和通用迷你播放器的播放按钮统一由 `PlaybackButtonStateRenderer` 根据 `playbackState + isPlaying` 渲染；Media3 处于 `STATE_BUFFERING` 时显示 `ic_loading_loop_24` 并由代码做 1.5 秒无限旋转，离开缓冲态或页面销毁时必须取消动画并恢复播放/暂停图标。
 - `PlayerEngine` 默认使用 Media3 原生音频渲染器；只有宽声场处理确实启用时才接入 `AudioEffectsRenderersFactory`，音频渲染异常时应回退到原生渲染器并对当前歌曲重试一次。
@@ -211,7 +212,7 @@
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
 - 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
-- 发现页收到 `businessH5=true` 时，`DiscoverH5Bridge` 按业务页面 origin 注册 WebMessage 通道，只接受来自主框架 H5 路径的调用。复用 WebHost 的脱敏账号、配额和加密代理，只从当前可见的发现页发起原生登录，登录返回后同步账号状态。正式包使用 HTTPS，WebView 不支持 WebMessage 时走发现页错误处理。
+- 发现页收到 businessH5=true 时，DiscoverH5Bridge 复用 WebHostDataBridge 的 PisaDiscoverHost 安全消息通道；按当前 HTTPS 主框架、Origin、页面生命周期和账号上下文校验。原生登录、脱敏资料与动态 API 权限独立；正式包不支持 WebMessage 时走发现页错误处理。
 
 安全与加密：
 
@@ -466,7 +467,7 @@
 - `main_drawer_content.xml` 内置固定顺序为「导入歌单 → 链接导入 → 定时关闭 → 主题外观」（已移除原列表的检查更新与系统公告），底部固定吸底栏提供「设置 / 扫码 / 反馈」三按钮。`DrawerQuickActions` 仅管理 `drawerThemeRow` 主题切换；`DrawerDynamicMenusController`（`ui/drawer/`）负责：1）应用 4 个内置固定项的显示/隐藏、名称覆盖与自定义图标（`SidebarIconBinder.bindBuiltinIcon`）；2）在 `drawerDynamicListSectionContainer` 依次渲染多个有序动态横栏区块（有标题显示小字标题，无标题自动渲染 16dp 边距分割线）；3）在 `drawerGridTopCard` / `drawerGridBottomCard` 按后台 `gridSection.columns` 渲染宫格入口，每行默认 3 列，可配置为 4 列。`SidebarIconBinder` 支持 `default`/`none`/`image`/`svg`（替换 `currentColor` 适配主题色）/`preset`（`SidebarPresetIconRegistry`）；入口点击同时支持 `web`、`fullscreen_web` 与 13 项 `app_action` 原生页面/功能跳转（`discover`、`announcements`、`check_update`、`feedback`、`scan`、`settings`、`login`、`profile`、`about`、`share_app`、`data_management`、`download_settings`、`playback_settings`）。
 - 首页（`MainActivity`）、发现页（`DiscoverFragment`）、我的页（`MineFragment`）左上角三条杠按钮外层叠加红点，由 `SidebarMenuUiState.hasUnreadOnceRedDot` 汇总横栏与宫格中存在任意按规则可见红点的入口（非本地模式）。
 - **定时红点规则（2026-11-30）**：`model/SidebarBadgeRuleDto.kt` 与 `ui/drawer/SidebarBadgeRuleResolver.kt` 是 item 级 `badgeRule` 的唯一判定入口，显隐只依据 `mode`（`off` / `always` / `scheduled`）+ `period`（`hourly` / `daily` / `weekly` / `monthly`）+ 周期内分钟窗口 + UTC+8 当前周期（用 UTC `Calendar` 装载北京日历字段）+ 本周期是否已点击，与入口承载的业务无关；横栏与宫格共用 `SidebarMenuUiState.shouldShowRedDot()`。`scheduled` 从周期起点显示，点击后按 `$id:$badgeVersion:$period:$周期起点时间戳` 写入消除键、本周期隐藏，跨周期键失效自动重现；写入时清理同一 item 旧键，复用 `AppConfigStore` 的 `sidebar.dismissed_badges`，不新增持久化。`always` 恒显不受点击影响，`off` 回退旧 `dot_once` 消除逻辑。动态菜单不再叠加 `feedback` 等业务未读特判，固定抽屉反馈按钮的账号未读红点保留。`SidebarMenuRepository` 以 60 秒定时 + `MainActivity.onResume` 重发 `StateFlow`，不新增网络请求。字段说明见[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)。
-- `WebContentActivity`（有原生顶栏）、`FullscreenWebContentActivity`（无顶栏全屏 Edge-to-Edge，注入 `--status-bar-height` / `--navigation-bar-height` 及其 `--android-*` 兼容变量）与 `WyWebPlaylistLoginActivity` 统一接入 `ui/web/WebPageErrorOverlayController`：主框架网络/HTTP(>=400)/SSL 错误时隐藏原 `WebView` 并动态覆盖加载 `assets/error/error.html`，通过 `AndroidWebHost`（`hasHeaderBar` / `isDarkMode` / `reload` / `close` / `getSafeAreaInsets` / `verifyHostAccess` / `getUserProfile` / `fetchDownloadQuota` / `requestSystemApi` / `openLogin`）适配顶栏、深浅色、防直开动态签名验证（`WebHostBridgeSecurity`）、脱敏账号摘要/配额查询（`WebHostAccountQuotaBridge` 配合 `SongDownloadQuotaRepository.queryCurrentQuota()`）、通用受控白名单系统加密接口代理（`WebHostSystemApiProxy` 复用 `@Named("system_okhttp")` 自动加解密与 401 刷新，登录态变更通过 `onResume` 派发 `pmAuthChanged`）、关闭与加载态无闪烁重试（加载完成后才切回并销毁报错 WebView）；`DiscoverFragment` 的错误展示沿用 `LocalGenericErrorWebViewController`（`web/load_error.html`）。
+- WebContentActivity（原生顶栏）、FullscreenWebContentActivity（全屏安全区）和 WyWebPlaylistLoginActivity 保留 WebPageErrorOverlayController 错误覆盖与重试；DiscoverFragment 保留 LocalGenericErrorWebViewController。普通/全屏 H5 敏感数据方法统一使用 PisaHostData 消息通道，发现页使用 PisaDiscoverHost；AndroidWebHost 保留非敏感 UI 方法。WebHostApiPolicyManager 读取动态策略，WebHostSystemApiProxy 使用独立 h5_system_okhttp 客户端，复用服务发现及 AES-GCM，不自动注入凭证、禁止重定向，按授权规则设置凭证。账号变化通知仍使用 pmAuthChanged。契约见 ../server/apidoc/config/h5ApiProxy.md。
 - 列表行采用类歌曲列表排布（`item_feedback_history.xml`）：左侧 40dp 缩略图（无图时使用反馈类型图标居中 + 浅色圆角底占位）、中间上类型下描述、右侧上时间（今日 `HH:mm`，非今日 `yyyy-MM-dd`）下线条药丸状态（未处理橙色 / 已处理绿色）。点击单条打开 `FeedbackDetailBottomSheet` 展示类型、状态、反馈时间、处理时间（已处理时）、联系方式（空显示「未填写」）、描述与图片附件（点击复用 `dialog_image_preview.xml` 全屏放大预览）。
 
 ## 歌词翻译与音译共用槽位（2026-11-27）
@@ -494,6 +495,7 @@
 
 - 第三批：本地音乐已下载与播放自动切换共用 `DownloadedMusicCatalog`，采用历史任务＋当前目录可见音频，依据实际 URI、规范路径、可验证 inode 去重。只读 URI/路径统一由 `DownloadReadAccess` 处理；列表异步探测，权限不足/存储不可用/状态未知不视为丢失，重复下载仅在已确认文件不存在时放行。歌词使用 `LocalLyricFileAccess` 及已登记 sidecar，LOCAL id 保持真实引用。URI 写回、删除与播放占用保护未完成前不得启用新版下载入口。
 
+- 游客播放配额耗尽通过 `GuestPlaybackQuotaException` 与 `GuestPlaybackQuotaDialog` 统一处理；Media3 不重试或自动切歌，后台事件在 Activity 恢复时展示，登录入口复用 LoginActivity。
 - 第四批：下载设置与队列共用 `DownloadStorageRollout.enabled`（仍 false）。三种模式、持久化 SAF 授权、带日志目录探针、保存失败换目录、旧断点复制校验及 PROCESSING 中断的本地保存恢复已接入。旧来源/发布对象无法确认时保留记录，不猜测删除；修复器暂拒绝新记录，待 URI 修复/删除/占用锁与缓存清理闭合后统一切流。
 
 - 第五批：`DownloadReferenceLeases` 覆盖 File/URI 和可确认物理别名，Media3 实际读取期间持有共享租约；修复仅对可校验归属的 MediaStore/兼容 File 执行，保持原引用，写回前完整备份并记录修复事务。重启匹配完整原/新 hash 可收敛，未知内容保留备份，SAF 安全写回未验证则禁用。新记录删除以 CLEANED→DELETING→DELETED 持久化并校验指纹；缓存管理通过统一删除入口，禁止递归清空下载目录或删除无归属文件。新版下载切流仍关闭，待最后边界及验收闭合。

@@ -2,7 +2,9 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { net } from "electron";
+import { net, BrowserWindow } from "electron";
+import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
+import { getAccountSession } from "../system/systemClient";
 import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { resolvePlayableUrl } from "../music/musicService";
@@ -68,13 +70,12 @@ export class MediaCacheManager {
     const identity = getMediaCacheIdentity(track);
     const cacheKey = createMediaCacheKey(track);
     this.repository.upsertEntry({ cacheKey, ...identity });
+    const descriptor: MediaCacheDescriptor = { cacheKey, track: { ...track }, originUrl: "", originResolvedAt: 0 };
+    if (!getAccountSession().loggedIn && !await this.tryServeLocal(cacheKey, null, true)) {
+      await this.getOriginUrl(descriptor);
+    }
     this.descriptors.delete(cacheKey);
-    this.descriptors.set(cacheKey, {
-      cacheKey,
-      track: { ...track },
-      originUrl: "",
-      originResolvedAt: 0,
-    });
+    this.descriptors.set(cacheKey, descriptor);
     this.trimDescriptors();
     return `pisacache://media/${cacheKey}`;
   }
@@ -104,8 +105,15 @@ export class MediaCacheManager {
 
       const descriptor = this.descriptors.get(cacheKey);
       if (!descriptor) return new Response("Cache descriptor expired", { status: 404 });
-      return this.fetchAndCache(request, descriptor, range);
+      return await this.fetchAndCache(request, descriptor, range);
     } catch (error) {
+      const quota = getGuestPlaybackQuota(error);
+      if (quota) {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) win.webContents.send("music:playback-quota", { ...quota, cacheKey });
+        }
+        return new Response(quota.message, { status: 403 });
+      }
       logger.warn("媒体缓存协议处理失败", {
         message: error instanceof Error ? error.message : String(error),
       });

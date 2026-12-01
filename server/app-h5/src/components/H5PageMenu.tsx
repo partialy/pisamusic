@@ -171,7 +171,8 @@ export default function H5PageMenu() {
                   onClick={() => {
                     closeMenu();
                     if (page.path !== pathname) {
-                      navigate({ pathname: page.path, search });
+                      const query = new URLSearchParams(search); if(page.path !== "/docs") query.delete("faqKeyword");
+                      navigate({ pathname: page.path, search: query.toString() });
                     }
                   }}
                   className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13.5px] transition-colors ${

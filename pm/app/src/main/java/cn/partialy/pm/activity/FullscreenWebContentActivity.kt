@@ -28,11 +28,12 @@ import kotlinx.coroutines.launch
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFullscreenWebContentBinding
-import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
+
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
+import cn.partialy.pm.ui.web.WebHostApiPolicyManager
+import cn.partialy.pm.ui.web.WebHostDataBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
 import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
@@ -53,7 +54,7 @@ import javax.inject.Inject
 class FullscreenWebContentActivity : BaseActivity() {
 
     @Inject
-    lateinit var songDownloadQuotaRepository: SongDownloadQuotaRepository
+    lateinit var webHostApiPolicyManager: WebHostApiPolicyManager
 
     @Inject
     lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
@@ -63,7 +64,7 @@ class FullscreenWebContentActivity : BaseActivity() {
     private var statusBarCssPx: Float = 0f
     private var navigationBarCssPx: Float = 0f
     private var actionBridge: WebActionBridge? = null
-    private var lastAuthSnapshot: Pair<Boolean, String>? = null
+    private var dataBridge: WebHostDataBridge? = null
 
     private fun currentIsDarkMode(): Boolean {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -148,6 +149,7 @@ class FullscreenWebContentActivity : BaseActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 actionBridge?.onPageStarted()
+                dataBridge?.onPageStarted()
                 errorOverlayController?.onMainPageStarted(url)
                 injectSafeAreaCssVariables()
             }
@@ -155,6 +157,7 @@ class FullscreenWebContentActivity : BaseActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 actionBridge?.onPageCommitted(url)
+                dataBridge?.onPageCommitted(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -192,7 +195,8 @@ class FullscreenWebContentActivity : BaseActivity() {
             }
         }
         wv.addJavascriptInterface(FullscreenWebJsBridge(this), JS_INTERFACE_NAME)
-        lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
+        dataBridge = WebHostDataBridge(this, wv, lifecycleScope, webHostSystemApiProxy, webHostApiPolicyManager,
+            active = { !isFinishing && !isDestroyed }).also { it.attach() }
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
         lifecycleScope.launch {
@@ -206,13 +210,7 @@ class FullscreenWebContentActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         if (!::binding.isInitialized) return
-        val current = WebHostAccountQuotaBridge.authSnapshot(this)
-        if (lastAuthSnapshot != null && lastAuthSnapshot != current) {
-            lastAuthSnapshot = current
-            WebHostAccountQuotaBridge.dispatchAuthChanged(this, binding.fullscreenWebView)
-        } else {
-            lastAuthSnapshot = current
-        }
+        dataBridge?.syncAuth()
     }
 
     internal fun injectSafeAreaCssVariables() {
@@ -276,26 +274,6 @@ class FullscreenWebContentActivity : BaseActivity() {
         }
     }
 
-    internal fun getUserProfileJson(): String = WebHostAccountQuotaBridge.buildUserProfileJson(this)
-
-    internal fun fetchDownloadQuotaAsync(callbackId: String?) {
-        if (!::binding.isInitialized) return
-        WebHostAccountQuotaBridge.fetchQuotaAsync(this, binding.fullscreenWebView, songDownloadQuotaRepository, callbackId)
-    }
-
-    internal fun requestSystemApiAsync(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
-        if (!::binding.isInitialized) return
-        WebHostAccountQuotaBridge.requestSystemApiAsync(
-            this,
-            binding.fullscreenWebView,
-            webHostSystemApiProxy,
-            callbackId,
-            method,
-            path,
-            bodyJson,
-        )
-    }
-
     internal fun buildSafeAreaJson(): String {
         return JSONObject().apply {
             put("statusBarHeight", statusBarCssPx.toDouble())
@@ -328,6 +306,8 @@ class FullscreenWebContentActivity : BaseActivity() {
     override fun onDestroy() {
         actionBridge?.detach()
         actionBridge = null
+        dataBridge?.detach()
+        dataBridge = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -396,20 +376,7 @@ private class FullscreenWebJsBridge(activity: FullscreenWebContentActivity) {
         return ref.get()?.buildSafeAreaJson() ?: "{}"
     }
 
-    @JavascriptInterface
-    fun getUserProfile(): String {
-        return ref.get()?.getUserProfileJson() ?: "{}"
-    }
 
-    @JavascriptInterface
-    fun fetchDownloadQuota(callbackId: String?) {
-        ref.get()?.fetchDownloadQuotaAsync(callbackId)
-    }
-
-    @JavascriptInterface
-    fun requestSystemApi(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
-        ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
-    }
 
 
 }

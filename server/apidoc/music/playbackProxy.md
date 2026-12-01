@@ -20,6 +20,14 @@ KG 持久化缓存默认开启，默认 7 天刷新。Admin「缓存管理」设
 
 KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动填写的 `kgDfid` 优先于自动注册，留空则恢复自动注册。注册失败时本次取链失败，下载不扣次，客户端无需提供 dfid。
 
+## 游客播放计次
+
+- 仅客户端 `purpose=play` 接口适用。登录账号不限制；游客按设备类型及设备 ID 持久累计，默认 5 次。每次成功发放媒体链接独立计次（含服务端缓存命中、同歌曲重复取链），失败不扣次；本地文件及完整音频缓存无需取链时不扣次。下载和官网试听不受此策略影响。
+- 并发取链先事务预占，成功提交，失败释放；超时预占 120 秒后可回收。已用次数不会因登录、退出或重启而清零。
+- 配额耗尽 HTTP 403，统一响应 `success=false`，`msg` 为配置提示，`data` 包含 `reason=GUEST_PLAYBACK_QUOTA_EXCEEDED`、`limit`、`used`、`remaining`。预占导致暂时无名额时返回 409，`reason=GUEST_PLAYBACK_QUOTA_BUSY`，客户端提示稍后重试而非引导登录；两者均不触发音质降级或自动切歌。
+- Admin JWT：`GET/PUT /api/admin/song-playback/policy`。PUT JSON 字段 `guestTotalLimit`（整数，-1 为不限且暂停计次，0 为禁止游客取链）、`guestLimitMessage`（非空提示，支持 `{limit}` 占位符）；GET 与 PUT 成功返回同一策略结构。配置动态生效，修改限额不清空历史使用量。
+- 建议 Server 与 PM、Yixi 同步发布，否则旧客户端可能把新错误当作普通播放失败。
+
 ## 新版下载计次
 
 1. 所有客户端统一使用以下预检与取链协议。

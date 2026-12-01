@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { faqResponse } from "./faqResponse";
+import { adminFaqList,getAdminFaq,saveFaq,setFaqVisible,removeFaq } from "../services/faqService";
+import { prepareFaqImage,completeFaqImage,discardFaqImageDraft } from "../services/faqImageService";
+export const adminFaqRouter=Router();
+adminFaqRouter.get("/",faqResponse(req=>adminFaqList(req.query)));
+adminFaqRouter.post("/images/upload-token",faqResponse(req=>prepareFaqImage(req.body)));
+adminFaqRouter.post("/images/complete",faqResponse(req=>completeFaqImage(req.body)));
+adminFaqRouter.post("/images/discard",faqResponse(req=>discardFaqImageDraft(req.body),"图片回收已登记"));
+adminFaqRouter.get("/:id",faqResponse(req=>getAdminFaq(req.params.id)));
+adminFaqRouter.post("/",faqResponse(req=>saveFaq(req.body),"问题已创建"));
+adminFaqRouter.put("/:id",faqResponse(req=>saveFaq(req.body,req.params.id),"问题已保存"));
+adminFaqRouter.patch("/:id/visible",faqResponse(req=>setFaqVisible(req.params.id,req.body),"显示状态已保存"));
+adminFaqRouter.delete("/:id",faqResponse(req=>removeFaq(req.params.id,req.body),"问题已删除"));

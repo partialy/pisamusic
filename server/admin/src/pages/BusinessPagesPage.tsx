@@ -36,6 +36,7 @@ import {
   saveBusinessPagesNavConfig,
 } from "../api/businessPages";
 import { BusinessDomainReplaceModal } from "../components/businessPages/BusinessDomainReplaceModal";
+import { BusinessPageApisModal } from "../components/businessPages/BusinessPageApisModal";
 import { adminCardClasses } from "../constants/theme";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import type {
@@ -101,6 +102,7 @@ export default function BusinessPagesPage() {
   const [mockUserPreset, setMockUserPreset] = useState<MockUserPresetKey>("guest");
   const [iframeVersion, setIframeVersion] = useState(0);
   const [replaceModalOpen, setReplaceModalOpen] = useState(false);
+  const [apiModalPage, setApiModalPage] = useState<{ page: H5PageManifestItem; origin: string; savedDomain: string; fallback: boolean } | null>(null);
 
   const [savedNavConfig, setSavedNavConfig] = useState<H5NavConfig>({
     enabled: true,
@@ -446,7 +448,7 @@ export default function BusinessPagesPage() {
                       tabIndex={0}
                       onClick={() => setSelectedKey(page.key)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
+                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                           e.preventDefault();
                           setSelectedKey(page.key);
                         }
@@ -507,6 +509,7 @@ export default function BusinessPagesPage() {
                               />
                             </span>
                           </Tooltip>
+
                           <Tooltip title="复制客户端完整地址">
                             <Button
                               size="small"
@@ -527,6 +530,10 @@ export default function BusinessPagesPage() {
                         </div>
                       </div>
 
+                      <div className="flex justify-end" onClick={e => e.stopPropagation()}>
+                        <Button size="small" type="text" onClick={() => setApiModalPage({ page, origin: effectiveOrigin,
+                          savedDomain, fallback: manifest?.source === "local_artifact" && !!manifest.remoteError })}>查看接口</Button>
+                      </div>
                       {page.subtitle && (
                         <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
                           {page.subtitle}
@@ -681,6 +688,7 @@ export default function BusinessPagesPage() {
         </Card>
       </div>
 
+      {apiModalPage && <BusinessPageApisModal {...apiModalPage} onClose={() => setApiModalPage(null)} />}
       <BusinessDomainReplaceModal
         open={replaceModalOpen}
         currentDomain={domainInput.trim() || savedDomain}

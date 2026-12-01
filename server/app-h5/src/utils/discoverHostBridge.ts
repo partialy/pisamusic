@@ -9,7 +9,9 @@ export function createDiscoverHostBridge(channel: DiscoverHostChannel): HostBrid
   let sequence = 0;
   const pending = new Map<string, (payload: string) => void>();
   channel.addEventListener("message", (event) => {
-    const message = JSON.parse(event.data) as { id?: string; payload?: string; event?: string };
+    let message: { id?: string; payload?: string; event?: string };
+    try { message = JSON.parse(event.data); } catch { return; }
+    if (!message || typeof message !== "object") return;
     if (message.event === "pmAuthChanged") {
       window.dispatchEvent(new CustomEvent("pmAuthChanged"));
     } else if (message.id) {

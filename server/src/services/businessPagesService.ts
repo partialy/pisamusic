@@ -5,6 +5,7 @@ import { configManager } from "../config/configManager";
 import { readAdminUser } from "../db/configStore";
 import { readInstallation } from "../db/installationStore";
 import { getAdminJwtSecret } from "../middleware/requireAdminJwt";
+import { parsePageApiCalls, type H5PageApiCall } from "./businessPageApiMetadata";
 
 export const BUSINESS_DOMAIN_CONFIG_KEY = "businessPages.domain";
 export const BUSINESS_NAV_CONFIG_KEY = "businessPages.nav";
@@ -31,6 +32,7 @@ export type H5PageManifestItem = {
   recommendedShowHeaderBar: boolean;
   supportsMockUser: boolean;
   sortOrder: number;
+  apiCalls?: H5PageApiCall[];
 };
 
 export type BusinessPagesManifestResult = {
@@ -210,6 +212,7 @@ function parseManifestJson(raw: unknown): {
       recommendedShowHeaderBar: entry.recommendedShowHeaderBar === true,
       supportsMockUser: entry.supportsMockUser === true,
       sortOrder: typeof entry.sortOrder === "number" && Number.isFinite(entry.sortOrder) ? entry.sortOrder : idx,
+      apiCalls: parsePageApiCalls(entry.apiCalls),
     }))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 

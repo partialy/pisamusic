@@ -23,6 +23,8 @@ import { authRouter } from "./routes/auth";
 import { checkinRouter } from "./routes/checkin";
 import { cloudMusicRouter } from "./routes/cloudMusic";
 import { configRouter } from "./routes/config";
+import { businessApiRouter } from "./routes/businessApi";
+import { BUSINESS_API_PREFIX } from "./routes/businessApiRegistry";
 import { deviceRouter } from "./routes/device";
 import { feedbackRouter } from "./routes/feedback";
 import { faultReportsRouter } from "./routes/faultReports";
@@ -42,6 +44,7 @@ import { fail } from "./types/response";
 import { closeStaleActiveRoomRecords } from "./db/listenTogetherHistoryStore";
 import { ScheduledTaskStore } from "./db/scheduledTaskStore";
 import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
+import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
 import { taskHandlers } from "./services/scheduledTasks/handlers";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
@@ -225,6 +228,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/setup", setupRouter);
 app.use("/api/config", configRouter);
+app.use(BUSINESS_API_PREFIX, businessApiRouter);
 app.use("/api/app-share", appShareRouter);
 app.use("/api/announcements", announcementsRouter);
 app.use("/api/analytics", analyticsRouter);
@@ -306,6 +310,8 @@ async function bootstrap(): Promise<void> {
   await bindOperationDatabase(db);
   const scheduler = new ScheduledTaskScheduler(new ScheduledTaskStore(db), taskHandlers(db));
   registerQuiesceHook(() => scheduler.stop());
+  registerQuiesceHook(stopFaqImageCleanup);
+  httpServer.once("close", () => { void stopFaqImageCleanup(); });
   httpServer.once("close", () => { void scheduler.stop(); });
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
@@ -315,6 +321,7 @@ async function bootstrap(): Promise<void> {
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
     scheduler.start();
+    startFaqImageCleanup();
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
   };
   registerResumeHook(resumeBusiness);

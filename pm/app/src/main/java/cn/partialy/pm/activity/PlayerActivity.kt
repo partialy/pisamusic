@@ -178,6 +178,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicController.ensurePlaybackService()
         try {
             binding = ActivityPlayerBinding.inflate(layoutInflater)
             setContentView(binding.root)
@@ -421,7 +422,12 @@ class PlayerActivity : BaseDownloadActivity() {
             }
 
             PmMessage.info(this@PlayerActivity, R.string.toast_playback_quality_switching)
-            val success = musicController.switchCurrentSongQuality(selected.choice)
+            val success = try {
+                musicController.switchCurrentSongQuality(selected.choice)
+            } catch (e: cn.partialy.pm.network.auth.GuestPlaybackQuotaException) {
+                cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(e)
+                return@launch
+            }
             if (success) {
                 PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
             } else {

@@ -8,6 +8,8 @@ import DesktopBoostQuotaPage from "./pages/DesktopBoostQuotaPage";
 import DesktopCheckinPage from "./pages/DesktopCheckinPage";
 import DesktopCheckinHistoryPage from "./pages/DesktopCheckinHistoryPage";
 import DesktopRedeemPage from "./pages/DesktopRedeemPage";
+import DesktopFaqListPage from "./pages/DesktopFaqListPage";
+import DesktopFaqDetailPage from "./pages/DesktopFaqDetailPage";
 import { DesktopGenericPlaceholderPage, DesktopComingSoonPage } from "./pages/DesktopPlaceholderPages";
 
 export default function DesktopRoutes() {
@@ -24,7 +26,8 @@ export default function DesktopRoutes() {
         <Route path="/redeem" element={<DesktopRedeemPage />} />
         <Route path="/activity" element={<DesktopGenericPlaceholderPage title="活动中心" description="限时活动与福利任务说明（后续开放）。" />} />
         <Route path="/contact" element={<DesktopComingSoonPage title="联系作者" />} />
-        <Route path="/docs" element={<DesktopGenericPlaceholderPage title="使用文档与常见问题" description="功能指引与常见问题解答（后续开放）。" />} />
+        <Route path="/docs" element={<DesktopFaqListPage />} />
+        <Route path="/docs/:id" element={<DesktopFaqDetailPage />} />
         <Route path="*" element={<DesktopGenericPlaceholderPage title="页面建设中" description="当前页面正在规划开发，请查看下方常用说明入口。" />} />
       </Route>
     </Routes>

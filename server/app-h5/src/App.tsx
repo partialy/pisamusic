@@ -9,6 +9,8 @@ import QualityGuidePage from "./pages/QualityGuidePage";
 import QuotaQueryPage from "./pages/QuotaQueryPage";
 import QuotaRulesPage from "./pages/QuotaRulesPage";
 import RedeemPage from "./pages/RedeemPage";
+import FaqListPage from "./pages/FaqListPage";
+import FaqDetailPage from "./pages/FaqDetailPage";
 import { ComingSoonPage, GenericPlaceholderPage, ServiceHomePage } from "./pages/PlaceholderPages";
 import { applyDocumentTheme, resolveAppDarkMode, useAppTheme } from "./utils/appTheme";
 import { isElectronDesktopHost, useIsPcPlatform, verifyEmbeddedHostAccess } from "./utils/hostBridge";
@@ -125,10 +127,8 @@ export default function App() {
         />
         <Route path="/redeem" element={<RedeemPage />} />
         <Route path="/contact" element={<ComingSoonPage title="联系作者" />} />
-        <Route
-          path="/docs"
-          element={<GenericPlaceholderPage title="使用文档与常见问题" description="功能指引与常见问题解答（后续开放）。" />}
-        />
+        <Route path="/docs" element={<FaqListPage />} />
+        <Route path="/docs/:id" element={<FaqDetailPage />} />
         <Route
           path="*"
           element={<GenericPlaceholderPage title="页面建设中" description="当前页面正在规划开发，请查看下方常用说明入口。" />}

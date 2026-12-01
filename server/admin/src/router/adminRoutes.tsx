@@ -20,6 +20,7 @@ export type AdminRouteKey =
   | "listenTogether"
   | "update"
   | "announcements"
+  | "faqs"
   | "content"
   | "appShare"
   | "sidebarMenus"
@@ -34,6 +35,7 @@ export type AdminRouteKey =
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
+  | "h5ApiProxy"
   | "systemFeedbackForm"
   | "systemDiscover"
   | "systemGateway"
@@ -193,7 +195,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "downloadQuota",
     path: "/download-quota",
-    title: "下载配额策略",
+    title: "播放与下载",
     groupKey: "account_group",
     subGroupKey: "account_permission",
     groupTitle: GROUP_TITLE_MAP.account_group,
@@ -304,6 +306,10 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+  },
+  {
+    key: "faqs", path: "/faqs", title: "常见问题", groupKey: "operation_group", subGroupKey: "operation_publish",
+    groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish, hideGlobalActions: true,
   },
   {
     key: "content",
@@ -438,6 +444,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemBootstrap",
     path: "/system/bootstrap",
     title: "启动与更新",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "h5ApiProxy",
+    path: "/system/h5-api-proxy",
+    title: "H5 请求代理",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,

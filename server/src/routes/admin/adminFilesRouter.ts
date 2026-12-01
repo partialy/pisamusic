@@ -15,6 +15,7 @@ const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "sidebar-menu-icon",
   "playlist-cover",
   "feedback-reply-image",
+  "faq-image",
 ];
 
 function normalizeUsageType(value: string): FileRecordUsageType | "all" {
@@ -54,7 +55,7 @@ adminFilesRouter.delete("/:id", async (req, res) => {
     const id = String(req.params.id ?? "").trim();
     if (!id) return res.status(400).json(fail("文件记录 ID 不能为空", 400));
     const deleted = await deleteManagedFileRecord(id);
-    return res.json(ok({ file: deleted }, "文件已删除"));
+    return res.json(ok({ file: deleted }, deleted.status === "pending" ? "文件已登记回收" : "文件已删除"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "删除文件失败";
     const status = message === "文件记录不存在" ? 404 : 500;

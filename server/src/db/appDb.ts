@@ -5,6 +5,8 @@ import { USER_PERMISSION_SQL } from "./schema/userPermissionSchema";
 import { CHECKIN_SQL } from "./schema/checkinSchema";
 import { MUSIC_LINK_CACHE_SQL } from "./schema/musicLinkCacheSchema";
 import { MUSIC_CREDENTIAL_SQL } from "./schema/musicCredentialSchema";
+import { SONG_PLAYBACK_SQL } from "./schema/songPlaybackSchema";
+import { FAQ_SQL } from "./schema/faqSchema";
 import { SCHEDULED_TASK_SQL } from "./schema/scheduledTaskSchema";
 import { APP_SHARE_TRACKING_SQL } from "./appShareTrackingSchema";
 import fs from "node:fs";
@@ -745,7 +747,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

@@ -29,11 +29,12 @@ import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWebContentBinding
-import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
+
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.web.WebHostAccountQuotaBridge
+import cn.partialy.pm.ui.web.WebHostApiPolicyManager
+import cn.partialy.pm.ui.web.WebHostDataBridge
 import cn.partialy.pm.ui.web.WebHostBridgeSecurity
 import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
@@ -50,7 +51,7 @@ import javax.inject.Inject
 class WebContentActivity : BaseActivity() {
 
     @Inject
-    lateinit var songDownloadQuotaRepository: SongDownloadQuotaRepository
+    lateinit var webHostApiPolicyManager: WebHostApiPolicyManager
 
     @Inject
     lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
@@ -59,7 +60,7 @@ class WebContentActivity : BaseActivity() {
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var jsCustomTitleLocked = false
     private var actionBridge: WebActionBridge? = null
-    private var lastAuthSnapshot: Pair<Boolean, String>? = null
+    private var dataBridge: WebHostDataBridge? = null
 
     private fun currentIsDarkMode(): Boolean {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -151,6 +152,7 @@ class WebContentActivity : BaseActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 actionBridge?.onPageStarted()
+                dataBridge?.onPageStarted()
                 jsCustomTitleLocked = false
                 errorOverlayController?.onMainPageStarted(url)
             }
@@ -158,6 +160,7 @@ class WebContentActivity : BaseActivity() {
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
                 actionBridge?.onPageCommitted(url)
+                dataBridge?.onPageCommitted(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -199,7 +202,8 @@ class WebContentActivity : BaseActivity() {
             }
         }
         wv.addJavascriptInterface(WebContentJsBridge(this), JS_INTERFACE_NAME)
-        lastAuthSnapshot = WebHostAccountQuotaBridge.authSnapshot(this)
+        dataBridge = WebHostDataBridge(this, wv, lifecycleScope, webHostSystemApiProxy, webHostApiPolicyManager,
+            active = { !isFinishing && !isDestroyed }).also { it.attach() }
         val initialUrl = uri.toString()
         errorOverlayController?.trackUrl(initialUrl)
         lifecycleScope.launch {
@@ -213,13 +217,7 @@ class WebContentActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         if (!::binding.isInitialized) return
-        val current = WebHostAccountQuotaBridge.authSnapshot(this)
-        if (lastAuthSnapshot != null && lastAuthSnapshot != current) {
-            lastAuthSnapshot = current
-            WebHostAccountQuotaBridge.dispatchAuthChanged(this, binding.webContentWebView)
-        } else {
-            lastAuthSnapshot = current
-        }
+        dataBridge?.syncAuth()
     }
 
     internal fun setPageTitleFromJs(title: String?) {
@@ -240,26 +238,6 @@ class WebContentActivity : BaseActivity() {
         } else {
             finish()
         }
-    }
-
-    internal fun getUserProfileJson(): String = WebHostAccountQuotaBridge.buildUserProfileJson(this)
-
-    internal fun fetchDownloadQuotaAsync(callbackId: String?) {
-        if (!::binding.isInitialized) return
-        WebHostAccountQuotaBridge.fetchQuotaAsync(this, binding.webContentWebView, songDownloadQuotaRepository, callbackId)
-    }
-
-    internal fun requestSystemApiAsync(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
-        if (!::binding.isInitialized) return
-        WebHostAccountQuotaBridge.requestSystemApiAsync(
-            this,
-            binding.webContentWebView,
-            webHostSystemApiProxy,
-            callbackId,
-            method,
-            path,
-            bodyJson,
-        )
     }
 
     internal fun isDarkMode(): Boolean = currentIsDarkMode()
@@ -287,6 +265,8 @@ class WebContentActivity : BaseActivity() {
     override fun onDestroy() {
         actionBridge?.detach()
         actionBridge = null
+        dataBridge?.detach()
+        dataBridge = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -372,20 +352,7 @@ private class WebContentJsBridge(activity: WebContentActivity) {
         }
     }
 
-    @JavascriptInterface
-    fun getUserProfile(): String {
-        return ref.get()?.getUserProfileJson() ?: "{}"
-    }
 
-    @JavascriptInterface
-    fun fetchDownloadQuota(callbackId: String?) {
-        ref.get()?.fetchDownloadQuotaAsync(callbackId)
-    }
-
-    @JavascriptInterface
-    fun requestSystemApi(callbackId: String?, method: String?, path: String?, bodyJson: String?) {
-        ref.get()?.requestSystemApiAsync(callbackId, method, path, bodyJson)
-    }
 
 
 }

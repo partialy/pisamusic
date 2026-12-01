@@ -31,6 +31,7 @@ const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
 const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
 const SystemEmailPage = lazy(() => import("./pages/system/SystemEmailPage"));
 const SystemBootstrapPage = lazy(() => import("./pages/system/SystemBootstrapPage"));
+const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
 const SystemFeedbackFormPage = lazy(() => import("./pages/system/SystemFeedbackFormPage"));
 const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
 const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
@@ -50,6 +51,7 @@ const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
+const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const BusinessPagesPage = lazy(() => import("./pages/BusinessPagesPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
@@ -141,6 +143,7 @@ export default function App() {
 
               <Route path="/updates" element={<UpdateManagementPage />} />
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
+              <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/app-share" element={<AppSharePage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
@@ -157,6 +160,7 @@ export default function App() {
               <Route path="/system/availability" element={<SystemAvailabilityPage />} />
               <Route path="/system/email" element={<SystemEmailPage />} />
               <Route path="/system/bootstrap" element={<SystemBootstrapPage />} />
+              <Route path="/system/h5-api-proxy" element={<H5ApiProxyPage />} />
               <Route path="/system/feedback-form" element={<SystemFeedbackFormPage />} />
               <Route path="/system/discover" element={<SystemDiscoverPage />} />
               <Route path="/system/gateway" element={<SystemGatewayPage />} />

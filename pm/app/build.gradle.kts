@@ -120,6 +120,7 @@ dependencies {
     // 网络请求
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
+    implementation(libs.gson)
     implementation(libs.logging.interceptor)
     implementation(libs.okhttp)
     implementation(libs.socket.io.client) {
