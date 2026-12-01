@@ -223,7 +223,8 @@ public class JDownloadManager {
             }
             if (isCancelled(taskId)) throw new DownloadCancelledException();
             Files.move(stagedFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            AudioMediaScanner.refresh(context, file);
+            // App-owned staging directories are never added to the media library.
+            if (!new File(downloadDir, ".nomedia").isFile()) AudioMediaScanner.refresh(context, file);
             final String outcome = metadataStatus;
             final String warning = metadataWarning;
             new Handler(Looper.getMainLooper()).post(() -> callback.onSuccess(file.getPath(), outcome, warning));
@@ -232,7 +233,8 @@ public class JDownloadManager {
                 callback.onPaused(partialFile.length());
                 return;
             }
-            if (stagedFile.exists()) stagedFile.delete();
+            // A private completed-transfer artifact is retained for local recovery.
+            if (stagedFile.exists() && (!new File(downloadDir, ".nomedia").isFile() || isCancelled(taskId))) stagedFile.delete();
             if (isCancelled(taskId) || e instanceof DownloadCancelledException) {
                 if (partialFile.exists()) partialFile.delete();
                 if (!fileAlreadyExisted && file.exists()) {

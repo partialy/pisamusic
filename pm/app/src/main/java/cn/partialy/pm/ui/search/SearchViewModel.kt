@@ -9,6 +9,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
+import cn.partialy.pm.model.SearchPlaylistResponse
 import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.kw.KwRepository
@@ -41,6 +42,7 @@ class SearchViewModel @Inject constructor(
     private val kwRepository: KwRepository,
     private val musicServiceRepository: MusicServiceRepository,
     private val configManager: ConfigManager,
+    private val songSearch: SongSearchRepository,
 ) : AndroidViewModel(application) {
 
     private val _searchResults = MutableLiveData<List<SearchTrackRow>>()
@@ -101,34 +103,39 @@ class SearchViewModel @Inject constructor(
 
     fun currentSearchKeyword(): String = currentKeyword
 
+    private data class SearchRuntimeKey(
+        val endpoints: ConfigManager.RuntimeEndpoints,
+        val kgSearch: Boolean,
+        val availableSources: List<SearchSource>,
+    )
+
     init {
         viewModelScope.launch {
-            var previous: ConfigManager.RuntimeBootstrapState? = null
-            configManager.runtimeChanges.collect { state ->
-                if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state)) {
-                    suggestionJob?.cancel()
-                    _suggestions.value = emptyList()
-                    _hotSearchKeywords.value = emptyList()
+            var previous: SearchRuntimeKey? = null
+            configManager.runtimeChanges
+                .collect { state ->
+                    val currentKey = SearchRuntimeKey(
+                        endpoints = state.endpoints,
+                        kgSearch = MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state),
+                        availableSources = availableSearchSources(),
+                    )
+                    if (currentKey == previous) return@collect
+                    if (!currentKey.kgSearch) {
+                        suggestionJob?.cancel()
+                        _suggestions.value = emptyList()
+                        _hotSearchKeywords.value = emptyList()
+                    }
+                    val selected = _searchSource.value
+                    refreshSearchSources()
+                    if (previous != null && selected != null && selected == _searchSource.value) {
+                        if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
+                    }
+                    previous = currentKey
                 }
-                val selected = _searchSource.value
-                refreshSearchSources()
-                if (previous != null && selected != null && selected == _searchSource.value) {
-                    if (currentKeyword.isNotBlank()) search(currentKeyword, isNewSearch = true, recordHistory = false)
-                }
-                previous = state
-            }
         }
     }
 
-    internal fun availableSearchSources(): List<SearchSource> {
-        val runtime = configManager.getRuntimeBootstrapState()
-        return SearchSource.entries.filter { source ->
-            val service = source.musicServiceSource
-            if (service != null) musicServiceRepository.runtimeFor(service, MusicCapability.SEARCH) != null
-            else MusicSourceRuntime.can(source.songType, MusicCapability.SEARCH, runtime, configManager.isLocalMode()) &&
-                (source != SearchSource.KW || runtime.musicSources?.kuwo?.legacySearch != false)
-        }
-    }
+    internal fun availableSearchSources(): List<SearchSource> = songSearch.availableSources()
 
     fun refreshSearchSources() {
         val current = _searchSource.value
@@ -270,52 +277,29 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun searchKg(keyword: String, isNewSearch: Boolean): Boolean {
-        val result = kgRepository.searchSong(keyword, songPage, pagesize = SEARCH_PAGE_SIZE)
-        coroutineContext.ensureActive()
-        result.onSuccess { response ->
-            val rows = response.lists.map { it.toSearchTrackRow() }
-            mergeRows(isNewSearch, rows)
-            songPage++
-            isLastPage = response.lists.isEmpty()
-        }
-        return result.isSuccess
-    }
-
-    private suspend fun searchWy(keyword: String, isNewSearch: Boolean): Boolean {
-        val limit = SEARCH_PAGE_SIZE
-        val offset = (songPage - 1) * limit
-        val result = wyRepository.cloudSearch(keyword, limit, offset)
-        coroutineContext.ensureActive()
-        result.onSuccess { songs ->
-            val rows = songs.mapNotNull { it.toSearchTrackRow() }
-            mergeRows(isNewSearch, rows)
-            songPage++
-            isLastPage = songs.size < limit || songs.isEmpty()
-        }
-        return result.isSuccess
-    }
-
-    private suspend fun searchLegacyKw(keyword: String, isNewSearch: Boolean): Boolean {
-        // 旧酷我接口固定 10 条，把连续两个上游页合并为一页，失败时重试同一组。
-        val pagesPerLoad = SEARCH_PAGE_SIZE / LEGACY_KW_PAGE_SIZE
-        val firstPage = (songPage - 1) * pagesPerLoad + 1
-        val rows = mutableListOf<SearchTrackRow>()
-        var reachedEnd = false
-        for (page in firstPage until firstPage + pagesPerLoad) {
-            val songs = kwRepository.search(keyword, page).getOrThrow()
-            coroutineContext.ensureActive()
-            if (songs.isEmpty()) {
-                reachedEnd = true
-                break
-            }
-            rows += songs.mapNotNull { it.toSearchTrackRow() }
-        }
-        mergeRows(isNewSearch || songPage == 1, rows)
+        val result = songSearch.page(SearchSource.KG, keyword, songPage, SEARCH_PAGE_SIZE)
+        mergeRows(isNewSearch, result.rows)
         songPage++
-        isLastPage = reachedEnd
+        isLastPage = !result.hasMore
         return true
     }
-
+    private suspend fun searchWy(keyword: String, isNewSearch: Boolean): Boolean {
+        val result = songSearch.page(SearchSource.WY, keyword, songPage, SEARCH_PAGE_SIZE)
+        mergeRows(isNewSearch, result.rows)
+        songPage++
+        isLastPage = !result.hasMore
+        return true
+    }
+    private suspend fun searchLegacyKw(keyword: String, isNewSearch: Boolean): Boolean {
+        val result = songSearch.page(SearchSource.KW, keyword, songPage, SEARCH_PAGE_SIZE)
+        val rows = result.rows
+        val previous = if (isNewSearch || songPage == 1) emptyList() else _searchResults.value.orEmpty()
+        val merged = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        _searchResults.value = merged
+        songPage++
+        isLastPage = !result.hasMore || merged.size == previous.size
+        return true
+    }
     private suspend fun searchMusicService(source: MusicServiceSource, keyword: String, isNewSearch: Boolean): Boolean {
         val runtime = musicServiceRepository.runtimeFor(source, MusicCapability.SEARCH) ?: return false
         val firstPage = isNewSearch || runtime != musicSearchRuntime
@@ -324,16 +308,17 @@ class SearchViewModel @Inject constructor(
         val lastProbePage = if (source == MusicServiceSource.QIANQIAN) {
             (page + 2).coerceAtMost(MUSIC_SERVICE_MAX_SEARCH_PAGE)
         } else page
-        var rows = musicServiceRepository.search(source, keyword, page, SEARCH_PAGE_SIZE, runtime)
+        var rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, page, SEARCH_PAGE_SIZE, runtime).rows
         while (rows.isEmpty() && page < lastProbePage) {
-            rows = musicServiceRepository.search(source, keyword, ++page, SEARCH_PAGE_SIZE, runtime)
+            rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, ++page, SEARCH_PAGE_SIZE, runtime).rows
         }
         coroutineContext.ensureActive()
         musicSearchRuntime = runtime
         val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
         _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
         songPage = page + 1
-        isLastPage = rows.isEmpty() || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() ||
+            (source == MusicServiceSource.KUWO && _searchResults.value.orEmpty().size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 
@@ -419,7 +404,15 @@ class SearchViewModel @Inject constructor(
                         limit = pageSize,
                         offset = (playlistPage - 1) * pageSize,
                     )
-                    else -> null
+                    else -> source.musicServiceSource?.let { service ->
+                        val items = musicServiceRepository.searchPlaylists(service, playlistKeyword, pageSize).mapNotNull { row ->
+                            val id = row.id ?: return@mapNotNull null
+                            SearchPlaylistInfo(id, row.name.orEmpty().ifBlank { id }, row.cover.orEmpty(),
+                                row.trackCount?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
+                                playCount = row.playCount?.coerceAtLeast(0) ?: 0, source = source.songType, description = row.description.orEmpty())
+                        }.distinctBy { it.id }
+                        Result.success(SearchPlaylistResponse(items, 1, pageSize, items.size))
+                    }
                 }
                 ensureActive()
                 if (result == null) {
@@ -554,6 +547,5 @@ class SearchViewModel @Inject constructor(
         private const val HISTORY_KEY_LEGACY = "history"
         private const val HISTORY_KEY_ORDERED = "history_ordered"
         private const val SEARCH_PAGE_SIZE = 20
-        private const val LEGACY_KW_PAGE_SIZE = 10
     }
 }

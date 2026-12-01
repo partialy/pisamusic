@@ -2,9 +2,6 @@ import { Accordion, Chip } from "@heroui/react";
 import {
   ChevronDown,
   Clock,
-  Layers,
-  ShieldCheck,
-  Sparkles,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -72,26 +69,11 @@ function MobileQuotaRulesPage() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-[14px] font-semibold text-muted">配额计算与拼额度规则</h2>
+          <h2 className="text-[14px] font-semibold text-muted">配额刷新规则</h2>
           <span className="text-[11px] text-muted">具体余量见配额查询</span>
         </div>
 
         <div className="divide-y divide-separator border-t border-b border-separator">
-          <div className="flex items-start gap-3 py-3">
-            <Layers className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-            <div className="text-[13px] leading-relaxed text-muted">
-              <span className="font-semibold text-foreground">常规优先，额外补足（拼额度）：</span>
-              下载时先消耗常规周期额度；某项周期余量不足时，自动使用永久额外次数补齐差额。
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 py-3">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-            <div className="text-[13px] leading-relaxed text-muted">
-              <span className="font-semibold text-foreground">额外次数不过期、不占周期：</span>
-              使用额外次数完成下载时，不会增加当日、本周或本月的常规已用计数。
-            </div>
-          </div>
 
           <div className="flex items-start gap-3 py-3">
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
@@ -101,13 +83,6 @@ function MobileQuotaRulesPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 py-3">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-            <div className="text-[13px] leading-relaxed text-muted">
-              <span className="font-semibold text-foreground">幂等保护：</span>
-              已存在本地的同曲同音质歌曲跳过入队，不消耗任何下载次数。
-            </div>
-          </div>
         </div>
       </section>
 

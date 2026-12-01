@@ -1,8 +1,9 @@
 import { migrateMusicSources, musicSourceTrustedEndpoints } from "../config/musicSources";
 import { getAppDb } from "../db/appDb";
 import type { DbTransaction } from "../db/core/types";
-import { describeMusicSources, readStoredMusicSources, saveMusicSources } from "../db/system/musicSourcesStore";
+import { describeMusicSources, migrateMusicLinkEnvironment, readStoredMusicSources, saveMusicSources } from "../db/system/musicSourcesStore";
 import { readAppConfigWithDb } from "../db/system/systemConfigStore";
+import { invalidateAppConfigCache } from "./appConfigCache";
 
 async function load(db: DbTransaction) {
   const { bootstrap } = await readAppConfigWithDb(db);
@@ -12,14 +13,21 @@ async function load(db: DbTransaction) {
   return { config, trustedEndpoints };
 }
 
+export async function migrateMusicLinkConfig(): Promise<void> {
+  await getAppDb().transaction(async db => migrateMusicLinkEnvironment(db, (await load(db)).config));
+  invalidateAppConfigCache();
+}
+
 export function getAdminMusicSources() {
   return getAppDb().transaction(async db => describeMusicSources((await load(db)).config));
 }
 
-export function updateAdminMusicSources(config: unknown, revision: unknown) {
-  return getAppDb().transaction(async db => {
+export async function updateAdminMusicSources(config: unknown, revision: unknown) {
+  const result = await getAppDb().transaction(async db => {
     if (db.dialect === "mysql") await db.queryOne("SELECT id FROM app_settings WHERE id = 1 FOR UPDATE");
     const previous = await load(db);
     return saveMusicSources(db, config, revision, previous.config, previous.trustedEndpoints);
   });
+  invalidateAppConfigCache();
+  return result;
 }

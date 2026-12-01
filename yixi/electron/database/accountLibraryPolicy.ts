@@ -43,7 +43,11 @@ export function publicTrack(track: TrackSnapshot, syncId?: string): Record<strin
     result.duration = track.durationMs ?? 0;
     if (track.durationMs !== undefined) result.durationMs = track.durationMs;
     result.cover = safeLocalCover(track.cover ?? "") ? track.cover : "";
-  } else result.cover = track.cover ?? "";
+  } else {
+    result.cover = track.cover ?? "";
+    if (typeof track.durationMs === "number" && Number.isFinite(track.durationMs) && track.durationMs >= 0) result.durationMs = track.durationMs;
+    if (typeof track.playable === "boolean") result.playable = track.playable;
+  }
   if (track.favoritedAt !== undefined && track.source !== "local") result.favoritedAt = track.favoritedAt;
   const musicServiceExtra = sanitizeMusicServiceExtra(track.source, track.musicServiceExtra);
   if (musicServiceExtra) result.musicServiceExtra = musicServiceExtra;

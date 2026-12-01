@@ -8,10 +8,12 @@ import {
   type ReleaseInfo,
 } from "../db/configStore";
 import { verifyUserToken } from "../middleware/requireUserJwt";
+import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
 import {
   reportAndroidDevice,
+  associateReportedDevice,
   reportDesktopDevice,
   type AndroidDeviceReportResult,
   type DesktopDeviceReportResult,
@@ -162,6 +164,7 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
     }, true),
   ]);
 
+  if (authedUser) await associateReportedDevice(device,authedUser.id,params.input.clientIp);
   const [account, unreadMessages, userPermissions, unreadFeedbackReplies] = await Promise.all([
     resolveAccountPayload(rawToken, authedUser),
     listUnreadForIdentity(
@@ -278,6 +281,9 @@ async function resolveAccountPayload(
   if (!authedUser) {
     return { status: "expired", session: null };
   }
-  const session = await issueUserAuthToken(authedUser);
+  const [, session] = await Promise.all([
+    touchUserLastLoginAt(authedUser.id),
+    issueUserAuthToken(authedUser),
+  ]);
   return { status: "refreshed", session };
 }

@@ -14,7 +14,9 @@ import {
   type FileRecordRow,
 } from "../files/fileRecordStore";
 
-import { defaultAnnouncementDelivery, type AnnouncementDelivery } from "../../services/announcementDelivery";
+import { migrateAnnouncementContent, migrateAnnouncementGoto } from "../../shared/pmAction/migrationMapper";
+import { parseBinding } from "../../shared/pmAction/protocol";
+import { ANNOUNCEMENT_VERSION, defaultAnnouncementDelivery, type AnnouncementDelivery } from "../../services/announcementDelivery";
 
 export type Announcement = AnnouncementDelivery & {
   announcementVersion: number;
@@ -25,7 +27,6 @@ export type Announcement = AnnouncementDelivery & {
   confirmText: string;
   showEveryTime?: boolean;
   showGotoButton: boolean;
-  gotoUrl?: string;
   enabled: boolean;
 };
 
@@ -107,7 +108,26 @@ export async function reconcileAnnouncementImageReferences(
   });
 }
 
+/** One-time JSON data migration, independent of client compatibility. Run on a backed-up database. */
+export async function migrateStoredAnnouncementActions(): Promise<void> {
+  const db = getAppDb();
+  await db.transaction(async tx => {
+    const rows = await tx.query<{ id:string; content_json:string; delivery_json:string|null; goto_url:string|null }>(
+      "SELECT id, content_json, delivery_json, goto_url FROM announcements WHERE announcement_version < ?" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [ANNOUNCEMENT_VERSION]);
+    for (const row of rows) {
+      try {
+        const content = toStoredAnnouncementContent(parseAnnouncementContent(migrateAnnouncementContent(JSON.parse(row.content_json))));
+        const delivery = row.delivery_json ? JSON.parse(row.delivery_json) : defaultAnnouncementDelivery;
+        const gotoAction = migrateAnnouncementGoto(delivery.gotoAction, row.goto_url);
+        await tx.execute("UPDATE announcements SET content_json = ?, delivery_json = ?, goto_url = NULL, announcement_version = ? WHERE id = ?", [JSON.stringify(content),JSON.stringify({...delivery,gotoAction}),ANNOUNCEMENT_VERSION,row.id]);
+      } catch (error) { throw new Error("公告 " + row.id + " 迁移失败", {cause:error}); }
+    }
+  });
+}
+
 export async function readAnnouncements(options: { enabledOnly?: boolean; maxVersion?: number; id?: string } = {}): Promise<Announcement[]> {
+  if (options.maxVersion !== undefined && options.maxVersion < ANNOUNCEMENT_VERSION) return [];
+  await migrateStoredAnnouncementActions();
   const db = getAppDb();
   const clauses = options.enabledOnly ? ["enabled = 1"] : [];
   const params: (string | number)[] = [];
@@ -146,6 +166,7 @@ export async function readAnnouncements(options: { enabledOnly?: boolean; maxVer
       throw new Error(`公告 ${row.id} 的内容数据无效`);
     }
     const delivery: AnnouncementDelivery = row.delivery_json ? JSON.parse(row.delivery_json) : defaultAnnouncementDelivery;
+    if (delivery.gotoAction != null) delivery.gotoAction = parseBinding(delivery.gotoAction);
     return {
       ...delivery,
       announcementVersion: Number(row.announcement_version),
@@ -156,7 +177,6 @@ export async function readAnnouncements(options: { enabledOnly?: boolean; maxVer
       confirmText: row.confirm_text,
       showEveryTime: boolFromDb(row.show_every_time),
       showGotoButton: boolFromDb(row.show_goto_button),
-      gotoUrl: row.goto_url ?? "",
       enabled: boolFromDb(row.enabled),
     };
   });
@@ -205,7 +225,7 @@ function announcementValues(announcement: Announcement): (number | string)[] {
     announcement.confirmText,
     boolToDb(Boolean(announcement.showEveryTime)),
     boolToDb(announcement.showGotoButton),
-    announcement.gotoUrl ?? "",
+    "", // reserved legacy SQL column; new writes never store a URL here
     boolToDb(announcement.enabled),
     announcement.announcementVersion,
     JSON.stringify({

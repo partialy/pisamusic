@@ -35,7 +35,9 @@ object PlaylistActionBottomSheet {
                 })
             }
             val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
-            if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank()) {
+            val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
+            val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)
+            if (manager != null && playlist.source.lowercase() != "local" && playlist.id.isNotBlank() && (favoriteTarget != null || canCollect)) {
                 add(ActionMenuItem(
                     iconRes = if (favoriteTarget == null) R.drawable.ic_love_24 else R.drawable.ic_love_fill_24,
                     text = activity.getString(
@@ -46,12 +48,12 @@ object PlaylistActionBottomSheet {
                     toggleFavorite(activity, playlist, favoriteTarget, manager)
                 })
             }
-            if (!playlist.source.equals("local", ignoreCase = true)) {
+            if (!playlist.source.equals("local", ignoreCase = true) && (playlist.source.lowercase() in listOf("kg", "wy") || cn.partialy.pm.network.musicservice.MusicServiceSource.entries.any { it.platform == playlist.source && cn.partialy.pm.network.config.MusicSourceRuntime.can(it.songType, cn.partialy.pm.network.config.MusicCapability.SHARE) })) {
                 add(ActionMenuItem(R.drawable.ic_share_24, activity.getString(R.string.song_more_share)) {
                     ShareBottomSheet.showPlaylist(activity, playlist)
                 })
             }
-            if (onConvertToLocal != null && playlist.source.lowercase() in listOf("kg", "wy")) {
+            if (onConvertToLocal != null && playlist.source.lowercase() != "local") {
                 add(ActionMenuItem(R.drawable.ic_playlist_24, activity.getString(R.string.playlist_convert_action)) {
                     onConvertToLocal()
                 })

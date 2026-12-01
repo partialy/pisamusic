@@ -30,20 +30,27 @@ export function mergeSyncPayload(change: SyncChangeInput, previous?: unknown): P
   const old = previous as Payload | undefined;
   const fields = change.itemType === "user_playlist" ? ["coverResource", "coverPreset"]
     : change.itemType === "playlist_track" ? ["sortOrder"]
-    : change.itemType === "favorite_song" && payload.source === "migu" && change.itemKey === `migu:${payload.id}`
-      ? ["musicServiceExtra"] : [];
+    : [];
+  if (isMiguTrack(change, payload)) fields.push("musicServiceExtra");
   for (const field of fields)
     if (!Object.prototype.hasOwnProperty.call(payload, field) && old && Object.prototype.hasOwnProperty.call(old, field)) payload[field] = old[field];
   validateSyncPayload({ ...change, payload });
   return payload;
 }
 
+function isMiguTrack(change: SyncChangeInput, p: Payload): boolean {
+  if (p.source !== "migu" || typeof p.id !== "string" || !p.id) return false;
+  const key = "migu:" + p.id;
+  return change.itemType === "favorite_song" ? change.itemKey === key
+    : change.itemType === "playlist_track" && Boolean(playlistId(change.itemKey)) && change.itemKey === playlistId(change.itemKey) + "|" + key;
+}
+
 export function validateSyncPayload(change: SyncChangeInput): void {
   if (change.action === "delete") return;
   const p = change.payload as Payload;
-  if (change.itemType === "favorite_song" && p.musicServiceExtra !== undefined) {
+  if ((change.itemType === "favorite_song" || change.itemType === "playlist_track") && p.musicServiceExtra !== undefined) {
     const fields = p.musicServiceExtra;
-    if (p.source !== "migu" || typeof p.id !== "string" || !p.id || change.itemKey !== `migu:${p.id}`
+    if (!isMiguTrack(change, p)
       || !fields || typeof fields !== "object" || Array.isArray(fields)
       || Object.entries(fields).some(([key, value]) =>
         !miguPlaybackFields.has(key) || typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,191}$/.test(value))) {

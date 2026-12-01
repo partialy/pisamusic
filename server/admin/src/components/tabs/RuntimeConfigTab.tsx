@@ -19,6 +19,7 @@ import {
 } from "antd";
 import {
   FilterOutlined,
+  KeyOutlined,
   ReloadOutlined,
   RollbackOutlined,
   SaveOutlined,
@@ -26,7 +27,7 @@ import {
   SlidersOutlined,
   UndoOutlined,
 } from "@ant-design/icons";
-import { fetchRuntimeConfig, updateRuntimeConfig } from "../../api/client";
+import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } from "../../api/client";
 import { adminCardClasses } from "../../constants/theme";
 import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem } from "../../types/runtimeConfig";
 
@@ -92,6 +93,9 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
   const [draftValues, setDraftValues] = useState<Record<string, any>>({});
   const [selectedGroup, setSelectedGroup] = useState<string>("all");
   const [keyword, setKeyword] = useState<string>("");
+  const [secretModalItem, setSecretModalItem] = useState<RuntimeConfigItem | null>(null);
+  const [secretInputValue, setSecretInputValue] = useState<string>("");
+  const [savingSecret, setSavingSecret] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -99,9 +103,10 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
       const res = await fetchRuntimeConfig();
       setItems(res.items);
       setSnapshot(res.snapshot);
-      // 初始化编辑草稿
+      // 初始化编辑草稿（敏感配置不进入普通 PATCH 草稿流，改由独立弹窗走 PUT /secrets）
       const drafts: Record<string, any> = {};
       for (const item of res.items) {
+        if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
       setDraftValues(drafts);
@@ -117,10 +122,11 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     void loadData();
   }, []);
 
-  // 计算脏检查数据
+  // 计算脏检查数据（排除敏感密钥项）
   const { dirtyKeys, dirtyCount } = useMemo(() => {
     const list: string[] = [];
     for (const item of items) {
+      if (item.sensitive) continue;
       const current = draftValues[item.key];
       const orig = snapshot[item.key] ?? item.value;
       if (!areValuesEqual(current, orig)) {
@@ -148,6 +154,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
       onOk: () => {
         const drafts: Record<string, any> = {};
         for (const item of items) {
+          if (item.sensitive) continue;
           drafts[item.key] = snapshot[item.key] ?? item.value;
         }
         setDraftValues(drafts);
@@ -173,6 +180,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
       setSnapshot(res.snapshot);
       const drafts: Record<string, any> = {};
       for (const item of res.items) {
+        if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
       setDraftValues(drafts);
@@ -182,6 +190,34 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
       message.error(msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleOpenSecretModal = (item: RuntimeConfigItem) => {
+    setSecretModalItem(item);
+    setSecretInputValue("");
+  };
+
+  const handleSaveSecret = async () => {
+    if (!secretModalItem) return;
+    const trimmed = secretInputValue.trim();
+    if (!trimmed) {
+      message.warning("请输入新的密钥明文值");
+      return;
+    }
+    setSavingSecret(true);
+    try {
+      const res = await updateRuntimeConfigSecrets([{ key: secretModalItem.key, value: trimmed }]);
+      setItems(res.items);
+      setSnapshot(res.snapshot);
+      setSecretModalItem(null);
+      setSecretInputValue("");
+      message.success(`敏感配置「${secretModalItem.label}」已更新`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "更新敏感配置失败";
+      message.error(msg);
+    } finally {
+      setSavingSecret(false);
     }
   };
 
@@ -282,10 +318,16 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
               prefix={<FilterOutlined className="text-slate-400" />}
               options={[
                 { value: "all", label: `全部策略分组 (${items.length})` },
-                ...GROUP_ORDER.map((g) => ({
-                  value: g.group,
-                  label: `${g.icon} ${g.label} (${items.filter((i) => i.group === g.group).length})`,
-                })),
+                ...GROUP_ORDER
+                  .map((g) => ({
+                    ...g,
+                    count: items.filter((i) => i.group === g.group).length,
+                  }))
+                  .filter((g) => g.count > 0)
+                  .map((g) => ({
+                    value: g.group,
+                    label: `${g.icon} ${g.label} (${g.count})`,
+                  })),
               ]}
             />
           </div>
@@ -360,6 +402,16 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     系统只读
                                   </Tag>
                                 )}
+                                {item.restartRequired && (
+                                  <Tag color="orange" className="!mr-0 text-xs">
+                                    需重启生效
+                                  </Tag>
+                                )}
+                                {item.sensitive && (
+                                  <Tag color="purple" className="!mr-0 text-xs">
+                                    敏感密钥
+                                  </Tag>
+                                )}
                               </div>
                               <div className="font-mono text-xs text-slate-400 select-all">
                                 {item.key}
@@ -375,102 +427,130 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                           {/* 中间编辑控件 */}
                           <Col xs={24} md={10} lg={9}>
                             <div className="space-y-1">
-                              {item.type === "number" && (
+                              {item.sensitive ? (
                                 <div className="flex items-center gap-2">
-                                  <InputNumber
-                                    value={val}
-                                    onChange={(n) => handleFieldChange(item.key, n)}
-                                    min={item.min}
-                                    max={item.max}
-                                    disabled={!item.adminEditable || saving}
-                                    className="w-48"
-                                    addonAfter={item.unit}
-                                  />
-                                  {hint && (
-                                    <span className="text-xs text-slate-500 font-medium">
-                                      {hint}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-
-                              {item.type === "string[]" && (
-                                <Select
-                                  mode="tags"
-                                  value={Array.isArray(val) ? val : []}
-                                  onChange={(arr) => handleFieldChange(item.key, arr)}
-                                  placeholder="输入后回车添加项"
-                                  className="w-full"
-                                  disabled={!item.adminEditable || saving}
-                                />
-                              )}
-
-                              {item.type === "boolean" && (
-                                <Switch
-                                  checked={Boolean(val)}
-                                  onChange={(b) => handleFieldChange(item.key, b)}
-                                  disabled={!item.adminEditable || saving}
-                                  checkedChildren="开启"
-                                  unCheckedChildren="关闭"
-                                />
-                              )}
-
-                              {item.type === "string" && (
-                                <Input
-                                  value={String(val ?? "")}
-                                  onChange={(e) => handleFieldChange(item.key, e.target.value)}
-                                  disabled={!item.adminEditable || saving}
-                                  className="w-full max-w-md"
-                                />
-                              )}
-
-                              {/* 默认值对比说明 */}
-                              <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                                <span>
-                                  默认值:{" "}
-                                  <span className="font-mono font-medium">
-                                    {Array.isArray(item.defaultValue)
-                                      ? `[ ${item.defaultValue.join(", ")} ]`
-                                      : String(item.defaultValue)}
+                                  <Tag color={item.hasValue ? "success" : "default"} className="!mr-0">
+                                    {item.hasValue ? "已设置" : "未设置"}
+                                  </Tag>
+                                  <span className="text-xs text-slate-400">
+                                    敏感密钥不明文回显，需通过独立弹窗更新
                                   </span>
-                                  {item.unit ? ` ${item.unit}` : ""}
-                                </span>
-                                {item.min !== undefined && item.max !== undefined && (
-                                  <span>(范围: {item.min} ~ {item.max})</span>
-                                )}
-                              </div>
+                                </div>
+                              ) : (
+                                <>
+                                  {item.type === "number" && (
+                                    <div className="flex items-center gap-2">
+                                      <InputNumber
+                                        value={val}
+                                        onChange={(n) => handleFieldChange(item.key, n)}
+                                        min={item.min}
+                                        max={item.max}
+                                        disabled={!item.adminEditable || saving}
+                                        className="w-48"
+                                        addonAfter={item.unit}
+                                      />
+                                      {hint && (
+                                        <span className="text-xs text-slate-500 font-medium">
+                                          {hint}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {item.type === "string[]" && (
+                                    <Select
+                                      mode="tags"
+                                      value={Array.isArray(val) ? val : []}
+                                      onChange={(arr) => handleFieldChange(item.key, arr)}
+                                      placeholder="输入后回车添加项"
+                                      className="w-full"
+                                      disabled={!item.adminEditable || saving}
+                                    />
+                                  )}
+
+                                  {item.type === "boolean" && (
+                                    <Switch
+                                      checked={Boolean(val)}
+                                      onChange={(b) => handleFieldChange(item.key, b)}
+                                      disabled={!item.adminEditable || saving}
+                                      checkedChildren="开启"
+                                      unCheckedChildren="关闭"
+                                    />
+                                  )}
+
+                                  {item.type === "string" && (
+                                    <Input
+                                      value={String(val ?? "")}
+                                      onChange={(e) => handleFieldChange(item.key, e.target.value)}
+                                      disabled={!item.adminEditable || saving}
+                                      className="w-full max-w-md"
+                                    />
+                                  )}
+
+                                  {/* 默认值对比说明 */}
+                                  <div className="text-[11px] text-slate-400 flex items-center gap-2">
+                                    <span>
+                                      默认值:{" "}
+                                      <span className="font-mono font-medium">
+                                        {Array.isArray(item.defaultValue)
+                                          ? `[ ${item.defaultValue.join(", ")} ]`
+                                          : String(item.defaultValue)}
+                                      </span>
+                                      {item.unit ? ` ${item.unit}` : ""}
+                                    </span>
+                                    {item.min !== undefined && item.max !== undefined && (
+                                      <span>(范围: {item.min} ~ {item.max})</span>
+                                    )}
+                                  </div>
+                                </>
+                              )}
                             </div>
                           </Col>
 
                           {/* 右侧动作 */}
                           <Col xs={24} md={4} lg={4} className="text-right">
                             <Space size="small">
-                              {!isDefault && item.adminEditable && (
-                                <Tooltip title="恢复为系统内置默认值">
+                              {item.sensitive ? (
+                                item.adminEditable && (
                                   <Button
                                     size="small"
-                                    type="text"
-                                    icon={<UndoOutlined />}
-                                    onClick={() => handleResetFieldToDefault(item)}
-                                    disabled={saving}
-                                    className="text-xs text-slate-500 hover:text-blue-500"
+                                    icon={<KeyOutlined />}
+                                    onClick={() => handleOpenSecretModal(item)}
+                                    disabled={saving || savingSecret}
                                   >
-                                    默认值
+                                    修改密钥
                                   </Button>
-                                </Tooltip>
-                              )}
-                              {isDirty && (
-                                <Tooltip title="撤销本次未保存的修改">
-                                  <Button
-                                    size="small"
-                                    type="text"
-                                    onClick={() => handleFieldChange(item.key, orig)}
-                                    disabled={saving}
-                                    className="text-xs text-amber-600"
-                                  >
-                                    撤销
-                                  </Button>
-                                </Tooltip>
+                                )
+                              ) : (
+                                <>
+                                  {!isDefault && item.adminEditable && (
+                                    <Tooltip title="恢复为系统内置默认值">
+                                      <Button
+                                        size="small"
+                                        type="text"
+                                        icon={<UndoOutlined />}
+                                        onClick={() => handleResetFieldToDefault(item)}
+                                        disabled={saving}
+                                        className="text-xs text-slate-500 hover:text-blue-500"
+                                      >
+                                        默认值
+                                      </Button>
+                                    </Tooltip>
+                                  )}
+                                  {isDirty && (
+                                    <Tooltip title="撤销本次未保存的修改">
+                                      <Button
+                                        size="small"
+                                        type="text"
+                                        onClick={() => handleFieldChange(item.key, orig)}
+                                        disabled={saving}
+                                        className="text-xs text-amber-600"
+                                      >
+                                        撤销
+                                      </Button>
+                                    </Tooltip>
+                                  )}
+                                </>
                               )}
                             </Space>
                           </Col>
@@ -484,6 +564,34 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
           </div>
         )}
       </Spin>
+
+      <Modal
+        title={secretModalItem ? `修改密钥：${secretModalItem.label}` : "修改敏感密钥"}
+        open={Boolean(secretModalItem)}
+        onOk={() => void handleSaveSecret()}
+        onCancel={() => {
+          if (savingSecret) return;
+          setSecretModalItem(null);
+          setSecretInputValue("");
+        }}
+        confirmLoading={savingSecret}
+        okText="确认更新"
+        cancelText="取消"
+        destroyOnClose
+      >
+        <div className="space-y-3 py-2">
+          <div className="font-mono text-xs text-slate-500">{secretModalItem?.key}</div>
+          {secretModalItem?.description && (
+            <p className="text-xs text-slate-500">{secretModalItem.description}</p>
+          )}
+          <Input.Password
+            value={secretInputValue}
+            onChange={(e) => setSecretInputValue(e.target.value)}
+            placeholder="请输入新的密钥明文值"
+            autoComplete="new-password"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

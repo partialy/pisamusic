@@ -1,4 +1,5 @@
 import type { CommonPlaylist, Song } from "@/types/song";
+import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import {
   toPlaylistSharePayload,
   toSongSharePayload,
@@ -7,9 +8,10 @@ import {
 } from "./shareModels";
 
 export async function createSongShare(song: Song): Promise<ShareCreateResult> {
+  if (!useRuntimeConfigStore().canShareSong(song.source, song.id)) throw new Error("当前音源不支持歌曲分享");
   return window.electronAPI.createShare({
     type: "song",
-    rawJson: toSongSharePayload(song),
+    rawJson: toSongSharePayload({ ...song, name: song.name || "\u672a\u77e5\u6b4c\u66f2", singer: song.singer || "\u672a\u77e5\u6b4c\u624b" }),
   }) as Promise<ShareCreateResult>;
 }
 

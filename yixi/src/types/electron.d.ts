@@ -69,7 +69,7 @@ type TrackSnapshot = {
   musicServiceExtra?: Record<string, string>;
 };
 
-type PlaylistSource = "kg" | "wy" | "kw" | "qq" | "local";
+type PlaylistSource = "kg" | "wy" | "local" | "kw" | "qq" | "soda" | "migu" | "qianqian" | "fivesing" | "bilibili" | "apple" | "jamendo" | "joox";
 
 type PlaylistSnapshot = {
   coverResource?: { resourceId: string } | null;
@@ -247,6 +247,7 @@ type BootstrapMusicSources = {
 };
 
 type BootstrapConfig = {
+  playbackQuality?: { nonVipQualityCount?: number };
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
@@ -413,6 +414,8 @@ type AccountEmailCodePayload = {
 type AccountEmailCodeResult = {
   expiresAt: number;
   nextSendAt: number;
+  rateLimited?: boolean;
+  message?: string;
 };
 
 type AccountPasswordLoginPayload = {
@@ -558,18 +561,18 @@ type MusicSuggestParams = {
 };
 
 type PlaylistSearchParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
 };
 
 type PlaylistTagsParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
 };
 
 type TopPlaylistParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";
@@ -600,7 +603,7 @@ type PlaylistDetailParams = {
 };
 
 type PlaylistTracksParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;
@@ -626,6 +629,7 @@ type MusicLyricParams = {
   source: PlayableMusicSource;
   id?: string;
   hash?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 type MusicLyricResult = {
@@ -812,12 +816,14 @@ type ElectronIpcApi = {
   restartApp: () => void;
   openDevTools: () => void;
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
-  openAnnouncementAction: (action: import("./announcement").AnnouncementWebAction) => Promise<boolean>;
+  executeWindowAction: (uri:string) => Promise<boolean>;
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   syncWebHostTheme: (theme: boolean | import("./sidebarMenu").WebHostThemeState) => Promise<boolean>;
   resolveWebHostH5Url: (routePath: string) => Promise<string>;
-  onWebHostOpenLogin: (callback: () => void) => () => void;
+  onWebHostAction: (callback:(id:string)=>void)=>()=>void;
+  claimWebHostAction: (id:string)=>Promise<string|null>;
+  finishWebHostAction: (id:string,result:import("../action/protocol").ActionResult)=>void;
   onWebHostNavigateBack: (callback: () => void) => () => void;
   onWebHostSetTitle: (callback: (title: string) => void) => () => void;
   onWebHostOpenInApp: (callback: (payload: import("./sidebarMenu").WebHostOpenRoutePayload) => void) => () => void;
@@ -829,6 +835,7 @@ type ElectronIpcApi = {
   quitAndInstallUpdate: () => Promise<void>;
   onUpdaterState: (callback: (state: UpdaterState) => void) => () => void;
   onHideWindow: (cb: () => void) => () => void;
+  onWindowMinimized: (cb: () => void) => () => void;
   onWindowMaximized: (callback: () => void) => () => void;
   onWindowUnmaximized: (callback: () => void) => () => void;
   onLyricWindowStatus: (callback: (status: boolean) => void) => () => void;
@@ -913,6 +920,7 @@ type ElectronIpcApi = {
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
   searchSuggest: <T = any>(payload: MusicSuggestParams) => Promise<T>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
+  parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
   getPlaylistTags: <T = any>(payload: PlaylistTagsParams) => Promise<T>;
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
@@ -927,6 +935,8 @@ type ElectronIpcApi = {
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
   resolveMusicUrl: <T = any>(payload: MusicUrlParams) => Promise<T>;
+  onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => () => void;
+  onGuestPlaybackQuota: (callback: (failure: import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure & { cacheKey: string }) => void) => () => void;
   resolvePlayableUrl: (track: TrackSnapshot | {
     source: PlayableMusicSource;
     urlParam?: string;
@@ -936,8 +946,11 @@ type ElectronIpcApi = {
     quality?: string;
     br?: number;
     level?: string;
-  }) => Promise<string>;
+  }) => Promise<{ url: string; qualityKey?: string } | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure>;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
+  qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
+  qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;
+  qqClearWebLogin: () => Promise<{ hasCookie: boolean; userId: string }>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
@@ -1138,7 +1151,10 @@ type ElectronIpcApi = {
   }) => Promise<import("./cloudMusic").CloudMusicTrackDto>;
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
-  getListeningSummary: () => Promise<import("./listening").ListeningSummary>;
+  getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
+  onListeningSummaryUpdated?: (
+    callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
+  ) => () => void;
 
   startPlayerControlsTracking: () => void;
   stopPlayerControlsTracking: () => void;

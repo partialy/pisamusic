@@ -13,7 +13,7 @@ type MusicQualitySource = MusicSourceId | "cloud";
 
 export const MUSIC_QUALITY_ROW_IDS = [
   "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
-  "qianqian", "fivesing", "bilibili", "apple", "spotify", "cloud",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud",
 ] as const;
 export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
 
@@ -50,24 +50,26 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
   ],
   qq: [tier("qq:standard", "标准", 0)],
   soda: [
-    tier("soda:hires", "Hi-Res 无损", 6), tier("soda:lossless", "无损", 5),
-    tier("soda:spatial", "空间音频", 4), tier("soda:high", "高品质", 3),
-    tier("soda:higher", "较高品质", 2), tier("soda:standard", "标准", 1),
+    tier("soda:standard", "标准", 1), tier("soda:higher", "较高品质", 2),
+    tier("soda:high", "高品质", 3), tier("soda:spatial", "空间音频", 4),
+    tier("soda:lossless", "无损", 5), tier("soda:hires", "Hi-Res 无损", 6),
     tier("soda:preview", "试听片段", 0, false),
   ],
   migu: [
-    tier("migu:master", "32 bit 母带", 6), tier("migu:spatial", "空间音频", 5),
-    tier("migu:hires", "Hi-Res 无损", 4), tier("migu:lossless", "无损", 3),
-    tier("migu:high", "高品质", 2), tier("migu:standard", "标准", 1), tier("migu:low", "低品质", 0),
+    tier("migu:low", "低品质", 0), tier("migu:standard", "标准", 1), tier("migu:high", "高品质", 2),
+    tier("migu:lossless", "无损", 3), tier("migu:hires", "Hi-Res 无损", 4),
+    tier("migu:spatial", "空间音频", 5), tier("migu:master", "32 bit 母带", 6),
   ],
   qianqian: [
-    tier("qianqian:lossless", "无损", 3), tier("qianqian:high", "高品质", 2),
-    tier("qianqian:standard", "标准", 1), tier("qianqian:low", "低品质", 0),
+    tier("qianqian:low", "低品质", 0), tier("qianqian:standard", "标准", 1),
+    tier("qianqian:high", "高品质", 2), tier("qianqian:lossless", "无损", 3),
   ],
-  fivesing: [tier("fivesing:high", "高品质", 2), tier("fivesing:higher", "较高品质", 1), tier("fivesing:standard", "标准", 0)],
-  bilibili: [tier("bilibili:high", "高品质", 2), tier("bilibili:standard", "标准", 1), tier("bilibili:low", "低品质", 0)],
+  fivesing: [tier("fivesing:standard", "标准", 0), tier("fivesing:higher", "较高品质", 1), tier("fivesing:high", "高品质", 2)],
+  bilibili: [tier("bilibili:low", "低品质", 0), tier("bilibili:standard", "标准", 1), tier("bilibili:high", "高品质", 2)],
   apple: [tier("apple:preview", "试听片段", 0, false)],
   spotify: [],
+  jamendo: [tier("jamendo:standard", "标准", 0)],
+  joox: [tier("joox:standard", "标准", 0)],
   cloud: [tier("cloud:default", "默认", 0)],
 };
 
@@ -88,6 +90,8 @@ const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly Musi
   bilibili: MUSIC_QUALITY_CATALOG.bilibili,
   apple: MUSIC_QUALITY_CATALOG.apple,
   spotify: MUSIC_QUALITY_CATALOG.spotify,
+  jamendo: MUSIC_QUALITY_CATALOG.jamendo,
+  joox: MUSIC_QUALITY_CATALOG.joox,
   cloud: MUSIC_QUALITY_CATALOG.cloud,
 };
 

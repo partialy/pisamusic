@@ -3,6 +3,11 @@ package cn.partialy.pm.ui.discover
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Bitmap
+import cn.partialy.pm.action.WebActionBridge
+import cn.partialy.pm.action.readTrustedActionOrigins
+import cn.partialy.pm.activity.base.BaseActivity
+import kotlinx.coroutines.Job
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -32,7 +37,7 @@ import cn.partialy.pm.activity.FeedbackActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverBinding
-import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
+import cn.partialy.pm.ui.web.WebHostApiPolicyManager
 import cn.partialy.pm.model.DiscoverInfo
 import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
@@ -55,7 +60,7 @@ class DiscoverFragment : Fragment() {
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
     @Inject
-    lateinit var quotaRepository: SongDownloadQuotaRepository
+    lateinit var apiPolicy: WebHostApiPolicyManager
 
     @Inject
     lateinit var apiProxy: WebHostSystemApiProxy
@@ -65,6 +70,8 @@ class DiscoverFragment : Fragment() {
     private var errorController: LocalGenericErrorWebViewController? = null
     private var currentDiscover: DiscoverInfo? = null
     private var h5Bridge: DiscoverH5Bridge? = null
+    private var actionBridge: WebActionBridge? = null
+    private var actionAttachJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -209,6 +216,7 @@ class DiscoverFragment : Fragment() {
         }
         val webView = binding.discoverWebView
         errorController?.detach()
+        detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
         val businessUrl = if (config.businessH5) targetUrl.toHttpUrlOrNull() else null
@@ -217,13 +225,27 @@ class DiscoverFragment : Fragment() {
                 showErrorPage()
                 return
             }
-            h5Bridge = DiscoverH5Bridge(this, webView, businessUrl, quotaRepository, apiProxy).also { it.attach() }
+            h5Bridge = DiscoverH5Bridge(this, webView, businessUrl, apiProxy, apiPolicy).also { it.attach() }
         }
         webView.settings.mixedContentMode = if (h5Bridge != null) WebSettings.MIXED_CONTENT_NEVER_ALLOW
             else WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         webView.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.home_page_bg))
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view,url,favicon)
+                actionBridge?.onPageStarted()
+                h5Bridge?.onPageStarted(url)
+            }
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view,url)
+                actionBridge?.onPageCommitted(url)
+                h5Bridge?.onPageCommitted(url)
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                h5Bridge?.onPageCommittedIfUnset(url)
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val bridge = h5Bridge
                 if (bridge != null && request.isForMainFrame) {
@@ -253,10 +275,25 @@ class DiscoverFragment : Fragment() {
                 }
             }
         }
-        webView.loadUrl(targetUrl)
+        val host = activity as? BaseActivity
+        if (host == null || businessUrl?.isHttps != true) { webView.loadUrl(targetUrl); return }
+        actionAttachJob = viewLifecycleOwner.lifecycleScope.launch {
+            val bridge = WebActionBridge(host,webView,viewLifecycleOwner.lifecycleScope, { readTrustedActionOrigins(host.runtimeConfigManager) }, { isDiscoverActive() })
+            actionBridge = bridge
+            bridge.attach()
+            if (_binding?.discoverWebView == webView && actionBridge === bridge) webView.loadUrl(targetUrl)
+        }
+    }
+
+    private fun detachActionBridge() {
+        actionAttachJob?.cancel()
+        actionAttachJob = null
+        actionBridge?.detach()
+        actionBridge = null
     }
 
     private fun showErrorPage() {
+        detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
         val webView = _binding?.discoverWebView ?: return
@@ -279,6 +316,7 @@ class DiscoverFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
         errorController?.detach()

@@ -84,8 +84,10 @@ class AppShareRepository @Inject constructor(
             check(current.userId == expected.userId) { "分享身份已变更，请重试" }
             val session = AccountSessionStore.read(context)
             check(session.user.id.isBlank() || session.loggedIn) { "登录已失效，请重新登录" }
+            val capturedDeviceToken = ServerDevicePrefs.getMessageToken(context)
+            val capturedSessionToken = session.token
             if (session.loggedIn && session.expiresAt <= System.currentTimeMillis() + 60_000) {
-                refreshAccount(current)
+                refreshAccount(current, failedToken = null)
             }
             checkIdentity(current)
             val response = try {
@@ -93,13 +95,13 @@ class AppShareRepository @Inject constructor(
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 val unauthorized = (error is HttpException && error.code() == 401) ||
-                    (error is ConfigManager.ApiException && error.code == 401)
+                    (error is ConfigManager.ApiException && (error.code == 401 || error.httpStatus == 401))
                 if (!unauthorized) throw error
                 // 任一凭证失效只重试一次，始终保留账号，不自动降级为游客。
-                refreshDevice(current)
+                refreshDevice(current, failedMessageToken = capturedDeviceToken.ifBlank { null })
                 current = identity()
                 check(current.userId == expected.userId) { "分享身份已变更，请重试" }
-                if (current.userId.isNotBlank()) refreshAccount(current)
+                if (current.userId.isNotBlank()) refreshAccount(current, failedToken = capturedSessionToken.ifBlank { null })
                 request(current)
             }
             checkIdentity(current)
@@ -130,24 +132,26 @@ class AppShareRepository @Inject constructor(
         return result
     }
 
-    private suspend fun refreshDevice(expected: Identity) {
-        val report = configManager.reportDevice(DeviceInfoCollector.build(context))
+    private suspend fun refreshDevice(expected: Identity, failedMessageToken: String? = null) {
+        configManager.refreshDeviceIdentitySingleFlight(
+            context = context,
+            failedMessageToken = failedMessageToken,
+            expectedUserId = expected.userId,
+        )
         checkIdentity(expected)
-        check(!report.locked) { "当前设备不可用" }
-        require(report.id.isNotBlank() && report.messageToken.isNotBlank())
-        ServerDevicePrefs.saveReportIdentity(context, report.id, report.messageToken)
     }
 
-    private suspend fun refreshAccount(expected: Identity) {
+    private suspend fun refreshAccount(expected: Identity, failedToken: String? = null) {
         checkIdentity(expected)
         val session = AccountSessionStore.read(context)
         check(session.user.id == expected.userId) { "分享身份已变更，请重试" }
         check(session.loggedIn) { "登录已失效，请重新登录" }
-        val refreshed = configManager.refreshAccountToken(session.token)
+        configManager.refreshAccountTokenSingleFlight(
+            context = context,
+            failedToken = failedToken,
+            expectedUserId = expected.userId,
+        )
         checkIdentity(expected)
-        check(refreshed.user.id == expected.userId) { "账号已变更，请重新获取链接" }
-        check(AccountSessionStore.read(context).token == session.token) { "登录状态已更新，请重试" }
-        AccountSessionStore.save(context, refreshed)
     }
 
     private fun checkIdentity(expected: Identity) {

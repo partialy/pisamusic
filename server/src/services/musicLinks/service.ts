@@ -10,19 +10,22 @@ import {
 import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./adapter";
 import { signGatewayUrl } from "../gatewaySigner";
+import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
+import { isCredentialSource } from "../musicCredentials/pool";
 import {
   combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
+import { musicLinkTtl, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
-import { probeMusicMedia, trustedMusicMediaUrl } from "./mediaProbe";
+import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { recordMusicLinkStats } from "./stats";
+import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
 import { MusicLinkError, type LinkPurpose, type LinkSource, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
 export { MusicLinkError } from "./types";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const HOT_KG_MS = MINUTE * 60;
 const MAX_UPSTREAM_CONCURRENCY = 8;
 const upstreamInFlight = new Map<LinkSource, number>();
 const backoffUntil = new Map<LinkSource, number>();
@@ -61,33 +64,35 @@ async function persistent<T>(event: string, action: () => Promise<T>): Promise<T
   catch { console.warn("[music-link] 持久缓存操作失败", { event }); }
 }
 
-async function probeEntry(source: LinkSource, entry: MusicLinkEntry): Promise<boolean> {
+async function probeEntry(source: LinkSource, entry: MusicLinkEntry, mediaHosts: readonly string[], enabled: boolean, trace: LinkOperationTrace): Promise<boolean> {
+  if (trustedMusicMediaUrl(entry.mediaUrl,source,mediaHosts)) trace.add('media_url',{url:entry.mediaUrl});
   const start = Date.now();
-  const status = await probeMusicMedia(entry.mediaUrl, source);
+  const status = await probeMusicMediaWithPolicy(entry.mediaUrl, source, enabled, mediaHosts, data => {
+    trace.add("media_probe",data);
+    if (data.type === "result" && typeof data.errorCode === "string") trace.errorCode=data.errorCode;
+  });
   log("probe", source, { status, durationMs: Date.now() - start });
-  return typeof status === "number" && status >= 200 && status < 300;
-}
-
-function remaining(entry: MusicLinkEntry, ttl: number, now = Date.now()): number {
-  return Math.min(entry.fetchedAt + ttl, entry.expiresAt ? entry.expiresAt - 5000 : Infinity) - now;
+  return status === "skipped" || typeof status === "number" && status >= 200 && status < 300;
 }
 
 export async function warmPersistentMusicLinks(): Promise<void> {
-  if (process.env.MUSIC_LINK_KG_PERSISTENCE === "0") return;
   const config = await readStoredMusicSources(getAppDb());
-  const ttl = (config?.linkCache ?? defaultMusicLinkCache()).kgRefreshDays * DAY;
+  if (config?.linkCache?.kgPersistence === false) return;
+  const ttl = musicLinkTtl("kg", config?.linkCache ?? defaultMusicLinkCache());
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
-    populateLocalMusicLink(key, entry, Math.min(HOT_KG_MS, remaining(entry, ttl)));
+    populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
   }
 }
 
 export function startMusicLinkCleanup(): void {
-  if (process.env.MUSIC_LINK_KG_PERSISTENCE === "0") return;
   setInterval(() => {
     if (isMaintenanceMode()) return;
     const release = trackBusinessRequest();
-    void persistent("cleanup", () => cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500)).finally(release);
+    void persistent("cleanup", async () => {
+      if ((await readStoredMusicSources(getAppDb()))?.linkCache?.kgPersistence === false) return;
+      return cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500);
+    }).finally(release);
   }, 30 * MINUTE).unref();
 }
 
@@ -100,7 +105,7 @@ function extractExpiry(source: LinkSource, body: unknown): number | undefined {
   if (epoch >= 1_000_000_000) return epoch * 1000;
 }
 
-async function fetchUpstream(source: LinkSource, target: ReturnType<typeof buildMusicLinkTarget>, signing: Parameters<typeof signGatewayUrl>[3]): Promise<MusicLinkResponse> {
+async function fetchUpstream(source: LinkSource, target: ReturnType<typeof buildMusicLinkTarget>, signing: Parameters<typeof signGatewayUrl>[3], managed = false, credentialId?: string, trace?: LinkOperationTrace): Promise<MusicLinkResponse> {
   const now = Date.now();
   const count = upstreamInFlight.get(source) ?? 0;
   if (count >= MAX_UPSTREAM_CONCURRENCY || now < (backoffUntil.get(source) ?? 0)) {
@@ -108,6 +113,12 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
   upstreamInFlight.set(source, count + 1);
   try {
+    if (managed && isCredentialSource(source)) {
+      const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, signing, undefined, credentialId, target.body, data=>trace?.add('credential',data));
+      log("upstream", source, { status: reply.status, durationMs: Date.now() - now });
+      if (reply.status === 429 || reply.status === 503) backoffUntil.set(source, Date.now() + 15_000);
+      return reply;
+    }
     const signed = signGatewayUrl(target.method, target.url.href, target.body, signing);
     const response = await fetch(signed.url, { method: target.method, headers: { ...signed.headers, ...(target.body ? { "content-type": "application/json" } : {}) }, body: target.body || undefined, signal: AbortSignal.timeout(5500), redirect: "manual" });
     log("upstream", source, { status: response.status, durationMs: Date.now() - now });
@@ -121,6 +132,7 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
     const body = response.status === 204 ? null : await response.json() as unknown;
     return { status: response.status, body };
   } catch (error) {
+    trace?.add('upstream',{status:'failure',host:target.url.hostname,durationMs:Date.now()-now});
     if (error instanceof MusicLinkError) throw error;
     log("upstream", source, { status: "failure", durationMs: Date.now() - now });
     throw new MusicLinkError(502, "音源取链请求失败");
@@ -129,88 +141,135 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
 }
 
-export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play"): Promise<MusicLinkResponse & {
+export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace): Promise<MusicLinkResponse & {
   probed?: boolean;
   assetVersion?: string;
 }> {
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;
-  if (source !== "cloud" && !bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
+  if (!bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
     throw new MusicLinkError(403, "音源暂不支持此用途");
   }
   const audioFile = source === "cloud" ? await getPublicAudioFile(request.id) : undefined;
-  const kgDfid = source === "kg" ? configuredKgDfid() : undefined;
+  const policy = config?.linkCache ?? defaultMusicLinkCache();
+  const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
   const target = source === "cloud" ? undefined : buildMusicLinkTarget(request, bootstrap, kgDfid);
   const signing = bootstrap.gatewaySign;
   if (target && !signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const key = createHash("sha256").update(JSON.stringify(audioFile
     ? [source, request.id, audioFile.id, audioFile.hash, process.env.QINIU_DOMAIN, process.env.QINIU_DOMAIN_CDN]
     : [source, target?.url.href, signing?.as, signing?.secret, ...(target?.body ? [target.body] : [])])).digest("hex");
-  const policy = config?.linkCache ?? defaultMusicLinkCache();
-  const usePersistent = source === "kg" && process.env.MUSIC_LINK_KG_PERSISTENCE !== "0";
-  const ttl = usePersistent ? policy.kgRefreshDays * DAY : source === "kg" ? HOT_KG_MS : (policy.sourceMinutes[source] ?? policy.defaultMinutes) * MINUTE;
-  const hotTtl = source === "kg" ? HOT_KG_MS : ttl;
+  const probeEnabled = policy.probeEnabled !== false;
+  const op = new LinkOperationTrace();
+  trace?.setStage("cache_lookup");
+  op.add("probe_policy",{enabled:probeEnabled});
+  const usePersistent = source === "kg" && policy.kgPersistence;
+  const ttl = musicLinkTtl(source, policy);
 
   async function fetchLink(upstream: NonNullable<typeof target>) {
-    if (source !== "kg" || kgDfid) return fetchUpstream(source, upstream, signing!);
+    if (source !== "kg" || kgDfid) return fetchUpstream(source, upstream, signing!, true, undefined, op);
     const registration = buildKgRegistrationTarget(bootstrap);
-    const dfid = await resolveKgDfid(registration.url, signing!, () => fetchUpstream(source, registration, signing!));
+    const dfid = await resolveKgDfid(registration.url, signing!, () => fetchUpstream(source, registration, signing!, false, undefined, op));
     // 自动注册的 dfid 只随回源请求发送，已有链接仍按原键读取和探测。
     const url = new URL(upstream.url);
     url.searchParams.set("dfid", dfid);
-    return fetchUpstream(source, { ...upstream, url }, signing!);
+    return fetchUpstream(source, { ...upstream, url }, signing!, true, undefined, op);
   }
 
   async function lookup() {
-    const hot = await readHotMusicLink(key);
-    if (hot && remaining(hot, ttl) > 0) return { entry: hot, tier: "hot" as const };
+    let tier: "redis" | "memory" = "memory";
+    const hot = await readHotMusicLink(key, value => { tier=value; });
+    if (hot && remainingMusicLinkTtl(hot, ttl) > 0) { op.add("cache_lookup",{tier,hit:true}); return { entry: hot, tier }; }
+    op.add("cache_lookup",{tier:"hot",hit:false});
     if (!usePersistent) return;
     const stored = await persistent("read", () => readPersistentMusicLink(key));
-    if (stored && remaining(stored, ttl) > 0) return { entry: stored, tier: "db" as const };
+    if (stored && remainingMusicLinkTtl(stored, ttl) > 0) { op.add("cache_lookup",{tier:"db",hit:true}); return { entry: stored, tier: "db" as const }; }
+    op.add("cache_lookup",{tier:"db",hit:false});
   }
 
   let hit = false;
   try {
     const result = await combineMusicLinkRequests(key, async () => {
       const cached = await lookup();
-      if (cached && await probeEntry(source, cached.entry)) {
+      if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source,policy.mediaHosts)) op.url=cached.entry.mediaUrl; op.captureResponse(cached.entry.body); }
+      if (cached && await probeEntry(source, cached.entry, policy.mediaHosts, probeEnabled, op)) {
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
-          await writeHotMusicLink(key, cached.entry, Math.min(hotTtl, remaining(cached.entry, ttl)));
+          await writeHotMusicLink(key, cached.entry, remainingMusicLinkTtl(cached.entry, ttl));
         }
-        return { response: cached.entry, hit: true, probed: true };
+        return { response: cached.entry, hit: true, probed: probeEnabled };
       }
+      const lockStart=Date.now();
       return withMusicLinkRefreshLock(key, async () => {
+        op.add("refresh_lock",{durationMs:Date.now()-lockStart});
         const updated = await lookup();
         if (updated && updated.entry.version !== cached?.entry.version) {
-          if (await probeEntry(source, updated.entry)) return { response: updated.entry, hit: false, probed: true };
+          op.cacheStatus=updated.tier; op.captureResponse(updated.entry.body);
+          if(trustedMusicMediaUrl(updated.entry.mediaUrl,source,policy.mediaHosts)) op.url=updated.entry.mediaUrl;
+          if (await probeEntry(source, updated.entry, policy.mediaHosts, probeEnabled, op)) return { response: updated.entry, hit: false, probed: probeEnabled };
         }
         const stale = updated?.entry ?? cached?.entry;
         if (stale) {
           await removeHotMusicLink(key, stale);
           if (usePersistent) await persistent("remove", () => removePersistentMusicLink(key, stale));
         }
-        const response = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
+        op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
+        const upstreamStart=Date.now();
+        const response: MusicLinkResponse = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
+        op.captureResponse(response.body);
+        op.add("upstream",{status:response.status,durationMs:Date.now()-upstreamStart,credentialId:response.credentialId??null,host:target?.url.hostname??null});
         const mediaUrl = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
         if (!mediaUrl) {
           if (cached && response.status < 400) throw new MusicLinkError(502, "音源刷新未返回可用链接");
           return { response, hit: false };
         }
-        if (!trustedMusicMediaUrl(mediaUrl, source)) throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+        if (!trustedMusicMediaUrl(mediaUrl, source, policy.mediaHosts)) { op.errorStage='media_probe'; op.errorCode='HOST_REJECTED'; throw new MusicLinkError(502, "音源返回未受信的媒体地址"); }
+        op.url=mediaUrl;
+        op.add('media_url',{url:mediaUrl});
         const entry = {
           ...response, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
         };
-        if (remaining(entry, ttl) <= 0) throw new MusicLinkError(502, "音源返回的链接已过期");
-        const shouldProbe = Boolean(cached) || purpose === "download";
-        if (shouldProbe && !await probeEntry(source, entry)) throw new MusicLinkError(502, "音源未返回可访问的链接");
+        if (remainingMusicLinkTtl(entry, ttl) <= 0) { op.errorCode='LINK_EXPIRED'; throw new MusicLinkError(502, "音源返回的链接已过期"); }
+        const shouldProbe = Boolean(cached) || purpose === "download" || Boolean(response.credentialId);
+        op.errorStage="media_probe";
+        if (shouldProbe && !await probeEntry(source, entry, policy.mediaHosts, probeEnabled, op)) throw new MusicLinkError(502, "音源未返回可访问的链接");
+        if (!shouldProbe) op.add("media_probe",{status:"skipped",reason:probeEnabled?"not_required":"disabled"});
+        op.errorStage=null; op.errorCode=null;
         if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry));
-        await writeHotMusicLink(key, entry, Math.min(hotTtl, remaining(entry, ttl)));
-        return { response, hit: false, probed: shouldProbe };
+        await writeHotMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
+        op.add("cache_write",{status:"attempted",persistent:usePersistent});
+        return { response, hit: false, probed: shouldProbe && probeEnabled };
       });
-    });
+    },op,(shared,joined)=>trace?.operation(shared,key,joined));
+    const media = extractMediaUrl(source, result.response.body);
+    if (media && !trustedMusicMediaUrl(media, source, (await readStoredMusicSources(getAppDb()))?.linkCache?.mediaHosts ?? [])) {
+      throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+    }
     hit = result.hit;
+    if(trace) trace.row.cache_hit=hit?1:0;
+    if (media && trace) { trace.row.media_url=media; trace.setStage("issuance"); }
     return { ...result.response, probed: result.probed, assetVersion: audioFile ? `${audioFile.id}:${audioFile.hash}` : undefined };
   } finally {
     await recordMusicLinkStats(key, request, hit);
   }
+}
+
+/** 健康检测只回源一次，不读取或污染客户端取链缓存。 */
+export async function resolveFreshMusicLink(request: MusicLinkRequest, credentialId?: string) {
+  const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
+  const source = request.source;
+  if (source === "cloud" || !bootstrap.musicSources?.sources[source].capabilities.includes("play")) throw new MusicLinkError(403, "音源暂不可取链");
+  if (!bootstrap.gatewaySign?.secret) throw new MusicLinkError(503, "音源签名未配置");
+  const policy = config?.linkCache ?? defaultMusicLinkCache();
+  const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
+  const target = buildMusicLinkTarget(request, bootstrap, kgDfid);
+  if (source === "kg" && !kgDfid) {
+    const registration = buildKgRegistrationTarget(bootstrap);
+    const dfid = await resolveKgDfid(registration.url, bootstrap.gatewaySign, () => fetchUpstream(source, registration, bootstrap.gatewaySign!));
+    target.url.searchParams.set("dfid", dfid);
+  }
+  const response = await fetchUpstream(source, target, bootstrap.gatewaySign, true, credentialId);
+  const url = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
+  if (!url || !trustedMusicMediaUrl(url, source, policy.mediaHosts)) throw new MusicLinkError(502, "没有可用的媒体链接");
+  return { url, credentialId: response.credentialId };
 }

@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { ChevronDown, Clock, Layers, ShieldCheck, Sparkles, UserCheck, UserX } from "lucide-react";
+import { ChevronDown, Clock, UserCheck, UserX } from "lucide-react";
 import { QUOTA_FAQ_ITEMS, useQuotaRulesNotice } from "../../hooks/useQuotaRulesNotice";
 import DesktopCard from "../components/DesktopCard";
 
 export default function DesktopQuotaRulesPage() {
   const notice = useQuotaRulesNotice("font-bold underline underline-offset-2 text-[var(--yixi-primary-soft-fg)]");
-  const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({ deduction: true });
+  const [openFaqIds, setOpenFaqIds] = useState<Record<string, boolean>>({ refresh: true });
 
   const toggleFaq = (id: string) => {
     setOpenFaqIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -13,7 +13,7 @@ export default function DesktopQuotaRulesPage() {
 
   return (
     <>
-      {/* 动态配置提示横幅 */}
+      {/* 固定下载计次说明 */}
       <div className="yixi-card yixi-soft-accent border px-4 py-3.5 text-[13px] leading-relaxed">
         {notice}
       </div>
@@ -63,24 +63,9 @@ export default function DesktopQuotaRulesPage() {
         </DesktopCard>
       </div>
 
-      {/* 配额计算与拼额度规则 2×2 卡片 */}
-      <DesktopCard title="配额计算与拼额度规则" description="具体余量可在「下载配额查询」页面实时查看。">
+      {/* 配额刷新规则 */}
+      <DesktopCard title="配额刷新规则" description="具体余量可在「下载配额查询」页面实时查看。">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="flex items-start gap-3 rounded-[12px] border border-[var(--yixi-border)] bg-[var(--yixi-surface-subtle)] p-4">
-            <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yixi-primary)]" />
-            <div className="text-[13px] leading-relaxed text-[var(--yixi-text-secondary)]">
-              <span className="font-semibold text-[var(--yixi-text-primary)]">常规优先，额外补足（拼额度）：</span>
-              下载时先消耗常规周期额度；某项周期余量不足时，自动使用永久额外次数补齐差额。
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-[12px] border border-[var(--yixi-border)] bg-[var(--yixi-surface-subtle)] p-4">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yixi-primary)]" />
-            <div className="text-[13px] leading-relaxed text-[var(--yixi-text-secondary)]">
-              <span className="font-semibold text-[var(--yixi-text-primary)]">额外次数不过期、不占周期：</span>
-              使用额外次数完成下载时，不会增加当日、本周或本月的常规已用计数。
-            </div>
-          </div>
 
           <div className="flex items-start gap-3 rounded-[12px] border border-[var(--yixi-border)] bg-[var(--yixi-surface-subtle)] p-4">
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yixi-primary)]" />
@@ -90,13 +75,6 @@ export default function DesktopQuotaRulesPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 rounded-[12px] border border-[var(--yixi-border)] bg-[var(--yixi-surface-subtle)] p-4">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yixi-primary)]" />
-            <div className="text-[13px] leading-relaxed text-[var(--yixi-text-secondary)]">
-              <span className="font-semibold text-[var(--yixi-text-primary)]">幂等保护：</span>
-              已存在本地的同曲同音质歌曲跳过入队，不消耗任何下载次数。
-            </div>
-          </div>
         </div>
       </DesktopCard>
 

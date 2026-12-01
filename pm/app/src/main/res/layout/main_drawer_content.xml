@@ -475,6 +475,35 @@
                 android:textColor="@color/colorOnBgNormal"
                 android:textSize="12sp" />
         </LinearLayout>
+        <LinearLayout
+            android:id="@+id/drawerReconnectButton"
+            android:layout_width="64dp"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/drawer_reconnect"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_restart_24"
+                app:tint="@color/colorOnBgNormal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="@string/drawer_reconnect"
+                android:textColor="@color/colorOnBgNormal"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

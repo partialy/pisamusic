@@ -54,6 +54,8 @@ import { searchMusic, searchPlaylists } from "@/utils/api/musicAPI";
 import { useRuntimeConfigStore } from "@/store";
 import {
   TRIAL_MUSIC_SOURCES,
+  MUSIC_SERVICE_SOURCES,
+  isMusicServiceSource,
   getSourceTagColor,
   getSourceTagLabel,
   type OnlineMusicSource,
@@ -68,7 +70,7 @@ import PlaylistCollect from "@/components/list/PlaylistCollect.vue";
 import SongList from "@/components/list/SongList.vue";
 
 type SearchOriginKey = Exclude<OnlineMusicSource, "cloud"> | "kw:ms";
-type PlaylistOrigin = "kg" | "wy";
+type PlaylistOrigin = Exclude<SearchOriginKey, "kw:ms">;
 type SearchType = "song" | "playlist" | "artist" | "album" | "lyric";
 type OriginOptionItem = {
   label: string;
@@ -143,7 +145,7 @@ const songOriginOptions = computed<OriginOptionItem[]>(() => {
 });
 
 const playlistOriginOptions = computed<OriginOptionItem[]>(() => {
-  return songOriginOptions.value.filter((item) => isPlaylistOrigin(item.value));
+  return (["kg", "wy", ...MUSIC_SERVICE_SOURCES] as PlaylistOrigin[]).filter(isPlaylistOrigin).map(source => ({ value: source, label: getSourceTagLabel(source), tag: getSourceTagLabel(source), color: getSourceTagColor(source), trialLabel: runtimeConfig.trialLabel(source) }));
 });
 
 const originOptions = computed<SelectOption[]>(() => {
@@ -219,12 +221,12 @@ const handleChangeType = (value: SearchType) => {
 };
 
 const isPlaylistOrigin = (value: string): value is PlaylistOrigin => {
-  return value === "kg" || value === "wy";
+  return value === "kg" || value === "wy" ? runtimeConfig.can(value, "playlist") : isMusicServiceSource(value) && runtimeConfig.can(value, "playlistSearch") && runtimeConfig.can(value, "playlistTracks");
 };
 
 const normalizePlaylistOrigin = (value: string): PlaylistOrigin => {
   if (isPlaylistOrigin(value)) return value;
-  return playlistOriginOptions.value[0]?.value === "wy" ? "wy" : "kg";
+  return (playlistOriginOptions.value[0]?.value as PlaylistOrigin | undefined) ?? "kg";
 };
 
 const normalizeSongOrigin = (value: string | undefined): SearchOriginKey => {
@@ -335,6 +337,9 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
       const seen = new Set(existing.map((item) => `${item.source}:${item.id}`));
       const deduped = incoming.filter((item) => !seen.has(`${item.source}:${item.id}`));
       songs[tab] = [...existing, ...deduped];
+      if (tab === "kw" || response?.route === "music-service" && incoming.some(item => item.source === "kw")) {
+        if (!deduped.length) nextHasMore = false;
+      }
     } else {
       songs[tab] = incoming;
     }
@@ -376,31 +381,24 @@ const loadMore = async () => {
 };
 
 const init = async () => {
+  if(route.path!=="/search")return;
   keywords.value = (route.query.key as string) || "";
   const queryOrigin = route.query.tab as string | undefined;
+  if(route.query.actionSearch){
+    searchType.value="song";
+    if(queryOrigin&&!songOriginOptions.value.some(item=>item.value===queryOrigin)){
+      window.$message?.warning("当前音源不可搜索");
+      return;
+    }
+  }
   origin.value = normalizeSongOrigin(queryOrigin);
   if (!keywords.value) return;
   searchByCurrentType();
 };
 
 // 歌单
-const list = reactive<{
-  kg: CommonPlaylist[];
-  wy: CommonPlaylist[];
-}>({
-  kg: [],
-  wy: [],
-});
-const playlist = computed(() => {
-  switch (origin.value) {
-    case "kg":
-      return list.kg;
-    case "wy":
-      return list.wy;
-    default:
-      return [];
-  }
-});
+const list = reactive<Partial<Record<PlaylistOrigin, CommonPlaylist[]>>>({});
+const playlist = computed(() => isPlaylistOrigin(origin.value) ? list[origin.value] ?? [] : []);
 const page = reactive({
   page: 1,
   pageSize: SEARCH_PAGE_SIZE,
@@ -408,7 +406,11 @@ const page = reactive({
 });
 const playlistLoading = ref(false);
 
+let playlistSearchSeq = 0;
 const searchList = async (tab: PlaylistOrigin = normalizePlaylistOrigin(origin.value)) => {
+  const seq = ++playlistSearchSeq;
+  if (!isPlaylistOrigin(tab)) return;
+  list[tab] = [];
   page.page = 1;
   page.pageSize = SEARCH_PAGE_SIZE;
   page.total = 0;
@@ -422,6 +424,7 @@ const searchList = async (tab: PlaylistOrigin = normalizePlaylistOrigin(origin.v
           page: page.page,
           pageSize: page.pageSize,
         });
+        if (seq !== playlistSearchSeq) return;
         list.kg = kres?.data?.lists?.map((item: any) => convertor.KG.convertSearchList(item)) || [];
         page.total = kres?.data?.total || 0;
         break;
@@ -433,16 +436,23 @@ const searchList = async (tab: PlaylistOrigin = normalizePlaylistOrigin(origin.v
           page: page.page,
           pageSize: page.pageSize,
         });
+        if (seq !== playlistSearchSeq) return;
         const wyPlaylistResult = getWyPlaylistResult(wyres);
         list.wy = wyPlaylistResult.playlists.map((item) => convertor.WY.convertSearchList(item)) || [];
         page.total = wyPlaylistResult.total;
         break;
       }
+      default: {
+        const result = await searchPlaylists<{ items: CommonPlaylist[] }>({ source: tab, keywords: keywords.value, page: 1, pageSize: SEARCH_PAGE_SIZE });
+        if (seq !== playlistSearchSeq) return;
+        list[tab] = result.items;
+        page.total = result.items.length;
+      }
     }
   } catch (error) {
     console.log("搜索歌单失败：" + error);
   } finally {
-    playlistLoading.value = false;
+    if (seq === playlistSearchSeq) playlistLoading.value = false;
   }
 };
 
@@ -458,11 +468,8 @@ onMounted(() => {
 });
 
 watch(
-  () => route.query.key,
-  (newVal, oldVal) => {
-    if (newVal == oldVal) return;
-    void init();
-  },
+  () => [route.path, route.query.key, route.query.tab, route.query.actionSearch],
+  () => { if(route.path==="/search")void init(); },
 );
 </script>
 

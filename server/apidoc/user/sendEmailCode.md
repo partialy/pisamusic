@@ -4,7 +4,7 @@
 
 - **请求方法**：`POST`
 - **请求路径**：`/api/auth/email-code`
-- **需要鉴权**：否
+- **需要鉴权**：设备 Token（无需用户 Token）
 - **加密模式**：端到端加密
 
 ---
@@ -38,10 +38,8 @@
   "code": 0,
   "msg": "验证码已发送",
   "data": {
-    "sent": true,
-    "email": "user@example.com",
-    "purpose": "register",
-    "expiresIn": 600
+    "expiresAt": 1796083800000,
+    "nextSendAt": 1796083260000
   },
   "success": true
 }
@@ -51,10 +49,8 @@
 
 | 字段名 | 类型 | 说明 |
 | :--- | :--- | :--- |
-| `sent` | `boolean` | 是否发送成功 |
-| `email` | `string` | 接收验证码的邮箱 |
-| `purpose` | `string` | 验证码用途 |
-| `expiresIn` | `number` | 验证码有效时长（秒），默认 600 秒（10分钟） |
+| `expiresAt` | `number` | 验证码失效时间（毫秒时间戳） |
+| `nextSendAt` | `number` | 下次允许发送时间（毫秒时间戳） |
 
 ### 常见错误响应
 
@@ -71,3 +67,5 @@
 - `404 该邮箱尚未注册`：`purpose` 为 `reset_password` 且邮箱不存在时返回。
 - `400 邮箱格式不正确`：邮箱校验失败。
 - `400 验证码用途不正确`：`purpose` 取值非指定范围。
+
+- 本接口需携带设备 Token；认证限制及响应约定见 [账号防刷契约](./authGuard.md)。

@@ -294,4 +294,16 @@
     <color name="song_tag_apple_border_dark">#F88393</color>
     <color name="song_tag_apple_fill_dark">#33F88393</color>
     <color name="song_tag_apple_text_dark">#FFACB7</color>
+    <color name="song_tag_jamendo_border">#7C6AC8</color>
+    <color name="song_tag_jamendo_fill">#EFEBFA</color>
+    <color name="song_tag_jamendo_text">#5942A2</color>
+    <color name="song_tag_jamendo_border_dark">#AA98F1</color>
+    <color name="song_tag_jamendo_fill_dark">#33AA98F1</color>
+    <color name="song_tag_jamendo_text_dark">#D5CAFF</color>
+    <color name="song_tag_joox_border">#159B72</color>
+    <color name="song_tag_joox_fill">#E4F6EE</color>
+    <color name="song_tag_joox_text">#087450</color>
+    <color name="song_tag_joox_border_dark">#4ACDA3</color>
+    <color name="song_tag_joox_fill_dark">#334ACDA3</color>
+    <color name="song_tag_joox_text_dark">#91E9C8</color>
 </resources>

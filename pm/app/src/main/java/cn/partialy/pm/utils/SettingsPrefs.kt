@@ -168,7 +168,7 @@ object SettingsPrefs {
         SongType.WY -> KEY_PLAYBACK_QUALITY_WY
         SongType.KW -> KEY_PLAYBACK_QUALITY_KW
         SongType.CLOUD -> KEY_PLAYBACK_QUALITY_CLOUD
-        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
+        SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> null
     }
 
     /** 读取指定音源的默认下载音质键；未配置或为「每次询问」时返回 null。 */
@@ -196,7 +196,7 @@ object SettingsPrefs {
     private fun downloadQualityPrefKey(type: SongType): String? = when (type) {
         SongType.KG -> KEY_DOWNLOAD_QUALITY_KG
         SongType.WY -> KEY_DOWNLOAD_QUALITY_WY
-        SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> null
+        SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> null
     }
 
     fun getAudioCacheMaxMb(context: Context): Long {
@@ -274,13 +274,6 @@ object SettingsPrefs {
         }
         // 整组参数以单个值提交，观察者不会读到部分更新。
         prefs(context).edit().putString("player_flow_background_config", json.toString()).apply()
-    }
-
-    fun getPlayerPageIndex(context: Context): Int =
-        ((prefs(context).all["player_page_index"] as? Int) ?: 0).coerceIn(0, 1)
-
-    fun setPlayerPageIndex(context: Context, index: Int) {
-        prefs(context).edit().putInt("player_page_index", index.coerceIn(0, 1)).apply()
     }
 
     fun computeAutoAudioCacheMb(): Long {

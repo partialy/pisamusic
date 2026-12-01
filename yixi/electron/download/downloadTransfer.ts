@@ -82,7 +82,9 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     if (signal.aborted) { await response.body?.cancel(); throw signal.reason; }
     const encoding = response.headers.get("content-encoding");
     const contentType = response.headers.get("content-type") || "";
-    if ((encoding && encoding !== "identity") || /(?:text\/|json|xml|html)/i.test(contentType)) {
+    const jamendoMimeMismatch = task.source === "jamendo" && /^text\/html(?:;|$)/i.test(contentType) && new URL(response.url || url).hostname === "prod-1.storage.jamendo.com";
+    // Jamendo may label actual MP3/OGG as HTML; final validateAudio still rejects non-audio bytes.
+    if ((encoding && encoding !== "identity") || (!jamendoMimeMismatch && /(?:text\/|json|xml|html)/i.test(contentType))) {
       await response.body?.cancel(); throw new DownloadFailure("服务器返回非原始音频内容");
     }
     task.extension = inferAudioExtension(url, contentType, task.qualityKey, task.source);

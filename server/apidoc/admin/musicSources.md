@@ -8,7 +8,7 @@
 | `config.legacyEndpoints` | 旧版适配器地址，包括酷狗、网易、酷我及共用代理。 |
 | `config.sources` | 以稳定音源 ID 为键。每项含 `enabled`、`trial`、`disabledCapabilities` 和可选 `trialLabel`。可继承公共地址的音源支持 `serviceBaseUrl` 覆盖。 |
 | `config.kuwo` | `legacySearch` 控制 W，`musicServiceSearch` 控制 WN，`playbackRoute` 控制播放及下载取链。 |
-| `config.linkCache` | 取链缓存策略：`defaultMinutes`（默认热点 TTL）、`kgRefreshDays`（酷狗持久化刷新天数）、`sourceMinutes`（按音源覆盖，缺省继承默认值，网盘键为 `cloud`）。后台在「缓存管理」页编辑，统计与明细接口见 [取链缓存管理](./musicLinkCache.md)。 |
+| `config.linkCache` | 取链缓存策略：`defaultMinutes`（默认热点 TTL）、`kgRefreshDays`（酷狗各缓存层统一刷新天数，持久化关闭后仍生效）、`sourceMinutes`（按音源覆盖，缺省继承默认值，网盘键为 `cloud`）、`kgPersistence`（默认 true）、`probeEnabled`（取链探测，默认 true）、`kgDfid`（留空自动注册）、`mediaHosts`（额外可信媒体主机精确域名列表）。持久化、探测开关、DFID 与媒体主机配置仅服务端使用，保存即时生效。后台在「缓存管理」页编辑，统计与明细接口见 [取链缓存管理](./musicLinkCache.md)。 |
 | `supported` | 每个音源已经实现的能力目录。 |
 | `qualityDefaults` | 每个展示行的内置档位及可补录的空档，含档位键、显示名称、请求取值及 `valueEditable`；网易云拆分为 `wy-br`（码率数字取值）与 `wy-level`（等级字母取值）两行。 |
 | `config.qualityOverrides` | 可选覆盖表，以 `qualityDefaults` 的原始档位键索引，每项可设置 `label` 或 `value`。 |

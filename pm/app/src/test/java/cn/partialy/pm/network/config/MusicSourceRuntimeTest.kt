@@ -25,6 +25,22 @@ class MusicSourceRuntimeTest {
     )
 
     @Test
+    fun songSharingIgnoresShareCapabilityButKeepsSourceEnablement() {
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            sources = mapOf(
+                "migu" to BootstrapMusicSource(true, true, listOf("play"), null),
+                "qq" to BootstrapMusicSource(false, false, listOf("play", "share"), null),
+            ), kuwo = null,
+        ))
+        assertTrue(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state))
+        assertFalse(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.SHARE, state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.QQ, "id", state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "", state))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state, localMode = true))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.LOCAL, "id", state))
+    }
+
+    @Test
     fun legacyBootstrapRetainsItsPreviousBehavior() {
         assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, legacy))
         val withoutKuwoTrial = legacy.copy(musicServiceSources = setOf("soda"))
@@ -134,5 +150,18 @@ class MusicSourceRuntimeTest {
         assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state.copy(
             userPermissions = BootstrapUserPermissions(downloadEnabled = true),
         )))
+    }
+    @Test fun onlyThreeSourcesHaveCategoriesAndRecommendationIsIndependent() {
+        val caps = listOf("playlistCategories", "playlistCategory", "playlistRecommended", "playlistTracks")
+        val state = legacy.copy(musicSources = BootstrapMusicSources(
+            listOf("kg", "wy", "qq", "kw", "soda").associateWith { BootstrapMusicSource(true, false, caps, null) }, null))
+        for (type in listOf(SongType.KG, SongType.WY, SongType.QQ)) {
+            assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORIES, state))
+            assertTrue(MusicSourceRuntime.can(type, MusicCapability.PLAYLIST_CATEGORY, state))
+        }
+        assertFalse(MusicSourceRuntime.can(SongType.KW, MusicCapability.PLAYLIST_CATEGORY, state))
+        assertFalse(MusicSourceRuntime.can(SongType.SODA, MusicCapability.PLAYLIST_CATEGORIES, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KW, MusicCapability.PLAYLIST_RECOMMENDED, state))
+        assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY, state, localMode = true))
     }
 }

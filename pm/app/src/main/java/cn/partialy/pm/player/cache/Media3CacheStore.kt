@@ -98,9 +98,18 @@ class Media3CacheStore @Inject constructor(
             PlaybackRoutingDataSource(
                 cacheDataSourceFactory = cacheDataSourceFactory,
                 directDataSourceFactory = directDataSourceFactory,
+                context = applicationContext,
+                registry = registry,
             )
         }
         return ProgressiveMediaSource.Factory(routingDataSourceFactory)
+            .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+                override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                    if (cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null ||
+                        cn.partialy.pm.network.api.PlaybackQualityChangedException.find(loadErrorInfo.exception) != null) return androidx.media3.common.C.TIME_UNSET
+                    return super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            })
     }
 
     fun release() {
@@ -144,9 +153,12 @@ class Media3CacheStore @Inject constructor(
 private class PlaybackRoutingDataSource(
     private val cacheDataSourceFactory: DataSource.Factory,
     private val directDataSourceFactory: DataSource.Factory,
+    private val context: android.content.Context,
+    private val registry: OriginUrlRegistry,
 ) : DataSource {
     private val transferListeners = mutableListOf<TransferListener>()
     private var activeDelegate: DataSource? = null
+    private var localLease: java.io.Closeable? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         transferListeners += transferListener
@@ -160,18 +172,27 @@ private class PlaybackRoutingDataSource(
         } else {
             directDataSourceFactory
         }
-        val delegate = factory.createDataSource()
-        transferListeners.forEach(delegate::addTransferListener)
-        activeDelegate = delegate
         return try {
+            val uri = dataSpec.uri
+            LogicalMediaUri.parse(uri.toString())?.let(registry::requireAllowed)
+            val reference = when (uri.scheme) {
+                "content" -> uri.toString()
+                "file", null -> uri.path?.takeIf { it.startsWith("/") }
+                else -> null
+            }
+            if (reference != null) {
+                localLease = cn.partialy.pm.download.storage.DownloadReferenceLeases.read(context, reference)
+                    ?: throw IOException("文件正在修复或删除")
+                if (cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(context, reference)) {
+                    throw IOException("文件修复尚未恢复")
+                }
+            }
+            val delegate = factory.createDataSource()
+            transferListeners.forEach(delegate::addTransferListener)
+            activeDelegate = delegate
             delegate.open(dataSpec)
         } catch (error: Throwable) {
-            activeDelegate = null
-            try {
-                delegate.close()
-            } catch (closeError: Throwable) {
-                error.addSuppressed(closeError)
-            }
+            try { close() } catch (closeError: Throwable) { error.addSuppressed(closeError) }
             throw error
         }
     }
@@ -188,6 +209,9 @@ private class PlaybackRoutingDataSource(
     override fun close() {
         val delegate = activeDelegate
         activeDelegate = null
-        delegate?.close()
+        try { delegate?.close() } finally {
+            localLease?.close()
+            localLease = null
+        }
     }
 }

@@ -13,6 +13,8 @@ import {
 } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "./playbackLinkClient";
 
+import type { QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
+
 const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   kw: "kuwo",
   qq: "qq",
@@ -22,6 +24,8 @@ const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   fivesing: "fivesing",
   bilibili: "bilibili",
   apple: "apple",
+  jamendo: "jamendo",
+  joox: "joox",
 };
 
 const FIVESING_SONG_ID = /^([1-9][0-9]*)\|([a-z]+)$/;
@@ -140,6 +144,7 @@ export async function getMusicServiceUrl(
     capability?: MusicCapability;
     acceptedDownload?: boolean;
     songExtra?: Record<string, string>;
+    onQuality?: (key: string) => void;
   } = {},
 ): Promise<string> {
   const trimmedId = songId.trim();
@@ -147,37 +152,20 @@ export async function getMusicServiceUrl(
     throw new Error("歌曲 ID 不能为空");
   }
   const capability = options.capability ?? "play";
-  const baseUrl = resolveMusicServiceBaseUrl(source, capability, Boolean(options.acceptedDownload));
+  if (capability !== "play") throw new Error("下载必须使用 Server 下载预检及取链接口");
+  const baseUrl = resolveMusicServiceBaseUrl(source, capability);
   if (!baseUrl) {
     throw new Error("当前音源服务未启用");
   }
 
-  const wireSource = MUSIC_SERVICE_WIRE_SOURCES[source];
   const extra = buildUrlRequestExtra(source, trimmedId, options.songExtra);
   const requestedQuality = quality?.trim() || undefined;
-  const mappedQuality = source === "kw" && requestedQuality === "exhigh" ? "high" : requestedQuality;
-  const endpoint = mappedQuality ? "api/v1/lib/song/url/quality" : "api/v1/lib/song/url";
-
-  const useProxy = capability === "play" && getCachedBootstrapSync()?.musicLinkProxy?.desktop?.includes(source);
-  const response = useProxy
-    ? (await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
-      body: { id: trimmedId, quality: requestedQuality, extra },
-    })).payload
-    : await requestSignedGateway<MusicServiceResponse<string>>(
-    buildServiceUrl(baseUrl, endpoint),
-    {
-      method: "POST",
-      body: {
-        platform: source,
-        song: {
-          id: trimmedId,
-          source: wireSource,
-          ...(extra ? { extra } : {}),
-        },
-        ...(mappedQuality ? { quality: mappedQuality } : {}),
-      },
-    },
-  );
+  const result = await requestMusicProxy<MusicServiceResponse<string>>(`/${source}/song/url`, "play", {
+    body: { id: trimmedId, quality: requestedQuality, extra },
+  });
+  const effective = result.headers.get("x-pm-playback-quality");
+  if (!effective && requestedQuality) throw new Error("服务端未返回播放音质标识");
+  const response = result.payload;
 
   const rawUrl = unwrapMusicServiceData(response);
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {
@@ -195,7 +183,35 @@ export async function getMusicServiceUrl(
   if (source === "soda" && parsed.hash.startsWith("#auth=")) {
     throw new Error("汽水该档位未返回可直接播放的音频");
   }
+  if (effective) options.onQuality?.(effective);
   return parsed.toString();
+}
+
+export async function getQQStructuredLyrics(id: string, songExtra?: Record<string,string>): Promise<QQStructuredLyrics | null> {
+  const baseUrl = resolveMusicServiceBaseUrl("qq", "lyrics");
+  if (!baseUrl || !id.trim()) return null;
+  try {
+    const response = await requestSignedGateway<MusicServiceResponse<QQStructuredLyrics>>(buildServiceUrl(baseUrl, "api/v1/lib/song/lyric/qq"), {
+      method:"POST",body:{platform:"qq",song:{id,source:"qq",extra:buildUrlRequestExtra("qq",id,songExtra)}},
+    });
+    if (response?.code === 404 || response?.code === 501) return null;
+    const data=unwrapMusicServiceData(response);
+    if(!data)throw new Error("QQ ??????");
+    return data;
+  } catch(error) {
+    if ([404,501].includes((error as {status?:number})?.status??0)) return null;
+    throw error;
+  }
+}
+export async function getMusicServiceLyrics(source: MusicServiceSource, id: string, songExtra?: Record<string, string>): Promise<string> {
+  const baseUrl = resolveMusicServiceBaseUrl(source, "lyrics");
+  if (!baseUrl || !id.trim()) return "";
+  const extra = source === "kw" ? { rid: id } : buildUrlRequestExtra(source, id, songExtra);
+  const response = await requestSignedGateway<MusicServiceResponse<string>>(buildServiceUrl(baseUrl, "api/v1/lib/song/lyric"), {
+    method: "POST", body: { platform: source, song: { id, source: MUSIC_SERVICE_WIRE_SOURCES[source], extra } },
+  });
+  const text = unwrapMusicServiceData(response);
+  return typeof text === "string" && text.length <= 2 * 1024 * 1024 ? text.trim() : "";
 }
 
 function buildUrlRequestExtra(
@@ -206,6 +222,10 @@ function buildUrlRequestExtra(
   switch (source) {
     case "qq":
       return { songmid: songId };
+    case "jamendo":
+      return { track_id: songId };
+    case "joox":
+      return { songid: songId };
     case "soda":
       return { track_id: songId };
     case "migu":
@@ -247,6 +267,12 @@ function toCanonicalTrack(
       break;
     case "soda":
       sourceId = extra?.track_id;
+      break;
+    case "jamendo":
+      sourceId = extra?.track_id;
+      break;
+    case "joox":
+      sourceId = extra?.songid;
       break;
     case "qianqian":
       sourceId = extra?.tsid;
@@ -379,4 +405,65 @@ function buildServiceUrl(
     });
   }
   return url.toString();
+}
+
+
+export type MusicServicePlaylist = {
+  id?: string | null; source?: string | null; name?: string | null;
+  cover?: string | null; creator?: string | null; description?: string | null; link?: string | null;
+  track_count?: number | null; play_count?: number | null; extra?: Record<string, string> | null;
+};
+export type MusicServicePlaylistCategory = {
+  id?: string | null; name?: string | null; group?: string | null; source?: string | null;
+  count?: number | null; hot?: boolean | null; extra?: Record<string, string> | null;
+};
+type MusicServiceParsedPlaylist = { playlist?: MusicServicePlaylist | null; songs?: MusicServiceSong[] | null };
+type OnlinePlaylistCapability = Extract<MusicCapability, `playlist${string}`> extends infer T ? Exclude<T, "playlist"> : never;
+
+async function requestOnlinePlaylist<T>(
+  source: MusicServiceSource, capability: OnlinePlaylistCapability, route: string,
+  params: Record<string, string | number> = {},
+): Promise<T> {
+  const baseUrl = resolveMusicServiceBaseUrl(source, capability);
+  if (!baseUrl) throw new Error("在线歌单能力未启用");
+  const response = await requestSignedGateway<MusicServiceResponse<T>>(
+    buildServiceUrl(baseUrl, "api/v1/lib/playlist/" + route, { ...params, platform: source }),
+  );
+  const data = unwrapMusicServiceData(response);
+  if (data === null) throw new Error("在线歌单响应无效");
+  return data;
+}
+
+function validPlaylistRows<T extends { id?: string | null; source?: string | null }>(source: MusicServiceSource, rows: T[]): T[] {
+  if (!Array.isArray(rows)) throw new Error("在线歌单列表格式无效");
+  return rows.filter(row => row && row.source === MUSIC_SERVICE_WIRE_SOURCES[source] && typeof row.id === "string" && row.id.trim());
+}
+
+function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[]): CanonicalMusicServiceTrack[] {
+  if (!Array.isArray(rows)) throw new Error("歌单曲目响应无效");
+  const items = rows.flatMap(row => { const mapped = row && toCanonicalTrack(source, row); return mapped ? [mapped.track] : []; });
+  if (rows.length && !items.length) throw new Error("歌单曲目格式无效");
+  return items;
+}
+
+export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
+}
+export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
+  return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
+}
+export async function parseMusicServicePlaylist(source: MusicServiceSource, link: string) {
+  const result = await requestOnlinePlaylist<MusicServiceParsedPlaylist>(source, "playlistParse", "parse", { link });
+  const playlist = validPlaylistRows(source, result.playlist ? [result.playlist] : [])[0];
+  if (!playlist || !result.songs) throw new Error("歌单解析响应无效");
+  return { playlist, songs: mapPlaylistTracks(source, result.songs) };
+}
+export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended"));
+}
+export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories"));
+}
+export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20, page = 1) {
+  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page, limit }));
 }

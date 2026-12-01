@@ -4,7 +4,7 @@
       <div class="song-line">
         <img :src="coverUrl" :alt="song?.name || ''" />
         <div class="song-info">
-          <div class="song-name" :title="song?.name || ''">{{ song?.name || "未知歌曲" }}</div>
+          <div class="song-name" :title="song?.name || ''"><SongTitle :name="song?.name || '未知歌曲'" :song="song" /></div>
           <div class="song-meta" :title="song?.singer || ''">{{ song?.singer || "未知歌手" }}</div>
         </div>
       </div>
@@ -50,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { NButton, NCheckbox, NIcon, NInput } from "naive-ui";
@@ -145,7 +146,7 @@ async function open(target: Song | null | undefined) {
   directory.value = settingStore.local.downloadDirectory;
   qualityKey.value = normalizeQualityKeyForAccess(
     target.source,
-    player.getPreferredQualityKey(target.source),
+    player.getPreferredQualityKey(target.source, true),
     access,
     runtimeConfig.bootstrapSnapshot,
     true,

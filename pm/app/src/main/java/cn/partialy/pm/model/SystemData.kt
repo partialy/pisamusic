@@ -1,6 +1,6 @@
 package cn.partialy.pm.model
 
-import cn.partialy.pm.announcement.AnnouncementAction
+import cn.partialy.pm.action.PmActionBinding
 import cn.partialy.pm.announcement.AnnouncementActionAdapter
 import cn.partialy.pm.announcement.AnnouncementContent
 import com.google.gson.annotations.JsonAdapter
@@ -22,21 +22,22 @@ data class BootstrapConfigData(
     val gatewaySign: GatewaySignConfig = GatewaySignConfig(),
     val musicService: BootstrapMusicService? = null,
     val musicSources: BootstrapMusicSources? = null,
-    val musicLinkProxy: BootstrapMusicLinkProxy? = null,
-    val musicLinkDownload: BootstrapMusicLinkProxy? = null,
     val batchDownload: BootstrapBatchDownloadConfig? = null,
     val userPermissions: BootstrapUserPermissions? = null,
+    val playbackQuality: BootstrapPlaybackQuality? = null,
 )
 
-data class BootstrapMusicLinkProxy(val android: List<String>? = null)
 
 data class BootstrapUserPermissions(
     val downloadEnabled: Boolean = true,
 )
 
+data class BootstrapPlaybackQuality(val nonVipQualityCount: Int? = null)
+
 data class UserPermissionsRefreshData(
     val downloadEnabled: Boolean = true,
     val musicSources: BootstrapMusicSources? = null,
+    val playbackQuality: BootstrapPlaybackQuality? = null,
 )
 
 data class UserPermissionsResponse(
@@ -232,9 +233,8 @@ data class AnnouncementItem(
     val confirmText: String = "我知道了",
     val showEveryTime: Boolean = false,
     val showGotoButton: Boolean = false,
-    val gotoUrl: String? = null,
     val enabled: Boolean = true,
     val waitSeconds: Int = 0,
     @JsonAdapter(AnnouncementActionAdapter::class)
-    val gotoAction: AnnouncementAction? = null,
+    val gotoAction: PmActionBinding? = null,
 )

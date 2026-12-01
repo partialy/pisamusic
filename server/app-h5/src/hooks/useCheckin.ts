@@ -123,13 +123,13 @@ export function useCheckin() {
   const [successTip, setSuccessTip] = useState("");
   const [selectedDayLog, setSelectedDayLog] = useState<CheckinLogItem | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (forceProfileRefresh = false) => {
     if (isPreview) return;
     setLoading(true);
     setErrorMsg("");
     try {
       const [profile, data] = await Promise.all([
-        getHostUserProfile(),
+        getHostUserProfile(forceProfileRefresh),
         requestHostSystemApi<CheckinStatusPayload>({ method: "GET", path: "/api/checkin/status" }),
       ]);
       setHostProfile(profile);
@@ -150,18 +150,26 @@ export function useCheckin() {
       setSelectedDayLog(null);
       return;
     }
-    void reload();
+    void reload(false);
   }, [isPreview, previewState.preset, reload]);
 
   useEffect(() => {
     if (isPreview) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAuthChanged = () => {
-      setSuccessTip("");
-      setSelectedDayLog(null);
-      void reload();
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        setSuccessTip("");
+        setSelectedDayLog(null);
+        void reload(true);
+      }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
-    return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("pmAuthChanged", onAuthChanged);
+    };
   }, [isPreview, reload]);
 
   const activeProfile: HostUserProfile | null = isPreview
@@ -314,7 +322,7 @@ export function useCheckin() {
     calendarMeta,
     buttonText,
     handleCheckin,
-    reload,
+    reload: () => reload(true),
     triggerLogin: requestHostLogin,
   };
 }

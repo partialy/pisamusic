@@ -76,12 +76,19 @@ import retrofit2.http.Query
 import retrofit2.http.Url
 
 interface SystemApiService {
+    @GET("api/music/v2/kw/song/search")
+    suspend fun searchKuwoLegacy(
+        @Query("keywords") keywords: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): MusicServiceResponse<cn.partialy.pm.network.kw.KwSearchPage>
+
     @POST("api/music/v2/{source}/song/url?purpose=play")
     suspend fun getMusicServicePlaybackLink(
         @Path("source") source: String,
         @HeaderMap headers: Map<String, String>,
         @Body body: MusicLinkPlayRequest,
-    ): MusicServiceResponse<String>
+    ): Response<MusicServiceResponse<String>>
 
     @POST("api/music/v2/cloud/song/url?purpose=play")
     suspend fun getCloudPlaybackLink(
@@ -109,21 +116,21 @@ interface SystemApiService {
         @HeaderMap headers: Map<String, String>,
         @Query("hash") hash: String,
         @Query("quality") quality: String,
-    ): KgSongUrlResponse
+    ): Response<KgSongUrlResponse>
 
     @GET("api/music/v2/wy/song/url?purpose=play")
     suspend fun getWyPlaybackLink(
         @HeaderMap headers: Map<String, String>,
         @Query("id") id: String,
         @Query("br") bitrate: Int,
-    ): WySongUrlResponse
+    ): Response<WySongUrlResponse>
 
     @GET("api/music/v2/wy/song/url/v1?purpose=play")
     suspend fun getWyLevelPlaybackLink(
         @HeaderMap headers: Map<String, String>,
         @Query("id") id: String,
         @Query("level") level: String,
-    ): WySongUrlResponse
+    ): Response<WySongUrlResponse>
 
     @POST("api/playlist-covers/upload-token")
     suspend fun coverUploadToken(@Header("Authorization") authorization: String,
@@ -142,13 +149,6 @@ interface SystemApiService {
         @Header("x-pm-device-token") deviceToken: String,
         @Header("Authorization") authorization: String?,
     ): AppShareResponse
-
-    @POST("api/song-downloads/acquire")
-    suspend fun acquireSongDownloadQuota(
-        @Header("Authorization") authorization: String?,
-        @Header("x-pm-device-token") deviceToken: String,
-        @Body body: SongDownloadAcquireRequest,
-    ): SongDownloadAcquireResponse
 
     @GET("api/song-downloads/quota")
     suspend fun getSongDownloadQuota(
@@ -177,7 +177,7 @@ interface SystemApiService {
     suspend fun getDiscover(): DiscoverResponse
 
     @GET("api/config/sidebar-menu")
-    suspend fun getSidebarMenu(@Query("schemaVersion") schemaVersion: Int = 2): SidebarMenuResponse
+    suspend fun getSidebarMenu(@Query("schemaVersion") schemaVersion: Int = 3): SidebarMenuResponse
 
     @GET("api/config/agreement")
     suspend fun getAgreement(): AgreementResponse
@@ -256,22 +256,22 @@ interface SystemApiService {
     ): cn.partialy.pm.model.FeedbackMarkReadResponse
 
     @POST("api/auth/email-code")
-    suspend fun sendAccountEmailCode(@Body body: AccountEmailCodeRequest): AccountEmailCodeResponse
+    suspend fun sendAccountEmailCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountEmailCodeRequest): AccountEmailCodeResponse
 
     @POST("api/auth/phone-code")
-    suspend fun sendAccountPhoneCode(@Body body: AccountPhoneCodeRequest): AccountEmailCodeResponse
+    suspend fun sendAccountPhoneCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPhoneCodeRequest): AccountEmailCodeResponse
 
     @POST("api/auth/register")
-    suspend fun registerAccount(@Body body: AccountRegisterRequest): AccountAuthResponse
+    suspend fun registerAccount(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountRegisterRequest): AccountAuthResponse
 
     @POST("api/auth/login/password")
-    suspend fun loginAccountByPassword(@Body body: AccountPasswordLoginRequest): AccountAuthResponse
+    suspend fun loginAccountByPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordLoginRequest): AccountAuthResponse
 
     @POST("api/auth/login/code")
-    suspend fun loginAccountByCode(@Body body: AccountCodeLoginRequest): AccountAuthResponse
+    suspend fun loginAccountByCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountCodeLoginRequest): AccountAuthResponse
 
     @POST("api/auth/password/reset")
-    suspend fun resetAccountPassword(@Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
+    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
 
     @POST("api/auth/refresh")
     suspend fun refreshAccountToken(@Header("Authorization") authorization: String): AccountAuthResponse
@@ -287,12 +287,14 @@ interface SystemApiService {
 
     @POST("api/auth/profile/email-code")
     suspend fun sendAccountProfileEmailCode(
+        @Header("x-pm-device-token") deviceToken: String,
         @Header("Authorization") authorization: String,
         @Body body: AccountProfileEmailCodeRequest,
     ): AccountEmailCodeResponse
 
     @POST("api/auth/profile/phone-code")
     suspend fun sendAccountProfilePhoneCode(
+        @Header("x-pm-device-token") deviceToken: String,
         @Header("Authorization") authorization: String,
         @Body body: AccountProfilePhoneCodeRequest,
     ): AccountEmailCodeResponse
@@ -372,11 +374,6 @@ interface SystemApiService {
         @Path("uuid") uuid: String,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
-    @GET("api/cloud-music/tracks/{uuid}/play-url")
-    suspend fun getCloudMusicPlayUrl(
-        @Path("uuid") uuid: String,
-    ): CloudMusicEnvelope<CloudMusicSignedResourceDto>
-
     @GET("api/cloud-music/tracks/{uuid}/lyrics-url")
     suspend fun getCloudMusicLyricsUrl(
         @Path("uuid") uuid: String,
@@ -430,4 +427,22 @@ interface SystemApiService {
         @Path("uuid") uuid: String,
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
+
+    @POST("api/music-credentials/contribute")
+    suspend fun contributeMusicCredential(
+        @Header("Authorization") authorization: String,
+        @Body body: MusicCredentialContributeRequest,
+    ): Response<MusicCredentialContributeResponse>
 }
+
+data class MusicCredentialContributeRequest(
+    val source: String,
+    val cookie: String,
+    val accountId: String? = null,
+)
+
+data class MusicCredentialContributeResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = false,
+)

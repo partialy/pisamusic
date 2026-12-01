@@ -112,6 +112,8 @@
 
 读取 H5 页面清单与推荐客户端打开方式。若已配置业务域名（或通过可选 Query 参数 `?domain=...` 指定），优先请求 `{domain}/h5/pages-manifest.json`（超时 4 秒）；未配置或远程拉取失败时自动回落读取服务端本地构建产物 `server/web-h5/pages-manifest.json`，并在响应中通过 `source` (`"remote"` | `"local_artifact"`) 与 `remoteError` 告知来源。
 
+页面清单 schemaVersion 2 新增每页 `apiCalls: Array<{ method: "GET" | "POST"; path: string; query?: Record<string, string[]> }>`，声明实际宿主代理依赖，包含公共导航及关联子页面。`path` 是不带 query 的精确 API 路径，`query` 仅声明固定值限制（如 `{ "id": ["redeem_rule"] }`）；分页等动态参数不登记。旧版缺失或非法声明不返回 `apiCalls`，与空数组区分。Admin 页面目录的「查看接口」显示声明并可复制路径，结合 Server Manifest 和现有代理规则快捷授权；不会直接信任远端清单中的凭证字段。
+
 ---
 
 ## 4. 签发后台 iframe 预览令牌

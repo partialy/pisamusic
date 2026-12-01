@@ -6,7 +6,7 @@ import android.content.Context
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
@@ -23,9 +23,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -61,6 +63,7 @@ class MusicController @Inject constructor(
     playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     audioEffectsManager: AudioEffectsManager,
     loveManager: LoveManager,
+    private val serviceCoordinator: PlaybackServiceCoordinator,
 ) {
     private val factory = MediaItemFactory(context, playbackMediaCache, playUrlGetter)
     private val playlistManager = PlaylistManager(factory)
@@ -72,6 +75,16 @@ class MusicController @Inject constructor(
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
     private var songEndedInterceptor: (() -> Boolean)? = null
     private var playJob: Job? = null
+    private var replacementGeneration = 0L
+    private var replacementPending = false
+    private var voiceRestoreBlocked: () -> Boolean = { false }
+
+    internal val isVoiceTakeoverActive get() = engine.isVoiceTakeoverActive
+    internal fun setVoiceRestoreGuard(guard: () -> Boolean) { voiceRestoreBlocked = guard }
+    internal fun beginVoiceTakeover(cancel: () -> Unit): CommentVoiceTakeover.Token? =
+        engine.beginCommentVoice(replacementPending || synchronized(playJobLock) { playJob?.isActive == true }, cancel)
+    internal fun endVoiceTakeover(token: CommentVoiceTakeover.Token, restore: Boolean) =
+        engine.endCommentVoice(token, restore && !voiceRestoreBlocked())
 
     init {
         engine = PlayerEngine(
@@ -88,6 +101,7 @@ class MusicController @Inject constructor(
             onHardPauseObserved = ::cancelPendingDirectPlay,
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
+            onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
             onSongEnded = { songEndedInterceptor?.invoke() == true },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
@@ -96,12 +110,22 @@ class MusicController @Inject constructor(
         playbackScope.launch {
             loveManager.loveListFlow.collect { engine.onFavoriteListChanged() }
         }
+        // Service 内部心跳无法发现自身已被销毁；进程仍在实际播放时检查服务令牌。
+        playbackScope.launch {
+            engine.isPlaying.collectLatest { playing ->
+                if (!playing) return@collectLatest
+                while (isActive) {
+                    delay(30_000L)
+                    serviceCoordinator.ensureStarted("playing_health_check")
+                }
+            }
+        }
     }
 
     /** 供播放页、一起听和播放确认读取当前播放器；MediaSession 由 MusicService 托管 */
     val exoPlayer: ExoPlayer? get() = engine.exoPlayer
     val externalControlPlayer: Player? get() = engine.externalControlPlayer
-    val mediaSession: MediaSession? get() = engine.mediaSession
+    val mediaSession: MediaLibrarySession? get() = engine.mediaSession
 
     // ==================== 状态（直接转发） ====================
 
@@ -120,6 +144,11 @@ class MusicController @Inject constructor(
     val playerEvents: SharedFlow<ExoPlayer> get() = _playerEvents
 
     // ==================== 播放控制 ====================
+
+    fun ensurePlaybackService() {
+        engine.restoreIfPossible()
+        serviceCoordinator.ensureStarted("app_foreground")
+    }
 
     fun isPlayListSource(sourceId: String): Boolean = playlistManager.sourceId == sourceId
 
@@ -178,7 +207,10 @@ class MusicController @Inject constructor(
             ?.let { target -> playableSongs.indexOfFirst { it.type == target.type && it.id == target.id } }
             ?.takeIf { it >= 0 }
             ?: 0
+        val generation = ++replacementGeneration
+        replacementPending = true
         playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId) { result ->
+            if (generation == replacementGeneration) replacementPending = false
             when (result) {
                 is PlaylistSetResult.Applied -> {
                     engine.persistState(force = true)
@@ -270,7 +302,7 @@ class MusicController @Inject constructor(
             throw error
         } catch (error: Throwable) {
             error.printStackTrace()
-            if (autoPlay) engine.handlePlaybackRequestFailure()
+            if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
             false
         } finally {
             synchronized(playJobLock) {
@@ -286,11 +318,21 @@ class MusicController @Inject constructor(
         }
     }
 
-    fun removeFromPlayList(songInfo: SongInfo) = playlistManager.removeFromPlayList(songInfo)
+    fun removeFromPlayList(songInfo: SongInfo) {
+        if (currentSong.value?.let { it.type == songInfo.type && it.id == songInfo.id } == true) engine.cancelCommentVoice()
+        playlistManager.removeFromPlayList(songInfo)
+    }
 
-    fun clearPlayList() = playlistManager.clearPlayList(engine.getStateStore())
+    fun clearPlayList() {
+        engine.invalidatePendingMediaRefresh()
+        engine.cancelCommentVoice()
+        replacementPending = false
+        playlistManager.clearPlayList(engine.getStateStore())
+    }
 
     // ==================== 进度 ====================
+
+    fun currentSmoothPositionMs(): Long = engine.currentSmoothPositionMs()
 
     fun seekToProgress(progress: Int) = engine.seekToProgress(progress)
 
@@ -315,6 +357,7 @@ class MusicController @Inject constructor(
 
     fun release() {
         cancelPendingDirectPlay()
+        playbackScope.coroutineContext[Job]?.cancel()
         playlistManager.release()
         engine.release()
     }

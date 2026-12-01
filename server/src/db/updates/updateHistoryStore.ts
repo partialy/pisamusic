@@ -1,4 +1,5 @@
 import type { DbTransaction } from "../core/types";
+import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 import {
   DESKTOP_UPDATE_PLATFORM,
@@ -319,6 +320,7 @@ export async function publishUpdate(
       });
     }
   });
+  invalidateAppConfigCache();
   return item;
 }
 
@@ -410,6 +412,9 @@ export async function updatePublishedUpdate(
       }
     }
   });
+  if (shouldSyncCurrent) {
+    invalidateAppConfigCache();
+  }
 
   const updated = (await readUpdateHistory()).find((item) => item.id === historyId);
   if (!updated) throw new Error("发布记录更新失败");
@@ -464,7 +469,7 @@ export async function prepareUpdateHistoryDeletion(
 
 export async function completeUpdateHistoryDeletion(historyId: string, fileIds: string[]): Promise<FileRecordInfo[]> {
   const db = getAppDb();
-  return await db.transaction(async (tx) => {
+  const deletedFiles = await db.transaction(async (tx) => {
     const history = await readUpdateHistory(tx);
     const target = history.find((item) => item.id === historyId);
     if (!target) throw new Error("发布记录不存在");
@@ -473,16 +478,18 @@ export async function completeUpdateHistoryDeletion(historyId: string, fileIds: 
     }
 
     const now = Date.now();
-    const deletedFiles: FileRecordInfo[] = [];
+    const deleted: FileRecordInfo[] = [];
     for (const fileId of new Set(fileIds)) {
       const file = await readFileRecordByIdWithDb(tx, fileId);
       if (!file || file.status === "deleted") continue;
-      deletedFiles.push(await deleteFileRecordAndCleanupReferencesWithDb(tx, fileId, now));
+      deleted.push(await deleteFileRecordAndCleanupReferencesWithDb(tx, fileId, now));
     }
     await removeFileReferences(tx, (ref) => ref.type === "history" && ref.id === historyId);
     await tx.execute("UPDATE update_history SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [now, historyId]);
-    return deletedFiles;
+    return deleted;
   });
+  invalidateAppConfigCache();
+  return deletedFiles;
 }
 
 export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistoryItem, createdAt = Date.now()): Promise<void> {

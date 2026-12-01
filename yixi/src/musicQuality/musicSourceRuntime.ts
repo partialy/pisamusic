@@ -10,7 +10,9 @@ export type AllSongSource =
   | "qianqian"
   | "fivesing"
   | "bilibili"
-  | "apple";
+  | "apple"
+  | "jamendo"
+  | "joox";
 
 export type OnlineMusicSource = Exclude<AllSongSource, "local">;
 export type TrialMusicSource =
@@ -20,7 +22,9 @@ export type TrialMusicSource =
   | "qianqian"
   | "fivesing"
   | "bilibili"
-  | "apple";
+  | "apple"
+  | "jamendo"
+  | "joox";
 export type MusicServiceSource = "kw" | TrialMusicSource;
 export type MusicCapability =
   | "search"
@@ -30,7 +34,14 @@ export type MusicCapability =
   | "lyrics"
   | "favorite"
   | "playlist"
-  | "share";
+  | "share"
+  | "playlistSearch"
+  | "playlistTracks"
+  | "playlistParse"
+  | "playlistRecommended"
+  | "playlistCategories"
+  | "playlistCategory"
+  | "accountLogin";
 
 export type BootstrapUserPermissions = {
   downloadEnabled: boolean;
@@ -69,6 +80,7 @@ export type BootstrapMusicService = {
 };
 
 export type BootstrapConfigLike = {
+  playbackQuality?: { nonVipQualityCount?: number };
   endpoints?: Record<string, string>;
   musicService?: BootstrapMusicService;
   musicSources?: BootstrapMusicSources;
@@ -88,6 +100,8 @@ export const ALL_SONG_SOURCES: readonly AllSongSource[] = [
   "fivesing",
   "bilibili",
   "apple",
+  "jamendo",
+  "joox",
 ];
 
 export const TRIAL_MUSIC_SOURCES: readonly TrialMusicSource[] = [
@@ -98,6 +112,8 @@ export const TRIAL_MUSIC_SOURCES: readonly TrialMusicSource[] = [
   "fivesing",
   "bilibili",
   "apple",
+  "jamendo",
+  "joox",
 ];
 
 export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
@@ -105,13 +121,8 @@ export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
   ...TRIAL_MUSIC_SOURCES,
 ];
 
-export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly AllSongSource[] = [
-  "kg",
-  "qq",
-  "wy",
-  "kw",
-  "cloud",
-];
+export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly OnlineMusicSource[] =
+  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local");
 
 export const MIGU_EXTRA_KEYS = [
   "content_id",
@@ -140,6 +151,8 @@ export const MUSIC_SOURCE_TAG_META: Record<
   fivesing: { shortLabel: "5", label: "5sing", color: "#AC92CB" },
   bilibili: { shortLabel: "B", label: "哔哩哔哩", color: "#DD85AE" },
   apple: { shortLabel: "A", label: "Apple Music", color: "#DE717A" },
+  jamendo: { shortLabel: "JM", label: "Jamendo", color: "#7C6AC8" },
+  joox: { shortLabel: "JX", label: "JOOX", color: "#159B72" },
 };
 
 export function isAllSongSource(source: string | null | undefined): source is AllSongSource {
@@ -183,13 +196,31 @@ export function canMusicSource(
   localMode = false,
 ): boolean {
   if (!source) return false;
+  if (capability === "accountLogin") {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    return source === "qq" && !localMode && cfg?.enabled === true && cfg.capabilities?.includes(capability) === true;
+  }
+  if (capability.startsWith("playlist") && capability !== "playlist") {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    if (capability === "playlistCategories" || capability === "playlistCategory") {
+      if (!["kg", "wy", "qq"].includes(source) || localMode) return false;
+      if ((source === "kg" || source === "wy") && !bootstrap?.musicSources) return true;
+      return cfg?.enabled === true && Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+    }
+    return !localMode && isMusicServiceSource(source) && cfg?.enabled === true &&
+      Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+  }
   if (source === "local") {
     return capability === "play" || capability === "favorite" || capability === "playlist";
   }
   if (capability === "download" && bootstrap?.userPermissions?.downloadEnabled === false) {
     return false;
   }
-  if (source === "cloud") return true;
+  if (source === "cloud") {
+    if (capability !== "play" && capability !== "download") return true;
+    const cfg = bootstrap?.musicSources?.sources?.cloud;
+    return !cfg || (Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability));
+  }
   if (localMode && capability !== "favorite" && capability !== "playlist") {
     return false;
   }
@@ -211,6 +242,8 @@ export function canMusicSource(
     case "fivesing":
     case "bilibili":
     case "apple":
+    case "jamendo":
+    case "joox":
       return false;
     case "qq":
     case "soda":
@@ -226,6 +259,18 @@ export function canMusicSource(
     default:
       return false;
   }
+}
+
+/** The old share capability continues to govern existing playlist sharing only. */
+export function canShareOnlineSong(
+  source: string | null | undefined, id: string,
+  bootstrap?: BootstrapConfigLike | null, localMode = false,
+): boolean {
+  if (!isAllSongSource(source) || source === "local" || !id.trim() || localMode) return false;
+  if (source === "cloud") return true;
+  const matrix = bootstrap?.musicSources;
+  if (matrix) return matrix.sources?.[source]?.enabled === true;
+  return canMusicSource(source, "play", bootstrap, localMode);
 }
 
 export function getMusicSourceTrialLabel(
@@ -318,6 +363,10 @@ export function sanitizeMusicServiceExtra(
 }
 
 export function musicServiceMediaHeaders(source: string | null | undefined, url: string): Record<string, string> {
+  if (source === "joox") {
+    try { const host = new URL(url).hostname; if (host === "hk.stream.music.joox.com" || host === "ak-hk.stream.music.joox.com") return { Referer: "https://www.joox.com/" }; } catch {}
+    return {};
+  }
   if (source !== "bilibili" || !url) return {};
   try {
     const host = new URL(url).hostname.toLowerCase();

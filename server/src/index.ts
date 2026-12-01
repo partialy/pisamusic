@@ -8,6 +8,8 @@ import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { configManager } from "./config/configManager";
+import { migrateMusicLinkConfig } from "./services/musicSourcesService";
+import { invalidateAppConfigCache } from "./services/appConfigCache";
 import { readPlaintextPaths } from "./db/configStore";
 import { logInterceptor } from "./interceptor/logInterceptor";
 import { encryptionMiddleware, setPlaintextPaths } from "./middleware/encryption";
@@ -21,15 +23,19 @@ import { authRouter } from "./routes/auth";
 import { checkinRouter } from "./routes/checkin";
 import { cloudMusicRouter } from "./routes/cloudMusic";
 import { configRouter } from "./routes/config";
+import { businessApiRouter } from "./routes/businessApi";
+import { BUSINESS_API_PREFIX } from "./routes/businessApiRegistry";
 import { deviceRouter } from "./routes/device";
 import { feedbackRouter } from "./routes/feedback";
 import { faultReportsRouter } from "./routes/faultReports";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
 import { messagesRouter } from "./routes/messages";
+import { musicCredentialsRouter } from "./routes/musicCredentials";
 import { musicLinksRouter } from "./routes/musicLinks";
 import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/cache";
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
+import { startMusicLinkLogCleanup, stopMusicLinkLogCleanup } from "./services/musicLinks/logAdmin";
 import { startMusicLinkStatsFlusher } from "./services/musicLinks/stats";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
@@ -38,6 +44,10 @@ import { syncRouter } from "./routes/sync";
 import { webMusicRouter } from "./routes/webMusic";
 import { fail } from "./types/response";
 import { closeStaleActiveRoomRecords } from "./db/listenTogetherHistoryStore";
+import { ScheduledTaskStore } from "./db/scheduledTaskStore";
+import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
+import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
+import { taskHandlers } from "./services/scheduledTasks/handlers";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
 import { installationGate } from "./middleware/installation";
@@ -122,17 +132,21 @@ app.use(
   }),
 );
 
+const faultReportBodyLimit = process.env.HTTP_FAULT_REPORT_BODY_LIMIT?.trim() || "5mb";
+const jsonBodyLimit = process.env.HTTP_JSON_BODY_LIMIT?.trim() || "1mb";
+
 app.use(
   "/api/fault-reports",
-  express.json({ limit: configManager.get("http.faultReportBodyLimit", "5mb") }),
+  express.json({ limit: faultReportBodyLimit }),
 );
-app.use(express.json({ limit: configManager.get("http.jsonBodyLimit", "1mb") }));
+app.use(express.json({ limit: jsonBodyLimit }));
 app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "release-query", getPolicy: () => ({ paths: ["/api/config/releases/history", "/api/config/releases/detail"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "redemption-redeem", getPolicy: () => ({ paths: ["/api/redemption-codes/redeem"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(createIpRateLimitMiddleware({ group: "checkin-submit", getPolicy: () => ({ paths: ["/api/checkin"], windowSeconds: 60, maxRequests: 20 }) }));
+app.use(createIpRateLimitMiddleware({ group: "music-credential-contribute", getPolicy: () => ({ paths: ["/api/music-credentials/contribute"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 
@@ -217,6 +231,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/setup", setupRouter);
 app.use("/api/config", configRouter);
+app.use(BUSINESS_API_PREFIX, businessApiRouter);
 app.use("/api/app-share", appShareRouter);
 app.use("/api/announcements", announcementsRouter);
 app.use("/api/analytics", analyticsRouter);
@@ -232,6 +247,7 @@ app.use("/api/listening", listeningRouter);
 app.use("/api/messages", messagesRouter);
 app.use("/api/shares", sharesRouter);
 app.use("/api/song-downloads", songDownloadsRouter);
+app.use("/api/music-credentials", musicCredentialsRouter);
 app.use("/api/music/v2", musicLinksRouter);
 app.use("/api/redemption-codes", redemptionRouter);
 app.use("/api/checkin", checkinRouter);
@@ -296,11 +312,20 @@ async function bootstrap(): Promise<void> {
   await validateDatabaseSwitch(db);
   await initializeInstallation();
   await bindOperationDatabase(db);
+  const scheduler = new ScheduledTaskScheduler(new ScheduledTaskStore(db), taskHandlers(db));
+  registerQuiesceHook(() => scheduler.stop());
+  registerQuiesceHook(stopFaqImageCleanup);
+  httpServer.once("close", () => { void stopFaqImageCleanup(); });
+  httpServer.once("close", () => { void scheduler.stop(); });
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
     await configManager.initialize();
+    await migrateMusicLinkConfig();
+    invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
+    scheduler.start();
+    startFaqImageCleanup();
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
   };
   registerResumeHook(resumeBusiness);
@@ -310,6 +335,8 @@ async function bootstrap(): Promise<void> {
   startMusicLinkCache();
   startMusicLinkCleanup();
   startMusicLinkStatsFlusher();
+  startMusicLinkLogCleanup();
+  httpServer.once("close", stopMusicLinkLogCleanup);
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {

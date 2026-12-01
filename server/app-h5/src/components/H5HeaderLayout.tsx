@@ -33,6 +33,7 @@ type H5HeaderLayoutProps = {
   alwaysCompactHeader?: boolean;
   scrollFadeThreshold?: number;
   stickySlot?: ReactNode | ((stuck: boolean) => ReactNode);
+  onBack?: () => void;
   children: ReactNode;
 };
 
@@ -47,6 +48,7 @@ export default function H5HeaderLayout({
   alwaysCompactHeader = false,
   scrollFadeThreshold = 44,
   stickySlot,
+  onBack,
   children,
 }: H5HeaderLayoutProps) {
   const navigate = useNavigate();
@@ -129,6 +131,7 @@ export default function H5HeaderLayout({
       : "1px solid transparent";
 
   const handleBack = () => {
+    if (onBack) { onBack(); return; }
     requestHostBackOrClose(canRouterBack, () => navigate(-1));
   };
 

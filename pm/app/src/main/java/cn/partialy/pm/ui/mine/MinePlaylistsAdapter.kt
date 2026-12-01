@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LocalPlaylistDetailActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
+import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.databinding.ItemMinePlaylistRowBinding
 import cn.partialy.pm.model.CollectedPlaylist
@@ -91,6 +92,7 @@ class MinePlaylistsAdapter(
                             storageType = item.type,
                         )
                     }
+                    else -> MusicServicePlaylistDetailActivity.start(ctx, item.type.toCanonicalSource(), item.id, item.name, item.cover, item.intro, n)
                 }
             }
 

@@ -1,0 +1,103 @@
+import type { DbClient } from "../../db/core/types";
+import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
+import type { GatewaySignConfig } from "../gatewaySigner";
+import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
+import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
+import { neteaseRequestCookie, parseCookie } from "./cookie";
+import { CredentialPool, type CredentialSource } from "./pool";
+
+const pool = new CredentialPool();
+const MAX_ATTEMPTS = 2;
+type AttemptOutcome = "success" | "failure" | "invalid" | "cooldown";
+const SENSITIVE_COOKIE_KEYS = new Set([
+  "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token",
+  "migu_music_sid", "5sing_auth", "access_token",
+]);
+
+function isMusicServiceSource(source: CredentialSource): boolean {
+  return source !== "kg" && source !== "wy";
+}
+
+function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<typeof readCredentialSettings>>) {
+  switch (source) {
+    case "kg": return settings.kgMode;
+    case "wy": return settings.wyMode;
+    case "qq": return settings.qqMode;
+    case "migu": return settings.miguMode;
+    case "fivesing": return settings.fivesingMode;
+    case "qianqian": return settings.qianqianMode;
+  }
+}
+
+function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOutcome {
+  // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
+  const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
+  if (source === "wy" && Number(body.code) === 301) return "invalid";
+  if (reply.status === 429) return "cooldown";
+  const data = body.data;
+  const hasUrl = (v: unknown) => typeof v === "string" && !!v || Array.isArray(v) && v.some(item => typeof item === "string" && !!item);
+  const media = isMusicServiceSource(source)
+    ? body.success !== false && (body.code == null || [0, 200].includes(Number(body.code))) && hasUrl(data)
+    : source === "wy"
+      ? Number(body.code) === 200 && Array.isArray(data) && data.some(item => item && hasUrl(item.url))
+      : Number(body.error_code ?? 0) === 0 && (hasUrl(body.url) || hasUrl(body.backupUrl) || !!(data && typeof data === "object" && hasUrl((data as Record<string, unknown>).url)));
+  return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
+}
+
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, body?: string, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+  const store = new MusicCredentialStore(db);
+  const [settings, rows] = await Promise.all([readCredentialSettings(db), store.list(source)]);
+  const mode = modeForSource(source, settings);
+  const available = pool.candidates(source, rows.map(row => ({
+    id: row.id, source: row.source, enabled: Boolean(row.enabled), status: row.status,
+    priority: Number(row.priority), cooldownUntil: row.cooldown_until === null ? null : Number(row.cooldown_until),
+  })), mode);
+  const candidates = credentialId ? available.filter(item => item.id === credentialId) : available;
+  if (credentialId && !candidates.length) throw new MusicLinkError(409, "指定凭据不可用");
+  const makeCookie = (raw?: string) => source === "wy"
+    ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
+    : raw;
+  const musicService = isMusicServiceSource(source);
+  const requestOptions = musicService ? { method: "POST" as const, body, sendUpstreamKey: false } : {};
+  let previous: MusicLinkResponse | undefined;
+  for (const candidate of candidates.slice(0, MAX_ATTEMPTS)) {
+    pool.markAttempt(source, candidate.id);
+    let secret;
+    try { secret = await store.readSecret(candidate.id); }
+    catch { throw new MusicLinkError(503, "音源凭据无法解密，请检查服务端配置"); }
+    if (!secret || !secret.row.enabled || secret.row.status === "invalid") continue;
+    if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
+    let reply;
+    const started=Date.now();
+    try { reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(secret.cookie), fetcher }); }
+    catch (error) {
+      observe?.({credentialId:candidate.id,outcome:'failure',durationMs:Date.now()-started});
+      await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
+      throw error;
+    }
+    const result = outcome(source, reply);
+    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
+    await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
+    const safeBody = publicProxyBody(reply.body);
+    if (musicService) {
+      const serialized = JSON.stringify(safeBody) ?? "";
+      if (parseCookie(secret.cookie).some(({name,value}) => SENSITIVE_COOKIE_KEYS.has(name.toLowerCase()) && value.length >= 8 && serialized.includes(value))) throw new MusicLinkError(502, "音源返回不安全的响应");
+    }
+    const safe = { status: reply.status, body: safeBody, credentialId: secret.row.id };
+    if (result !== "invalid" && result !== "cooldown") return safe;
+    previous = safe;
+  }
+  if (credentialId) {
+    if (previous) return previous;
+    throw new MusicLinkError(409, "指定凭据不可用");
+  }
+  if (previous && (previous.status === 429 || candidates.length > MAX_ATTEMPTS)) return previous;
+  // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
+  const started=Date.now();
+  try {
+    const reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(), fetcher });
+    observe?.({credentialId:null,outcome:outcome(source,reply),status:reply.status,durationMs:Date.now()-started});
+    return { status: reply.status, body: publicProxyBody(reply.body) };
+  } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }
+}

@@ -12,16 +12,21 @@
 - 构建产物输出到 `server/web-admin/`，已忽略，不提交。不要恢复旧 `build:web`、`deploy:web` 或复制到 `server/web/` 的流程。
 - 页面、业务组件、状态与请求按职责拆分；不在页面复制加密、鉴权或服务端业务规则。
 
+## 中文界面规范
+
+- 所有面向管理员的标题、字段标签、占位提示、枚举显示、校验错误、操作反馈及空状态默认使用简体中文；禁止直接展示协议键名或英文异常作为普通界面文案。协议 URI、JSON、ID、品牌、日志及技术详情保留原值，仅在明确的技术预览或调试区域显示。
+- 统一动作编辑器从 shared/pm-action/schema.json 读取中文 label、placeholder 和枚举显示，新增字段必须同步填写；生成器校验中文元数据，不允许回退为英文键名。服务端动作校验错误使用中文，错误码及参数值仍保持原协议。
+
 ## 管理功能约束
 
 - 菜单与页面结构（2026-11-29 起）采用三级：一级分组 → 二级子组 → 页面。顶层入口为「仪表盘 / 接口文档 / 任务中心」，一级分组为「用户与账号 / 内容与资源 / 运营与增长 / 数据与监测 / 系统与安全」。分组、子组与路由统一定义在 `src/router/adminRoutes.tsx`，菜单渲染在 `src/layouts/AdminLayout.tsx`，路由挂载在 `src/App.tsx`；新增页面必须同步三处。
-- 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、下载配额策略 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
+- 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`）；下载与使用（歌曲下载 `/song-downloads`）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
 - 系统与安全：应用基础（应用可用性 `/system/availability`、邮件服务 `/system/email`、启动与更新 `/system/bootstrap`、反馈表单配置 `/system/feedback-form`、发现页配置 `/system/discover`）；网关与安全（网关与端点 `/system/gateway`、加密白名单 `/encryption`、加密解密工具 `/decrypt-tool`）；运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、数据迁移 `/database-migration`）。
 - 任务中心 `/tasks` 聚合网盘上传与版本发布队列，右下角悬浮状态条保留且共用同一 Context。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
-- 「内容与资源 → 资源与文件 → 缓存管理」（`/music-cache`，页面 `MusicCacheManagementPage.tsx` + `components/musicCache/`）集中管理取链缓存。顶部为缓存策略：默认热点 TTL 10 分钟、KG 持久化刷新 7 天，音源覆盖留空继承默认值，网盘可独立设置；配置仍随音源保存接口 `PUT /api/admin/music-sources` 提交，因此保存时会带上完整音源配置与 `revision`，版本冲突按 409 提示。中部为统计图表：命中率与取链趋势（24 小时按小时、7 天按 6 小时、30 天按天）、分音源命中率、累计 Top 10；统计口径只含进入缓存流程的取链请求，直链探测通过才计为命中，未命中即触发一次真实取链。底部为内存缓存明细：一次拉取当前进程全部条目（含尚未命中的新写入）后前端分页，支持搜索、单条失效、多选删除与全部清空，删除会同时清理进程内存、Redis 共享层与 `music_link_cache` 持久层；多实例部署时列表只反映当前实例，Redis 键数量为 SCAN 概览值（上限 5000，60 秒缓存）。
+- 「内容与资源 → 资源与文件 → 缓存管理」（`/music-cache`，页面 `MusicCacheManagementPage.tsx` + `components/musicCache/`）集中管理取链缓存。顶部为缓存策略（含 KG 持久化开关、手动 DFID、额外可信媒体主机）：默认热点 TTL 10 分钟、KG 持久化刷新 7 天，音源覆盖留空继承默认值，网盘可独立设置；配置仍随音源保存接口 `PUT /api/admin/music-sources` 提交，因此保存时会带上完整音源配置与 `revision`，版本冲突按 409 提示。中部为统计图表：命中率与取链趋势（24 小时按小时、7 天按 6 小时、30 天按天）、分音源命中率、累计 Top 10；统计口径只含进入缓存流程的取链请求，直链探测通过才计为命中，未命中即触发一次真实取链。底部为内存缓存明细：一次拉取当前进程全部条目（含尚未命中的新写入）后前端分页，支持搜索、单条失效、多选删除与全部清空，删除会同时清理进程内存、Redis 共享层与 `music_link_cache` 持久层；多实例部署时列表只反映当前实例，Redis 键数量为 SCAN 概览值（上限 5000，60 秒缓存）。
 - 音源配置页只保留「缓存管理」跳转入口，不再内嵌缓存策略与统计弹窗。
 - 网盘签名音频按当前资产版本缓存，可独立覆盖通用 TTL，统计显示为「网盘」。
 
@@ -42,7 +47,7 @@
 - “验证码记录”位于「用户与账号 → 账号治理」，支持多维筛选、分页和删除；保留 email / phone、用途与发送 / 验证 / 过期 / 失败状态语义。
 - 反馈管理使用 `pending`（进行中）/ `replied`（已回复）/ `processed`（已关闭）三态：`replied` 只能由一次性回复动作产生，`PATCH /status` 只接受 `pending` / `processed`；已回复记录不可恢复为进行中。详情页支持回复文字 + 最多 9 张回复图（七牛三段式、单张 10MB），关闭已回复记录前必须提示「用户不再收到回复提醒」。类型文案与筛选项读取「反馈表单配置」，未知类型回落原始值；列表不再展示联系方式，详情保留历史只读。故障页支持 Android `play_url`、PC `desktop_network` 与崩溃 `app_crash` 筛选、详情、JSON / ZIP 导出和级联删除。
 - 一起听后台支持在线 / 历史列表详情与在线房间安全解散，不影响普通用户接口契约。专属消息硬删除不提供客户端撤回语义；公告停用不删除历史及回执。
-- 「系统公告」支持按手机端 / PC / 全部平台和 App 版本投放。当前版本在保存时锁定发布版本，常规编辑保留快照，可手动重新选择。新公告为 V2，V1 使用新增选项时先确认升级。列表与预览显示投放条件、等待时间与前往动作，正文编辑器支持文字颜色、斜体和高亮块 App 页面跳转。共享规则见[跨模块契约](../../agents/CROSS_MODULE.md)。
+- 「系统公告」支持按手机端 / PC / 全部平台和 App 版本投放。当前版本在保存时锁定发布版本，常规编辑保留快照，可手动重新选择。新公告统一为投放协议 V3 / 内容 Schema v2，历史记录由服务端迁移，不支持旧动作模型。列表与预览显示投放条件、等待时间与前往动作，正文编辑器支持文字颜色、斜体和高亮块 App 页面跳转。共享规则见[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 邮件 provider 默认含 `aliyun / 阿里云`、`resend / Resend`。端点批量替换只修改 hostname，保留协议、端口、路径，替换后仍须“保存端点”。
 - 「内容与资源 → 资源与文件 → 音源配置」（`/music-sources`）管理外部音源启用、试运行、能力矩阵和地址，含千千、5sing、哔哩哔哩、Apple Music 和预留的 Spotify，支持公共 music-service 地址继承、逐源覆盖、酷我 W/WN 搜索独立开关，两者统一通过 WN 取链。展开音源行可设置单音源试运行标签文案，清空即恢复默认，PM 只在试运行开启时显示。能力矩阵下方的音质目录按音源逐行排列（网易云拆分为 `WY1（数字取值）` 与 `WY2（字母取值）` 两行编辑，保存后下发仍合并为 `wy`），档位表头统一为 `第1档`~`第N档`，每档分“显示 / 取值”两列，横向滚动时固定音源列，提供半填/非法取值即时错误高亮，跟随页面顶部的“保存音源配置”提交。支持扩展音质的音源可在空白档同时填入显示名称与取值，清空两项即可移除新增档。修改地址时显示差异并复用域名替换表单。系统与安全 → 网关与安全 → 网关与端点只保留网关签名配置（Secret / as），不再提供通用端点的单项编辑；音源地址的批量域名替换仍在音源配置页。
 - 服务发现的 API / realtime 地址须为纯 origin，仅 HTTPS（开发 localhost 可用 HTTP），不带认证信息、路径、query 或 hash；更新 feed 可含路径，但必须是无认证信息、query、hash 的 HTTPS URL，后端保存时也须校验。
@@ -50,9 +55,11 @@
 - 动态配置支持 `html / string / number / url / object_array / string_array`。对象数组逐个对象填写键和字符串值，字符串数组逐项填写单个输入框，由表单编码为 JSON 文本提交。`gain_method` 对象使用「显示状态」下拉框设置 `enable`，字段见[公开读取接口](../apidoc/config/getDynamicConfig.md#提升配额获取方式)。运行时策略通过 `/api/admin/runtime-config` 维护。听歌等级配置按 `expectedVersion` 乐观并发整组提交，区间规则查阅[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 「用户与账号 → 权限与配额」拆为「下载权限」（`/download-permissions`，页面 `src/pages/users/DownloadPermissionsPage.tsx` + `components/userPermissions/UserDownloadPermissionsTab.tsx`）与「下载配额策略」（`/download-quota`，页面 `src/pages/users/DownloadQuotaPage.tsx` + `components/songDownloads/TierPoliciesSection.tsx`）：前者支持全局下载权限一键开启/关闭（默认开启，不清空已有单独配置；禁止时覆盖含网盘在内的所有音源）及按账号分页筛选/批量设置三态（`inherit` / `allow` / `deny`）；后者维护四档配额与单次批量下载上限。原 `/user-permissions` 路由已废弃。
 - 「数据与监测 → 下载与使用 → 歌曲下载」（`/song-downloads`，页面 `SongDownloadsPage.tsx`）提供下载概览与 Recharts 趋势、Top 排行、用户/设备下载流水及配额用量明细列表（四档配额与单次批量下载上限策略配置已迁移至「用户与账号 → 权限与配额 → 下载配额策略」，用量列表与单/批量覆盖弹窗仍保留在本页），Top 排行和下载流水均可按 QQ、汽水、咪咕、千千、5sing 和哔哩哔哩筛选。支持多选 Modal 与列表多选批量配置。「用户与账号 → 账号治理 → VIP 批量运营」（`/vip-operations`，页面 `VipOperationsPage.tsx` + `components/users/AdminUserPicker.tsx`）选人与策略平铺在同一页面、不再套弹窗：第一步在用户列表内搜索（用户名 / 邮箱 / 用户 ID）并勾选，服务端分页、跨页保留勾选，列表直接显示当前 VIP 状态；第二步叠加时间与升档，提交前用确认框汇总人数与策略，不再要求手工粘贴邮箱或 ID。用户编辑弹窗隐藏 VIP 档位选择；「运营与增长 → 增长活动 → 兑换码管理」（`/redemption-codes`，页面 `RedemptionCodesPage.tsx` + `components/redemption/RedemptionCodeTable.tsx`）支持按批次命名与聚合管理（左栏批次列表、右栏批次内码分页与搜码定位）及「全部兑换码」直查切换、批量停用与删除（已使用码禁止删除、已核销完锁定状态），以及核销流水查询。
-- 「运营与增长 → 客户端展示 → 侧栏菜单」（`/sidebar-menus`，页面 `SidebarMenuManagementPage.tsx`）维护手机端侧栏【内置入口控制】（`import_playlists`、`link_import`、`sleep_timer`、`theme` 的显隐、名称覆盖与图标）、【横栏区块】（有序多区块 `listSections`，支持标题或自动分割线）、【宫格入口】（默认三列、可选四列，手机侧栏可选顶部或底部位置，桌面从顶栏打开），支持七牛图片直传 `usageType='sidebar-menu-icon'` / HTTPS 图片 / SVG 源码 / 预置图标、文字/一次性红点/常驻红点及版本号重置，以及 `web` / `fullscreen_web` / `app_action`（13 项 App 原生页面或功能跳转）；右侧 `SidebarMenuPreview.tsx` 对齐最新客户端样式（底部「设置/扫码/反馈」吸底栏、无阴影列表与当前宫格列数）实时预览。
+- 「运营与增长 → 客户端展示 → 侧栏菜单」（`/sidebar-menus`，页面 `SidebarMenuManagementPage.tsx`）维护手机端侧栏【内置入口控制】（`import_playlists`、`link_import`、`sleep_timer`、`theme` 的显隐、名称覆盖与图标）、【横栏区块】（有序多区块 `listSections`，支持标题或自动分割线）、【宫格入口】（默认三列、可选四列，手机侧栏可选顶部或底部位置，桌面从顶栏打开），支持七牛图片直传 `usageType='sidebar-menu-icon'` / HTTPS 图片 / SVG 源码 / 预置图标、文字/一次性红点/常驻红点及版本号重置，以及统一 ActionBinding 动作配置（支持 Android / PC 独立覆盖）；右侧 `SidebarMenuPreview.tsx` 对齐最新客户端样式（底部「设置/扫码/反馈」吸底栏、无阴影列表与当前宫格列数）实时预览。
 - 「运营与增长 → 客户端展示 → 业务页面」（`/business-pages`，页面 `BusinessPagesPage.tsx` + `BusinessDomainReplaceModal.tsx` + `BusinessPageLinkPicker.tsx`）集中配置 H5 业务域名（`businessPages.domain`）、拉取 `app-h5` 页面清单（优先远程 `{domain}/h5/pages-manifest.json`，不可达回落本地 `web-h5/pages-manifest.json`）、配置 H5 顶栏右上角导航总开关与按页面枚举显隐开关（`businessPages.nav`），通过后台 HMAC 签名令牌 `previewType=admin` 在右侧 iframe 内交互预览真实 H5 页面并切换视口/深浅色/原生顶栏与模拟身份（`guest`/`standard`/`vip`）以及实时联动右上角导航配置，同时支持先预览 Diff 再批量替换侧栏/九宫格、公告、动态配置（`url`）与发现页中的旧业务域名，并在公告、侧栏/九宫格、动态配置与系统发现页表单中提供业务页面快捷选取填入与推荐打开模式自动联动。
 - 「运营与增长 → 增长活动 → 签到管理」（`/checkin`，页面 `CheckinManagementPage.tsx` + `components/checkin/CheckinLogsTab.tsx` + `CheckinConfigTab.tsx`）提供今日/近7天/累计签到与奖励发放统计、多维流水筛选分页，以及总开关、同设备每日限签账号数、规则说明与第 1~7 天循环阶梯奖励（额外下载次数 / VIP 时长 / 两者兼得，联动 `song_download_vip_tiers`）配置。
+
+- 「侧栏菜单」的横栏与宫格入口均支持 item 级「定时红点规则」（2026-11-30）：`SidebarMenuItemModal.tsx` 配置 `badgeRule` 的 `mode`（`off` / `always` / `scheduled`）、`period`（`hourly` / `daily` / `weekly` / `monthly`）与周期内起止分钟，`types/sidebarMenu.ts` 提供默认值与中文摘要，列表展示规则标签；`SidebarMenuPreview.tsx` 按 UTC+8 当前时间对两类入口分别判定并每 60 秒刷新预览。`scheduled` 表示周期起点显示、本周期点击该入口后隐藏、下个周期自动重现，点击消除只与红点自身有关；`always` 常显不消除，`mode=off` 兼容旧 `badgeType`。预览按当前周期显隐，不模拟客户端点击消除状态。字段说明见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
 
 ## 契约维护与验证
 
@@ -73,3 +80,22 @@
 - 普通 JSON 请求使用现有 Admin JWT + AES-GCM `fetchWithAuth`；`multipart/form-data` 上传使用独立 XHR，带 JWT、`x-pm-random`，响应 JSON 仍通过 AES-GCM 解密；备份下载使用二进制响应，不经 JSON 解包。
 - 迁移维护时业务503；覆盖确认须说明目标停写、删除多余记录、先备份及文件资产不复制。`sync/COMPLETED` 恢复源库，`switch/READY_TO_SWITCH` 保持维护；两种引擎均可在无活动任务后确认恢复源库。Admin不改env、不自动切库或重启。
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
+
+- 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；系统与安全 → 运行与数据 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+
+- 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
+
+「系统与安全 → 应用基础 → H5 请求代理」维护全局开关、HTTPS 来源及精确接口权限（GET/POST、凭证模式和查询参数）；保存使用版本检查，新增规则无需客户端发版。优先通过 `/api/admin/system/h5-api-proxy/manifest` 获取可搜索、多选的接口清单，自动填入路径、方法、推荐凭证模式及描述（有查询参数限制时一并填入）；手动填写继续支持旧接口和特殊接口。Manifest 不自动授予权限，保存规则后才生效。「业务页面」每项提供「查看接口」弹窗，读取页面 apiCalls 与 Server 接口清单、当前白名单；支持单条/批量复制及针对已保存 HTTPS 业务域名一键放开。使用版本检查保存，仅添加、启用目标规则或合并同键固定查询值，不修改已有不同鉴权或移除查询限制，不开启代理总开关及已有域名开关；未知接口需手动确认。首次上线必须配置实际来源并启用策略。
+
+- 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。
+
+- 「运营与增长 → 发布与内容 → 常见问题」管理 FAQ 文字/图文、排序、显隐、编辑版本与安全预览；图片直传三阶段和取消回收复用 file_records，文件管理支持 faq-image 且引用中禁止删除。H5 业务页面 FAQ 的查看接口使用既有 Manifest 快捷授权。
+
+- 常见问题页支持手动批量添加（≤5）与单 Markdown 文件导入（UTF-8、≤5MiB、≤99个候选块），严格分隔线/编号标题/html 围栏解析并显示异常行号；共用 FaqBatchEditModal 文字编辑与安全预览。按实际 JSON 字节与数量串行切批，成功项只读，失败项可重试，待确认项使用原 UUID 仅核对；同标签页同安装实例草稿可恢复。原单条图文流程不变。
+
+- 用户管理的用户详情提供「关联设备」「同设备账户」，设备详情提供关联账户与历史注册数量；仅直接共享设备关联，分页返回，不把历史注册次数等同当前关联账户数。注册上限位于「运行策略 → 认证与会话」，验证码记录不展示验证码明文。
+
+- 「内容与资源 → 资源与文件 → 取链日志」（`/music-link-logs`）使用服务端分页与筛选、详情时间线和完整媒体 URL 复制、保留策略、两种历史清理模式（预览后二次确认）；未指定日期默认北京时间今天。缓存管理页新增取链探测开关，保存后生效，默认开启。关闭可能发放失效链接，不改变下载扣次，不影响独立音源健康检测。
+- H5 请求代理页面根据 Server 返回的 allowHttpOrigin 提示开发模式可使用 HTTP/HTTPS 纯 Origin 与端口；正式运行仍仅 HTTPS，勿放宽路径或原生动作权限。
+
+- 音源配置的「歌曲分享」「一起听」是实际接入状态展示，不新增独立能力控制；旧 share 开关标记为「歌单分享（原配置）」以保留既有歌单逻辑，启用、试运行、下载及其他已接入控制不改。Spotify 尚未接入。

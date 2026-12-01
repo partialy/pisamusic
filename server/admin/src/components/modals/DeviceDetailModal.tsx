@@ -12,6 +12,7 @@ import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
 import type { AdminDirectMessagePage, DesktopDeviceInfo, DeviceInfo } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
+import UserDeviceRelationsPanel from "../user/UserDeviceRelationsPanel";
 import UserDirectMessagesPanel from "../user/UserDirectMessagesPanel";
 
 const { Text } = Typography;
@@ -163,17 +164,17 @@ export default function DeviceDetailModal({
               <Descriptions.Item label="SDK 版本">
                 {device.sdkVersion || "-"}
               </Descriptions.Item>
-              <Descriptions.Item label="Version Code">
+              <Descriptions.Item label="版本编号">
                 {device.appVersionCode || "-"}
               </Descriptions.Item>
               <Descriptions.Item label="国家/地区代码">
-                {device.lastCountryCode || "N/A"}
+                {device.lastCountryCode || "未知"}
               </Descriptions.Item>
               <Descriptions.Item label="时区">
-                {device.lastTimezone || "N/A"}
+                {device.lastTimezone || "未知"}
               </Descriptions.Item>
-              <Descriptions.Item label="语言区域 (Locale)">
-                {device.lastLocale || "N/A"}
+              <Descriptions.Item label="语言区域">
+                {device.lastLocale || "未知"}
               </Descriptions.Item>
             </>
           )}
@@ -185,13 +186,17 @@ export default function DeviceDetailModal({
             {formatTimestamp(device.lastActiveAt)}
           </Descriptions.Item>
           <Descriptions.Item label="首次上报 IP">
-            <Text className="font-mono text-xs">{device.firstSeenIp || "N/A"}</Text>
+            <Text className="font-mono text-xs">{device.firstSeenIp || "未知"}</Text>
           </Descriptions.Item>
           <Descriptions.Item label="最近上报 IP">
-            <Text className="font-mono text-xs">{device.lastSeenIp || "N/A"}</Text>
+            <Text className="font-mono text-xs">{device.lastSeenIp || "未知"}</Text>
           </Descriptions.Item>
         </Descriptions>
 
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <h4 className="mb-3 text-xs font-bold text-slate-700">关联账户</h4>
+          <UserDeviceRelationsPanel path={"/api/admin/"+(desktop?"desktop-device":"device")+"/"+encodeURIComponent(device.id)+"/users"} mode="accounts"/>
+        </div>
         {extras.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <h4 className="mb-3 text-xs font-bold text-slate-700">

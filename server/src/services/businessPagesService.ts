@@ -5,6 +5,7 @@ import { configManager } from "../config/configManager";
 import { readAdminUser } from "../db/configStore";
 import { readInstallation } from "../db/installationStore";
 import { getAdminJwtSecret } from "../middleware/requireAdminJwt";
+import { parsePageApiCalls, type H5PageApiCall } from "./businessPageApiMetadata";
 
 export const BUSINESS_DOMAIN_CONFIG_KEY = "businessPages.domain";
 export const BUSINESS_NAV_CONFIG_KEY = "businessPages.nav";
@@ -31,6 +32,7 @@ export type H5PageManifestItem = {
   recommendedShowHeaderBar: boolean;
   supportsMockUser: boolean;
   sortOrder: number;
+  apiCalls?: H5PageApiCall[];
 };
 
 export type BusinessPagesManifestResult = {
@@ -41,6 +43,7 @@ export type BusinessPagesManifestResult = {
   fetchedAt: number;
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 };
 
@@ -187,6 +190,7 @@ export async function saveH5NavConfig(raw: unknown): Promise<H5NavConfig> {
 function parseManifestJson(raw: unknown): {
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -210,17 +214,21 @@ function parseManifestJson(raw: unknown): {
       recommendedShowHeaderBar: entry.recommendedShowHeaderBar === true,
       supportsMockUser: entry.supportsMockUser === true,
       sortOrder: typeof entry.sortOrder === "number" && Number.isFinite(entry.sortOrder) ? entry.sortOrder : idx,
+      apiCalls: parsePageApiCalls(entry.apiCalls),
     }))
     .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const topLevelApiCalls = parsePageApiCalls(obj.apiCalls);
 
   return {
     schemaVersion: typeof obj.schemaVersion === "number" ? obj.schemaVersion : 1,
     basePath: typeof obj.basePath === "string" && obj.basePath.startsWith("/") ? obj.basePath : "/h5",
+    ...(topLevelApiCalls ? { apiCalls: topLevelApiCalls } : {}),
     pages,
   };
 }
 
-function readLocalManifestFile(): { schemaVersion: number; basePath: string; pages: H5PageManifestItem[] } | null {
+function readLocalManifestFile(): { schemaVersion: number; basePath: string; apiCalls?: H5PageApiCall[]; pages: H5PageManifestItem[] } | null {
   const candidates = [
     path.resolve(process.cwd(), "web-h5/pages-manifest.json"),
     path.resolve(__dirname, "../../web-h5/pages-manifest.json"),

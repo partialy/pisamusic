@@ -31,17 +31,7 @@
     </div>
     <div class="info-con">
       <div class="info-title text-line-1" :title="song.name + '-' + sourceDisplayLabel">
-        {{ song.name }}
-        <n-tag
-          style="border-radius: 4px; font-weight: 700;"
-          :color="{
-            textColor: handleTagColor(song.source),
-            borderColor: handleTagColor(song.source),
-            color: 'transparent'
-          }"
-          size="tiny">
-          {{ sourceDisplayLabel }}
-        </n-tag>
+        <SongTitle :name="song.name" :song="song" />
         <n-tag
           v-if="isDisabled"
           style="border-radius: 4px; margin-left: 4px;"
@@ -87,13 +77,14 @@
 </template>
 
 <script lang="ts" setup>
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
 import type { Song } from "@/types/song";
 import { defaultSongCover, formatDuration, getSongCover } from "@/utils/common";
 import { NImage, NButton, NIcon, NTag, NCheckbox } from "naive-ui";
 import { Playing } from "../playList";
 import { AddToPlaylist, CollectIcon, NextPlayIcon, PlayStatic } from "@/icons";
-import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { useCollectStore, useRuntimeConfigStore } from "@/store";
 
 const props = defineProps<{
@@ -170,8 +161,6 @@ const add = () => {
   }
   emit("add", props.song);
 };
-
-const handleTagColor = (source: string) => getSourceTagColor(source);
 
 watch(
   () => props.song.filePath || props.song.urlParam,
@@ -274,6 +263,7 @@ watch(
 
   .info-con {
     flex: 1;
+    min-width: 0;
     height: 100%;
     padding: 0.5rem;
     display: flex;
@@ -281,6 +271,9 @@ watch(
     justify-content: space-between;
 
     .info-title {
+      display: flex;
+      align-items: center;
+      min-width: 0;
       font-size: 1.1rem;
       font-weight: 600;
       color: var(--text-primary);

@@ -2,6 +2,18 @@ import { upgradeMysqlAnnouncements, upgradeSqliteAnnouncements } from "./announc
 import { upgradeMysqlCheckin } from "./checkinMigration";
 import { upgradeMysqlMusicLinkSchema } from "./musicLinkCacheMigration";
 import { upgradeMysqlMusicLinkHourlyStats } from "./musicLinkHourlyStatsMigration";
+import { upgradeMysqlMusicCredentials } from "./musicCredentialMigration";
+import { upgradeMysqlMusicCredentialsV24, upgradeSqliteMusicCredentialsV24 } from "./musicCredentialContributeMigration";
+import { upgradeMysqlSongPlayback } from "./songPlaybackMigration";
+import { songPlaybackTableNames } from "./mysql/songPlayback";
+import { authGuardTableNames } from './mysql/authGuard';
+import { upgradeMysqlMusicLinkLogs } from './musicLinkLogsMigration';
+import { upgradeMysqlAuthGuard } from './authGuardMigration';
+import { faqTableNames } from "./mysql/faqItems";
+import { upgradeMysqlFaqItems } from "./faqMigration";
+import { upgradeMysqlScheduledTasks } from "./scheduledTaskMigration";
+import { scheduledTaskTableNames } from "./mysql/scheduledTasks";
+import { musicCredentialTableNames, musicCredentialTables, musicCredentialTablesV18 } from "./mysql/musicCredentials";
 import { upgradeMysqlFeedback, upgradeSqliteFeedback } from "./feedbackMigration";
 import { upgradeMysqlFeedbackReply } from "./feedbackReplyMigration";
 import { validatePlaylistCoverSchema } from "./playlistCoverValidation";
@@ -21,19 +33,36 @@ import { MYSQL_TABLES } from "./mysql/tables";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 24;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV23 = MYSQL_TABLES.map(table => {
+  if (table.name !== "music_source_credentials") return table;
+  return musicCredentialTablesV18.find(item => item.name === "music_source_credentials") ?? table;
+});
+export const schemaFingerprintV23 = createHash("sha256").update(JSON.stringify({ tables: tablesV23, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV22 = tablesV23.filter(table => table.name !== 'music_link_logs');
+export const schemaFingerprintV22 = createHash('sha256').update(JSON.stringify({ tables: tablesV22, archives: MYSQL_ARCHIVE_TABLES })).digest('hex');
+const tablesV21 = tablesV22.filter(table => !authGuardTableNames.includes(table.name));
+export const schemaFingerprintV21 = createHash("sha256").update(JSON.stringify({ tables: tablesV21, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV20 = tablesV21.filter(table => !faqTableNames.includes(table.name));
+export const schemaFingerprintV20 = createHash("sha256").update(JSON.stringify({ tables: tablesV20, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV19 = tablesV20.filter(table => !songPlaybackTableNames.includes(table.name));
+const schemaFingerprintV19 = createHash("sha256").update(JSON.stringify({ tables: tablesV19, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV18 = tablesV19.filter(table => !scheduledTaskTableNames.includes(table.name));
+const schemaFingerprintV18 = createHash("sha256").update(JSON.stringify({ tables: tablesV18, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV17 = tablesV18.filter(table => !musicCredentialTableNames.includes(table.name));
+const schemaFingerprintV17 = createHash("sha256").update(JSON.stringify({ tables: tablesV17, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV12 = createHash("sha256").update(JSON.stringify({
-  tables: MYSQL_TABLES.filter(table => !["music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
+  tables: tablesV17.filter(table => !["music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
 })).digest("hex");
 const schemaFingerprintV13 = createHash("sha256").update(JSON.stringify({
-  tables: MYSQL_TABLES.filter(table => !["music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
+  tables: tablesV17.filter(table => !["music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
 })).digest("hex");
 const schemaFingerprintV14 = createHash("sha256").update(JSON.stringify({
-  tables: MYSQL_TABLES.filter(table => !["music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
+  tables: tablesV17.filter(table => !["music_download_plans", "music_link_cache_stats_hourly"].includes(table.name)), archives: MYSQL_ARCHIVE_TABLES,
 })).digest("hex");
 const schemaFingerprintV16 = createHash("sha256").update(JSON.stringify({
-  tables: MYSQL_TABLES.filter(table => table.name !== "music_link_cache_stats_hourly"), archives: MYSQL_ARCHIVE_TABLES,
+  tables: tablesV17.filter(table => table.name !== "music_link_cache_stats_hourly"), archives: MYSQL_ARCHIVE_TABLES,
 })).digest("hex");
 const ledgerSql = `CREATE TABLE schema_migrations (
  version BIGINT NOT NULL PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
@@ -61,7 +90,7 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   if (!row || Number(row.version) !== SCHEMA_VERSION || row.status !== "applied") {
     throw new DatabaseError("DB_SCHEMA_NOT_READY", "MySQL Schema 未完成初始化或版本不匹配");
   }
-  for (const table of MYSQL_TABLES.filter(table => ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
+  for (const table of MYSQL_TABLES.filter(table => table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
   await validatePlaylistCoverSchema(client);
@@ -222,6 +251,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     await upgradeSqliteFeedback(client);
     await upgradeSqliteAnnouncements(client);
     await upgradeSqliteQuotaVipV10(client);
+    await upgradeSqliteMusicCredentialsV24(client);
     for (const statement of (CREATE_SQL + APP_SHARE_TRACKING_SQL).split(";")) {
       if (statement.trim()) await client.execute(statement);
     }
@@ -243,7 +273,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       return;
     }
     if (transferTaskId) {
-      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
+      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
       if (tables.some(table=>table.name === "app_installation")) {
         const marker = await client.queryOne<{transfer_status:string;transfer_task_id:string|null}>("SELECT transfer_status,transfer_task_id FROM app_installation WHERE id=1");
         if (!marker || !["ready","incomplete"].includes(marker.transfer_status)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标安装标记无效");
@@ -252,7 +282,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     } else await assertTransferReady(client);
     if (row?.status === "applied" && Number(row.version) === 1) {
       // 升级仅新增安装元数据，不以旧代码包指纹决定准入。
-      for (const table of MYSQL_TABLES.filter(table => !["site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
+      for (const table of tablesV17.filter(table => !["site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
         const columns = await client.query<{name:string}>("SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [table.name]);
         const actual = new Set(columns.map(column => column.name));
         if (table.columns.some(column => !["announcement_version", "delivery_json", "vip_level", "extra_balance", "regular_charged_count", "extra_charged_count"].includes(column.name) && column.name !== "domain" && column.name !== "sync_log_floor" && !["user_id", "device_kind", "device_id"].includes(column.name) && !actual.has(column.name))) throw new DatabaseError("DB_SCHEMA_NOT_READY", `业务表 ${table.name} 缺少必要字段`);
@@ -308,7 +338,39 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     }
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     if (row && ((Number(row.version) === 16 && row.status === "applied") || (Number(row.version) === 17 && row.status !== "applied"))) {
-      await upgradeMysqlMusicLinkHourlyStats(client, schemaFingerprint, validateRecoveryTable);
+      await upgradeMysqlMusicLinkHourlyStats(client, schemaFingerprintV17, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 17 && row.status === "applied") || (Number(row.version) === 18 && row.status !== "applied"))) {
+      await upgradeMysqlMusicCredentials(client, schemaFingerprintV18, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 18 && row.status === "applied") || (Number(row.version) === 19 && row.status !== "applied"))) {
+      await upgradeMysqlScheduledTasks(client, schemaFingerprintV19, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 19 && row.status === "applied") || (Number(row.version) === 20 && row.status !== "applied"))) {
+      await upgradeMysqlSongPlayback(client, schemaFingerprintV20, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 20 && row.status === "applied") || (Number(row.version) === 21 && row.status !== "applied"))) {
+      if (Number(row.version) === 20 && row.fingerprint !== schemaFingerprintV20) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v20 Schema 指纹不匹配，禁止升级 FAQ");
+      await upgradeMysqlFaqItems(client, schemaFingerprintV21, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 21 && row.status === "applied") || (Number(row.version) === 22 && row.status !== "applied"))) {
+      if (Number(row.version) === 21 && row.fingerprint !== schemaFingerprintV21) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v21 Schema 指纹不匹配，禁止升级账号防刷");
+      await upgradeMysqlAuthGuard(client, schemaFingerprintV22, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 22 && row.status === 'applied') || (Number(row.version) === 23 && row.status !== 'applied'))) {
+      if (Number(row.version) === 22 && row.fingerprint !== schemaFingerprintV22) throw new DatabaseError('DB_SCHEMA_NOT_READY', 'v22 Schema 指纹不匹配，禁止升级取链日志');
+      await upgradeMysqlMusicLinkLogs(client, schemaFingerprintV23, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 23 && row.status === "applied") || (Number(row.version) === 24 && row.status !== "applied"))) {
+      if (Number(row.version) === 23 && row.fingerprint !== schemaFingerprintV23) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v23 Schema 指纹不匹配，禁止升级音源凭据投稿结构");
+      await upgradeMysqlMusicCredentialsV24(client, schemaFingerprint, validateRecoveryTable);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

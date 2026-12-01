@@ -31,7 +31,7 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     const upgraded = await getAdminMusicSources();
     for (const source of ["qianqian", "fivesing"] as const) {
       assert.deepEqual(upgraded.config.sources[source], { enabled: false, trial: true, disabledCapabilities: [] });
-      assert.deepEqual(upgraded.supported[source], ["search", "play", "quality", "download", "favorite"]);
+      assert.deepEqual(upgraded.supported[source], source === "fivesing" ? ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistParse"] : ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"]);
       assert.deepEqual(upgraded.effective.sources[source].capabilities, []);
     }
     assert.equal(upgraded.config.sources.bilibili.enabled, false);
@@ -53,10 +53,10 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     const { bootstrap } = await readAppConfig();
     assert.equal(bootstrap.musicSources?.sources.migu.serviceBaseUrl, draft.sources.migu.serviceBaseUrl);
     assert.equal(bootstrap.musicSources?.sources.kg.capabilities.includes("download"), false);
-    assert.deepEqual(bootstrap.musicSources?.sources.qianqian.capabilities, ["search", "play", "download", "favorite"]);
+    assert.deepEqual(bootstrap.musicSources?.sources.qianqian.capabilities, ["search", "play", "download", "favorite", "playlist", "playlistTracks", "playlistParse"]);
     assert.equal(bootstrap.musicSources?.sources.fivesing.serviceBaseUrl, draft.sources.fivesing.serviceBaseUrl);
-    assert.deepEqual(bootstrap.musicSources?.sources.bilibili.capabilities, ["search", "play", "quality", "download", "favorite"]);
-    assert.deepEqual(bootstrap.musicSources?.sources.apple.capabilities, ["search", "play", "quality", "favorite"]);
+    assert.deepEqual(bootstrap.musicSources?.sources.bilibili.capabilities, ["search", "play", "quality", "download", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"]);
+    assert.deepEqual(bootstrap.musicSources?.sources.apple.capabilities, ["search", "play", "quality", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"]);
     assert.deepEqual(bootstrap.musicSources?.sources.spotify.capabilities, []);
     assert.equal(bootstrap.musicSources?.sources.soda.trialLabel, "123");
     assert.equal(bootstrap.musicSources?.sources.migu.trialLabel, undefined);

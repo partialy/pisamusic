@@ -33,8 +33,7 @@ import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
@@ -129,16 +128,12 @@ class FeedbackActivity : BaseActivity() {
             lightStatusBarIcons = !isNight,
             lightNavigationBarIcons = !isNight,
         )
-        ViewCompat.setOnApplyWindowInsetsListener(binding.feedbackRoot) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+        binding.feedbackRoot.applySystemBarsInsets(protectIme = true) { bars ->
             val lp = binding.feedbackStatusBarSpacer.layoutParams
             lp.height = bars.top
             binding.feedbackStatusBarSpacer.layoutParams = lp
-            binding.feedbackScrollView.setPadding(0, 0, 0, maxOf(bars.bottom, ime.bottom))
-            insets
+            binding.feedbackScrollView.setPadding(0, 0, 0, bars.bottom)
         }
-        ViewCompat.requestApplyInsets(binding.feedbackRoot)
 
         onBackPressedDispatcher.addCallback(
             this,

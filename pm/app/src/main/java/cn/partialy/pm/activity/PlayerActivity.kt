@@ -47,6 +47,7 @@ import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.databinding.LayoutListenTogetherBottomSheetBinding
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.listen.supportsListenTogether
 import cn.partialy.pm.listen.ListenTogetherMember
 import cn.partialy.pm.listen.ListenTogetherScanLink
 import cn.partialy.pm.share.ShareLink
@@ -59,6 +60,11 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.network.search.SongSearchRepository
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.toCanonicalSong
@@ -109,10 +115,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -126,6 +130,8 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var mediaIndexDb: LocalMediaIndexDbStore
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var lyricRepository: LyricRepository
+    @Inject lateinit var localLyricMatches: LocalLyricMatchRepository
+    @Inject lateinit var songSearch: SongSearchRepository
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
@@ -149,9 +155,14 @@ class PlayerActivity : BaseDownloadActivity() {
     private var lastUserLyricScrollAtMs: Long = 0L
     private var lyricScrollState: Int = RecyclerView.SCROLL_STATE_IDLE
     private var lyricCenterSeekIndex: Int = -1
-    private var playerVisible = false
-    private var karaokeSyncJob: Job? = null
     private var lyricLoadJob: Job? = null
+    private var lyricRequestRevision = 0L
+    private var lyricLoading = true
+    private var localHasManualMatch = false
+    private var displayedLyricSongKey: String? = null
+    private val lyricMatchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) PmMessage.success(this, R.string.lyric_match_success)
+    }
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var playerBackgroundController: PlayerBackgroundController
     private var karaokeBasePaddingTop: Int = -1
@@ -178,10 +189,13 @@ class PlayerActivity : BaseDownloadActivity() {
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicController.ensurePlaybackService()
         try {
             binding = ActivityPlayerBinding.inflate(layoutInflater)
             setContentView(binding.root)
             pages = PlayerPagesController(binding, savedInstanceState?.getInt("player_page"))
+            pages.cover.compactLyrics.positionProvider = ::currentPlaybackPositionMs
+            pages.lyrics.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
             pages.accompanistLyrics.onSeek = listenTogetherManager::requestSeek
             playerBackgroundController = PlayerBackgroundController(
@@ -274,18 +288,24 @@ class PlayerActivity : BaseDownloadActivity() {
 
     override fun onStart() {
         super.onStart()
-        playerVisible = true
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
-        if (::lyricsAdapter.isInitialized) startKaraokeSync()
+        if (::lyricsAdapter.isInitialized) updateLyricTime(currentPlaybackPositionMs())
+    }
+
+    override fun onPause() {
+        if (isFinishing) pauseActiveRendering()
+        super.onPause()
     }
 
     override fun onStop() {
-        playerVisible = false
+        pauseActiveRendering()
+        super.onStop()
+    }
+
+    private fun pauseActiveRendering() {
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
-        stopKaraokeSync()
-        super.onStop()
     }
 
     @OptIn(UnstableApi::class)
@@ -293,7 +313,7 @@ class PlayerActivity : BaseDownloadActivity() {
         binding.collapseButton.setOnClickListener { finish() }
 
         binding.shareButton.setOnClickListener {
-            musicController.currentSong.value?.takeIf { MusicSourceRuntime.can(it.type, MusicCapability.SHARE) }
+            musicController.currentSong.value?.takeIf { MusicSourceRuntime.canShareSong(it.type, it.id) }
                 ?.let { ShareBottomSheet.showSong(this, it) }
         }
         binding.listenTogetherChip.setOnClickListener { showListenTogetherSheet() }
@@ -392,7 +412,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
-            val options = playbackOptionsForSongType(song.type)
+            val options = cn.partialy.pm.model.MusicQualityAccessPolicy.playbackOptions(song.type, access)
             if (options.isEmpty()) {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
@@ -408,20 +428,25 @@ class PlayerActivity : BaseDownloadActivity() {
                 options = options,
                 selectedQualityKey = currentQualityKey,
                 song = song,
-                onRestrictedOptionClick = { openQualityRestrictionAction(access) },
+
             ) ?: return@launch
 
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
-            val stillAllowed = playbackOptionsForSongType(song.type).any { it.choice == selected.choice }
+            val stillAllowed = cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(song.type, selected.choice, readMusicQualityAccessState())
             if (!stillAllowed) {
                 PmMessage.warning(this@PlayerActivity, getString(R.string.download_quality_unavailable_reselect))
                 return@launch
             }
 
             PmMessage.info(this@PlayerActivity, R.string.toast_playback_quality_switching)
-            val success = musicController.switchCurrentSongQuality(selected.choice)
+            val success = try {
+                musicController.switchCurrentSongQuality(selected.choice)
+            } catch (e: cn.partialy.pm.network.auth.GuestPlaybackQuotaException) {
+                cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(e)
+                return@launch
+            }
             if (success) {
                 PmMessage.success(this@PlayerActivity, R.string.toast_playback_quality_changed)
             } else {
@@ -471,7 +496,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 PmMessage.success(this, if (nowLiked) R.string.share_favorited else R.string.share_unfavorited)
             },
             PlayerActionGrid.Item(R.drawable.ic_listen_together_24, R.string.listen_together_title,
-                !song.type.isPlaybackTrial && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
+                song.supportsListenTogether() && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
             PlayerActionGrid.Item(R.drawable.ic_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
                 SongMoreMenu.showAddToTargets(this, song, musicController, playlistCollectionManager)
             },
@@ -487,7 +512,7 @@ class PlayerActivity : BaseDownloadActivity() {
         )
         val lower = listOf(
             PlayerActionGrid.Item(R.drawable.ic_info_24, R.string.song_more_detail) { ShareDetailActivity.startSongDetail(this, song.toCanonicalSong()) },
-            PlayerActionGrid.Item(R.drawable.ic_share_24, R.string.song_more_share, can(MusicCapability.SHARE)) { ShareBottomSheet.showSong(this, song) },
+            PlayerActionGrid.Item(R.drawable.ic_share_24, R.string.song_more_share, MusicSourceRuntime.canShareSong(song.type, song.id)) { ShareBottomSheet.showSong(this, song) },
             PlayerActionGrid.Item(R.drawable.ic_status_bar_lyric_24, R.string.settings_status_bar_lyric_title) { StatusBarLyricSettingsActivity.start(this) },
             PlayerActionGrid.Item(R.drawable.ic_lyric_setting, R.string.player_actions_lyric_settings) { openLyricSettings() },
             PlayerActionGrid.Item(R.drawable.ic_sider_feedback_24, R.string.view_song_comments, SongCommentsActivity.supports(song)) {
@@ -495,10 +520,67 @@ class PlayerActivity : BaseDownloadActivity() {
             },
         )
         playerActionsDialog?.dismiss()
-        playerActionsDialog = PlayerActionGrid.show(this, song, listOf(upper, lower))
+        val localActions = if (song.type == SongType.LOCAL && song.availableForPlayback) buildList {
+            add(PlayerActionGrid.Item(R.drawable.ic_search_24, R.string.lyric_match_rematch) { openLocalLyricMatch(song) })
+            if (localHasManualMatch && displayedLyricSongKey == songIdentityKey(song)) add(PlayerActionGrid.Item(R.drawable.ic_close_24dp, R.string.lyric_match_remove, emphasis = true) { removeLocalLyricMatch(song) })
+        } else emptyList()
+        playerActionsDialog = PlayerActionGrid.show(this, song, listOf(upper, lower) + listOf(localActions).filter { it.isNotEmpty() })
     }
 
+    private fun openLocalLyricMatch(song: SongInfo? = musicController.currentSong.value) {
+        if (song == null || song.type != SongType.LOCAL || !song.availableForPlayback ||
+            musicController.currentSong.value?.let(::songIdentityKey) != songIdentityKey(song)) return
+        if (configManager.isLocalMode() || songSearch.lyricSources().isEmpty()) {
+            PmMessage.warning(this, if (configManager.isLocalMode()) R.string.lyric_match_offline else R.string.lyric_match_no_sources)
+            return
+        }
+        lyricMatchLauncher.launch(Intent(this, LocalLyricMatchActivity::class.java).putExtra("targetKey", songIdentityKey(song)))
+    }
+    private fun removeLocalLyricMatch(song: SongInfo) {
+        PmMinimalDialog.show(this, title = getString(R.string.lyric_match_remove),
+            message = getString(R.string.lyric_match_remove_message), cancelText = getString(R.string.lyric_match_cancel),
+            confirmText = getString(R.string.lyric_match_remove), onConfirm = {
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) lifecycleScope.launch {
+                    try {
+                        localLyricMatches.remove(song)
+                        PmMessage.success(this@PlayerActivity, R.string.lyric_match_removed)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { PmMessage.error(this@PlayerActivity, R.string.lyric_match_save_failed) }
+                }
+            })
+    }
+    private fun reloadLyrics(song: SongInfo?, showLoading: Boolean) {
+        lyricLoadJob?.cancel()
+        val revision = ++lyricRequestRevision
+        if (song == null) {
+            lyricLoading = false; localHasManualMatch = false; displayedLyricSongKey = null
+            submitLyrics(LyricContent.noLyrics()); return
+        }
+        val key = songIdentityKey(song)
+        if (showLoading) {
+            lyricLoading = true; localHasManualMatch = false; displayedLyricSongKey = key
+            submitLyrics(LyricContent.message(getString(R.string.player_lyric_loading)))
+        }
+        lyricLoadJob = lifecycleScope.launch {
+            val loaded = lyricRepository.loadLyrics(song)
+            val hasMatch = song.type == SongType.LOCAL && localLyricMatches.get(song) != null
+            ensureActive()
+            if (revision == lyricRequestRevision && musicController.currentSong.value?.let(::songIdentityKey) == key) {
+                lyricLoading = false; localHasManualMatch = hasMatch; displayedLyricSongKey = key
+                submitLyrics(loaded)
+            }
+        }
+    }
     private fun observePlaybackState() {
+        pages.lyrics.findLyricButton.setOnClickListener { openLocalLyricMatch() }
+        lifecycleScope.launch {
+            combine(musicController.currentSong, localLyricMatches.versions) { song, _ ->
+                Triple(song, song?.let(::songIdentityKey), localLyricMatches.version(song))
+            }.distinctUntilChanged { old, new -> old.second == new.second && old.third == new.third }
+                .collect { (song, key, version) ->
+                    if (song?.type == SongType.LOCAL && key == displayedLyricSongKey && version != 0L) reloadLyrics(song, false)
+                }
+        }
         lifecycleScope.launch {
             combine(
                 musicController.playbackState,
@@ -507,7 +589,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 .collect { (playbackState, isPlaying) ->
                     playbackButtonStateRenderer.render(playbackState, isPlaying)
                     pages.setPlayback(isPlaying)
-                    updateCompactLyrics(currentPlaybackPositionMs())
+                    updateLyricTime(currentPlaybackPositionMs())
                 }
         }
 
@@ -519,24 +601,19 @@ class PlayerActivity : BaseDownloadActivity() {
                 binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
                 binding.commentButton.isEnabled = SongCommentsActivity.supports(song)
                 binding.commentButton.alpha = if (binding.commentButton.isEnabled) 1f else 0.42f
-                binding.shareButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.SHARE)) View.VISIBLE else View.INVISIBLE
+                binding.shareButton.visibility = if (song != null && MusicSourceRuntime.canShareSong(song.type, song.id)) View.VISIBLE else View.INVISIBLE
                 binding.qualityButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.QUALITY)) View.VISIBLE else View.GONE
                 if (song == null) {
                     (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                         ?.setCurrentPlayingSong(null)
                     pages.bindSong(null)
                     playerBackgroundController.bind(songKey = "empty", model = null)
-                    submitLyrics(LyricContent.noLyrics())
+                    reloadLyrics(null, false)
                     return@collectLatest
                 }
 
-                submitLyrics(LyricContent.message(getString(R.string.player_lyric_loading)))
                 val lyricSongKey = songIdentityKey(song)
-                lyricLoadJob = lifecycleScope.launch {
-                    val loadedLyrics = lyricRepository.loadLyrics(song)
-                    val currentSongKey = musicController.currentSong.value?.let(::songIdentityKey)
-                    if (currentSongKey == lyricSongKey) submitLyrics(loadedLyrics)
-                }
+                reloadLyrics(song, true)
 
                 (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                     ?.setCurrentPlayingSong(song)
@@ -560,6 +637,9 @@ class PlayerActivity : BaseDownloadActivity() {
         lifecycleScope.launch {
             musicController.currentPosition.collect { position ->
                 binding.currentTimeTextView.text = formatTime(position.toInt())
+                if (!musicController.isPlaying.value || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    updateLyricTime(currentPlaybackPositionMs())
+                }
             }
         }
 
@@ -1364,6 +1444,9 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun submitLyrics(content: LyricContent) {
+        val current = musicController.currentSong.value
+        pages.lyrics.findLyricButton.visibility = if (!lyricLoading && !content.hasLyrics && current?.type == SongType.LOCAL && current.availableForPlayback) View.VISIBLE else View.GONE
+        if (lyricRows.isNotEmpty() && lyricContent == content) return
         pages.lyrics.karaokeLyricsView.resetContent()
         lyricContent = content
         lyricRows = content.displayLines
@@ -1456,7 +1539,6 @@ class PlayerActivity : BaseDownloadActivity() {
         applyListenTogetherLyricSpacing()
         pages.lyrics.lyricCenterSeekOverlay.visibility = View.GONE
         if (!usingAccompanist) updateKaraokeLyricsView(position)
-        startKaraokeSync()
     }
 
     private fun updateCompactLyrics(positionMs: Long) {
@@ -1469,22 +1551,6 @@ class PlayerActivity : BaseDownloadActivity() {
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(this),
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(this),
         )
-    }
-
-    private fun startKaraokeSync() {
-        if (!playerVisible || karaokeSyncJob?.isActive == true) return
-        karaokeSyncJob = lifecycleScope.launch {
-            while (isActive) {
-                val position = currentPlaybackPositionMs()
-                updateLyricTime(position)
-                delay(KARAOKE_SYNC_INTERVAL_MS)
-            }
-        }
-    }
-
-    private fun stopKaraokeSync() {
-        karaokeSyncJob?.cancel()
-        karaokeSyncJob = null
     }
 
     private fun updateKaraokeLyricsView(positionMs: Long, index: Int? = null) {
@@ -1519,7 +1585,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun currentPlaybackPositionMs(): Long =
-        musicController.exoPlayer?.currentPosition ?: musicController.currentPosition.value
+        musicController.currentSmoothPositionMs()
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::pages.isInitialized) outState.putInt("player_page", pages.currentPage)
@@ -1532,7 +1598,6 @@ class PlayerActivity : BaseDownloadActivity() {
         lyricLoadJob?.cancel()
         lyricLoadJob = null
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
-        stopKaraokeSync()
         if (::playerBackgroundController.isInitialized) playerBackgroundController.release()
         if (::pages.isInitialized) pages.release()
         super.onDestroy()
@@ -1783,12 +1848,12 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     override fun finish() {
+        pauseActiveRendering()
         super.finish()
         AppActivityTransitions.applyPlayerBack(this)
     }
 
     companion object {
-        private const val KARAOKE_SYNC_INTERVAL_MS = 100L
         private const val EXTRA_LISTEN_TOGETHER_ROOM_ID =
             "cn.partialy.pm.extra.LISTEN_TOGETHER_ROOM_ID"
 

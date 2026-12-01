@@ -1,9 +1,16 @@
+import { parseQQLegacy } from "../../src/utils/common/QQLyricParser";
 import { LyricParser } from "../../src/utils/common/LyricParser";
 import type { LyricLine } from "../../src/utils/common/LyricParser";
 import type { DownloadLyricsMode } from "../../src/utils/downloadSettings";
 
 export type DownloadLyricAsset = { format: "krc" | "yrc" | "lrc"; text: string };
 export function buildDownloadLyrics(source: string, input: { krc?: string; lrc?: string }, fallback: { krc?: string; lyric?: string } = {}) {
+  if(source==="qq") {
+    const normalize=(v?:string)=>v && /\[\d+:\d+(?:\.\d+)?\].+\[\d+:\d+(?:\.\d+)?\]/.test(v) ? parseQQLegacy(v) : {lrc:v??"",krc:""};
+    const primary=normalize(input.lrc), old=normalize(fallback.lyric);
+    input={krc:input.krc||primary.krc||old.krc,lrc:primary.lrc||old.lrc};
+    fallback={krc:fallback.krc,lyric:""};
+  }
   const assets: DownloadLyricAsset[] = [];
   // 按实际语法识别，不把 WY 返回的 krc 字段名当作格式。
   for (const text of [input.krc, fallback.krc, input.lrc, fallback.lyric]) {
@@ -12,7 +19,7 @@ export function buildDownloadLyrics(source: string, input: { krc?: string; lrc?:
       : /\[\d+,\d+\]\(\d+,\d+,\d+\)/.test(text) ? "yrc" : "lrc";
     const lines = parse(format, text);
     if (!lines.length || assets.some(asset => asset.format === format)) continue;
-    if (format !== "lrc" && source !== "kg" && source !== "wy") continue;
+    if (format !== "lrc" && !["kg", "wy", "kw", "qq", "soda", "migu", "fivesing", "joox"].includes(source)) continue;
     assets.push({ format, text: text.trim() });
   }
   const line = assets.find(asset => asset.format === "lrc");

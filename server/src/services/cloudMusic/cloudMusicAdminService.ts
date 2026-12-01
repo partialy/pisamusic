@@ -19,12 +19,13 @@ import {
 import { readFileRecordById } from "../../db/configStore";
 import {
   buildCloudMusicAssetObjectKey,
-  CLOUD_MUSIC_AUDIO_MAX_SIZE,
-  CLOUD_MUSIC_COVER_MAX_SIZE,
   CLOUD_MUSIC_LYRICS_MAX_SIZE,
   createCloudMusicAssetUploadToken,
   createCloudMusicAssetUrl,
   deleteCloudMusicAsset,
+  getCloudMusicAssetUrlTtlSeconds,
+  getCloudMusicAudioMaxBytes,
+  getCloudMusicCoverMaxBytes,
   getCloudMusicLyricsFormat,
   inferAssetMimeType,
   requireCloudMusicAssetExtension,
@@ -124,8 +125,10 @@ export async function confirmAdminAsset(
   }
 
   if (kind === "audio") {
-    if (stat.fileSize > CLOUD_MUSIC_AUDIO_MAX_SIZE) {
-      throw new Error("音频文件超过大小限制 (500MB)");
+    const audioMaxBytes = getCloudMusicAudioMaxBytes();
+    if (stat.fileSize > audioMaxBytes) {
+      const maxMb = Number((audioMaxBytes / (1024 * 1024)).toFixed(2));
+      throw new Error(`音频文件超过大小限制 (${maxMb}MB)`);
     }
     const ext = path.extname(reserved.fileName);
     const defaultTitle = path.basename(reserved.fileName, ext);
@@ -193,8 +196,10 @@ export async function confirmAdminAsset(
   }
 
   if (kind === "cover-uploaded") {
-    if (stat.fileSize > CLOUD_MUSIC_COVER_MAX_SIZE) {
-      throw new Error("封面文件超过大小限制 (10MB)");
+    const coverMaxBytes = getCloudMusicCoverMaxBytes();
+    if (stat.fileSize > coverMaxBytes) {
+      const maxMb = Number((coverMaxBytes / (1024 * 1024)).toFixed(2));
+      throw new Error(`封面文件超过大小限制 (${maxMb}MB)`);
     }
     const updated = await confirmCloudMusicAsset({
       fileRecordId: reserved.fileRecordId,
@@ -409,7 +414,8 @@ export async function preview(uuid: string): Promise<CloudMusicResourceUrls> {
   const audioFile = await readFileRecordById(audioAsset.fileRecordId);
   if (!audioFile || audioFile.status !== "uploaded") throw new Error("音频文件记录状态不正确");
 
-  const audioUrl = createCloudMusicAssetUrl(audioFile, 3600);
+  const ttlSeconds = getCloudMusicAssetUrlTtlSeconds();
+  const audioUrl = createCloudMusicAssetUrl(audioFile, ttlSeconds);
   const dto = await toCloudMusicTrackDto(track);
 
   let lyricsUrl: string | null = null;
@@ -417,17 +423,17 @@ export async function preview(uuid: string): Promise<CloudMusicResourceUrls> {
   if (lyricsAsset) {
     const lyricsFile = await readFileRecordById(lyricsAsset.fileRecordId);
     if (lyricsFile && lyricsFile.status === "uploaded") {
-      lyricsUrl = createCloudMusicAssetUrl(lyricsFile, 3600);
+      lyricsUrl = createCloudMusicAssetUrl(lyricsFile, ttlSeconds);
     }
   }
 
   const now = Date.now();
   return {
     audioUrl,
-    audioExpiresAt: now + 3600 * 1000,
+    audioExpiresAt: now + ttlSeconds * 1000,
     coverUrl: dto.cover.url,
     lyricsUrl,
-    lyricsExpiresAt: lyricsUrl ? now + 3600 * 1000 : null,
+    lyricsExpiresAt: lyricsUrl ? now + ttlSeconds * 1000 : null,
   };
 }
 

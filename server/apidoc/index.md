@@ -9,12 +9,18 @@
 
 ## 模块快速导航
 
+- [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。
+- [音源凭据管理](./admin/musicCredentials.md)：KG/WY/QQ/咪咕/5sing/千千托管账号、Cookie 写入、删除及平台级配置。
+- [用户投稿三方账号凭据](./musicCredentials/contribute.md)：`POST /api/music-credentials/contribute`，用户投稿 Cookie 入池（默认不启用）。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
 - [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、七牛图标上传与删除保护。
 - [用户歌单封面资源](./playlistCovers/overview.md)：用户JWT上传凭证/完成/资源查询，同步事务引用、七天延迟回收与Schema v5。
 - [App 推广追踪](./appShare/tracking.md)：公开短码校验与访问上报、7天下载归因、管理员分享记录/详情/失效/CSV导出，Android/PC来源筛选与独立下载平台统计。
-- [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、HMAC 预览授权签发/核验与旧业务域名批量替换。
+- [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、后台预览及域名批量替换。
+- [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
+- [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
+- [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及七牛图片生命周期。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)
@@ -44,13 +50,13 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| 发送邮箱验证码 | `POST` | `/api/auth/email-code` | 无 | [./user/sendEmailCode.md](./user/sendEmailCode.md) |
-| 发送手机号验证码 | `POST` | `/api/auth/phone-code` | 无 | [./user/sendPhoneCode.md](./user/sendPhoneCode.md) |
-| 邮箱验证码注册 | `POST` | `/api/auth/register` | 无 | [./user/register.md](./user/register.md) |
-| 用户名/邮箱密码登录 | `POST` | `/api/auth/login/password` | 无 | [./user/loginByPassword.md](./user/loginByPassword.md) |
-| 邮箱/手机号验证码快捷登录 | `POST` | `/api/auth/login/code` | 无 | [./user/loginByCode.md](./user/loginByCode.md) |
+| 发送邮箱验证码 | `POST` | `/api/auth/email-code` | 设备 Token | [./user/sendEmailCode.md](./user/sendEmailCode.md) |
+| 发送手机号验证码 | `POST` | `/api/auth/phone-code` | 设备 Token | [./user/sendPhoneCode.md](./user/sendPhoneCode.md) |
+| 邮箱验证码注册 | `POST` | `/api/auth/register` | 设备 Token | [./user/register.md](./user/register.md) |
+| 用户名/邮箱密码登录 | `POST` | `/api/auth/login/password` | 设备 Token | [./user/loginByPassword.md](./user/loginByPassword.md) |
+| 邮箱/手机号验证码快捷登录 | `POST` | `/api/auth/login/code` | 设备 Token | [./user/loginByCode.md](./user/loginByCode.md) |
 | 登录态修改密码 | `POST` | `/api/auth/password/change` | User Token | [./user/changePassword.md](./user/changePassword.md) |
-| 邮箱验证码重置密码 | `POST` | `/api/auth/password/reset` | 无 | [./user/resetPassword.md](./user/resetPassword.md) |
+| 邮箱验证码重置密码 | `POST` | `/api/auth/password/reset` | 设备 Token | [./user/resetPassword.md](./user/resetPassword.md) |
 | 刷新登录令牌 | `POST` | `/api/auth/refresh` | User Token | [./user/refreshToken.md](./user/refreshToken.md) |
 | 获取当前登录用户信息 | `GET` | `/api/auth/me` | User Token | [./user/getMe.md](./user/getMe.md) |
 | 获取头像上传凭证 | `POST` | `/api/auth/avatar/upload-token` | User Token | [./user/getAvatarUploadToken.md](./user/getAvatarUploadToken.md) |
@@ -69,6 +75,7 @@
 | Android 冷启动聚合初始化 | `POST` | `/api/config/startup` | 可选 User Token (加密) | [./config/startup.md](./config/startup.md) |
 | PC 桌面端冷启动聚合初始化 | `POST` | `/api/config/desktop-startup` | 可选 User Token (加密) | [./config/desktopStartup.md](./config/desktopStartup.md) |
 | 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
+| 酷我 W 单曲搜索 | GET | `/api/music/v2/kw/song/search` | 系统加密 | [酷我搜索](./music/kuwoSearch.md) |
 | 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
@@ -158,7 +165,7 @@
 | 获取一起听配置 | `GET` | `/api/listen-together/config` | 无 (明文) | [./listenTogether/getListenTogetherConfig.md](./listenTogether/getListenTogetherConfig.md) |
 | 创建一起听房间 | `POST` | `/api/listen-together/rooms` | User Token | [./listenTogether/createRoom.md](./listenTogether/createRoom.md) |
 | 查询房间详情 | `GET` | `/api/listen-together/rooms/:roomId` | User Token | [./listenTogether/getRoom.md](./listenTogether/getRoom.md) |
-| 一起听 Socket.IO 实时通信协议（云盘 UUID、各设备独立签名、拒绝 LOCAL） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
+| 一起听 Socket.IO 实时通信协议（13 个在线源、咪咕取链参数、拒绝 LOCAL） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
 
 ---
 
@@ -208,7 +215,7 @@
 | 搜索网盘音乐（v2 标准分页） | `GET` | `/api/cloud-music/v2/search` | 无 (加密) | [./cloudMusic/searchTracks.md](./cloudMusic/searchTracks.md) |
 | 获取网盘音乐详情 | `GET` | `/api/cloud-music/tracks/:uuid` | 无 (加密) | [./cloudMusic/getTrack.md](./cloudMusic/getTrack.md) |
 | 获取网盘音乐稳定封面 | `GET` | `/api/cloud-music/tracks/:uuid/cover` | 无 (明文重定向) | [./cloudMusic/getCover.md](./cloudMusic/getCover.md) |
-| 获取网盘音乐播放地址 | `GET` | `/api/cloud-music/tracks/:uuid/play-url` | 无 (加密) | [./cloudMusic/getPlayUrl.md](./cloudMusic/getPlayUrl.md) |
+| 获取网盘音乐播放地址 | `POST` | `/api/music/v2/cloud/song/url?purpose=play` | 设备消息凭证，可选 User Token (加密) | [./music/playbackProxy.md](./music/playbackProxy.md) |
 | 获取网盘音乐歌词地址 | `GET` | `/api/cloud-music/tracks/:uuid/lyrics-url` | 无 (加密) | [./cloudMusic/getLyricsUrl.md](./cloudMusic/getLyricsUrl.md) |
 | 用户投稿网盘音乐 (会话/直传/元数据/审核) | `POST/DELETE` | `/api/cloud-music/submit/*` | User Token (加密) | [./cloudMusic/submit.md](./cloudMusic/submit.md) |
 | 查询当前用户投稿历史（v2 标准分页） | `GET` | `/api/cloud-music/v2/submit/my-history` | User Token (加密) | [./cloudMusic/submit.md](./cloudMusic/submit.md) |
@@ -248,6 +255,7 @@
 | 保存系统配置片段 | `POST` | `/api/admin/app-config-sections` | [./admin/saveAppConfigSections.md](./admin/saveAppConfigSections.md) |
 | 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
+| 取链日志查询、详情、保留策略与清理 | `GET/PUT/POST` | `/api/admin/music-link-logs` | [./admin/musicLinkLogs.md](./admin/musicLinkLogs.md) |
 | 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
@@ -387,6 +395,7 @@
 | :--- | :--- | :--- | :--- |
 | 获取运行时策略配置 | `GET` | `/api/admin/runtime-config` | [./admin/getRuntimeConfig.md](./admin/getRuntimeConfig.md) |
 | 批量修改运行时策略配置 | `PATCH` | `/api/admin/runtime-config` | [./admin/updateRuntimeConfig.md](./admin/updateRuntimeConfig.md) |
+| 修改运行时敏感密钥配置 | `PUT` | `/api/admin/runtime-config/secrets` | [./admin/updateRuntimeConfig.md](./admin/updateRuntimeConfig.md) |
 
 ### 13.15 一起听房间管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
@@ -407,6 +416,7 @@
 ### 13.17 歌曲下载统计与配额管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
+| 读取/保存游客播放策略 | `GET/PUT` | `/api/admin/song-playback/policy` | [播放计次](./music/playbackProxy.md#游客播放计次) |
 | 获取下载统计概览与日趋势 | `GET` | `/api/admin/song-downloads/overview` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 获取歌曲下载 Top 排行 | `GET` | `/api/admin/song-downloads/top-songs` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 分页查询用户/设备下载动态 | `GET` | `/api/admin/song-downloads/records` | [./songDownloads/overview.md](./songDownloads/overview.md) |
@@ -466,7 +476,7 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| 校验/扣减下载配额并记录批次 | `POST` | `/api/song-downloads/acquire` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 预检下载配额与任务清单 | `POST` | `/api/song-downloads/v2/prepare` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 查询当前主体下载配额 | `GET` | `/api/song-downloads/quota` | 设备消息凭证，可选 User Token (加密) | [./songDownloads/overview.md](./songDownloads/overview.md) |
 
 ---

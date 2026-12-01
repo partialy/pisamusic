@@ -56,7 +56,7 @@ import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
-import { useRuntimeConfigStore, useSidebarMenuStore } from "@/store";
+import { useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import electronAPI from "@/utils/electron";
@@ -64,7 +64,6 @@ import electronAPI from "@/utils/electron";
 const router = useRouter();
 const route = useRoute();
 const themeStore = useThemeStore();
-const runtimeConfig = useRuntimeConfigStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const { triggerStartupPopupHotRefresh } = useStartupPopupGate();
 const pageTransitionName = computed(
@@ -112,8 +111,8 @@ function restoreContentScroll(targetScopeKey = getPageScopeKey(route)) {
 function handlePageEnter() {
   restoreContentScroll(getPageScopeKey(route));
 }
-const { accounts } = useCookieAccountStatus();
 const isDev = import.meta.env.DEV;
+const { accounts } = useCookieAccountStatus({ lazy: !isDev });
 
 const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/recommend")) return "home";
@@ -242,7 +241,6 @@ function hotRefreshStartupFromHome() {
       const res = await electronAPI.refreshDesktopStartup?.();
       if (!res?.refreshed) return;
       await Promise.allSettled([
-        runtimeConfig.refresh(false),
         sidebarMenuStore.load(false),
       ]);
       triggerStartupPopupHotRefresh();
@@ -255,15 +253,15 @@ function hotRefreshStartupFromHome() {
   return homeStartupRefreshInFlight;
 }
 
-function refreshContent() {
+async function refreshContent() {
   const scopeKey = getPageScopeKey(route);
   contentScrollMap.delete(scopeKey);
+  if (HOT_REFRESH_ROUTE_PATHS.has(route.path)) {
+    await hotRefreshStartupFromHome();
+  }
   refreshVersionMap[scopeKey] = (refreshVersionMap[scopeKey] ?? 0) + 1;
   if (contentContainerRef.value) {
     contentContainerRef.value.scrollTop = 0;
-  }
-  if (HOT_REFRESH_ROUTE_PATHS.has(route.path)) {
-    void hotRefreshStartupFromHome();
   }
 }
 

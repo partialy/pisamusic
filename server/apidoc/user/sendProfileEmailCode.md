@@ -4,7 +4,7 @@
 
 - **请求方法**：`POST`
 - **请求路径**：`/api/auth/profile/email-code`
-- **需要鉴权**：是（`Authorization: Bearer <UserToken>`）
+- **需要鉴权**：用户 Token + 设备 Token
 - **加密模式**：端到端加密
 
 ---
@@ -42,10 +42,8 @@
   "code": 0,
   "msg": "验证码已发送",
   "data": {
-    "sent": true,
-    "email": "new_email@example.com",
-    "purpose": "profile_email",
-    "expiresIn": 600
+    "expiresAt": 1796083800000,
+    "nextSendAt": 1796083260000
   },
   "success": true
 }
@@ -65,3 +63,5 @@
 - `400 新邮箱不能与当前邮箱相同`
 - `400 该邮箱已被注册`
 - `400 邮箱格式不正确`
+
+- 本接口需携带设备 Token；认证限制及响应约定见 [账号防刷契约](./authGuard.md)。

@@ -1,6 +1,7 @@
 package cn.partialy.pm.activity
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
@@ -52,6 +53,7 @@ class SplashActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySplashBinding
     private var hasNavigated = false
     private var bootstrapRequested = false
+    private var bootstrapJob: Job? = null
     private var pendingScanLink: String? = null
     private var localModeButtonJob: Job? = null
     private var openingMain = false
@@ -85,7 +87,11 @@ class SplashActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    finish()
+                    if (intent.getBooleanExtra(EXTRA_RECONNECT, false)) {
+                        enterLocalModeImmediately(getString(R.string.splash_local_mode_manual_reason))
+                    } else {
+                        finish()
+                    }
                 }
             },
         )
@@ -135,7 +141,7 @@ class SplashActivity : AppCompatActivity() {
         if (bootstrapRequested || hasNavigated) return
         bootstrapRequested = true
 
-        lifecycleScope.launch {
+        bootstrapJob = lifecycleScope.launch {
             if (hasNavigated) return@launch
             configManager.beginOnlineStartup()
             scheduleLocalModeButtonIfNeeded()
@@ -248,6 +254,9 @@ class SplashActivity : AppCompatActivity() {
         if (hasNavigated) return
         hasNavigated = true
         cancelLocalModeButton()
+        // 立即失效本轮配置，防止取消/超时后的迟到请求恢复在线状态。
+        configManager.enterLocalMode()
+        bootstrapJob?.cancel()
         if (!isFinishing && !isDestroyed) {
             startMainActivity(localModeReason)
         }
@@ -284,9 +293,6 @@ class SplashActivity : AppCompatActivity() {
                 showErrorDialog(e.message ?: "收藏数据读取失败")
                 return@launch
             }
-            if (!localModeReason.isNullOrBlank()) {
-                configManager.enterLocalMode()
-            }
             MainActivity.start(
                 context = this@SplashActivity,
                 localModeReason = localModeReason,
@@ -298,6 +304,14 @@ class SplashActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val EXTRA_RECONNECT = "cn.partialy.pm.extra.RECONNECT"
+
+        fun startReconnect(activity: Activity) {
+            activity.startActivity(Intent(activity, SplashActivity::class.java).apply {
+                putExtra(EXTRA_RECONNECT, true)
+            })
+        }
+
         private const val LOCAL_MODE_BUTTON_DELAY_MS = 3_000L
         private const val SPLASH_BOOTSTRAP_TIMEOUT_MS = 10_000L
     }

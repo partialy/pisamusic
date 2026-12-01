@@ -28,6 +28,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
+import cn.partialy.pm.action.PmActionDispatcher
+import cn.partialy.pm.action.PmActionProtocol
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityMainBinding
 import cn.partialy.pm.databinding.MainDrawerContentBinding
@@ -58,7 +60,6 @@ import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.repository.SystemRepository
-import cn.partialy.pm.service.MusicService
 import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.ModernDialog
 import cn.partialy.pm.ui.dialog.PlaylistLinkImportDialog
@@ -108,6 +109,7 @@ class MainActivity : BaseDownloadActivity() {
 
     @Inject
     lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var musicServicePlaylistRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository
 
     @Inject
     lateinit var thirdPartyAccountsRepository: ThirdPartyAccountsRepository
@@ -150,6 +152,7 @@ class MainActivity : BaseDownloadActivity() {
     private var feedbackUnreadJob: Job? = null
 
     private var localModeReason: String? = null
+    private var reconnectInProgress = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
 
     private val drawerScanLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -170,6 +173,9 @@ class MainActivity : BaseDownloadActivity() {
         setContentView(binding.root)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
         super.onCreate(savedInstanceState)
+
+        applyLocalModeFromIntent(intent)
+        if (isLocalMode()) configManager.enterLocalMode()
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
 
@@ -194,10 +200,6 @@ class MainActivity : BaseDownloadActivity() {
         observeThirdPartyAccounts()
         observeSidebarMenu()
         applyInsets()
-        applyLocalModeFromIntent(intent)
-        if (isLocalMode()) {
-            configManager.enterLocalMode()
-        }
 
         applyWyProfileBackgroundFromLogin()
 
@@ -220,17 +222,15 @@ class MainActivity : BaseDownloadActivity() {
         loveManager.preloadFromDiskAsync()
         playlistCollectionManager.preloadIndexFromDiskAsync()
         if (!isLocalMode() && syncManager.state().loggedIn) {
-            lifecycleScope.launch {
-                syncManager.syncNow()
-            }
+            cn.partialy.pm.sync.SyncWorkRunner.requestImmediate(applicationContext)
         }
         listeningManager.onAppStarted()
 
-        DownloadPathManager.createDownloadDirectory(
-            DownloadPathManager.getDownloadPath(this)
-        )
+        if (!cn.partialy.pm.download.storage.DownloadStorageRollout.enabled) {
+            DownloadPathManager.createDownloadDirectory(DownloadPathManager.getDownloadPath(this))
+        }
 
-        startService(Intent(this, MusicService::class.java))
+        musicController.ensurePlaybackService()
 
         handlePendingDiscover(intent)
         handlePendingSettingsAction(intent)
@@ -242,6 +242,8 @@ class MainActivity : BaseDownloadActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyLocalModeFromIntent(intent)
+        if (isLocalMode() && !configManager.isLocalMode()) configManager.enterLocalMode()
+        updateDrawerReconnectButton()
         handlePendingDiscover(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
@@ -258,7 +260,23 @@ class MainActivity : BaseDownloadActivity() {
         if (reason.isNotEmpty()) localModeReason = reason
     }
 
-    private fun isLocalMode(): Boolean = !localModeReason.isNullOrBlank()
+    private fun isLocalMode(): Boolean = configManager.isLocalMode() || !localModeReason.isNullOrBlank()
+
+    private fun updateDrawerReconnectButton() {
+        drawerContentBinding?.drawerReconnectButton?.apply {
+            isVisible = isLocalMode()
+            isEnabled = !reconnectInProgress
+        }
+    }
+
+    private fun reconnectFromLocalMode() {
+        if (!isLocalMode() || reconnectInProgress || isFinishing || isDestroyed) return
+        reconnectInProgress = true
+        updateDrawerReconnectButton()
+        // 重走现有冷启动，不结束进程或播放器服务；旧 Main 必须退出，避免 SINGLE_TOP 复用本地模式状态。
+        SplashActivity.startReconnect(this)
+        finish()
+    }
 
     private fun showLocalModeNoticeIfNeeded() {
         localModeReason?.takeIf { it.isNotBlank() } ?: return
@@ -422,8 +440,12 @@ class MainActivity : BaseDownloadActivity() {
 
     override fun onResume() {
         super.onResume()
+        musicController.ensurePlaybackService()
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
+        updateDrawerReconnectButton()
+        // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
+        sidebarMenuRepository.recomputeForNow()
     }
 
     override fun onDestroy() {
@@ -490,6 +512,7 @@ class MainActivity : BaseDownloadActivity() {
             FeedbackActivity.start(this)
             closeMainDrawer()
         }
+        inflated.drawerReconnectButton.setOnClickListener { reconnectFromLocalMode() }
         bindFeedbackUnreadDot(inflated)
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             closeMainDrawer()
@@ -497,7 +520,7 @@ class MainActivity : BaseDownloadActivity() {
         }
         inflated.drawerLinkImportRow.setOnClickListener {
             closeMainDrawer()
-            PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository)
+            PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
         }
         inflated.drawerSleepTimerRow.setOnClickListener {
             closeMainDrawer()
@@ -513,11 +536,11 @@ class MainActivity : BaseDownloadActivity() {
             closeDrawer = ::closeMainDrawer,
             openScan = ::startDrawerQrScan,
             openDiscover = ::showDiscoverContent,
-            businessUnread = { FeedbackUnreadStore.count },
         ).apply {
             render(sidebarMenuRepository.state.value)
         }
         drawerContentBinding = inflated
+        updateDrawerReconnectButton()
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
@@ -525,8 +548,7 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     /**
-     * 反馈入口红点：业务未读（账号级）驱动，未登录不展示；
-     * 固定抽屉入口与动态菜单中的反馈项共用同一数据源。
+     * 固定抽屉反馈入口的账号级未读红点；动态菜单入口红点只依据后台定时规则，不共用此状态。
      */
     private fun bindFeedbackUnreadDot(binding: MainDrawerContentBinding) {
         fun renderDot() {
@@ -536,15 +558,11 @@ class MainActivity : BaseDownloadActivity() {
         renderDot()
         feedbackUnreadJob?.cancel()
         feedbackUnreadJob = lifecycleScope.launch {
-            FeedbackUnreadStore.total.collect {
-                renderDot()
-                // 动态菜单里的反馈项与固定入口共用同一未读状态
-                drawerDynamicMenusController?.render(sidebarMenuRepository.state.value)
-            }
+            FeedbackUnreadStore.total.collect { renderDot() }
         }
     }
 
-    private fun startDrawerQrScan() {
+    internal fun startDrawerQrScan() {
         closeMainDrawer()
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -565,19 +583,19 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     private fun handleScanContent(raw: String) {
-        when (val action = ListenTogetherScanLink.parse(raw)) {
-            is ListenTogetherScanLink.Action.JoinRoom -> {
-                PlayerActivity.startForListenTogetherJoin(this, action.roomId)
-            }
-            null -> {
-                val share = ShareLink.parse(raw)
-                if (share != null) {
-                    ShareDetailActivity.start(this, share.uuid)
-                } else {
-                    PmMessage.warning(this, R.string.listen_together_scan_invalid)
-                }
-            }
+        val room = ListenTogetherScanLink.parse(raw)
+        val share = if (room == null) ShareLink.parse(raw) else null
+        val uri = when {
+            room is ListenTogetherScanLink.Action.JoinRoom -> PmActionProtocol.build("join_room", mapOf("room_id" to room.roomId))
+            share != null -> PmActionProtocol.build("open_share", mapOf("uuid" to share.uuid))
+            else -> null
         }
+        if (uri == null) {
+            PmMessage.warning(this, R.string.listen_together_scan_invalid)
+            return
+        }
+        val result = PmActionDispatcher.execute(uri, PmActionDispatcher.Context(this))
+        if (!result.success) PmMessage.error(this, R.string.common_operation_failed)
     }
 
     private fun bindDrawerAccountUi() {
@@ -638,12 +656,8 @@ class MainActivity : BaseDownloadActivity() {
                 sidebarMenuRepository.state.collect { state ->
                     binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
                     drawerDynamicMenusController?.render(state)
+                    updateDrawerReconnectButton()
                 }
-            }
-        }
-        if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                runCatching { configManager.refreshSidebarMenu() }
             }
         }
     }

@@ -1,3 +1,4 @@
+import { requestHostPublicApi } from "../utils/hostBridge";
 import { useEffect, useState } from "react";
 
 export type SourceId = string;
@@ -23,12 +24,41 @@ const SOURCE_META: Record<string, [string, string]> = {
   bilibili: ["B", "小电视"],
   apple: ["A", "水果"],
   spotify: ["P", "Spo"],
+  jamendo: ["JM", "Jamendo"],
+  joox: ["JX", "JOOX"],
 };
 
 type MusicSources = {
   sources: Record<string, { enabled: boolean }>;
   qualities: Record<string, Array<{ key: string; label: string }>>;
 };
+
+let cachedMusicSourcesConfig: MusicSources | null = null;
+let inflightMusicSourcesPromise: Promise<MusicSources> | null = null;
+
+async function readMusicSourcesConfig(forceRefresh: boolean): Promise<MusicSources> {
+  if (!forceRefresh && cachedMusicSourcesConfig) {
+    return cachedMusicSourcesConfig;
+  }
+  if (!forceRefresh && inflightMusicSourcesPromise) {
+    return inflightMusicSourcesPromise;
+  }
+  // 模块级单飞请求不绑定单次挂载的 AbortSignal，避免 StrictMode / 重挂载将中止状态传播给共享 Promise。
+  const task = requestHostPublicApi<MusicSources>("/api/config/h5-music-sources").then((config) => {
+    if (config?.sources && config?.qualities) {
+      cachedMusicSourcesConfig = config;
+    }
+    return config;
+  });
+  inflightMusicSourcesPromise = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightMusicSourcesPromise === task) {
+      inflightMusicSourcesPromise = null;
+    }
+  }
+}
 
 export function useQualityGuide() {
   const [sourceTab, setSourceTab] = useState<QualityTabKey>("all");
@@ -38,23 +68,13 @@ export function useQualityGuide() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     setLoading(true);
     setError("");
     void (async () => {
       try {
-        const response = await fetch("/api/config/h5-music-sources", {
-          headers: { Accept: "application/json" },
-          credentials: "omit",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("音源配置加载失败");
-        const body = await response.json() as { success: boolean; data?: MusicSources; msg?: string };
-        const config = body.data;
-        if (!body.success || !config?.sources || !config.qualities) {
-          throw new Error(body.msg || "音源配置加载失败");
-        }
+        const config = await readMusicSourcesConfig(reloadKey > 0);
+        if (!config?.sources || !config.qualities) throw new Error("音源配置加载失败");
         const next = Object.entries(config.sources)
           .filter(([, source]) => source.enabled === true)
           .map(([id]): SourceMeta => {
@@ -68,20 +88,22 @@ export function useQualityGuide() {
             });
             return { id, tag, name, badgeClass: `h5-source-badge--${id}`, qualities };
           });
-        if (controller.signal.aborted) return;
+        if (!active) return;
         setSources(next);
         setSourceTab((current) => next.some((item) => item.id === current) ? current : "all");
       } catch (err) {
-        if (!controller.signal.aborted) {
+        if (active) {
           setSources([]);
           setSourceTab("all");
           setError(err instanceof Error ? err.message : "音源配置加载失败");
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [reloadKey]);
 
   const tabs = [

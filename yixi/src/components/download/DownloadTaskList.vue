@@ -49,7 +49,7 @@
       <div class="task-main">
         <div class="task-line-primary">
           <span class="task-title" :class="{ 'is-playing': isPlayingTask(task) }">
-            {{ task.name || task.songId }}
+            <SongTitle :name="task.name || task.songId" :song="task" />
           </span>
           <n-tag
             v-if="terminalStatusBadge(task)"
@@ -65,7 +65,6 @@
         <div class="task-line-secondary">
           <div class="task-meta-left">
             <span class="task-singer">{{ taskSinger(task) }}</span>
-            <span class="task-pill-tag">{{ sourceShortLabel(task.source) }}</span>
             <span class="task-pill-tag is-quality">{{ qualityLabel(task.qualityKey) }}</span>
           </div>
 
@@ -166,6 +165,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NButton, NCheckbox, NDropdown, NEmpty, NIcon, NTag, type DropdownOption } from "naive-ui";
@@ -194,7 +194,6 @@ import type {
   DownloadTaskState,
 } from "@/types/download";
 import { getSongCover, renderIcon } from "@/utils/common";
-import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { formatBytes, qualityLabel, statusLabel } from "./downloadPresentation";
 
 const props = defineProps<{
@@ -426,9 +425,6 @@ function taskSinger(task: DownloadTaskSnapshot) {
   return taskFile(task)?.payload?.singer || task.singer || "未知歌手";
 }
 
-function sourceShortLabel(source: string) {
-  return getSourceTagLabel(source);
-}
 
 function terminalStatusBadge(
   task: DownloadTaskSnapshot

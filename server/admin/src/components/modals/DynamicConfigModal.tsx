@@ -129,6 +129,7 @@ export default function DynamicConfigModal({
             )}
           </div>
 
+          {editing.id.trim() === "trusted_action_origins" && <Alert type="warning" showIcon message="安全配置：这些 HTTPS 来源将被授权调用客户端全部已注册原生动作，请仅填写完全受控的精确域名。禁止路径、通配符和凭证。删除来源即撤销动态授权。"/>}
           {editing.type === "object_array" || editing.type === "string_array" ? (
             <DynamicConfigArrayFields type={editing.type} gainMethod={editing.id.trim() === "gain_method"} />
           ) : editing.type === "html" ? (

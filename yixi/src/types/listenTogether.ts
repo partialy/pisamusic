@@ -6,7 +6,9 @@ export type ListenTogetherStatus = "playing" | "paused" | "ended";
 
 export type ListenTogetherMemberRole = "host" | "member";
 
-export type ListenTogetherSongSource = "kg" | "qq" | "wy" | "kw" | "local" | "cloud";
+import type { OnlineMusicSource } from "../musicQuality/musicSourceRuntime";
+
+export type ListenTogetherSongSource = OnlineMusicSource;
 
 /** 协议歌曲对象：duration 单位毫秒；url 仅作占位，跨端不信任对方 url */
 export type ListenTogetherSong = {
@@ -28,6 +30,7 @@ export type ListenTogetherSong = {
   vip?: boolean;
   size?: Record<string, number>;
   filePath?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 /** 歌曲身份标识：PLAY/PAUSE/SEEK/ENDED 必须携带，服务端用它校验当前歌曲 */

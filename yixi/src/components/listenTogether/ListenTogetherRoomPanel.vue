@@ -23,7 +23,7 @@
       <n-avatar rounded :size="68" :src="songCover" />
       <div class="song-info">
         <span class="song-state">{{ statusText }}</span>
-        <strong>{{ room.song?.name || "等待播放" }}</strong>
+        <strong><SongTitle :name="room.song?.name || '等待播放'" :song="room.song" /></strong>
         <span>{{ room.song?.singer || "房主尚未选择歌曲" }}</span>
       </div>
     </div>
@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref } from "vue";
 import { NAvatar, NButton, NSwitch, NTag, NTooltip } from "naive-ui";
 import { Copy, Crown, LogOut, QrCode, UserX } from "lucide-vue-next";

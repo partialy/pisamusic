@@ -61,7 +61,7 @@ object AnnouncementDetailBottomSheet {
                 content = item.content,
                 onAction = { action ->
                     if (sheet.isShowing && !confirmed && AnnouncementActionExecutor.execute(activity, action) &&
-                        action is AnnouncementAction.Page
+                        announcementOperation(action) == "open_page"
                     ) {
                         confirm()
                     }
@@ -83,8 +83,8 @@ object AnnouncementDetailBottomSheet {
 
         val gotoButton = sheet.findViewById<MaterialButton>(R.id.gotoButton)
         val buttonSpacer = sheet.findViewById<View>(R.id.buttonSpacer)
-        val gotoAction = item.gotoAction ?: legacyGotoAction(item.gotoUrl)
-        val showGoto = item.showGotoButton && gotoAction !is AnnouncementAction.None
+        val gotoAction = item.gotoAction
+        val showGoto = item.showGotoButton && announcementOperation(gotoAction) != null
         gotoButton?.visibility = if (showGoto) View.VISIBLE else View.GONE
         buttonSpacer?.visibility = if (showGoto) View.VISIBLE else View.GONE
         gotoButton?.setOnClickListener {
@@ -120,12 +120,4 @@ object AnnouncementDetailBottomSheet {
         return sheet
     }
 
-    private fun legacyGotoAction(raw: String?): AnnouncementAction {
-        val value = raw?.trim().orEmpty()
-        return when {
-            isAllowedAnnouncementUrl(value) -> AnnouncementAction.Url(url = value)
-            isAllowedAnnouncementProtocol(value) -> AnnouncementAction.Protocol(value = value)
-            else -> AnnouncementAction.None
-        }
-    }
 }

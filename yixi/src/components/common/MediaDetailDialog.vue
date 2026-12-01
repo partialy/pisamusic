@@ -10,7 +10,7 @@
       <div class="detail-hero">
         <img :src="coverUrl" :alt="title" class="detail-cover" @error="handleCoverError" />
         <div class="detail-heading">
-          <h2>{{ title }}</h2>
+          <h2><SongTitle :name="title" :song="isShareMode ? null : song" /></h2>
           <p>{{ subtitle || '暂无描述' }}</p>
           <div v-if="shareRecord" class="detail-sharer">
             <n-avatar round :size="24" :src="shareRecord.sharer.avatarUrl || undefined" />
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { NAvatar, NButton, NIcon, NSpin } from 'naive-ui';
@@ -109,7 +110,7 @@ const canDownloadSong = computed(() => Boolean(
     true,
   ).length > 0,
 ));
-const canShareItem = computed(() => !song.value || runtimeConfig.can(song.value.source, 'share'));
+const canShareItem = computed(() => !song.value || runtimeConfig.canShareSong(song.value.source, song.value.id));
 const coverUrl = computed(() => {
   if (song.value) return localCover.value || getSongCover(song.value, 720);
   if (displayPlaylist.value?.source === 'local') return getPlaylistCover(displayPlaylist.value, 720);

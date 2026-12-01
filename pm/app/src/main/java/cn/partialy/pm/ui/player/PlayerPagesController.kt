@@ -9,7 +9,6 @@ import cn.partialy.pm.databinding.PlayerPageCoverBinding
 import cn.partialy.pm.databinding.PlayerPageLyricsBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
-import cn.partialy.pm.utils.SettingsPrefs
 
 /** 仅管理页面视图，不订阅播放器，也不持有歌词下载或音频职责。 */
 internal class PlayerPagesController(private val host: ActivityPlayerBinding, restoredPage: Int?) {
@@ -23,7 +22,6 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
             host.pageIndicator.page = position
-            SettingsPrefs.setPlayerPageIndex(context, position)
             updateDiscVisibility()
         }
     }
@@ -31,7 +29,7 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
     init {
         host.playerPager.adapter = PlayerPagesAdapter(listOf(cover.root, lyrics.root))
         host.playerPager.offscreenPageLimit = 1
-        host.playerPager.setCurrentItem((restoredPage ?: SettingsPrefs.getPlayerPageIndex(context)).coerceIn(0, 1), false)
+        host.playerPager.setCurrentItem((restoredPage ?: 0).coerceIn(0, 1), false)
         host.pageIndicator.page = host.playerPager.currentItem
         host.playerPager.registerOnPageChangeCallback(pageCallback)
         cover.coverStage.setOnClickListener { host.playerPager.setCurrentItem(1, true) }

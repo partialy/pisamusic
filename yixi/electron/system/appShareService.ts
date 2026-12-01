@@ -1,4 +1,4 @@
-import { identityRevision } from "../account/accountIdentity";
+import { currentAuthAttempt, identityRevision } from "../account/accountIdentity";
 import {
   getAccountSession, getDesktopDeviceClientId, getDesktopDeviceMessageToken,
   refreshAccountSession, refreshDesktopDeviceMessageToken, requestSystem, resolveSystemAssetUrl,
@@ -10,14 +10,17 @@ const cache = new Map<string, AppShareConfig>();
 const requests = new Map<string, number>();
 
 export async function getAppShare(): Promise<AppShareResult> {
-  let revision = identityRevision();
+  const attempt = currentAuthAttempt();
   const deviceId = getDesktopDeviceClientId();
   let session = getAccountSession();
   const accountId = session.loggedIn ? session.user.id : "";
   const key = JSON.stringify([deviceId, accountId]);
   const generation = (requests.get(key) ?? 0) + 1;
   requests.set(key, generation);
-  const isCurrent = () => revision === identityRevision() && deviceId === getDesktopDeviceClientId();
+  const isCurrent = () =>
+    attempt === currentAuthAttempt() &&
+    (getAccountSession().loggedIn ? getAccountSession().user.id : "") === accountId &&
+    deviceId === getDesktopDeviceClientId();
   try {
     let deviceToken = getDesktopDeviceMessageToken()?.trim();
     if (!deviceToken) deviceToken = await refreshDesktopDeviceMessageToken();
@@ -34,13 +37,11 @@ export async function getAppShare(): Promise<AppShareResult> {
       deviceToken = await refreshDesktopDeviceMessageToken();
       if (!isCurrent()) throw new Error("身份已变化，请重新获取推广信息");
       if (session.loggedIn) {
-        const previousRevision = revision;
-        session = await refreshAccountSession();
+        session = await refreshAccountSession({ forceNetwork: true });
         if (!session.loggedIn || session.user.id !== accountId ||
-          identityRevision() !== previousRevision + 1 || deviceId !== getDesktopDeviceClientId()) {
+          currentAuthAttempt() !== attempt || deviceId !== getDesktopDeviceClientId()) {
           throw new Error("账号身份已变化，请重新获取推广信息");
         }
-        revision = identityRevision();
       }
       response = await request();
     }
@@ -59,11 +60,11 @@ export async function getAppShare(): Promise<AppShareResult> {
       shareCode: text(raw.shareCode), trackingEnabled: raw.trackingEnabled === true,
     };
     if (requests.get(key) === generation) cache.set(key, config);
-    return { identityRevision: revision, config, verified: true, cached: false, error: "" };
+    return { identityRevision: identityRevision(), config, verified: true, cached: false, error: "" };
   } catch (error) {
     // 身份变化时连旧身份缓存也不返回，避免迟到数据进入新账号界面。
-    if (!isCurrent()) return { identityRevision: revision, config: null, verified: false, cached: false, error: "身份已变化，请重新获取推广信息" };
+    if (!isCurrent()) return { identityRevision: identityRevision(), config: null, verified: false, cached: false, error: "身份已变化，请重新获取推广信息" };
     const config = cache.get(key) ?? null;
-    return { identityRevision: revision, config, verified: false, cached: !!config, error: error instanceof Error ? error.message : "获取失败，请重新连接服务后重试" };
+    return { identityRevision: identityRevision(), config, verified: false, cached: !!config, error: error instanceof Error ? error.message : "获取失败，请重新连接服务后重试" };
   }
 }

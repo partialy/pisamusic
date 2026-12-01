@@ -120,7 +120,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         } else {
             emptyList()
         }
-        if (cachedSongs.isNotEmpty() && (playlistTrackTotalHint <= 0 || cachedSongs.size >= playlistTrackTotalHint)) {
+        if (cachedSongs.isNotEmpty()) {
             contentAdapter.setStaticSongs(cachedSongs, R.string.no_data)
             headerController.updateHeader(
                 trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
@@ -352,9 +352,11 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             ).getOrNull()
         }
         withContext(Dispatchers.Main) {
-            if (first == null || (first.code != null && first.code != 200)) {
+            if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
                 if (contentAdapter.visibleSongCount == 0) {
                     contentAdapter.setFirstPageFailed()
+                } else {
+                    cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }
                 return@withContext
             }
@@ -368,60 +370,57 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             headerController.updateHeader(trackCountText = label)
             syncPlaylistCollectButton()
 
-            val currentLoaded = contentAdapter.currentSongs
-            if (currentLoaded.isNotEmpty() && apiTotal > 0 && currentLoaded.size >= apiTotal) {
-                return@withContext
-            }
-
+            val raw = first.songs.orEmpty()
             contentAdapter.setFirstPageSuccess(
                 rows = mapped,
                 apiTotal = apiTotal,
                 apiPage = 1,
                 apiPageSize = FIRST_PAGE_SIZE,
             )
-            if (apiTotal > mapped.size) {
-                loadAllRemainingTracks(playlistId, mapped.size, apiTotal)
+            if (raw.size >= FIRST_PAGE_SIZE) {
+                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id })
+            } else {
+                contentAdapter.finishPagination()
+                playlistTrackTotalHint = mapped.size
+                headerController.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, mapped.size))
             }
         }
     }
 
     /** 分批流式加载歌单全部剩余歌曲（offset-based） */
-    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int) {
+    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<Long?>) {
         allTracksLoadJob?.cancel()
         contentAdapter.setLoadingRemaining(true)
         allTracksLoadJob = lifecycleScope.launch {
+            var failed = false
             try {
-                val batchLimit = resolveDynamicBatchSize(totalCount)
-                var currentOffset = loadedCount
-                var guard = 0
-                while (isActive && currentOffset < totalCount && guard++ < 500) {
-                    val resp = withContext(Dispatchers.IO) {
-                        wyCookieRepository.getPlaylistTrackAll(
-                            id = playlistId,
-                            limit = batchLimit,
-                            offset = currentOffset,
-                        ).getOrNull()
-                    } ?: return@launch
-                    if (resp.code != null && resp.code != 200) return@launch
-                    val remaining = resp.songs.orEmpty().mapNotNull { it.toSongInfoOrNull() }
-                    if (remaining.isEmpty()) return@launch
-                    withContext(Dispatchers.Main) {
-                        contentAdapter.appendFromApi(
-                            rows = remaining,
-                            apiTotal = totalCount,
-                            apiPage = (currentOffset / batchLimit) + 2,
-                            apiPageSize = batchLimit,
-                        )
-                        enrichCurrentPlaylistQueueIfActive()
+                val pageSize = resolveDynamicBatchSize(totalCount)
+                var offset = loadedCount
+                var page = 2
+                val seen = hashSetOf<List<Long?>>(firstIds)
+                while (isActive && page <= 10000) {
+                    val data = withContext(Dispatchers.IO) {
+                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset).getOrNull()
                     }
-                    currentOffset += remaining.size
-                    if (remaining.size < batchLimit) return@launch
+                    if (data == null || (data.code != null && data.code != 200)) { failed = true; break }
+                    val raw = data.songs
+                    if (raw == null || raw.size > pageSize) { failed = true; break }
+                    if (raw.isEmpty()) break
+                    if (!seen.add(raw.map { it.id })) { failed = true; break }
+                    val songs = raw.mapNotNull { it.toSongInfoOrNull() }
+                    contentAdapter.appendFromApi(songs, totalCount, page, pageSize)
+                    enrichCurrentPlaylistQueueIfActive()
+                    offset += raw.size
+                    if (raw.size < pageSize) break
+                    page++
                 }
+                if (page > 10000) failed = true
             } finally {
-                withContext(NonCancellable) {
-                    withContext(Dispatchers.Main) {
-                        contentAdapter.setLoadingRemaining(false)
-                    }
+                if (isActive) {
+                    contentAdapter.finishPagination()
+                    playlistTrackTotalHint = contentAdapter.currentSongs.size
+                    headerController.updateHeader(trackCountText = getString(R.string.playlist_track_count_compact, contentAdapter.currentSongs.size))
+                    if (failed) cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, getString(R.string.playlist_partial_load_warning))
                 }
             }
         }

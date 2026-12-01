@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "redis";
+import type { LinkOperationTrace } from "./trace";
 import type { MusicLinkEntry } from "./types";
 
 const PREFIX = "pisa:music-links:v1:";
@@ -10,7 +11,7 @@ const REMOVE_IF_CURRENT = "if redis.call('GET',KEYS[1]) == ARGV[1] then return r
 type HotEntry = { entry: MusicLinkEntry; until: number };
 
 const local = new Map<string, HotEntry>();
-const active = new Map<string, Promise<unknown>>();
+const active = new Map<string, { work: Promise<unknown>; trace?: LinkOperationTrace }>();
 let redis: ReturnType<typeof createClient> | undefined;
 let lastRedisError = 0;
 
@@ -83,16 +84,16 @@ export function populateLocalMusicLink(key: string, entry: MusicLinkEntry, ttlMs
   local.set(key, { entry, until: Date.now() + ttlMs });
 }
 
-export async function readHotMusicLink(key: string): Promise<MusicLinkEntry | undefined> {
+export async function readHotMusicLink(key: string, onHit?: (tier: "redis" | "memory") => void): Promise<MusicLinkEntry | undefined> {
   const remote = await readSharedCacheValue(PREFIX + key);
   if (typeof remote === "string") {
-    try { return JSON.parse(remote) as MusicLinkEntry; }
+    try { const entry=JSON.parse(remote) as MusicLinkEntry; onHit?.("redis"); return entry; }
     catch { return; }
   }
   // Redis 正常返回未命中包括其他实例已失效的情况。
   if (remote === null) return;
   const cached = local.get(key);
-  if (cached && cached.until > Date.now()) return cached.entry;
+  if (cached && cached.until > Date.now()) { onHit?.("memory"); return cached.entry; }
   local.delete(key);
 }
 
@@ -109,15 +110,19 @@ export async function removeHotMusicLink(key: string, entry: MusicLinkEntry): Pr
   }));
 }
 
-export async function combineMusicLinkRequests<T>(key: string, action: () => Promise<T>): Promise<T> {
+export async function combineMusicLinkRequests<T>(key: string, action: () => Promise<T>, trace?: LinkOperationTrace, onComplete?: (trace: LinkOperationTrace, joined: boolean) => void): Promise<T> {
   const pending = active.get(key);
-  if (pending) return pending as Promise<T>;
+  if (pending) {
+    try { return await pending.work as T; }
+    finally { if (pending.trace) onComplete?.(pending.trace,true); }
+  }
   const work = action();
-  active.set(key, work);
+  active.set(key, {work,trace});
   try {
     return await work;
   } finally {
     active.delete(key);
+    if (trace) onComplete?.(trace,false);
   }
 }
 

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ data class PlaylistConversionState(
     val skippedCount: Int = 0,
     val createdId: String? = null,
     val songCount: Int = 0,
+    val partial: Boolean = false,
 )
 
 /** 会话仅存在 ViewModel 内，不把整首列表放入 Intent/SavedState；进程重建不会自动重提。 */
@@ -39,14 +42,16 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
     private var playlist: CanonicalPlaylist? = null
     private var initial = emptyList<SongInfo>()
+    private var completeSnapshot = false
     private var expectedGeneration: Long = AccountSessionStore.libraryGeneration
     private var job: Job? = null
 
-    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>) {
+    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>, snapshotComplete: Boolean = false) {
         if (mutableState.value.stage != PlaylistConversionStage.IDLE) return
-        if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy")) return
+        if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy") && cn.partialy.pm.network.musicservice.MusicServiceSource.entries.none { it.platform == playlist.source }) return
         this.playlist = playlist.copy()
         this.initial = initial.map { it.copy() }
+        this.completeSnapshot = snapshotComplete
         this.expectedGeneration = AccountSessionStore.libraryGeneration
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.CONFIRMING)
     }
@@ -60,13 +65,17 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
             mutableState.value = PlaylistConversionState(PlaylistConversionStage.FAILED)
             return
         }
-        val source = SongType.valueOf(metadata.source.uppercase())
+        val source = SongType.valueOf(metadata.source.uppercase(java.util.Locale.ROOT))
+        if (!MusicSourceRuntime.can(source, MusicCapability.PLAYLIST)) {
+            mutableState.value = PlaylistConversionState(PlaylistConversionStage.FAILED)
+            return
+        }
         // 主线程同步切换状态即为提交门禁，重复点击和新订阅不会启动第二个任务。
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING)
         job = viewModelScope.launch {
             try {
-                var result: OnlinePlaylistLoadState? = null
-                loader.load(source, metadata.id, metadata.song_count, seed) { loaded ->
+                var result: OnlinePlaylistLoadState? = if (completeSnapshot) OnlinePlaylistLoadState(seed, complete = true, readCount = seed.size) else null
+                if (!completeSnapshot) loader.load(source, metadata.id, metadata.song_count, seed) { loaded ->
                     withContext(Dispatchers.Main.immediate) {
                         result = loaded
                         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING,
@@ -75,7 +84,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                 }
                 ensureActive()
                 check(generation == AccountSessionStore.libraryGeneration) { "账号已变化，请重新操作" }
-                val complete = result?.takeIf { it.complete && !it.failed }
+                val complete = result?.takeIf { it.complete || (it.failed && it.songs.isNotEmpty()) }
                     ?: error("Playlist was not completely loaded")
                 check(complete.readCount == 0 || complete.songs.isNotEmpty()) {
                     "Nonempty source contained no valid song identifiers"
@@ -86,11 +95,12 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
                 withContext(NonCancellable + Dispatchers.IO) {
                     val id = synchronized(AccountSessionStore.libraryBoundary) {
                         check(generation == AccountSessionStore.libraryGeneration) { "账号已变化，请重新操作" }
+                        check(MusicSourceRuntime.can(source, MusicCapability.PLAYLIST)) { "Playlist permission changed" }
                         manager.createLocalPlaylistWithSongs(metadata.name, complete.songs,
                             metadata.desc, rawRemotePlaylistCoverOrNull(source, metadata.cover).orEmpty())
                     }
                     mutableState.value = PlaylistConversionState(PlaylistConversionStage.SUCCESS,
-                        complete.readCount, complete.skippedCount, id, complete.songs.size)
+                        complete.readCount, complete.skippedCount, id, manager.getLocalPlaylistSongs(id).size, partial = complete.failed)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -117,6 +127,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
     private fun reset() {
         playlist = null
         initial = emptyList()
+        completeSnapshot = false
         mutableState.value = PlaylistConversionState()
     }
 }

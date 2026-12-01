@@ -1,3 +1,4 @@
+import { normalizeTrustedActionOrigins, TRUSTED_ACTION_ORIGINS_ID } from "../shared/pmAction/trustedOrigins";
 import {
   DYNAMIC_CONFIG_TYPES,
   isDynamicConfigType,
@@ -79,6 +80,11 @@ function normalizeArrayContent(value: string, type: DynamicConfigType, id: strin
 function normalizeContent(value: unknown, type: DynamicConfigType, id: string): Validation<string> {
   if (typeof value !== "string") return { ok: false, msg: "content 必须是字符串" };
   if (value.length > 50000) return { ok: false, msg: "content 长度不能超过 50000" };
+  if (id === TRUSTED_ACTION_ORIGINS_ID) {
+    if(type!=="string_array")return {ok:false,msg:"可信动作来源必须使用字符串数组"};
+    try { return {ok:true,value:JSON.stringify(normalizeTrustedActionOrigins(JSON.parse(value)))}; }
+    catch { return {ok:false,msg:"可信动作来源仅支持精确 HTTPS 域名（可带端口），禁止路径、通配符及凭证，最多 32 项"}; }
+  }
   if (type === "object_array" || type === "string_array") return normalizeArrayContent(value, type, id);
   if (type === "number" && !Number.isFinite(Number(value.trim()))) {
     return { ok: false, msg: "number 类型的 content 必须是有效数字" };
@@ -112,6 +118,11 @@ export function normalizeDynamicConfigPayload(body: unknown, fixedId?: string): 
 
 export async function readPublicDynamicConfig(id: string): Promise<ConfigValue | null> {
   const item = await readDynamicConfigById(id);
+  if(id===TRUSTED_ACTION_ORIGINS_ID){
+    let origins:string[]=[];
+    if(item?.type==="string_array"){try{origins=normalizeTrustedActionOrigins(JSON.parse(item.content));}catch{/* fail closed */}}
+    return {id,type:"string_array",content:JSON.stringify(origins)};
+  }
   if (item) return { id: item.id, type: item.type, content: item.content };
   return id === GAIN_METHOD_ID ? DEFAULT_GAIN_METHOD : null;
 }

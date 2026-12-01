@@ -144,8 +144,12 @@ async function sendCode(purpose: Purpose) {
   if (!assertEmail(email)) return;
   codeSending.value = purpose;
   try {
-    await window.electronAPI.sendAccountEmailCode({ email, purpose });
-    startCountdown(purpose);
+    const result = await window.electronAPI.sendAccountEmailCode({ email, purpose });
+    startCountdown(purpose, result.nextSendAt);
+    if (result.rateLimited) {
+      window.$message.warning(result.message || "验证码发送过于频繁，请稍后再试");
+      return;
+    }
     window.$message.success("验证码已发送");
   } catch (error) {
     window.$message.error(errorMessage(error, "验证码发送失败"));
@@ -245,9 +249,9 @@ function assertEmail(email: string) {
   return false;
 }
 
-function startCountdown(purpose: Purpose) {
+function startCountdown(purpose: Purpose, nextSendAt: number) {
   const target = purpose === "login" ? codeCountdown : registerCountdown;
-  target.value = 60;
+  target.value = Math.max(0, Math.ceil((nextSendAt - Date.now()) / 1000));
   const timer = window.setInterval(() => {
     target.value -= 1;
     if (target.value <= 0) window.clearInterval(timer);

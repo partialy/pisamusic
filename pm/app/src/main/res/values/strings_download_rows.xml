@@ -10,4 +10,7 @@
     <string name="download_row_unknown_progress">下载中</string>
     <string name="download_row_cancel">取消下载</string>
     <string name="download_row_progress">%1$d%%</string>
+    <string name="download_row_permission">权限不足</string>
+    <string name="download_row_volume_unavailable">存储不可用</string>
+    <string name="download_row_unavailable">文件不可访问</string>
 </resources>

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { BrowserWindow } from "electron";
 import type {
   ListeningFragment,
   ListeningPlaybackObservation,
@@ -36,6 +37,17 @@ export class ListeningManager {
   private serverClockOffsetMs: number = 0;
   private isFlushing: boolean = false;
   private attemptedRecoveryAccounts: Set<string> = new Set();
+  private cachedSummaryByAccount: Map<string, ListeningSummary> = new Map();
+  private hydratedAccounts: Set<string> = new Set();
+  private summaryInFlight: Map<string, Promise<ListeningSummary>> = new Map();
+
+  private broadcastSummaryUpdated(accountId: string, summary: ListeningSummary): void {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send("listening:summary-updated", { accountId, summary });
+      }
+    }
+  }
 
   constructor() {
     this.startPeriodicFlush();
@@ -264,24 +276,52 @@ export class ListeningManager {
     this.isCurrentlyPlaying = false;
   }
 
-  public async getCurrentSummary(): Promise<ListeningSummary> {
+  public async getCurrentSummary(options: { forceRefresh?: boolean } = {}): Promise<ListeningSummary> {
     const accountId = this.currentAccountId || getAccountSession().user?.id || null;
     if (!accountId) {
       return defaultListeningSummary();
     }
 
-    try {
-      const summary = await fetchListeningSummary();
-      if (summary && typeof summary.totalMs === "number") {
-        this.getStore().saveSummaryCache(accountId, summary);
-        return summary;
+    if (!options.forceRefresh && this.hydratedAccounts.has(accountId)) {
+      const mem = this.cachedSummaryByAccount.get(accountId);
+      if (mem) return mem;
+      const disk = this.getStore().readSummaryCache(accountId);
+      if (disk) {
+        this.cachedSummaryByAccount.set(accountId, disk);
+        return disk;
       }
-    } catch {
-      // Fallback to cache on network failure
     }
 
-    const cached = this.getStore().readSummaryCache(accountId);
-    return cached || defaultListeningSummary();
+    const existing = this.summaryInFlight.get(accountId);
+    if (existing) {
+      return existing;
+    }
+
+    const task = (async () => {
+      try {
+        const summary = await fetchListeningSummary();
+        if (summary && typeof summary.totalMs === "number") {
+          this.getStore().saveSummaryCache(accountId, summary);
+          this.cachedSummaryByAccount.set(accountId, summary);
+          this.hydratedAccounts.add(accountId);
+          return summary;
+        }
+      } catch {
+        // Fallback to cache on network failure
+      }
+
+      const cached = this.cachedSummaryByAccount.get(accountId) ?? this.getStore().readSummaryCache(accountId);
+      return cached || defaultListeningSummary();
+    })();
+
+    this.summaryInFlight.set(accountId, task);
+    try {
+      return await task;
+    } finally {
+      if (this.summaryInFlight.get(accountId) === task) {
+        this.summaryInFlight.delete(accountId);
+      }
+    }
   }
 
   public async flush(reason: "startup" | "login" | "interval" | "manual"): Promise<void> {
@@ -311,6 +351,9 @@ export class ListeningManager {
         }
         if (result.summary && typeof result.summary.totalMs === "number") {
           this.getStore().saveSummaryCache(accountId, result.summary);
+          this.cachedSummaryByAccount.set(accountId, result.summary);
+          this.hydratedAccounts.add(accountId);
+          this.broadcastSummaryUpdated(accountId, result.summary);
         }
         if (typeof result.serverTimeMs === "number" && result.serverTimeMs > 0) {
           this.serverClockOffsetMs = result.serverTimeMs - Date.now();

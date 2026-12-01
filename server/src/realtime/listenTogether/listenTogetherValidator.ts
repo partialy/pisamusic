@@ -3,12 +3,21 @@ import {
   LISTEN_TOGETHER_ROOM_ID_MAX_LENGTH,
   LISTEN_TOGETHER_ROOM_ID_MIN_LENGTH,
   ListenTogetherError,
+  LISTEN_TOGETHER_SOURCES,
   type ListenTogetherSong,
   type ListenTogetherSongSource,
 } from "./listenTogetherTypes";
 
 const ROOM_ID_RE = /^\d{4,8}$/;
-export const SONG_SOURCES: readonly ListenTogetherSongSource[] = ["kg", "qq", "wy", "kw", "cloud"];
+export const SONG_SOURCES: readonly ListenTogetherSongSource[] = LISTEN_TOGETHER_SOURCES;
+
+const MIGU_PLAYBACK_FIELDS = new Set(["content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id"]);
+export function sanitizeRoomMusicServiceExtra(source: ListenTogetherSongSource, value: unknown): Record<string, string> | undefined {
+  if (source !== "migu" || !isRecord(value)) return undefined;
+  const entries = Object.entries(value).filter((entry): entry is [string, string] =>
+    MIGU_PLAYBACK_FIELDS.has(entry[0]) && typeof entry[1] === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(entry[1]));
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -94,6 +103,7 @@ export function normalizeSong(value: unknown): ListenTogetherSong {
     throw new ListenTogetherError("歌曲对象缺少必要字段", "INVALID_SONG", 400);
   }
   const duration = Math.max(0, Math.floor(numberValue(value.duration, 0)));
+  const musicServiceExtra = sanitizeRoomMusicServiceExtra(source, value.musicServiceExtra);
   const coverSize = isRecord(value.coverSize)
     ? {
         s: optionalString(value.coverSize.s, 500),
@@ -113,7 +123,9 @@ export function normalizeSong(value: unknown): ListenTogetherSong {
   return {
     id,
     source,
-    urlParam: source === "cloud" ? id : optionalString(value.urlParam, 500) || id,
+    // Non-legacy sources resolve playback from the stable native id, never a supplied URL.
+    urlParam: source === "kg" || source === "wy" || source === "kw"
+      ? optionalString(value.urlParam, 500) || id : id,
     name,
     singer,
     album: optionalString(value.album, 200),
@@ -123,6 +135,7 @@ export function normalizeSong(value: unknown): ListenTogetherSong {
     duration,
     ...(typeof value.vip === "boolean" ? { vip: value.vip } : {}),
     ...(size ? { size } : {}),
+    ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
 }
 

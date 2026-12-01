@@ -162,12 +162,15 @@
     <string name="cache_category_downloaded">已下载歌曲</string>
     <string name="cache_desc_song">在线播放等产生的临时数据，清理后不影响已下载歌曲。</string>
     <string name="cache_desc_lyric">在线匹配或缓存的歌词文本，清理后再次播放会重新加载。</string>
-    <string name="cache_desc_downloaded">通过本应用下载到「下载目录」的音频文件。</string>
+    <string name="cache_desc_downloaded">本应用下载记录对应的音频和歌词，不含手动放入目录的文件。</string>
     <string name="cache_downloaded_count">（%1$d 首）</string>
+    <string name="cache_downloaded_storage_detail">%1$d 首 · 下载暂存 %2$s · 修复备份 %3$s · 不可访问 %4$d 首</string>
+    <string name="cache_downloaded_cleanup_partial">部分下载文件未清理，请到下载管理查看</string>
+    <string name="cache_downloaded_cleanup_done">下载文件清理完成</string>
     <string name="cache_confirm_title">确认清理</string>
     <string name="cache_confirm_song">确定清理歌曲缓存？</string>
     <string name="cache_confirm_lyric">确定清理歌词缓存？</string>
-    <string name="cache_confirm_downloaded">将删除下载目录下的全部文件，且不可恢复。确定继续？</string>
+    <string name="cache_confirm_downloaded">仅清理可确认归属的已完成下载文件与记录。正在使用、权限不足或归属不明的文件将保留，手动放入目录的文件不会被清理。确定继续？</string>
     <string name="cache_limit_current">当前上限：%1$d MB</string>
     <string name="cache_limit_current_auto">当前上限：自动（当前 %1$d MB）</string>
     <string name="cache_limit_dialog_title">设置歌曲缓存上限</string>
@@ -304,6 +307,7 @@
     <string name="drawer_account_open_profile">登录或查看系统账号资料</string>
     <string name="drawer_settings">设置</string>
     <string name="drawer_feedback">反馈</string>
+    <string name="drawer_reconnect">重连</string>
     <string name="drawer_import_playlists">导入歌单</string>
     <string name="drawer_import_playlists_login_required">登录后可导入歌单</string>
     <string name="drawer_not_logged_in">未登录</string>
@@ -1022,6 +1026,8 @@
     <string name="sync_security_hint">多端同步采用账号隔离与增量加密传输，仅同步歌单与收藏元数据。</string>
     <string name="settings_download_title">下载设置</string>
     <string name="settings_download_directory_summary">设置音乐文件的保存目录</string>
+    <string name="settings_folder_access_title">文件夹访问权限</string>
+    <string name="settings_folder_access_summary">部分设备未开启会文件丢失。</string>
     <string name="settings_file_naming_title">文件名命名规则</string>
     <string name="settings_file_naming_summary">设置下载歌曲的文件名格式</string>
     <string name="settings_default_download_quality">默认下载音质</string>
@@ -1341,6 +1347,9 @@
     <string name="download_management_status_preparing">正在准备</string>
     <string name="download_management_status_downloading">下载中 %1$d%%</string>
     <string name="download_management_status_processing">正在处理文件</string>
+    <string name="download_management_status_save_queued">等待保存</string>
+    <string name="download_management_status_saving">正在保存文件</string>
+    <string name="download_management_status_save_failed">保存失败</string>
     <string name="download_management_status_completed">下载完成</string>
     <string name="download_management_status_failed">下载失败</string>
     <string name="download_management_status_cancelled">已取消</string>
@@ -1386,6 +1395,10 @@
     <string name="source_tag_fivesing">5</string>
     <string name="source_tag_bilibili">B</string>
     <string name="source_tag_apple">A</string>
+    <string name="source_tag_jamendo">JM</string>
+    <string name="source_tag_joox">JX</string>
+    <string name="search_source_jamendo_name">Jamendo</string>
+    <string name="search_source_joox_name">JOOX</string>
     <string name="search_source_bilibili_name">哔哩哔哩</string>
     <string name="search_source_apple_name">Apple Music（试听）</string>
     <string name="search_source_qianqian_name">千千音乐</string>
@@ -1405,4 +1418,6 @@
     <string name="music_source_trial_tag">%1$s %2$s</string>
     <string name="music_source_none_available">暂无可搜索音源</string>
     <string name="music_source_action_unavailable">当前音源暂不支持此操作</string>
+    <string name="music_service_playlist_recommended">推荐</string>
+    <string name="music_service_playlist_discovery_failed">歌单加载失败，请重试</string>
 </resources>

@@ -107,6 +107,9 @@
       <ElectronOperation></ElectronOperation>
     </div>
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
+    <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
+      <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
+    </n-modal>
     <AppShareDialog v-model:show="appShareVisible" />
     <AboutFeedbackDialog
       v-model:show="feedbackVisible"
@@ -117,12 +120,16 @@
 </template>
 
 <script setup lang="ts">
+import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerEntry } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
+import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
+import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
@@ -136,6 +143,7 @@ import {
   NIcon,
   NAvatar,
   NDropdown,
+  NModal,
   type DropdownOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
@@ -222,7 +230,11 @@ const refresh = () => {
 };
 
 const searchFocus = ref(false);
-const playlistImportVisible = ref(false);
+const { linkImportVisible: playlistImportVisible, themeVisible } = useActionDialogs();
+function handleActionTheme(value: ThemeMode) {
+  void themeStore.setMode(value);
+  themeVisible.value = false;
+}
 const { appShareVisible, openAppShare } = useAppShareDialog();
 const { feedbackVisible, feedbackInitialType } = useFeedbackDialog();
 const appVersion = ref("");
@@ -289,15 +301,17 @@ const listeningSummary = ref<ListeningSummary>({
   totalMinutes: 0,
   level: { level: 1, minMinutes: 0, maxMinutes: null },
 });
+let listeningSummaryLoaded = false;
 let latestSummaryRequestId = 0;
 
-const loadListeningSummary = async () => {
+const loadListeningSummary = async (forceRefresh = false) => {
   if (!isLogin.value) return;
   const requestId = ++latestSummaryRequestId;
   try {
-    const summary = await electronAPI.getListeningSummary?.();
+    const summary = await electronAPI.getListeningSummary?.(forceRefresh ? { forceRefresh: true } : undefined);
     if (requestId === latestSummaryRequestId && summary && typeof summary.totalMinutes === "number") {
       listeningSummary.value = summary;
+      listeningSummaryLoaded = true;
     }
   } catch {
     // Keep cached summary on failure
@@ -305,14 +319,26 @@ const loadListeningSummary = async () => {
 };
 
 const handleUserMenuVisible = (visible: boolean) => {
-  if (visible) {
+  if (visible && isLogin.value && !listeningSummaryLoaded) {
     void loadListeningSummary();
   }
 };
 
+const disposeListeningSummaryListener = electronAPI.onListeningSummaryUpdated?.(({ accountId, summary }) => {
+  if (!isLogin.value || userInfo.value.id !== accountId) return;
+  if (summary && typeof summary.totalMinutes === "number") {
+    listeningSummary.value = summary;
+    listeningSummaryLoaded = true;
+  }
+});
+onUnmounted(() => {
+  disposeListeningSummaryListener?.();
+});
+
 watch(
   () => userInfo.value.id,
   (newId) => {
+    listeningSummaryLoaded = false;
     listeningSummary.value = {
       totalMs: 0,
       totalMinutes: 0,

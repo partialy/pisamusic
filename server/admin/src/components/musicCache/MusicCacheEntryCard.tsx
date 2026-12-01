@@ -136,7 +136,7 @@ export default function MusicCacheEntryCard({ reloadToken, onMutated }: MusicCac
       </Tooltip>,
     },
     {
-      title: "状态", key: "status", width: 132,
+      title: "内存有效期", key: "status", width: 132,
       render: (_, row) => row.remainingMs > 0
         ? <Tag color="green">有效 · {remainingLabel(row.remainingMs)}</Tag>
         : <Tag>已过期</Tag>,
@@ -150,7 +150,7 @@ export default function MusicCacheEntryCard({ reloadToken, onMutated }: MusicCac
     },
     { title: "命中率", dataIndex: "hitRate", width: 80, align: "right", render: (_, row) => row.hitRate === null ? "—" : percent.format(row.hitRate) },
     { title: "写入时间", dataIndex: "fetchedAt", width: 128, render: (_, row) => timeLabel(row.fetchedAt) },
-    { title: "过期时间", dataIndex: "expiresAt", width: 128, render: (_, row) => timeLabel(row.expiresAt) },
+    { title: "上游过期时间", dataIndex: "expiresAt", width: 128, render: (_, row) => timeLabel(row.expiresAt) },
     {
       title: "操作", key: "action", width: 76, fixed: "right",
       render: (_, row) => <Popconfirm title="失效这条缓存？" okText="失效" cancelText="取消"

@@ -1,16 +1,15 @@
-export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "spotify"] as const;
+export const musicSourceIds = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud"] as const;
 export type MusicSourceId = typeof musicSourceIds[number];
 
 export const musicSourceNames: Record<MusicSourceId, string> = {
   kg: "酷狗", wy: "网易云音乐", kw: "酷我", qq: "QQ 音乐", soda: "汽水音乐", migu: "咪咕音乐",
-  qianqian: "千千音乐", fivesing: "5sing", bilibili: "哔哩哔哩", apple: "Apple Music", spotify: "Spotify",
+  qianqian: "千千音乐", fivesing: "5sing", bilibili: "哔哩哔哩", apple: "Apple Music", spotify: "Spotify", jamendo: "Jamendo", joox: "JOOX", cloud: "网盘",
 };
 
 export const downloadSourceOptions = [
   { value: "all", label: "全部音源" },
   ...musicSourceIds.filter(value => value !== "apple" && value !== "spotify")
     .map(value => ({ value, label: musicSourceNames[value] })),
-  { value: "cloud", label: "网盘" },
 ];
 export const musicEndpointKeys = [
   "kgBaseUrl", "wyBaseUrl", "kwBaseUrl", "proxyBaseUrl", "kgSongUrl", "wySongUrl", "wySongUrlV1",
@@ -25,6 +24,8 @@ export function generalEndpoints(endpoints: Record<string, string>) {
 export const musicCapabilityLabels = {
   search: "单曲搜索", play: "播放", quality: "选音质", download: "下载",
   lyrics: "歌词", favorite: "收藏", playlist: "歌单", share: "分享",
+  playlistSearch: "在线歌单搜索", playlistTracks: "在线歌单曲目", playlistParse: "在线歌单解析",
+  playlistRecommended: "在线歌单推荐", playlistCategories: "在线歌单分类", playlistCategory: "分类歌单列表", accountLogin: "个人账号登录",
 };
 export type MusicCapability = keyof typeof musicCapabilityLabels;
 export type MusicSourceConfig = {
@@ -37,7 +38,7 @@ export type MusicSourceConfig = {
 export type MusicQualitySourceId = MusicSourceId | "cloud";
 export const musicQualityRowIds = [
   "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
-  "qianqian", "fivesing", "bilibili", "apple", "spotify", "cloud",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud",
 ] as const;
 export type MusicQualityRowId = typeof musicQualityRowIds[number];
 export type MusicQualityOverride = { label?: string; value?: string };
@@ -62,6 +63,10 @@ export type MusicLinkCachePolicy = {
   defaultMinutes: number;
   kgRefreshDays: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
+  kgPersistence: boolean;
+  probeEnabled?: boolean;
+  kgDfid: string;
+  mediaHosts: string[];
 };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;

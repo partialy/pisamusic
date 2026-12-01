@@ -1,6 +1,6 @@
 import type { DbTransaction } from "../core/types";
-import { musicLinkDownloadRollout, musicLinkProxyRollout } from "../../config/musicLinkRollout";
-import { getAppDb } from "../appDb";
+import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
+import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
 import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
@@ -64,6 +64,7 @@ export type EmailConfig = {
 };
 
 import type { PublicUserPermissions } from "../userPermissionStore";
+import { getPlaybackQualityPolicy, type PlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 
 export type BootstrapConfig = {
   version: string;
@@ -71,10 +72,9 @@ export type BootstrapConfig = {
   endpoints: Record<string, string>;
   musicService: MusicServiceConfig;
   musicSources?: PublicMusicSources;
-  musicLinkProxy?: ReturnType<typeof musicLinkProxyRollout>;
-  musicLinkDownload?: ReturnType<typeof musicLinkDownloadRollout>;
   batchDownload?: BatchDownloadPolicyConfig;
   userPermissions?: PublicUserPermissions;
+  playbackQuality?: PlaybackQualityPolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -383,6 +383,7 @@ export async function replaceAppConfig(config: AppConfig): Promise<void> {
   await getAppDb().transaction(async (tx) => {
     await replaceAppConfigWithDb(tx, config);
   });
+  invalidateAppConfigCache();
 }
 
 export async function replaceAppConfigWithDb(db: DbTransaction, config: AppConfig): Promise<void> {
@@ -655,7 +656,10 @@ export async function replaceDiscover(db: DbTransaction, discover: DiscoverConfi
 }
 
 export async function readAppConfig(): Promise<AppConfig> {
-  return await getAppDb().transaction(readAppConfigWithDb);
+  if (isInAppDbTransaction()) {
+    return await getAppDb().transaction(readAppConfigWithDb);
+  }
+  return await getCachedAppConfig(() => getAppDb().transaction(readAppConfigWithDb));
 }
 
 export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig> {
@@ -773,8 +777,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       endpoints: projectMusicEndpoints(managedSources, endpoints),
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
-      musicLinkProxy: musicLinkProxyRollout(),
-      musicLinkDownload: musicLinkDownloadRollout(),
+      playbackQuality: getPlaybackQualityPolicy(),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
@@ -824,7 +827,9 @@ export function shouldBlock(config: AppConfig): { blocked: boolean; reason: stri
 }
 
 export async function saveAppConfigSections(sections: EditableAppConfigSections): Promise<AppConfig> {
-  return await getAppDb().transaction(async (tx) => await saveAppConfigSectionsWithDb(tx, sections));
+  const saved = await getAppDb().transaction(async (tx) => await saveAppConfigSectionsWithDb(tx, sections));
+  invalidateAppConfigCache();
+  return saved;
 }
 
 export async function saveAppConfigSectionsWithDb(

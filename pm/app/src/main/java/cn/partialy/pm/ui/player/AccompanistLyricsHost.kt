@@ -65,6 +65,9 @@ internal class AccompanistLyricsHost(private val view: ComposeView, private val 
 
     fun setRenderingActive(active: Boolean) {
         renderingEnabled = active
+        if (active) {
+            readPositionMs?.invoke()?.let(::updatePosition)
+        }
         installContentIfActive()
     }
 

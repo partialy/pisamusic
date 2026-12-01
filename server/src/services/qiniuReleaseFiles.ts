@@ -9,8 +9,7 @@ const PROVIDER = "qiniu" as const;
 const DEFAULT_TOKEN_TTL_SECONDS = 3600;
 const TOKEN_TTL_SECONDS = DEFAULT_TOKEN_TTL_SECONDS;
 const DEFAULT_RELEASE_DOWNLOAD_TTL_SECONDS = 300;
-const DEFAULT_CLOUD_MUSIC_TTL_SECONDS = 3600;
-const ACCOUNT_AVATAR_MAX_SIZE = 5 * 1024 * 1024;
+export const DEFAULT_ACCOUNT_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS: Record<ReleasePlatform, string[]> = {
   android: [".apk", ".aab"],
   desktop: [".exe", ".msi", ".zip", ".7z"],
@@ -278,10 +277,18 @@ export function isAccountAvatarObjectKey(userId: string, key: string): boolean {
   return key.startsWith(`pisamusic/account-avatars/${userId}/`) && ACCOUNT_AVATAR_ALLOWED_EXTENSIONS.includes(getExtension(key));
 }
 
+export function getAccountAvatarMaxBytes(): number {
+  return configManager.get("storage.accountAvatarMaxBytes", DEFAULT_ACCOUNT_AVATAR_MAX_BYTES);
+}
+
 export function validateAccountAvatarFile(fileName: string, fileSize: number, mimeType?: string): void {
   if (!fileName.trim()) throw new Error("头像文件名不能为空");
   if (!Number.isFinite(fileSize) || fileSize <= 0) throw new Error("头像文件大小不正确");
-  if (fileSize > ACCOUNT_AVATAR_MAX_SIZE) throw new Error("头像文件不能超过 5MB");
+  const maxBytes = getAccountAvatarMaxBytes();
+  if (fileSize > maxBytes) {
+    const maxMb = Number((maxBytes / (1024 * 1024)).toFixed(2));
+    throw new Error(`头像文件不能超过 ${maxMb}MB`);
+  }
   const ext = getExtension(fileName);
   if (!ACCOUNT_AVATAR_ALLOWED_EXTENSIONS.includes(ext)) {
     throw new Error("头像仅支持 jpg、png、webp");
@@ -520,4 +527,15 @@ export function createPlaylistCoverUploadToken(input: { userId: string; playlist
     returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}' });
   return { provider: PROVIDER, uploadToken: policy.uploadToken(getMac()), uploadUrl: getUploadUrl(), key, bucket,
     domain, cdnDomain, downloadUrl: buildUrl(key, "public-image"), expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000 };
+}
+
+/** FAQ 固定对象凭证，调用方须在返回前登记 pending 账本。 */
+export function createFaqImageUploadToken(input: { faqId: string; fileName: string; fileSize: number }): QiniuUploadTokenInfo {
+  if(!/^[0-9a-f-]{36}$/.test(input.faqId))throw new Error("问题标识无效");
+  const {bucket,domain,cdnDomain}=getSpaceConfig("public-image");
+  const key="pisamusic/faqs/"+input.faqId+"/"+randomUUID()+getExtension(input.fileName);
+  const policy=new qiniu.rs.PutPolicy({scope:bucket+":"+key,insertOnly:1,expires:TOKEN_TTL_SECONDS,
+    fsizeLimit:input.fileSize,mimeLimit:"image/jpeg;image/png;image/webp",detectMime:1,
+    returnBody:'{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}'});
+  return {provider:PROVIDER,uploadToken:policy.uploadToken(getMac()),uploadUrl:getUploadUrl(),key,bucket,domain,cdnDomain,downloadUrl:buildUrl(key,"public-image"),expiresAt:Date.now()+TOKEN_TTL_SECONDS*1000};
 }

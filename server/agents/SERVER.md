@@ -45,7 +45,8 @@
 - 动态配置支持 `html`、`string`、`number`、`url`、`object_array`、`string_array`。SQLite 和 MySQL 均存入 `dynamic_configs` 的文本列。数组形状由 `services/dynamicConfigService.ts` 校验，公开读取 `gain_method` 时优先取已保存配置，缺失时返回后端默认三项。
 - 双端冷启动聚合接口：Android 使用 `POST /api/config/startup`，PC 桌面端使用 `POST /api/config/desktop-startup`（均加密，路由层统一通过 `routes/config.ts` 委托 `services/startupService.ts` 的 `executeAndroidStartup` / `executeDesktopStartup`，分别与 `routes/device.ts` 共用 `services/deviceReportService.ts` 的 `reportAndroidDevice` / `reportDesktopDevice`、与 `routes/auth.ts` 共用 `services/userTokenService.ts`），单次请求内完成 `-233` 停服判定、设备上报与日活登记、账号 Token 静默刷新（`none/refreshed/expired`）、未读专属消息与未读反馈回复拉取及 `bootstrap` / `update`（Android 为 `cfg.update`，桌面端为 `releases.desktop`）/ `agreement`（本地版本匹配时省略正文）/ `announcements` 聚合返回；旧版 `bootstrap`、`releases`、`agreement`、`device/report`、`device/desktop/report`、`messages/unread` 等接口继续保留兼容旧端与手动刷新场景。
 - 音源配置通过 `/api/admin/music-sources` 管理，存于 `runtime_configs` 的内部记录。启动聚合和 bootstrap 从同一份配置生成能力、路由及旧版兼容字段。酷我默认分别下发 W 原搜索与 WN music-service 搜索，两者统一走 WN 取链。新增签名地址只允许受信任的 HTTPS 网关，额外网关 origin 由 `MUSIC_SOURCE_GATEWAY_ORIGINS` 配置。千千和 5sing 仅由独立音源配置管理，既有配置读取时补齐默认关闭的试运行条目。QQ、汽水、咪咕、千千和 5sing 的下载与收藏使用既有能力开关。新下载批次沿用配额事务和音源校验，收藏同步允许携带咪咕稳定取链字段。哔哩哔哩支持搜索、播放、音质、下载和收藏；Apple Music 提供搜索、试听音质和收藏；Spotify 在矩阵预留但暂未下发能力。这三项默认关闭。每个音源可配置试运行后缀 `trialLabel`。PM 音质由 `musicSources.qualities` 下发，后台可逐档配置显示名称和取值，覆盖值保存在音源配置的 `qualityOverrides`；`qualityDefaults` 将网易云拆分为 `wy-br` / `wy-level` 两行，补录档位以 `行键#序号`（如 `qq#2`、`wy-br#4`、`wy-level#10`）存储，按实际取值生成客户端键，未配置档位不下发，生效目录仍合并为 `qualities.wy`。QQ 有多个档位时可按能力矩阵开启选音质；未知档位排序仅支持精确取链。服务端保留取链接口类型、拒绝重复键、试听档取值和网盘默认取值固定。名称变动保留稳定键，取值变动下发新键，历史下载任务继续使用原键。协议见[启动配置](../apidoc/config/getBootstrap.md)。
-- 运行时策略管理与下载保护：服务端策略常量由 SQLite `runtime_configs` 表（包含 `key`、`name` 中文说明、`value_json`、`updated_at`）与内存 `configManager` 单例统一维护，启动时优先初始化全表加载，提供 0 数据库 IO 高性能同步读取与原子批量提交。安装包与 PC 自动更新七牛私有下载链接 TTL 统一由 `storage.releaseDownloadUrlTtlSeconds` 维护（默认 300 秒），云盘播放/歌词签名 TTL 保持 3600 秒；官网下载入口 `/api/config/download/*` 经由明显爬虫拦截中间件对脚本 UA（`python/`、`aiohttp/`、`curl/`、`wget/` 等）返回 403；下载相关入口共享 IP 滑动窗口限流中间件（默认 60 秒内 5 次），超限返回 429 与 `Retry-After`。网页版音乐使用独立可配置 IP 滑动窗口：`/api/web/music/url` 默认 5 分钟 10 次，`/search` 与 `/lyric` 共享默认 5 分钟 30 次；后台管理接口为 `GET/PATCH /api/admin/runtime-config`。
+- 运行时策略管理与下载保护：服务端策略常量由 SQLite/MySQL `runtime_configs` 表（包含 `key`、`name` 中文说明、`value_json`、`updated_at`）与内存 `configManager` 单例统一维护，启动时优先初始化全表加载，提供 0 数据库 IO 高性能同步读取与原子批量提交。安装包与 PC 自动更新七牛私有下载链接 TTL 统一由 `storage.releaseDownloadUrlTtlSeconds` 维护（默认 300 秒），云盘播放/歌词签名 TTL 由 `storage.cloudMusicAssetUrlTtlSeconds` 维护（默认 3600 秒）；官网下载入口 `/api/config/download/*` 经由明显爬虫拦截中间件对脚本 UA（`python/`、`aiohttp/`、`curl/`、`wget/` 等）返回 403；下载相关入口共享 IP 滑动窗口限流中间件（默认 60 秒内 5 次），超限返回 429 与 `Retry-After`。网页版音乐使用独立可配置 IP 滑动窗口：`/api/web/music/url` 默认 5 分钟 10 次，`/search` 与 `/lyric` 共享默认 5 分钟 30 次；后台管理接口为 `GET/PATCH /api/admin/runtime-config` 与独立敏感密钥入口 `PUT /api/admin/runtime-config/secrets`（通用入口屏蔽 `adminVisible: false` / 专属 `owner` 项并对 `sensitive: true` 脱敏及应用 write-only sentinel）。
+- **配置存储边界与防死配置守卫**：遵循「L0 `.env`（部署/密钥/HTTP 请求体上限/统计留存） / L1 `runtime_configs`（服务端运行参数） / L2 `dynamic_configs`（客户端按 id 主动拉取的公开文档） / L3 实体配置表」分层，**禁止新增 `xxx_config` 单行表**、禁止同一语义双通道并行。`CONFIG_DEFINITIONS` 每条 key 必须带白名单域前缀且在 `server/src/` 存在真实 `configManager.get()` 读取点，**禁止在模块顶层同步调用 `configManager.get()`**（早于 `initialize()` 永不生效）；由 AST 守卫 `pnpm --dir server verify:config`（并挂在 `verify:sync` 前置）强校验。`readAppConfig()` 在事务外经 `services/appConfigCache.ts` 提供 single-flight + `generation` 防竞态 + 2 秒短 TTL + 不可变快照缓存（事务内自动绕过，`readAppConfigWithDb` 保持原始读），任何修改 `AppConfig` 组成表、维护恢复（`resumeBusiness`）、首次安装完成（`completeSetup`）或派生运行配置（经 `configManager.subscribe` 联动）的写路径必须同步失效缓存。
 
 ## 管理接口的后端职责
 
@@ -118,7 +119,7 @@
 ## 客户端播放与下载取链 (Schema v13–v15)
 
 - 已开放播放的音源由 `routes/musicLinks.ts` → `services/musicLinks/` 处理。启动配置按平台公布可切换音源，默认不启用。代理沿用音源原有响应结构，Server 移除内部参数后签名请求上游，鉴权及音源能力校验先于缓存读取。见[接口](../apidoc/music/playbackProxy.md)。
-- KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。配置 `MUSIC_LINK_KG_DFID` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键。
+- KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。KG 持久化开关和额外媒体主机同存于 linkCache；仅 Redis URL 继续使用环境变量，旧值只在首次迁移时读取。
 - 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。KG 的 `music_link_cache` 按键持久化，SQLite 基线和 MySQL v13 增量迁移同步纳入数据库复制及恢复校验。缓存独立于下载额度流水。
 - 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
 - 下载 v2 先预检并保存批次任务，发放完整且探测可用的 URL 前在同一事务核验任务与权限、扣额度、保存实际档位。发放记录持久，重取不重复扣。停用新版下载灰度只阻止新批次，已有任务保留原发放入口。
@@ -127,8 +128,8 @@
 
 - Schema v6 新增 `song_download_quota_states`、`song_download_batches`、`song_download_records` 三表；Schema v10（`songDownloadV10Migration.ts`）扩展 `users.vip_level`（默认 1，随 `PublicUser.vipLevel` 下发供客户端内部权益匹配，界面不展示等级名）、`song_download_quota_states.extra_balance`、`song_download_batches.regular_charged_count` / `extra_charged_count`，并新增 `song_download_vip_tiers`、`song_download_extra_logs`、`redemption_codes`、`redemption_logs` 四表，同步纳入 `runner.ts`、`songDownloadValidation.ts` 与 `operations/migrationEngine.ts` 复制/恢复校验。
 - 客户端路由 `/api/song-downloads/*`（`routes/songDownloads.ts` → `services/songDownloadService.ts` → `db/songDownloadStore.ts`）必须携带有效 `x-pm-device-token`（`401` 不降级）；已登录账号按 `user` 共享配额，未登录游客按 `device` 隔离并下发 `isGuest` / `extraRemaining`。四档优先级：`账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`。
-- `POST /api/song-downloads/acquire` 通过 `clientBatchId` 幂等防重，在同一事务内按北京时间（`utils/beijingTime.ts`）复位过期日/周（周一 0 点）/月（1 号 0 点）计数器；先扣常规配额，不足部分从 `extra_balance` 抵扣（消耗的额外次数不计入日/周/月/总已用）。
-- 游客与大众档位默认配额、新注册赠送额外次数及单次批量下载上限由 `runtime_configs`（`songDownload.guest*Limit` 2/10/30/30、`songDownload.standard*Limit` 10/100/1000/-1、`songDownload.registerGiftExtraCount` 10、`songDownload.standardBatchLimit` 10、`songDownload.vipBatchLimits` `{"1":100}`）维护，并通过 `bootstrap.batchDownload` 下发客户端做本地批量下载校验（服务端 `/api/song-downloads/acquire` 不做硬拦截以平滑兼容旧版）；VIP 档位 `1..N` 存 `song_download_vip_tiers`。管理端路由挂载 `/api/admin/song-downloads/*`（含 `/tier-policies`）、`/api/admin/users/vip/resolve|batch`（`db/adminUserStore.ts`，支持时间叠加与自动升档）及 `/api/admin/redemption-codes/*`（`db/redemptionStore.ts`）；客户端兑换挂载加密 `POST /api/redemption-codes/redeem`（IP 60 秒 20 次限流）。
+- 预检 `POST /api/song-downloads/v2/prepare` 不扣次，每次成功下载取链以独立发放 ID 扣次，在同一事务内按北京时间（`utils/beijingTime.ts`）复位过期日/周（周一 0 点）/月（1 号 0 点）计数器；先扣常规配额，不足部分从 `extra_balance` 抵扣（消耗的额外次数不计入日/周/月/总已用）。
+- 游客与大众档位默认配额、新注册赠送额外次数及单次批量下载上限由 `runtime_configs`（`songDownload.guest*Limit` 2/10/30/30、`songDownload.standard*Limit` 10/100/1000/-1、`songDownload.registerGiftExtraCount` 10、`songDownload.standardBatchLimit` 10、`songDownload.vipBatchLimits` `{"1":100}`）维护，并通过 `bootstrap.batchDownload` 下发客户端做本地批量下载校验（服务端预检同时校验批量上限）；VIP 档位 `1..N` 存 `song_download_vip_tiers`。管理端路由挂载 `/api/admin/song-downloads/*`（含 `/tier-policies`）、`/api/admin/users/vip/resolve|batch`（`db/adminUserStore.ts`，支持时间叠加与自动升档）及 `/api/admin/redemption-codes/*`（`db/redemptionStore.ts`）；客户端兑换挂载加密 `POST /api/redemption-codes/redeem`（IP 60 秒 20 次限流）。
 - 每日签到模块（Schema v12，`db/checkinStore.ts` → `services/checkinService.ts` / `adminCheckinService.ts` → `routes/checkin.ts` / `adminCheckin.ts`）：配置存 `runtime_configs` 的 `checkin.config`（`adminVisible: false`），支持开关、同设备每日限签账号数及第 1~7 天连签循环阶梯奖励（`extra_quota` 复用 `adjustExtraQuotaInTx` 写入 `sourceType: "daily_checkin"`、`vip` 复用 `applyVipGrantInTx` 顺延叠加或 `both`）；客户端接口为加密 `GET /api/checkin/status`、`POST /api/checkin`（需用户 JWT + `x-pm-device-token` + IP 60 秒 20 次限流）与 `GET /api/checkin/history`（统一分页），管理端接口为 `/api/admin/checkin/config|stats|logs`。
 
 ## 用户级下载权限 (Schema v11)
@@ -142,7 +143,38 @@
 - 存储与业务边界：`db/sidebarMenuStore.ts` → `services/sidebarMenuService.ts` → `routes/adminSidebarMenu.ts`（管理端 `/api/admin/sidebar-menu*`）与 `routes/config.ts`（客户端 `GET /api/config/sidebar-menu?schemaVersion=2` + `services/startupService.ts` `executeAndroidStartup` 并行聚合返回 `sidebarMenu`）。配置兼容旧版单区块结构并升级为 `builtinItems`（4 个内置固定项显隐/改名/改图标）+ 有序多区块 `listSections` + 宫格 `gridSection`（`columns` 默认 3，可选 4，随两端启动接口下发），同时通过 `schemaVersion >= 2` 隔离旧客户端（`< 2` 返回空壳防崩溃）。
 - 图标支持 `default`（仅内置项）、`none`、`image`（七牛上传 `file_records.usage_type='sidebar-menu-icon'` 并维护 `referenced_by` 删除保护，或 HTTPS 直链）、`svg`（剥离脚本与外部引用的安全 `<svg>` 源码）与 `preset`（预置图标 key）；入口支持 `web` / `fullscreen_web` 与 13 项 `app_action` 原生跳转；一次性红点通过 `badgeVersion` 控制重新触发语义。
 
+- 定时红点规则（2026-11-30）：`badgeRule` 为 item 级字段（横栏与宫格 item 均下发），`mode` = `off` / `always` / `scheduled`，`period` = `hourly` / `daily` / `weekly` / `monthly`，`startMinute` / `endMinute` 为周期内分钟窗口（`0..44640`，结束为 `0` 表示到周期结束），一律按 UTC+8 起算（与 `utils/beijingTime.ts` 口径一致）。服务端在 `db/sidebarMenuStore.ts` 做读取宽松归一、`services/sidebarMenuService.ts` 做写入严格校验并透传，**不计算红点显隐、不设定时任务、不感知入口承载的业务**；`schemaVersion` 保持 2，旧客户端忽略未知字段并回退 `badgeType`。判定与自刷新由两端自行完成：`scheduled` 从周期起点显示、本周期点击后隐藏、下个周期自动重现（`always` 常显不消除），点击消除键由客户端本地保存，服务端不存储、不感知；完整字段与周期口径见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
+
 ## 公告投放（Schema v9）
 
 - 公告协议版本由服务端管理，历史为 1，新建为 2。SQLite 与 MySQL 5.7 增量补齐公告协议及投放配置，保留公告 ID、图片引用和历史回执。
 - 公开 GET 和双端冷启动共用投放判断，按请求支持的公告协议上限、App 版本和平台过滤。管理端保存及升级规则见[公告 API](../apidoc/config/getAnnouncements.md)。
+
+### 音源凭据池基础（Schema v18）
+
+- KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。
+- 独立部署密钥 MUSIC_CREDENTIALS_KEY 必须为 64 位十六进制；不得明文回退或写入日志，跨实例及恢复必须使用原密钥。
+- db/musicCredentialStore.ts 负责持久化、脱敏与 revision CAS；services/musicCredentials/ 负责 Cookie 原文校验、请求字段覆盖、加密及账号选择。Admin 管理入口为 /api/admin/music-credentials；KG/WY Server 取链直接请求对应子服务并注入托管账号，官网试听共享 resolveMusicLink。其他业务直连不变；旧客户端和旧酷我依赖待清理，刷新及定时任务待接入。
+- 上游若要求旧代理的 x-key，部署时配置 MUSIC_PROXY_UPSTREAM_KEY；该值只作为上游请求头发送，不下发客户端。托管媒体链接通过现有探测验证后共享缓存；无法匿名访问的链接不进入共享缓存。
+
+- QQ 托管账号复用现有凭据表，默认轮询（qqMode），仅 Server music-service 取链 POST 注入 Cookie；其他 QQ 接口维持原路由与客户端凭据。刷新逻辑位于 services/musicCredentials/qqRefresh.ts，按最新版 QQMusicApi 协议直接请求 QQ 音乐登录服务，更新 qm_keyst/qqmusic_key，失败保留原值。手动及定时刷新共用 CAS 与租约；无需新增服务或 Schema 版本。真实平台联调未执行。
+
+- 酷我 W 搜索改由 `services/musicProxy/kuwoSearch.ts` 直连官方搜索 API，`GET /api/music/v2/kw/song/search` 使用 offset/limit 及标准分页响应；官网共用该 service。WN 仍走 music-service，播放与下载保持统一取链。旧 kwBaseUrl/kwProxyUrl 仅作历史配置兼容。详见 [酷我搜索](../apidoc/music/kuwoSearch.md)。
+
+H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默认关闭；管理接口版本冲突返回 409，客户端通过 /api/config/h5-api-proxy 获取策略。禁止向 H5 暴露原生 bootstrap 的签名及内部配置；业务按需新增独立接口，不维护专用聚合启动配置。新 H5 业务数据接口统一使用 `/api/v1/biss/**`，在 `src/routes/businessApi.ts` 装配业务模块，模块通过 `BusinessApiRegistry.register({ name, description, method, path, auth }, ...handlers)` 同时注册路由和 Manifest。`path` 为相对前缀的小写精确路径，必须提供中文名称和描述；`auth` 为宿主推荐凭证模式，不替代服务端业务鉴权。禁止绕过注册器直接挂载新业务路由、自动授权前缀或创建占位接口；已有接口不迁移。业务页面 Manifest v2 透传经校验的 `apiCalls`（method、path、可选 query），旧版或无效声明保留为未知；远端页面清单只声明依赖，不能作为鉴权模式或自动授权依据。详见 ../apidoc/config/h5ApiProxy.md。
+
+- Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。
+
+- FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
+
+- FAQ 批量创建 `POST /api/admin/faqs/batch`：仅文字问题，每批1~5条、明文 JSON ≤512KiB，复用 normalizeFaq 与独立事务，返回逐项结果。相同 UUID/内容幂等，冲突不覆盖；verifyOnlyIds 仅核对待确认记录，未找到返回单项404，禁止自动恢复删除记录。详见 [FAQ](../apidoc/faq/overview.md#批量添加与-markdown-导入)。
+
+## 账号注册与验证码防刷
+- 认证发送、注册、登录及验证码重置接口必须验证现有 Device Token；注册限制按平台与指纹统计独立历史，默认 2 个，由运行配置 auth.deviceRegistrationLimitEnabled / auth.deviceRegistrationMaxAccounts 控制。删除用户或设备不恢复历史额度，既有账号登录不扣额度。登录及启动/设备上报建立用户设备多对多关联。
+- Schema v22 新增账号防刷表，验证码发送采用持久化滑动窗口：用户、设备、IP、联系人任一维度 60 秒 1 次、30 分钟 5 次；供应商发送失败计次；验证码只保存带密钥摘要，错误尝试最多 5 次，原子消费。限流短期记录沿用每日维护任务清理，注册历史不清理。配置及代理链上线核对见 [账号防刷契约](../apidoc/user/authGuard.md)。
+
+- 取链日志 Schema v23 独立表 `music_link_logs`，播放、下载及官网取链开始插入、结束更新；并发合并使用共享操作诊断快照，身份与计次独立。`musicLinkLogs.retentionDays` 默认 7、范围 1~90；按小时分批自动清理，管理员可清理 N 天前或仅保留北京时间今天。日志详情仅 Admin JWT 可访问、no-store；媒体 URL 保留完整，响应仅保留白名单诊断字段，不记录认证凭据。`linkCache.probeEnabled` 默认 true，关闭仅跳过业务媒体可达性探测，仍保持可信 URL 校验、有效期及配额语义；独立健康探测不受影响。接口见 [取链日志](../apidoc/admin/musicLinkLogs.md)。
+
+## 多音源一起听（2026-12-01）
+
+- `listenTogetherTypes.ts` / `listenTogetherValidator.ts` 统一允许 kg、wy、kw、cloud、qq、soda、migu、qianqian、fivesing、bilibili、apple、jamendo、joox；不接受 LOCAL、Spotify 或未知源。房间切歌、songRef、队列均沿用同一源集合与 normalizeSong；咪咕扩展仅允许现有六个标识字段及合法值。实际播放 URL 置空，不传本地路径或凭据。无需数据库迁移或新增 Socket 事件。

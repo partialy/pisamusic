@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
 
+    <!-- Android 11及以上：用户主动开启文件夹访问权限 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
     <!-- Android 13以下 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -24,6 +27,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -254,6 +258,7 @@
             android:exported="false"
             android:theme="@style/Theme.Pm" />
 
+        <activity android:name=".activity.LocalLyricMatchActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".activity.PlayerActivity"
             android:exported="false"
@@ -265,6 +270,7 @@
             android:name=".activity.PlaylistDetailActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm" />
+        <activity android:name=".activity.MusicServicePlaylistDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" />
 
         <activity
             android:name=".activity.WyPlaylistDetailActivity"
@@ -416,12 +422,21 @@
             android:exported="false"
             android:theme="@style/Theme.Pm" />
 
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".service.MusicService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService"/>
+                <action android:name="androidx.media3.session.MediaLibraryService"/>
+                <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
     </application>

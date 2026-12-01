@@ -3,7 +3,7 @@
     <div class="song-line">
       <img :src="coverUrl" :alt="song?.name || ''" />
       <div class="song-info">
-        <div class="song-name">{{ targets.length > 1 ? `已选择 ${targets.length} 首歌曲` : song?.name || '未知歌曲' }}</div>
+        <div class="song-name"><SongTitle :name="targets.length > 1 ? `已选择 ${targets.length} 首歌曲` : song?.name || '未知歌曲'" :song="targets.length > 1 ? null : song" /></div>
         <div class="song-meta">重复歌曲将自动跳过，请选择添加目标</div>
       </div>
     </div>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, toRaw } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import { ChevronRight, Folder, ListMusic, ListPlus, Plus, X } from "lucide-vue-next";
@@ -90,10 +91,12 @@ async function addToPlaylist(playlistId: string) {
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新选择歌单");
     const payload = { playlistId, tracks: JSON.parse(JSON.stringify(targets.value)), identityRevision: revision };
     const result = await window.electronAPI.bulkAddUserPlaylistTracks(payload);
+    const requested = new Set(targets.value.map(item => item.source + ":" + item.id)).size;
+    const skipped = Math.max(0, requested - result.added.length - result.existing.length);
     if (generation !== openGeneration || !isCurrentLibraryRevision(revision)) return;
     await store.loadCache();
     if (generation !== openGeneration || !isCurrentLibraryRevision(revision)) return;
-    window.$message.success(`已添加 ${result.added.length} 首，跳过已存在 ${result.existing.length} 首`);
+    window.$message[skipped ? "warning" : "success"]("已添加 " + result.added.length + " 首，跳过已存在 " + result.existing.length + " 首" + (skipped ? "，不可添加 " + skipped + " 首" : ""));
     show.value = false;
   } catch (error) {
     if (generation === openGeneration && isCurrentLibraryRevision(revision)) window.$message.error(error instanceof Error ? error.message : "添加到歌单失败");

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { describeAction, definition, parseAction } from "../shared/pmAction/protocol";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -33,8 +34,9 @@ import SidebarMenuItemModal from "../components/sidebarMenu/SidebarMenuItemModal
 import SidebarMenuPreview from "../components/sidebarMenu/SidebarMenuPreview";
 import { adminCardClasses } from "../constants/theme";
 import {
+  DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BUILTIN_META,
-  getSidebarAppActionLabel,
+  describeSidebarBadgeRule,
   type SidebarBuiltinItem,
   type SidebarListSection,
   type SidebarMenuConfig,
@@ -68,22 +70,51 @@ function createSectionId(): string {
   return `sec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/** 旧数据可能缺失 badgeRule，加载/保存后统一兜底归一，保证列表与预览判定一致。 */
+function normalizeItemBadgeRule(item: SidebarMenuItem): SidebarMenuItem {
+  return {
+    ...item,
+    badgeRule: item.badgeRule
+      ? { ...DEFAULT_SIDEBAR_BADGE_RULE, ...item.badgeRule }
+      : { ...DEFAULT_SIDEBAR_BADGE_RULE },
+  };
+}
+
+function withBadgeRuleDefaults(config: SidebarMenuConfig): SidebarMenuConfig {
+  return {
+    ...config,
+    listSections: (config.listSections ?? []).map((sec) => ({
+      ...sec,
+      items: (sec.items ?? []).map(normalizeItemBadgeRule),
+    })),
+    gridSection: {
+      ...config.gridSection,
+      items: (config.gridSection?.items ?? []).map(normalizeItemBadgeRule),
+    },
+  };
+}
+
 function badgeLabel(item: SidebarMenuItem) {
-  if (item.badgeType === "text") return <Tag color="blue">文字: {item.subtitleText}</Tag>;
-  if (item.badgeType === "dot_once") return <Tag color="red">一次性红点 v{item.badgeVersion}</Tag>;
-  if (item.badgeType === "dot_always") return <Tag color="volcano">常驻红点</Tag>;
-  return <Tag>无角标</Tag>;
+  let base: ReactNode;
+  if (item.badgeType === "text") base = <Tag color="blue">文字: {item.subtitleText}</Tag>;
+  else if (item.badgeType === "dot_once")
+    base = <Tag color="red">一次性红点 v{item.badgeVersion}</Tag>;
+  else if (item.badgeType === "dot_always") base = <Tag color="volcano">常驻红点</Tag>;
+  else base = <Tag>无角标</Tag>;
+
+  const rule = item.badgeRule ?? DEFAULT_SIDEBAR_BADGE_RULE;
+  if (rule.mode === "off") return base;
+  return (
+    <>
+      {base}
+      <Tag color="magenta">定时规则: {describeSidebarBadgeRule(rule)}</Tag>
+    </>
+  );
 }
 
 function openTypeLabel(item: SidebarMenuItem) {
-  if (item.openType === "app_action") {
-    return <Tag color="green">App功能: {getSidebarAppActionLabel(item.actionKey)}</Tag>;
-  }
-  return item.openType === "fullscreen_web" ? (
-    <Tag color="purple">全屏网页</Tag>
-  ) : (
-    <Tag color="cyan">普通网页</Tag>
-  );
+  const action = parseAction(item.action.default);
+  return <Tag>{definition(action.operation).label}</Tag>;
 }
 
 function builtinIconLabel(item: SidebarBuiltinItem) {
@@ -127,16 +158,18 @@ export default function SidebarMenuManagementPage() {
     fetchSidebarMenu(controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
-        setConfig({
-          builtinItems: data.builtinItems?.length ? data.builtinItems : createDefaultBuiltinItems(),
-          listSections: data.listSections ?? [],
-          gridSection: {
-            ...EMPTY_CONFIG.gridSection,
-            ...data.gridSection,
-            columns: data.gridSection?.columns === 4 ? 4 : 3,
-          },
-          updatedAt: data.updatedAt ?? 0,
-        });
+        setConfig(
+          withBadgeRuleDefaults({
+            builtinItems: data.builtinItems?.length ? data.builtinItems : createDefaultBuiltinItems(),
+            listSections: data.listSections ?? [],
+            gridSection: {
+              ...EMPTY_CONFIG.gridSection,
+              ...data.gridSection,
+              columns: data.gridSection?.columns === 4 ? 4 : 3,
+            },
+            updatedAt: data.updatedAt ?? 0,
+          }),
+        );
         setDirty(false);
       })
       .catch((e: unknown) => {
@@ -225,7 +258,7 @@ export default function SidebarMenuManagementPage() {
         },
       });
       if (!mounted.current) return;
-      setConfig(saved);
+      setConfig(withBadgeRuleDefaults(saved));
       setDirty(false);
       void messageApi.success("侧栏菜单配置已保存并发布");
     } catch (e) {
@@ -270,9 +303,7 @@ export default function SidebarMenuManagementPage() {
                 {badgeLabel(item)}
               </div>
               <div className="truncate text-xs text-slate-500">
-                {item.openType === "app_action"
-                  ? `跳转 App 功能：${getSidebarAppActionLabel(item.actionKey)}`
-                  : item.url}
+                {describeAction(parseAction(item.action.default))}
               </div>
             </div>
 

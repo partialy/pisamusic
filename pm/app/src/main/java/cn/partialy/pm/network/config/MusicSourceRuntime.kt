@@ -8,6 +8,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 enum class MusicCapability(val key: String) {
     SEARCH("search"), PLAY("play"), QUALITY("quality"), DOWNLOAD("download"),
     LYRICS("lyrics"), FAVORITE("favorite"), PLAYLIST("playlist"), SHARE("share"),
+    PLAYLIST_SEARCH("playlistSearch"), PLAYLIST_TRACKS("playlistTracks"), PLAYLIST_PARSE("playlistParse"),
+    PLAYLIST_RECOMMENDED("playlistRecommended"), PLAYLIST_CATEGORIES("playlistCategories"), PLAYLIST_CATEGORY("playlistCategory"),
+    ACCOUNT_LOGIN("accountLogin"),
 }
 
 /** 列表和菜单与网络入口读取同一份 Bootstrap 快照。 */
@@ -29,9 +32,26 @@ object MusicSourceRuntime {
         state: ConfigManager.RuntimeBootstrapState?,
         localMode: Boolean = false,
     ): Boolean {
+        if (capability == MusicCapability.ACCOUNT_LOGIN) {
+            if (localMode || type != SongType.QQ) return false
+            val source = state?.musicSources?.sources?.get("qq") ?: return false
+            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
+        }
+        if (capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST) {
+            if (capability == MusicCapability.PLAYLIST_CATEGORIES || capability == MusicCapability.PLAYLIST_CATEGORY) {
+                if (localMode || type !in setOf(SongType.KG, SongType.WY, SongType.QQ)) return false
+                if (state?.musicSources == null && type in setOf(SongType.KG, SongType.WY)) return true
+            } else if (localMode || type in setOf(SongType.LOCAL, SongType.CLOUD, SongType.KG, SongType.WY)) return false
+            val source = state?.musicSources?.sources?.get(type.toCanonicalSource()) ?: return false
+            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
+        }
         if (type == SongType.LOCAL) return capability in setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
-        if (type == SongType.CLOUD) return true
+        if (type == SongType.CLOUD) {
+            if (capability != MusicCapability.PLAY && capability != MusicCapability.DOWNLOAD) return true
+            val source = state?.musicSources?.sources?.get("cloud") ?: return true
+            return source.capabilities.orEmpty().contains(capability.key)
+        }
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()
@@ -45,13 +65,25 @@ object MusicSourceRuntime {
         }
         return when (type) {
             SongType.KW -> capability != MusicCapability.LYRICS
-            SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> false
+            SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> false
             SongType.QQ, SongType.SODA, SongType.MIGU -> id in state?.musicServiceSources.orEmpty() && (
                 capability == MusicCapability.SEARCH || capability == MusicCapability.PLAY ||
                     (capability == MusicCapability.QUALITY && type != SongType.QQ)
                 )
             else -> true
         }
+    }
+
+    /** Song sharing is implemented locally; the old SHARE flag still belongs to playlist sharing. */
+    fun canShareSong(type: SongType, id: String): Boolean =
+        canShareSong(type, id, stateProvider?.invoke(), localProvider?.invoke() == true)
+
+    internal fun canShareSong(type: SongType, id: String, state: ConfigManager.RuntimeBootstrapState?, localMode: Boolean = false): Boolean {
+        if (type == SongType.LOCAL || id.isBlank() || localMode) return false
+        if (type == SongType.CLOUD) return true
+        val matrix = state?.musicSources
+        if (matrix != null) return matrix.sources?.get(type.toCanonicalSource())?.enabled == true
+        return can(type, MusicCapability.PLAY, state, localMode)
     }
 
     fun trialLabel(type: SongType, defaultLabel: String): String? =
@@ -63,6 +95,8 @@ object MusicSourceRuntime {
         val enabled = source?.trial ?: (type.isPlaybackTrial && matrix == null)
         return if (enabled) source?.trialLabel?.trim()?.takeIf { it.isNotEmpty() } ?: defaultLabel else null
     }
+
+    fun nonVipQualityCount(): Int = stateProvider?.invoke()?.nonVipQualityCount ?: 1
 
     internal fun qualityTiers(type: SongType): List<BootstrapMusicQuality>? =
         stateProvider?.invoke()?.musicSources?.qualities?.get(type.toCanonicalSource())

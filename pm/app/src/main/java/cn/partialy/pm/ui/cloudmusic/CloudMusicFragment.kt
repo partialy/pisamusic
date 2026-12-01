@@ -91,6 +91,11 @@ class CloudMusicFragment : Fragment() {
         observeState()
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.ensureLoaded(includeSummary = true)
+    }
+
     private fun setupActions() = with(binding) {
         cloudMusicSearchCard.setOnClickListener {
             CloudMusicSearchActivity.start(requireActivity())

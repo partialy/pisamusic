@@ -30,6 +30,7 @@ class App : Application() {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)
         cn.partialy.pm.network.auth.AccountSessionStore.onLibraryAccountChanged {
             cn.partialy.pm.playlistcover.PlaylistCoverWork.request(this,replace=true)

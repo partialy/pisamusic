@@ -17,18 +17,18 @@ export type MusicSuggestParams = {
 };
 
 export type PlaylistSearchParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
 };
 
 export type PlaylistTagsParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
 };
 
 export type TopPlaylistParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";
@@ -54,7 +54,7 @@ export type PlaylistDetailParams = {
 };
 
 export type PlaylistTracksParams = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;
@@ -80,6 +80,7 @@ export type MusicLyricParams = {
   source: PlayableMusicSource;
   id?: string;
   hash?: string;
+  musicServiceExtra?: Record<string, string>;
 };
 
 export type MusicLyricResult = {

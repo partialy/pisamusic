@@ -3,10 +3,10 @@ import { mkdir, open, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
-  CLOUD_MUSIC_AUDIO_MAX_SIZE,
-  CLOUD_MUSIC_COVER_MAX_SIZE,
   CLOUD_MUSIC_DEFAULT_COVER_PATH,
   detectCoverMimeType,
+  getCloudMusicAudioMaxBytes,
+  getCloudMusicCoverMaxBytes,
   requireCloudMusicAssetExtension,
   type CloudMusicCoverMimeType,
 } from "./cloudMusicAssets";
@@ -158,7 +158,9 @@ function warningMessage(value: unknown): string {
 
 export async function extractCloudMusicMetadata(input: MetadataExtractInput): Promise<CloudMusicExtractedMetadata> {
   requireCloudMusicAssetExtension("audio", input.fileName);
-  return (await withDownloadedTempFile(input, CLOUD_MUSIC_AUDIO_MAX_SIZE, async (tempPath) => {
+  const audioMaxBytes = getCloudMusicAudioMaxBytes();
+  const coverMaxBytes = getCloudMusicCoverMaxBytes();
+  return (await withDownloadedTempFile(input, audioMaxBytes, async (tempPath) => {
     const { parseFile } = await import("music-metadata");
     const parsed = await parseFile(tempPath, { duration: true });
     const { common, format } = parsed;
@@ -176,8 +178,9 @@ export async function extractCloudMusicMetadata(input: MetadataExtractInput): Pr
         const data = Buffer.from(picture.data);
         const detectedMimeType = detectCoverMimeType(data);
         if (!detectedMimeType) throw new Error("无法识别内嵌封面图片");
-        if (data.byteLength > CLOUD_MUSIC_COVER_MAX_SIZE) {
-          throw new Error("内嵌封面超过 10 MiB");
+        if (data.byteLength > coverMaxBytes) {
+          const maxMb = Number((coverMaxBytes / (1024 * 1024)).toFixed(2));
+          throw new Error(`内嵌封面超过 ${maxMb} MiB`);
         }
         embeddedCover = { data, mimeType: detectedMimeType };
       } catch (error) {
@@ -221,7 +224,7 @@ export async function extractCloudMusicMetadata(input: MetadataExtractInput): Pr
 }
 
 export async function readCloudMusicCoverMimeType(input: MetadataExtractInput): Promise<CloudMusicCoverMimeType> {
-  return (await withDownloadedTempFile(input, CLOUD_MUSIC_COVER_MAX_SIZE, async (tempPath) => {
+  return (await withDownloadedTempFile(input, getCloudMusicCoverMaxBytes(), async (tempPath) => {
     const data = await readFile(tempPath);
     const mimeType = detectCoverMimeType(data);
     if (!mimeType) throw new Error("无法识别封面图片，支持 JPEG、PNG、WebP、GIF、BMP、AVIF");

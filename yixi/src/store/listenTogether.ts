@@ -48,6 +48,7 @@ import {
   songRefOf,
   toListenTogetherSong,
 } from "@/listenTogether/listenTogetherSong";
+import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composables/useGuestPlaybackQuota";
 import { getPlayableUrlByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { reportError } from "@/utils/errorReporter";
@@ -229,13 +230,34 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
   // ------------------------------------------------------------------
   // 创建 / 加入 / 离开
   // ------------------------------------------------------------------
-  async function loadConfig(): Promise<ListenTogetherConfig | null> {
-    const result = await electronAPI.getListenTogetherConfig();
-    if (result.ok) {
-      config.value = result.data;
-      return result.data;
+  let configFetchedAt = 0;
+  let configInFlight: Promise<ListenTogetherConfig | null> | null = null;
+  const CONFIG_CACHE_TTL_MS = 60_000;
+
+  async function loadConfig(forceRefresh = false): Promise<ListenTogetherConfig | null> {
+    if (!forceRefresh && config.value && Date.now() - configFetchedAt < CONFIG_CACHE_TTL_MS) {
+      return config.value;
     }
-    return null;
+    if (!forceRefresh && configInFlight) {
+      return configInFlight;
+    }
+    const task = (async () => {
+      const result = await electronAPI.getListenTogetherConfig();
+      if (result.ok) {
+        config.value = result.data;
+        configFetchedAt = Date.now();
+        return result.data;
+      }
+      return null;
+    })();
+    configInFlight = task;
+    try {
+      return await task;
+    } finally {
+      if (configInFlight === task) {
+        configInFlight = null;
+      }
+    }
   }
 
   async function createRoom(options: CreateRoomOptions = {}): Promise<ListenTogetherActionResult> {
@@ -758,9 +780,11 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
   ): Promise<boolean> {
     const seq = ++loadSeq;
     let url = "";
+    let qualityKey: string | undefined;
     try {
-      url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source));
+      url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source), key => { qualityKey = key; });
     } catch (error) {
+      if (error instanceof GuestPlaybackQuotaError) { if (seq === loadSeq) presentGuestPlaybackQuota(error.failure); return false; }
       void reportError(error, {
         scope: "listenTogether",
         action: "loadSongGated",
@@ -779,6 +803,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
     audio.initPlayer(url, {
       autoPlay: options.autoPlay,
       seek: protocolMsToPlayerSeconds(options.seekMs ?? 0),
+      qualityKey,
     });
     return true;
   }

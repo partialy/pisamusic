@@ -1,6 +1,5 @@
 import { protocol } from "electron";
 import { resolvePlayableUrl } from "../music/musicService";
-import { normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
 import { logger } from "../utils/logger";
 import type { MediaCacheTrack } from "./types";
 import { MediaCacheManager } from "./mediaCacheManager";
@@ -45,16 +44,11 @@ export async function setupMediaCacheProtocol() {
 }
 
 export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
-  const canonicalTrack = normalizePlayableTrackForCurrentAccount(track);
-  if (!manager) return resolvePlayableUrl(canonicalTrack);
-  try {
-    return await manager.preparePlaybackUrl(canonicalTrack);
-  } catch (error) {
-    logger.warn("媒体缓存准备失败，已回退为在线播放", {
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return resolvePlayableUrl(canonicalTrack);
-  }
+  // Do not retry a failed policy/quality check via an unguarded origin URL.
+  if (track.source === "local" || track.source === "cloud") return { url: await resolvePlayableUrl(track) };
+  if (!manager) await setupMediaCacheProtocol();
+  if (!manager) throw new Error("在线媒体播放服务暂不可用");
+  return manager.preparePlaybackUrl(track);
 }
 
 export function getMediaCacheStatus() {

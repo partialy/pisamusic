@@ -53,6 +53,8 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     private val selectedKeys = linkedSetOf<String>()
     private var pendingInitialScrollKey: String? = null
     private var complete = false
+    private var snapshotComplete = false
+    private val libraryGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
     private var loadFailed = false
     private var busy = false
     private var renderedCount = PAGE_SIZE
@@ -64,14 +66,17 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
         source = runCatching { SongType.valueOf(intent.getStringExtra(SOURCE).orEmpty()) }.getOrNull()
-            ?.takeIf { it == SongType.KG || it == SongType.WY } ?: run { finish(); return }
+            ?.takeIf { it == SongType.KG || it == SongType.WY || cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(it) != null } ?: run { finish(); return }
         playlistId = intent.getStringExtra(ID).orEmpty()
         if (playlistId.isBlank()) { finish(); return }
         selectedKeys.addAll(savedInstanceState?.getStringArrayList(SELECTED)
             ?: listOfNotNull(intent.getStringExtra(INITIAL_SELECTED)))
         pendingInitialScrollKey = if (savedInstanceState != null) savedInstanceState.getString(PENDING_SCROLL)
             else intent.getStringExtra(INITIAL_SELECTED)
-        sourceSongs = OnlinePlaylistBatchSessionStore.get(savedInstanceState?.getString(TOKEN) ?: intent.getStringExtra(TOKEN))
+        val token = savedInstanceState?.getString(TOKEN) ?: intent.getStringExtra(TOKEN)
+        val snapshot = OnlinePlaylistBatchSessionStore.getComplete(token, source, playlistId)
+        snapshotComplete = snapshot != null
+        sourceSongs = snapshot ?: OnlinePlaylistBatchSessionStore.get(token)
         val isNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
         binding.root.applySystemBarsInsets(protectIme = true) { insets ->
@@ -123,6 +128,11 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
 
     private fun loadTracks() {
         loadJob?.cancel()
+        if (snapshotComplete) {
+            complete = true; loadFailed = false
+            scheduleFilter(resetWindow = false); render()
+            return
+        }
         complete = false
         loadFailed = false
         render()
@@ -153,6 +163,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     }
 
     private fun showOperations() {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         if (busy) return
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty()) return
@@ -175,6 +186,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     }
 
     private fun addSelected() {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         if (busy) return
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty()) return
@@ -194,6 +206,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     }
 
     private fun downloadSelected() {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         if (busy) return
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty()) return
@@ -212,6 +225,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     }
 
     private fun favoriteSelected() {
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty() || busy) return
         busy = true
@@ -253,8 +267,8 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
             complete -> getString(R.string.online_batch_complete, sourceSongs.size)
             else -> getString(R.string.online_batch_loading, sourceSongs.size)
         }
-        setActionEnabled(binding.allAction, complete && filteredSongs.isNotEmpty() && !busy)
-        setActionEnabled(binding.invertAction, complete && filteredSongs.isNotEmpty() && !busy)
+        setActionEnabled(binding.allAction, (complete || loadFailed) && filteredSongs.isNotEmpty() && !busy)
+        setActionEnabled(binding.invertAction, (complete || loadFailed) && filteredSongs.isNotEmpty() && !busy)
         val hasSelection = sourceSongs.any { playlistSongKey(it) in selectedKeys }
         setActionEnabled(binding.operationAction, hasSelection && !busy)
     }
@@ -268,7 +282,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         outState.putString(QUERY, binding.searchInput.text.toString())
         outState.putStringArrayList(SELECTED, ArrayList(selectedKeys))
         outState.putString(PENDING_SCROLL, pendingInitialScrollKey)
-        outState.putString(TOKEN, OnlinePlaylistBatchSessionStore.put(sourceSongs))
+        outState.putString(TOKEN, if (snapshotComplete) OnlinePlaylistBatchSessionStore.put(sourceSongs, source, playlistId) else OnlinePlaylistBatchSessionStore.put(sourceSongs))
         super.onSaveInstanceState(outState)
     }
 
@@ -286,10 +300,10 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         private const val INITIAL_SELECTED = "initial_selected_song_key"
         private const val PENDING_SCROLL = "pendingScroll"
 
-        fun start(context: Context, source: SongType, playlistId: String, title: String, songs: List<SongInfo>, total: Int, initialSelectedKey: String? = null) {
+        fun start(context: Context, source: SongType, playlistId: String, title: String, songs: List<SongInfo>, total: Int, initialSelectedKey: String? = null, snapshotComplete: Boolean = false) {
             context.startActivity(Intent(context, OnlinePlaylistBatchActivity::class.java).apply {
                 putExtra(SOURCE, source.name); putExtra(ID, playlistId); putExtra(TITLE, title)
-                putExtra(TOTAL, total); putExtra(TOKEN, OnlinePlaylistBatchSessionStore.put(songs))
+                putExtra(TOTAL, total); putExtra(TOKEN, if (snapshotComplete) OnlinePlaylistBatchSessionStore.put(songs, source, playlistId) else OnlinePlaylistBatchSessionStore.put(songs))
                 putExtra(INITIAL_SELECTED, initialSelectedKey)
             })
             AppActivityTransitions.applyForward(context)

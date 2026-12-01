@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Input, InputNumber, Select, Space, Switch, Typography } from "antd";
-import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
+import { Button, Card, Input, InputNumber, Select, Switch, Typography } from "antd";
+import { ActionBindingField } from "../pmAction/ActionBindingField";
 import { MAX_ANNOUNCEMENT_WAIT_SECONDS } from "../../utils/announcementDraft";
 import { fetchUpdateHistoryPage } from "../../api/client";
 import type {
@@ -10,7 +10,6 @@ import type {
   ReleaseConfig,
 } from "../../types/config";
 import {
-  announcementPageOptions,
   announcementPlatformOptions,
   describeAnnouncementVersion,
 } from "../../utils/announcementPresentation";
@@ -150,100 +149,13 @@ export function AnnouncementDeliveryFields({ announcement, releases, onChange }:
 }
 
 export function AnnouncementGotoFields({ announcement, onChange }: Omit<Props, "releases">) {
-  const action = announcement.gotoAction;
-  const legacy = (announcement.announcementVersion ?? 1) === 1 || Boolean(announcement.gotoUrl);
-  const mode = action?.type === "page" ? "page" : action?.openMode ?? (legacy ? "legacy" : "browser");
-  const url = action?.type === "url" ? action.url : announcement.gotoUrl ?? "";
-  const modes = [
-    ...(legacy ? [{ value: "legacy", label: "原有链接" }] : []),
-    { value: "browser", label: "系统浏览器" },
-    { value: "app", label: "App 内网页" },
-    { value: "page", label: "App 页面" },
-  ];
-
-  return (
-    <div className="space-y-3 border-t border-slate-200/60 pt-3">
-      <div className="flex items-center justify-between">
-        <label htmlFor="announcement-goto-enabled" className="text-xs font-semibold">显示「前往」按钮</label>
-        <Switch
-          id="announcement-goto-enabled"
-          checked={announcement.showGotoButton}
-          onChange={(showGotoButton) => onChange({
-            ...announcement,
-            showGotoButton,
-            gotoAction: showGotoButton && !legacy && !action ? { type: "url", url: "", openMode: "browser" } : action,
-          })}
-        />
-      </div>
-      {announcement.showGotoButton && (
-        <>
-          <Select<"legacy" | "browser" | "app" | "page">
-            aria-label="前往动作"
-            value={mode}
-            options={modes}
-            className="w-full"
-            onChange={(value) => {
-              if (value === "legacy") onChange({ ...announcement, gotoAction: null });
-              else if (value === "page") onChange({ ...announcement, gotoAction: { type: "page", page: "discover" } });
-              else onChange({
-                ...announcement,
-                gotoAction: {
-                  type: "url",
-                  openMode: value,
-                  url,
-                  ...(value === "app" && { showHeaderBar: true }),
-                },
-              });
-            }}
-          />
-          {action?.type === "page" ? (
-            <Select
-              aria-label="目标 App 页面"
-              value={action.page}
-              options={announcementPageOptions}
-              className="w-full"
-              onChange={(page: typeof action.page) => onChange({ ...announcement, gotoAction: { ...action, page } })}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                aria-label="前往地址"
-                value={url}
-                placeholder="https://example.com"
-                className="min-w-0 flex-1"
-                onChange={(event) => onChange(action?.type === "url"
-                  ? { ...announcement, gotoAction: { ...action, url: event.target.value } }
-                  : { ...announcement, gotoUrl: event.target.value })}
-              />
-              {action?.type === "url" && action.openMode === "app" && (
-                <BusinessPageLinkPicker
-                  requireHttps
-                  onSelect={(picked) =>
-                    onChange({
-                      ...announcement,
-                      gotoAction: {
-                        ...action,
-                        url: picked.url,
-                        showHeaderBar: picked.recommendedShowHeaderBar,
-                      },
-                    })
-                  }
-                />
-              )}
-            </div>
-          )}
-          {action?.type === "url" && action.openMode === "app" && (
-            <Space>
-              <label htmlFor="announcement-goto-header" className="text-xs">显示顶栏</label>
-              <Switch
-                id="announcement-goto-header"
-                checked={action.showHeaderBar !== false}
-                onChange={(showHeaderBar) => onChange({ ...announcement, gotoAction: { ...action, showHeaderBar } })}
-              />
-            </Space>
-          )}
-        </>
-      )}
+  return <div className="space-y-3 border-t border-slate-200/60 pt-3">
+    <div className="flex items-center justify-between">
+      <label htmlFor="announcement-goto-enabled" className="text-xs font-semibold">显示「前往」按钮</label>
+      <Switch id="announcement-goto-enabled" checked={announcement.showGotoButton}
+        onChange={showGotoButton=>onChange({...announcement,showGotoButton})}/>
     </div>
-  );
+    {announcement.showGotoButton&&<ActionBindingField value={announcement.gotoAction} allowEmpty={false}
+      onChange={gotoAction=>onChange({...announcement,gotoAction})}/>}
+  </div>;
 }

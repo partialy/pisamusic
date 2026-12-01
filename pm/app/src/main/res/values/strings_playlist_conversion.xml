@@ -7,4 +7,6 @@
     <string name="playlist_convert_saving_message">已读取 %1$d 首，跳过 %2$d 条，正在保存…</string>
     <string name="playlist_convert_success">已创建本地歌单：%1$d 首，跳过 %2$d 条无效或重复记录</string>
     <string name="playlist_convert_failed">转换失败，未创建歌单。已读取 %1$d 首，跳过 %2$d 条，请重试</string>
+    <string name="playlist_convert_partial_success">部分曲目读取失败，已保存 %1$d 首，跳过 %2$d 条无效或重复记录</string>
+    <string name="playlist_partial_load_warning">部分曲目读取失败，仍可使用已加载歌曲</string>
 </resources>

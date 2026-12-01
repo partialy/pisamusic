@@ -17,7 +17,7 @@ export function setupListeningIpc() {
     });
   });
 
-  ipcMain.handle("listening:summary", async () => {
-    return getListeningManager().getCurrentSummary();
+  ipcMain.handle("listening:summary", async (_event, options?: { forceRefresh?: boolean }) => {
+    return getListeningManager().getCurrentSummary(options);
   });
 }

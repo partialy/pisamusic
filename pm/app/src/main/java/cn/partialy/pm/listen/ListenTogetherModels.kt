@@ -2,7 +2,8 @@ package cn.partialy.pm.listen
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.model.fromCanonicalSource
+import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.model.miguPlaybackFields
 
 data class ListenTogetherConfigResponse(
     val msg: String = "",
@@ -95,6 +96,7 @@ data class ListenTogetherSong(
     val vip: Boolean? = null,
     val size: Map<String, Long>? = null,
     val filePath: String? = null,
+    val musicServiceExtra: Map<String, String>? = null,
 )
 
 data class ListenTogetherSongRef(
@@ -248,24 +250,28 @@ class ListenTogetherApiException(
     val errorMsg: String? = null,
 ) : RuntimeException(message)
 
+private fun listenTogetherSource(source: String): SongType? =
+    SongType.entries.firstOrNull { it != SongType.LOCAL && it.toCanonicalSource().equals(source, ignoreCase = true) }
+
 internal fun SongInfo.supportsListenTogether(): Boolean =
-    type != SongType.LOCAL && !type.isPlaybackTrial
+    type != SongType.LOCAL && id.isNotBlank() && availableForPlayback
 
 internal fun ListenTogetherSong.supportsListenTogether(): Boolean =
-    SongType.fromCanonicalSource(source).let { it != SongType.LOCAL && !it.isPlaybackTrial }
+    id.ifBlank { urlParam }.isNotBlank() && listenTogetherSource(source) != null
 
 fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong {
     require(supportsListenTogether()) { "song source is not supported by listen together: $type" }
     return ListenTogetherSong(
         id = id,
-        source = type.name.lowercase(),
+        source = type.toCanonicalSource(),
         urlParam = id,
-        name = name,
-        singer = artist,
+        name = name.ifBlank { "未知歌曲" },
+        singer = artist.ifBlank { "未知歌手" },
         album = album.orEmpty(),
         cover = coverUrl,
         url = "",
-        duration = durationMs?.takeIf { it > 0L } ?: ((duration ?: 0).coerceAtLeast(0).toLong() * 1000L),
+        duration = durationMs?.takeIf { it > 0L } ?: this.durationMs?.takeIf { it > 0L } ?: ((duration ?: 0).coerceAtLeast(0).toLong() * 1000L),
+        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { type == SongType.MIGU },
     )
 }
 
@@ -273,17 +279,14 @@ fun ListenTogetherSong.toSongInfo(): SongInfo? {
     if (!supportsListenTogether()) return null
     return SongInfo(
         id = id.ifBlank { urlParam },
-        type = when (source.lowercase()) {
-            "wy" -> SongType.WY
-            "kw" -> SongType.KW
-            "cloud" -> SongType.CLOUD
-            else -> SongType.KG
-        },
+        type = listenTogetherSource(source) ?: return null,
         name = name,
         artist = singer,
         coverUrl = resolvedCoverUrl(),
         album = album,
         duration = (duration / 1000L).coerceAtLeast(0L).toInt(),
+        durationMs = duration.takeIf { it > 0L },
+        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { source.equals("migu", ignoreCase = true) },
     )
 }
 
@@ -299,7 +302,7 @@ fun ListenTogetherSong.toSongRef(): ListenTogetherSongRef =
     ListenTogetherSongRef(source = source.lowercase(), id = id)
 
 fun SongInfo.toListenTogetherSongRef(): ListenTogetherSongRef? =
-    if (supportsListenTogether()) ListenTogetherSongRef(source = type.name.lowercase(), id = id) else null
+    if (supportsListenTogether()) ListenTogetherSongRef(source = type.toCanonicalSource(), id = id) else null
 
 fun ListenTogetherRoom.targetPosition(nowMs: Long = System.currentTimeMillis()): Long {
     if (status != ListenTogetherRoom.STATUS_PLAYING) return position.coerceAtLeast(0L)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, Segmented, Tag, Typography } from "antd";
 import {
   AppstoreOutlined,
@@ -22,12 +22,71 @@ import {
 } from "@ant-design/icons";
 import { adminCardClasses } from "../../constants/theme";
 import {
+  DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BUILTIN_META,
+  type SidebarBadgeRule,
   type SidebarBuiltinIconType,
   type SidebarBuiltinItem,
   type SidebarMenuConfig,
   type SidebarMenuItem,
 } from "../../types/sidebarMenu";
+
+const BADGE_TZ_OFFSET_MS = 8 * 3600_000;
+
+function clampBadgeMinute(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * 预览判定：按 item.badgeRule + 当前周期显示/隐藏，与入口业务内容无关。
+ * always→显示；off→回退旧 badgeType；scheduled→按 UTC+8 周期窗口判定。
+ * 预览不模拟客户端「点击后本周期隐藏」的消除状态，仅示意当前周期是否命中。
+ */
+function isSidebarBadgeVisible(item: SidebarMenuItem, nowMs: number): boolean {
+  const rule: SidebarBadgeRule = item.badgeRule ?? DEFAULT_SIDEBAR_BADGE_RULE;
+  if (rule.mode === "always") return true;
+  if (rule.mode === "off") {
+    return item.badgeType === "dot_once" || item.badgeType === "dot_always";
+  }
+
+  const shifted = new Date(nowMs + BADGE_TZ_OFFSET_MS);
+  const y = shifted.getUTCFullYear();
+  const m = shifted.getUTCMonth();
+  const d = shifted.getUTCDate();
+  const h = shifted.getUTCHours();
+  const dow = shifted.getUTCDay();
+  const mondayDiff = dow === 0 ? 6 : dow - 1;
+
+  let periodStartUtcMs: number;
+  let totalMinutes: number;
+  switch (rule.period) {
+    case "hourly":
+      periodStartUtcMs = Date.UTC(y, m, d, h, 0, 0);
+      totalMinutes = 60;
+      break;
+    case "daily":
+      periodStartUtcMs = Date.UTC(y, m, d, 0, 0);
+      totalMinutes = 1440;
+      break;
+    case "weekly":
+      periodStartUtcMs = Date.UTC(y, m, d - mondayDiff, 0, 0);
+      totalMinutes = 10080;
+      break;
+    case "monthly":
+      periodStartUtcMs = Date.UTC(y, m, 1, 0, 0);
+      totalMinutes = new Date(Date.UTC(y, m + 1, 0)).getUTCDate() * 1440;
+      break;
+    default:
+      periodStartUtcMs = Date.UTC(y, m, d, 0, 0);
+      totalMinutes = 1440;
+  }
+
+  const periodStartMs = periodStartUtcMs - BADGE_TZ_OFFSET_MS;
+  const offsetMinute = Math.floor((nowMs - periodStartMs) / 60000);
+  const start = clampBadgeMinute(rule.startMinute, 0, totalMinutes);
+  const end = rule.endMinute > 0 ? clampBadgeMinute(rule.endMinute, 0, totalMinutes) : totalMinutes;
+  return end > start && offsetMinute >= start && offsetMinute < end;
+}
 
 function PresetIcon({ iconKey, className }: { iconKey: string; className?: string }) {
   switch (iconKey) {
@@ -114,11 +173,13 @@ function GridPreviewCard({
   columns,
   dark,
   topMargin,
+  nowMs,
 }: {
   items: SidebarMenuItem[];
   columns: number;
   dark: boolean;
   topMargin?: boolean;
+  nowMs: number;
 }) {
   if (!items.length) return null;
   const cardBg = dark ? "bg-[#1e2126] text-slate-100" : "bg-white text-slate-800";
@@ -126,7 +187,7 @@ function GridPreviewCard({
     <div className={`mx-2 rounded-[14px] ${topMargin ? "mt-2" : ""} ${cardBg}`}>
       <div className={columns === 4 ? "grid grid-cols-4" : "grid grid-cols-3"}>
         {items.map((item) => {
-          const hasDot = item.badgeType === "dot_once" || item.badgeType === "dot_always";
+          const hasDot = isSidebarBadgeVisible(item, nowMs);
           return (
             <div key={item.id} className="flex flex-col items-center justify-center py-2.5 px-1">
               <div className="mb-1.5 flex h-7 w-7 items-center justify-center">
@@ -200,6 +261,13 @@ function BuiltinRowPreview({
 
 export default function SidebarMenuPreview({ config }: { config: SidebarMenuConfig }) {
   const [dark, setDark] = useState(false);
+  // 每 60 秒触发一次重渲染，保证定时红点随当前时间变化。
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((v) => v + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const nowMs = Date.now();
 
   const visibleBuiltinItems = config.builtinItems.filter((item) => item.enabled);
   const activeListSections = config.listSections
@@ -214,10 +282,10 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
     ? config.gridSection.items.filter((i) => i.enabled)
     : [];
 
-  const hasOnceDot = [
+  const hasVisibleDot = [
     ...activeListSections.flatMap((s) => s.items),
     ...activeGridItems,
-  ].some((i) => i.badgeType === "dot_once");
+  ].some((i) => isSidebarBadgeVisible(i, nowMs));
 
   const shellBg = dark ? "bg-[#17191d] text-slate-100" : "bg-[#fefefe] text-slate-800";
   const dividerBg = dark ? "bg-white/10" : "bg-slate-200/80";
@@ -241,7 +309,11 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
     >
       <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
         <span>外层「三条杠」按钮状态：</span>
-        {hasOnceDot ? <Tag color="red">显示红点（含一次性红点）</Tag> : <Tag>无红点</Tag>}
+        {hasVisibleDot ? (
+          <Tag color="red">显示红点（存在命中规则的入口）</Tag>
+        ) : (
+          <Tag>无红点</Tag>
+        )}
       </div>
 
       <div
@@ -259,7 +331,12 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
         {/* 中部滚动内容区 */}
         <div className="flex-1 pb-2">
           {config.gridSection.position === "top" && (
-            <GridPreviewCard items={activeGridItems} columns={config.gridSection.columns} dark={dark} />
+            <GridPreviewCard
+              items={activeGridItems}
+              columns={config.gridSection.columns}
+              dark={dark}
+              nowMs={nowMs}
+            />
           )}
 
           {/* 4 个固定顺序内置项 */}
@@ -295,7 +372,7 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
                       {item.subtitleText}
                     </span>
                   )}
-                  {(item.badgeType === "dot_once" || item.badgeType === "dot_always") && (
+                  {isSidebarBadgeVisible(item, nowMs) && (
                     <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
                   )}
                   <RightOutlined className={`text-[10px] ${subText}`} />
@@ -305,7 +382,13 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
           ))}
 
           {config.gridSection.position === "bottom" && (
-            <GridPreviewCard items={activeGridItems} columns={config.gridSection.columns} dark={dark} topMargin />
+            <GridPreviewCard
+              items={activeGridItems}
+              columns={config.gridSection.columns}
+              dark={dark}
+              topMargin
+              nowMs={nowMs}
+            />
           )}
         </div>
 

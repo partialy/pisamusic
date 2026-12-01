@@ -178,6 +178,14 @@ internal class OptionPickerRows private constructor(
                     cornerRadius = 12f * context.resources.displayMetrics.density
                     setColor(ColorUtils.setAlphaComponent(primaryColor, 24))
                 }
+                if (!option.enabled && option.badge == context.getString(R.string.playback_quality_only_download)) {
+                    badge.setTextColor(disabledTextColor)
+                    badge.background = null
+                    badge.setPadding(0, 0, 0, 0)
+                    badge.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
+                    badge.gravity = android.view.Gravity.CENTER_VERTICAL
+                    badge.compoundDrawablePadding = 0
+                }
                 ImageViewCompat.setImageTintList(check, ColorStateList.valueOf(primaryColor))
                 val handlesClick = option.enabled || onDisabledOptionClick != null
                 card.isClickable = handlesClick

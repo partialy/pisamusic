@@ -1,4 +1,4 @@
-export const LINK_SOURCES = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "cloud"] as const;
+export const LINK_SOURCES = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox", "cloud"] as const;
 export type LinkSource = typeof LINK_SOURCES[number];
 export type LinkPurpose = "play" | "download";
 export type LinkVariant = "quality" | "br" | "level";
@@ -16,7 +16,7 @@ export class MusicLinkError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
-export type MusicLinkResponse = { status: number; body: unknown };
+export type MusicLinkResponse = { status: number; body: unknown; credentialId?: string };
 export type MusicLinkEntry = MusicLinkResponse & {
   mediaUrl: string;
   fetchedAt: number;

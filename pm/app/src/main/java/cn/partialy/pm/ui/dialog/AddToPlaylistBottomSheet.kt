@@ -95,10 +95,12 @@ object AddToPlaylistBottomSheet {
                         AddToTarget.NewPlaylist -> LocalPlaylistCreateDialog.show(activity, playlistCollectionManager, songs,
                             onCreated = { playlistId ->
                                 onNewPlaylistCreated(playlistId)
+                                val saved = playlistCollectionManager.getLocalPlaylistSongs(playlistId)
+                                val savedKeys = saved.mapTo(hashSetOf()) { it.type to it.id }
                                 report(cn.partialy.pm.player.PlaylistAppendResult(
-                                    songs.filter { it.id.isNotBlank() }.distinctBy { it.type to it.id },
+                                    saved,
                                     emptyList(),
-                                    songs.filter { it.id.isBlank() },
+                                    songs.filter { (it.type to it.id) !in savedKeys },
                                 ))
                             },
                             onDismiss = ::finish,

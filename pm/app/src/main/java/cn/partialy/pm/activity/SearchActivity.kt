@@ -93,7 +93,8 @@ class SearchActivity : BaseDownloadActivity() {
     private var searchResultCategory: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        shouldRequestInitialSearchFocus = savedInstanceState == null
+        val actionKeyword = intent.getStringExtra(EXTRA_ACTION_KEYWORD)?.takeIf { it.isNotBlank() }
+        shouldRequestInitialSearchFocus = savedInstanceState == null && actionKeyword == null
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
@@ -114,6 +115,20 @@ class SearchActivity : BaseDownloadActivity() {
         setupSearchHistory()
         viewModel.loadSearchHistory()
         loveManager = love
+
+        if (savedInstanceState == null && actionKeyword != null) {
+            val requestedSource = intent.getStringExtra(EXTRA_ACTION_SOURCE)
+            val available = viewModel.availableSearchSources()
+            val selected = if (requestedSource == null) viewModel.searchSource.value?.takeIf { it in available } ?: available.firstOrNull()
+                else available.firstOrNull { it.songType.name.equals(requestedSource, true) }
+            if (selected == null) {
+                PmMessage.warning(this, "当前音源不可搜索")
+            } else {
+                viewModel.setSearchSource(selected)
+                binding.searchEditText.setText(actionKeyword)
+                performSearch(actionKeyword)
+            }
+        }
 
         homeMiniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
@@ -243,6 +258,8 @@ class SearchActivity : BaseDownloadActivity() {
                 SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
                 SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
                 SearchSource.APPLE -> getString(R.string.search_source_apple_name)
+                SearchSource.JAMENDO -> getString(R.string.search_source_jamendo_name)
+                SearchSource.JOOX -> getString(R.string.search_source_joox_name)
                 SearchSource.KG, SearchSource.WY -> source.name
             }
             row.contentDescription = getString(R.string.search_source_option_cd, sourceName)
@@ -332,7 +349,7 @@ class SearchActivity : BaseDownloadActivity() {
                     )
                 }
                 else -> {
-                    PmMessage.warning(this, R.string.search_playlist_unsupported_other_source)
+                    MusicServicePlaylistDetailActivity.start(this, item.source.name.lowercase(), item.id, item.name, item.coverUrl, item.description, item.songCount)
                 }
             }
         }
@@ -717,8 +734,14 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     companion object {
-        fun start(context: Context) {
-            val intent = Intent(context, SearchActivity::class.java)
+        private const val EXTRA_ACTION_KEYWORD = "pm_action_keyword"
+        private const val EXTRA_ACTION_SOURCE = "pm_action_source"
+
+        fun start(context: Context, keyword: String? = null, source: String? = null) {
+            val intent = Intent(context, SearchActivity::class.java).apply {
+                if (keyword != null) putExtra(EXTRA_ACTION_KEYWORD, keyword)
+                if (source != null) putExtra(EXTRA_ACTION_SOURCE, source)
+            }
             context.startActivity(intent)
             (context as Activity).overridePendingTransition(
                 R.anim.slide_down_from_top,

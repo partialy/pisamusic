@@ -166,3 +166,10 @@
     - `[x]` 数据层与桥接：`yixi/electron/system/systemClient.ts`（`getFeedbackFormConfig` / `submitFeedback` 走 v2 / `markFeedbackRepliesRead` / `takeStartupUnreadFeedbackReplies`）、`yixi/electron/system/types.ts`、`yixi/electron/ipc/systemIpc.ts`、`yixi/electron/preload.ts`、`yixi/src/types/electron.d.ts`
     - `[x]` 表单与记录：`yixi/src/components/about/AboutFeedbackDialog.vue`、`yixi/src/components/about/AboutFeedbackHistoryDialog.vue`、`yixi/src/components/setting/about/AboutSetting.vue`、`yixi/src/composables/useFeedbackDialog.ts`、`yixi/src/composables/useFeedbackLoginGate.ts`、`yixi/src/composables/useFeedbackHistoryDialog.ts`
     - `[x]` 顶栏入口与启动弹窗：`yixi/src/components/feedback/FeedbackUnreadEntry.vue`、`yixi/src/components/feedback/AppFeedbackReplyPopup.vue`、`yixi/src/components/Header.vue`、`yixi/src/App.vue`、`yixi/src/store/feedbackUnread.ts`、`yixi/src/composables/startupPopupArbitration.ts`、`yixi/src/composables/useStartupPopupGate.ts`
+
+### 酷我 W 搜索 Server 迁移（2026-11-30）
+
+- [x] Android：SystemApiService、KwRepository、SearchViewModel 已切换。
+- [x] PC：electron/music/musicService.ts、KWConvertor、search.vue 已切换。
+- [x] 官网：webMusicService 共用直连 service。
+- 新接口：[酷我搜索](server/apidoc/music/kuwoSearch.md)，旧 proxy-service 不再被新版酷我搜索及取链调用。代码适配完成，部署及实机验收待执行。

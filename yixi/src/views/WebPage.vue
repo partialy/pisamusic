@@ -30,7 +30,6 @@ import { NSpin } from "naive-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import WebViewErrorOverlay from "@/components/common/WebViewErrorOverlay.vue";
-import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import {
   registerWebHostBackHandler,
   setWebHostCanGoBack,
@@ -53,7 +52,6 @@ defineOptions({ name: "WebPage" });
 const route = useRoute();
 const router = useRouter();
 const themeStore = useThemeStore();
-const { openAccountLogin } = useAccountLoginDialog();
 
 const page = useTemplateRef<WebviewElement>("page");
 const source = ref("");
@@ -263,7 +261,6 @@ watch(targetUrl, () => {
   void loadPage();
 });
 
-let stopOpenLogin: (() => void) | null = null;
 let stopNavigateBack: (() => void) | null = null;
 let stopSetTitle: (() => void) | null = null;
 let unregisterBackHandler: (() => void) | null = null;
@@ -292,9 +289,6 @@ onMounted(() => {
     return false;
   });
 
-  stopOpenLogin = electronAPI.onWebHostOpenLogin(() => {
-    openAccountLogin();
-  });
   stopNavigateBack = electronAPI.onWebHostNavigateBack(() => {
     navigateBack();
   });
@@ -311,7 +305,6 @@ onBeforeUnmount(() => {
   loadGeneration += 1;
   clearActiveTimeout();
   unregisterBackHandler?.();
-  stopOpenLogin?.();
   stopNavigateBack?.();
   stopSetTitle?.();
 });

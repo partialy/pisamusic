@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { configManager } from "../config/configManager";
 import { readInstallation } from "../db/installationStore";
 import { readAdminUser } from "../db/configStore";
 import { getAdminJwtSecret, requireAdminJwt } from "../middleware/requireAdminJwt";
@@ -11,6 +12,7 @@ import { adminAppShareRecordsRouter } from "./adminAppShareRecords";
 import { adminAnnouncementsRouter } from "./adminAnnouncements";
 import { adminBusinessPagesRouter } from "./adminBusinessPages";
 import { adminCheckinRouter } from "./adminCheckin";
+import { adminH5ApiProxyRouter } from "./adminH5ApiProxy";
 import { adminCloudMusicRouter } from "./adminCloudMusic";
 import { adminDashboardRouter } from "./adminDashboard";
 import { adminDatabaseMigrationRouter } from "./adminDatabaseMigration";
@@ -27,8 +29,13 @@ import { adminRedemptionCodesRouter } from "./adminRedemptionCodes";
 import { adminRuntimeConfigRouter } from "./adminRuntimeConfig";
 import { adminSharesRouter } from "./adminShares";
 import { adminSidebarMenuRouter } from "./adminSidebarMenu";
+import { adminSongPlaybackRouter } from "./adminSongPlayback";
+import { adminFaqRouter } from "./adminFaq";
 import { adminSongDownloadsRouter } from "./adminSongDownloads";
+import { adminMusicLinkLogsRouter } from "./admin/adminMusicLinkLogsRouter";
 import { adminMusicSourcesRouter } from "./admin/adminMusicSourcesRouter";
+import { adminScheduledTasksRouter } from "./admin/adminScheduledTasksRouter";
+import { adminMusicCredentialsRouter } from "./admin/adminMusicCredentialsRouter";
 import { adminSystemRouter } from "./admin/adminSystemRouter";
 import { adminUpdatesRouter } from "./admin/adminUpdatesRouter";
 import { adminUsersRouter } from "./adminUsers";
@@ -38,7 +45,11 @@ import { adminWebsiteRecordsRouter } from "./adminWebsiteRecords";
 
 export const adminRouter = Router();
 
-const JWT_EXPIRES: jwt.SignOptions["expiresIn"] = "7d";
+export const DEFAULT_ADMIN_JWT_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+export function getAdminJwtTtlSeconds(): number {
+  return configManager.get("auth.adminJwtTtlSeconds", DEFAULT_ADMIN_JWT_TTL_SECONDS);
+}
 
 // Public Login Endpoint
 adminRouter.post("/login", async (req, res) => {
@@ -56,7 +67,7 @@ adminRouter.post("/login", async (req, res) => {
     const token = jwt.sign(
       { sub: username, installationId: (await readInstallation())?.installation_id },
       getAdminJwtSecret(),
-      { expiresIn: JWT_EXPIRES },
+      { expiresIn: getAdminJwtTtlSeconds() },
     );
     return res.json(ok({ token, username }, "登录成功"));
   } catch (e) {
@@ -85,7 +96,12 @@ adminRouter.use("/fault-reports", adminFaultReportsRouter);
 adminRouter.use("/shares", adminSharesRouter);
 adminRouter.use("/sidebar-menu", adminSidebarMenuRouter);
 adminRouter.use("/song-downloads", adminSongDownloadsRouter);
+adminRouter.use("/song-playback", adminSongPlaybackRouter);
+adminRouter.use("/faqs", adminFaqRouter);
 adminRouter.use("/music-sources", adminMusicSourcesRouter);
+adminRouter.use("/music-link-logs", adminMusicLinkLogsRouter);
+adminRouter.use("/music-credentials", adminMusicCredentialsRouter);
+adminRouter.use("/scheduled-tasks", adminScheduledTasksRouter);
 adminRouter.use("/users", adminUsersRouter);
 adminRouter.use("/user-permissions", adminUserPermissionsRouter);
 adminRouter.use("/verification-codes", adminVerificationCodesRouter);
@@ -94,6 +110,7 @@ adminRouter.use("/runtime-config", adminRuntimeConfigRouter);
 adminRouter.use("/listen-together", adminListenTogetherRouter);
 adminRouter.use("/redemption-codes", adminRedemptionCodesRouter);
 adminRouter.use("/checkin", adminCheckinRouter);
+adminRouter.use("/system/h5-api-proxy", adminH5ApiProxyRouter);
 adminRouter.use("/files", adminFilesRouter);
 adminRouter.use("/", adminUpdatesRouter);
 adminRouter.use("/", adminDevicesRouter);

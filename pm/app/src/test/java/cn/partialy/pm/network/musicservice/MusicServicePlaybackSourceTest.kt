@@ -152,7 +152,7 @@ class MusicServicePlaybackSourceTest {
         assertEquals(mapOf("Referer" to "https://www.bilibili.com/"),
             musicServiceMediaHeaders(SongType.BILIBILI, "https://upos-sz-mirrorcos.bilivideo.com/audio.m4s"))
         assertTrue(musicServiceMediaHeaders(SongType.BILIBILI, "https://not-bilivideo.com/audio.m4s").isEmpty())
-        assertEquals(listOf("bilibili:high", "bilibili:standard", "bilibili:low"),
+        assertEquals(listOf("bilibili:low", "bilibili:standard", "bilibili:high"),
             downloadOptionsForSongType(song.type).map { it.choice.toPlaybackQualityKey() })
     }
 
@@ -177,8 +177,8 @@ class MusicServicePlaybackSourceTest {
     fun fullPlaybackTiersCanBeDownloadedWithoutAccountQualityRestrictions() {
         val soda = MusicServicePlaybackQuality.catalog(SongType.SODA)
         val migu = MusicServicePlaybackQuality.catalog(SongType.MIGU)
-        assertEquals(listOf("hires", "lossless", "spatial", "high", "higher", "standard", "preview"), soda.map { it.wireValue })
-        assertEquals(listOf("master", "spatial", "hires", "lossless", "high", "standard", "low"), migu.map { it.wireValue })
+        assertEquals(listOf("standard", "higher", "high", "spatial", "lossless", "hires", "preview"), soda.map { it.wireValue })
+        assertEquals(listOf("low", "standard", "high", "lossless", "hires", "spatial", "master"), migu.map { it.wireValue })
         val choice = DownloadQualityChoice.MusicService(SongType.MIGU, MusicServicePlaybackQuality.HIRES)
         assertEquals(choice, playbackQualityChoiceFromKey(choice.toPlaybackQualityKey()))
         assertNull(playbackQualityChoiceFromKey("migu:preview"))
@@ -186,13 +186,18 @@ class MusicServicePlaybackSourceTest {
         val guest = MusicQualityAccessState(loggedIn = false, vipActive = false)
         val sodaStandard = DownloadQualityChoice.MusicService(SongType.SODA, MusicServicePlaybackQuality.STANDARD)
         assertEquals(listOf(sodaStandard), downloadQualityCandidates(SongType.SODA, sodaStandard, guest))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 0), soda.map { MusicServicePlaybackQuality.rank(SongType.SODA, it.wireValue) })
+        assertEquals((0..6).toList(), migu.map { MusicServicePlaybackQuality.rank(SongType.MIGU, it.wireValue) })
+        assertEquals(-1, MusicServicePlaybackQuality.rank(SongType.SODA, "unknown"))
+        assertEquals(listOf("migu:hires", "migu:lossless", "migu:high", "migu:standard", "migu:low"),
+            downloadQualityCandidates(SongType.MIGU, choice, guest).map { it.toPlaybackQualityKey() })
         assertTrue(downloadOptionsForSongType(SongType.MIGU).any { it.choice == choice })
         assertEquals(listOf("qq:standard"), downloadOptionsForSongType(SongType.QQ).map { it.choice.toPlaybackQualityKey() })
         val newCatalogs = mapOf(
             SongType.SODA to soda.filterNot { it == MusicServicePlaybackQuality.PREVIEW }.map { it.wireValue },
             SongType.MIGU to migu.map { it.wireValue },
-            SongType.QIANQIAN to listOf("lossless", "high", "standard", "low"),
-            SongType.FIVESING to listOf("high", "higher", "standard"),
+            SongType.QIANQIAN to listOf("low", "standard", "high", "lossless"),
+            SongType.FIVESING to listOf("standard", "higher", "high"),
         )
         for ((type, tiers) in newCatalogs) {
             assertEquals(tiers.map { "${type.name.lowercase()}:$it" },

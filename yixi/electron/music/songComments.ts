@@ -1,5 +1,9 @@
 import { getRuntimeEndpointsCached, requestSignedGateway } from "../system/systemClient";
-import type { CommentPage, CommentRequest, KgCommentIdentity, SongComment } from "../../src/types/songComments";
+import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
+import { getUserCookie } from "../cookie/cookieService";
+import { parseCookieHeader } from "../cookie/cookieStore";
+import { normalizeCommentMediaUrl } from "../../src/utils/commentMedia";
+import type { CommentImage, CommentPage, CommentRequest, KgCommentIdentity, SongComment } from "../../src/types/songComments";
 
 const pageSize = 20;
 const sortTypes = { recommend: 1, hot: 2, latest: 3 } as const;
@@ -10,10 +14,17 @@ const rows = (value: unknown) => Array.isArray(value) ? value.map(record) : [];
 const scalar = (value: unknown) => typeof value === "string" || typeof value === "number" ? String(value) : "";
 const count = (value: unknown) => Math.max(0, Number(scalar(value)) || 0);
 
-async function request(base: string, route: string, params: Record<string, string | number | undefined>) {
+async function request(base: string, route: string, params: Record<string, string | number | undefined>, wyMain = false) {
   const url = new URL(route, base.endsWith("/") ? base : base + "/");
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined) url.searchParams.set(key, String(value));
+  }
+  if (wyMain) {
+    const values = parseCookieHeader(getUserCookie("wy"));
+    values.set("os", "android");
+    values.set("appver", "9.6.22");
+    const cookie = [...values].map(([key, value]) => `${key}=${value}`).join("; ");
+    return record((await requestSignedGatewayWithCookie<unknown>(url.href, { cookie })).data);
   }
   return record(await requestSignedGateway<unknown>(url.href));
 }
@@ -51,19 +62,19 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     });
     if (scalar(result.status) !== "1" || scalar(result.err_code) !== "0") throw new Error("酷狗评论获取失败");
     const total = count(parent ? result.comments_num : result.count);
-    const items = mapComments(result.list, true);
+    const items = mapComments(result.list, true, !parent);
     const maxPage = count(result.maxPage);
     return { items, total, hasMore: !!items.length && (maxPage ? page < maxPage : page * pageSize < total) };
   }
 
   const result = await request(wyServer, parent ? "comment/floor" : "comment/new", parent
     ? { id: songId, type: 0, parentCommentId: parent.id, limit: pageSize, time: cursor }
-    : { id: songId, type: 0, sortType: sortTypes[sort], pageNo: page, pageSize, cursor });
+    : { id: songId, type: 0, sortType: sortTypes[sort], pageNo: page, pageSize, cursor }, !parent);
   if (scalar(result.code) !== "200" || !result.data) throw new Error("网易评论获取失败");
   const data = record(result.data);
   const nextCursor = scalar(parent ? data.time : data.cursor);
   const needsCursor = Boolean(parent || sort === "latest");
-  const items = mapComments(data.comments, false);
+  const items = mapComments(data.comments, false, !parent);
   return {
     items,
     total: count(data.totalCount),
@@ -72,7 +83,31 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
   };
 }
 
-function mapComments(value: unknown, kg: boolean): SongComment[] {
+function positive(value: unknown): number | undefined {
+  const n = Number(scalar(value));
+  return Number.isSafeInteger(Math.round(n)) && n > 0 ? Math.round(n) : undefined;
+}
+
+function mediaFields(row: Record<string, unknown>, kg: boolean, main: boolean): Pick<SongComment, "images" | "audioUrl" | "durationMs" | "transcript"> {
+  const empty = { images: null, audioUrl: null, durationMs: null, transcript: null };
+  if (!main) return empty;
+  if (kg) {
+    const images = rows(row.images).flatMap((image): CommentImage[] => {
+      const url = normalizeCommentMediaUrl(scalar(image.url), "image");
+      return url ? [{ url, width: positive(image.width), height: positive(image.height) }] : [];
+    });
+    return { ...empty, images: images.length ? images : null };
+  }
+  const resource = record(row.contentResource);
+  if (scalar(resource.resourceType) !== "1014") return empty;
+  const audioUrl = normalizeCommentMediaUrl(scalar(resource.url), "voice");
+  const ext = record(row.voiceExt);
+  const seconds = Number(scalar(resource.duration));
+  return { ...empty, audioUrl, durationMs: positive(row.voiceDurationMillSecond) ?? positive(seconds * 1000) ?? null,
+    transcript: ext.asrFinished === true && typeof ext.asrText === "string" && ext.asrText.trim() ? ext.asrText : null };
+}
+
+export function mapComments(value: unknown, kg: boolean, main: boolean): SongComment[] {
   return rows(value).map((row) => {
     const user = record(row.user);
     const avatar = scalar(kg ? row.user_pic : user.avatarUrl);
@@ -85,6 +120,7 @@ function mapComments(value: unknown, kg: boolean): SongComment[] {
       likes: count(kg ? record(row.like).count : row.likedCount),
       replyCount: count(kg ? row.reply_num : record(row.showFloorComment).replyCount),
       specialId: scalar(row.special_child_id),
+      ...mediaFields(row, kg, main),
     };
   }).filter((item) => idPattern.test(item.id));
 }

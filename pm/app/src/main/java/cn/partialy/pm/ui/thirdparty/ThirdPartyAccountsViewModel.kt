@@ -39,9 +39,22 @@ class ThirdPartyAccountsViewModel @Inject constructor(
     private var validationRequested = false
     private var validationPending = false
     private var lastValidationSessions: List<String>? = null
+    private var lastValidatedAtMs = 0L
 
     fun validateOnResume(recreated: Boolean) {
-        if ((recreated && validationRequested && repository.sessionKeys() == lastValidationSessions) || clearing.value || refreshState.value.refreshing) return
+        val currentSessions = repository.sessionKeys()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val withinCooldown = validationRequested &&
+            currentSessions == lastValidationSessions &&
+            lastValidatedAtMs != 0L &&
+            now - lastValidatedAtMs < 60_000L
+        if ((recreated && validationRequested && currentSessions == lastValidationSessions) ||
+            (!recreated && withinCooldown) ||
+            clearing.value ||
+            refreshState.value.refreshing
+        ) {
+            return
+        }
         if (validationJob?.isActive == true) {
             // 登录返回可能早于旧会话查询结束，串行补一轮以校验新会话。
             validationPending = true
@@ -62,8 +75,17 @@ class ThirdPartyAccountsViewModel @Inject constructor(
                     }
                     when (refreshResult) {
                         is ThirdPartyRefreshResult.Failed -> eventChannel.send(ThirdPartyAccountsEvent.RefreshFailed(refreshResult.sources))
-                        ThirdPartyRefreshResult.SKIPPED -> if (!repository.validateAll()) eventChannel.send(ThirdPartyAccountsEvent.NETWORK_ERROR)
-                        ThirdPartyRefreshResult.SUCCESS -> Unit
+                        ThirdPartyRefreshResult.SKIPPED -> {
+                            val ok = repository.validateAll()
+                            if (ok) {
+                                lastValidatedAtMs = android.os.SystemClock.elapsedRealtime()
+                            } else {
+                                eventChannel.send(ThirdPartyAccountsEvent.NETWORK_ERROR)
+                            }
+                        }
+                        ThirdPartyRefreshResult.SUCCESS -> {
+                            lastValidatedAtMs = android.os.SystemClock.elapsedRealtime()
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

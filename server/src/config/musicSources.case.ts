@@ -51,3 +51,62 @@ test("独立配置拒绝未知能力及新签名目标，并检查继承地址",
   assert.equal(effectiveMusicSources(normalizeMusicSources(invalid, config, [])).sources.soda.serviceBaseUrl,
     `${gateway}/another-prefix/`);
 });
+
+test("cloud only controls play/download; existing settings migrate enabled", () => {
+  const cfg = defaults();
+  Reflect.deleteProperty(cfg.sources, "cloud");
+  restoreMusicSourceDefaults(cfg);
+  assert.deepEqual(effectiveMusicSources(cfg).sources.cloud.capabilities, ["play", "download"]);
+  const draft = structuredClone(cfg);
+  draft.sources.cloud.disabledCapabilities = ["play"];
+  draft.sources.cloud.enabled = false;
+  draft.sources.cloud.trial = true;
+  const saved = normalizeMusicSources(draft, cfg, []);
+  assert.equal(saved.sources.cloud.enabled, true);
+  assert.equal(saved.sources.cloud.trial, false);
+  assert.deepEqual(effectiveMusicSources(saved).sources.cloud.capabilities, ["download"]);
+  draft.sources.cloud.disabledCapabilities = ["download"];
+  assert.deepEqual(effectiveMusicSources(normalizeMusicSources(draft, cfg, [])).sources.cloud.capabilities, ["play"]);
+  draft.sources.cloud.disabledCapabilities = ["lyrics"];
+  assert.throws(() => normalizeMusicSources(draft, cfg, []));
+});
+
+test("仅三大平台保留歌单分类，推荐不依赖分类且旧分类开关安全迁移", () => {
+  const cfg = defaults();
+  cfg.sources.qq.enabled = true;
+  cfg.sources.kw.disabledCapabilities = ["playlistCategories", "playlistCategory", "download"];
+  restoreMusicSourceDefaults(cfg);
+  assert.deepEqual(cfg.sources.kw.disabledCapabilities, ["download"]);
+  const sources = effectiveMusicSources(cfg).sources;
+  for (const [id, source] of Object.entries(sources)) {
+    assert.equal(source.capabilities.includes("playlistCategories"), ["kg", "wy", "qq"].includes(id));
+    assert.equal(source.capabilities.includes("playlistCategory"), ["kg", "wy", "qq"].includes(id));
+  }
+  assert.ok(sources.kw.capabilities.includes("playlistRecommended"));
+  cfg.sources.kg.disabledCapabilities = ["playlistCategory"];
+  assert.ok(!effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlistCategory"));
+  assert.ok(effectiveMusicSources(cfg).sources.kg.capabilities.includes("playlist"));
+});
+
+test("验证过的歌单解析与曲目能力独立开放", () => {
+  const cfg = defaults();
+  cfg.sources.fivesing.enabled = true; cfg.sources.jamendo.enabled = true;
+  const sources = effectiveMusicSources(cfg).sources;
+  assert.ok(sources.fivesing.capabilities.includes("playlistParse"));
+  assert.ok(!sources.fivesing.capabilities.includes("playlistTracks"));
+  assert.ok(!sources.fivesing.capabilities.includes("playlistSearch"));
+  assert.ok(sources.jamendo.capabilities.includes("playlistParse"));
+  assert.ok(sources.jamendo.capabilities.includes("playlistTracks"));
+  assert.ok(!sources.jamendo.capabilities.includes("playlistSearch"));
+});
+
+test("QQ 个人账号登录独立受控", () => {
+  const cfg = defaults(); cfg.sources.qq.enabled = true;
+  const before = effectiveMusicSources(cfg).sources;
+  assert.ok(before.qq.capabilities.includes("accountLogin"));
+  for (const [id, item] of Object.entries(before)) if (id !== "qq") assert.ok(!item.capabilities.includes("accountLogin"));
+  cfg.sources.qq.disabledCapabilities = ["accountLogin"];
+  const after = effectiveMusicSources(cfg).sources.qq;
+  assert.ok(!after.capabilities.includes("accountLogin"));
+  assert.ok(after.capabilities.includes("playlistTracks"));
+});

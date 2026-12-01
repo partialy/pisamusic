@@ -1,7 +1,5 @@
 package cn.partialy.pm.ui.drawer
 
-import android.app.Activity
-import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -16,26 +14,14 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.AccountProfileActivity
-import cn.partialy.pm.activity.AppActivityTransitions
-import cn.partialy.pm.activity.DataSettingsActivity
-import cn.partialy.pm.activity.DownloadSettingsActivity
-import cn.partialy.pm.activity.FeedbackActivity
-import cn.partialy.pm.activity.FullscreenWebContentActivity
-import cn.partialy.pm.activity.LoginActivity
-import cn.partialy.pm.activity.PlaybackSettingsActivity
-import cn.partialy.pm.activity.SettingsActivity
-import cn.partialy.pm.activity.WebContentActivity
-import cn.partialy.pm.activity.setting.SettingAboutActivity
-import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
-import cn.partialy.pm.activity.setting.SettingCheckUpdateActivity
+import cn.partialy.pm.action.PmActionDispatcher
+import cn.partialy.pm.action.PmActionProtocol
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.databinding.ItemDrawerDynamicRowBinding
 import cn.partialy.pm.databinding.ItemDrawerGridEntryBinding
 import cn.partialy.pm.databinding.MainDrawerContentBinding
 import cn.partialy.pm.model.SidebarBuiltinItemDto
 import cn.partialy.pm.model.SidebarMenuItemDto
-import cn.partialy.pm.network.auth.AccountSessionStore
-import cn.partialy.pm.ui.dialog.AppShareBottomSheet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,7 +36,6 @@ class DrawerDynamicMenusController(
     private val closeDrawer: () -> Unit,
     private val openScan: () -> Unit,
     private val openDiscover: () -> Unit,
-    private val businessUnread: () -> Int = { 0 },
 ) {
     private var clickJob: Job? = null
     private var destroyed = false
@@ -115,12 +100,7 @@ class DrawerDynamicMenusController(
         SidebarIconBinder.bindBuiltinIcon(iconView, item, defaultIconResId)
     }
 
-    /** 反馈入口红点同时受后台 dot_once 配置与账号级未读回复驱动 */
-    private fun shouldShowRedDot(state: SidebarMenuUiState, item: SidebarMenuItemDto): Boolean {
-        if (state.shouldShowRedDot(item)) return true
-        val isFeedbackAction = item.openType == SidebarMenuUiState.OPEN_APP_ACTION && item.actionKey == "feedback"
-        return isFeedbackAction && businessUnread() > 0
-    }
+    // 横栏与宫格红点统一由 state 按后台定时规则判定，入口承载的业务不参与判断。
 
     private fun renderListSections(state: SidebarMenuUiState) {
         val container = binding.drawerDynamicListSectionContainer
@@ -151,7 +131,7 @@ class DrawerDynamicMenusController(
                 SidebarIconBinder.bindListIcon(row.itemIcon, item)
                 row.itemTitle.text = item.name
 
-                val showRedDot = shouldShowRedDot(state, item)
+                val showRedDot = state.shouldShowRedDot(item)
                 val showSubtitleText =
                     item.badgeType == SidebarMenuUiState.BADGE_TEXT && item.subtitleText.isNotBlank()
                 row.itemSubtitleText.isVisible = showSubtitleText && !showRedDot
@@ -197,7 +177,7 @@ class DrawerDynamicMenusController(
                 val cell = ItemDrawerGridEntryBinding.inflate(activity.layoutInflater, rowLayout, false)
                 SidebarIconBinder.bindGridIcon(cell.gridIcon, item)
                 cell.gridTitle.text = item.name
-                cell.gridRedDot.isVisible = shouldShowRedDot(state, item)
+                cell.gridRedDot.isVisible = state.shouldShowRedDot(item)
                 cell.root.setOnClickListener { onItemClick(item) }
                 rowLayout.addView(cell.root)
             }
@@ -214,8 +194,8 @@ class DrawerDynamicMenusController(
     private fun onItemClick(item: SidebarMenuItemDto) {
         if (destroyed || clickJob?.isActive == true) return
         repository.markItemClicked(item)
-        if (item.openType == SidebarMenuUiState.OPEN_APP_ACTION && item.actionKey == ACTION_SCAN) {
-            openScan()
+        if (runCatching { PmActionProtocol.parse(item.action?.select("android") ?: "").operation == ACTION_SCAN }.getOrDefault(false)) {
+            executeAction(item)
             return
         }
         clickJob = activity.lifecycleScope.launch {
@@ -226,40 +206,16 @@ class DrawerDynamicMenusController(
             ) {
                 return@launch
             }
-            when (item.openType) {
-                SidebarMenuUiState.OPEN_APP_ACTION -> dispatchAppAction(item.actionKey)
-                SidebarMenuUiState.OPEN_FULLSCREEN_WEB -> FullscreenWebContentActivity.start(activity, item.url)
-                else -> WebContentActivity.start(activity, item.url, item.name)
-            }
+            executeAction(item)
         }
     }
 
-    private fun dispatchAppAction(actionKey: String) {
-        when (actionKey) {
-            "discover" -> openDiscover()
-            "announcements" -> openActivity(SettingAnnouncementsActivity::class.java)
-            "check_update" -> openActivity(SettingCheckUpdateActivity::class.java)
-            "feedback" -> FeedbackActivity.start(activity)
-            "settings" -> SettingsActivity.start(activity)
-            "login" -> LoginActivity.start(activity)
-            "profile" -> {
-                if (AccountSessionStore.read(activity).loggedIn) {
-                    AccountProfileActivity.start(activity)
-                } else {
-                    LoginActivity.start(activity)
-                }
-            }
-            "about" -> openActivity(SettingAboutActivity::class.java)
-            "share_app" -> AppShareBottomSheet.show(activity)
-            "data_management" -> DataSettingsActivity.start(activity)
-            "download_settings" -> DownloadSettingsActivity.start(activity)
-            "playback_settings" -> PlaybackSettingsActivity.start(activity)
-        }
-    }
-
-    private fun openActivity(page: Class<out Activity>) {
-        activity.startActivity(Intent(activity, page))
-        AppActivityTransitions.applyForward(activity)
+    private fun executeAction(item: SidebarMenuItemDto) {
+        val result = runCatching {
+            val uri = item.action?.select("android") ?: error("Missing action")
+            PmActionDispatcher.execute(uri, PmActionDispatcher.Context(activity, openScan, openDiscover))
+        }.getOrNull()
+        if (result?.success != true) PmMessage.error(activity, R.string.common_operation_failed)
     }
 
     fun destroy() {

@@ -29,6 +29,7 @@
               <AppDialogHost />
             </div>
             <ImportUnassociatedLibrary :logged-in="userStore.isLogin" auto-prompt :show-entry="false" />
+            <GuestPlaybackQuotaModal />
             <AppDirectMessagePopup :ready="directMessageReady" :online="directMessageOnline" />
             <AppFeedbackReplyPopup :ready="directMessageReady" :online="directMessageOnline" />
             <AboutFeedbackHistoryDialog v-model:show="feedbackHistoryVisible" />
@@ -50,6 +51,7 @@ import {
 import { defineAsyncComponent, h, onBeforeUnmount, ref, Transition, watch, watchEffect } from "vue";
 import { useRouter } from "vue-router";
 import PlayerBar from "./components/player/PlayerBar.vue";
+import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal.vue";
 
 const MainPlayer = defineAsyncComponent(() => import("./components/player/MainPlayer.vue"));
 const EqualizerModal = defineAsyncComponent(() => import("./components/equalizer/EqualizerModal.vue"));
@@ -96,6 +98,7 @@ import { normalizeSong } from "./utils/song";
 import { setupPlaybackBridge, usePlaybackCommands } from "./listenTogether/playbackCommands";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "./utils/updaterNotes";
 import { openSharedMediaDetail } from "./share/mediaDetailRoute";
+import { executeDesktopAction } from "./action/desktopDispatcher";
 import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
 import { setupDesktopLyricBridge } from "./desktopLyric/desktopLyricBridge";
 import { setupLyricPlaybackBridge } from "./desktopLyric/lyricPlaybackBridge";
@@ -169,6 +172,12 @@ function setupListeners() {
     void electronAPI.notifySyncNetworkOnline?.();
   };
   window.addEventListener("online", handleWindowOnline);
+  stopWebHostActionListener = electronAPI.onWebHostAction(async id=>{
+    try {
+      const uri=await electronAPI.claimWebHostAction(id);
+      if(uri)electronAPI.finishWebHostAction(id,await executeDesktopAction(uri,router));
+    }catch{electronAPI.finishWebHostAction(id,{success:false,code:"EXECUTION_FAILED",message:"动作执行失败"});}
+  });
   stopRouteSettingsListener =
     electronAPI.onRouteSettings?.(() => {
       commonStore.hidePlayer();
@@ -201,6 +210,7 @@ function setupListeners() {
 let updaterProgressMessage: ReturnType<typeof message.loading> | null = null;
 let lastUpdaterProgressPercent = -1;
 let stopShareInviteListener: (() => void) | null = null;
+let stopWebHostActionListener: (()=>void)|null = null;
 let stopRouteSettingsListener: (() => void) | null = null;
 let disposeDesktopLyricBridge: (() => void) | null = null;
 let disposeLyricPlaybackBridge: (() => void) | null = null;
@@ -363,6 +373,8 @@ function scheduleDeferredStartupTasks() {
           taskIndex: index,
         });
       });
+      // load() 内已自启动；此处幂等兜底，确保规则红点时钟运行
+      sidebarMenuStore.startBadgeClock();
     });
     listeningPlaybackAdapter.sync(player.currentSong, player.isPlaying, player.duration * 1000);
     directMessageReady.value = true;
@@ -423,6 +435,7 @@ void bootstrapApp();
 onBeforeUnmount(() => {
   disposeDesktopLyricBridge?.();
   disposeLyricPlaybackBridge?.();
+  stopWebHostActionListener?.();
   stopRouteSettingsListener?.();
   lowPowerStore.dispose();
   listeningPlaybackAdapter.sync(null, false, 0);
@@ -432,6 +445,7 @@ onBeforeUnmount(() => {
   themeStore.dispose();
   shortcutStore.dispose();
   stopShareInviteListener?.();
+  sidebarMenuStore.stopBadgeClock();
   if (handleWindowOnline) {
     window.removeEventListener("online", handleWindowOnline);
     handleWindowOnline = null;

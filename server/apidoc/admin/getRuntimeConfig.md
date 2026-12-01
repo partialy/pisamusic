@@ -9,6 +9,11 @@
 ## 请求参数
 无
 
+## 响应说明
+- `items` 与 `snapshot` 仅包含面向通用运行策略页开放的配置项，自动排除 `adminVisible: false` 或带专属 `owner` 的模块配置（如签到、业务页面、用户权限、批量下载上限等）。
+- 带有 `sensitive: true` 的敏感密钥项在 `items` 与 `snapshot` 中统一脱敏（已设置返回 `"******"`，未设置返回 `""`），并附带 `hasValue` 布尔字段，绝不回传明文。
+- 带有 `restartRequired: true` 的配置项表示仅在启动期读取，修改后需重启生效。
+
 ## 响应数据
 ```json
 {
@@ -17,13 +22,13 @@
   "data": {
     "items": [
       {
-        "key": "security.releaseDownloadTtlSeconds",
+        "key": "storage.releaseDownloadUrlTtlSeconds",
         "value": 300,
         "defaultValue": 300,
-        "group": "download_security",
-        "groupLabel": "下载安全",
-        "label": "安装包/更新下载链接有效期",
-        "description": "通过官网/更新接口生成的七牛私有下载签名 URL 有效时长（秒）",
+        "group": "storage",
+        "groupLabel": "七牛与存储",
+        "label": "安装包私有下载链接有效期",
+        "description": "安装包和 PC 自动更新文件签名下载 URL 的有效期（秒）",
         "type": "number",
         "unit": "秒",
         "min": 60,
@@ -33,7 +38,7 @@
       }
     ],
     "snapshot": {
-      "security.releaseDownloadTtlSeconds": 300,
+      "storage.releaseDownloadUrlTtlSeconds": 300,
       "security.downloadRateLimitMaxRequests": 5,
       "security.webMusicPlaybackRateLimitMaxRequests": 10,
       "security.webMusicSearchRateLimitMaxRequests": 30

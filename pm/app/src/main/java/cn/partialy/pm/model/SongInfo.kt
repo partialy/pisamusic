@@ -43,11 +43,13 @@ enum class SongType {
     FIVESING,
     BILIBILI,
     APPLE,
+    JAMENDO,
+    JOOX,
     ;
 
     /** 经 music-service 接入并按独立能力开关运行的音源。 */
     val isPlaybackTrial: Boolean get() = when (this) {
-        QQ, SODA, MIGU, QIANQIAN, FIVESING, BILIBILI, APPLE -> true
+        QQ, SODA, MIGU, QIANQIAN, FIVESING, BILIBILI, APPLE, JAMENDO, JOOX -> true
         else -> false
     }
 

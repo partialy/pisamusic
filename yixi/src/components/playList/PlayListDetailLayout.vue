@@ -60,7 +60,7 @@
     </div>
     <PlaylistEditDialog ref="editDialogRef" />
     <ShareDialog ref="shareDialogRef" />
-    <OnlinePlaylistConversionDialog v-model:show="conversionVisible" :playlist="listDetail" />
+    <OnlinePlaylistConversionDialog v-model:show="conversionVisible" :playlist="listDetail" :songs="allSong" :snapshot-ready="allTracksLoaded" :partial="partialTracks" :prepare="prepareBatchSongs" />
   </div>
   <!-- 骨架屏 -->
   <div class="play-list-detail-layout" v-else-if="loading">
@@ -111,7 +111,7 @@ import type { KGPlaylistDetailData } from "@/utils/webapi";
 import { debounce, getSongCover } from "@/utils/common";
 import SearchIcon from "@/icons/header/SearchIcon.vue";
 import { CollectIcon, PlayStatic } from "@/icons";
-import { useAudioStore, useCollectStore } from "@/store";
+import { useAudioStore, useCollectStore, useRuntimeConfigStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { convertor } from "@/utils/convertor";
 import type { CommonPlaylist, Song } from "@/types/song";
@@ -132,12 +132,15 @@ import AppBackTop from "@/components/common/AppBackTop.vue";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import SongList from "@/components/list/SongList.vue";
-import { resolveDynamicBatchSize } from "@/utils/playlistTracks";
+import { resolveDynamicBatchSize, fetchPlaylistTrackPageResult } from "@/utils/playlistTracks";
 
-type DetailOrigin = "kg" | "wy" | "local";
+import { getParsedPlaylist } from "@/playlist/parsedPlaylistSnapshot";
+import { isMusicServiceSource, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+type DetailOrigin = "kg" | "wy" | "local" | MusicServiceSource;
 
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
+const runtimeConfig = useRuntimeConfigStore();
 const audio = useAudioStore();
 const isPlayingAllFromHere = ref(false);
 const message = useMessage();
@@ -162,6 +165,7 @@ const loadError = ref("");
 const moreLoading = ref(false);
 const allLoading = ref(false);
 const allTracksLoaded = ref(false);
+const partialTracks = ref(false);
 const kgListDetail = ref<KGPlaylistDetailData>();
 const wyListDetail = ref<WYPlaylistDetail>();
 
@@ -249,10 +253,11 @@ const detailCover = computed(() => {
 });
 
 function getDetailOrigin(): DetailOrigin {
-  return route.query.origin === "wy" || route.query.origin === "local" ? route.query.origin : "kg";
+  const origin = typeof route.query.origin === "string" ? route.query.origin : null;
+  return origin === "wy" || origin === "local" || isMusicServiceSource(origin) ? origin : "kg";
 }
 
-const convertDetail = (origin: Exclude<DetailOrigin, "local">) => {
+const convertDetail = (origin: "kg" | "wy") => {
   if (origin != "wy") {
     if (!kgListDetail.value) return;
     listDetail.value = convertor.KG.convertKGPlaylist(
@@ -321,6 +326,17 @@ const getListDetail = async (request: DetailRequest) => {
     return;
   }
 
+  if (isMusicServiceSource(origin)) {
+    const parsed = getParsedPlaylist(origin, id);
+    const result = parsed ? { items: parsed.songs } : await getPlaylistTracks<{ items: Song[] }>({ source: origin, id });
+    if (!isCurrentDetailRequest(request)) return;
+    const saved = parsed?.playlist ?? collector.playlists.find(item => item.id === id && item.source === origin);
+    listDetail.value = { id, source: origin, name: String(route.query.name || saved?.name || id), desc: String(route.query.desc || saved?.desc || ""), cover: String(route.query.cover || saved?.cover || ""), tags: saved?.tags || [], song_count: result.items.length };
+    localSongCache.value = result.items;
+    page.value.total = result.items.length;
+    return;
+  }
+
   if (origin == "wy") {
     const res: any = await getPlaylistDetail({
       source: "wy",
@@ -344,51 +360,25 @@ const getListDetail = async (request: DetailRequest) => {
 };
 
 let initialRawCount = 0;
+const seenPlaylistPages = new Set<string>();
+function finishLoadedTracks() {
+  allTracksLoaded.value = true;
+  page.value.total = allSong.value.length;
+  if (listDetail.value) listDetail.value = { ...listDetail.value, song_count: allSong.value.length };
+}
 const getSongList = async (batchSize: number, request: DetailRequest) => {
-  const initialSongs = await fetchPlaylistSongs(0, batchSize, request);
+  const origin = request.origin;
+  const snapshot = origin === "local" || isMusicServiceSource(origin);
+  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize);
   if (!isCurrentDetailRequest(request)) return;
-  initialRawCount = initialSongs.length;
-  songList.value = initialSongs;
-  allSong.value = initialSongs;
-  if (request.origin === "local" || initialSongs.length < batchSize || initialSongs.length >= page.value.total) {
-    allTracksLoaded.value = true;
-  }
-};
-
-const fetchPlaylistSongs = async (offset: number, pageSize: number, request = captureDetailRequest()): Promise<Song[]> => {
-  const { origin, id } = request;
-  if (origin === "local") {
-    if (!localSongCache.value.length) {
-      const songs = await listMinePlaylistSongs(id);
-      if (!isCurrentDetailRequest(request)) return [];
-      localSongCache.value = songs;
-      page.value.total = localSongCache.value.length;
-    }
-    return localSongCache.value.slice(offset, offset + pageSize);
-  }
-
-  if (origin == "wy") {
-    const res: any = await getPlaylistTracks({
-      source: "wy",
-      id: id as string,
-      offset,
-      pageSize,
-    });
-    if (!isCurrentDetailRequest(request)) return [];
-    const rawList = res?.songs || [];
-    return rawList.map((i: any) => convertor.WY.convertPlaylistSong(i));
-  }
-
-  const res: any = await getPlaylistTracks({
-    source: "kg",
-    id: id as string,
-    offset,
-    pageSize,
-  });
-  if (!isCurrentDetailRequest(request)) return [];
-  const rawList = res?.data.info || [];
-  page.value.total = res?.data.count || page.value.total;
-  return rawList.map((i: any) => convertor.KG.convertKGPlaylistSong(i));
+  initialRawCount = result.rawCount;
+  seenPlaylistPages.clear();
+  if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
+  if (!snapshot && result.rawCount > batchSize) throw new Error("分页响应异常");
+  const unique = [...new Map(result.items.map(song => [song.source + ":" + song.id, song])).values()];
+  songList.value = unique;
+  allSong.value = unique;
+  if (snapshot || result.rawCount < batchSize) finishLoadedTracks();
 };
 
 const appendUniqueSongs = (songs: Song[]) => {
@@ -432,8 +422,8 @@ const playAll = async () => {
   songList.value = allSong.value;
   void playbackCommands.playAll(allSong.value);
 
-  if (!allLoading.value && allSong.value.length < page.value.total) {
-    void loadAll(page.value.size);
+  if (!allLoading.value && !allTracksLoaded.value) {
+    void loadAll(page.value.size).catch(() => window.$message.error("读取歌单歌曲失败，请重试"));
   }
 };
 
@@ -444,8 +434,9 @@ function openDetailPage() {
 
 const moreOptions = computed(() => {
   const isCollected = Boolean(listDetail.value && collector.containsPlaylist(listDetail.value));
+  const canCollect = !!listDetail.value && (!isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"));
   return [
-    {
+    ...(isCollected || canCollect ? [{
       label: isCollected ? "取消收藏" : "收藏",
       key: "collect",
       icon: () =>
@@ -456,8 +447,8 @@ const moreOptions = computed(() => {
             color: isCollected ? "#ff5d6c" : "var(--text-secondary)",
           },
         }),
-    },
-    ...(["kg", "wy"].includes(listDetail.value?.source || "")
+    }] : []),
+    ...(listDetail.value && listDetail.value.source !== "local" && runtimeConfig.can(listDetail.value.source, "playlist")
       ? [{ label: "转为本地歌单", key: "convert", icon: () => h(FolderInput, { size: 16 }) }]
       : []),
     ...(listDetail.value?.source === "local"
@@ -502,7 +493,7 @@ function handleToolbarDropdownSelect(actionKey: string, optionKey: string) {
 }
 
 function handleMoreAction(key: string) {
-  if (key === "collect" && listDetail.value) void collector.collectList(listDetail.value);
+  if (key === "collect" && listDetail.value && (collector.containsPlaylist(listDetail.value) || !isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"))) void collector.collectList(listDetail.value);
   else if (key === "convert") conversionVisible.value = true;
   else if (key === "edit" && listDetail.value) editDialogRef.value?.open(listDetail.value);
   else if (key === "delete") deleteCurrentPlaylist();
@@ -522,36 +513,33 @@ const loadAll = async (batchSize: number = page.value.size) => {
   const currentVersion = loadVersion.value;
   allLoading.value = true;
   activeLoadAllPromise = (async () => {
-    let completed = false;
+    const request = captureDetailRequest();
     try {
-      let offset = Math.max(initialRawCount, allSong.value.length);
-      while (offset < page.value.total && currentVersion === loadVersion.value) {
-        const songs = await fetchPlaylistSongs(offset, batchSize);
-        if (currentVersion !== loadVersion.value) return;
-        if (!songs.length) {
-          completed = true;
-          break;
-        }
-        appendUniqueSongs(songs);
-        offset += batchSize;
-        if (songs.length < batchSize) {
-          completed = true;
-          break;
-        }
+      const origin = request.origin;
+      if (origin !== "kg" && origin !== "wy") return;
+      for (let guard = 0; guard < 10000 && isCurrentDetailRequest(request); guard++) {
+        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize);
+        if (!isCurrentDetailRequest(request)) return;
+        if (result.rawCount > batchSize || (result.rawCount && seenPlaylistPages.has(result.fingerprint))) throw new Error("重复或异常分页");
+        if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
+        appendUniqueSongs(result.items);
+        initialRawCount += result.rawCount;
+        if (result.rawCount < batchSize) { finishLoadedTracks(); return; }
       }
-      if (offset >= page.value.total && currentVersion === loadVersion.value) {
-        completed = true;
-      }
-      if (completed && currentVersion === loadVersion.value) {
-        allTracksLoaded.value = true;
-      }
+      if (isCurrentDetailRequest(request)) throw new Error("达到分页读取上限");
     } catch (error) {
-      console.log("后台加载歌单歌曲失败：" + error);
+      if (isCurrentDetailRequest(request)) {
+        if (allSong.value.length) {
+          partialTracks.value = true;
+          finishLoadedTracks();
+          window.$message.warning("部分曲目读取失败，仍可使用已加载歌曲");
+        } else throw error;
+      }
     } finally {
       if (currentVersion === loadVersion.value) {
         allLoading.value = false;
+        activeLoadAllPromise = null;
       }
-      activeLoadAllPromise = null;
     }
   })();
   return activeLoadAllPromise;
@@ -572,6 +560,7 @@ const initData = debounce(async () => {
     isPlayingAllFromHere.value = false;
     allLoading.value = false;
     allTracksLoaded.value = false;
+    partialTracks.value = false;
     activeLoadAllPromise = null;
     initialRawCount = 0;
     allSong.value = [];
@@ -587,8 +576,8 @@ const initData = debounce(async () => {
     await getSongList(batchSize, request);
     if (!isCurrentDetailRequest(request)) return;
     loading.value = false;
-    if (!allTracksLoaded.value && page.value.total > allSong.value.length) {
-      setTimeout(() => { if (isCurrentDetailRequest(request) && !allTracksLoaded.value) void loadAll(batchSize); }, 100);
+    if (!allTracksLoaded.value) {
+      setTimeout(() => { if (isCurrentDetailRequest(request) && !allTracksLoaded.value) void loadAll(batchSize).catch(() => window.$message.error("读取歌单歌曲失败，请重试")); }, 100);
     }
   } catch (error) {
     if ((request.origin === "local" && !isCurrentLibraryRevision(revision)) || !isCurrentDetailRequest(request)) return;

@@ -5,14 +5,12 @@ import {
   ArrowUpOutlined,
   DeleteOutlined,
   FileImageOutlined,
-  LinkOutlined,
   PlusOutlined,
-  CopyOutlined,
   BoldOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { uploadAnnouncementImage } from "../../api/client";
-import { BusinessPageLinkPicker } from "../businessPages/BusinessPageLinkPicker";
+import { ActionBindingField } from "../pmAction/ActionBindingField";
 import type {
   AnnouncementAction,
   AnnouncementBlock,
@@ -25,8 +23,6 @@ import type {
 import {
   announcementColorHex,
   announcementColors,
-  announcementPageLabels,
-  announcementPageOptions,
 } from "../../utils/announcementPresentation";
 
 const { Text } = Typography;
@@ -43,43 +39,18 @@ function createTextBlock(): AnnouncementTextBlock {
 }
 
 function createHighlightBlock(): AnnouncementHighlightBlock {
-  return { type: "highlight", color: "info", text: "", action: { type: "none" } };
+  return { type: "highlight", color: "info", text: "", action: null };
 }
 
 function cloneBlocks(value: AnnouncementContent): AnnouncementBlock[] {
-  return value.blocks.map((block) => ({ ...block, ...(block.type === "highlight" ? { action: { ...block.action } } : {}) }));
-}
-
-function actionLabel(action: AnnouncementAction): string {
-  if (action.type === "none") return "无动作";
-  if (action.type === "copy") return "复制";
-  if (action.type === "url") return `跳转 URL（${action.openMode === "app" ? "应用内" : "浏览器"}）`;
-  if (action.type === "page") return `打开 App 页面（${announcementPageLabels[action.page]}）`;
-  return "打开内置协议";
-}
-
-function withActionLabel(action: AnnouncementAction, label: string): AnnouncementAction {
-  return action.type === "none" ? action : { ...action, label };
-}
-
-function withActionValue(action: AnnouncementAction, value: string): AnnouncementAction {
-  if (action.type === "copy" || action.type === "protocol") return { ...action, value };
-  return action;
-}
-
-function withActionUrl(action: AnnouncementAction, url: string): AnnouncementAction {
-  return action.type === "url" ? { ...action, url } : action;
-}
-
-function withActionOpenMode(action: AnnouncementAction, openMode: "app" | "browser"): AnnouncementAction {
-  return action.type === "url" ? { ...action, openMode } : action;
+  return value.blocks.map((block) => ({ ...block }));
 }
 
 export function AnnouncementEditor({ announcementId, value, onChange, onUploadStateChange }: Props) {
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
-  const updateBlocks = (blocks: AnnouncementBlock[]) => onChange(() => ({ schemaVersion: 1, blocks }));
+  const updateBlocks = (blocks: AnnouncementBlock[]) => onChange(() => ({ schemaVersion: 2, blocks }));
   const updateBlock = (index: number, block: AnnouncementBlock) => {
     onChange((current) => ({
       ...current,
@@ -206,27 +177,9 @@ export function AnnouncementEditor({ announcementId, value, onChange, onUploadSt
                   <Select className="min-w-28" value={announcementColors.some((item) => item.value === block.color) ? block.color : undefined} placeholder="快捷颜色" options={announcementColors.map(({ label, value }) => ({ label, value }))} onChange={(color: AnnouncementColor) => updateHighlight(index, { color })} />
                   <ColorPicker value={announcementColorHex(block.color)} presets={[{ label: "快捷颜色", colors: announcementColors.map((item) => item.hex) }]} showText onChange={(color) => updateHighlight(index, { color: color.toHexString() })} />
                 </Space.Compact>
-                <Select value={block.action.type} options={[{ label: "无动作", value: "none" }, { label: "复制", value: "copy" }, { label: "跳转 HTTPS", value: "url" }, { label: "打开内置协议", value: "protocol" }, { label: "打开 App 页面", value: "page" }]} onChange={(type: AnnouncementAction["type"]) => {
-                  if (type === "none") updateAction(index, { type });
-                  if (type === "copy") updateAction(index, { type, label: "复制", value: "" });
-                  if (type === "url") updateAction(index, { type, label: "打开", url: "https://", openMode: "app" });
-                  if (type === "protocol") updateAction(index, { type, label: "打开", value: "pisamusic://" });
-                  if (type === "page") updateAction(index, { type, page: "discover" });
-                }} />
+                <Input value={block.actionLabel ?? ""} onChange={event=>updateHighlight(index,{actionLabel:event.target.value||undefined})} placeholder="动作提示文本（可选）" />
               </div>
-              {block.action.type !== "none" && <Input value={block.action.label ?? ""} prefix={block.action.type === "copy" ? <CopyOutlined /> : <LinkOutlined />} onChange={(event) => updateAction(index, withActionLabel(block.action, event.target.value))} placeholder="点击动作显示文本" />}
-              {block.action.type === "copy" && <Input.TextArea rows={2} value={block.action.value} onChange={(event) => updateAction(index, withActionValue(block.action, event.target.value))} placeholder="点击后复制的内容" />}
-              {block.action.type === "url" && <><Input value={block.action.url} onChange={(event) => updateAction(index, withActionUrl(block.action, event.target.value))} placeholder="仅支持 https://" /><Select value={block.action.openMode} options={[{ label: "应用内打开", value: "app" }, { label: "浏览器打开", value: "browser" }]} onChange={(openMode: "app" | "browser") => updateAction(index, withActionOpenMode(block.action, openMode))} />{block.action.openMode === "app" && <BusinessPageLinkPicker requireHttps onSelect={(picked) => updateAction(index, withActionUrl(block.action, picked.url))} />}</>}
-              {block.action.type === "protocol" && <Input value={block.action.value} onChange={(event) => updateAction(index, withActionValue(block.action, event.target.value))} placeholder="例如 pisamusic://scan?..." />}
-              {block.action.type === "page" && (
-                <Select
-                  aria-label="目标 App 页面"
-                  value={block.action.page}
-                  options={announcementPageOptions}
-                  onChange={(page: "discover" | "settings") => updateAction(index, { ...block.action, type: "page", page })}
-                />
-              )}
-              <div className="text-[11px] text-slate-400">当前动作 · {actionLabel(block.action)}</div>
+              <ActionBindingField value={block.action} onChange={action=>updateAction(index,action)} />
             </div>
           )}
         </Card>

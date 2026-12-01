@@ -48,19 +48,21 @@ const windowIpc = {
   openDevTools: () => ipcRenderer.send("window:dev-tools"),
   openUrl: (payload: { url: string; mode?: "window" | "external" }) =>
     ipcRenderer.invoke("window:open-url", cloneIpcPayload(payload)),
-  openAnnouncementAction: (action: import("../src/types/announcement").AnnouncementWebAction) =>
-    ipcRenderer.invoke("window:open-announcement-action", cloneIpcPayload(action)),
+  executeWindowAction: (uri:string) => ipcRenderer.invoke("window:execute-action", uri),
   getDiscoverPage: () => ipcRenderer.invoke("discover:get-page"),
   prepareWebHostPage: (url: string) => ipcRenderer.invoke("webhost:prepare-page", url),
   syncWebHostTheme: (theme: boolean | import("../src/types/sidebarMenu").WebHostThemeState) =>
     ipcRenderer.invoke("webhost:sync-theme", cloneIpcPayload(theme)),
   resolveWebHostH5Url: (routePath: string) => ipcRenderer.invoke("webhost:resolve-h5-url", routePath),
-  onWebHostOpenLogin: (callback: () => void) => on("webhost:open-login", callback),
+  onWebHostAction: (callback: (id:string) => void) => on("webhost:dispatch-action",callback),
+  claimWebHostAction: (id:string) => ipcRenderer.invoke("webhost:claim-action",id),
+  finishWebHostAction: (id:string,result:import("../src/action/protocol").ActionResult) => ipcRenderer.send("webhost:action-result",id,cloneIpcPayload(result)),
   onWebHostNavigateBack: (callback: () => void) => on("webhost:navigate-back", callback),
   onWebHostSetTitle: (callback: (title: string) => void) => on("webhost:set-title", callback),
   onWebHostOpenInApp: (callback: (payload: import("../src/types/sidebarMenu").WebHostOpenRoutePayload) => void) =>
     on("webhost:open-in-app", callback),
   onHideWindow: (cb: () => void) => on("window:hide", cb),
+  onWindowMinimized: (cb: () => void) => on("window:minimized", cb),
   onWindowMaximized: (callback: () => void) => on("window:maximized", callback),
   onWindowUnmaximized: (callback: () => void) => on("window:unmaximized", callback),
   onRouteSettings: (callback: () => void) => on("route:settings", callback),
@@ -362,16 +364,17 @@ const musicApiIpc = {
   searchSuggest: (payload: { source?: "wy"; keywords: string }) =>
     ipcRenderer.invoke("music:search-suggest", cloneIpcPayload(payload)),
   searchPlaylists: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     keywords: string;
     page?: number;
     pageSize?: number;
   }) => ipcRenderer.invoke("music:search-playlists", cloneIpcPayload(payload)),
   getKgPlaylistTags: () => ipcRenderer.invoke("music:kg-playlist-tags"),
-  getPlaylistTags: (payload: { source: "kg" | "wy" }) =>
+  parseOnlinePlaylist: (payload: { source: import("../src/musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => ipcRenderer.invoke("music:playlist-parse", cloneIpcPayload(payload)),
+  getPlaylistTags: (payload: { source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource }) =>
     ipcRenderer.invoke("music:playlist-tags", cloneIpcPayload(payload)),
   getTopPlaylists: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     categoryId?: string | number;
     cat?: string;
     order?: "hot" | "new";
@@ -393,7 +396,7 @@ const musicApiIpc = {
   getPlaylistDetail: (payload: { source: "kg" | "wy"; id: string }) =>
     ipcRenderer.invoke("music:playlist-detail", cloneIpcPayload(payload)),
   getPlaylistTracks: (payload: {
-    source: "kg" | "wy";
+    source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     id: string;
     offset?: number;
     page?: number;
@@ -410,16 +413,22 @@ const musicApiIpc = {
     level?: string;
     musicServiceExtra?: Record<string, string>;
   }) => ipcRenderer.invoke("music:resolve-url", cloneIpcPayload(payload)),
+  onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => on("music:playback-quality-changed", callback),
+  onGuestPlaybackQuota: (callback: (failure: { reason: string; message: string; cacheKey: string }) => void) => on("music:playback-quota", callback),
   resolvePlayableUrl: (track: any) =>
     ipcRenderer.invoke("music:resolve-playable-url", cloneIpcPayload(track)),
   fetchLyrics: (payload: {
     source: string;
     id?: string;
     hash?: string;
+    musicServiceExtra?: Record<string, string>;
   }) => ipcRenderer.invoke("music:fetch-lyrics", cloneIpcPayload(payload)),
 };
 
 const cookieApiIpc = {
+  qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
+  qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
+  qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
   clearUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:clear-cookie", source),
   kgSendCaptcha: (payload: { mobile: string }) =>
@@ -577,7 +586,11 @@ const cloudMusicIpc = {
 const listeningIpc = {
   observeListeningPlayback: (observation: any) =>
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
-  getListeningSummary: () => ipcRenderer.invoke("listening:summary"),
+  getListeningSummary: (options?: { forceRefresh?: boolean }) =>
+    ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
+  onListeningSummaryUpdated: (
+    callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,
+  ) => on("listening:summary-updated", callback),
 };
 
 const playerControlsIpc = {

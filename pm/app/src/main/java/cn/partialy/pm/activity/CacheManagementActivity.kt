@@ -21,14 +21,16 @@ import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.utils.AppStorageInspector
 import cn.partialy.pm.utils.AppStorageInspector.AppCacheBreakdown
-import cn.partialy.pm.utils.DownloadPathManager
+import cn.partialy.pm.download.task.DownloadTaskRepository
+import cn.partialy.pm.download.task.DownloadTaskStatus
+import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.textfield.TextInputEditText
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -36,6 +38,8 @@ class CacheManagementActivity : BaseActivity() {
 
     @Inject
     lateinit var playbackMediaCache: PlaybackMediaCache
+    @Inject lateinit var downloadTasks: DownloadTaskRepository
+    @Inject lateinit var downloadDeletion: DeleteDownloadTasksUseCase
 
     private lateinit var binding: ActivityCacheManagementBinding
     private lateinit var songCard: IncludeCacheCategoryCardBinding
@@ -84,8 +88,8 @@ class CacheManagementActivity : BaseActivity() {
         songCard.btnClean.setOnClickListener { confirmCleanSongCache() }
         songCard.btnManage.setOnClickListener { showSongCacheLimitDialog() }
         lyricCard.btnClean.setOnClickListener { confirmCleanLyricCache() }
-//        downloadedCard.btnClean.setOnClickListener { confirmCleanDownloaded() }
-        downloadedCard.btnClean.visibility = View.GONE
+        downloadedCard.btnClean.setOnClickListener { confirmCleanDownloaded() }
+        downloadedCard.btnClean.visibility = View.VISIBLE
         downloadedCard.btnManage.setOnClickListener {
             LocalMusicActivity.start(this, LocalMusicActivity.TAB_DOWNLOADED)
         }
@@ -100,7 +104,7 @@ class CacheManagementActivity : BaseActivity() {
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
                 val songCacheBytes = playbackMediaCache.snapshot().usedBytes
-                AppStorageInspector.compute(this@CacheManagementActivity, songCacheBytes)
+                AppStorageInspector.compute(this@CacheManagementActivity, songCacheBytes, downloadTasks.tasks.value)
             }
             applyBreakdown(data)
         }
@@ -151,13 +155,10 @@ class CacheManagementActivity : BaseActivity() {
         }
         lyricCard.categorySizeText.text = AppStorageInspector.formatSize(b.lyricCacheBytes)
         downloadedCard.categorySizeText.text = AppStorageInspector.formatSize(b.downloadedBytes)
-        if (b.downloadedAudioCount > 0) {
-            downloadedCard.categoryExtraText.visibility = View.VISIBLE
-            downloadedCard.categoryExtraText.text =
-                getString(R.string.cache_downloaded_count, b.downloadedAudioCount)
-        } else {
-            downloadedCard.categoryExtraText.visibility = View.GONE
-        }
+        downloadedCard.categoryExtraText.visibility = View.VISIBLE
+        downloadedCard.categoryExtraText.text = getString(R.string.cache_downloaded_storage_detail,
+            b.downloadedAudioCount, AppStorageInspector.formatSize(b.stagingBytes),
+            AppStorageInspector.formatSize(b.repairBytes), b.inaccessibleCount)
     }
 
     /** 占手机总存储的百分比，保留两位小数（0.00～100.00）。 */
@@ -218,10 +219,11 @@ class CacheManagementActivity : BaseActivity() {
             confirmText = getString(R.string.dialog_ok),
             onConfirm = {
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val root = File(DownloadPathManager.getDownloadPath(this@CacheManagementActivity))
-                        AppStorageInspector.clearDownloadedMusic(root)
-                    }
+                    val ids = downloadTasks.tasks.value.filter { it.status == DownloadTaskStatus.COMPLETED }.map { it.id }.toSet()
+                    val result = downloadDeletion.execute(ids, deleteFiles = true)
+                    if (result.failedCount > 0 || result.skippedInUseCount > 0) {
+                        PmMessage.warning(this@CacheManagementActivity, R.string.cache_downloaded_cleanup_partial)
+                    } else PmMessage.success(this@CacheManagementActivity, R.string.cache_downloaded_cleanup_done)
                     loadStats()
                 }
             },

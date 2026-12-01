@@ -1,13 +1,21 @@
 import { randomUUID } from "node:crypto";
+import { parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
 import path from "node:path";
 import { createFileRecord, readFileRecordById } from "../db/configStore";
 import {
+  DEFAULT_SIDEBAR_BADGE_RULE,
+  SIDEBAR_BADGE_MAX_MINUTE,
+  SIDEBAR_BADGE_MODES,
+  SIDEBAR_BADGE_PERIODS,
   SIDEBAR_BUILTIN_KEYS,
   completeSidebarMenuIconUpload,
   readSidebarMenuConfig,
   readSidebarMenuIconUpload,
   rememberSidebarMenuIconUpload,
   saveSidebarMenuConfig,
+  type SidebarBadgeMode,
+  type SidebarBadgePeriod,
+  type SidebarBadgeRule,
   type SidebarBadgeType,
   type SidebarBuiltinIconType,
   type SidebarBuiltinItemStored,
@@ -18,29 +26,12 @@ import {
   type SidebarListSectionStored,
   type SidebarMenuStoredConfig,
   type SidebarMenuStoredItem,
-  type SidebarOpenType,
 } from "../db/sidebarMenuStore";
 import { buildUrl, createSidebarMenuIconUploadToken, statQiniuObjectInSpace } from "./qiniuReleaseFiles";
 
 export const deletingSidebarMenuIcons = new Set<string>();
 
-export const SIDEBAR_APP_ACTION_KEYS = [
-  "discover",
-  "announcements",
-  "check_update",
-  "feedback",
-  "scan",
-  "settings",
-  "login",
-  "profile",
-  "about",
-  "share_app",
-  "data_management",
-  "download_settings",
-  "playback_settings",
-] as const;
-
-export const CURRENT_SIDEBAR_MENU_SCHEMA_VERSION = 2;
+export const CURRENT_SIDEBAR_MENU_SCHEMA_VERSION = 3;
 
 const MIME_BY_EXT: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -67,11 +58,10 @@ export type PublicSidebarMenuItem = {
   iconType: SidebarIconType;
   iconValue: string;
   badgeType: SidebarBadgeType;
+  badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  action: ActionBinding;
 };
 
 export type PublicSidebarListSection = {
@@ -143,20 +133,6 @@ function cleanText(value: unknown, label: string, max: number, required = false)
   if (required && !trimmed) throw new Error(`${label}不能为空`);
   if (trimmed.length > max) throw new Error(`${label}长度不能超过 ${max} 字`);
   return trimmed;
-}
-
-function validateTargetUrl(raw: unknown): string {
-  const urlStr = cleanText(raw, "跳转链接", 1000, true);
-  let parsed: URL;
-  try {
-    parsed = new URL(urlStr);
-  } catch {
-    throw new Error("跳转链接必须是合法的 http:// 或 https:// 地址");
-  }
-  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
-    throw new Error("跳转链接仅支持 http:// 或 https://，且不能包含账号密码");
-  }
-  return parsed.toString();
 }
 
 function validateAndSanitizeSvg(raw: unknown): string {
@@ -243,6 +219,53 @@ async function normalizeIconConfig(
   return { iconType, iconFileId, iconValue };
 }
 
+// 写入校验：红点规则的分钟必须是 0..44640 的整数，越界或非整数直接抛错（读取时另做宽松归一化）。
+function normalizeBadgeMinute(value: unknown, label: string): number {
+  // 子字段缺省用默认值 0；显式传入时必须是范围内整数。
+  if (value === undefined || value === null) return 0;
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value > SIDEBAR_BADGE_MAX_MINUTE
+  ) {
+    throw new Error(`${label}必须是 0 至 ${SIDEBAR_BADGE_MAX_MINUTE} 之间的整数`);
+  }
+  return value;
+}
+
+/** 校验 item 级定时红点规则；服务端只做存储校验与透传，不计算红点是否显示。 */
+function normalizeBadgeRule(raw: unknown): SidebarBadgeRule {
+  // 旧 Admin 未提交 badgeRule（字段缺失）时回落缺省规则：关闭，回退旧 badgeType 判定。
+  if (raw === undefined || raw === null) return { ...DEFAULT_SIDEBAR_BADGE_RULE };
+  const rule = requireObject(raw, "红点规则");
+
+  const rawMode = rule.mode === undefined ? DEFAULT_SIDEBAR_BADGE_RULE.mode : rule.mode;
+  if (typeof rawMode !== "string" || !SIDEBAR_BADGE_MODES.includes(rawMode as SidebarBadgeMode)) {
+    throw new Error("不支持的红点规则模式");
+  }
+  const mode = rawMode as SidebarBadgeMode;
+
+  const rawPeriod = rule.period === undefined ? DEFAULT_SIDEBAR_BADGE_RULE.period : rule.period;
+  if (typeof rawPeriod !== "string" || !SIDEBAR_BADGE_PERIODS.includes(rawPeriod as SidebarBadgePeriod)) {
+    throw new Error("不支持的红点周期");
+  }
+  const period = rawPeriod as SidebarBadgePeriod;
+
+  const startMinute = normalizeBadgeMinute(rule.startMinute, "红点显示开始时间");
+  const endMinute = normalizeBadgeMinute(rule.endMinute, "红点显示结束时间");
+  if (endMinute > 0 && endMinute <= startMinute) {
+    throw new Error("红点显示结束时间必须晚于开始时间");
+  }
+
+  // mode !== "scheduled" 时时间窗口不参与判定：period 保留（客户端不读取），
+  // startMinute/endMinute 统一归 0，保证下发值稳定且不含无意义窗口。
+  if (mode !== "scheduled") {
+    return { mode, period, startMinute: 0, endMinute: 0 };
+  }
+  return { mode, period, startMinute, endMinute };
+}
+
 async function normalizeMenuItem(
   raw: unknown,
   section: "list" | "grid",
@@ -263,22 +286,7 @@ async function normalizeMenuItem(
   const enabled = item.enabled === undefined ? true : Boolean(item.enabled);
   const sortOrder = Number.isFinite(Number(item.sortOrder)) ? Math.trunc(Number(item.sortOrder)) : index;
 
-  const rawOpenType = cleanText(item.openType, "打开方式", 30, false) || "web";
-  if (!["web", "fullscreen_web", "app_action"].includes(rawOpenType)) {
-    throw new Error("不支持的打开方式");
-  }
-  const openType = rawOpenType as SidebarOpenType;
-
-  let url = "";
-  let actionKey = "";
-  if (openType === "app_action") {
-    actionKey = cleanText(item.actionKey, "App 功能标识", 64, true);
-    if (!SIDEBAR_APP_ACTION_KEYS.includes(actionKey as (typeof SIDEBAR_APP_ACTION_KEYS)[number])) {
-      throw new Error(`不支持的 App 功能标识：${actionKey}`);
-    }
-  } else {
-    url = validateTargetUrl(item.url);
-  }
+  const action = parseBinding(item.action);
 
   const rawIconType = cleanText(item.iconType, "图标类型", 20, false) || (section === "grid" ? "preset" : "none");
   if (section === "grid" && rawIconType === "none") {
@@ -297,6 +305,7 @@ async function normalizeMenuItem(
   const subtitleText = badgeType === "text" ? cleanText(item.subtitleText, "副标题文字", 20, true) : "";
   const rawBadgeVersion = Number(item.badgeVersion);
   const badgeVersion = Number.isSafeInteger(rawBadgeVersion) && rawBadgeVersion >= 1 ? rawBadgeVersion : 1;
+  const badgeRule = normalizeBadgeRule(item.badgeRule);
 
   return {
     id: rawId,
@@ -309,9 +318,8 @@ async function normalizeMenuItem(
     badgeType,
     subtitleText,
     badgeVersion,
-    openType,
-    url,
-    actionKey,
+    badgeRule,
+    action,
   };
 }
 
@@ -506,9 +514,7 @@ export async function readPublicSidebarMenu(
   absolutizeUrl: (url: string) => string,
   schemaVersion = 1,
 ): Promise<PublicSidebarMenuConfig> {
-  const cfg = await readSidebarMenuConfig();
-
-  // 旧版本客户端（未传 schemaVersion >= 2）返回空壳，防止新数据结构或 app_action 引发异常
+  // 旧版本客户端（未传 schemaVersion >= 3）返回空壳，防止新数据结构或 app_action 引发异常
   if (schemaVersion < CURRENT_SIDEBAR_MENU_SCHEMA_VERSION) {
     return {
       schemaVersion: 1,
@@ -523,9 +529,11 @@ export async function readPublicSidebarMenu(
         columns: 3,
         items: [],
       },
-      updatedAt: cfg.updatedAt,
+      updatedAt: 0,
     };
   }
+
+  const cfg = await readSidebarMenuConfig();
 
   const buildPublicItems = async (
     items: SidebarMenuStoredItem[],
@@ -555,9 +563,8 @@ export async function readPublicSidebarMenu(
         badgeType: item.badgeType,
         subtitleText: item.badgeType === "text" ? item.subtitleText : "",
         badgeVersion: item.badgeVersion,
-        openType: item.openType,
-        url: item.openType === "app_action" ? "" : item.url,
-        actionKey: item.openType === "app_action" ? item.actionKey : "",
+        badgeRule: item.badgeRule,
+        action: item.action,
       });
     }
     return result;

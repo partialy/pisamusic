@@ -31,16 +31,16 @@
     "extras": {}
   },
   "agreementVersion": 1,
-  "announcementVersion": 2,
+  "announcementVersion": 3,
   "unreadMessageLimit": 20,
-  "sidebarMenuSchemaVersion": 2
+  "sidebarMenuSchemaVersion": 3
 }
 ```
 
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `device` | `object` | 是 | Android 设备上报结构（与 `POST /api/device/report` 一致） |
-| `announcementVersion` | `number` | 否 | 客户端支持的公告协议版本，默认 1；投放依据设备 App 版本和本接口的平台 |
+| `announcementVersion` | `number` | 否 | 传 3 获取新公告；低版本返回空列表；投放依据设备 App 版本和平台 |
 | `agreementVersion` | `number` | 否 | 客户端本地已同意的用户协议版本号；与服务端一致时 `agreement.acceptedUpToDate` 为 `true` 并省略正文 |
 | `unreadMessageLimit` | `number` | 否 | 未读专属消息最大返回条数 |
 | `unreadFeedbackReplyLimit` | `number` | 否 | 未读反馈回复最大返回条数，整数 clamp 到 1-50，默认 20 |
@@ -127,6 +127,7 @@
 ```
 
 - `data.userPermissions.downloadEnabled`（同时写入 `data.bootstrap.userPermissions`）表示当前登录账号（或未登录游客）的最终下载权限：优先取账号单独配置（允许/禁止），未配置时跟随后台全局默认开关；为 `false` 时覆盖所有音源（含 `cloud` 网盘），同时在本次响应副本的 `bootstrap.musicSources.sources[*].capabilities` 中移除 `"download"`。
+- `data.sidebarMenu` 与 [GET /api/config/sidebar-menu](./getSidebarMenu.md) 的 `data` 结构一致（`schemaVersion = 2` 时内含横栏与宫格 item）。每个 item 均下发 `badgeRule` 定时红点规则（`mode` / `period` / `startMinute` / `endMinute`，UTC+8 口径）：周期起点显示、本周期点击后隐藏、下个周期自动重现，判定与入口业务无关；旧客户端忽略未知字段即可兼容。字段说明见该文档。
 
 ### 未读反馈回复字段
 

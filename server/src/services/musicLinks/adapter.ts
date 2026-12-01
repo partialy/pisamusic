@@ -1,4 +1,5 @@
 import type { BootstrapConfig } from "../../db/configStore";
+import { buildProxyTarget } from "../musicProxy/request";
 import { musicSourceTrustedEndpoints } from "../../config/musicSources";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
 
@@ -12,7 +13,7 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   realIp?: unknown;
   extra?: unknown;
 } = {}): MusicLinkRequest {
-  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : OPAQUE_ID;
+  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
   const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
   const mayOmitQuality = source !== "kg" && source !== "wy";
   if (typeof id !== "string" || !idPattern.test(id) ||
@@ -40,6 +41,8 @@ function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | 
   const { id, source } = request;
   switch (source) {
     case "qq": return { songmid: id };
+    case "jamendo": return { track_id: id };
+    case "joox": return { songid: id };
     case "soda": return { track_id: id };
     case "migu": return request.extra;
     case "qianqian": return { tsid: id };
@@ -68,6 +71,10 @@ function trustedMusicEndpoint(location: string | undefined, bootstrap: Bootstrap
   return base;
 }
 
+export function buildMusicCredentialBase(source: "kg" | "wy", bootstrap: BootstrapConfig) {
+  return trustedMusicEndpoint(bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"], bootstrap);
+}
+
 export function buildKgRegistrationTarget(bootstrap: BootstrapConfig) {
   const base = trustedMusicEndpoint(bootstrap.endpoints.kgBaseUrl, bootstrap);
   if (!base.pathname.endsWith("/")) base.pathname += "/";
@@ -79,16 +86,14 @@ export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: Boots
   if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
   const legacy = source === "kg" || source === "wy";
   const location = legacy
-    ? bootstrap.endpoints[source === "kg" ? "kgSongUrl" : variant === "level" ? "wySongUrlV1" : "wySongUrl"]
+    ? bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"]
     : bootstrap.musicSources?.sources[source].serviceBaseUrl;
   const base = trustedMusicEndpoint(location, bootstrap);
   if (legacy) {
-    base.search = "";
-    base.searchParams.set(source === "kg" ? "hash" : "id", id);
-    base.searchParams.set(variant, value);
-    if (source === "kg" && kgDfid) base.searchParams.set("dfid", kgDfid);
-    if (request.realIp) base.searchParams.set("realIP", request.realIp);
-    return { url: base, method: "GET", body: "" };
+    const query = new URLSearchParams({ [source === "kg" ? "hash" : "id"]: id, [variant]: value });
+    if (source === "kg" && kgDfid) query.set("dfid", kgDfid);
+    if (request.realIp) query.set("realIP", request.realIp);
+    return { url: buildProxyTarget(source, base, variant === "level" ? "link-v1" : "link", query), method: "GET", body: "" };
   }
   const quality = source === "kw" && value === "exhigh" ? "high" : value;
   if (!base.pathname.endsWith("/")) base.pathname += "/";

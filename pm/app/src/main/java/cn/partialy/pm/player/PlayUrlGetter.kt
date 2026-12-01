@@ -11,20 +11,21 @@ import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.matchesSongType
+import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.model.pickKgStreamUrl
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.kw.pickUrl
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.api.MusicLinkPlayRequest
+import cn.partialy.pm.network.api.checkPlaybackHttp
+import cn.partialy.pm.network.api.requirePlaybackBody
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
+import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
-import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
-import cn.partialy.pm.network.repository.KgRepository
-import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -34,11 +35,9 @@ import javax.inject.Singleton
 
 @Singleton
 class PlayUrlGetter @Inject constructor(
-    private val kgRepository: KgRepository,
-    private val wyRepository: WyRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val kwRepository: KwRepository,
     private val musicServiceRepository: MusicServiceRepository,
-    private val cloudMusicRepository: CloudMusicRepository,
     private val traceRegistry: PlaybackTraceRegistry,
     private val faultRecorder: PlaybackFaultRecorder,
     private val systemApi: SystemApiService,
@@ -51,19 +50,35 @@ class PlayUrlGetter @Inject constructor(
         if (runtime.musicSources == null) return serviceUrl
         val endpoints = runtime.endpoints
         return when (song.type) {
-            SongType.KG -> listOf(endpoints.kgBaseUrl, endpoints.kgSongUrl, "kg" in runtime.musicLinkProxySources).joinToString("|")
-            SongType.WY -> listOf(endpoints.wyBaseUrl, endpoints.wySongUrl, endpoints.wySongUrlV1, "wy" in runtime.musicLinkProxySources).joinToString("|")
+            SongType.KG -> listOf(endpoints.kgBaseUrl, "server-managed-v1").joinToString("|")
+            SongType.WY -> listOf(endpoints.wyBaseUrl, "server-managed-v1").joinToString("|")
             else -> serviceUrl
         }
     }
 
     internal fun cacheQualityKey(song: SongInfo, qualityKey: String): String {
         val baseQuality = qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
-        val baseUrl = originRouteIdentity(song) ?: return baseQuality
+        val baseUrl = "playback-quality-v2|" + originRouteIdentity(song).orEmpty()
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(baseUrl.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return "$baseQuality$MUSIC_SERVICE_CACHE_SEPARATOR$fingerprint"
     }
+
+    private fun access(): cn.partialy.pm.model.MusicQualityAccessState {
+        val session = cn.partialy.pm.network.auth.AccountSessionStore.read(context)
+        return cn.partialy.pm.model.MusicQualityAccessState(session.loggedIn, session.vipActive)
+    }
+
+    internal suspend fun refreshPlaybackPolicy(force: Boolean = false) = musicServiceRepository.refreshPlaybackPolicy(
+        cn.partialy.pm.network.auth.AccountSessionStore.read(context).token.ifBlank { null }, force,
+    )
+
+    internal fun isPlaybackChoiceAllowed(type: SongType, choice: DownloadQualityChoice?): Boolean =
+        cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(type, choice, access())
+
+    internal fun isPlaybackCacheKeyAllowed(song: SongInfo, key: String): Boolean =
+        key == cacheQualityKey(song, key) && isSourceEnabled(song.type) &&
+            isPlaybackChoiceAllowed(song.type, cn.partialy.pm.model.playbackQualityChoiceFromKey(key.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)))
 
     internal fun isSourceEnabled(type: SongType): Boolean =
         MusicSourceRuntime.can(type, MusicCapability.PLAY)
@@ -74,22 +89,35 @@ class PlayUrlGetter @Inject constructor(
         allowFallback: Boolean = true,
     ): ResolvedPlayUrl {
         if (!songInfo.availableForPlayback || !isSourceEnabled(songInfo.type)) return ResolvedPlayUrl("error")
+        val currentAccess = access()
+        if (!currentAccess.vipActive && songInfo.type !in setOf(SongType.LOCAL, SongType.CLOUD)) {
+            val effective = cn.partialy.pm.model.MusicQualityAccessPolicy.allowedChoiceOrFallback(songInfo.type, choice, currentAccess)
+                ?: return ResolvedPlayUrl("error")
+            if (choice != null && choice != effective) throw cn.partialy.pm.network.api.PlaybackQualityChangedException(
+                effective.toPlaybackQualityKey(), songKey = "${songInfo.type}_${songInfo.id}", accountGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration,
+            )
+            return resolveExplicitChoice(songInfo, effective, allowFallback)
+        }
         if (choice != null && !choice.matchesSongType(songInfo.type)) {
             return if (allowFallback) getUrl(songInfo, choice = null, allowFallback = true) else ResolvedPlayUrl("error")
         }
         if (choice != null) {
-            val selected = getUrlForChoice(songInfo, choice)
-            if (isValidUrl(selected.url)) return selected
-            if (!allowFallback) return selected
+            return resolveExplicitChoice(songInfo, choice, allowFallback)
         }
         return when (songInfo.type) {
             SongType.KG -> getKgUrl(songInfo)
             SongType.WY -> getWyUrl(songInfo)
             SongType.KW -> getKwUrl(songInfo)
             SongType.QQ -> getQqUrl(songInfo)
-            SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE -> {
+            SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
                 val source = requireNotNull(MusicServiceSource.forSongType(songInfo.type))
                 val runtime = musicServiceRepository.runtimeFor(source) ?: return ResolvedPlayUrl("error")
+                if (source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX) {
+                    val result = attempt(songInfo, "auto", "PlayUrlGetter.musicService.${source.name}") { diagnostic ->
+                        musicServiceRepository.getUrl(source, songInfo.id, null, runtime, diagnostic, songInfo.musicServiceExtra)
+                    }
+                    if (isValidUrl(result.url)) return result
+                }
                 for (quality in MusicServicePlaybackQuality.autoOrder(songInfo.type)) {
                     val result = getTrialUrl(songInfo, source, runtime, quality.wireValue)
                     if (isValidUrl(result.url)) return result
@@ -99,6 +127,36 @@ class PlayUrlGetter @Inject constructor(
             SongType.CLOUD -> getCloudUrl(songInfo)
             SongType.LOCAL -> ResolvedPlayUrl(songInfo.id)
         }
+    }
+
+    private suspend fun resolveExplicitChoice(
+        song: SongInfo,
+        choice: DownloadQualityChoice,
+        allowFallback: Boolean,
+    ): ResolvedPlayUrl {
+        val selected = getUrlForChoice(song, choice)
+        if (isValidUrl(selected.url) || !allowFallback || song.type in setOf(SongType.CLOUD, SongType.LOCAL)) return selected
+        val currentAccess = access()
+        val catalog = cn.partialy.pm.model.MusicQualityAccessPolicy.allowedPlaybackOptions(song.type, currentAccess)
+            .map { it.choice }
+        val preferred = if (!currentAccess.vipActive) catalog else when (song.type) {
+            SongType.KG -> listOf("kg:320", "kg:128")
+            SongType.WY -> listOf("wy-level:jymaster", "wy-level:hires", "wy-level:lossless", "wy-level:exhigh",
+                "wy-level:standard", "wy-br:320000", "wy-br:128000")
+            SongType.KW -> listOf("kw:exhigh", "kw:standard")
+            else -> emptyList()
+        }.mapNotNull { cn.partialy.pm.model.playbackQualityChoiceFromKey(it) }.filter { it in catalog }
+        val generation = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        for (fallback in preferred.distinct().filter { it != choice }) {
+            if (!isPlaybackChoiceAllowed(song.type, fallback)) continue
+            val result = getUrlForChoice(song, fallback)
+            if (isValidUrl(result.url)) {
+                check(generation == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { "账号状态已变更" }
+                throw cn.partialy.pm.network.api.PlaybackQualityChangedException(fallback.toPlaybackQualityKey(),
+                    result.url, "${song.type}_${song.id}", generation)
+            }
+        }
+        return selected
     }
 
     private suspend fun getUrlForChoice(songInfo: SongInfo, choice: DownloadQualityChoice): ResolvedPlayUrl = when (choice) {
@@ -137,11 +195,12 @@ class PlayUrlGetter @Inject constructor(
         quality: String,
         diagnostic: PlaybackDiagnosticRequest,
     ): String {
-        val res = if ("kg" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-            deviceRequest.execute { authorization, token ->
-                systemApi.getKgPlaybackLink(playbackHeaders(authorization, token, diagnostic), songInfo.id, quality)
-            }
-        } else kgRepository.getSongUrl(songInfo.id, quality, diagnostic).getOrThrow()
+        val response = deviceRequest.execute { authorization, token ->
+            systemApi.getKgPlaybackLink(playbackHeaders(authorization, token, diagnostic), songInfo.id, quality).checkPlaybackHttp()
+        }
+        val res = requirePlaybackBody(response, "kg:$quality") { body ->
+            body.pickKgStreamUrl()?.takeIf(::isValidUrl)?.takeUnless { body.failProcess?.contains("buy") == true }
+        }
         if (res.failProcess?.isNotEmpty() == true && res.failProcess.contains("buy")) {
             return "buy"
         }
@@ -196,14 +255,14 @@ class PlayUrlGetter @Inject constructor(
         level: String? = null,
         bitrate: Int = 128000,
     ): String {
-        val result = if ("wy" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-            deviceRequest.execute { authorization, token ->
-                val headers = playbackHeaders(authorization, token, diagnostic)
-                if (level != null) systemApi.getWyLevelPlaybackLink(headers, id, level)
-                else systemApi.getWyPlaybackLink(headers, id, bitrate)
-            }
-        } else if (level != null) wyRepository.getSongUrlV1(id, level, diagnostic).getOrThrow()
-        else wyRepository.getSongUrl(id, bitrate, diagnostic).getOrThrow()
+        val response = deviceRequest.execute { authorization, token ->
+            val headers = playbackHeaders(authorization, token, diagnostic)
+            if (level != null) systemApi.getWyLevelPlaybackLink(headers, id, level).checkPlaybackHttp()
+            else systemApi.getWyPlaybackLink(headers, id, bitrate).checkPlaybackHttp()
+        }
+        val result = requirePlaybackBody(response, if (level != null) "wy-level:$level" else "wy-br:$bitrate") { body ->
+            body.data?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl)
+        }
         return result.data?.asSequence()?.mapNotNull { it.url }?.firstOrNull(::isValidUrl).orEmpty()
     }
 
@@ -217,18 +276,17 @@ class PlayUrlGetter @Inject constructor(
     /** 云盘失败不进入第三方播放故障链；临时地址只返回给当次媒体项。 */
     private suspend fun getCloudUrl(songInfo: SongInfo): ResolvedPlayUrl {
         val url = try {
-            if ("cloud" in musicServiceRepository.currentRuntime().musicLinkProxySources) {
-                deviceRequest.execute { authorization, token ->
-                    val headers = buildMap {
-                        put("x-pm-device-token", token)
-                        if (authorization != null) put("Authorization", authorization)
-                    }
-                    systemApi.getCloudPlaybackLink(headers, MusicLinkPlayRequest(songInfo.id)).url
+            deviceRequest.execute { authorization, token ->
+                val headers = buildMap {
+                    put("x-pm-device-token", token)
+                    if (authorization != null) put("Authorization", authorization)
                 }
-            } else cloudMusicRepository.getPlayResource(songInfo.id).url
+                systemApi.getCloudPlaybackLink(headers, MusicLinkPlayRequest(songInfo.id)).url
+            }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            GuestPlaybackQuotaException.parse(error)?.let { throw it }
             "error"
         }
         return ResolvedPlayUrl(url.takeIf(::isValidUrl) ?: "error")
@@ -241,12 +299,20 @@ class PlayUrlGetter @Inject constructor(
         request: suspend (PlaybackDiagnosticRequest) -> String,
     ): ResolvedPlayUrl {
         val diagnostic = PlaybackTraceInterceptor.request(methodName)
+        val accountGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
         var thrown: Throwable? = null
         val url = try {
             request(diagnostic)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            if (error is cn.partialy.pm.network.api.PlaybackQualityChangedException) {
+                traceRegistry.take(diagnostic.traceId)
+                check(accountGeneration == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { "账号状态已变更" }
+                throw cn.partialy.pm.network.api.PlaybackQualityChangedException(error.effectiveKey, error.resolvedUrl,
+                    "${songInfo.type}_${songInfo.id}", accountGeneration)
+            }
+            GuestPlaybackQuotaException.parse(error)?.let { traceRegistry.take(diagnostic.traceId); throw it }
             thrown = error
             "error"
         }

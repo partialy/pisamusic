@@ -116,7 +116,7 @@ const handleClick = (event: MouseEvent) => {
   }
   router.push({
     path: "/playlist/detail",
-    query: { id: props.item.id, origin: props.item.source },
+    query: { id: props.item.id, origin: props.item.source, ...(props.item.source !== "kg" && props.item.source !== "wy" && props.item.source !== "local" ? { name: props.item.name, desc: props.item.desc, cover: props.item.cover, songCount: String(props.item.song_count ?? 0) } : {}) },
   });
 };
 

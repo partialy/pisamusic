@@ -1,13 +1,13 @@
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { applyDirectApiEndpoints } from "@/utils/api/directAPI";
-import { applyProxyApiEndpoints } from "@/utils/api/proxyAPI";
 import {
   normalizeBatchDownloadPolicy,
   type BatchDownloadPolicy,
 } from "@/batch/batchDownloadPolicy";
 import {
   canMusicSource,
+  canShareOnlineSong,
   getKuwoRouteConfig,
   getMusicSourceTrialLabel,
   type BootstrapConfigLike,
@@ -35,6 +35,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     endpoints: null as RuntimeEndpoints | null,
     batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
     downloadEnabled: true,
+    nonVipQualityCount: 1,
     localMode: false,
     musicSources: null as BootstrapMusicSources | null,
     musicServiceEnabledSources: [] as string[],
@@ -48,6 +49,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         musicService: { enabledSources: state.musicServiceEnabledSources },
         musicSources: state.musicSources ?? undefined,
         userPermissions: { downloadEnabled: state.downloadEnabled },
+        playbackQuality: { nonVipQualityCount: state.nonVipQualityCount },
       };
     },
   },
@@ -64,6 +66,10 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
       return canMusicSource(source, capability, this.bootstrapSnapshot, this.localMode);
     },
 
+    canShareSong(source: string | null | undefined, id: string): boolean {
+      return canShareOnlineSong(source, id, this.bootstrapSnapshot, this.localMode);
+    },
+
     trialLabel(source: string | null | undefined, defaultLabel = "试运行"): string | null {
       return getMusicSourceTrialLabel(source, this.bootstrapSnapshot, defaultLabel);
     },
@@ -78,6 +84,8 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         this.batchDownloadPolicy = normalizeBatchDownloadPolicy(bootstrap.batchDownload);
       }
       this.downloadEnabled = bootstrap.userPermissions?.downloadEnabled !== false;
+      const count = bootstrap.playbackQuality?.nonVipQualityCount;
+      this.nonVipQualityCount = typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
       this.musicSources = bootstrap.musicSources ?? null;
       this.musicServiceEnabledSources = Array.isArray(bootstrap.musicService?.enabledSources)
         ? [...bootstrap.musicService.enabledSources]
@@ -122,7 +130,6 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     applyEndpoints(endpoints: RuntimeEndpoints) {
       this.endpoints = endpoints;
       applyDirectApiEndpoints(endpoints);
-      applyProxyApiEndpoints(endpoints);
     },
   },
 });

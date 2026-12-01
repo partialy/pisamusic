@@ -16,13 +16,13 @@
 | `cumulative` | 进程启动以来的累计口径，来自 `music_link_cache_stats`。 |
 | `top[]` | 累计命中 Top 10，含 `key`、`source`、`songId`、`variant`、`quality` 与计数。 |
 
-统计只覆盖进入缓存流程的取链请求；缓存直链探测通过才计为命中，未命中即视为一次真实取链。小时维度写入内存缓冲后按 30 秒批量落库到 `music_link_cache_stats_hourly`，保留 31 天。
+统计只覆盖进入缓存流程的取链请求；启用取链探测时缓存直链探测通过才计为命中；关闭探测时按可信媒体域名及缓存有效期判断命中，未命中即视为一次真实取链。小时维度写入内存缓冲后按 30 秒批量落库到 `music_link_cache_stats_hourly`，保留 31 天。
 
 `GET /api/admin/music-sources/cache-stats` 保留为兼容旧后台构建的简化接口，返回 `cumulative` 平铺字段与 `top`。
 
 ## GET /api/admin/music-sources/cache-entries
 
-返回当前进程内存中的全部取链缓存条目，包含尚未命中的新写入，前端一次拉取后自行分页。
+返回当前进程内存中的全部取链缓存条目，包含尚未命中的新写入，前端一次拉取后自行分页。酷狗内存、Redis 与持久层统一使用配置的刷新天数，关闭持久化不影响内存与 Redis 的有效期；上游更早过期时优先，回填不重置取链时间。remainingMs 为内存剩余有效期，expiresAt 为上游提供的过期时间（未提供时为 null）。
 
 | 返回字段 | 说明 |
 | --- | --- |

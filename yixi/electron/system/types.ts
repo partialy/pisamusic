@@ -8,6 +8,8 @@ export type ApiResponse<T> = {
   code: number;
   data: T | null;
   success: boolean;
+  errorKey?: string;
+  retryAfterSeconds?: number;
 };
 
 export type GatewaySignConfig = {
@@ -57,18 +59,18 @@ export type BootstrapMusicService = {
 };
 
 export type UserPermissionsRefreshData = {
+  playbackQuality?: { nonVipQualityCount?: number };
   downloadEnabled: boolean;
   musicSources?: BootstrapMusicSources;
 };
 
 export type BootstrapConfig = {
+  playbackQuality?: { nonVipQualityCount?: number };
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
   musicService?: BootstrapMusicService;
   musicSources?: BootstrapMusicSources;
-  musicLinkProxy?: { desktop?: string[] };
-  musicLinkDownload?: { desktop?: string[] };
   batchDownload?: BootstrapBatchDownloadConfig;
   userPermissions?: BootstrapUserPermissions;
   gatewaySign?: GatewaySignConfig;

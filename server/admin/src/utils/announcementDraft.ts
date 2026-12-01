@@ -1,18 +1,9 @@
-import type { Announcement, AnnouncementGotoAction } from "../types/config";
+import type { Announcement } from "../types/config";
+import { parseBinding } from "../shared/pmAction/protocol";
 
 export const MAX_ANNOUNCEMENT_WAIT_SECONDS = 2_147_483_647;
 
 const VERSION = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?$/i;
-
-function isHttpsUrl(value: string): boolean {
-  if (value.trim().length > 2048) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
 
 export function validateAnnouncementDraft(draft: Announcement): string | undefined {
   if (!draft.publisher.trim()) return "请输入发布人";
@@ -29,14 +20,8 @@ export function validateAnnouncementDraft(draft: Announcement): string | undefin
   }
   if (rule && "version" in rule && !VERSION.test(rule.version.trim())) return "请输入有效的版本基线，例如 v2.0.0";
 
-  if (draft.showGotoButton) {
-    const action = draft.gotoAction;
-    if (action?.type === "url" && !isHttpsUrl(action.url)) return "请输入不带账号或密码的 HTTPS 前往地址";
-    const legacyUrl = draft.gotoUrl?.trim() ?? "";
-    if (!action && !isHttpsUrl(legacyUrl) && !/^pisamusic:\/\/[a-z0-9][^\s]*$/i.test(legacyUrl)) {
-      return "请输入有效的 HTTPS 或 pisamusic:// 前往地址";
-    }
-  }
+  if (draft.showGotoButton && !draft.gotoAction) return "请选择前往动作";
+  try { if(draft.gotoAction)parseBinding(draft.gotoAction); } catch { return "前往动作无效"; }
 
   if (!draft.content.blocks.length) return "公告至少需要一个内容块";
   for (const [index, block] of draft.content.blocks.entries()) {
@@ -45,36 +30,6 @@ export function validateAnnouncementDraft(draft: Announcement): string | undefin
     if (block.type === "image" && !block.fileId) return `${prefix}缺少图片`;
     if (block.type !== "highlight") continue;
     if (!block.text.trim()) return `${prefix}缺少高亮文字`;
-    const action = block.action;
-    if (action.type === "none" || action.type === "page") continue;
-    if (!action.label.trim()) return `${prefix}缺少动作名称`;
-    if (action.type === "copy" && !action.value.trim()) return `${prefix}缺少要复制的内容`;
-    if (action.type === "url" && !isHttpsUrl(action.url)) return `${prefix}需要有效的 HTTPS 地址`;
-    if (action.type === "protocol" && !/^pisamusic:\/\/[a-z0-9][^\s]*$/i.test(action.value.trim())) {
-      return `${prefix}需要有效的 pisamusic:// 地址`;
-    }
+    try { if(block.action)parseBinding(block.action); } catch { return prefix+"动作无效"; }
   }
-}
-
-export function usesAnnouncementV2(draft: Announcement): boolean {
-  return (draft.platform ?? "all") !== "all"
-    || (draft.versionRule?.mode ?? "all") !== "all"
-    || (draft.waitSeconds ?? 0) > 0
-    || (draft.showGotoButton && Boolean(draft.gotoAction))
-    || draft.content.blocks.some((block) => (
-      block.type === "text" ? Boolean(block.color || block.italic)
-        : block.type === "highlight" && block.action.type === "page"
-    ));
-}
-
-export function announcementGotoForSave(
-  draft: Announcement,
-  announcementVersion: number,
-  savedAction?: AnnouncementGotoAction | null,
-): AnnouncementGotoAction | null {
-  const action = draft.gotoAction ?? null;
-  if (draft.showGotoButton) return action;
-  if (announcementVersion === 1) return null;
-  if (action?.type === "url" && !isHttpsUrl(action.url)) return savedAction ?? null;
-  return action;
 }

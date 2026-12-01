@@ -45,5 +45,6 @@ sealed interface SubSettingsItem {
         val checked: Boolean,
         override val summary: CharSequence? = null,
         override val enabled: Boolean = true,
+        val systemManaged: Boolean = false,
     ) : SubSettingsItem
 }

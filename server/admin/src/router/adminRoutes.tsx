@@ -12,13 +12,16 @@ export type AdminRouteKey =
   | "devices"
   | "messages"
   | "musicSources"
+  | "musicCredentials"
   | "musicCache"
+  | "musicLinkLogs"
   | "cloudMusic"
   | "files"
   | "shares"
   | "listenTogether"
   | "update"
   | "announcements"
+  | "faqs"
   | "content"
   | "appShare"
   | "sidebarMenus"
@@ -33,11 +36,13 @@ export type AdminRouteKey =
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
+  | "h5ApiProxy"
   | "systemFeedbackForm"
   | "systemDiscover"
   | "systemGateway"
   | "encryption"
   | "decryptTool"
+  | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
   | "databaseMigration";
@@ -191,7 +196,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "downloadQuota",
     path: "/download-quota",
-    title: "下载配额策略",
+    title: "播放与下载",
     groupKey: "account_group",
     subGroupKey: "account_permission",
     groupTitle: GROUP_TITLE_MAP.account_group,
@@ -229,9 +234,29 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "musicCredentials",
+    path: "/music-credentials",
+    title: "音源凭据",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
     key: "musicCache",
     path: "/music-cache",
     title: "缓存管理",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
+    key: "musicLinkLogs",
+    path: "/music-link-logs",
+    title: "取链日志",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,
@@ -292,6 +317,10 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+  },
+  {
+    key: "faqs", path: "/faqs", title: "常见问题", groupKey: "operation_group", subGroupKey: "operation_publish",
+    groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish, hideGlobalActions: true,
   },
   {
     key: "content",
@@ -433,6 +462,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "h5ApiProxy",
+    path: "/system/h5-api-proxy",
+    title: "H5 请求代理",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
     key: "systemFeedbackForm",
     path: "/system/feedback-form",
     title: "反馈表单配置",
@@ -480,6 +519,15 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
     hideGlobalActions: true,
+  },
+  {
+    key: "scheduledTasks",
+    path: "/scheduled-tasks",
+    title: "定时任务",
+    groupKey: "system_group",
+    subGroupKey: "system_runtime",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
   },
   {
     key: "dynamicConfig",

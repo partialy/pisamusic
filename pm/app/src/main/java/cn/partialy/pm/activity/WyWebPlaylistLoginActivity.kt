@@ -17,30 +17,50 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.Profile
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWyWebPlaylistLoginBinding
+import cn.partialy.pm.network.cookie.QqMusicSessionStore
+import cn.partialy.pm.network.cookie.QqWebLoginPolicy
+import cn.partialy.pm.network.cookie.WebMusicLoginPolicy
+import cn.partialy.pm.network.cookie.WebMusicLoginSource
+import cn.partialy.pm.network.cookie.WebMusicSessionStore
 import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /**
- * 在 WebView 中打开网易云移动站登录，用户登录后通过工具栏「导入 Cookie」写入 [WyCookieRepository]。
+ * 在 WebView 中打开三方音乐网页登录（网易移动站，或 QQ / 咪咕 / 5sing / 千千桌面站），
+ * 用户登录后通过工具栏「导入 Cookie」写入本地安全存储。
  */
 @AndroidEntryPoint
 class WyWebPlaylistLoginActivity : BaseActivity() {
 
     @Inject
     lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var qqSessionStore: QqMusicSessionStore
+    @Inject lateinit var webSessionStore: WebMusicSessionStore
+
+    private var webSource: WebMusicLoginSource? = null
+    private var isolatedProfile: Profile? = null
+    private var qqAttempt: QqMusicSessionStore.Attempt? = null
+    private var webAttempt: WebMusicSessionStore.Attempt? = null
+    private var ownsProfile = false
 
     private lateinit var binding: ActivityWyWebPlaylistLoginBinding
     private var errorOverlayController: WebPageErrorOverlayController? = null
@@ -52,9 +72,34 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        webSource = resolveWebSource(intent)
+        val source = webSource
         binding = ActivityWyWebPlaylistLoginBinding.inflate(layoutInflater)
+        if (source != null &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+            profilesInUse.add(source.profileName)
+        ) {
+            ownsProfile = true
+            isolatedProfile = runCatching {
+                WebViewCompat.setProfile(binding.wyWebView, source.profileName)
+                WebViewCompat.getProfile(binding.wyWebView)
+            }.onFailure {
+                profilesInUse.remove(source.profileName)
+                ownsProfile = false
+            }.getOrNull()
+        }
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        if (source != null && isolatedProfile == null) {
+            PmMessage.warning(this, R.string.qq_web_login_unavailable)
+            finish()
+            return
+        }
+        if (source == WebMusicLoginSource.QQ) {
+            qqAttempt = qqSessionStore.begin()
+        } else if (source != null) {
+            webAttempt = webSessionStore.begin(source)
+        }
 
         val isNight = currentIsDarkMode()
         enableEdgeToEdgeSystemBars(
@@ -71,7 +116,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         setSupportActionBar(binding.wyWebToolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.wyWebToolbar.setNavigationOnClickListener { navigateBackInWebOrFinish() }
-        binding.wyWebToolbar.title = getString(R.string.drawer_wy_web_login_title)
+        binding.wyWebToolbar.title = getString(source?.titleRes ?: R.string.drawer_wy_web_login_title)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -100,13 +145,34 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
             },
         )
 
-        CookieManager.getInstance().setAcceptCookie(true)
+        val cookieManager = if (source != null) requireNotNull(isolatedProfile).cookieManager else CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+            cookieManager.setAcceptThirdPartyCookies(wv, true)
+        }
+        if (source != null) {
+            wv.settings.allowFileAccess = false
+            wv.settings.allowContentAccess = false
+            wv.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (source.desktopMode) {
+                // 强制电脑网页并开启宽视口与缩放，方便左右滚动扫码/账密登录
+                wv.settings.userAgentString = WebMusicLoginPolicy.DESKTOP_USER_AGENT
+                wv.settings.useWideViewPort = true
+                wv.settings.loadWithOverviewMode = true
+                wv.settings.setSupportZoom(true)
+                wv.settings.builtInZoomControls = true
+                wv.settings.displayZoomControls = false
+                wv.isHorizontalScrollBarEnabled = true
+                wv.isVerticalScrollBarEnabled = true
+            }
         }
         wv.settings.javaScriptEnabled = true
         wv.settings.domStorageEnabled = true
         wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
+                if (source != null) !WebMusicLoginPolicy.isAllowedNavigation(source, request.url.toString())
+                else super.shouldOverrideUrlLoading(view, request)
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 errorOverlayController?.onMainPageStarted(url)
@@ -144,8 +210,21 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
                 errorOverlayController?.onMainSslError(error?.url)
             }
         }
-        errorOverlayController?.trackUrl(WY_LOGIN_URL)
-        wv.loadUrl(WY_LOGIN_URL)
+        val loginUrl = source?.loginUrl ?: WY_LOGIN_URL
+        errorOverlayController?.trackUrl(loginUrl)
+        if (source != null) {
+            isolatedProfile?.webStorage?.deleteAllData()
+            cookieManager.removeAllCookies {
+                if (isFinishing || isDestroyed) return@removeAllCookies
+                val active = when (source) {
+                    WebMusicLoginSource.QQ -> qqAttempt?.let(qqSessionStore::isCurrent) == true
+                    else -> webAttempt?.let(webSessionStore::isCurrent) == true
+                }
+                if (active) wv.loadUrl(loginUrl)
+            }
+        } else {
+            wv.loadUrl(loginUrl)
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -179,6 +258,11 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     private fun importCookiesFromWebView() {
         if (completingImport) return
+        val source = webSource
+        if (source != null) {
+            importIsolatedWebSession(source)
+            return
+        }
         val cm = CookieManager.getInstance()
         val chunks = listOf(
             cm.getCookie("https://music.163.com"),
@@ -207,12 +291,119 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
     }
 
+    private fun importIsolatedWebSession(source: WebMusicLoginSource) {
+        val page = binding.wyWebView.url.orEmpty()
+        if (!WebMusicLoginPolicy.isAllowedNavigation(source, page) || !WebMusicLoginPolicy.isTargetOrigin(source, page)) {
+            showMissingLoginWarning(source)
+            return
+        }
+        val cm = isolatedProfile?.cookieManager ?: return
+        val chunks = source.cookieUrls
+            .mapNotNull { url -> cm.getCookie(url)?.trim()?.takeIf { it.isNotEmpty() } }
+        if (source == WebMusicLoginSource.QIANQIAN) {
+            binding.wyWebView.evaluateJavascript(
+                "(function(){try{return JSON.stringify({access_token:localStorage.getItem('access_token')||'',uid:localStorage.getItem('uid')||''});}catch(e){return '{}';}})()"
+            ) { rawJson ->
+                if (isFinishing || isDestroyed) return@evaluateJavascript
+                val extra = parseQianqianStorage(rawJson)
+                finalizeIsolatedImport(source, chunks, extra)
+            }
+        } else {
+            finalizeIsolatedImport(source, chunks, emptyMap())
+        }
+    }
+
+    private fun parseQianqianStorage(rawJsResult: String?): Map<String, String> = runCatching {
+        val unquoted = rawJsResult?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return emptyMap()
+        val jsonText = if (unquoted.startsWith("\"")) org.json.JSONTokener(unquoted).nextValue().toString() else unquoted
+        val obj = JSONObject(jsonText)
+        buildMap {
+            obj.optString("access_token").trim().takeIf { it.isNotEmpty() && it != "null" }?.let { put("access_token", it) }
+            obj.optString("uid").trim().takeIf { it.isNotEmpty() && it != "null" }?.let { put("uid", it) }
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun finalizeIsolatedImport(
+        source: WebMusicLoginSource,
+        chunks: List<String>,
+        extraPairs: Map<String, String>,
+    ) {
+        val merged = WebMusicLoginPolicy.mergeFullCookies(chunks, extraPairs)
+        if (source == WebMusicLoginSource.QQ) {
+            val attempt = qqAttempt ?: return
+            if (!qqSessionStore.isCurrent(attempt)) {
+                PmMessage.warning(this, R.string.qq_web_login_unavailable)
+                finish()
+                return
+            }
+            val candidate = QqWebLoginPolicy.pick(merged)
+            if (candidate == null) {
+                showMissingLoginWarning(source)
+                return
+            }
+            completingImport = true
+            if (runCatching { qqSessionStore.save(attempt, candidate) }.getOrDefault(false)) {
+                cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this, R.string.qq_web_login_saved)
+            } else {
+                completingImport = false
+                PmMessage.error(this, R.string.qq_web_login_save_failed)
+            }
+            return
+        }
+
+        val attempt = webAttempt ?: return
+        if (!webSessionStore.isCurrent(attempt)) {
+            PmMessage.warning(this, R.string.qq_web_login_unavailable)
+            finish()
+            return
+        }
+        val candidate = WebMusicLoginPolicy.parseSession(source, merged)
+        if (candidate == null) {
+            showMissingLoginWarning(source)
+            return
+        }
+        completingImport = true
+        if (runCatching { webSessionStore.save(attempt, candidate) }.getOrDefault(false)) {
+            cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this, R.string.qq_web_login_saved)
+        } else {
+            completingImport = false
+            PmMessage.error(this, R.string.qq_web_login_save_failed)
+        }
+    }
+
+    private fun showMissingLoginWarning(source: WebMusicLoginSource) {
+        if (source == WebMusicLoginSource.QQ) {
+            PmMessage.warning(this, R.string.qq_web_login_missing)
+        } else {
+            PmMessage.warning(this, getString(R.string.web_music_login_missing, getString(source.platformNameRes)))
+        }
+    }
+
     override fun finish() {
         super.finish()
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
     }
 
     override fun onDestroy() {
+        val source = webSource
+        if (::binding.isInitialized && source != null) binding.wyWebView.stopLoading()
+        qqAttempt?.let(qqSessionStore::cancel)
+        qqAttempt = null
+        webAttempt?.let(webSessionStore::cancel)
+        webAttempt = null
+        if (ownsProfile && source != null) {
+            val profile = isolatedProfile
+            if (profile != null) {
+                runCatching {
+                    profile.webStorage.deleteAllData()
+                    profile.cookieManager.removeAllCookies { profilesInUse.remove(source.profileName) }
+                }.onFailure { profilesInUse.remove(source.profileName) }
+            } else {
+                profilesInUse.remove(source.profileName)
+            }
+            ownsProfile = false
+        }
+        isolatedProfile = null
         errorOverlayController?.destroy()
         errorOverlayController = null
         if (::binding.isInitialized) {
@@ -226,8 +417,28 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         super.onDestroy()
     }
 
+    private fun resolveWebSource(intent: Intent): WebMusicLoginSource? {
+        WebMusicLoginSource.fromKey(intent.getStringExtra(EXTRA_WEB_SOURCE))?.let { return it }
+        return if (intent.getBooleanExtra(EXTRA_QQ, false)) WebMusicLoginSource.QQ else null
+    }
+
     companion object {
+        private const val EXTRA_QQ = "qq_web_login"
+        private const val EXTRA_WEB_SOURCE = "web_music_source"
+        private val profilesInUse = ConcurrentHashMap.newKeySet<String>()
         private const val WY_LOGIN_URL = "https://music.163.com/m/login"
+
+        fun startQq(context: Context) {
+            startWebSource(context, WebMusicLoginSource.QQ)
+        }
+
+        fun startWebSource(context: Context, source: WebMusicLoginSource) {
+            context.startActivity(
+                Intent(context, WyWebPlaylistLoginActivity::class.java)
+                    .putExtra(EXTRA_WEB_SOURCE, source.sourceKey),
+            )
+            PlaylistLoginNavTransitions.applyOpenFromCaller(context)
+        }
 
         fun start(context: Context) {
             context.startActivity(Intent(context, WyWebPlaylistLoginActivity::class.java))

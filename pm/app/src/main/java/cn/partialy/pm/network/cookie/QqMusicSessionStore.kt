@@ -1,0 +1,92 @@
+package cn.partialy.pm.network.cookie
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import cn.partialy.pm.network.auth.AccountSessionStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import org.json.JSONObject
+import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Private, device-local QQ music credentials. Never use general Cookie debug/export or sync. */
+@Singleton
+class QqMusicSessionStore @Inject constructor(@ApplicationContext private val context: Context) {
+    private var revision = 0L
+    internal data class Attempt(val generation: Long, val revision: Long)
+
+    internal fun begin(): Attempt = synchronized(AccountSessionStore.libraryBoundary) {
+        Attempt(AccountSessionStore.libraryGeneration, ++revision)
+    }
+    internal fun isCurrent(attempt: Attempt): Boolean = synchronized(AccountSessionStore.libraryBoundary) {
+        attempt.generation == AccountSessionStore.libraryGeneration && attempt.revision == revision
+    }
+    internal fun cancel(attempt: Attempt) {
+        synchronized(AccountSessionStore.libraryBoundary) {
+            if (isCurrent(attempt)) revision++
+        }
+    }
+
+    private fun file(): AtomicFile {
+        val account = AccountSessionStore.read(context)
+        val id = if (account.loggedIn) account.user.id else ""
+        val scope = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        return AtomicFile(File(context.noBackupFilesDir, "qq-music-" + scope + ".enc"))
+    }
+    private fun key(create: Boolean): SecretKey? {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = ks.getKey(ALIAS, null) as? SecretKey
+        if (existing != null || !create) return existing
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).setRandomizedEncryptionRequired(true).build())
+        }.generateKey()
+    }
+
+    internal fun save(attempt: Attempt, candidate: QqMusicSession): Boolean = synchronized(AccountSessionStore.libraryBoundary) {
+        if (!isCurrent(attempt)) return@synchronized false
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, requireNotNull(key(true)))
+        val data = JSONObject().put("cookie", candidate.cookie).put("userId", candidate.userId).toString().toByteArray(Charsets.UTF_8)
+        val iv = cipher.iv
+        require(iv.size == 12)
+        val payload = byteArrayOf(1) + iv + cipher.doFinal(data)
+        val target = file()
+        val out = target.startWrite()
+        try {
+            out.write(payload)
+            target.finishWrite(out)
+        } catch (error: Exception) {
+            target.failWrite(out)
+            throw error
+        }
+        revision++
+        true
+    }
+    internal fun read(): QqMusicSession? = synchronized(AccountSessionStore.libraryBoundary) {
+        runCatching {
+            val payload = file().readFully()
+            require(payload.size in 30..131072 && payload[0] == 1.toByte())
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, requireNotNull(key(false)), GCMParameterSpec(128, payload.copyOfRange(1, 13)))
+            val data = JSONObject(String(cipher.doFinal(payload.copyOfRange(13, payload.size)), Charsets.UTF_8))
+            QqWebLoginPolicy.pick(data.getString("cookie"))
+        }.getOrNull()
+    }
+    fun hasSession(): Boolean = read() != null
+    fun clear() = synchronized(AccountSessionStore.libraryBoundary) {
+        revision++
+        file().delete()
+    }
+    private companion object { const val ALIAS = "pisa.qq.music.session.v1" }
+}

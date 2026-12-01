@@ -113,7 +113,8 @@ import {
   onLibraryIdentityChanged,
 } from "@/utils/libraryIdentity";
 
-type PlaylistFilter = "all" | "local" | "kg" | "wy";
+import { MUSIC_SERVICE_SOURCES, getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+type PlaylistFilter = "all" | CommonPlaylist["source"];
 
 const store = useMineLibraryStore();
 const { accounts } = useCookieAccountStatus();
@@ -166,6 +167,10 @@ const sourceActions = computed<SegmentedActionItem[]>(() => [
     primary: activeSource.value === "wy",
     disabled: batchBusy.value,
   },
+  ...MUSIC_SERVICE_SOURCES.filter(source => store.playlists.some(item => item.source === source) || activeSource.value === source).map(source => ({
+    key: source, label: getSourceTagLabel(source), icon: ListMusic, iconColor: getSourceTagColor(source),
+    active: activeSource.value === source, primary: activeSource.value === source, disabled: batchBusy.value,
+  })),
 ]);
 
 const batchMode = ref(false);

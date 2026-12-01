@@ -1,3 +1,4 @@
+import { parseAction, parseBinding, selectAction, supportsPlatform } from "@/action/protocol";
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import {
@@ -6,37 +7,23 @@ import {
   type PublicSidebarMenuConfig,
   type PublicSidebarMenuItem,
 } from "@/types/sidebarMenu";
+import {
+  resolveSidebarBadgeVisible,
+  sidebarBadgeDismissKey,
+  sidebarBadgeKey,
+} from "@/utils/sidebarBadgeRule";
+
+export { sidebarBadgeKey }; // 保留原有导出名
 
 const DISMISSED_BADGES_SETTING_KEY = "sidebar-menu-dismissed-badges";
 
-export const PC_FILTERED_APP_ACTIONS = new Set([
-  "scan",
-  "data_management",
-  "playback_settings",
-]);
-
-export const PC_SUPPORTED_APP_ACTIONS = new Set([
-  "discover",
-  "announcements",
-  "check_update",
-  "download_settings",
-  "settings",
-  "about",
-  "share_app",
-  "feedback",
-  "login",
-  "profile",
-]);
+// 红点时钟句柄：模块级单例，重复 load / 多组件调用只注册一次
+let badgeClock: { timer: ReturnType<typeof setInterval>; cleanup: () => void } | null = null;
 
 export function isSupportedPcSidebarItem(item: PublicSidebarMenuItem): boolean {
   if (!item || !item.id) return false;
-  if (item.openType === "app_action") {
-    return (
-      PC_SUPPORTED_APP_ACTIONS.has(item.actionKey) &&
-      !PC_FILTERED_APP_ACTIONS.has(item.actionKey)
-    );
-  }
-  return Boolean(item.url && item.url.trim());
+  try { return supportsPlatform(parseAction(selectAction(parseBinding(item.action), "desktop")), "desktop"); }
+  catch { return false; }
 }
 
 function normalizeListSections(config: PublicSidebarMenuConfig): PublicSidebarListSection[] {
@@ -76,24 +63,13 @@ function normalizeGridItems(config: PublicSidebarMenuConfig): PublicSidebarMenuI
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-export function sidebarBadgeKey(item: Pick<PublicSidebarMenuItem, "id" | "badgeVersion">): string {
-  const version = Number.isFinite(item.badgeVersion) && item.badgeVersion >= 1
-    ? Math.trunc(item.badgeVersion)
-    : 1;
-  return `${item.id}:${version}`;
-}
-
 export function isSidebarItemRedDotVisible(
   item: PublicSidebarMenuItem,
+  nowMs: number,
   dismissedBadgeKeys: readonly string[],
   localMode: boolean,
 ): boolean {
-  if (localMode) return false;
-  if (item.badgeType === "dot_always") return true;
-  if (item.badgeType === "dot_once") {
-    return !dismissedBadgeKeys.includes(sidebarBadgeKey(item));
-  }
-  return false;
+  return resolveSidebarBadgeVisible(item, nowMs, dismissedBadgeKeys, localMode);
 }
 
 export const useSidebarMenuStore = defineStore("sidebarMenu", {
@@ -101,6 +77,7 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
     loaded: false,
     loading: false,
     localMode: false,
+    nowMs: Date.now(),
     rawConfig: createEmptySidebarMenuConfig() as PublicSidebarMenuConfig,
     dismissedBadgeKeys: [] as string[],
   }),
@@ -125,7 +102,7 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
     gridRedDotCount(state): number {
       if (state.localMode) return 0;
       return normalizeGridItems(state.rawConfig).filter((item) =>
-        isSidebarItemRedDotVisible(item, state.dismissedBadgeKeys, state.localMode),
+        isSidebarItemRedDotVisible(item, state.nowMs, state.dismissedBadgeKeys, state.localMode),
       ).length;
     },
     hasGridRedDot(): boolean {
@@ -134,7 +111,41 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
   },
   actions: {
     shouldShowRedDot(item: PublicSidebarMenuItem): boolean {
-      return isSidebarItemRedDotVisible(item, this.dismissedBadgeKeys, this.localMode);
+      return isSidebarItemRedDotVisible(item, this.nowMs, this.dismissedBadgeKeys, this.localMode);
+    },
+
+    refreshBadgeClock() {
+      this.nowMs = Date.now();
+    },
+
+    startBadgeClock() {
+      if (badgeClock) return; // 幂等：重复调用不重复注册
+      this.refreshBadgeClock();
+      if (typeof window === "undefined" || typeof document === "undefined") return;
+      const onFocus = () => this.refreshBadgeClock();
+      const onVisibilityChange = () => {
+        if (document.visibilityState === "visible") this.refreshBadgeClock();
+      };
+      const onOnline = () => this.refreshBadgeClock();
+      const timer = setInterval(() => this.refreshBadgeClock(), 60_000);
+      window.addEventListener("focus", onFocus);
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      window.addEventListener("online", onOnline);
+      badgeClock = {
+        timer,
+        cleanup: () => {
+          window.removeEventListener("focus", onFocus);
+          document.removeEventListener("visibilitychange", onVisibilityChange);
+          window.removeEventListener("online", onOnline);
+        },
+      };
+    },
+
+    stopBadgeClock() {
+      if (!badgeClock) return;
+      clearInterval(badgeClock.timer);
+      badgeClock.cleanup();
+      badgeClock = null;
     },
 
     async load(forceRefresh = false) {
@@ -161,17 +172,35 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
           );
         }
         if (menuConfig && typeof menuConfig === "object") {
-          this.rawConfig = menuConfig;
+          this.rawConfig = menuConfig.schemaVersion === 3 ? menuConfig : createEmptySidebarMenuConfig();
         }
         this.loaded = true;
       } catch {
         // 加载失败时保留已有菜单，不阻断主界面使用
       } finally {
         this.loading = false;
+        // 成功 / 失败 / 本地模式均刷新时钟并确保自刷新启动（start 幂等）
+        this.refreshBadgeClock();
+        this.startBadgeClock();
       }
     },
 
     markItemClicked(item: PublicSidebarMenuItem) {
+      // 判定与写入使用同一时刻，避免 0 点 / 整点等周期边界前后不一致
+      this.refreshBadgeClock();
+      const ruleKey = sidebarBadgeDismissKey(item, item.badgeRule, this.nowMs);
+      if (ruleKey) {
+        // 同一 item 只保留当前周期消除键，跨周期旧键自动清理，集合不增长
+        const prefix = `${sidebarBadgeKey(item)}:`;
+        const next = [
+          ...this.dismissedBadgeKeys.filter((key) => !key.startsWith(prefix)),
+          ruleKey,
+        ];
+        this.dismissedBadgeKeys = next;
+        void electronAPI.setSetting(DISMISSED_BADGES_SETTING_KEY, next, 1).catch(() => undefined);
+        return;
+      }
+      if (item.badgeRule?.mode === "always") return;
       if (item.badgeType !== "dot_once") return;
       const key = sidebarBadgeKey(item);
       if (this.dismissedBadgeKeys.includes(key)) return;

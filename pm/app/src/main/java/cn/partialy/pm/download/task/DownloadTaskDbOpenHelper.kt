@@ -36,12 +36,20 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
                 resume_etag TEXT, resume_last_modified TEXT, resume_total_bytes INTEGER,
                 resume_quality_key TEXT, resume_resource_identity TEXT, resume_file_modified INTEGER, pause_reason TEXT,
                 music_service_extra TEXT,
-                server_download_batch_id TEXT
+                server_download_batch_id TEXT,
+                destination_snapshot_json TEXT,
+                staging_path TEXT,
+                staging_manifest_json TEXT,
+                final_ref_json TEXT,
+                final_sidecar_refs_json TEXT,
+                save_error TEXT,
+                row_revision INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_download_tasks_updated ON download_tasks(updated_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_download_tasks_status ON download_tasks(status, updated_at DESC)")
+        createStorageJournals(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -61,10 +69,55 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
         if (oldVersion < 5) {
             db.execSQL("ALTER TABLE download_tasks ADD COLUMN server_download_batch_id TEXT")
         }
+        if (oldVersion < 6) {
+            listOf(
+                "destination_snapshot_json TEXT",
+                "staging_path TEXT",
+                "staging_manifest_json TEXT",
+                "final_ref_json TEXT",
+                "final_sidecar_refs_json TEXT",
+                "save_error TEXT",
+                "row_revision INTEGER NOT NULL DEFAULT 0",
+            ).forEach { db.execSQL("ALTER TABLE download_tasks ADD COLUMN $it") }
+            createStorageJournals(db)
+        }
+    }
+
+    private fun createStorageJournals(db: SQLiteDatabase) {
+        // Do not cascade deletion: uncommitted external objects may still need explicit recovery.
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS download_artifact_journal (
+                task_id TEXT NOT NULL,
+                generation INTEGER NOT NULL,
+                artifact_id TEXT NOT NULL,
+                destination_json TEXT NOT NULL,
+                state TEXT NOT NULL,
+                ref_json TEXT,
+                temporary_name TEXT NOT NULL,
+                expected_name TEXT NOT NULL,
+                expected_size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                cleanup_pending INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY(task_id, generation, artifact_id)
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS download_repair_journal (
+                repair_id TEXT PRIMARY KEY,
+                stable_ref TEXT NOT NULL,
+                original_backup TEXT NOT NULL,
+                repaired_stage TEXT NOT NULL,
+                original_hash TEXT NOT NULL,
+                repaired_hash TEXT NOT NULL,
+                state TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+        """.trimIndent())
     }
 
     companion object {
         private const val DB_NAME = "pm_download_tasks.db"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
     }
 }

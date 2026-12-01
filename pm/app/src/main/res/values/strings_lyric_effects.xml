@@ -30,10 +30,10 @@
     <string name="lyric_fps_option_unlimited_short">无限制</string>
     <string name="lyric_fps_option_unlimited">无限制（显示器刷新率）</string>
     <string name="lyric_fps_option_30_desc">更省电，适合轻度播放场景</string>
-    <string name="lyric_fps_option_60_desc">默认推荐，流畅度与功耗均衡</string>
+    <string name="lyric_fps_option_60_desc">流畅度与功耗均衡</string>
     <string name="lyric_fps_option_90_desc">高刷屏更丝滑</string>
     <string name="lyric_fps_option_120_desc">旗舰高刷屏体验，功耗略增</string>
-    <string name="lyric_fps_option_unlimited_desc">不限制帧率，跟随屏幕刷新率跑满</string>
+    <string name="lyric_fps_option_unlimited_desc">默认推荐，跟随屏幕刷新率跑满</string>
 
     <string name="lyric_param_text_color">文字颜色</string>
     <string name="lyric_param_latest_glow_color">高光与光标颜色</string>

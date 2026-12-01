@@ -150,6 +150,13 @@ export async function touchUserLogin(id: string): Promise<void> {
   await getAppDb().execute("UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?", [Date.now(), Date.now(), id]);
 }
 
+/**
+ * 仅刷新用户最近登录/活跃时间戳，不修改 updated_at（避免自定义头像防缓存版本参数失效）。
+ */
+export async function touchUserLastLoginAt(id: string): Promise<void> {
+  await getAppDb().execute("UPDATE users SET last_login_at = ? WHERE id = ?", [Date.now(), id]);
+}
+
 export async function userExistsForRegister(
   email: string | null,
   phone: string | null,

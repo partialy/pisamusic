@@ -3,6 +3,7 @@ import type { DynamicConfigItem, DynamicConfigType } from "../types/config";
 export type DynamicConfigPreset = Pick<DynamicConfigItem, "id" | "type" | "content"> & { name: string };
 
 export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
+  {name:"可信原生动作来源（安全配置）",id:"trusted_action_origins",type:"string_array",content:"[]"},
   {
     name: "登录通知",
     id: "login_page_notice",
@@ -17,12 +18,6 @@ export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
     id: "pm-contact-us",
     type: "html",
     content: "<p>如有问题，请通过应用内「意见反馈」联系我们。</p>",
-  },
-  {
-    name: "下载配额说明",
-    id: "quote_explain",
-    type: "html",
-    content: "<p>下载配额用于减少短时间批量下载触发音源限流。如需更多次数，请查看${pageName}。</p>",
   },
   {
     name: "兑换规则",
@@ -59,5 +54,5 @@ export const DYNAMIC_CONFIG_TYPE_META: Record<DynamicConfigType, { label: string
 
 export const DYNAMIC_CONFIG_TYPE_OPTIONS = Object.entries(DYNAMIC_CONFIG_TYPE_META).map(([value, meta]) => ({
   value: value as DynamicConfigType,
-  label: `${meta.label} (${value})`,
+  label: meta.label,
 }));

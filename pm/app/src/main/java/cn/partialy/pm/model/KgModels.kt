@@ -271,6 +271,7 @@ data class SearchPlaylistInfo(
     val includeSongName: String = "",
     val playCount: Long = 0L,
     val source: SongType = SongType.KG,
+    val description: String = "",
 )
 
 data class SearchPlaylistResponse(

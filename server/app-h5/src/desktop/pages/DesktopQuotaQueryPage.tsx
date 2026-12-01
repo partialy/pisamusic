@@ -27,7 +27,7 @@ export default function DesktopQuotaQueryPage() {
     errorMsg,
     reload,
     triggerLogin,
-  } = useQuotaQuery({ autoPromptLogin: true });
+  } = useQuotaQuery();
 
   return (
     <>

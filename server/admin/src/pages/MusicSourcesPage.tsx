@@ -14,7 +14,7 @@ const capabilityKeys = Object.keys(musicCapabilityLabels) as MusicCapability[];
 const legacyKeys: Partial<Record<MusicSourceId, readonly (typeof musicEndpointKeys[number])[]>> = {
   kg: ["kgBaseUrl", "kgSongUrl", "kgProxyUrl"],
   wy: ["wyBaseUrl", "wySongUrl", "wySongUrlV1", "wyProxyUrl"],
-  kw: ["kwBaseUrl", "kwProxyUrl"],
+  // W 搜索已由 Pisa Server 直接请求上游，无需配置旧代理地址。
 };
 
 function addresses(config: MusicSourcesConfig): Record<string, string> {
@@ -102,7 +102,7 @@ export default function MusicSourcesPage() {
       <Card title="能力矩阵">
         <Table<MusicSourceId> size="small" rowKey={id => id} pagination={false} dataSource={availableSources}
           scroll={{ x: 960 }}
-          expandable={{ expandedRowRender: id => <Space direction="vertical" className="w-full">
+          expandable={{ rowExpandable: id => id !== "cloud", expandedRowRender: id => <Space direction="vertical" className="w-full">
             {legacyKeys[id]?.map(key => <label key={key} className="block">{key}
               <Input value={draft.legacyEndpoints[key] ?? ""} onChange={event => updateLegacy(key, event.target.value)} />
             </label>)}
@@ -125,14 +125,19 @@ export default function MusicSourcesPage() {
           </Space> }}
           columns={[
             { title: "音源", render: (_, id) => musicSourceNames[id] },
-            { title: "启用", render: (_, id) => <Switch size="small" aria-label={`启用${musicSourceNames[id]}`}
+            { title: "启用", render: (_, id) => id === "cloud" ? "—" : <Switch size="small" aria-label={`启用${musicSourceNames[id]}`}
               checked={draft.sources[id].enabled} disabled={baseline.supported[id].length === 0}
               onChange={enabled => updateSource(id, { enabled })} /> },
-            { title: "试运行", render: (_, id) => <Switch size="small" aria-label={`${musicSourceNames[id]}试运行`}
+            { title: "试运行", render: (_, id) => id === "cloud" ? "—" : <Switch size="small" aria-label={`${musicSourceNames[id]}试运行`}
               checked={draft.sources[id].trial} onChange={trial => updateSource(id, { trial })} /> },
+            { title: "歌曲分享", render: (_, id) => baseline.supported[id].includes("play")
+              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
+            { title: "一起听", render: (_, id) => baseline.supported[id].includes("play")
+              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
             ...capabilityKeys.map(capability => ({
-              title: musicCapabilityLabels[capability],
+              title: capability === "share" ? "歌单分享（原配置）" : musicCapabilityLabels[capability],
               render: (_: unknown, id: MusicSourceId) => {
+                if (id === "cloud" && !baseline.supported[id].includes(capability)) return "—";
                 if (!baseline.supported[id].includes(capability)) return <Typography.Text type="secondary">未接入</Typography.Text>;
                 const disabled = draft.sources[id].disabledCapabilities;
                 return <Switch size="small" aria-label={`${musicSourceNames[id]}${musicCapabilityLabels[capability]}`}
@@ -141,7 +146,7 @@ export default function MusicSourcesPage() {
                     ? disabled.filter(key => key !== capability) : [...disabled, capability] })} />;
               },
             })),
-            { title: "服务地址", ellipsis: true, render: (_, id) => id === "kg" || id === "wy"
+            { title: "服务地址", ellipsis: true, render: (_, id) => id === "cloud" ? "—" : id === "kg" || id === "wy"
               ? draft.legacyEndpoints[id === "kg" ? "kgBaseUrl" : "wyBaseUrl"] || "—"
               : draft.sources[id].serviceBaseUrl || draft.serviceBaseUrl || "—" },
           ]} />

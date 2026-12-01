@@ -10,7 +10,7 @@ export function createMediaCacheKey(track: MediaCacheTrack) {
   const identity = getMediaCacheIdentity(track);
   const fingerprint = getMediaCacheRouteFingerprint(identity.source);
   return createHash("sha256")
-    .update(JSON.stringify(fingerprint ? { ...identity, route: fingerprint } : identity))
+    .update(JSON.stringify({ ...identity, route: fingerprint, version: 2 }))
     .digest("hex");
 }
 

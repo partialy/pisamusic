@@ -2,7 +2,12 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { net } from "electron";
+import { net, BrowserWindow } from "electron";
+import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
+import { refreshUserPermissions, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
+import { isPlaybackTrackAllowed, normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
+import { identityRevision } from "../account/accountIdentity";
+import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { resolvePlayableUrl } from "../music/musicService";
@@ -42,6 +47,24 @@ const BYTES_PER_GB = 1024 ** 3;
 const ORIGIN_URL_TTL_MS = 5 * 60_000;
 const MAX_DESCRIPTORS = 500;
 
+function normalizeQualityKeyForCompare(key: string): string {
+  if (!key.startsWith("wy-br:")) return key;
+  const br = Number(key.slice("wy-br:".length));
+  if (!Number.isFinite(br)) return key;
+  if (br <= 128_000) return "wy-level:standard";
+  if (br <= 192_000) return "wy-level:higher";
+  if (br <= 320_000) return "wy-level:exhigh";
+  return "wy-level:lossless";
+}
+
+class PlaybackQualityChanged extends Error {
+  readonly qualityKey: string;
+  readonly url: string;
+  constructor(qualityKey: string, url: string) {
+    super("播放音质已调整"); this.qualityKey = qualityKey; this.url = url;
+  }
+}
+
 export class MediaCacheManager {
   private readonly repository: MediaCacheRepository;
   private readonly descriptors = new Map<string, MediaCacheDescriptor>();
@@ -59,24 +82,47 @@ export class MediaCacheManager {
   }
 
   async preparePlaybackUrl(track: MediaCacheTrack) {
-    if (track.source === "local") return resolvePlayableUrl(track);
-    if (!isCacheableSource(track.source)) return resolvePlayableUrl(track);
-
+    if (!isCacheableSource(track.source)) return { url: await resolvePlayableUrl(track) };
+    track = normalizePlayableTrackForCurrentAccount(track);
+    const revision = identityRevision();
     const policy = await this.getPolicy();
-    if (!policy.enabled) return resolvePlayableUrl(track);
+    let cacheKey = createMediaCacheKey(track);
+    let originUrl = "";
+    // Auto keys are never persisted: the returned quality identifies the actual request.
+    if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track) || !await this.tryServeLocal(cacheKey, null, true)) {
+      let effectiveKey = "";
+      originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; });
+      if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
+      if (revision !== identityRevision()) throw new Error("账号状态已变化");
+      const requestedKey = track.qualityKey;
+      if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
+        await refreshUserPermissions();
+      }
+      if (effectiveKey !== requestedKey) {
+        track = { ...track, qualityKey: effectiveKey, quality: undefined, br: undefined, level: undefined };
+      }
+      cacheKey = createMediaCacheKey(track);
+    }
+    if (revision !== identityRevision() || !isPlaybackTrackAllowed(track)) throw new Error("播放音质策略已变化");
+    const descriptor: MediaCacheDescriptor = { cacheKey, track: { ...track }, originUrl, originResolvedAt: originUrl ? Date.now() : 0 };
+    this.requireAllowed(descriptor);
+    if (policy.enabled) this.repository.upsertEntry({ cacheKey, ...getMediaCacheIdentity(track) });
+    this.registerDescriptor(descriptor);
+    return { url: `pisacache://media/${cacheKey}`, qualityKey: track.qualityKey };
+  }
 
-    const identity = getMediaCacheIdentity(track);
-    const cacheKey = createMediaCacheKey(track);
-    this.repository.upsertEntry({ cacheKey, ...identity });
-    this.descriptors.delete(cacheKey);
-    this.descriptors.set(cacheKey, {
-      cacheKey,
-      track: { ...track },
-      originUrl: "",
-      originResolvedAt: 0,
-    });
+  private registerDescriptor(descriptor: MediaCacheDescriptor) {
+    this.descriptors.delete(descriptor.cacheKey);
+    this.descriptors.set(descriptor.cacheKey, descriptor);
     this.trimDescriptors();
-    return `pisacache://media/${cacheKey}`;
+  }
+
+  private requireAllowed(descriptor: MediaCacheDescriptor) {
+    if (!isPlaybackTrackAllowed(descriptor.track) ||
+        createMediaCacheKey(descriptor.track) !== descriptor.cacheKey ||
+        !canMusicSource(descriptor.track.source, "play", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) {
+      throw new Error("播放音质策略已变化");
+    }
   }
 
   async handleRequest(request: Request): Promise<Response> {
@@ -87,7 +133,11 @@ export class MediaCacheManager {
     if (!cacheKey) return new Response("Not Found", { status: 404 });
 
     try {
-      const entry = this.repository.getEntry(cacheKey);
+      const descriptor = this.descriptors.get(cacheKey);
+      if (!descriptor) return new Response("Cache descriptor expired", { status: 404 });
+      this.requireAllowed(descriptor);
+      const policy = await this.getPolicy();
+      const entry = policy.enabled ? this.repository.getEntry(cacheKey) : null;
       const rangeHeader = request.headers.get("range");
       const range = parseByteRange(rangeHeader, entry?.totalBytes ?? 0);
       if (rangeHeader && !range) {
@@ -99,13 +149,30 @@ export class MediaCacheManager {
         });
       }
 
-      const localResponse = await this.tryServeLocal(cacheKey, range, request.method === "HEAD");
+      const localResponse = policy.enabled ? await this.tryServeLocal(cacheKey, range, request.method === "HEAD", descriptor) : null;
       if (localResponse) return localResponse;
-
-      const descriptor = this.descriptors.get(cacheKey);
-      if (!descriptor) return new Response("Cache descriptor expired", { status: 404 });
-      return this.fetchAndCache(request, descriptor, range);
+      return await this.fetchAndCache(request, descriptor, range);
     } catch (error) {
+      if (error instanceof PlaybackQualityChanged) {
+        const descriptor = this.descriptors.get(cacheKey);
+        if (descriptor) {
+          const track = { ...descriptor.track, qualityKey: error.qualityKey, quality: undefined, br: undefined, level: undefined };
+          const nextKey = createMediaCacheKey(track);
+          const next = { cacheKey: nextKey, track, originUrl: error.url, originResolvedAt: Date.now() };
+          if (isPlaybackTrackAllowed(track)) {
+            this.registerDescriptor(next);
+            for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send("music:playback-quality-changed", { cacheKey, url: `pisacache://media/${nextKey}`, qualityKey: error.qualityKey });
+          }
+        }
+        return new Response("Playback quality changed", { status: 409 });
+      }
+      const quota = getGuestPlaybackQuota(error);
+      if (quota) {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) win.webContents.send("music:playback-quota", { ...quota, cacheKey });
+        }
+        return new Response(quota.message, { status: 403 });
+      }
       logger.warn("媒体缓存协议处理失败", {
         message: error instanceof Error ? error.message : String(error),
       });
@@ -164,7 +231,7 @@ export class MediaCacheManager {
     this.repository.close();
   }
 
-  private async tryServeLocal(cacheKey: string, range: ByteRange | null, headOnly: boolean) {
+  private async tryServeLocal(cacheKey: string, range: ByteRange | null, headOnly: boolean, descriptor?: MediaCacheDescriptor) {
     const entry = this.repository.getEntry(cacheKey);
     if (!entry || entry.totalBytes <= 0) return null;
 
@@ -179,6 +246,7 @@ export class MediaCacheManager {
 
     try {
       await Promise.all(segments.map((segment) => stat(segment.filePath)));
+      if (descriptor) this.requireAllowed(descriptor);
       this.repository.touchHit(cacheKey);
       const headers = createMediaHeaders(
         entry.mimeType,
@@ -186,14 +254,24 @@ export class MediaCacheManager {
         range ? { start: requested.start, end: requested.end, total: entry.totalBytes } : null,
       );
       return new Response(
-        headOnly ? null : createLocalRangeStream(segments, requested.start, requested.end),
+        headOnly ? null : this.guardStream(createLocalRangeStream(segments, requested.start, requested.end), descriptor),
         { status: range ? 206 : 200, headers },
       );
-    } catch {
+    } catch (error) {
+      if (descriptor) this.requireAllowed(descriptor); // A policy change is not a corrupt cache entry.
       const staleFiles = this.repository.deleteEntry(cacheKey);
       await removeManagedFiles(staleFiles);
       return null;
     }
+  }
+
+  private guardStream(body: ReadableStream<Uint8Array>, descriptor?: MediaCacheDescriptor) {
+    if (!descriptor) return body;
+    let checkedAt = 0;
+    return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (chunk, controller) => {
+      if (Date.now() - checkedAt >= 1000) { this.requireAllowed(descriptor); checkedAt = Date.now(); }
+      controller.enqueue(chunk);
+    }}));
   }
 
   private async fetchAndCache(
@@ -209,6 +287,7 @@ export class MediaCacheManager {
         descriptor.cacheKey,
         requestedRange,
         request.method === "HEAD",
+        descriptor,
       );
       if (cached) return cached;
     }
@@ -221,8 +300,10 @@ export class MediaCacheManager {
     if (request.method === "HEAD" || !response.ok || !response.body) return response;
 
     const policy = await this.getPolicy();
-    if (!policy.enabled) return response;
-    const [playerBody, cacheBody] = response.body.tee();
+    this.requireAllowed(descriptor);
+    const guarded = this.guardStream(response.body, descriptor);
+    if (!policy.enabled) return new Response(guarded, { status: response.status, statusText: response.statusText, headers: response.headers });
+    const [playerBody, cacheBody] = guarded.tee();
     const remoteRange = resolveRemoteRange(response, requestedRange);
     const epoch = this.cacheEpoch;
     const persistTask = this.persistRemoteBody(
@@ -267,11 +348,22 @@ export class MediaCacheManager {
   }
 
   private async getOriginUrl(descriptor: MediaCacheDescriptor) {
+    this.requireAllowed(descriptor);
     if (descriptor.originUrl && Date.now() - descriptor.originResolvedAt < ORIGIN_URL_TTL_MS) {
       return descriptor.originUrl;
     }
-    const originUrl = await resolvePlayableUrl(descriptor.track);
-    if (!originUrl) throw new Error("播放地址为空");
+    const revision = identityRevision();
+    let effectiveKey = "";
+    const originUrl = await resolvePlayableUrl(descriptor.track, key => { effectiveKey = key; });
+    if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
+    if (revision !== identityRevision()) throw new Error("账号状态已变化");
+    const requestedKey = descriptor.track.qualityKey;
+    if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
+      await refreshUserPermissions();
+      if (revision !== identityRevision()) throw new Error("账号状态已变化");
+      throw new PlaybackQualityChanged(effectiveKey, originUrl);
+    }
+    this.requireAllowed(descriptor);
     const parsed = new URL(originUrl);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       throw new Error("播放地址协议不受支持");
@@ -299,6 +391,7 @@ export class MediaCacheManager {
       const fileStat = await stat(tempPath);
       if (!fileStat.size) return;
       if (epoch !== this.cacheEpoch) return;
+      this.requireAllowed(descriptor);
 
       const endByte = remoteRange.start + fileStat.size - 1;
       const totalBytes = remoteRange.total || (remoteRange.start === 0 ? fileStat.size : 0);

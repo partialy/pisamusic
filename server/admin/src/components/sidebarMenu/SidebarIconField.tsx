@@ -164,7 +164,7 @@ export default function SidebarIconField({
                 },
               ]}
             >
-              <Input placeholder="https://..." />
+              <Input placeholder="请输入 HTTPS 图片地址" />
             </Form.Item>
           )}
         </div>

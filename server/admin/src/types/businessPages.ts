@@ -2,6 +2,8 @@ export type H5RecommendedOpenMode = "fullscreen_web" | "web";
 export type MockUserPresetKey = "guest" | "standard" | "vip";
 export type BusinessDomainReplaceTarget = "sidebar" | "announcements" | "dynamic_configs" | "discover";
 
+export type H5PageApiCall = { method: "GET" | "POST"; path: string; query?: Record<string, string[]> };
+
 export type H5PageManifestItem = {
   key: string;
   path: string;
@@ -13,6 +15,8 @@ export type H5PageManifestItem = {
   recommendedShowHeaderBar: boolean;
   supportsMockUser: boolean;
   sortOrder: number;
+  /** 旧版本未声明时为 undefined，不等同于没有接口。 */
+  apiCalls?: H5PageApiCall[];
 };
 
 export type BusinessPagesManifestResult = {
@@ -23,6 +27,7 @@ export type BusinessPagesManifestResult = {
   fetchedAt: number;
   schemaVersion: number;
   basePath: string;
+  apiCalls?: H5PageApiCall[];
   pages: H5PageManifestItem[];
 };
 

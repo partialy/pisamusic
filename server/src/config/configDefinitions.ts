@@ -50,21 +50,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     parse: v => parseNumberInRange(v, 1, 100000, 1000),
   },
 
-  // 下载安全与限流
-  {
-    key: "security.releaseDownloadTtlSeconds",
-    group: "download_security",
-    groupLabel: "下载安全",
-    label: "安装包/更新下载链接有效期",
-    description: "通过官网/更新接口生成的七牛私有下载签名 URL 有效时长（秒）",
-    type: "number",
-    defaultValue: 300,
-    unit: "秒",
-    min: 60,
-    max: 3600,
-    parse: (v) => parseNumberInRange(v, 60, 3600, 300),
-    validate: (v) => (typeof v === "number" && v >= 60 && v <= 3600 ? null : "必须在 60 到 3600 秒之间"),
-  },
+  // 下载限流
   {
     key: "security.downloadRateLimitWindowSeconds",
     group: "download_rate_limit",
@@ -231,50 +217,6 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
   },
 
-  // 加密安全
-  {
-    key: "security.encryptionTimestampWindowMs",
-    group: "encryption",
-    groupLabel: "加密安全",
-    label: "加密请求时间戳容差窗口",
-    description: "客户端请求时间与服务端时间允许的最大偏差（毫秒）",
-    type: "number",
-    defaultValue: 300000,
-    unit: "毫秒",
-    min: 30000,
-    max: 3600000,
-    parse: (v) => parseNumberInRange(v, 30000, 3600000, 300000),
-    validate: (v) => (typeof v === "number" && v >= 30000 && v <= 3600000 ? null : "必须在 30000 到 3600000 毫秒之间"),
-  },
-  {
-    key: "security.encryptionNonceTtlMs",
-    group: "encryption",
-    groupLabel: "加密安全",
-    label: "加密 Nonce 防重放 TTL",
-    description: "加密 Nonce 记录在内存缓存中的防重放存活时长（毫秒）",
-    type: "number",
-    defaultValue: 300000,
-    unit: "毫秒",
-    min: 30000,
-    max: 3600000,
-    parse: (v) => parseNumberInRange(v, 30000, 3600000, 300000),
-    validate: (v) => (typeof v === "number" && v >= 30000 && v <= 3600000 ? null : "必须在 30000 到 3600000 毫秒之间"),
-  },
-  {
-    key: "security.encryptionNonceCacheMax",
-    group: "encryption",
-    groupLabel: "加密安全",
-    label: "Nonce 缓存容量上限",
-    description: "内存中保留的最大 Nonce 数量",
-    type: "number",
-    defaultValue: 50000,
-    unit: "条",
-    min: 1000,
-    max: 500000,
-    parse: (v) => parseNumberInRange(v, 1000, 500000, 50000),
-    validate: (v) => (typeof v === "number" && v >= 1000 && v <= 500000 ? null : "必须在 1000 到 500000 之间"),
-  },
-
   // 认证与会话
   {
     key: "auth.userJwtTtlSeconds",
@@ -333,46 +275,17 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 10000 && v <= 3600000 ? null : "必须在 10000 到 3600000 毫秒之间"),
   },
 
-  // 统计留存
   {
-    key: "analytics.retentionDays",
-    group: "analytics",
-    groupLabel: "统计与留存",
-    label: "访问与下载记录保留天数",
-    description: "官网访问明细与下载流水记录的最长保留天数（超出自动清理）",
-    type: "number",
-    defaultValue: 180,
-    unit: "天",
-    min: 90,
-    max: 730,
-    parse: (v) => parseNumberInRange(v, 90, 730, 180),
-    validate: (v) => (typeof v === "number" && v >= 90 && v <= 730 ? null : "必须在 90 到 730 天之间"),
-  },
-
-  // HTTP Payload
-  {
-    key: "http.jsonBodyLimit",
-    group: "http",
-    groupLabel: "HTTP限制",
-    label: "通用 JSON 请求体上限",
-    description: "服务端 express.json 通用解析大小上限",
-    type: "string",
-    defaultValue: "1mb",
-    adminEditable: true,
-    parse: (v) => String(v ?? "1mb").trim() || "1mb",
-    validate: (v) => (/^\d+(kb|mb|gb|b)$/i.test(String(v)) ? null : "格式必须为如 1mb, 500kb 等"),
+    key: "auth.deviceRegistrationLimitEnabled", group: "auth", groupLabel: "认证与会话",
+    label: "启用设备注册限制", description: "限制每台设备历史注册账号数量，不影响已有账号登录",
+    type: "boolean", defaultValue: true, parse: v => parseBoolean(v,true),
   },
   {
-    key: "http.faultReportBodyLimit",
-    group: "http",
-    groupLabel: "HTTP限制",
-    label: "故障上报请求体上限",
-    description: "故障日志批量提交接口请求体解析上限",
-    type: "string",
-    defaultValue: "5mb",
-    adminEditable: true,
-    parse: (v) => String(v ?? "5mb").trim() || "5mb",
-    validate: (v) => (/^\d+(kb|mb|gb|b)$/i.test(String(v)) ? null : "格式必须为如 5mb, 10mb 等"),
+    key: "auth.deviceRegistrationMaxAccounts", group: "auth", groupLabel: "认证与会话",
+    label: "单设备最大注册账号数", description: "删除账号或设备记录不释放注册额度",
+    type: "number", defaultValue: 2, min: 1, max: 100,
+    parse: v => parseNumberInRange(v,1,100,2),
+    validate: v => typeof v === "number" && Number.isInteger(v) && v>=1 && v<=100 ? null : "必须为1至100的整数",
   },
 
   // 同步限制
@@ -405,194 +318,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 1 && v <= 10000 ? null : "必须在 1 到 10000 之间"),
   },
 
-  // 故障上报
-  {
-    key: "faultReports.maxLogsPerBatch",
-    group: "fault_reports",
-    groupLabel: "故障上报",
-    label: "单批次最大日志条数",
-    description: "单次故障上报请求包含的最大客户端日志条目数",
-    type: "number",
-    defaultValue: 300,
-    unit: "条",
-    min: 1,
-    max: 2000,
-    parse: (v) => parseNumberInRange(v, 1, 2000, 300),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 2000 ? null : "必须在 1 到 2000 之间"),
-  },
-
-  // 分享数据
-  {
-    key: "shares.maxRawJsonBytes",
-    group: "shares",
-    groupLabel: "分享数据",
-    label: "分享原始 JSON 最大大小",
-    description: "歌曲/歌单分享保存的原始 JSON 数据体积上限（字节）",
-    type: "number",
-    defaultValue: 65536,
-    unit: "字节",
-    min: 4096,
-    max: 1048576,
-    parse: (v) => parseNumberInRange(v, 4096, 1048576, 65536),
-    validate: (v) => (typeof v === "number" && v >= 4096 && v <= 1048576 ? null : "必须在 4KB 到 1MB 之间"),
-  },
-
-  // 听歌记录与片段
-  {
-    key: "listening.maxFragmentDurationMs",
-    group: "listening",
-    groupLabel: "听歌上报",
-    label: "单听歌片段最大允许时长",
-    description: "单次上报片段 [startedAtMs, endedAtMs) 允许的最大时间跨度（毫秒）",
-    type: "number",
-    defaultValue: 960000,
-    unit: "毫秒",
-    min: 60000,
-    max: 7200000,
-    parse: (v) => parseNumberInRange(v, 60000, 7200000, 960000),
-    validate: (v) => (typeof v === "number" && v >= 60000 && v <= 7200000 ? null : "必须在 1 分钟到 2 小时之间"),
-  },
-  {
-    key: "listening.maxFutureMs",
-    group: "listening",
-    groupLabel: "听歌上报",
-    label: "听歌时间戳未来容差",
-    description: "听歌片段结束时间允许超过服务端当前时间的最大容差（毫秒）",
-    type: "number",
-    defaultValue: 300000,
-    unit: "毫秒",
-    min: 0,
-    max: 3600000,
-    parse: (v) => parseNumberInRange(v, 0, 3600000, 300000),
-    validate: (v) => (typeof v === "number" && v >= 0 && v <= 3600000 ? null : "必须在 0 到 3600000 毫秒之间"),
-  },
-  {
-    key: "listening.maxFragmentsPerBatch",
-    group: "listening",
-    groupLabel: "听歌上报",
-    label: "单次批量上报最大片段数",
-    description: "客户端单次批量提交的最大听歌记录片段数量",
-    type: "number",
-    defaultValue: 200,
-    unit: "条",
-    min: 1,
-    max: 2000,
-    parse: (v) => parseNumberInRange(v, 1, 2000, 200),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 2000 ? null : "必须在 1 到 2000 之间"),
-  },
-
-  // 一起听房间
-  {
-    key: "listenTogether.minPeople",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "房间最小人数限制",
-    description: "创建一起听房间允许设置的最小人数上限",
-    type: "number",
-    defaultValue: 2,
-    unit: "人",
-    min: 2,
-    max: 100,
-    parse: (v) => parseNumberInRange(v, 2, 100, 2),
-    validate: (v) => (typeof v === "number" && v >= 2 && v <= 100 ? null : "必须在 2 到 100 之间"),
-  },
-  {
-    key: "listenTogether.defaultMaxPeople",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "创建房间默认人数上限",
-    description: "客户端未显式传参时房间默认最大人数",
-    type: "number",
-    defaultValue: 2,
-    unit: "人",
-    min: 2,
-    max: 100,
-    parse: (v) => parseNumberInRange(v, 2, 100, 2),
-    validate: (v) => (typeof v === "number" && v >= 2 && v <= 100 ? null : "必须在 2 到 100 之间"),
-  },
-  {
-    key: "listenTogether.maxPeopleLimit",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "房间允许最大人数上限",
-    description: "系统允许单个房间容纳的人数绝对上限（替代旧 listen_together_max_people）",
-    type: "number",
-    defaultValue: 8,
-    unit: "人",
-    min: 2,
-    max: 100,
-    parse: (v) => parseNumberInRange(v, 2, 100, 8),
-    validate: (v) => (typeof v === "number" && v >= 2 && v <= 100 ? null : "必须在 2 到 100 之间"),
-  },
-  {
-    key: "listenTogether.roomIdMinLength",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "房间号最小字符数",
-    description: "生成或输入房间号的最小长度",
-    type: "number",
-    defaultValue: 4,
-    min: 4,
-    max: 32,
-    parse: (v) => parseNumberInRange(v, 4, 32, 4),
-    validate: (v) => (typeof v === "number" && v >= 4 && v <= 32 ? null : "必须在 4 到 32 之间"),
-  },
-  {
-    key: "listenTogether.roomIdMaxLength",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "房间号最大字符数",
-    description: "生成或输入房间号的最大长度",
-    type: "number",
-    defaultValue: 8,
-    min: 4,
-    max: 32,
-    parse: (v) => parseNumberInRange(v, 4, 32, 8),
-    validate: (v) => (typeof v === "number" && v >= 4 && v <= 32 ? null : "必须在 4 到 32 之间"),
-  },
-  {
-    key: "listenTogether.roomIdDefaultLength",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "默认生成房间号长度",
-    description: "创建房间时默认随机生成的数字/字母长度",
-    type: "number",
-    defaultValue: 6,
-    min: 4,
-    max: 32,
-    parse: (v) => parseNumberInRange(v, 4, 32, 6),
-    validate: (v) => (typeof v === "number" && v >= 4 && v <= 32 ? null : "必须在 4 到 32 之间"),
-  },
-  {
-    key: "listenTogether.offlineGraceMs",
-    group: "listen_together",
-    groupLabel: "一起听",
-    label: "成员掉线宽限期",
-    description: "成员意外断开连接后保留房间席位的宽限时长（毫秒）",
-    type: "number",
-    defaultValue: 30000,
-    unit: "毫秒",
-    min: 0,
-    max: 600000,
-    parse: (v) => parseNumberInRange(v, 0, 600000, 30000),
-    validate: (v) => (typeof v === "number" && v >= 0 && v <= 600000 ? null : "必须在 0 到 600000 毫秒之间"),
-  },
-
   // 存储与七牛
-  {
-    key: "storage.releaseUploadTokenTtlSeconds",
-    group: "storage",
-    groupLabel: "七牛与存储",
-    label: "安装包上传凭证有效期",
-    description: "管理端上传安装包/更新文件时签发的 uploadToken 有效时长（秒）",
-    type: "number",
-    defaultValue: 3600,
-    unit: "秒",
-    min: 60,
-    max: 86400,
-    parse: (v) => parseNumberInRange(v, 60, 86400, 3600),
-    validate: (v) => (typeof v === "number" && v >= 60 && v <= 86400 ? null : "必须在 60 到 86400 秒之间"),
-  },
   {
     key: "storage.releaseDownloadUrlTtlSeconds",
     group: "storage",
@@ -622,20 +348,6 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 60 && v <= 86400 ? null : "必须在 60 到 86400 秒之间"),
   },
   {
-    key: "storage.cloudMusicMetadataUrlTtlSeconds",
-    group: "storage",
-    groupLabel: "七牛与存储",
-    label: "网盘音频元数据解析内部链接有效期",
-    description: "服务端直传校验和提取音频元数据时的临时私有 URL 有效时长（秒）",
-    type: "number",
-    defaultValue: 300,
-    unit: "秒",
-    min: 60,
-    max: 3600,
-    parse: (v) => parseNumberInRange(v, 60, 3600, 300),
-    validate: (v) => (typeof v === "number" && v >= 60 && v <= 3600 ? null : "必须在 60 到 3600 秒之间"),
-  },
-  {
     key: "storage.accountAvatarMaxBytes",
     group: "storage",
     groupLabel: "七牛与存储",
@@ -648,20 +360,6 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     max: 20971520,
     parse: (v) => parseNumberInRange(v, 1048576, 20971520, 5242880),
     validate: (v) => (typeof v === "number" && v >= 1048576 && v <= 20971520 ? null : "必须在 1MB 到 20MB 之间"),
-  },
-  {
-    key: "storage.releaseImageMaxBytes",
-    group: "storage",
-    groupLabel: "七牛与存储",
-    label: "版本发布图片最大大小",
-    description: "公告与发布相关图片文件的最大体积（字节）",
-    type: "number",
-    defaultValue: 10485760,
-    unit: "字节",
-    min: 1048576,
-    max: 52428800,
-    parse: (v) => parseNumberInRange(v, 1048576, 52428800, 10485760),
-    validate: (v) => (typeof v === "number" && v >= 1048576 && v <= 52428800 ? null : "必须在 1MB 到 50MB 之间"),
   },
   {
     key: "storage.cloudMusicAudioMaxBytes",
@@ -691,169 +389,8 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     parse: (v) => parseNumberInRange(v, 1048576, 52428800, 10485760),
     validate: (v) => (typeof v === "number" && v >= 1048576 && v <= 52428800 ? null : "必须在 1MB 到 50MB 之间"),
   },
-  {
-    key: "storage.cloudMusicLyricsMaxBytes",
-    group: "storage",
-    groupLabel: "七牛与存储",
-    label: "网盘歌词文件最大大小",
-    description: "网盘歌词 lrc 文件体积上限（字节）",
-    type: "number",
-    defaultValue: 2097152,
-    unit: "字节",
-    min: 1024,
-    max: 20971520,
-    parse: (v) => parseNumberInRange(v, 1024, 20971520, 2097152),
-    validate: (v) => (typeof v === "number" && v >= 1024 && v <= 20971520 ? null : "必须在 1KB 到 20MB 之间"),
-  },
 
-  // 公告校验
-  {
-    key: "announcement.maxBlocks",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "公告最大 Block 块数",
-    description: "单条公告包含的内容块最大数量",
-    type: "number",
-    defaultValue: 100,
-    min: 1,
-    max: 1000,
-    parse: (v) => parseNumberInRange(v, 1, 1000, 100),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 1000 ? null : "必须在 1 到 1000 之间"),
-  },
-  {
-    key: "announcement.maxTextLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "公告全文最大字符数",
-    description: "单条公告总文本长度上限",
-    type: "number",
-    defaultValue: 50000,
-    min: 1000,
-    max: 500000,
-    parse: (v) => parseNumberInRange(v, 1000, 500000, 50000),
-    validate: (v) => (typeof v === "number" && v >= 1000 && v <= 500000 ? null : "必须在 1000 到 500000 之间"),
-  },
-  {
-    key: "announcement.maxBlockTextLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "单 Block 最大文本字符数",
-    description: "公告中单块文本段落长度上限",
-    type: "number",
-    defaultValue: 10000,
-    min: 100,
-    max: 100000,
-    parse: (v) => parseNumberInRange(v, 100, 100000, 10000),
-    validate: (v) => (typeof v === "number" && v >= 100 && v <= 100000 ? null : "必须在 100 到 100000 之间"),
-  },
-  {
-    key: "announcement.maxCopyLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "单 Block 复制文本最大字符数",
-    description: "公告中包含的复制按钮文本长度上限",
-    type: "number",
-    defaultValue: 10000,
-    min: 100,
-    max: 100000,
-    parse: (v) => parseNumberInRange(v, 100, 100000, 10000),
-    validate: (v) => (typeof v === "number" && v >= 100 && v <= 100000 ? null : "必须在 100 到 100000 之间"),
-  },
-  {
-    key: "announcement.maxLabelLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "按钮 Label 最大字符数",
-    description: "公告中动作按钮文本长度上限",
-    type: "number",
-    defaultValue: 100,
-    min: 1,
-    max: 1000,
-    parse: (v) => parseNumberInRange(v, 1, 1000, 100),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 1000 ? null : "必须在 1 到 1000 之间"),
-  },
-  {
-    key: "announcement.maxAltLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "图片 Alt 最大字符数",
-    description: "公告图片描述文本长度上限",
-    type: "number",
-    defaultValue: 200,
-    min: 1,
-    max: 2000,
-    parse: (v) => parseNumberInRange(v, 1, 2000, 200),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 2000 ? null : "必须在 1 到 2000 之间"),
-  },
-  {
-    key: "announcement.maxFileIdLength",
-    group: "announcement",
-    groupLabel: "公告管理",
-    label: "文件 ID 最大字符数",
-    description: "公告关联图片文件 ID 字符串长度上限",
-    type: "number",
-    defaultValue: 120,
-    min: 1,
-    max: 1000,
-    parse: (v) => parseNumberInRange(v, 1, 1000, 120),
-    validate: (v) => (typeof v === "number" && v >= 1 && v <= 1000 ? null : "必须在 1 到 1000 之间"),
-  },
-  {
-    key: "songDownload.defaultDailyLimit",
-    group: "song_download",
-    groupLabel: "歌曲下载配额",
-    label: "默认每日下载上限",
-    description: "单个用户或游客设备的每日下载上限（北京时间 0 点刷新；-1 表示不限制）",
-    type: "number",
-    defaultValue: -1,
-    unit: "次",
-    min: -1,
-    max: 100000000,
-    parse: (v) => parseNumberInRange(v, -1, 100000000, -1),
-    validate: (v) => (typeof v === "number" && v >= -1 && v <= 100000000 ? null : "必须为 -1（不限制）或 0~100000000 的整数"),
-  },
-  {
-    key: "songDownload.defaultWeeklyLimit",
-    group: "song_download",
-    groupLabel: "歌曲下载配额",
-    label: "默认每周下载上限",
-    description: "单个用户或游客设备的每周下载上限（北京时间周一 0 点刷新；-1 表示不限制）",
-    type: "number",
-    defaultValue: -1,
-    unit: "次",
-    min: -1,
-    max: 100000000,
-    parse: (v) => parseNumberInRange(v, -1, 100000000, -1),
-    validate: (v) => (typeof v === "number" && v >= -1 && v <= 100000000 ? null : "必须为 -1（不限制）或 0~100000000 的整数"),
-  },
-  {
-    key: "songDownload.defaultMonthlyLimit",
-    group: "song_download",
-    groupLabel: "歌曲下载配额",
-    label: "默认每月下载上限",
-    description: "单个用户或游客设备的每月下载上限（北京时间每月 1 号 0 点刷新；-1 表示不限制）",
-    type: "number",
-    defaultValue: -1,
-    unit: "次",
-    min: -1,
-    max: 100000000,
-    parse: (v) => parseNumberInRange(v, -1, 100000000, -1),
-    validate: (v) => (typeof v === "number" && v >= -1 && v <= 100000000 ? null : "必须为 -1（不限制）或 0~100000000 的整数"),
-  },
-  {
-    key: "songDownload.defaultTotalLimit",
-    group: "song_download",
-    groupLabel: "歌曲下载配额",
-    label: "默认总下载上限（旧配置兼容）",
-    description: "历史兼容键；当前请优先配置下方游客档、大众档与 VIP 等级档",
-    type: "number",
-    defaultValue: 999999,
-    unit: "次",
-    min: -1,
-    max: 100000000,
-    parse: (v) => parseNumberInRange(v, -1, 100000000, 999999),
-    validate: (v) => (typeof v === "number" && v >= -1 && v <= 100000000 ? null : "必须为 -1（不限制）或 0~100000000 的整数"),
-  },
+  // 歌曲下载配额
   {
     key: "songDownload.guestDailyLimit",
     group: "song_download",
@@ -895,6 +432,55 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     max: 100000000,
     parse: (v) => parseNumberInRange(v, -1, 100000000, 30),
     validate: (v) => (typeof v === "number" && v >= -1 && v <= 100000000 ? null : "必须为 -1（不限制）或 0~100000000 的整数"),
+  },
+  {
+    key: "musicLinkLogs.retentionDays",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "取链日志保留天数",
+    type: "number",
+    defaultValue: 7,
+    adminVisible: false,
+    min: 1,
+    max: 90,
+    parse: (v) => parseNumberInRange(v, 1, 90, 7),
+    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 90 ? null : "保留天数必须为 1~90 的整数",
+  },
+  {
+    key: "songPlayback.nonVipQualityCount",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "非会员可用播放音质数量",
+    type: "number",
+    defaultValue: 1,
+    adminVisible: false,
+    min: 1,
+    max: 4,
+    parse: (v) => parseNumberInRange(v, 1, 4, 1),
+    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 4 ? null : "播放音质数量必须为 1~4 的整数",
+  },
+  {
+    key: "songPlayback.guestTotalLimit",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "游客播放次数",
+    type: "number",
+    defaultValue: 5,
+    adminVisible: false,
+    min: -1,
+    max: 100000000,
+    parse: (v) => parseNumberInRange(v, -1, 100000000, 5),
+    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= -1 && v <= 100000000 ? null : "游客播放次数必须是 -1~100000000 的整数",
+  },
+  {
+    key: "songPlayback.guestLimitMessage",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "游客播放次数耗尽提示",
+    type: "string",
+    defaultValue: "登录后可无限畅听，游客仅能播放{limit}首。",
+    adminVisible: false,
+    validate: (v) => typeof v === "string" && v.trim().length > 0 && v.length <= 500 ? null : "提示文案必须为 1~500 字符",
   },
   {
     key: "songDownload.guestTotalLimit",
@@ -992,6 +578,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     min: 1,
     max: 5000,
     adminVisible: false,
+    owner: "song-downloads",
     adminEditable: true,
     parse: (v) => parseNumberInRange(v, 1, 5000, 10),
     validate: (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5000 ? null : "必须为 1~5000 的整数"),
@@ -1005,6 +592,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     type: "json",
     defaultValue: { "1": 100 },
     adminVisible: false,
+    owner: "song-downloads",
     adminEditable: true,
     parse: (v) => {
       const result: Record<string, number> = { "1": 100 };
@@ -1058,6 +646,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     type: "boolean",
     defaultValue: true,
     adminVisible: false,
+    owner: "user-permissions",
     adminEditable: true,
     parse: (v) => (typeof v === "boolean" ? v : v === "false" || v === 0 || v === "0" ? false : Boolean(v ?? true)),
     validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
@@ -1071,6 +660,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     type: "string",
     defaultValue: "",
     adminVisible: false,
+    owner: "business-pages",
     adminEditable: true,
     parse: (v) => (typeof v === "string" ? v.trim().replace(/\/+$/, "") : ""),
     validate: (v) => {
@@ -1104,6 +694,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
       updatedAt: 0,
     },
     adminVisible: false,
+    owner: "business-pages",
     adminEditable: true,
     parse: (v) =>
       v && typeof v === "object" && !Array.isArray(v)
@@ -1133,6 +724,7 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
       ],
     },
     adminVisible: false,
+    owner: "checkin",
     adminEditable: true,
     parse: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as ConfigJsonValue) : {}),
     validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "签到配置必须是对象"),
@@ -1147,8 +739,13 @@ export function getConfigDefinition(key: string): ConfigDefinition | undefined {
   return DEFINITION_MAP.get(key);
 }
 
+export function isAdminExposedDefinition(def: ConfigDefinition): boolean {
+  return def.adminVisible !== false && !def.owner;
+}
+
 export function validateConfigBatch(
   changes: readonly { key: string; value: ConfigJsonValue }[],
+  definitionMap: ReadonlyMap<string, ConfigDefinition> = DEFINITION_MAP,
 ): { valid: boolean; error?: string; normalized: { key: string; value: ConfigJsonValue }[] } {
   const normalized: { key: string; value: ConfigJsonValue }[] = [];
   const keysSet = new Set<string>();
@@ -1159,7 +756,7 @@ export function validateConfigBatch(
     if (keysSet.has(key)) return { valid: false, error: `重复提交配置 key: ${key}`, normalized: [] };
     keysSet.add(key);
 
-    const def = DEFINITION_MAP.get(key);
+    const def = definitionMap.get(key);
     if (!def) {
       return { valid: false, error: `未知或不允许修改的配置 key: ${key}`, normalized: [] };
     }
@@ -1173,38 +770,6 @@ export function validateConfigBatch(
       if (err) return { valid: false, error: `配置 ${def.label} (${key}) 校验失败: ${err}`, normalized: [] };
     }
     normalized.push({ key, value: val });
-  }
-
-  // 跨字段联合校验 (Cross-field validation)
-  const map = new Map<string, ConfigJsonValue>(normalized.map((n) => [n.key, n.value]));
-  const minRoom = map.get("listenTogether.roomIdMinLength");
-  const maxRoom = map.get("listenTogether.roomIdMaxLength");
-  const defRoom = map.get("listenTogether.roomIdDefaultLength");
-  if (typeof minRoom === "number" && typeof maxRoom === "number" && minRoom > maxRoom) {
-    return { valid: false, error: "房间号最小长度不能大于最大长度", normalized: [] };
-  }
-  if (typeof defRoom === "number") {
-    if (typeof minRoom === "number" && defRoom < minRoom) {
-      return { valid: false, error: "房间号默认长度不能小于最小长度", normalized: [] };
-    }
-    if (typeof maxRoom === "number" && defRoom > maxRoom) {
-      return { valid: false, error: "房间号默认长度不能大于最大长度", normalized: [] };
-    }
-  }
-
-  const minPeople = map.get("listenTogether.minPeople");
-  const maxPeople = map.get("listenTogether.maxPeopleLimit");
-  const defPeople = map.get("listenTogether.defaultMaxPeople");
-  if (typeof minPeople === "number" && typeof maxPeople === "number" && minPeople > maxPeople) {
-    return { valid: false, error: "一起听最小人数限制不能大于最大人数限制", normalized: [] };
-  }
-  if (typeof defPeople === "number") {
-    if (typeof minPeople === "number" && defPeople < minPeople) {
-      return { valid: false, error: "默认人数上限不能小于最小人数限制", normalized: [] };
-    }
-    if (typeof maxPeople === "number" && defPeople > maxPeople) {
-      return { valid: false, error: "默认人数上限不能大于最大人数限制", normalized: [] };
-    }
   }
 
   return { valid: true, normalized };

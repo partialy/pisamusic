@@ -1,7 +1,7 @@
 <template>
   <AppModal :show="show" title="链接导入歌单" :icon="LinkOutline" :close-disabled="loading" @update:show="emit('update:show', $event)">
     <div class="playlist-link-import">
-      <p>粘贴网易云或酷狗的公开歌单链接，也可粘贴完整分享文案。</p>
+      <p>粘贴支持的公开歌单链接或完整分享文案。</p>
       <n-input v-model:value="text" type="textarea" placeholder="歌单链接或分享文案" :maxlength="16000" :autosize="{ minRows: 4, maxRows: 8 }" :disabled="loading" />
       <p v-if="error" role="alert" class="import-error">{{ error }}</p>
       <span class="import-hint">将打开在线歌单详情；不支持短链接。</span>
@@ -20,11 +20,16 @@ import { useRouter } from "vue-router";
 import { NButton, NInput } from "naive-ui";
 import { LinkOutline } from "@vicons/ionicons5";
 import AppModal from "@/components/common/AppModal.vue";
+import { parseMusicServicePlaylistLink } from "@/playlist/musicServicePlaylistLink";
+import { cacheParsedPlaylist } from "@/playlist/parsedPlaylistSnapshot";
+import { captureLibraryRevision, isCurrentLibraryRevision } from "@/utils/libraryIdentity";
+import { useRuntimeConfigStore } from "@/store";
 import { parsePlaylistShareLink } from "@/utils/playlistShareLinkParser";
 
 const props = defineProps<{ show: boolean }>();
 const emit = defineEmits<{ (event: "update:show", value: boolean): void }>();
 const router = useRouter();
+const runtimeConfig = useRuntimeConfigStore();
 const text = ref("");
 const error = ref("");
 const loading = ref(false);
@@ -39,12 +44,18 @@ async function paste() {
 async function openPlaylist() {
   if (loading.value) return;
   const link = parsePlaylistShareLink(text.value);
-  if (!link) { error.value = "未找到有效的网易云或酷狗公开歌单链接。"; return; }
+  const online = link ? null : parseMusicServicePlaylistLink(text.value);
+  if (!link && (!online || !runtimeConfig.can(online.source, "playlistParse"))) { error.value = "未找到已启用音源的公开歌单链接"; return; }
   loading.value = true;
   error.value = "";
   try {
-    const failure = await router.push({ path: "/playlist/detail", query: { id: link.id, origin: link.source } });
-    if (failure && router.currentRoute.value.query.id !== link.id) throw new Error("导航失败，请重试。");
+    const revision = await captureLibraryRevision();
+    const parsed = online ? await window.electronAPI.parseOnlinePlaylist(online) : null;
+    if (!isCurrentLibraryRevision(revision) || !props.show) return;
+    if (parsed) cacheParsedPlaylist(parsed.playlist, parsed.songs);
+    const target = parsed?.playlist ?? link!;
+    const failure = await router.push({ path: "/playlist/detail", query: { id: target.id, origin: target.source } });
+    if (failure && router.currentRoute.value.query.id !== target.id) throw new Error("导航失败，请重试。");
     emit("update:show", false);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "打开歌单失败，请重试。";

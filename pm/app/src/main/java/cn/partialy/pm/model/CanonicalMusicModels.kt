@@ -74,6 +74,8 @@ fun SongType.toCanonicalSource(): String = when (this) {
     SongType.FIVESING -> "fivesing"
     SongType.BILIBILI -> "bilibili"
     SongType.APPLE -> "apple"
+    SongType.JAMENDO -> "jamendo"
+    SongType.JOOX -> "joox"
     SongType.CLOUD -> "cloud"
     SongType.LOCAL -> "local"
 }
@@ -89,6 +91,8 @@ fun SongType.Companion.fromCanonicalSource(source: String): SongType =
         "fivesing" -> SongType.FIVESING
         "bilibili" -> SongType.BILIBILI
         "apple" -> SongType.APPLE
+        "jamendo" -> SongType.JAMENDO
+        "joox" -> SongType.JOOX
         "cloud" -> SongType.CLOUD
         "local" -> SongType.LOCAL
         else -> SongType.KG
@@ -99,13 +103,14 @@ fun CollectedPlaylistType.toCanonicalSource(): String =
         CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> "wy"
         CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> "kg"
         CollectedPlaylistType.LOCAL -> "local"
+        else -> name.lowercase(java.util.Locale.ROOT)
     }
 
 fun CollectedPlaylistType.Companion.fromCanonicalSource(source: String): CollectedPlaylistType =
     when (source.trim().lowercase()) {
         "wy" -> CollectedPlaylistType.WY
         "local" -> CollectedPlaylistType.LOCAL
-        else -> CollectedPlaylistType.KG
+        else -> CollectedPlaylistType.entries.firstOrNull { it.name.equals(source.trim(), ignoreCase = true) } ?: CollectedPlaylistType.KG
     }
 
 fun SongInfo.toCanonicalSong(): CanonicalSong =

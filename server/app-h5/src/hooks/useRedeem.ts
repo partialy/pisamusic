@@ -5,6 +5,33 @@ import { fetchDynamicConfig } from "../utils/dynamicConfig";
 
 type RedeemResult = { rewardType: "vip" | "extra_downloads"; rewardAmount: number };
 
+let cachedRedeemRuleHtml: string | null = null;
+let inflightRedeemRule: Promise<string | null> | null = null;
+
+async function readRedeemRuleHtml(): Promise<string | null> {
+  if (cachedRedeemRuleHtml !== null) {
+    return cachedRedeemRuleHtml;
+  }
+  if (inflightRedeemRule) {
+    return inflightRedeemRule;
+  }
+  // 模块级单飞请求不绑定单次挂载的 AbortSignal，避免 StrictMode / 重挂载误中止共享 Promise。
+  const task = fetchDynamicConfig("redeem_rule", "html").then((html) => {
+    if (typeof html === "string") {
+      cachedRedeemRuleHtml = html;
+    }
+    return html;
+  });
+  inflightRedeemRule = task;
+  try {
+    return await task;
+  } finally {
+    if (inflightRedeemRule === task) {
+      inflightRedeemRule = null;
+    }
+  }
+}
+
 export function useRedeem() {
   const { isPreview, profile: preview } = useAdminPreviewContext();
   const [profile, setProfile] = useState<HostUserProfile | null>(null);
@@ -15,24 +42,26 @@ export function useRedeem() {
   const [message, setMessage] = useState<{ success: boolean; text: string } | null>(null);
   const busy = useRef(false);
 
-  const refreshProfile = useCallback(async () => {
-    if (!isPreview) setProfile(await getHostUserProfile());
+  const refreshProfile = useCallback(async (forceRefresh = false) => {
+    if (!isPreview) setProfile(await getHostUserProfile(forceRefresh));
   }, [isPreview]);
 
   useEffect(() => {
-    const onAuthChanged = () => { setMessage(null); void refreshProfile(); };
+    const onAuthChanged = () => { setMessage(null); void refreshProfile(true); };
     void refreshProfile();
     window.addEventListener("pmAuthChanged", onAuthChanged);
     return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
   }, [refreshProfile]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchDynamicConfig("redeem_rule", "html", controller.signal)
-      .then((html) => { if (!controller.signal.aborted) setRules(html ?? ""); })
+    let active = true;
+    void readRedeemRuleHtml()
+      .then((html) => { if (active) setRules(html ?? ""); })
       .catch(() => {})
-      .finally(() => { if (!controller.signal.aborted) setRulesLoading(false); });
-    return () => controller.abort();
+      .finally(() => { if (active) setRulesLoading(false); });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isLoggedIn = isPreview ? preview.isLoggedIn : Boolean(profile?.isLoggedIn);
@@ -43,7 +72,7 @@ export function useRedeem() {
     const trimmed = code.trim();
     if (!trimmed || busy.current) return;
     if (!isLoggedIn) {
-      if (isPreview || !requestHostLogin()) setMessage({ success: false, text: "请先登录账号" });
+      if (isPreview || !await requestHostLogin()) setMessage({ success: false, text: "请先登录账号" });
       return;
     }
     if (isPreview) {

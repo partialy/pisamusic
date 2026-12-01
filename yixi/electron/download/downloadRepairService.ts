@@ -45,11 +45,12 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
         lyrics = await readFile(actual.canonicalPath, "utf8"); if (lyrics.trim()) break;
       }
       if (!lyrics) {
-        const fetched = file.source === "kg" || file.source === "wy"
+        const fetched = file.source === "kg" || file.source === "wy" || file.source === "kw" || file.source === "qq" || file.source === "soda" || file.source === "migu" || file.source === "fivesing" || file.source === "joox"
           ? await fetchLyrics({
               source: file.source,
               id: file.songId,
               hash: String(file.payload.urlParam || ""),
+              musicServiceExtra: file.payload.musicServiceExtra,
             }).catch(() => ({ krc: "", lrc: "" }))
           : { krc: "", lrc: "" };
         lyrics = buildDownloadLyrics(file.source, fetched, {

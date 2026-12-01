@@ -1,0 +1,27 @@
+# 服务端定时任务
+
+所有接口使用 Admin JWT，响应采用统一 ok/fail 结构，禁止缓存。媒体链接加密持久化，查询不返回原链接及密文。
+
+| Method | 路径（/api/admin/scheduled-tasks） | 参数 |
+|---|---|---|
+| GET | / | offset、limit |
+| POST | / | 见下方任务参数 |
+| GET | /:id | 无，返回 task、session |
+| GET | /:id/runs | offset、limit |
+| POST | /:id/control | revision、action（run/pause/resume/stop） |
+
+列表及日志返回 `{list,total,offset,limit,hasMore}`。任务状态 waiting/running/paused/completed/failed/stopped。任务已变化时返回 409。停止后不能恢复；暂停可恢复。单账号只允许一个有效刷新任务。手动刷新 API 提交一次性任务，若已有周期任务则安排立即执行；返回 success 表示已排队或已有执行，不表示上游刷新成功。音源凭据页使用 taskRevision/runId 查询最终结果。
+
+## 创建任务
+
+公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。周期 1 小时至 30 天。
+
+LINK_HEALTH_CHECK 指定 source、intervalMs（5 秒至 24 小时）。提供 url 则直接探测该媒体链接；否则提供 songId、variant、quality，必要时传 extra 或指定 credentialId（KG/WY/QQ）。回源只在会话初始化时进行，不使用业务缓存或下载配额；初始化完成后持久化同一原始链接。
+
+## 生命周期及报告
+
+Server 每秒扫描，默认每实例最多 3 个执行任务；任务租约 30 秒，续期 5 秒，过期可恢复。维护期间中止调度，恢复时不补跑历史周期。普通刷新日志保留 30 天；探测报告及执行历史保留。定时刷新使用账号版本及任务租约保护，失败保留原 Cookie。
+
+媒体探测使用受信任域名、连接阶段 DNS 校验、GET Range 和媒体 Content-Type。明确 HTTP 不可用（401/403/404/410）结束会话；暂时异常每 10 秒复检，连续 3 次异常结束。不可用不等于精确过期。报告记录取链/首次检测、最后成功、当前失败区间、结束时间、计数和探测空窗。手动 URL 的真实签发时间未知，仅能报告观察到的有效时间下限。普通任务执行日志不返回原始 URL、Cookie 或网关密钥；刷新原始响应作为加密历史存储，仅通过音源凭据专用接口主动查看。
+
+部署须配置 MUSIC_CREDENTIALS_KEY。当前实库 MySQL 5.7 升级和真实 KG/WY 平台响应仍需联调验收。

@@ -21,6 +21,8 @@ export default {
     },
   ],
   win: {
+    // 直接使用预生成的 ICO；PNG 源带异常元数据时转换出的图标资源 Windows 无法加载
+    icon: "public/icon.ico",
     target: ["nsis"],
     artifactName: "${productName} Setup ${version}.${ext}",
   },

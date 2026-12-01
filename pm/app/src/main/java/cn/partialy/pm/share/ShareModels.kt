@@ -64,7 +64,7 @@ class ShareApiException(
 fun CanonicalSong.toShareCreateRequest(): ShareCreateRequest =
     ShareCreateRequest(
         type = ShareType.SONG.wireValue,
-        rawJson = copy(),
+        rawJson = copy(name = name.ifBlank { "\u672a\u77e5\u6b4c\u66f2" }, singer = singer.ifBlank { "\u672a\u77e5\u6b4c\u624b" }),
     )
 
 fun CanonicalPlaylist.toShareCreateRequest(): ShareCreateRequest =

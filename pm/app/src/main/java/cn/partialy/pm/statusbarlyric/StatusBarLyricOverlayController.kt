@@ -11,6 +11,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.utils.LyricDisplayPrefs
@@ -34,6 +36,7 @@ class StatusBarLyricOverlayController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicController: MusicController,
     private val lyricRepository: LyricRepository,
+    private val matches: LocalLyricMatchRepository,
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var scope: CoroutineScope? = null
@@ -102,12 +105,15 @@ class StatusBarLyricOverlayController @Inject constructor(
     private fun observePlayback() {
         val activeScope = scope ?: return
         activeScope.launch {
-            musicController.currentSong
-                .distinctUntilChanged { old, new -> songKey(old) == songKey(new) }
-                .collectLatest { song ->
-                    latestSongKey = songKey(song)
-                    latestLines = emptyList()
-                    removeOverlay()
+            combine(musicController.currentSong, matches.versions) { song, _ -> song to matches.version(song) }
+                .distinctUntilChanged { old, new -> songKey(old.first) == songKey(new.first) && old.second == new.second }
+                .collectLatest { (song, _) ->
+                    if (latestSongKey != songKey(song)) {
+                        latestSongKey = songKey(song)
+                        latestLines = emptyList()
+                        removeOverlay()
+                    }
+                    loadJob?.cancel()
                     if (song != null) loadLyrics(song)
                 }
         }
@@ -128,6 +134,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         loadJob = activeScope.launch {
             val key = songKey(song)
             val content = withContext(Dispatchers.IO) { lyricRepository.loadLyrics(song) }
+            ensureActive()
             if (key != latestSongKey) return@launch
             latestLines = if (content.hasLyrics) content.lines else emptyList()
             render()
@@ -140,7 +147,12 @@ class StatusBarLyricOverlayController @Inject constructor(
             return
         }
 
-        val current = LyricParser.findCurrentLine(latestLines, latestPositionMs)
+        val effectivePositionMs = if (latestPlaying) {
+            musicController.currentSmoothPositionMs()
+        } else {
+            latestPositionMs
+        }
+        val current = LyricParser.findCurrentLine(latestLines, effectivePositionMs)
         val shouldShowLiveLyric = (config.enabled || settingsPreviewActive) &&
             latestPlaying &&
             current != null &&
@@ -155,7 +167,7 @@ class StatusBarLyricOverlayController @Inject constructor(
                 config = config,
                 index = current.index,
                 line = current.line,
-                positionMs = latestPositionMs,
+                positionMs = effectivePositionMs,
                 useWordProgress = useWordProgress,
                 lineProgress = current.progress,
                 elapsedMs = current.elapsedMs,

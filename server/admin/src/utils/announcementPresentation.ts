@@ -1,8 +1,8 @@
+import { describeAction, parseAction } from "../shared/pmAction/protocol";
 import type {
   Announcement,
   AnnouncementColor,
   AnnouncementColorPreset,
-  AnnouncementPage,
   AnnouncementPlatform,
   AnnouncementVersionRule,
 } from "../types/config";
@@ -16,18 +16,12 @@ export const announcementColors: Array<{ label: string; value: AnnouncementColor
   { label: "危险", value: "danger", hex: "#e11d48" },
 ];
 
-export const announcementPageLabels: Record<AnnouncementPage, string> = {
-  discover: "发现",
-  settings: "设置",
-};
-
 export const announcementPlatformLabels: Record<AnnouncementPlatform, string> = {
   all: "全部平台",
   mobile: "手机端",
   pc: "PC 端",
 };
 
-export const announcementPageOptions = Object.entries(announcementPageLabels).map(([value, label]) => ({ value, label }));
 export const announcementPlatformOptions = Object.entries(announcementPlatformLabels).map(([value, label]) => ({ value, label }));
 
 export function announcementColorHex(color: AnnouncementColor): string {
@@ -53,10 +47,7 @@ export function describeAnnouncementVersion(rule?: AnnouncementVersionRule): str
 }
 
 export function describeAnnouncementGoto(announcement: Announcement): string | undefined {
-  if (!announcement.showGotoButton) return;
-  const action = announcement.gotoAction;
-  if (!action) return announcement.gotoUrl ? `打开链接 · ${announcement.gotoUrl}` : undefined;
-  if (action.type === "page") return `App 页面 · ${announcementPageLabels[action.page]}`;
-  if (action.openMode === "browser") return `系统浏览器 · ${action.url}`;
-  return `应用内网页（${action.showHeaderBar === false ? "隐藏" : "显示"}顶栏） · ${action.url}`;
+  if (!announcement.showGotoButton || !announcement.gotoAction) return;
+  const action=parseAction(announcement.gotoAction.default);
+  return describeAction(action);
 }

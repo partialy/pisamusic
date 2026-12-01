@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchHostDownloadQuota,
   getHostUserProfile,
@@ -59,31 +59,26 @@ function buildPreviewQuota(sim: SimulatedUserProfile): DownloadQuotaSnapshot {
   };
 }
 
-export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
-  const autoPromptLogin = options?.autoPromptLogin ?? true;
+export function useQuotaQuery() {
+  // Login is an explicit user action; never launch it during a data refresh.
   const { isPreview, profile: previewSim } = useAdminPreviewContext();
 
   const [hostProfile, setHostProfile] = useState<HostUserProfile | null>(null);
   const [hostQuota, setHostQuota] = useState<DownloadQuotaSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(() => !isPreview);
   const [errorMsg, setErrorMsg] = useState<string>("");
-  const autoLoginTriggeredRef = useRef(false);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (forceProfileRefresh = false) => {
     if (isPreview) return;
     setLoading(true);
     setErrorMsg("");
 
-    const profile = await getHostUserProfile();
+    const profile = await getHostUserProfile(forceProfileRefresh);
     setHostProfile(profile);
 
     if (!profile || !profile.isLoggedIn) {
       setHostQuota(null);
       setLoading(false);
-      if (autoPromptLogin && !autoLoginTriggeredRef.current) {
-        autoLoginTriggeredRef.current = true;
-        requestHostLogin();
-      }
       return;
     }
 
@@ -95,7 +90,7 @@ export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [isPreview, autoPromptLogin]);
+  }, [isPreview]);
 
   useEffect(() => {
     if (isPreview) {
@@ -103,16 +98,24 @@ export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
       setErrorMsg("");
       return;
     }
-    void reload();
+    void reload(false);
   }, [isPreview, reload]);
 
   useEffect(() => {
     if (isPreview) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAuthChanged = () => {
-      void reload();
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void reload(true);
+      }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
-    return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("pmAuthChanged", onAuthChanged);
+    };
   }, [isPreview, reload]);
 
   const activeProfile = useMemo(
@@ -152,7 +155,7 @@ export function useQuotaQuery(options?: { autoPromptLogin?: boolean }) {
     maskedContact,
     loading,
     errorMsg,
-    reload,
+    reload: () => reload(true),
     triggerLogin: requestHostLogin,
   };
 }

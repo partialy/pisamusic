@@ -1,3 +1,4 @@
+import { definition, parseAction } from "../../shared/pmAction/protocol";
 import { Button, Modal, Space, Tag, Typography, message } from "antd";
 import { CopyOutlined, LinkOutlined, NotificationOutlined } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
@@ -5,7 +6,6 @@ import { ModalTitle } from "../ui/ModalTitle";
 import type { Announcement, AnnouncementContent } from "../../types/config";
 import {
   announcementColorHex,
-  announcementPageLabels,
   announcementPlatformLabels,
   describeAnnouncementGoto,
   describeAnnouncementVersion,
@@ -23,15 +23,6 @@ function blockCount(content: AnnouncementContent): string {
   const images = content.blocks.filter((block) => block.type === "image").length;
   const highlights = content.blocks.filter((block) => block.type === "highlight").length;
   return `${content.blocks.length} 个内容块${images ? ` · ${images} 张图片` : ""}${highlights ? ` · ${highlights} 个高亮` : ""}`;
-}
-
-async function copyText(value: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    message.success("已复制");
-  } catch {
-    message.error("复制失败，请检查浏览器权限");
-  }
 }
 
 export default function AnnouncementPreviewModal({ announcement, open, onClose }: Props) {
@@ -91,22 +82,20 @@ export default function AnnouncementPreviewModal({ announcement, open, onClose }
                   )}
                 </span>;
               }
-              const action = block.action;
+              const action = block.action ? parseAction(block.action.default) : null;
               return (
                 <span
                   key={index}
-                  className={`font-medium ${action.type !== "none" ? "cursor-pointer underline decoration-1 underline-offset-2" : ""}`}
+                  className={`font-medium ${action ? "cursor-pointer underline decoration-1 underline-offset-2" : ""}`}
                   style={{ color: announcementColorHex(block.color) }}
-                  title={action.type === "page" ? announcementPageLabels[action.page] : action.type !== "none" ? action.label : undefined}
+                  title={block.actionLabel ?? (action ? definition(action.operation).label : undefined)}
                   onClick={() => {
-                    if (action.type === "copy") void copyText(action.value);
-                    else if (action.type === "page") message.info(`打开 App ${announcementPageLabels[action.page]}页`);
-                    else if (action.type !== "none") message.info("预览模式不会打开跳转地址");
+                    if(action)message.info("预览："+definition(action.operation).label);
                   }}
                 >
                   {block.text}
-                  {action.type === "copy" && <CopyOutlined className="ml-1 text-xs" />}
-                  {(action.type === "url" || action.type === "page") && <LinkOutlined className="ml-1 text-xs" />}
+                  {action?.operation === "copy_text" && <CopyOutlined className="ml-1 text-xs" />}
+                  {(action?.operation === "open_url" || action?.operation === "open_page") && <LinkOutlined className="ml-1 text-xs" />}
                 </span>
               );
             })}

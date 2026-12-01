@@ -1,3 +1,4 @@
+import { parseBinding, parseAction, selectAction, supportsPlatform } from "../../action/protocol";
 import type { AnnouncementAction, AnnouncementBlock, AnnouncementContent } from "@/types/announcement";
 
 export type { Announcement, AnnouncementBlock } from "@/types/announcement";
@@ -18,32 +19,19 @@ function isAnnouncementColor(value: unknown): value is string {
   return typeof value === "string" && (Object.prototype.hasOwnProperty.call(COLOR_MAP, value) || HEX_COLOR.test(value));
 }
 const HTTPS_URL = /^https:\/\/[^\s]+$/i;
-const PISA_PROTOCOL = /^pisamusic:\/\/[A-Za-z0-9][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parseAnnouncementAction(value: unknown): AnnouncementAction {
-  if (!isRecord(value) || value.type === "none" || value.type === undefined) return { type: "none" };
-  const label = typeof value.label === "string" ? value.label : "打开";
-  if (value.type === "copy" && typeof value.value === "string") return { type: "copy", label, value: value.value };
-  if (value.type === "url" && typeof value.url === "string" && HTTPS_URL.test(value.url)) {
-    return {
-      type: "url",
-      label,
-      url: value.url,
-      openMode: value.openMode === "browser" ? "browser" : "app",
-      ...(typeof value.showHeaderBar === "boolean" ? { showHeaderBar: value.showHeaderBar } : {}),
-    };
-  }
-  if (value.type === "page" && (value.page === "discover" || value.page === "settings")) {
-    return { type: "page", label, page: value.page };
-  }
-  if (value.type === "protocol" && typeof value.value === "string" && PISA_PROTOCOL.test(value.value)) {
-    return { type: "protocol", label, value: value.value };
-  }
-  return { type: "none" };
+  try {
+    const binding=parseBinding(value);
+    return supportsPlatform(parseAction(selectAction(binding,"desktop")),"desktop") ? binding : null;
+  } catch { return null; }
+}
+export function announcementOperation(value: AnnouncementAction | undefined): string | undefined {
+  try { return value ? parseAction(selectAction(value,"desktop")).operation : undefined; } catch { return undefined; }
 }
 
 function parseBlock(value: unknown): AnnouncementBlock | null {
@@ -68,17 +56,17 @@ function parseBlock(value: unknown): AnnouncementBlock | null {
   if (value.type === "highlight" && typeof value.text === "string" && value.text.length > 0 && typeof value.color === "string") {
     const color = LEGACY_HIGHLIGHT_COLOR.test(value.color) ? "neutral" : value.color;
     if (!isAnnouncementColor(color)) return null;
-    return { type: "highlight", color, text: value.text, action: parseAnnouncementAction(value.action) };
+    return { type: "highlight", color, text: value.text, action: parseAnnouncementAction(value.action), ...(typeof value.actionLabel === "string" ? {actionLabel:value.actionLabel} : {}) };
   }
   return null;
 }
 
 export function normalizeAnnouncementContent(value: unknown): AnnouncementContent {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.blocks)) {
-    return { schemaVersion: 1, blocks: [{ type: "text", text: "暂无公告" }] };
+  if (!isRecord(value) || value.schemaVersion !== 2 || !Array.isArray(value.blocks)) {
+    return { schemaVersion: 2, blocks: [{ type: "text", text: "暂无公告" }] };
   }
   const blocks = value.blocks.map(parseBlock).filter((block): block is AnnouncementBlock => block !== null);
-  return { schemaVersion: 1, blocks: blocks.length > 0 ? blocks : [{ type: "text", text: "暂无公告" }] };
+  return { schemaVersion: 2, blocks: blocks.length > 0 ? blocks : [{ type: "text", text: "暂无公告" }] };
 }
 
 export function getAnnouncementPreview(content: AnnouncementContent): string {

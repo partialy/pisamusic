@@ -4,6 +4,8 @@
 
 ## 账号、权益与同步
 
+- 注册、密码/验证码登录、验证码发送及重置密码统一携带可信 Device Token；新账号含验证码自动注册按平台与指纹限制，既有账号登录不受注册数量影响。用户设备关系和注册历史独立；验证码全用途共享用户/设备/IP/联系人双窗口，HTTP 429 返回 retryAfterSeconds，客户端使用 nextSendAt / retryAfterSeconds 倒计时。详见 [账号防刷契约](../server/apidoc/user/authGuard.md)。
+
 - PM 和 yixi 系统账号登录入口异步读取 [`login_page_notice`](../server/apidoc/config/getDynamicConfig.md#登录通知)。两端提取首条有效 `title="1"` 条目作为左上角标题，正文最多展示三行，溢出区域可滚动。无有效通知时隐藏该区域。
 
 - Server管理员与用户JWT均绑定当前数据库的 `installationId`。独立安装的数据库隔离登录态，完整复制保留源身份；升级前不带该字段的旧token需要重新登录，用户DTO与同步协议不变。未安装或复制未完成时业务HTTP/Socket返回不可用，安装流程仅由Admin处理，见[首次安装](../server/apidoc/system/setup.md)。
@@ -32,6 +34,8 @@
 
 ## 发现页与业务 H5
 
+- PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放；新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 同源注册路由和 Manifest，Admin 支持枚举选择和手动填写；Manifest 不自动授权，已有接口不迁移。H5 页面 Manifest v2 的 `apiCalls` 登记实际调用的精确方法、路径及固定查询限制；Admin「业务页面 → 查看接口」用 Server 清单确定推荐鉴权，使用版本化白名单保存机制快捷授权当前正式 HTTPS 业务域名。
+
 - Admin 通过「系统配置 → 发现页配置」保存页面 URL，业务 H5 与「运营与发布 → 业务页面」保存的 origin 对齐。未配置业务域名时，官方站点下的 `/h5` 可作为默认业务来源。
 - [发现页接口](../server/apidoc/config/getDiscover.md)通过 `businessH5` 标识可接宿主的配置。PM 用来源限定的 WebMessage 通道，yixi 用桌面 WebHost。普通网页和本地模板沿用发现页各自的加载路径。生产客户端仅给 HTTPS 业务页面提供桥接。
 
@@ -45,7 +49,7 @@
 ## 发布、更新与云盘
 
 - PM 音源能力与取链路由由 Admin 音源配置发布，下发 `bootstrap.musicSources`，并从同一配置生成旧 `bootstrap.endpoints` 和 `bootstrap.musicService.enabledSources`。W（原接口）与 WN（music-service）分别请求搜索，歌曲身份共用 `kw`，播放和下载统一由 WN 取链。PM 使用每源 `trialLabel` 和 `musicSources.qualities` 展示试运行标签及音质。旧客户端可忽略新增字段。新下载在配额事务中先校验音源能力，已受理批次保持幂等。[启动配置协议](../server/apidoc/config/getBootstrap.md)。
-- Android 和 PC 按 `musicLinkProxy` 使用新版播放代理，按 `musicLinkDownload` 预检新下载任务。两种用途共享媒体地址缓存。下载首次发放成功扣次，同任务续传复用授权，旧任务继续走 `/acquire`。见[取链代理](../server/apidoc/music/playbackProxy.md)。
+- Android 和 PC 播放及下载统一走 Server 取链代理，共享媒体地址缓存。每次成功下载取链均独立扣次（含重签、同任务与缓存命中）；预检不扣次，旧本地任务缺批次时重新预检。不保留旧接口及直连回退。见[取链代理](../server/apidoc/music/playbackProxy.md)。
 - 官网发布信息支持 Android / PC 双端配置，推荐接口为 `GET /api/config/releases`；旧 `GET /api/config/check-update` 必须保持 Android 更新信息兼容，不要改成多端结构。
 - PC 自动升级使用 `electron-updater` 的 generic feed，服务端公开 `/api/config/desktop-updates/win32/x64/latest.yml` 和同目录文件下载入口；自动更新资源统一存储在 `file_records` 表，由后台上传 `latest.yml`、安装包 EXE 和可选 blockmap 后启用，不要手写 `latest.yml`。
 - Android 首页第二个 Tab 固定为“云盘”，PC 桌面端左侧导航在“收藏”与“我的”之间固定为“云盘”Tab；双端均通过外层 `server` 的 `/api/cloud-music/*` 浏览、搜索和播放独立 `cloud` 音源；列表分页固定每页 20 条，音质只有 `cloud:default`。`active` 可播放，`disabled` 只允许搜索和查看；客户端实际播放、切歌和下载前即时获取签名 URL，不把临时 URL 写入收藏、歌单、分享、播放状态或持久缓存。云盘歌曲支持一起听，使用 `source=cloud` 与稳定 UUID 作为歌曲身份，各设备独立签发播放地址，房间歌曲及队列不得携带临时播放 URL 或本地路径；LOCAL 音源仍禁止一起听。
@@ -74,7 +78,25 @@
 
 ## 歌曲下载统计与配额
 
-- 服务端 `POST /api/song-downloads/acquire` 与 `GET /api/song-downloads/quota` 均要求有效 `x-pm-device-token`（`401` 不降级）；已登录账号（`Authorization`）以 `user` 为主体跨端共享配额，未登录游客以 `device`（`<kind>:<deviceId>`）为主体独立配额。
+- 服务端 `POST /api/song-downloads/v2/prepare` 与 `GET /api/song-downloads/quota` 均要求有效 `x-pm-device-token`（`401` 不降级）；已登录账号（`Authorization`）以 `user` 为主体跨端共享配额，未登录游客以 `device`（`<kind>:<deviceId>`）为主体独立配额。
 - 配额按北京时间（`Asia/Shanghai` UTC+8）计算：每日 00:00、每周一 00:00、每月 1 日 00:00 刷新周期计数，总次数不重置；四档优先级为 `账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`，并支持注册赠送及兑换码获得的永久额外次数 `extraRemaining`（常规不足时自动拼额度抵扣，且不计入日/周/月/总已用）。`PublicUser.vipLevel` 仅用于客户端内部本地权益校验（如单次批量下载上限），客户端 UI 仍禁止展示 VIP 等级名称或推销标识。
-- 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端 `/api/song-downloads/acquire` 不做批量上限硬拦截以平滑兼容旧客户端。
-- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/acquire`（携带 `clientBatchId` 幂等）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
+- 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
+- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
+
+## 评论富媒体契约（2026-11-30）
+
+- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 和评论 IPC 契约不变。
+- WY 主列表通过现有带 Cookie 签名请求通道，在本地 WY Cookie 基础上覆盖临时 os=android、appver=9.6.22；未登录仍发送两个版本字段。不回写 Set-Cookie，不把登录凭据放 query；其他评论请求沿用原匿名通道。
+- 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
+- 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
+
+- 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
+
+- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。
+
+- QQ 歌词专用接口 POST /api/v1/lib/song/lyric/qq 仅接受 qq 音源，保留原通用接口。结构化 data 为 format（qrc/lrc）、original、romanization、translation；PM/Yixi 各自独立解析，统一毫秒绝对字块时间，副轨缺失为空，现有副歌词对齐与显示设置复用。上线先升级 Music Service Go + Node，再升级双端；旧服务 404/501 时保守解析混合逐字 LRC，仅展示原文，不猜测音译与翻译。
+
+## 多音源分享与一起听补充（2026-12-01）
+
+- 已实现在线播放的 13 个音源（kg/wy/kw/cloud/qq/soda/migu/qianqian/fivesing/bilibili/apple/jamendo/joox）支持单曲分享及一起听，试运行不构成禁止理由。Spotify 暂无实际取链实现，LOCAL 继续排除；单曲分享不依赖 SHARE 配置，旧歌单分享逻辑保留。Admin 接入状态仅展示，不增加一起听开关。
+- 一起听 `ListenTogetherSong.musicServiceExtra` 为可选字段，仅咪咕保留 `content_id/resource_type/format_type/copyright_id/song_id/album_id`，合法值为 1~191 个字母数字下划线或连字符；各设备独立获取 URL，room/queue 不携带真实播放 URL、本地路径及账号凭据。原 source:id 身份、transitionId、队列代次和权限规则不变。需要 Server 与双端共同升级，旧客户端不保证识别新增来源。

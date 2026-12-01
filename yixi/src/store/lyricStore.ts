@@ -179,7 +179,7 @@ export const useLyricStore = defineStore("lyric", {
       let wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
       let lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
 
-      if (song.source === "wy") {
+      if (song.source === "wy" || song.source === "qq") {
         const yrcTrans = lyric.ytlrc || lyric.tlyric || "";
         const yrcRoma = lyric.yromalrc || lyric.romalrc || "";
         const lrcTrans = lyric.tlyric || lyric.ytlrc || "";
@@ -300,6 +300,8 @@ function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyric
   if (source === "kg") return "krc";
   if (source === "wy") return "yrc";
   if (source === "cloud" || source === "local") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
+  if (/^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric)) return "yrc";
+  if (/^\s*\[\d+,\d+\]<\d+,\d+,\d+>/m.test(rawLyric)) return "krc";
   return null;
 }
 

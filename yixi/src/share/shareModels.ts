@@ -1,6 +1,7 @@
 import type { CommonPlaylist, Song } from "@/types/song";
 import { normalizePlaylist } from "@/utils/playlist";
 import { normalizeSong } from "@/utils/song";
+import { sanitizeMusicServiceExtra } from "@/musicQuality/musicSourceRuntime";
 
 export type ShareType = "song" | "playlist";
 
@@ -35,7 +36,7 @@ export type ShareCreateResult = {
 
 export type SongSharePayload = Pick<
   Song,
-  "id" | "source" | "urlParam" | "name" | "singer" | "album" | "cover" | "coverSize" | "duration" | "vip"
+  "id" | "source" | "urlParam" | "name" | "singer" | "album" | "cover" | "coverSize" | "duration" | "vip" | "musicServiceExtra"
 >;
 
 export type PlaylistSharePayload = Pick<
@@ -60,6 +61,7 @@ export function toSongSharePayload(input: Song | Record<string, unknown>): SongS
     coverSize: normalizeCoverSize(song.coverSize),
     duration: song.duration,
     vip: song.vip,
+    musicServiceExtra: sanitizeMusicServiceExtra(song.source, song.musicServiceExtra),
   };
 }
 

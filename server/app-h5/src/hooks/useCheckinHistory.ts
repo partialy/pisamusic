@@ -49,7 +49,7 @@ export function useCheckinHistory() {
   const [errorMsg, setErrorMsg] = useState("");
 
   const fetchPage = useCallback(
-    async (offset: number, append: boolean) => {
+    async (offset: number, append: boolean, forceProfileRefresh = false) => {
       if (isPreview) return;
       if (append) {
         setLoadingMore(true);
@@ -60,7 +60,7 @@ export function useCheckinHistory() {
 
       try {
         if (!append) {
-          const profile = await getHostUserProfile();
+          const profile = await getHostUserProfile(forceProfileRefresh);
           const loggedIn = Boolean(profile?.isLoggedIn);
           setIsLoggedIn(loggedIn);
           if (!loggedIn) {
@@ -99,16 +99,24 @@ export function useCheckinHistory() {
       setErrorMsg("");
       return;
     }
-    void fetchPage(0, false);
+    void fetchPage(0, false, false);
   }, [isPreview, previewState.preset, previewSim.isLoggedIn, fetchPage]);
 
   useEffect(() => {
     if (isPreview) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAuthChanged = () => {
-      void fetchPage(0, false);
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void fetchPage(0, false, true);
+      }, 150);
     };
     window.addEventListener("pmAuthChanged", onAuthChanged);
-    return () => window.removeEventListener("pmAuthChanged", onAuthChanged);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("pmAuthChanged", onAuthChanged);
+    };
   }, [isPreview, fetchPage]);
 
   return {
@@ -120,8 +128,8 @@ export function useCheckinHistory() {
     loading,
     loadingMore,
     errorMsg,
-    reload: () => fetchPage(0, false),
-    loadMore: () => fetchPage(items.length, true),
+    reload: () => fetchPage(0, false, true),
+    loadMore: () => fetchPage(items.length, true, false),
     triggerLogin: requestHostLogin,
   };
 }

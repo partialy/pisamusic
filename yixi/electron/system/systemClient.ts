@@ -3,7 +3,14 @@ import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
-import { beginAuthAttempt, currentAuthAttempt, identityRevision, onAccountIdentityChanged, publishAccountIdentity } from "../account/accountIdentity";
+import {
+  beginAuthAttempt,
+  currentAuthAttempt,
+  identityRevision,
+  onAccountIdentityChanged,
+  publishAccountIdentity,
+  type AccountIdentityChangeKind,
+} from "../account/accountIdentity";
 import { getAppDatabase } from "../database";
 import { logDebugRequest } from "../utils/requestDebug";
 import { decrypt, encrypt, randomFullKey } from "./encryption";
@@ -47,9 +54,9 @@ const DEFAULT_GATEWAY_SIGN: GatewaySignConfig = {
 
 const BOOTSTRAP_CACHE_KEY = "desktop-bootstrap-cache";
 const STARTUP_AGREEMENT_SETTING_KEY = "startup-user-agreement";
-const STARTUP_SNAPSHOT_TTL_MS = 30_000;
-const ANNOUNCEMENT_VERSION = 2;
-const SIDEBAR_MENU_SCHEMA_VERSION = 2;
+const STARTUP_SNAPSHOT_TTL_MS = 5 * 60_000;
+const ANNOUNCEMENT_VERSION = 3;
+const SIDEBAR_MENU_SCHEMA_VERSION = 3;
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
@@ -59,6 +66,7 @@ type RequestOptions = {
   headers?: Record<string, string>;
   recordFailure?: boolean;
   signal?: AbortSignal;
+  maxResponseBytes?: number;
 };
 
 type DesktopStartupSnapshot = {
@@ -88,8 +96,22 @@ let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
 let startupRefreshInFlight: Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }> | null = null;
+let announcementsInFlight: Promise<Announcement[]> | null = null;
+let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
+let aboutInfoInFlight: Promise<AboutInfo> | null = null;
+let accountRefreshInFlight: {
+  attempt: number;
+  userId: string;
+  promise: Promise<AccountSession>;
+} | null = null;
 let runtimeHooksInitialized = false;
 let onRuntimeServiceBlocked: ((message: string) => void) | null = null;
+
+export function extendStartupSnapshotWindow() {
+  if (startupSnapshot) {
+    startupSnapshot.receivedAt = Date.now();
+  }
+}
 
 function notifyRuntimeConfigChanged() {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -105,8 +127,11 @@ export function initSystemRuntimeHooks(options: { onBlocked?: (message: string) 
   }
   if (runtimeHooksInitialized) return;
   runtimeHooksInitialized = true;
-  onAccountIdentityChanged(() => {
-    const currentRevision = identityRevision();
+  onAccountIdentityChanged((event) => {
+    if (event.kind === "token-refresh") {
+      return;
+    }
+    const currentRevision = event.revision;
     if (currentRevision === skipNextIdentityPermissionRevision) {
       skipNextIdentityPermissionRevision = -1;
       return;
@@ -150,6 +175,7 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
         ...current,
         userPermissions: { downloadEnabled: data.downloadEnabled !== false },
         ...(data.musicSources ? { musicSources: data.musicSources } : {}),
+        ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
       };
       persistBootstrapCache(next);
       if (startupSnapshot) {
@@ -186,7 +212,6 @@ export async function refreshDesktopStartupFromUi(): Promise<{
   startupRefreshInFlight = (async () => {
     try {
       await executeDesktopStartup();
-      notifyRuntimeConfigChanged();
       return { refreshed: true };
     } catch (error) {
       if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
@@ -313,7 +338,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   if (revision === identityRevision() && attempt === currentAuthAttempt()) {
     if (result.account.status === "refreshed" && result.account.session) {
       skipNextIdentityPermissionRevision = identityRevision() + 1;
-      saveAccountSession(result.account.session);
+      saveAccountSession(result.account.session, { kind: "token-refresh" });
     } else if (result.account.status === "expired" && session.loggedIn) {
       skipNextIdentityPermissionRevision = identityRevision() + 1;
       clearAccountSession();
@@ -432,15 +457,35 @@ export async function getAnnouncements(options: { forceRefresh?: boolean } = {})
   ) {
     return [...startupSnapshot.announcements];
   }
+  if (!options.forceRefresh && announcementsInFlight) {
+    return announcementsInFlight;
+  }
   const query = new URLSearchParams({
     announcementVersion: String(ANNOUNCEMENT_VERSION),
     appVersion: getAppVersion(),
     type: "pc",
   });
-  const response = await requestSystem<Announcement[]>(`/api/config/announcements?${query}`);
-  const list = unwrapResponse(response);
-  registerTrustedH5OriginsFromAnnouncements(list);
-  return list;
+  let task!: Promise<Announcement[]>;
+  task = (async () => {
+    const response = await requestSystem<Announcement[]>(`/api/config/announcements?${query}`);
+    const list = unwrapResponse(response);
+    registerTrustedH5OriginsFromAnnouncements(list);
+    if (startupSnapshot) {
+      startupSnapshot.announcements = list;
+      startupSnapshot.receivedAt = Date.now();
+    }
+    return list;
+  })();
+  if (!options.forceRefresh) {
+    announcementsInFlight = task;
+  }
+  try {
+    return await task;
+  } finally {
+    if (announcementsInFlight === task) {
+      announcementsInFlight = null;
+    }
+  }
 }
 
 export async function getSidebarMenu(
@@ -485,9 +530,30 @@ export async function markAnnouncementRead(id: string): Promise<AnnouncementRead
   return unwrapResponse(response);
 }
 
-export async function getAboutInfo() {
-  const response = await requestSystem<AboutInfo>("/api/config/about");
-  return unwrapResponse(response);
+export async function getAboutInfo(options: { forceRefresh?: boolean } = {}) {
+  if (!options.forceRefresh && cachedAboutInfo && Date.now() - cachedAboutInfo.fetchedAt <= STARTUP_SNAPSHOT_TTL_MS) {
+    return cachedAboutInfo.data;
+  }
+  if (!options.forceRefresh && aboutInfoInFlight) {
+    return aboutInfoInFlight;
+  }
+  let task!: Promise<AboutInfo>;
+  task = (async () => {
+    const response = await requestSystem<AboutInfo>("/api/config/about");
+    const data = unwrapResponse(response);
+    cachedAboutInfo = { data, fetchedAt: Date.now() };
+    return data;
+  })();
+  if (!options.forceRefresh) {
+    aboutInfoInFlight = task;
+  }
+  try {
+    return await task;
+  } finally {
+    if (aboutInfoInFlight === task) {
+      aboutInfoInFlight = null;
+    }
+  }
 }
 
 export async function getServiceAgreement() {
@@ -772,11 +838,23 @@ function invalidateStartupSnapshotSessionCaches() {
   startupSnapshot.unreadFeedbackRepliesConsumed = true;
 }
 
-export function saveAccountSession(result: AccountAuthResult): AccountSession {
+export function saveAccountSession(
+  result: AccountAuthResult,
+  options: { kind?: AccountIdentityChangeKind } = {},
+): AccountSession {
+  const previous = getAccountSession();
   const normalized = normalizeAccountAuthResult(result);
   getAppDatabase().setSetting(ACCOUNT_SESSION_KEY, normalized, 1);
   invalidateStartupSnapshotSessionCaches();
-  publishAccountIdentity();
+  const identityOrVipChanged =
+    !previous.loggedIn ||
+    previous.user.id !== normalized.user.id ||
+    previous.user.vip !== normalized.user.vip ||
+    previous.user.vipExpiresAt !== normalized.user.vipExpiresAt ||
+    previous.user.vipLevel !== normalized.user.vipLevel;
+  const kind: AccountIdentityChangeKind =
+    !identityOrVipChanged && options.kind === "token-refresh" ? "token-refresh" : "identity";
+  publishAccountIdentity(kind);
   return { ...normalized, loggedIn: true };
 }
 
@@ -788,12 +866,19 @@ export function clearAccountSession(): AccountSession {
   return emptyAccountSession();
 }
 
+function unwrapVerificationSend(response: ApiResponse<{expiresAt:number;nextSendAt:number}>) {
+  if (!response.success && response.errorKey==="VERIFICATION_RATE_LIMITED" && (response.retryAfterSeconds??0)>0) {
+    return {expiresAt:0,nextSendAt:Date.now()+response.retryAfterSeconds!*1000,rateLimited:true,message:response.msg};
+  }
+  return {...unwrapResponse(response),rateLimited:false,message:""};
+}
+
 export async function sendAccountEmailCode(payload: { email: string; purpose: "register" | "login" | "reset_password" }) {
   const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/email-code", {
     method: "POST",
     body: payload,
   });
-  return unwrapResponse(response);
+  return unwrapVerificationSend(response);
 }
 
 export async function registerAccount(payload: { email: string; username: string; password: string; code: string }) {
@@ -827,7 +912,6 @@ export async function loginAccountByCode(payload: { email: string; code: string 
 }
 
 export async function refreshAccountSession(options: { forceNetwork?: boolean } = {}) {
-  const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
 
@@ -846,17 +930,43 @@ export async function refreshAccountSession(options: { forceNetwork?: boolean } 
   }
 
   if (!session.loggedIn) return session;
-  try {
-    const response = await requestSystem<AccountAuthResult>("/api/auth/refresh", {
-      method: "POST",
-      token: session.token,
-    });
-    if (revision !== identityRevision() || attempt !== currentAuthAttempt()) throw new Error("账号操作已过期");
-    return saveAccountSession(unwrapResponse(response));
-  } catch (error) {
-    if (revision === identityRevision() && attempt === currentAuthAttempt()) clearAccountSession();
-    throw error;
+  if (
+    accountRefreshInFlight &&
+    accountRefreshInFlight.attempt === attempt &&
+    accountRefreshInFlight.userId === session.user.id
+  ) {
+    return accountRefreshInFlight.promise;
   }
+
+  let task!: Promise<AccountSession>;
+  task = (async () => {
+    try {
+      const response = await requestSystem<AccountAuthResult>("/api/auth/refresh", {
+        method: "POST",
+        token: session.token,
+      });
+      if (attempt !== currentAuthAttempt() || getAccountSession().user.id !== session.user.id) {
+        throw new Error("账号操作已过期");
+      }
+      return saveAccountSession(unwrapResponse(response), { kind: "token-refresh" });
+    } catch (error) {
+      if (attempt === currentAuthAttempt() && getAccountSession().token === session.token) {
+        clearAccountSession();
+      }
+      throw error;
+    } finally {
+      if (accountRefreshInFlight?.promise === task) {
+        accountRefreshInFlight = null;
+      }
+    }
+  })();
+
+  accountRefreshInFlight = {
+    attempt,
+    userId: session.user.id,
+    promise: task,
+  };
+  return task;
 }
 
 export async function sendProfileEmailCode(payload: { email: string }) {
@@ -867,7 +977,7 @@ export async function sendProfileEmailCode(payload: { email: string }) {
     token: session.token,
     body: payload,
   });
-  return unwrapResponse(response);
+  return unwrapVerificationSend(response);
 }
 
 export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string }) {
@@ -1202,19 +1312,64 @@ async function ensureBootstrap() {
   return bootstrapPromise;
 }
 
-export async function requestSystem<T>(path: string, options: RequestOptions = {}) {
+const DEVICE_AUTH_PATHS = new Set(["/api/auth/email-code","/api/auth/phone-code","/api/auth/register","/api/auth/login/password","/api/auth/login/code","/api/auth/password/reset","/api/auth/profile/email-code","/api/auth/profile/phone-code"]);
+let authDeviceRefresh: Promise<string> | undefined;
+function ensureAuthDeviceToken(force = false): Promise<string> {
+  if (!force && deviceMessageToken?.trim()) return Promise.resolve(deviceMessageToken);
+  if (!authDeviceRefresh) authDeviceRefresh = refreshDesktopDeviceMessageToken().finally(() => { authDeviceRefresh = undefined; });
+  return authDeviceRefresh;
+}
+export async function requestSystem<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  const needsDevice = DEVICE_AUTH_PATHS.has(path);
+  const call = (deviceToken?: string) => requestSystemEnvelope<T>(path, deviceToken ? {...options,headers:{...options.headers,"x-pm-device-token":deviceToken}} : options);
+  const result = await call(needsDevice ? await ensureAuthDeviceToken() : undefined);
+  if (needsDevice && (result as ApiResponse<T> & {errorKey?:string}).errorKey === "DEVICE_IDENTITY_INVALID") return call(await ensureAuthDeviceToken(true));
+  return result;
+}
+function requestSystemEnvelope<T>(path: string, options: RequestOptions) {
   return requestSystemResponse(path, options, (response, raw) => {
     const body = parseResponseRaw<T>(response, raw);
     return { body, failed: !isSystemEnvelopeSuccess(body), code: body.code, message: body.msg };
   });
 }
 
+/** H5 代理保留真实 HTTP 状态，与业务错误码分别处理。 */
+export function requestSystemWithStatus<T>(path: string, options: RequestOptions = {}) {
+  return requestSystemResponse(path, options, (response, raw) => {
+    const body = parseResponseRaw<T>(response, raw);
+    return { body: { httpStatus: response.status, body }, failed: !isSystemEnvelopeSuccess(body), code: body.code, message: body.msg };
+  });
+}
+
+async function readSystemResponseText(response: Response, maxBytes?: number): Promise<string> {
+  if (maxBytes === undefined) return response.text();
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("响应体积超过限制");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0, result = "";
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return result + decoder.decode();
+      size += chunk.value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); throw new Error("响应体积超过限制"); }
+      result += decoder.decode(chunk.value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
+}
+
 export class SystemPayloadError extends Error {
   readonly status: number;
 
-  constructor(status: number, message: string) {
+  readonly data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -1226,7 +1381,7 @@ export function requestSystemPayloadWithHeaders<T>(path: string, options: Reques
   return requestSystemResponse(path, { ...options, recordFailure: false }, (response, raw) => {
     if (!response.ok) {
       const failure = parseResponseRaw<unknown>(response, raw);
-      throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`);
+      throw new SystemPayloadError(response.status, failure?.msg || `系统请求失败（HTTP ${response.status}）`, failure?.data);
     }
     return { body: { payload: parseGatewayResponseRaw<T>(response, raw), headers: response.headers }, failed: false };
   });
@@ -1284,7 +1439,7 @@ async function requestSystemResponse<T>(
       redirect: "error",
       signal: options.signal,
     });
-    const raw = await response.text();
+    const raw = await readSystemResponseText(response, options.maxResponseBytes);
     const parsed = parse(response, raw);
     if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
       recordNetworkError({

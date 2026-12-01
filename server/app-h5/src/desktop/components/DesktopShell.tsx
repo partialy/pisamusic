@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+export type DesktopPageContext = { setDetailTitle: (value: { pathname: string; title: string } | null) => void };
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   AudioLines, BookOpen, CalendarCheck, FileText, Gauge, House,
@@ -28,19 +29,22 @@ const PAGE_OVERRIDES: Record<string, { title?: string; subtitle?: string }> = {
 /** PC 专属路由布局，所有业务页面只负责渲染内容。 */
 export default function DesktopShell() {
   const navigate = useNavigate();
-  const { pathname, search, key } = useLocation();
+  const { pathname, search, key, state } = useLocation();
   const { pages, visible } = useH5NavPages();
   const { activeProfile, isLoggedIn, displayName } = useServiceHome();
-  const manifest = H5_PAGE_MANIFEST.find((page) => page.path === pathname);
+  const [detailTitle, setDetailTitle] = useState<{ pathname: string; title: string } | null>(null);
+  const faqDetail = /^\/docs\/[^/]+$/.test(pathname);
+  const manifest = H5_PAGE_MANIFEST.find((page) => page.path === (faqDetail ? "/docs" : pathname));
   const override = PAGE_OVERRIDES[pathname];
-  const title = override?.title ?? manifest?.title ?? "页面建设中";
-  const subtitle = override?.subtitle ?? manifest?.subtitle ?? "当前页面正在规划开发";
-  const activePath = pathname === "/checkin/history" ? "/checkin" : pathname;
+  const title = faqDetail ? (detailTitle?.pathname === pathname ? detailTitle.title : "常见问题详情") : override?.title ?? manifest?.title ?? "页面建设中";
+  const subtitle = faqDetail ? "问题详情" : override?.subtitle ?? manifest?.subtitle ?? "当前页面正在规划开发";
+  const activePath = faqDetail ? "/docs" : pathname === "/checkin/history" ? "/checkin" : pathname;
 
   useEffect(() => { requestHostSetTitle(title); }, [title]);
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   useEffect(() => {
     window.__pisaDesktopHandleBack = () => {
+      if (faqDetail) { if(state?.fromFaqList) navigate(-1); else navigate({ pathname: "/docs", search }, { replace: true }); return true; }
       if (pathname === "/checkin/history") {
         navigate({ pathname: "/checkin", search });
         return true;
@@ -52,7 +56,7 @@ export default function DesktopShell() {
       return false;
     };
     return () => { delete window.__pisaDesktopHandleBack; };
-  }, [pathname, key, navigate, search]);
+  }, [pathname, key, navigate, search, faqDetail, state]);
 
   const navItems = pages.map((page) => {
     const Icon = PAGE_ICONS[page.key] ?? FileText;
@@ -75,11 +79,11 @@ export default function DesktopShell() {
         {visible && navItems.length > 0 && (
           <nav aria-label="业务页面导航" className="min-w-0 overflow-x-auto">
             <DesktopButtonGroup ariaLabel="业务页面导航" items={navItems} onSelect={(targetPath) => {
-              if (targetPath !== pathname) navigate({ pathname: targetPath, search });
+              if (targetPath !== pathname) { const query = new URLSearchParams(search); if(targetPath !== "/docs") query.delete("faqKeyword"); navigate({ pathname: targetPath, search: query.toString() }); }
             }} />
           </nav>
         )}
-        <main className="min-w-0 space-y-4"><Outlet /></main>
+        <main className="min-w-0 space-y-4"><Outlet context={{ setDetailTitle } satisfies DesktopPageContext} /></main>
       </div>
     </div>
   );

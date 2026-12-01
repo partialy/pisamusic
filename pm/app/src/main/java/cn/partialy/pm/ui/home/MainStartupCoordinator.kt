@@ -92,9 +92,6 @@ class MainStartupCoordinator(
             startupSnapshotStore.clear()
         }
 
-        if (snapshot == null && !isLocalMode()) {
-            refreshAccountSessionIfNeeded()
-        }
         if (isLocalMode()) {
             FeedbackUnreadStore.clear()
         }
@@ -104,6 +101,42 @@ class MainStartupCoordinator(
                 applyAccountPayload(snapshot.account)
                 presentStartupSnapshot(snapshot, skipStartupNotices)
                 return@launch
+            }
+            if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
+                val restoredSnapshot = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val session = AccountSessionStore.read(activity)
+                        val request = AndroidStartupRequest(
+                            device = DeviceInfoCollector.build(activity),
+                            agreementVersion = StartupAgreementPrefs.readAcceptedVersion(activity),
+                            unreadFeedbackReplyLimit = 10,
+                            sidebarMenuSchemaVersion = 3,
+                        )
+                        configManager.revalidateRestoredRuntimeIfNeeded(
+                            request = request,
+                            bearerToken = session.token.takeIf { session.loggedIn },
+                            saveSnapshotForNotices = false,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error.isServiceUnavailable()) {
+                        navigateToServiceUnavailableIntercept(error)
+                    }
+                }.getOrNull()
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                if (restoredSnapshot != null) {
+                    ServerDevicePrefs.saveReportIdentity(
+                        activity,
+                        restoredSnapshot.device.id,
+                        restoredSnapshot.device.messageToken,
+                    )
+                    applyAccountPayload(restoredSnapshot.account)
+                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices)
+                    return@launch
+                }
+            }
+            if (!isLocalMode()) {
+                refreshAccountSessionIfNeeded()
             }
             if (!checkAgreementOnStartup()) return@launch
             if (isLocalMode()) return@launch
@@ -170,7 +203,7 @@ class MainStartupCoordinator(
         canShowDirectMessages: () -> Boolean = { true },
     ) {
         // 未读回复只按当前登录账号下发，未登录时服务端返回 0，这里同步清空红点
-        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies.total)
+        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies?.total ?: 0)
 
         if (snapshot.device.isCurrentlyLocked()) {
             if (!activity.isFinishing && !activity.isDestroyed) {
@@ -191,9 +224,11 @@ class MainStartupCoordinator(
                 directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
             }
             if (!activity.isFinishing && !activity.isDestroyed) {
-                feedbackReplyCoordinator.presentIfNeeded(activity, snapshot.unreadFeedbackReplies) {
-                    FeedbackUnreadStore.clear()
-                    FeedbackHistoryActivity.start(activity)
+                snapshot.unreadFeedbackReplies?.let { unreadReplies ->
+                    feedbackReplyCoordinator.presentIfNeeded(activity, unreadReplies) {
+                        FeedbackUnreadStore.clear()
+                        FeedbackHistoryActivity.start(activity)
+                    }
                 }
             }
             showUnreadAnnouncements(snapshot.announcements)
@@ -452,19 +487,12 @@ class MainStartupCoordinator(
         if (!session.loggedIn) return
         activity.lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
-                configManager.refreshAccountToken(session.token)
-            }.onSuccess { refreshed ->
-                if (AccountSessionStore.read(activity).token != session.token) return@onSuccess
-                if (refreshed.user.id != session.user.id) {
-                    SyncPrefs.clearAccountState(activity)
-                }
-                AccountSessionStore.save(activity, refreshed)
-            }.onFailure { error ->
-                if (AccountSessionStore.read(activity).token != session.token) return@onFailure
-                if (error.isAccountAuthExpired()) {
-                    SyncPrefs.clearAccountState(activity)
-                    AccountSessionStore.clear(activity)
-                }
+                configManager.refreshAccountTokenSingleFlight(
+                    context = activity,
+                    failedToken = null,
+                    expectedUserId = session.user.id,
+                    clearOnAuthExpired = true,
+                )
             }
         }
     }

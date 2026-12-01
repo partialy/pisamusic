@@ -84,7 +84,7 @@
 - 正式包通过 `https://pisamusic.partialy.cn/pm-config/config-v1.json` 做第 0 层服务发现；`systemClient`、一起听 Socket、账号相对头像和 updater 只能读取 `serviceDiscovery` 快照。
 - 服务发现采用 SWR 缓存优先：生产包启动若命中不低于内嵌版本的有效 `service_discovery_cache`，立即采用首个高优先级 origin 并跳过 `/api/health` 探测，后台静默拉取最新文档更新缓存；无有效缓存再走 remote → cache → embedded，若聚合启动因缓存节点报错，触发一次带健康探测的强制刷新切节点重试。
 - 桌面端冷启动对齐移动端聚合架构：启动即根据本地 `startup-user-agreement` 打开 `StartupWindow` 并行预加载隐藏主窗口，同时发起单次加密请求 `POST /api/config/desktop-startup`（10s 总预算，3s 后在 loading 页显露“以本地模式进入”，超时自动降级读取 SQLite `desktop-bootstrap-cache` 与本地会话）；`-233` 停服维护或 `device.locked` 封禁在启动窗严格拦截且禁止本地模式跳过。若服务端返回 `agreement.acceptedUpToDate === false`，在显露主窗口前切换至 `agreement` 模式确认最新版本。
-- 启动快照复用与首屏解耦：`systemClient` 在单次启动窗口（30s TTL）内缓冲聚合下发的 `bootstrap`、`releases.desktop`、公告列表与一次性 `unreadMessages`，供 `runtimeConfig`、`userStore`、`updaterService`、`directMessageManager` 及首页公告卡片/自动弹窗共享消费（设置页等显式操作传 `forceRefresh` 直连最新接口）。`App.vue` 首屏仅同步必要主题配置、缓存端点、账号会话与播放器状态即通知显窗，`collector`/`mineLibrary`/`shortcutStore`、壁纸亮度异步采样、本地扫描、酷狗刷新、自动更新调度与云同步统一放在显窗后执行。
+- 启动快照复用与首屏解耦：`systemClient` 在单次启动窗口（5 分钟 TTL，并在显窗时延续消费窗口）内缓冲聚合下发的 `bootstrap`、`releases.desktop`、公告列表与一次性 `unreadMessages`，供 `runtimeConfig`、`userStore`、`updaterService`、`directMessageManager`、`getAnnouncements`（含并发合流回填）及首页公告卡片/自动弹窗共享消费（设置页等显式操作传 `forceRefresh` 直连最新接口）。`App.vue` 首屏仅同步必要主题配置、缓存端点、账号会话与播放器状态即通知显窗，`collector`/`mineLibrary`/`shortcutStore`、壁纸亮度异步采样、本地扫描、酷狗刷新、自动更新调度与云同步统一放在显窗后执行；生产环境冷启动不再主动外网拉取 KG/WY Cookie 资料。账号身份事件区分实质身份/VIP 变更与同账号 Token 静默续期（`token-refresh` 不再级联触发权限刷新与云同步），`refreshAccountSession` 采用全局 Single-flight 合并并发 401 刷新；听歌统计优先复用 `listeningManager` 进程内缓存与 batch 上传推送结果，不再在每次打开头像菜单时强制请求。
 - 本地模式仍允许手动检查自动更新，避免 API 故障时失去客户端恢复通道；自动启动检查仅在在线模式下于 `startupDelayMs` 后执行。
 - 开发环境变量 `PISA_SERVER_URL` / `PM_SERVER_URL` 仍可覆盖本地服务地址。
 - API、realtime 与环境变量覆盖必须是纯 origin，不得包含路径、认证信息、query 或 hash；自动更新 feed 可包含路径，但必须是无认证信息、query、hash 的 HTTPS URL。
@@ -103,16 +103,16 @@
 
 ## 播放音质与下载规则补充
 
-- 播放由 main 根据 `bootstrap.musicLinkProxy.desktop` 选择新版代理。新版下载按 `musicLinkDownload.desktop` 预检，任务 JSON 保存服务端批次及原授权任务 ID，下载、续传和重取使用同一授权。已有旧任务沿原路径，renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
+- 播放和下载由 main 统一通过 Server 取链代理，下载预检后保存批次及任务 ID，每次成功下载取链独立扣次。旧本地任务缺少批次时重新预检，不保留直连回退。renderer 不接触凭证。见[跨端契约](../agents/CROSS_MODULE.md)。
 
 - 播放/下载音质偏好统一写入 SQLite settings 的 `playback-quality-preference`，按来源保存 `kg:*`、`wy-br:*`、`wy-level:*`、`kw:*` 这类 qualityKey；不要再新增 localStorage 音质记忆。
-- 听歌与下载音质不再区分游客 / 普通用户 / VIP：`src/musicQuality/musicQualityPolicy.ts` 对 KG / WY / KW / Cloud 全量开放完整原始档位，不再禁用或标记“需登录 / 解锁”，`electron/music/qualityAccess.ts` 仅做音源匹配与已知档位规范化。
+- 播放与下载音质分离：游客、普通用户及已过期会员按 Bootstrap `playbackQuality.nonVipQualityCount`（默认 1，范围 1~4）取音源目录前 N 档，WY 统一 level，SODA 试听不计入正常档位，超限回退第一档；播放菜单禁用项显示锁图标及“仅下载”。有效 VIP、下载、本地及网盘维持各自原有规则，播放自动回退不覆盖偏好。Electron 主进程在缓存读、源站取链、流式传输及缓存持久化前校验音质与路由；使用 `X-PM-Playback-Quality`（比对前对 `wy-br` / `wy-level` 做等价归一化，自动音质不触发误刷）确定缓存键及 UI 生效档位，新版本键隔离旧缓存，降档重新绑定不混写；**权限刷新由主进程统一管理（启动聚合、账号实质变化、手动刷新及服务端音质策略不一致时纠偏），移除播放期间 60s 轮询、窗口 `focus` 刷新以及 `pisacache://` Range 请求刷权限。** 即使关闭媒体缓存也通过受控协议在线播放，不写入缓存。非会员 WY level 请求不带 PC 固定 realIP，与 Android 请求一致；实际回源及账号切换、一起听等设备联调待验收。
 - PisaMusic VIP 只允许在桌面端 Header 昵称尾部显示金色斜体方块 `V`，并在 `/user/profile` 为有效 VIP 显示“特权到期时间”；不得扩展为等级名称、会员中心或其他 VIP 标识。有效性统一实时判断 `vip === true && vipExpiresAt > Date.now()`，`vipLevel` 仅在内部持久化供批量下载上限等本地权益匹配使用。
 - 批量下载由启动配置 `bootstrap.batchDownload`（经 `useRuntimeConfigStore.batchDownloadPolicy` 同步）结合 `src/batch/batchDownloadPolicy.ts` 本地校验：`BatchActionBar.vue` 中未登录用户的“下载”按钮置灰（`.is-dimmed` 且保持可点击），点击提示“该功能需登录使用”并打开登录弹窗（单曲下载仍允许走游客配额）；已登录用户按实际需下载数（`planBatchDownloads(songs).count`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出时提示“为防止触发接口限流，单次下载最多n首！”并阻断打开弹窗/入队；超过 100 首且未超当前 VIP 上限时保留二次确认复选框。
 - `music:resolve-playable-url` 支持 `qualityKey`；KG/WY 播放取链统一使用对应 proxy 地址且不注入 Cookie（无论是否登录第三方账号）；renderer 不直接持有 service URL 或 Cookie。
 - 下载能力集中在 `electron/download/` 和 `download:*` IPC，renderer 只能传规范化歌曲、qualityKey 和下载目录；不要在页面组件里直接写文件或嵌入音频标签。
 - 下载任务由 main `electron/download/downloadService.ts` 和 AppDatabase 私有下载仓库持久化管理，单曲 `download:start` 也包装同一批量 `download:enqueue`；renderer 不另建执行器。FIFO 默认并发 2，`local-setting.downloadConcurrency` 支持 1–5；新任务锁定目录、命名及标签/封面/内嵌和外置歌词配置。
-- 入队前由 `enqueueBatch` 先做本地查重与权限过滤，再对实际新增曲目调用 `electron/system/songDownloadQuotaClient.ts` 请求加密 `POST /api/song-downloads/acquire` 校验并扣减配额；联网失败或配额不足时阻断落库，由 `DownloadSongDialog.vue` / `BatchDownloadDialog.vue` 挂载 `DownloadQuotaExceededModal.vue`（基于 `AppModal.vue`）展示剩余配额。
+- 入队前由 `enqueueBatch` 先做本地查重与权限过滤，再对实际新增曲目调用 `electron/system/songDownloadQuotaClient.ts` 请求加密 `POST /api/song-downloads/v2/prepare` 预检配额（不扣次）；联网失败或配额不足时阻断落库，由 `DownloadSongDialog.vue` / `BatchDownloadDialog.vue` 挂载 `DownloadQuotaExceededModal.vue`（基于 `AppModal.vue`）展示剩余配额。
 - schema 10 新建 `download_tasks`（UUID 任务/完整检查点）与 `download_files`（独立 fileId 文件实体），保留 `download_records`，只按现存 legacy id 幂等导入；旧单键已覆盖的历史不扫描或臆造。启动不联网，未完成任务统一暂停；迁移记录的缺失文件保留失败原因，不改旧表或用户音频。
 - `download:enqueue` 支持可选 main 权威 `identityRevision` 检查；`tasks/files/detail/pause/resume/pause-all/resume-all/cancel/retry` 通过 typed preload。暂停等待句柄关闭和实际字节检查点；PROCESSING 不接受暂停/取消；有限网络重试最多 2 次，迟到回调按 generation 丢弃。
 - `downloadTransfer.ts` 的受管 `downloads/tasks/<taskId>.part` 与播放 mediaCache 完全分离；不持久播放 URL，每次恢复重新授权取链。仅实际 part 长度、严格 206/Content-Range/总长及强 ETag 或 Last-Modified 一致才追加；200/416/缺失或变化校验器从零重取。未知总长、错误内容、空文件或不可读音频不能完成。
@@ -155,10 +155,11 @@
 - 歌曲收藏只能传递规范化后的 `Song` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizeSong()`，避免 Vue Proxy、嵌套响应式对象或运行时 `url` 字段进入收藏持久化。
 - 歌单收藏只能传递规范化后的 `CommonPlaylist` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizePlaylist()`，禁止把 Vue Proxy、原始接口对象、函数字段或裸 `id` 直接传入收藏链路。
 - 左侧固定菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置、发现；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
-- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=2` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
+- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=3` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
   - `listSections` 由 `src/components/sidebar/SidebarDynamicSections.vue` 追加渲染在左侧 `n-menu` 下方，标题/分割线分隔、副标题紧跟标题后且不显示右箭头，已消除红点键（`${id}:${badgeVersion}`）持久化至 SQLite settings `sidebar-menu-dismissed-badges`。
   - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开宫格，按 `gridSection.columns` 排列，默认三列，Admin 可切换为四列；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
-- 内嵌网页容器 `/web`（`src/views/WebPage.vue`，`partition="pisa-webhost"`）由 `electron/webHost/webHostService.ts` 与 `electron/ipc/webHostIpc.ts` 统一授权并自动附加 `platform=pc`；仅命中受信任的 PisaMusic `/h5/` 路径时挂载沙箱 preload `electron/webHost/preload.ts`（`window.PisaDesktopHost`），对齐 `pm` 暴露 `verifyHostAccess`、`isDarkMode`、`getHostTheme`、`hasHeaderBar`、`getSafeAreaInsets`、`setTitle`、`close`、`navigateBack`（优先 webview 内部历史回退）、`openLogin`、`getUserProfile`、`fetchDownloadQuota` 与受控白名单系统加密代理（`/api/checkin`、`/api/redemption-codes`、`/api/song-downloads`），并实时同步 `yixi` 四套纯色/图片毛玻璃表面及 `accentColor`、`pmAuthChanged` 事件。
+- **定时红点规则（2026-11-30）**：`src/utils/sidebarBadgeRule.ts` 是 item 级 `badgeRule` 的唯一判定入口，显隐只依据 `mode`（`off` / `always` / `scheduled`）+ `period`（`hourly` / `daily` / `weekly` / `monthly`）+ 周期内分钟窗口 + UTC+8 当前周期 + 本周期是否已点击，与入口承载的业务无关；横栏与宫格共用 `useSidebarMenuStore.shouldShowRedDot()` / `gridRedDotCount`。`scheduled` 从周期起点（整点 / 0 点 / 周一 0 点 / 1 号 0 点）显示，点击后按 `${id}:${badgeVersion}:${period}:${周期起点时间戳}` 写入消除键、本周期隐藏，跨周期键失效自动重现；写入时清理同一 item 旧键，复用 SQLite settings `sidebar-menu-dismissed-badges`，不新增持久化。`always` 恒显不受点击影响，`off` 回退旧 `${id}:${badgeVersion}` 的 `dot_once` 消除逻辑。store 内 `nowMs` 由 60 秒时钟及 `focus` / `visibilitychange` / `online` 事件刷新，`App.vue` 负责启停；不新增 IPC。字段说明见[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)。
+- 内嵌网页容器 /web（WebPage.vue，partition=pisa-webhost）使用沙箱 preload（PisaDesktopHost）与 Main IPC，动态代理按当前 HTTPS 主 Frame、Origin、页面与账号上下文授权；策略缓存和凭证模式与 PM 一致。原生操作、脱敏账号、主题、安全区、返回与关闭仍独立校验，不能因 API 规则而获得额外权限。详见 ../server/apidoc/config/h5ApiProxy.md。
 - `WebPage.vue` 与 `<webview>` 保持透明背景以透出 `yixi` 渐变/壁纸；`systemClient.ts` 在 `desktop-startup`、`getSidebarMenu`、`getAnnouncements` 拉取后自动将服务端配置的 `/h5/` origin 注册为可信源；公告与 `window:open-url` 命中受信任 `/h5/` 链接时分流主窗口 `/web` 打开；`Header.vue` 后退按钮通过 `src/composables/useWebHostNavigation.ts` 优先回退 H5 内部路由与 webview 历史；`DownloadQuotaExceededModal.vue` 通过 `webhost:resolve-h5-url` 为游客提供「查看说明」（`/quota-rules`）、为登录用户提供「提升配额」（`/boost`）入口（本地模式隐藏）。
 
 ## 请求与配置规则补充
@@ -270,6 +271,7 @@
 - 构建：`pnpm --dir yixi build`
 - 类型检查加构建：`pnpm --dir yixi build:t`
 - Windows 打包：`pnpm --dir yixi build:win`（打包后自动运行 `pnpm --dir yixi verify:asar`，即 `scripts/verify-asar-deps.mjs`，校验 `app.asar` 主进程与 preload 外部及传递依赖闭环）
+- Windows 应用图标固定使用 `yixi/public/icon.ico`，同步自 `data/images/pisamusic-icon-light/pisamusic-icon-light.ico`（该目录提供 16～1024 全套 PNG / WebP / ICO；`data/` 被根 `.gitignore` 忽略，属本地设计资产，交付副本必须落在 `yixi/public/`）。由 `electron-builder.config.js` 的 `win.icon` 显式指定；electron-builder 对 `.ico` 源直接采用、不再做 PNG→ICO 转换（`yixi/build/` 被根 `.gitignore` 的 `**/build/` 忽略，图标资源不要放该目录）。图标 PNG（`public/pisamusic_icon_1024.png` 等）只用于窗口与渲染层，**不得携带异常 `pHYs` / `iCCP` / `eXIf` 元数据**：2026-11-29 的 v3.0.0 因源 PNG 的 `pHYs x=0` 被转换工具写进 ICO 全部 7 个尺寸条目，Windows `ExtractIconEx` / `CreateIconFromResourceEx` 无法解码，安装包与应用显示通用空白图标。更换图标时保证 ICO 包含 16/24/32/48/64/128/256 全套尺寸且逐尺寸验证可加载；已打好的安装包图标资源无法追溯修复，必须重新打包。
 ## 本地曲库与下载页规则补充
 
 - 本地与下载能力已合并至 `src/views/mine/index.vue`（`/local-download` 重定向至 `/mine?tab=local`），由 `src/composables/useLocalDownloadLibrary.ts` 管理共享状态、`MineLocalSongsPanel.vue` 承载本地曲库、`MineDownloadPanel.vue` 承载已下载歌曲/正在下载/下载记录三个子切换；下载通过 main 侧真实落盘与 `download_files` / `download_records` 展示，支持 KG/WY/KW、共享云盘（`cloud`）及能力矩阵允许的试运行音源，并受 `userPermissions.downloadEnabled` 门控。
@@ -352,7 +354,7 @@
 - 桌面端左侧导航在“收藏”与“我的”之间固定包含“云盘”Tab，主路由为 `/cloud`，投稿路由为 `/cloud/submit`。新增投稿、编辑和重审共用封面与歌词选择范围，歌词支持 LRC、TXT、KRC、YRC。浏览器缺少附件 MIME 时按通用二进制提交，由服务端确认资产。
 - 云盘数据通信统一走 main 侧 `electron/cloudMusic/cloudMusicClient.ts` 和 `cloud-music:*` IPC（`cloud-music:summary`、`cloud-music:search`、`cloud-music:detail`）；renderer 不直接持有服务端地址或加密请求细节。
 - 搜索与分页固定每页 20 条，支持最新优先（latest-wins）与 300ms 防抖；歌曲来源为独立 `source: "cloud"`，标签显示青绿色方块 `C`（`--color-source-cloud: #10b981` / `#34d399`），音质固定为唯一默认档 `cloud:default`。
-- 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/cloud-music/tracks/:uuid/play-url` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
+- 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/music/v2/cloud/song/url?purpose=play` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
 - KRC 播放优先读取取链接口返回的解码文本，KRC/YRC 交给现有逐字歌词解析器。
 - 禁用歌曲（`playable: false`）允许搜索、收藏、加入歌单、分享与查看详情，但双击、播放按钮、下一首、加入队列与下载均被禁用并提示“已禁用/不可播”；批量“播放全部”与“添加到播放列表”自动过滤禁用项并提示跳过数量。
 - 一起听支持 `cloud` 音源，以共享 UUID 为身份，各设备独立获取签名 URL，房间不传真实播放链接；禁用云盘歌曲和 LOCAL 均由统一播放命令层及房间动作守卫拦截。共享云盘下载支持按即时签名直链落盘（`cloud:default`，受 `userPermissions.downloadEnabled` 门控）。
@@ -559,3 +561,22 @@
 - **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；打开时即清红点并异步 `mark-read`。
 - **三方账号校验与 24h 自动刷新**：`cookieService.ts` 对 KG（502/无效状态）与 WY（`/user/account` `code=301/401` 或空 `userId`）区分 `valid / expired / unchecked`（过期与断网均不删 Cookie）；手动 KG 刷新强制执行 `/login/token`，WY 刷新调用 `/login/refresh` 并仅合并响应 `data.cookie` 中的 `MUSIC_U`；新增 24 小时自动刷新开关与尝试时间/结果持久化（`cookie-auto-refresh-state`），`main.ts` 显窗后执行到点自动刷新，`AllAccount.vue` 与 `MineAccountCards.vue` 展示失效标签、单源刷新与自动刷新状态栏。
 - **内嵌网页错误覆盖页与原位重试**：`WebPage.vue` 与 `Discover.vue` 统一接入 `src/utils/webViewError.ts` 与 `src/components/common/WebViewErrorOverlay.vue`（严格使用主题语义变量）；网络、HTTP >= 400 或 20s 超时故障时保留 `<webview>` 挂载并以覆盖页遮罩展示原因，重试期间维持覆盖页可见并原位导航/重载，直至 `did-finish-load` 成功（过滤 `pendingAttemptFailed` 避免 Chromium 错误页闪回）再平滑显露内容。
+
+## 评论富媒体（2026-11-30）
+
+- `electron/music/songComments.ts` 负责主列表富媒体映射与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
+- `SongCommentItem.vue` / `CommentMediaImage.vue` 渲染图片、预览、语音药丸和转写；`commentMedia.ts` 严格校验 CDN、匿名 fetch、禁止重定向、限制响应大小，使用临时 Blob URL 并在释放时回收。
+- `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。
+
+- 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。
+
+- 游客播放配额错误通过 Electron IPC 结构化传递，`useGuestPlaybackQuota` 与 `GuestPlaybackQuotaModal` 全局展示；缓存缺口取链也执行限制，完整音频缓存无需取链时不扣次，耗尽不自动切歌。
+
+- 账号认证受保护接口由 Electron main 的 systemClient 补齐现有 Device Token，缺失时先上报，设备身份失效时单次刷新。验证码发送的限流结果通过 IPC 返回实际下次发送时间，登录/安全弹窗使用该时间倒计时；不向 renderer 暴露 Device Token。契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
+
+- QQ 在线歌词独立请求 Music Service /api/v1/lib/song/lyric/qq；QQLyricParser 统一转为现有 MusicLyricResult（YRC 放 krc，音译和翻译分别放 romalrc/tlyric），复用副歌词设置，明确 404/501 才回退旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
+
+## 多音源歌曲分享与一起听（2026-12-01）
+
+- `musicSourceRuntime.canShareOnlineSong` / runtimeConfig `canShareSong` 统一单曲分享判定：实际实现的在线源、有 ID、整体启用、在线模式，独立于旧 share 能力开关或试运行标签；歌单分享保持原规则。`shareModels` 保留咪咕白名单取链字段。
+- `LISTEN_TOGETHER_ALLOWED_SOURCES` 从实际已实现在线源集合派生（13 个，排除 LOCAL 与未实现 Spotify）；协议 `ListenTogetherSongSource` 与 Server/PM 对齐，`listenTogetherSong` 双向恢复源和必要咪咕参数，不传真实 URL、本地路径或凭据。原有取链、音质及房间权限不变。

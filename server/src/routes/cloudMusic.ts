@@ -11,7 +11,6 @@ import {
   createUserUploadSession,
   getPublicCoverRedirect,
   getPublicLyricsUrl,
-  getPublicPlayUrl,
   getPublicSummary,
   getPublicTrackDetail,
   getUserSubmissionHistory,
@@ -103,20 +102,6 @@ cloudMusicRouter.get("/tracks/:uuid", async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "获取曲目详情失败";
     res.status(500).json(fail(message, 500));
-  }
-});
-
-cloudMusicRouter.get("/tracks/:uuid/play-url", async (req, res) => {
-  try {
-    const { uuid } = req.params;
-    const playInfo = (await getPublicPlayUrl(uuid));
-    res.json(ok(playInfo));
-  } catch (error) {
-    const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"
-      ? error.statusCode
-      : 500;
-    const message = error instanceof Error ? error.message : "获取播放地址失败";
-    res.status(statusCode).json(fail(message, statusCode));
   }
 });
 

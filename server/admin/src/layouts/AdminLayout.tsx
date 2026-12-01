@@ -40,6 +40,7 @@ import {
   MessageOutlined,
   MobileOutlined,
   NotificationOutlined,
+  QuestionCircleOutlined,
   ReloadOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
@@ -210,7 +211,9 @@ export default function AdminLayout() {
             label: SUBGROUP_TITLE_MAP.content_assets,
             children: [
               leaf("musicSources", <CustomerServiceOutlined />),
+              leaf("musicCredentials", <KeyOutlined />),
               leaf("musicCache", <DatabaseOutlined />),
+              leaf("musicLinkLogs", <DatabaseOutlined />),
               leaf("cloudMusic", <CloudUploadOutlined />),
               leaf("files", <FolderOutlined />),
             ],
@@ -238,6 +241,7 @@ export default function AdminLayout() {
             children: [
               leaf("update", <CloudUploadOutlined />),
               leaf("announcements", <NotificationOutlined />),
+              leaf("faqs", <QuestionCircleOutlined />),
               leaf("content", <FileTextOutlined />),
               leaf("appShare", <ShareAltOutlined />),
             ],
@@ -306,6 +310,7 @@ export default function AdminLayout() {
               leaf("systemAvailability", <SettingOutlined />),
               leaf("systemEmail", <NotificationOutlined />),
               leaf("systemBootstrap", <DesktopOutlined />),
+                leaf("h5ApiProxy", <ApiOutlined />),
               leaf("systemFeedbackForm", <FormOutlined />),
               leaf("systemDiscover", <GlobalOutlined />),
             ],
@@ -325,6 +330,7 @@ export default function AdminLayout() {
             icon: <DatabaseOutlined />,
             label: SUBGROUP_TITLE_MAP.system_runtime,
             children: [
+              leaf("scheduledTasks", <ControlOutlined />),
               leaf("dynamicConfig", <ControlOutlined />),
               leaf("runtimeConfig", <SlidersOutlined />),
               leaf("databaseMigration", <DatabaseOutlined />),

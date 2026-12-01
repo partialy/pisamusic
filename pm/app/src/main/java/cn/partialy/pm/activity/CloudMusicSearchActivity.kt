@@ -73,6 +73,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         }
 
         observeState()
+        viewModel.ensureLoaded(includeSummary = false)
     }
 
     override fun onEnterAnimationComplete() {

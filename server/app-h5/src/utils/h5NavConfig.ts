@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { H5_PAGE_MANIFEST, type H5PageManifestItem } from "../pages/manifest";
 import { useAdminPreviewContext } from "./previewBridge";
+import { requestHostPublicApi } from "./hostBridge";
 
 export type H5NavConfig = {
   enabled: boolean;
@@ -12,6 +13,8 @@ const SORTED_MANIFEST_PAGES = [...H5_PAGE_MANIFEST].sort((a, b) => a.sortOrder -
 
 let cachedNavConfig: H5NavConfig | null = null;
 let inflightNavPromise: Promise<H5NavConfig | null> | null = null;
+let lastNavFailureAt = 0;
+const NAV_FAILURE_COOLDOWN_MS = 10_000;
 
 function normalizeNavConfig(raw: unknown): H5NavConfig | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -36,26 +39,25 @@ export async function fetchH5NavConfig(forceRefresh = false): Promise<H5NavConfi
   if (!forceRefresh && cachedNavConfig) {
     return cachedNavConfig;
   }
+  if (!forceRefresh && lastNavFailureAt && Date.now() - lastNavFailureAt < NAV_FAILURE_COOLDOWN_MS) {
+    return null;
+  }
   if (!forceRefresh && inflightNavPromise) {
     return inflightNavPromise;
   }
 
   const run = async (): Promise<H5NavConfig | null> => {
     try {
-      const response = await fetch("/api/config/h5-nav", {
-        headers: { Accept: "application/json" },
-        credentials: "omit",
-        cache: "no-store",
-      });
-      if (!response.ok) return null;
-      const body = (await response.json()) as { success?: boolean; data?: unknown } | null;
-      if (body?.success !== true) return null;
-      const normalized = normalizeNavConfig(body.data);
+      const normalized = normalizeNavConfig(await requestHostPublicApi("/api/config/h5-nav"));
       if (normalized) {
         cachedNavConfig = normalized;
+        lastNavFailureAt = 0;
+      } else {
+        lastNavFailureAt = Date.now();
       }
       return normalized;
     } catch {
+      lastNavFailureAt = Date.now();
       return null;
     } finally {
       if (inflightNavPromise === promise) {

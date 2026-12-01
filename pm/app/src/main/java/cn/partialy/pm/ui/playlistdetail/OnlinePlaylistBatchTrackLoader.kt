@@ -27,6 +27,7 @@ data class OnlinePlaylistLoadState(
 class OnlinePlaylistBatchTrackLoader @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyCookieRepository,
+    private val musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository,
 ) {
     @Suppress("UNUSED_PARAMETER")
     suspend fun load(
@@ -36,6 +37,16 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         initial: List<SongInfo>,
         publish: suspend (OnlinePlaylistLoadState) -> Unit,
     ) = withContext(Dispatchers.IO) {
+        val musicSource = cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(source)
+        if (musicSource != null) {
+            try {
+                val rows = withTimeout(60000) { musicServiceRepository.playlistTracks(musicSource, playlistId) }.map { it.toSongInfo() }
+                publish(OnlinePlaylistLoadState(rows, complete = true, readCount = rows.size))
+            } catch (_: TimeoutCancellationException) { publish(OnlinePlaylistLoadState(initial, failed = true)) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { publish(OnlinePlaylistLoadState(initial, failed = true)) }
+            return@withContext
+        }
         val accumulator = OnlinePlaylistTrackAccumulator(initial)
         val fingerprints = hashSetOf<String>()
         var offset = 0
@@ -46,11 +57,6 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
             complete, failed, offset, accumulator.skippedCount,
         )
         try {
-            val wyMembership = if (source == SongType.WY) withTimeout(60000) {
-                wyRepository.getPlaylistDetailAuthority(playlistId).getOrThrow()
-                    .requireCompleteMembership(playlistId)
-            } else null
-            if (wyMembership != null) total = wyMembership.size
             while (true) {
                 ensureActive()
                 check(page <= 10000) { "Playlist pagination limit" }
@@ -62,24 +68,20 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                         val response = withTimeout(60000) {
                             kgRepository.getPlaylistTrackAll(playlistId, page, PAGE_SIZE).getOrThrow().data
                         } ?: error("Missing playlist data")
-                        check(response.count >= 0) { "Missing authoritative total" }
-                        if (total >= 0) check(total == response.count) { "Playlist changed during pagination" }
                         total = response.count
                         val raw = response.info ?: error("Missing playlist rows")
                         rawSize = raw.size
-                        fingerprint = fingerprint(raw)
+                        fingerprint = fingerprint(raw.map { it.hash })
                         rows = raw.map { it.toSongInfoOrNull() }
                     }
                     SongType.WY -> {
                         val response = withTimeout(60000) {
                             wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset).getOrThrow()
                         }
-                        check(response.code == 200) { "Missing successful playlist response" }
+                        check(response.code == null || response.code == 200) { "Missing successful playlist response" }
                         val raw = response.songs ?: error("Missing playlist songs")
-                        check(matchesPlaylistMembershipPage(wyMembership ?: error("Missing authority"),
-                            offset, raw.map { it.id })) { "Playlist membership mismatch" }
                         rawSize = raw.size
-                        fingerprint = fingerprint(raw)
+                        fingerprint = fingerprint(raw.map { it.id })
                         rows = raw.map { row ->
                             if ((row.id ?: 0) <= 0) null else {
                                 // 名称为空仍是有效 ID，不能因为展示校验丢失歌曲。
@@ -92,8 +94,8 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                 val repeated = rawSize > 0 && !fingerprints.add(fingerprint)
                 val nextOffset = offset + rawSize
                 val outcome = onlinePlaylistPageOutcome(total, nextOffset, rawSize, PAGE_SIZE,
-                    totalIsAuthoritative = true, repeatedPage = repeated)
-                check(outcome != OnlinePlaylistPageOutcome.FAILED) { "Incomplete playlist page" }
+                    totalIsAuthoritative = false, repeatedPage = repeated)
+                check(outcome != OnlinePlaylistPageOutcome.FAILED) { "Invalid or repeated playlist page" }
                 accumulator.append(rows)
                 offset = nextOffset
                 if (outcome == OnlinePlaylistPageOutcome.COMPLETE) {

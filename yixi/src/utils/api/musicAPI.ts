@@ -1,3 +1,4 @@
+import { GuestPlaybackQuotaError } from "@/composables/useGuestPlaybackQuota";
 import type { Song } from "@/types/song";
 import { reportError } from "@/utils/errorReporter";
 import { sanitizeMusicServiceExtra, type OnlineMusicSource } from "@/musicQuality/musicSourceRuntime";
@@ -14,7 +15,7 @@ export type MusicSearchPayload = {
 };
 
 export type PlaylistSearchPayload = {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   keywords: string;
   page?: number;
   pageSize?: number;
@@ -37,12 +38,12 @@ export async function getKgPlaylistTags<T = any>(): Promise<T> {
   return invokeMusicApi("getKgPlaylistTags", {}, () => window.electronAPI.getKgPlaylistTags<T>());
 }
 
-export async function getPlaylistTags<T = any>(payload: { source: "kg" | "wy" }): Promise<T> {
+export async function getPlaylistTags<T = any>(payload: { source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource }): Promise<T> {
   return invokeMusicApi("getPlaylistTags", payload, () => window.electronAPI.getPlaylistTags<T>(payload));
 }
 
 export async function getTopPlaylists<T = any>(payload: {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
   order?: "hot" | "new";
@@ -88,7 +89,7 @@ export async function getPlaylistDetail<T = any>(payload: {
 }
 
 export async function getPlaylistTracks<T = any>(payload: {
-  source: "kg" | "wy";
+  source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
   offset?: number;
   page?: number;
@@ -102,7 +103,7 @@ export async function getDynamicCover<T = any>(id: string | number): Promise<T> 
   return invokeMusicApi("getDynamicCover", payload, () => window.electronAPI.getDynamicCover<T>(payload));
 }
 
-export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) {
+export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, onQuality?: (key?: string) => void) {
   const rawSong = toRaw(song);
   const musicServiceExtra = sanitizeMusicServiceExtra(rawSong.source, rawSong.musicServiceExtra);
   const payload = {
@@ -114,9 +115,12 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
-    const url = await window.electronAPI.resolvePlayableUrl(payload);
-    return url || "";
+    const result = await window.electronAPI.resolvePlayableUrl(payload);
+    if (!("url" in result)) throw new GuestPlaybackQuotaError(result);
+    onQuality?.(result.qualityKey);
+    return result.url || "";
   } catch (error) {
+    if (error instanceof GuestPlaybackQuotaError) throw error;
     void reportError(error, {
       scope: "music",
       action: "resolvePlayableUrl",
@@ -129,18 +133,11 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string) 
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {
-  if (
-    song.source !== "local"
-    && song.source !== "cloud"
-    && song.source !== "kg"
-    && song.source !== "wy"
-  ) {
-    return { krc: "", lrc: "" };
-  }
   const payload = {
     source: song.source,
     id: song.id,
     hash: song.urlParam,
+    musicServiceExtra: sanitizeMusicServiceExtra(song.source, song.musicServiceExtra),
   };
   return invokeMusicApi("fetchLyrics", payload, () => window.electronAPI.fetchLyrics(payload));
 }

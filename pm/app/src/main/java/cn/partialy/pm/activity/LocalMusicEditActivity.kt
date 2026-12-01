@@ -43,6 +43,7 @@ class LocalMusicEditActivity : BaseActivity() {
 
     @Inject
     lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var downloadTasks: cn.partialy.pm.download.task.DownloadTaskRepository
 
     private lateinit var binding: ActivityLocalMusicEditBinding
     private val selectedIds = mutableSetOf<String>()
@@ -232,23 +233,47 @@ class LocalMusicEditActivity : BaseActivity() {
         val ids = selectedIds.toSet()
         if (ids.isEmpty()) return
         val rows = allRows.filter { it.recordId in ids }
-        localSongStore.markDeleted(ids)
-        selectedIds.clear()
-        setResult(RESULT_OK)
-
         if (!deleteOriginalFiles) {
+            localSongStore.markDeleted(ids)
+            selectedIds.clear()
+            setResult(RESULT_OK)
             PmMessage.success(this, R.string.local_music_delete_reference_done)
             loadRows()
             return
         }
 
-        val mediaUris = rows.mapNotNull { row ->
-            row.mediaId?.let(LocalMusicMediaStore::contentUri)
-        }
         lifecycleScope.launch(Dispatchers.IO) {
-            val result = deleteOriginalRows(rows, deleteMediaImmediately = Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+            // Download-owned files must go through the download deletion journal, not
+            // the generic MediaStore system deletion request.
+            val managedKeys = downloadTasks.tasks.value.flatMap { task ->
+                listOfNotNull(task.finalReference, task.workPath) + task.sidecarPaths +
+                    task.finalSidecars.map { it.reference }
+            }.flatMap { cn.partialy.pm.download.storage.DownloadReferenceLeases.keys(applicationContext, it) }.toSet()
+            val pendingKeys = downloadTasks.uncommittedDownloadArtifacts().mapNotNull { it.ref?.reference }
+                .flatMap { cn.partialy.pm.download.storage.DownloadReferenceLeases.keys(applicationContext, it) }.toSet()
+            val allowed = rows.filter { row ->
+                val refs = listOfNotNull(row.mediaId?.let { LocalMusicMediaStore.contentUri(it).toString() },
+                    row.contentUri.takeIf { it.isNotBlank() }, row.filePath.takeIf { it.isNotBlank() })
+                refs.isNotEmpty() && refs.none { ref ->
+                    val keys = cn.partialy.pm.download.storage.DownloadReferenceLeases.keys(applicationContext, ref)
+                    keys.any { it in managedKeys || it in pendingKeys } ||
+                        cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(applicationContext, ref)
+                }
+            }
+            val blocked = rows.size - allowed.size
+            val mediaUris = allowed.mapNotNull { it.mediaId?.let(LocalMusicMediaStore::contentUri) }
             withContext(Dispatchers.Main) {
-                pendingDeleteHadFailure = result.failedCount > 0
+                if (blocked > 0) PmMessage.warning(this@LocalMusicEditActivity, R.string.local_music_download_managed)
+                if (allowed.isNotEmpty()) {
+                    localSongStore.markDeleted(allowed.map { it.recordId }.toSet())
+                    selectedIds.removeAll(allowed.map { it.recordId }.toSet())
+                    setResult(RESULT_OK)
+                }
+            }
+            if (allowed.isEmpty()) return@launch
+            val result = deleteOriginalRows(allowed, deleteMediaImmediately = Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+            withContext(Dispatchers.Main) {
+                pendingDeleteHadFailure = result.failedCount > 0 || blocked > 0
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mediaUris.isNotEmpty()) {
                     requestDeleteMediaRows(mediaUris)
                     return@withContext
@@ -257,7 +282,7 @@ class LocalMusicEditActivity : BaseActivity() {
                     deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
                     return@withContext
                 }
-                if (result.failedCount == 0) {
+                if (result.failedCount == 0 && blocked == 0) {
                     PmMessage.success(this@LocalMusicEditActivity, R.string.local_music_delete_file_done)
                 } else {
                     PmMessage.error(this@LocalMusicEditActivity, R.string.local_music_delete_file_failed)

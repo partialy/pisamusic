@@ -1,12 +1,38 @@
 import { getAppDb } from "./appDb";
+import { parseBinding, type ActionBinding } from "../shared/pmAction/protocol";
+import { migrateSidebarConfig } from "../shared/pmAction/migrationMapper";
 
 export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
-export type SidebarOpenType = "web" | "fullscreen_web" | "app_action";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 3 | 4;
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
+
+export type SidebarBadgeMode = "off" | "always" | "scheduled";
+export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
+
+/** item 级定时红点规则：红点显隐只依据本规则 + 当前时间，与入口承载的业务无关。 */
+export type SidebarBadgeRule = {
+  mode: SidebarBadgeMode;
+  period: SidebarBadgePeriod;
+  /** 周期内起始分钟（含），范围 0..44640 */
+  startMinute: number;
+  /** 周期内结束分钟（不含），0 表示「到周期结束」，范围 0..44640 */
+  endMinute: number;
+};
+
+export const SIDEBAR_BADGE_MODES: readonly SidebarBadgeMode[] = ["off", "always", "scheduled"];
+export const SIDEBAR_BADGE_PERIODS: readonly SidebarBadgePeriod[] = ["hourly", "daily", "weekly", "monthly"];
+export const SIDEBAR_BADGE_MAX_MINUTE = 44640;
+
+/** 缺省规则：关闭，回退旧 badgeType 判定；服务端总是下发，旧配置 JSON 缺失时用此兜底。 */
+export const DEFAULT_SIDEBAR_BADGE_RULE: Readonly<SidebarBadgeRule> = Object.freeze({
+  mode: "off",
+  period: "daily",
+  startMinute: 0,
+  endMinute: 0,
+});
 
 export const SIDEBAR_BUILTIN_KEYS: readonly SidebarBuiltinKey[] = [
   "import_playlists",
@@ -33,11 +59,10 @@ export type SidebarMenuStoredItem = {
   iconFileId: string | null;
   iconValue: string;
   badgeType: SidebarBadgeType;
+  badgeRule: SidebarBadgeRule;
   subtitleText: string;
   badgeVersion: number;
-  openType: SidebarOpenType;
-  url: string;
-  actionKey: string;
+  action: ActionBinding;
 };
 
 export type SidebarListSectionStored = {
@@ -85,9 +110,35 @@ export const SIDEBAR_MENU_DEFAULTS: SidebarMenuStoredConfig = {
   updatedAt: 0,
 };
 
+// 旧配置 JSON 读取时的宽松归一化：非安全整数视为非法归 0，合法整数 clamp 到 0..44640。
+function normalizeStoredBadgeMinute(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return 0;
+  return Math.min(SIDEBAR_BADGE_MAX_MINUTE, Math.max(0, value));
+}
+
+// 兼容旧配置：字段缺失/非法时逐项回落缺省值，保证读出的每个 item 都有合法 badgeRule。
+function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_SIDEBAR_BADGE_RULE };
+  }
+  const obj = raw as Record<string, unknown>;
+  const mode: SidebarBadgeMode =
+    typeof obj.mode === "string" && SIDEBAR_BADGE_MODES.includes(obj.mode as SidebarBadgeMode)
+      ? (obj.mode as SidebarBadgeMode)
+      : DEFAULT_SIDEBAR_BADGE_RULE.mode;
+  const period: SidebarBadgePeriod =
+    typeof obj.period === "string" && SIDEBAR_BADGE_PERIODS.includes(obj.period as SidebarBadgePeriod)
+      ? (obj.period as SidebarBadgePeriod)
+      : DEFAULT_SIDEBAR_BADGE_RULE.period;
+  return {
+    mode,
+    period,
+    startMinute: normalizeStoredBadgeMinute(obj.startMinute),
+    endMinute: normalizeStoredBadgeMinute(obj.endMinute),
+  };
+}
+
 function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number): SidebarMenuStoredItem {
-  const openType: SidebarOpenType =
-    raw.openType === "fullscreen_web" || raw.openType === "app_action" ? raw.openType : "web";
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
@@ -101,14 +152,13 @@ function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number)
       raw.badgeType === "text" || raw.badgeType === "dot_once" || raw.badgeType === "dot_always"
         ? raw.badgeType
         : "none",
+    badgeRule: normalizeStoredBadgeRule(raw.badgeRule),
     subtitleText: typeof raw.subtitleText === "string" ? raw.subtitleText : "",
     badgeVersion:
       typeof raw.badgeVersion === "number" && Number.isSafeInteger(raw.badgeVersion) && raw.badgeVersion >= 1
         ? raw.badgeVersion
         : 1,
-    openType,
-    url: typeof raw.url === "string" ? raw.url : "",
-    actionKey: typeof raw.actionKey === "string" ? raw.actionKey : "",
+    action: parseBinding(raw.action),
   };
 }
 
@@ -152,10 +202,19 @@ type LegacyStoredConfig = Partial<SidebarMenuStoredConfig> & {
 };
 
 export async function readSidebarMenuConfig(): Promise<SidebarMenuStoredConfig> {
-  const row = (await getAppDb().queryOne(
-    "SELECT config_json, updated_at FROM sidebar_menu_config WHERE id = 1",
-    [],
-  )) as { config_json: string; updated_at: number } | undefined;
+  // Existing JSON is migrated once under a database transaction; never emit old action fields.
+  const db = getAppDb();
+  const row = await db.transaction(async tx => {
+    const locked = await tx.queryOne<{ config_json: string; updated_at: number }>(
+      "SELECT config_json, updated_at FROM sidebar_menu_config WHERE id = 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [],
+    );
+    if (!locked) return null;
+    const raw = JSON.parse(locked.config_json) as Record<string, unknown>;
+    if (raw.actionSchemaVersion === 1) return locked;
+    const next = JSON.stringify({ ...migrateSidebarConfig(raw), actionSchemaVersion: 1 });
+    await tx.execute("UPDATE sidebar_menu_config SET config_json = ? WHERE id = 1", [next]);
+    return { ...locked, config_json: next };
+  });
   if (!row) {
     return {
       builtinItems: createDefaultBuiltinItems(),
@@ -249,7 +308,7 @@ export async function saveSidebarMenuConfig(
       );
     }
 
-    const payloadJson = JSON.stringify(input);
+    const payloadJson = JSON.stringify({ ...input, actionSchemaVersion: 1 });
     const sql =
       db.dialect === "mysql"
         ? "INSERT INTO sidebar_menu_config(id, config_json, updated_at) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE config_json=VALUES(config_json), updated_at=VALUES(updated_at)"

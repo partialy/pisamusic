@@ -97,18 +97,19 @@ class FeedbackHistoryRepository @Inject constructor(
     private suspend fun <T> retryAfterRefresh(error: Exception, retry: suspend () -> T): T {
         if (error is CancellationException) throw error
         val unauthorized = (error is HttpException && error.code() == 401) ||
-            (error is ConfigManager.ApiException && error.code == 401)
+            (error is ConfigManager.ApiException && (error.code == 401 || error.httpStatus == 401))
         if (!unauthorized) throw error
-        refreshMutex.withLock { refreshAccountToken() }
-        return retry()
-    }
-
-    private suspend fun refreshAccountToken() {
-        val session = AccountSessionStore.read(context)
-        if (!session.loggedIn || session.token.isBlank()) return
-        val refreshed = runCatching { configManager.refreshAccountToken(session.token) }.getOrNull() ?: return
-        if (refreshed.user.id == session.user.id) {
-            AccountSessionStore.save(context, refreshed)
+        val failedToken = AccountSessionStore.read(context).token.ifBlank { null }
+        val refreshed = refreshMutex.withLock {
+            runCatching {
+                configManager.refreshAccountTokenSingleFlight(
+                    context = context,
+                    failedToken = failedToken,
+                    clearOnAuthExpired = true,
+                )
+            }.getOrNull()
         }
+        if (refreshed == null) throw error
+        return retry()
     }
 }

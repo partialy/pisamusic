@@ -1,4 +1,5 @@
 import type { DbTransaction } from "../core/types";
+import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 
 export async function readPlaintextPaths(db: DbTransaction = getAppDb()): Promise<string[]> {
@@ -11,6 +12,7 @@ export async function replacePlaintextPaths(paths: string[]): Promise<void> {
   await db.transaction(async (tx) => {
     await replacePlaintextPathsWithDb(tx, paths);
   });
+  invalidateAppConfigCache();
 }
 
 export async function replacePlaintextPathsWithDb(db: DbTransaction, paths: string[]): Promise<void> {

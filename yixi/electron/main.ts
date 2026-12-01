@@ -60,6 +60,7 @@ import {
   SystemServiceBlockedError,
   activateLocalMode,
   executeDesktopStartup,
+  extendStartupSnapshotWindow,
   getStartupServiceState,
   initSystemRuntimeHooks,
   setStartupStateGate,
@@ -191,6 +192,10 @@ function createMainWindow() {
 
   mainWindow.on("unmaximize", () => {
     mainWindow?.webContents.send("window:unmaximized");
+  });
+
+  mainWindow.on("minimize", () => {
+    mainWindow?.webContents.send("window:minimized");
   });
 
   mainWindow.on("hide", () => {
@@ -438,6 +443,7 @@ function revealMainWindowIfReady() {
     return;
   }
   startupCompleted = true;
+  extendStartupSnapshotWindow();
   startupWindow.close();
   mainWindow.show();
   mainWindow.focus();

@@ -1,3 +1,4 @@
+import type { ActionBinding } from "../shared/pmAction/protocol";
 export type AppUpdatePayload = {
   platform?: ReleasePlatform;
   latestVersion: string;
@@ -88,7 +89,7 @@ export type DesktopUpdateAssetInfo = {
 
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image";
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
@@ -245,17 +246,8 @@ export type AnnouncementVersionRule =
   | { mode: "specified"; versions: string[] }
   | { mode: "gte" | "lte"; version: string };
 
-export type AnnouncementPage = "discover" | "settings";
-export type AnnouncementPageAction = { type: "page"; page: AnnouncementPage; label?: string };
-export type AnnouncementGotoAction =
-  | { type: "url"; url: string; openMode: AnnouncementUrlOpenMode; showHeaderBar?: boolean; label?: string }
-  | AnnouncementPageAction;
-export type AnnouncementAction =
-  | { type: "none" }
-  | { type: "copy"; label: string; value: string }
-  | { type: "url"; label: string; url: string; openMode: AnnouncementUrlOpenMode }
-  | { type: "protocol"; label: string; value: string }
-  | AnnouncementPageAction;
+export type AnnouncementGotoAction = ActionBinding;
+export type AnnouncementAction = ActionBinding | null;
 export type AnnouncementTextBlock = { type: "text"; text: string; bold?: boolean; italic?: boolean; color?: AnnouncementColor };
 export type AnnouncementImageBlock = { type: "image"; fileId: string; alt: string; url?: string };
 export type AnnouncementHighlightBlock = {
@@ -263,9 +255,10 @@ export type AnnouncementHighlightBlock = {
   color: AnnouncementColor;
   text: string;
   action: AnnouncementAction;
+  actionLabel?: string;
 };
 export type AnnouncementBlock = AnnouncementTextBlock | AnnouncementImageBlock | AnnouncementHighlightBlock;
-export type AnnouncementContent = { schemaVersion: 1; blocks: AnnouncementBlock[] };
+export type AnnouncementContent = { schemaVersion: 2; blocks: AnnouncementBlock[] };
 
 export type Announcement = {
   id: string;
@@ -275,7 +268,6 @@ export type Announcement = {
   confirmText: string;
   showEveryTime?: boolean;
   showGotoButton: boolean;
-  gotoUrl?: string;
   enabled: boolean;
   announcementVersion?: number;
   platform?: AnnouncementPlatform;

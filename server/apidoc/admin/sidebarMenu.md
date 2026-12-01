@@ -14,3 +14,7 @@
 | 核验并登记图标 | `POST` | `/api/admin/sidebar-menu/icon/complete` | 传入 `{ key, bucket }`，核验后登记 `file_records(usage_type='sidebar-menu-icon')` |
 
 `gridSection.columns` 接收数字 `3` 或 `4`，默认 `3`。保存后同时作用于 PM 侧栏和 yixi 顶栏。
+
+横栏与宫格入口可分别按 item 配置 `badgeRule` 定时红点规则（`mode` / `period` / `startMinute` / `endMinute`），保存时会做全量校验；`scheduled` 表示周期起点显示、本周期点击后隐藏、下个周期自动重现，`always` 常显不消除。字段含义见 [GET /api/config/sidebar-menu](../config/getSidebarMenu.md)。
+
+横栏与宫格使用 action: { default: pm://action/open_page?page=discover, overrides?: { android?: string, desktop?: string } }（URI 值均为字符串）。Server 严格校验所有分支，Admin 通过统一编辑器生成协议，无需手填；旧动作字段不再接受。

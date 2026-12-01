@@ -2,6 +2,7 @@ import { listMinePlaylistSongs } from "@/utils/api/mineLibraryAPI";
 import type { CommonPlaylist, Song } from "@/types/song";
 import { getPlaylistDetail, getPlaylistTracks } from "@/utils/api/musicAPI";
 import { convertor } from "@/utils/convertor";
+import { traversePlaylistPages, type PageResult } from "@/playlist/playlistPaging";
 
 /**
  * 根据歌单总曲目数动态计算单页/单批拉取大小。
@@ -15,32 +16,28 @@ export function resolveDynamicBatchSize(totalCount: number): number {
   return Math.min(200, Math.max(50, Math.ceil(totalCount / 3)));
 }
 
+import { isMusicServiceSource } from "@/musicQuality/musicSourceRuntime";
 type SupportedPlaylistSource = "kg" | "wy" | "local";
 type NetworkPlaylistSource = Exclude<SupportedPlaylistSource, "local">;
 
 export async function fetchAllPlaylistTracks(playlist: CommonPlaylist): Promise<Song[]> {
+  if (isMusicServiceSource(playlist.source)) {
+    const result = await getPlaylistTracks<{ items: Song[] }>({ source: playlist.source, id: playlist.id });
+    return result.items;
+  }
   const source = assertSupportedSource(playlist.source);
   if (source === "local") {
     return listMinePlaylistSongs(playlist.id);
   }
 
   const total = await fetchPlaylistTotal(playlist, source);
-  const songs: Song[] = [];
-  const songKeys = new Set<string>();
-  const batchSize = total ? resolveDynamicBatchSize(total) : 50;
-
-  let offset = 0;
-  while (!total || offset < total) {
-    const pageSongs = await fetchPlaylistTrackPage(playlist.id, source, offset, batchSize);
-
-    if (!pageSongs.length) break;
-    appendUniqueSongs(songs, songKeys, pageSongs);
-
-    offset += batchSize;
-    if (!total && pageSongs.length < batchSize) break;
-  }
-
-  return songs;
+  const result = await traversePlaylistPages({
+    pageSize: resolveDynamicBatchSize(total),
+    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(playlist.id, source, offset, size),
+    key: song => song.source === source && song.id ? source + ":" + song.id : undefined,
+  });
+  if (result.warning) window.$message.warning("部分曲目读取失败，仍可使用已加载歌曲");
+  return result.items;
 }
 
 function assertSupportedSource(source: CommonPlaylist["source"]): SupportedPlaylistSource {
@@ -71,6 +68,10 @@ export async function fetchPlaylistTrackPage(
   offset: number,
   pageSize: number
 ): Promise<Song[]> {
+  return (await fetchPlaylistTrackPageResult(id, source, offset, pageSize)).items;
+}
+
+export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPlaylistSource, offset: number, pageSize: number): Promise<PageResult<Song>> {
   const res: any = await getPlaylistTracks({
     source,
     id,
@@ -78,22 +79,17 @@ export async function fetchPlaylistTrackPage(
     pageSize,
   });
 
-  if (source === "wy") {
-    const rawList = Array.isArray(res?.songs) ? res.songs : [];
-    return rawList.map((item: any) => convertor.WY.convertPlaylistSong(item));
+  const raw = source === "wy" ? res?.songs : res?.data?.info;
+  if (!Array.isArray(raw) || (source === "wy" && res.code != null && res.code !== 200)) throw new Error("歌单曲目响应无效");
+  const items: Song[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    try {
+      const song = source === "wy" ? convertor.WY.convertPlaylistSong(row) : convertor.KG.convertKGPlaylistSong(row);
+      if (song?.id && song.source === source) items.push(song);
+    } catch { /* 跳过无法识别的单条曲目，不改变原始游标 */ }
   }
-
-  const rawList = Array.isArray(res?.data?.info) ? res.data.info : [];
-  return rawList.map((item: any) => convertor.KG.convertKGPlaylistSong(item));
-}
-
-function appendUniqueSongs(target: Song[], songKeys: Set<string>, songs: Song[]) {
-  songs.forEach((song) => {
-    const key = `${song.source}:${song.id}`;
-    if (songKeys.has(key)) return;
-    songKeys.add(key);
-    target.push(song);
-  });
+  return { items, rawCount: raw.length, fingerprint: JSON.stringify(raw.map(row => source === "wy" ? row?.id : row?.hash)) };
 }
 
 function toPositiveNumber(value: unknown) {

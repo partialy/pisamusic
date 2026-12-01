@@ -4,6 +4,7 @@ import { getAppDb } from "../db/appDb";
 import { ensureInstallationSchema, readInstallation } from "../db/installationStore";
 import { configManager } from "../config/configManager";
 import { CONFIG_DEFINITIONS } from "../config/configDefinitions";
+import { invalidateAppConfigCache } from "./appConfigCache";
 
 let setupToken = "";
 export class SetupError extends Error {
@@ -65,6 +66,7 @@ export async function completeSetup(input: Record<string, unknown>) {
   setupToken = "";
   try {
     await configManager.initialize();
+    invalidateAppConfigCache();
   } catch {
     throw new SetupError("安装已完成，但运行配置加载失败，请重启服务", 503);
   }

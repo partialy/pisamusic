@@ -105,7 +105,7 @@ async function buildDownloadMetadata(song: TrackSnapshot, source: string, qualit
     && (options.embedDownloadLyrics || options.downloadLyricsMode !== "off");
   const [lyrics, cover] = await Promise.all([
     canFetchLyrics
-      ? fetchLyrics({ source: source as OnlineMusicSource, id: song.id, hash: toStringValue(song.urlParam) }).catch(() => ({
+      ? fetchLyrics({ source: source as OnlineMusicSource, id: song.id, hash: toStringValue(song.urlParam), musicServiceExtra: song.musicServiceExtra }).catch(() => ({
           krc: "",
           lrc: "",
         }))
@@ -254,6 +254,8 @@ export function inferAudioExtension(
   if (normalizedKey.includes("master") || normalizedKey.includes("hires") || normalizedKey.includes("lossless") || normalizedKey.includes("flac")) {
     return "flac";
   }
+  if (source === "jamendo" && normalizedKey.endsWith(":standard")) return "ogg";
+  if (source === "joox" && normalizedKey.endsWith(":standard")) return "m4a";
   if (normalizedKey.includes("spatial")) return "m4a";
   if (normalizedKey.endsWith(":low")) return source === "qianqian" ? "aac" : "mp3";
   if (source === "soda") return "m4a";

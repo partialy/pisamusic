@@ -29,7 +29,7 @@
 | `confirmText` | `string` | 是 | 客户端弹窗确认按钮文案（如 "确定"） |
 | `showEveryTime` | `boolean` | 否 | 是否每次启动均弹窗 |
 | `showGotoButton` | `boolean` | 否 | 是否显示外链跳转按钮 |
-| `gotoUrl` | `string` | 否 | 跳转链接 URL |
+| `gotoAction` | `object / null` | 否 | ActionBinding；启用前往按钮时必填 |
 
 ### 请求示例
 
@@ -37,7 +37,7 @@
 {
   "id": "anno_202608",
   "content": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "blocks": [
       { "type": "text", "text": "全新版本上线，欢迎体验！", "bold": true },
       { "type": "image", "fileId": "file_announcement_image", "alt": "版本截图" },
@@ -45,7 +45,8 @@
         "type": "highlight",
         "color": "#0284c7",
         "text": "复制邀请码",
-        "action": { "type": "copy", "label": "复制", "value": "PISA2026" }
+        "actionLabel": "复制",
+        "action": { "default": "pm://action/copy_text?text=PISA2026" }
       }
     ]
   },
@@ -55,7 +56,8 @@
   "confirmText": "我知道了",
   "showEveryTime": false,
   "showGotoButton": false,
-  "gotoUrl": ""
+  "announcementVersion": 3,
+  "gotoAction": null
 }
 ```
 
@@ -63,7 +65,7 @@
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "blocks": [
     { "type": "text", "text": "支持换行的纯文字" },
     { "type": "image", "fileId": "file_xxx", "alt": "图片说明" },
@@ -71,13 +73,13 @@
       "type": "highlight",
       "color": "info",
       "text": "高亮内容",
-      "action": { "type": "none" }
+      "action": null
     }
   ]
 }
 ```
 
-文字支持 `bold: true` 加粗。高亮颜色支持快捷值 `neutral`、`primary`、`info`、`success`、`warning`、`danger`，也支持 `#RGB`、`#RRGGBB` 或 `#RRGGBBAA` 十六进制颜色。复制动作需要 `label` 和 `value`；HTTPS 跳转动作需要 `label`、`url` 和 `openMode`（`browser` 或 `app`）；内置协议动作需要 `label` 和 `value`，且值必须以 `pisamusic://` 开头。内容按数组顺序连续排版，文字中的 `\n` 换行，图片自动独占一行。
+文字支持 `bold: true` 加粗。高亮颜色支持快捷值 `neutral`、`primary`、`info`、`success`、`warning`、`danger`，也支持 `#RGB`、`#RRGGBB` 或 `#RRGGBBAA` 十六进制颜色。动作使用 ActionBinding，default 为 pm://action/...，overrides 支持 android 和 desktop，actionLabel 独立于执行参数。无动作时为 null。内容按数组顺序连续排版，文字中的 `\n` 换行，图片自动独占一行。
 
 ---
 
@@ -96,7 +98,7 @@
 }
 ```
 
-## V2 投放与内容
+## V3 投放与内容
 
 支持平台、版本规则、等待秒数和前往动作，详见[公告字段](../config/getAnnouncements.md)。当前版本规则保存时根据对应平台的发布配置生成快照。编辑时回传已有快照可保留目标，提交仅含 mode 的当前版本规则可重新获取目标。
-新建公告由服务端设置为 V2。
+新建及已迁移公告统一为 V3（内容 Schema v2）；不接收旧动作字段。

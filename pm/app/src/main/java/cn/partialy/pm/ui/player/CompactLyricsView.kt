@@ -35,6 +35,8 @@ import kotlin.math.sin
 class CompactLyricsView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
+    var positionProvider: (() -> Long)? = null
+
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
@@ -48,7 +50,7 @@ class CompactLyricsView @JvmOverloads constructor(
     private var positionMs = 0L
     private var anchorPositionMs = 0L
     private var anchorUptimeMs = 0L
-    private var lastFrameUptimeMs = 0L
+    private var lastFrameTimeNanos = 0L
     private var style = LyricDisplayStyle.DEFAULT
     private var animate = true
     private var useWordTiming = true
@@ -62,16 +64,16 @@ class CompactLyricsView @JvmOverloads constructor(
     private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
         framePosted = false
         if (!canRenderFrames() || !playing) return@FrameCallback
-        val nowMs = frameTimeNanos / 1_000_000L
-        val dtSec = if (lastFrameUptimeMs > 0L) {
-            (nowMs - lastFrameUptimeMs).coerceIn(1L, 32L) / 1000f
+        val dtSec = if (lastFrameTimeNanos > 0L) {
+            ((frameTimeNanos - lastFrameTimeNanos) / 1_000_000f).coerceIn(1f, 32f) / 1000f
         } else {
             0.016f
         }
-        lastFrameUptimeMs = nowMs
+        lastFrameTimeNanos = frameTimeNanos
 
         if (playing) {
-            positionMs = anchorPositionMs + (nowMs - anchorUptimeMs).coerceAtLeast(0L)
+            positionMs = positionProvider?.invoke()
+                ?: (anchorPositionMs + (SystemClock.uptimeMillis() - anchorUptimeMs).coerceAtLeast(0L))
             updateCurrentIndex(
                 nextIndex = CompactLyricRules.currentIndex(lines, positionMs),
                 allowTransition = true,
@@ -125,7 +127,7 @@ class CompactLyricsView @JvmOverloads constructor(
         this.secondaryMode = secondaryMode
         this.effectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
         this.playing = isPlaying
-        if (contentChanged || !wasPlaying || !isPlaying || jumped) {
+        if (positionProvider != null || contentChanged || !wasPlaying || !isPlaying || jumped) {
             anchorPositionMs = positionMs
             anchorUptimeMs = nowMs
             this.positionMs = positionMs
@@ -140,7 +142,7 @@ class CompactLyricsView @JvmOverloads constructor(
             )
         }
         if (!wasPlaying && isPlaying) {
-            lastFrameUptimeMs = nowMs
+            lastFrameTimeNanos = 0L
         }
         contentDescription = lines.getOrNull(this.currentIndex)?.lineText.orEmpty()
         if (sizeChanged) requestLayout()
@@ -152,14 +154,24 @@ class CompactLyricsView @JvmOverloads constructor(
         if (renderingActive == active) return
         renderingActive = active
         if (!active) {
-            if (playing) positionMs = anchorPositionMs +
-                (SystemClock.uptimeMillis() - anchorUptimeMs).coerceAtLeast(0L)
+            if (playing) {
+                positionMs = positionProvider?.invoke()
+                    ?: (anchorPositionMs + (SystemClock.uptimeMillis() - anchorUptimeMs).coerceAtLeast(0L))
+            }
             removeFrame()
         } else {
             val nowMs = SystemClock.uptimeMillis()
+            lastFrameTimeNanos = 0L
+            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+                positionMs = provider.invoke()
+                updateCurrentIndex(
+                    nextIndex = CompactLyricRules.currentIndex(lines, positionMs),
+                    allowTransition = false,
+                )
+                invalidate()
+            }
             anchorPositionMs = positionMs
             anchorUptimeMs = nowMs
-            lastFrameUptimeMs = nowMs
             scheduleFrame()
         }
     }
@@ -177,7 +189,15 @@ class CompactLyricsView @JvmOverloads constructor(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (visibility == VISIBLE) {
-            lastFrameUptimeMs = SystemClock.uptimeMillis()
+            lastFrameTimeNanos = 0L
+            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+                positionMs = provider.invoke()
+                updateCurrentIndex(
+                    nextIndex = CompactLyricRules.currentIndex(lines, positionMs),
+                    allowTransition = false,
+                )
+                invalidate()
+            }
             scheduleFrame()
         } else {
             removeFrame()
@@ -187,7 +207,15 @@ class CompactLyricsView @JvmOverloads constructor(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         if (visibility == VISIBLE) {
-            lastFrameUptimeMs = SystemClock.uptimeMillis()
+            lastFrameTimeNanos = 0L
+            positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
+                positionMs = provider.invoke()
+                updateCurrentIndex(
+                    nextIndex = CompactLyricRules.currentIndex(lines, positionMs),
+                    allowTransition = false,
+                )
+                invalidate()
+            }
             scheduleFrame()
         } else {
             removeFrame()

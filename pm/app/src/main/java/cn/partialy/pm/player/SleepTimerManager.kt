@@ -46,6 +46,9 @@ class SleepTimerManager @Inject constructor(
 
     init {
         restoreTimer()
+        musicController.setVoiceRestoreGuard {
+            mutableState.value.let { it.enabled && it.targetEpochMs <= System.currentTimeMillis() }
+        }
         musicController.setSongEndedInterceptor {
             if (!mutableState.value.waitingForSongEnd) {
                 false
@@ -131,7 +134,7 @@ class SleepTimerManager @Inject constructor(
                 delay(TICK_INTERVAL_MS)
             }
             countdownJob = null
-            if (waitCurrentSong &&
+            if (waitCurrentSong && !musicController.isVoiceTakeoverActive &&
                 musicController.isPlaying.value &&
                 musicController.currentSong.value != null
             ) {

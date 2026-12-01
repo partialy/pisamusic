@@ -380,7 +380,7 @@ export class LyricParser {
     const lines: LyricLine[] = [];
 
     const lineHeaderRegex = /^\[(\d+),(\d+)\]/;
-    const wordBlockRegex = /\((\d+),(\d+),\d+\)([^(]*)/g;
+    const wordBlockRegex = /\((\d+),(\d+),\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)/g;
 
     for (const raw of rawLines) {
       const line = raw.trim();

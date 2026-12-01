@@ -24,4 +24,27 @@
     <string name="third_party_accounts_network_error">网络错误，状态更新失败</string>
     <string name="third_party_accounts_clear_failed">清除失败，请重试</string>
     <string name="third_party_accounts_clear_confirm">确定清除%1$s账号的登录信息吗？</string>
+    <string name="third_party_accounts_qq">QQ音乐</string>
+    <string name="third_party_accounts_migu">咪咕音乐</string>
+    <string name="third_party_accounts_fivesing">5sing</string>
+    <string name="third_party_accounts_qianqian">千千音乐</string>
+    <string name="qq_web_login_title">QQ音乐网页登录</string>
+    <string name="migu_web_login_title">咪咕音乐网页登录</string>
+    <string name="fivesing_web_login_title">5sing网页登录</string>
+    <string name="qianqian_web_login_title">千千音乐网页登录</string>
+    <string name="qq_web_login_unavailable">当前无法使用网页登录，请更新 Android System WebView</string>
+    <string name="qq_web_login_missing">请先在 QQ音乐官网完成登录，再点击导入 Cookie</string>
+    <string name="web_music_login_missing">请先在%1$s官网完成登录，再点击导入 Cookie</string>
+    <string name="qq_web_login_saved">登录凭据已安全保存，待校验</string>
+    <string name="qq_web_login_save_failed">保存登录凭据失败，请重试</string>
+    <string name="qq_web_login_saved_status">凭据已保存，待校验</string>
+    <string name="qq_web_login_again">重新登录</string>
+    <string name="third_party_accounts_contribute">投稿</string>
+    <string name="third_party_accounts_contributing">正在检查账号并投稿...</string>
+    <string name="third_party_accounts_contribute_login_required">请先登录账号后再投稿</string>
+    <string name="third_party_accounts_contribute_success">投稿成功，感谢您的贡献，奖励会审核通过后下发。</string>
+    <string name="third_party_accounts_contribute_duplicate">请勿重复投稿，如需取消投稿请前往反馈提交</string>
+    <string name="third_party_accounts_go_feedback">前往</string>
+    <string name="third_party_accounts_clear_kg_wy">清除 KG/WY 登录</string>
+    <string name="third_party_accounts_clear_kg_wy_confirm">确定清除酷狗和网易云账号的登录信息吗？</string>
 </resources>
