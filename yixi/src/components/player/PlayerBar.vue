@@ -26,7 +26,7 @@
       </div>
       <div class="info">
         <div class="title">
-          {{ currentSong?.name || "未知歌名" }}
+          <SongTitle :name="currentSong?.name || '未知歌名'" :song="currentSong" />
         </div>
         <div class="singer-lyric">
           <span v-if="!barSetting.enabled || (!isPlaying && !barSetting.showWhenPaused)" class="singer">{{
@@ -164,6 +164,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 const logo = `${import.meta.env.BASE_URL}pisamusic_icon_24x24.png`;
 import {
   NSlider,

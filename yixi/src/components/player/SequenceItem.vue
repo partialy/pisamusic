@@ -7,7 +7,7 @@
             <n-image class="cover-img" :src="cover" :fallback-src="defaultSongCover" preview-disabled />
         </div>
         <div class="info">
-            <div class="name" :title="name">{{ name }}</div>
+            <div class="name" :title="name"><SongTitle :name="name" :song="item" /></div>
             <div class="artist" :title="item.singer">{{ item.singer }}</div>
         </div>
         <div class="duration">
@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import SongTitle from "@/components/common/SongTitle.vue";
 import { CloseIcon, CollectIcon } from '@/icons';
 import { NImage, NIcon } from 'naive-ui';
 import { computed } from 'vue';
