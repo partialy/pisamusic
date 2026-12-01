@@ -586,7 +586,11 @@ const cloudMusicIpc = {
 const listeningIpc = {
   observeListeningPlayback: (observation: any) =>
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
-  getListeningSummary: () => ipcRenderer.invoke("listening:summary"),
+  getListeningSummary: (options?: { forceRefresh?: boolean }) =>
+    ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
+  onListeningSummaryUpdated: (
+    callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,
+  ) => on("listening:summary-updated", callback),
 };
 
 const playerControlsIpc = {

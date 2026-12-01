@@ -43,6 +43,7 @@ type SyncContext = AccountLibraryContext & { state: SyncState; token: string };
 
 let syncRunning = false;
 let syncQueued = false;
+let startupRevealCompleted = false;
 let syncTimer: NodeJS.Timeout | null = null;
 let syncTimerDueAt = 0;
 let syncInFlight: Promise<SyncState> | null = null;
@@ -241,6 +242,7 @@ export function notifyNetworkOnline() {
 }
 
 export function startSyncOnStartup() {
+  startupRevealCompleted = true;
   requestSync(1500);
 }
 
@@ -256,14 +258,21 @@ export function scheduleLibrarySync() {
   requestSync(500);
 }
 
-onAccountIdentityChanged(() => {
+onAccountIdentityChanged((event) => {
+  if (event.kind === "token-refresh") {
+    return;
+  }
   syncGeneration++;
   retryAttempt = 0;
   retryDelayMs = 0;
   clearPendingSyncTimer();
-  syncQueued = true;
+  if (syncRunning || syncInFlight) {
+    syncQueued = true;
+  }
   emitSyncChanged();
-  requestSync(500);
+  if (startupRevealCompleted) {
+    requestSync(500);
+  }
 });
 
 function isCurrentSync(context: SyncContext, generation: number) {

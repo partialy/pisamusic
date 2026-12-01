@@ -35,9 +35,12 @@ const refreshState = reactive<CookieAutoRefreshState>({
 });
 
 let initialized = false;
+const lastProfileFetchedAt: Record<CookieSource, number> = { kg: 0, wy: 0 };
+const profileInFlight: Partial<Record<CookieSource, Promise<CookieAccountProfile>>> = {};
+const PROFILE_TTL_MS = 30_000;
 
-export function useCookieAccountStatus() {
-  if (!initialized) {
+export function useCookieAccountStatus(options: { lazy?: boolean } = {}) {
+  if (!initialized && !options.lazy) {
     initialized = true;
     void refreshAllCookieAccountStatus();
     void loadCookieRefreshState();
@@ -97,25 +100,41 @@ async function refreshAllCookieAccountStatus() {
   return results;
 }
 
-async function refreshCookieAccountStatus(source: CookieSource) {
-  loading[source] = true;
-  try {
-    const profile = await getCookieAccountProfile(source);
-    setCookieAccountStatus(profile);
-    return profile;
-  } catch (error) {
-    const cookie = await getUserCookie(source);
-    if (hasLoginCookie(source, cookie)) {
-      const profile = createCookieOnlyProfile(source);
-      setCookieAccountStatus(profile);
-      return profile;
-    }
-
-    resetCookieAccountStatus(source);
-    throw error;
-  } finally {
-    loading[source] = false;
+async function refreshCookieAccountStatus(source: CookieSource, force = false): Promise<CookieAccountProfile> {
+  if (!force && lastProfileFetchedAt[source] && Date.now() - lastProfileFetchedAt[source] < PROFILE_TTL_MS) {
+    return { ...accounts[source], expiresAt: "" };
   }
+  const existing = profileInFlight[source];
+  if (existing) return existing;
+
+  loading[source] = true;
+  let task!: Promise<CookieAccountProfile>;
+  task = (async () => {
+    try {
+      const profile = await getCookieAccountProfile(source);
+      setCookieAccountStatus(profile);
+      lastProfileFetchedAt[source] = Date.now();
+      return profile;
+    } catch (error) {
+      const cookie = await getUserCookie(source);
+      if (hasLoginCookie(source, cookie)) {
+        const profile = createCookieOnlyProfile(source);
+        setCookieAccountStatus(profile);
+        lastProfileFetchedAt[source] = Date.now();
+        return profile;
+      }
+
+      resetCookieAccountStatus(source);
+      throw error;
+    } finally {
+      loading[source] = false;
+      if (profileInFlight[source] === task) {
+        delete profileInFlight[source];
+      }
+    }
+  })();
+  profileInFlight[source] = task;
+  return task;
 }
 
 function setCookieAccountStatus(profile: CookieAccountProfile) {

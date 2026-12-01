@@ -110,7 +110,6 @@ import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import {
   clearUserCookie,
-  getCookieAccountProfile,
   refreshCookieAccount,
   type CookieAccountProfile,
   type CookieLoginValidity,
@@ -161,10 +160,11 @@ type AccountCard = {
 
 const {
   refreshState,
+  refreshCookieAccountStatus,
   setCookieAccountStatus,
   setCookieAutoRefreshState,
   refreshAllCookies,
-} = useCookieAccountStatus();
+} = useCookieAccountStatus({ lazy: true });
 
 const accounts = reactive<AccountCard[]>([
   {
@@ -225,7 +225,7 @@ function openLogin(source: CookieSource) {
       h(component, {
         onLoginSuccess: (profile: CookieAccountProfile) => {
           applyProfile(profile);
-          void loadProfile(source);
+          void loadProfile(source, true);
           modal.destroy();
         },
       }),
@@ -235,11 +235,11 @@ function openLogin(source: CookieSource) {
   });
 }
 
-async function loadProfile(source: CookieSource) {
+async function loadProfile(source: CookieSource, force = false) {
   const item = findAccount(source);
   item.loading = true;
   try {
-    const profile = await getCookieAccountProfile(source);
+    const profile = await refreshCookieAccountStatus(source, force);
     applyProfile(profile);
     if (!profile.hasCookie && !profile.loggedIn) {
       window.$message.info(`${item.name}暂未登录`);

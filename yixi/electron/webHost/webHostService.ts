@@ -195,14 +195,50 @@ export function isTrustedPisaH5UrlString(rawUrl: string): boolean {
   return parsed ? isTrustedPisaH5Url(parsed) : false;
 }
 
-export async function readTrustedActionOrigins(signal?:AbortSignal):Promise<string[]> {
-  try {
-    const result=unwrapResponse(await requestSystem<{id:string;type:string;content:string}>("/api/config/get?id="+TRUSTED_ACTION_ORIGINS_ID,{
-      token:null,encrypted:false,recordFailure:false,signal:AbortSignal.any([AbortSignal.timeout(2500),...(signal?[signal]:[])])
-    }));
-    if(result.id!==TRUSTED_ACTION_ORIGINS_ID||result.type!=="string_array")return [];
-    return normalizeTrustedActionOrigins(JSON.parse(result.content));
-  }catch{return [];}
+const TRUSTED_ACTION_ORIGINS_SUCCESS_TTL_MS = 60_000;
+const TRUSTED_ACTION_ORIGINS_FAILURE_COOLDOWN_MS = 5_000;
+let trustedActionOriginsCache: string[] = [];
+let trustedActionOriginsSuccessAt = 0;
+let trustedActionOriginsFailureAt = 0;
+let trustedActionOriginsInFlight: Promise<string[]> | null = null;
+
+export async function readTrustedActionOrigins(signal?: AbortSignal): Promise<string[]> {
+  const now = Date.now();
+  if (trustedActionOriginsSuccessAt && now - trustedActionOriginsSuccessAt < TRUSTED_ACTION_ORIGINS_SUCCESS_TTL_MS) {
+    return trustedActionOriginsCache;
+  }
+  if (trustedActionOriginsFailureAt && now - trustedActionOriginsFailureAt < TRUSTED_ACTION_ORIGINS_FAILURE_COOLDOWN_MS) {
+    return trustedActionOriginsCache;
+  }
+  if (trustedActionOriginsInFlight) {
+    return trustedActionOriginsInFlight;
+  }
+  let task!: Promise<string[]>;
+  task = (async () => {
+    try {
+      const result = unwrapResponse(await requestSystem<{ id: string; type: string; content: string }>("/api/config/get?id=" + TRUSTED_ACTION_ORIGINS_ID, {
+        token: null, encrypted: false, recordFailure: false, signal: AbortSignal.any([AbortSignal.timeout(2500), ...(signal ? [signal] : [])]),
+      }));
+      if (result.id !== TRUSTED_ACTION_ORIGINS_ID || result.type !== "string_array") {
+        trustedActionOriginsFailureAt = Date.now();
+        return trustedActionOriginsCache;
+      }
+      const normalized = normalizeTrustedActionOrigins(JSON.parse(result.content));
+      trustedActionOriginsCache = normalized;
+      trustedActionOriginsSuccessAt = Date.now();
+      trustedActionOriginsFailureAt = 0;
+      return normalized;
+    } catch {
+      trustedActionOriginsFailureAt = Date.now();
+      return trustedActionOriginsCache;
+    } finally {
+      if (trustedActionOriginsInFlight === task) {
+        trustedActionOriginsInFlight = null;
+      }
+    }
+  })();
+  trustedActionOriginsInFlight = task;
+  return task;
 }
 
 export async function prepareWebHostUrl(host: WebContents, rawUrl: string): Promise<WebHostPrepareResult> {

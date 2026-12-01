@@ -1,4 +1,4 @@
-import { identityRevision } from "../account/accountIdentity";
+import { currentAuthAttempt } from "../account/accountIdentity";
 import {
   getAccountSession, getDesktopDeviceClientId, getDesktopDeviceMessageToken, refreshAccountSession, refreshDesktopDeviceMessageToken,
   requestSystemPayloadWithHeaders, SystemPayloadError,
@@ -9,12 +9,15 @@ export async function requestMusicProxy<T>(route: string, purpose: "play" | "dow
   body?: unknown;
   signal?: AbortSignal;
 }) {
-  let revision = identityRevision();
+  const attempt = currentAuthAttempt();
   const account = getAccountSession();
   let accountToken = account.loggedIn ? account.token : null;
+  const expectedAccountId = account.loggedIn ? account.user.id : "";
   const deviceId = getDesktopDeviceClientId();
   function checkIdentity() {
-    if (revision !== identityRevision() || deviceId !== getDesktopDeviceClientId()) {
+    const latest = getAccountSession();
+    const latestId = latest.loggedIn ? latest.user.id : "";
+    if (attempt !== currentAuthAttempt() || latestId !== expectedAccountId || deviceId !== getDesktopDeviceClientId()) {
       throw new Error("账号或设备身份已变化，请重试");
     }
   }
@@ -43,11 +46,10 @@ export async function requestMusicProxy<T>(route: string, purpose: "play" | "dow
     checkIdentity();
     if (account.loggedIn) {
       const refreshed = await refreshAccountSession({ forceNetwork: true });
-      if (!refreshed.loggedIn || refreshed.user.id !== account.user.id || identityRevision() !== revision + 1) {
+      if (!refreshed.loggedIn || refreshed.user.id !== account.user.id || currentAuthAttempt() !== attempt) {
         throw new Error("账号登录已失效，请重新登录");
       }
       accountToken = refreshed.token;
-      revision = identityRevision();
     }
     result = await send();
   }

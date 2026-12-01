@@ -60,6 +60,7 @@ import {
   SystemServiceBlockedError,
   activateLocalMode,
   executeDesktopStartup,
+  extendStartupSnapshotWindow,
   getStartupServiceState,
   initSystemRuntimeHooks,
   setStartupStateGate,
@@ -442,6 +443,7 @@ function revealMainWindowIfReady() {
     return;
   }
   startupCompleted = true;
+  extendStartupSnapshotWindow();
   startupWindow.close();
   mainWindow.show();
   mainWindow.focus();

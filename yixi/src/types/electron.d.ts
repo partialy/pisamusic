@@ -1151,7 +1151,10 @@ type ElectronIpcApi = {
   }) => Promise<import("./cloudMusic").CloudMusicTrackDto>;
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
-  getListeningSummary: () => Promise<import("./listening").ListeningSummary>;
+  getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
+  onListeningSummaryUpdated?: (
+    callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
+  ) => () => void;
 
   startPlayerControlsTracking: () => void;
   stopPlayerControlsTracking: () => void;

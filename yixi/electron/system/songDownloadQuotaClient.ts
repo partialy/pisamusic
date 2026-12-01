@@ -1,4 +1,4 @@
-import { identityRevision } from "../account/accountIdentity";
+import { currentAuthAttempt } from "../account/accountIdentity";
 import type { SongDownloadQuotaAcquireResult } from "../../src/types/download";
 import {
   getAccountSession,
@@ -34,11 +34,14 @@ export async function acquireSongDownloadQuota(
     throw new Error("待校验歌曲列表不能为空");
   }
 
-  let revision = identityRevision();
+  const attempt = currentAuthAttempt();
   const deviceId = getDesktopDeviceClientId();
   let session = getAccountSession();
   const accountId = session.loggedIn ? session.user.id : "";
-  const isCurrent = () => revision === identityRevision() && deviceId === getDesktopDeviceClientId();
+  const isCurrent = () =>
+    attempt === currentAuthAttempt() &&
+    (getAccountSession().loggedIn ? getAccountSession().user.id : "") === accountId &&
+    deviceId === getDesktopDeviceClientId();
   const clientBatchId = prepareBatchId;
 
   let deviceToken = getDesktopDeviceMessageToken()?.trim();
@@ -73,17 +76,15 @@ export async function acquireSongDownloadQuota(
       throw new Error("账号或设备身份已变化，请重新确认下载");
     }
     if (session.loggedIn) {
-      const previousRevision = revision;
-      session = await refreshAccountSession();
+      session = await refreshAccountSession({ forceNetwork: true });
       if (
         !session.loggedIn ||
         session.user.id !== accountId ||
-        identityRevision() !== previousRevision + 1 ||
+        currentAuthAttempt() !== attempt ||
         deviceId !== getDesktopDeviceClientId()
       ) {
         throw new Error("账号身份已变化，请重新确认下载");
       }
-      revision = identityRevision();
     }
     response = await send();
   }

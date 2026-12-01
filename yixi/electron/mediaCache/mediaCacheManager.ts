@@ -46,11 +46,15 @@ type RemoteRange = {
 const BYTES_PER_GB = 1024 ** 3;
 const ORIGIN_URL_TTL_MS = 5 * 60_000;
 const MAX_DESCRIPTORS = 500;
-let lastPolicyRefresh = 0;
-export async function refreshPlaybackPolicyIfDue(force = false) {
-  if (!force && Date.now() - lastPolicyRefresh < 60_000) return;
-  lastPolicyRefresh = Date.now();
-  await refreshUserPermissions();
+
+function normalizeQualityKeyForCompare(key: string): string {
+  if (!key.startsWith("wy-br:")) return key;
+  const br = Number(key.slice("wy-br:".length));
+  if (!Number.isFinite(br)) return key;
+  if (br <= 128_000) return "wy-level:standard";
+  if (br <= 192_000) return "wy-level:higher";
+  if (br <= 320_000) return "wy-level:exhigh";
+  return "wy-level:lossless";
 }
 
 class PlaybackQualityChanged extends Error {
@@ -79,7 +83,6 @@ export class MediaCacheManager {
 
   async preparePlaybackUrl(track: MediaCacheTrack) {
     if (!isCacheableSource(track.source)) return { url: await resolvePlayableUrl(track) };
-    await refreshPlaybackPolicyIfDue();
     track = normalizePlayableTrackForCurrentAccount(track);
     const revision = identityRevision();
     const policy = await this.getPolicy();
@@ -91,8 +94,11 @@ export class MediaCacheManager {
       originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; });
       if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
-      if (effectiveKey !== track.qualityKey) {
-        await refreshPlaybackPolicyIfDue(true);
+      const requestedKey = track.qualityKey;
+      if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
+        await refreshUserPermissions();
+      }
+      if (effectiveKey !== requestedKey) {
         track = { ...track, qualityKey: effectiveKey, quality: undefined, br: undefined, level: undefined };
       }
       cacheKey = createMediaCacheKey(track);
@@ -127,7 +133,6 @@ export class MediaCacheManager {
     if (!cacheKey) return new Response("Not Found", { status: 404 });
 
     try {
-      await refreshPlaybackPolicyIfDue();
       const descriptor = this.descriptors.get(cacheKey);
       if (!descriptor) return new Response("Cache descriptor expired", { status: 404 });
       this.requireAllowed(descriptor);
@@ -352,8 +357,9 @@ export class MediaCacheManager {
     const originUrl = await resolvePlayableUrl(descriptor.track, key => { effectiveKey = key; });
     if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
     if (revision !== identityRevision()) throw new Error("账号状态已变化");
-    if (effectiveKey !== descriptor.track.qualityKey) {
-      await refreshPlaybackPolicyIfDue(true);
+    const requestedKey = descriptor.track.qualityKey;
+    if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
+      await refreshUserPermissions();
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
       throw new PlaybackQualityChanged(effectiveKey, originUrl);
     }

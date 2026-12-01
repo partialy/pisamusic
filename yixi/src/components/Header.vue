@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerEntry } from "./sleepTimer";
@@ -300,15 +301,17 @@ const listeningSummary = ref<ListeningSummary>({
   totalMinutes: 0,
   level: { level: 1, minMinutes: 0, maxMinutes: null },
 });
+let listeningSummaryLoaded = false;
 let latestSummaryRequestId = 0;
 
-const loadListeningSummary = async () => {
+const loadListeningSummary = async (forceRefresh = false) => {
   if (!isLogin.value) return;
   const requestId = ++latestSummaryRequestId;
   try {
-    const summary = await electronAPI.getListeningSummary?.();
+    const summary = await electronAPI.getListeningSummary?.(forceRefresh ? { forceRefresh: true } : undefined);
     if (requestId === latestSummaryRequestId && summary && typeof summary.totalMinutes === "number") {
       listeningSummary.value = summary;
+      listeningSummaryLoaded = true;
     }
   } catch {
     // Keep cached summary on failure
@@ -316,14 +319,26 @@ const loadListeningSummary = async () => {
 };
 
 const handleUserMenuVisible = (visible: boolean) => {
-  if (visible) {
+  if (visible && isLogin.value && !listeningSummaryLoaded) {
     void loadListeningSummary();
   }
 };
 
+const disposeListeningSummaryListener = electronAPI.onListeningSummaryUpdated?.(({ accountId, summary }) => {
+  if (!isLogin.value || userInfo.value.id !== accountId) return;
+  if (summary && typeof summary.totalMinutes === "number") {
+    listeningSummary.value = summary;
+    listeningSummaryLoaded = true;
+  }
+});
+onUnmounted(() => {
+  disposeListeningSummaryListener?.();
+});
+
 watch(
   () => userInfo.value.id,
   (newId) => {
+    listeningSummaryLoaded = false;
     listeningSummary.value = {
       totalMs: 0,
       totalMinutes: 0,

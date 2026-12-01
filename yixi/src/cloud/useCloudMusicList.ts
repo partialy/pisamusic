@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import type { Song } from "@/types/song";
 import type { CloudMusicSummary } from "@/types/cloudMusic";
 import { toCloudSong } from "@/types/cloudMusic";
@@ -21,16 +21,23 @@ export function useCloudMusicList() {
 
   let searchToken = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let summaryInFlight: Promise<void> | null = null;
 
   const hasMore = computed(() => songs.value.length < total.value);
 
   async function fetchSummary() {
-    try {
-      const data = await getCloudSummary();
-      summary.value = data;
-    } catch (error) {
-      console.warn("获取云盘概览失败", error);
-    }
+    if (summaryInFlight) return summaryInFlight;
+    summaryInFlight = (async () => {
+      try {
+        const data = await getCloudSummary();
+        summary.value = data;
+      } catch (error) {
+        console.warn("获取云盘概览失败", error);
+      } finally {
+        summaryInFlight = null;
+      }
+    })();
+    return summaryInFlight;
   }
 
   async function loadFirstPage(currentKeyword: string) {
@@ -98,14 +105,31 @@ export function useCloudMusicList() {
   }
 
   function setKeyword(newKeyword: string) {
+    const prevNormalized = keyword.value.trim();
+    const nextNormalized = newKeyword.trim();
     keyword.value = newKeyword;
+    if (prevNormalized === nextNormalized && (debounceTimer !== null || loading.value)) {
+      return;
+    }
     if (debounceTimer) {
       clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (prevNormalized === nextNormalized && !errorMessage.value) {
+      return;
     }
     debounceTimer = setTimeout(() => {
+      debounceTimer = null;
       void loadFirstPage(newKeyword);
     }, 300);
   }
+
+  onUnmounted(() => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+  });
 
   async function refresh() {
     void fetchSummary();

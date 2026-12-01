@@ -98,7 +98,6 @@ export const useAudioStore = defineStore("audio", () => {
   const firstPlay = ref(true);
   const qualityPreference = ref<PlaybackQualityPreference>({});
   const currentEffectiveQualityKey = ref<string>();
-  let lastPlaybackPolicyRefresh = 0;
   let policyRecoveryInFlight = false;
 
   // 私有变量 - 用于更新播放进度的定时器
@@ -780,18 +779,10 @@ export const useAudioStore = defineStore("audio", () => {
     }
   };
 
-  const refreshPlaybackQualityPolicy = async () => {
-    if (Date.now() - lastPlaybackPolicyRefresh < 60_000) return;
-    lastPlaybackPolicyRefresh = Date.now();
-    const bootstrap = await electronAPI.refreshUserPermissions?.().catch(() => null);
-    if (bootstrap) runtimeConfig.applyBootstrap(bootstrap);
-  };
-
   watch(() => [currentAccessLevel(), runtimeConfig.nonVipQualityCount, runtimeConfig.musicSources], () => {
     if (loading.value || policyRecoveryInFlight || isCurrentPlaybackQualityAllowed()) return;
     void recoverCurrentQuality(isPlaying.value || pendingStart);
   }, { deep: true });
-  window.addEventListener("focus", () => { void refreshPlaybackQualityPolicy(); });
 
   // 私有方法
 
@@ -822,7 +813,6 @@ export const useAudioStore = defineStore("audio", () => {
     if (player.value) {
       currentTime.value = player.value.seek();
       if (!loading.value && !policyRecoveryInFlight && !isCurrentPlaybackQualityAllowed()) void recoverCurrentQuality(isPlaying.value || pendingStart);
-      else if (isPlaying.value) void refreshPlaybackQualityPolicy();
     }
   };
 
@@ -1125,9 +1115,8 @@ export const useAudioStore = defineStore("audio", () => {
     isPlaying.value = false;
     electronAPI.isPlaying(false);
     void (async () => {
-      const bootstrap = await electronAPI.refreshUserPermissions?.().catch(() => null);
+      await runtimeConfig.refresh(false).catch(() => null);
       if (generation !== playRequestGeneration || currentSong.value !== song) return;
-      if (bootstrap) runtimeConfig.applyBootstrap(bootstrap);
       if (!isQualityKeyAllowed(song.source as QualitySource, change.qualityKey, currentAccessLevel(), runtimeConfig.bootstrapSnapshot)) return;
       const nextSong = { ...song, url: change.url };
       currentSong.value = nextSong;

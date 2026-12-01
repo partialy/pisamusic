@@ -230,13 +230,34 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
   // ------------------------------------------------------------------
   // 创建 / 加入 / 离开
   // ------------------------------------------------------------------
-  async function loadConfig(): Promise<ListenTogetherConfig | null> {
-    const result = await electronAPI.getListenTogetherConfig();
-    if (result.ok) {
-      config.value = result.data;
-      return result.data;
+  let configFetchedAt = 0;
+  let configInFlight: Promise<ListenTogetherConfig | null> | null = null;
+  const CONFIG_CACHE_TTL_MS = 60_000;
+
+  async function loadConfig(forceRefresh = false): Promise<ListenTogetherConfig | null> {
+    if (!forceRefresh && config.value && Date.now() - configFetchedAt < CONFIG_CACHE_TTL_MS) {
+      return config.value;
     }
-    return null;
+    if (!forceRefresh && configInFlight) {
+      return configInFlight;
+    }
+    const task = (async () => {
+      const result = await electronAPI.getListenTogetherConfig();
+      if (result.ok) {
+        config.value = result.data;
+        configFetchedAt = Date.now();
+        return result.data;
+      }
+      return null;
+    })();
+    configInFlight = task;
+    try {
+      return await task;
+    } finally {
+      if (configInFlight === task) {
+        configInFlight = null;
+      }
+    }
   }
 
   async function createRoom(options: CreateRoomOptions = {}): Promise<ListenTogetherActionResult> {
