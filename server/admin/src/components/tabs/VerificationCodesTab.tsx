@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Avatar,
   Button,
-  Card,
   Input,
   Popconfirm,
   Select,
@@ -24,7 +23,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import { deleteVerificationCode, fetchVerificationCodes } from "../../api/client";
-import { adminCardClasses } from "../../constants/theme";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import type {
   VerificationCodeFilter,
   VerificationCodePurpose,
@@ -39,27 +38,40 @@ type Props = {
   themeColor: string;
 };
 
-const PURPOSE_OPTIONS: { label: string; value: string }[] = [
+type VerificationCodesTabState = {
+  filter: VerificationCodeFilter;
+  offset: number;
+  limit: number;
+};
+
+const DEFAULT_FILTER: VerificationCodeFilter = {
+  channel: "all",
+  purpose: "all",
+  status: "all",
+  keyword: "",
+};
+
+const PURPOSE_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "全部验证类型", value: "all" },
-  { label: "账号注册 (register)", value: "register" },
-  { label: "快速登录 (login)", value: "login" },
-  { label: "重置密码 (reset_password)", value: "reset_password" },
-  { label: "换绑邮箱 (profile_email)", value: "profile_email" },
-  { label: "绑定手机 (profile_phone)", value: "profile_phone" },
+  { label: "账号注册", value: "register" },
+  { label: "快速登录", value: "login" },
+  { label: "重置密码", value: "reset_password" },
+  { label: "换绑邮箱", value: "profile_email" },
+  { label: "绑定手机", value: "profile_phone" },
 ];
 
-const CHANNEL_OPTIONS: { label: string; value: string }[] = [
+const CHANNEL_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "全部通道", value: "all" },
-  { label: "邮箱 (email)", value: "email" },
-  { label: "手机号 (phone)", value: "phone" },
+  { label: "邮箱", value: "email" },
+  { label: "手机号", value: "phone" },
 ];
 
-const STATUS_OPTIONS: { label: string; value: string }[] = [
+const STATUS_OPTIONS: Array<{ label: string; value: string }> = [
   { label: "全部状态", value: "all" },
-  { label: "已验证 (verified)", value: "verified" },
-  { label: "有效中 (sent)", value: "sent" },
-  { label: "已过期 (expired)", value: "expired" },
-  { label: "发送失败 (failed)", value: "failed" },
+  { label: "已验证", value: "verified" },
+  { label: "有效中", value: "sent" },
+  { label: "已过期", value: "expired" },
+  { label: "发送失败", value: "failed" },
 ];
 
 const PURPOSE_TAG_MAP: Record<VerificationCodePurpose, { label: string; color: string }> = {
@@ -73,28 +85,30 @@ const PURPOSE_TAG_MAP: Record<VerificationCodePurpose, { label: string; color: s
 const PAGE_SIZE_DEFAULT = 20;
 
 export default function VerificationCodesTab({ themeColor: _ }: Props) {
+  const { registerPageActions, getTabState, setTabState } = useAdminLayout();
+  const savedState = getTabState<VerificationCodesTabState>("verificationCodes");
+
   const [items, setItems] = useState<VerificationCodeRecord[]>([]);
   const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [limit, setLimit] = useState(PAGE_SIZE_DEFAULT);
+  const [offset, setOffset] = useState<number>(() => savedState?.offset ?? 0);
+  const [limit, setLimit] = useState<number>(() => savedState?.limit ?? PAGE_SIZE_DEFAULT);
   const [loading, setLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // 筛选表单临时状态
-  const [channel, setChannel] = useState("all");
-  const [purpose, setPurpose] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [keyword, setKeyword] = useState("");
-
-  // 实际生效的筛选条件
-  const [activeFilter, setActiveFilter] = useState<VerificationCodeFilter>({
-    channel: "all",
-    purpose: "all",
-    status: "all",
-    keyword: "",
-  });
+  const [activeFilter, setActiveFilter] = useState<VerificationCodeFilter>(
+    () => savedState?.filter ?? DEFAULT_FILTER,
+  );
+  const [keyword, setKeyword] = useState<string>(() => savedState?.filter.keyword ?? "");
 
   const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    setTabState<VerificationCodesTabState>("verificationCodes", {
+      filter: activeFilter,
+      offset,
+      limit,
+    });
+  }, [activeFilter, limit, offset, setTabState]);
 
   const loadData = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -110,48 +124,44 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
       setTotal(data.total);
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
-      message.error(err instanceof Error ? err.message : "获取验证码记录失败");
+      void message.error(err instanceof Error ? err.message : "获取验证码记录失败");
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [activeFilter, offset, limit]);
 
   useEffect(() => {
+    registerPageActions({ refresh: loadData });
+    return () => registerPageActions(null);
+  }, [loadData, registerPageActions]);
+
+  useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const handleSearch = () => {
+  const applyFilter = (overrides?: Partial<VerificationCodeFilter>) => {
     setOffset(0);
-    setActiveFilter({
-      channel,
-      purpose,
-      status,
+    setActiveFilter((previous) => ({
+      ...previous,
       keyword: keyword.trim(),
-    });
+      ...overrides,
+    }));
   };
 
   const handleReset = () => {
-    setChannel("all");
-    setPurpose("all");
-    setStatus("all");
     setKeyword("");
     setOffset(0);
-    setActiveFilter({
-      channel: "all",
-      purpose: "all",
-      status: "all",
-      keyword: "",
-    });
+    setActiveFilter(DEFAULT_FILTER);
   };
 
   const handleDelete = async (record: VerificationCodeRecord) => {
     setDeletingId(record.id);
     try {
       await deleteVerificationCode(record.id);
-      message.success("记录已删除");
+      void message.success("验证码记录已删除");
       void loadData();
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "删除失败");
+      void message.error(err instanceof Error ? err.message : "删除失败");
     } finally {
       setDeletingId(null);
     }
@@ -160,51 +170,59 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
   const copyText = (text: string, tip = "已复制到剪贴板") => {
     if (!text) return;
     navigator.clipboard.writeText(text).then(
-      () => message.success(tip),
-      () => message.error("复制失败"),
+      () => void message.success(tip),
+      () => void message.error("复制失败"),
     );
   };
 
   const renderStatusTag = (st: VerificationCodeStatus, errorMsg?: string) => {
-    if (st === "verified") return <Tag color="success">已验证</Tag>;
-    if (st === "sent") return <Tag color="processing">有效中</Tag>;
-    if (st === "expired") return <Tag color="default">已过期</Tag>;
+    if (st === "verified") return <Tag color="success" style={{ marginInlineEnd: 0 }}>已验证</Tag>;
+    if (st === "sent") return <Tag color="processing" style={{ marginInlineEnd: 0 }}>有效中</Tag>;
+    if (st === "expired") return <Tag color="default" style={{ marginInlineEnd: 0 }}>已过期</Tag>;
     if (st === "failed") {
       return (
         <Tooltip title={errorMsg || "发送失败"}>
-          <Tag color="error" className="cursor-help">
+          <Tag color="error" style={{ marginInlineEnd: 0 }} className="cursor-help">
             发送失败
           </Tag>
         </Tooltip>
       );
     }
-    return <Tag>{st}</Tag>;
+    return <Tag style={{ marginInlineEnd: 0 }}>{st}</Tag>;
   };
+
+  const hasCustomFilter =
+    activeFilter.channel !== "all" ||
+    activeFilter.purpose !== "all" ||
+    activeFilter.status !== "all" ||
+    Boolean(activeFilter.keyword);
 
   const columns: ColumnsType<VerificationCodeRecord> = [
     {
       title: "目标联系人",
       key: "target",
-      width: 220,
+      width: 228,
       render: (_, record) => {
         const isEmail = record.channel === "email";
         return (
           <div className="flex items-center gap-1.5 min-w-0">
             {isEmail ? (
-              <MailOutlined className="text-blue-500 shrink-0" />
+              <MailOutlined style={{ color: "var(--pisa-shell-accent, #1677ff)" }} className="shrink-0" />
             ) : (
-              <MobileOutlined className="text-emerald-500 shrink-0" />
+              <MobileOutlined style={{ color: "var(--pisa-page-success)" }} className="shrink-0" />
             )}
-            <Text strong className="truncate max-w-[150px]" title={record.target}>
+            <Text strong ellipsis className="max-w-[156px]" title={record.target}>
               {record.target}
             </Text>
-            <Button
-              type="text"
-              size="small"
-              icon={<CopyOutlined className="text-xs text-slate-400 hover:text-slate-600" />}
-              onClick={() => copyText(record.target, "联系人已复制")}
-              className="!px-1 !h-6 shrink-0"
-            />
+            <Tooltip title="复制联系人">
+              <Button
+                type="text"
+                size="small"
+                aria-label="复制联系人"
+                icon={<CopyOutlined className="pisa-text-tertiary" style={{ fontSize: 12 }} />}
+                onClick={() => copyText(record.target, "联系人已复制")}
+              />
+            </Tooltip>
           </div>
         );
       },
@@ -212,16 +230,24 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
     {
       title: "验证类型",
       key: "purpose",
-      width: 130,
+      width: 112,
       render: (_, record) => {
-        const purposeConfig = PURPOSE_TAG_MAP[record.purpose] || { label: record.purpose, color: "default" };
-        return <Tag color={purposeConfig.color}>{purposeConfig.label}</Tag>;
+        const purposeConfig = PURPOSE_TAG_MAP[record.purpose] || {
+          label: record.purpose,
+          color: "default",
+        };
+        return (
+          <Tag color={purposeConfig.color} style={{ marginInlineEnd: 0 }}>
+            {purposeConfig.label}
+          </Tag>
+        );
       },
     },
     {
       title: "状态",
       key: "status",
-      width: 110,
+      width: 100,
+      align: "center",
       render: (_, record) => renderStatusTag(record.status, record.errorMessage),
     },
     {
@@ -230,20 +256,23 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
       width: 180,
       render: (_, record) => {
         if (!record.user) {
-          return <Text type="secondary" className="text-xs">游客 / 未登录</Text>;
+          return <span className="text-xs pisa-text-tertiary">游客 / 未登录</span>;
         }
         return (
-          <Tooltip title={`用户 ID: ${record.user.id} | 邮箱: ${record.user.email}`}>
-            <Space size={8} align="center" className="cursor-pointer min-w-0">
+          <Tooltip title={`用户 ID：${record.user.id} | 邮箱：${record.user.email}`}>
+            <Space size={8} align="center" className="min-w-0">
               <Avatar
                 size={24}
                 src={record.user.avatarUrl}
                 icon={!record.user.avatarUrl ? <UserOutlined /> : undefined}
-                className="shrink-0 bg-blue-100 text-blue-600 border border-blue-200"
+                className="shrink-0"
+                style={{ border: "1px solid var(--pisa-page-line)" }}
               >
-                {!record.user.avatarUrl ? record.user.username.slice(0, 1).toUpperCase() : undefined}
+                {!record.user.avatarUrl
+                  ? (record.user.username || "?").slice(0, 1).toUpperCase()
+                  : undefined}
               </Avatar>
-              <Text strong className="truncate max-w-[110px] text-xs text-slate-700">
+              <Text strong ellipsis className="max-w-[116px] text-xs">
                 {record.user.username}
               </Text>
             </Space>
@@ -254,23 +283,25 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
     {
       title: "触发设备",
       key: "deviceId",
-      width: 160,
+      width: 168,
       render: (_, record) => {
-        if (!record.deviceId) return <Text type="secondary" className="text-xs">-</Text>;
+        if (!record.deviceId) return <span className="pisa-text-tertiary">-</span>;
         return (
-          <div className="flex items-center gap-1">
-            <Tooltip title={`完整设备 ID: ${record.deviceId}`}>
-              <Text code className="!font-mono text-xs truncate max-w-[110px]">
+          <div className="flex items-center gap-1 min-w-0">
+            <Tooltip title={`完整设备 ID：${record.deviceId}`}>
+              <span className="pisa-mono pisa-text-secondary truncate max-w-[116px]">
                 {record.deviceId}
-              </Text>
+              </span>
             </Tooltip>
-            <Button
-              type="text"
-              size="small"
-              icon={<CopyOutlined className="text-xs text-slate-400 hover:text-slate-600" />}
-              onClick={() => copyText(record.deviceId, "设备 ID 已复制")}
-              className="!px-1 !h-6"
-            />
+            <Tooltip title="复制设备 ID">
+              <Button
+                type="text"
+                size="small"
+                aria-label="复制设备 ID"
+                icon={<CopyOutlined className="pisa-text-tertiary" style={{ fontSize: 12 }} />}
+                onClick={() => copyText(record.deviceId, "设备 ID 已复制")}
+              />
+            </Tooltip>
           </div>
         );
       },
@@ -281,25 +312,29 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
       key: "clientIp",
       width: 140,
       render: (ip: string) =>
-        ip ? <Text className="text-xs font-mono text-slate-600">{ip}</Text> : <Text type="secondary" className="text-xs">-</Text>,
+        ip ? (
+          <span className="pisa-mono pisa-text-secondary">{ip}</span>
+        ) : (
+          <span className="pisa-text-tertiary">-</span>
+        ),
     },
     {
       title: "发送 / 验证时间",
       key: "time",
-      width: 180,
+      width: 192,
       render: (_, record) => (
-        <div className="flex flex-col gap-0.5 text-xs">
-          <Text className="text-slate-700" title="发送时间">
+        <div className="pisa-mono leading-5">
+          <div className="pisa-text-primary" title="发送时间">
             {formatTimestamp(record.createdAt)}
-          </Text>
+          </div>
           {record.verifiedAt ? (
-            <Text type="success" className="text-[11px]" title="验证时间">
-              已验: {formatTimestamp(record.verifiedAt)}
-            </Text>
+            <div style={{ color: "var(--pisa-page-success)" }} title="验证时间">
+              已验：{formatTimestamp(record.verifiedAt)}
+            </div>
           ) : (
-            <Text type="secondary" className="text-[11px]" title="有效截止时间">
-              截止: {formatTimestamp(record.expiresAt)}
-            </Text>
+            <div className="pisa-text-tertiary" title="有效截止时间">
+              截止：{formatTimestamp(record.expiresAt)}
+            </div>
           )}
         </div>
       ),
@@ -309,7 +344,7 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
       key: "action",
       width: 68,
       fixed: "right",
-      align: "center",
+      align: "right",
       render: (_, record) => (
         <Tooltip title="删除验证码记录">
           <Popconfirm
@@ -318,12 +353,13 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
             okText="确定删除"
             cancelText="取消"
             okButtonProps={{ danger: true, loading: deletingId === record.id }}
-            onConfirm={() => handleDelete(record)}
+            onConfirm={() => void handleDelete(record)}
           >
             <Button
               type="link"
               danger
               size="small"
+              aria-label="删除验证码记录"
               icon={<DeleteOutlined />}
               loading={deletingId === record.id}
             />
@@ -334,67 +370,94 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
   ];
 
   return (
-    <Card bordered={false} className={adminCardClasses}>
-      {/* 顶部筛选栏 */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Select
-          value={channel}
-          onChange={setChannel}
-          options={CHANNEL_OPTIONS}
-          className="w-36"
-        />
-        <Select
-          value={purpose}
-          onChange={setPurpose}
-          options={PURPOSE_OPTIONS}
-          className="w-48"
-        />
-        <Select
-          value={status}
-          onChange={setStatus}
-          options={STATUS_OPTIONS}
-          className="w-36"
-        />
-        <Input
-          placeholder="搜索邮箱 / 手机 / 设备 / 用户 / IP"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          onPressEnter={handleSearch}
-          allowClear
-          className="w-64"
-          prefix={<SearchOutlined className="text-slate-400" />}
-        />
-        <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
-          查询
-        </Button>
-        <Button onClick={handleReset}>重置</Button>
-        <Button icon={<ReloadOutlined />} onClick={() => void loadData()} loading={loading}>
-          刷新
-        </Button>
-      </div>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">验证码记录</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>账号治理</Tag>
+          </div>
+          <p className="pisa-page-desc">
+            查看邮箱与手机号验证码的发送、验证、过期与失败状态（不展示验证码明文）；筛选与分页跨标签保留
+          </p>
+        </div>
 
-      {/* 数据表格 */}
-      <Table<VerificationCodeRecord>
-        rowKey="id"
-        columns={columns}
-        dataSource={items}
-        loading={loading}
-        bordered
-        size="middle"
-        scroll={{ x: 1100 }}
-        pagination={{
-          current: Math.floor(offset / limit) + 1,
-          pageSize: limit,
-          total,
-          showSizeChanger: true,
-          pageSizeOptions: ["10", "20", "50", "100"],
-          showTotal: (totalCount) => `共 ${totalCount} 条记录`,
-          onChange: (page, pageSize) => {
-            setOffset((page - 1) * pageSize);
-            setLimit(pageSize);
-          },
-        }}
-      />
-    </Card>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} onClick={() => void loadData()} loading={loading}>
+            刷新
+          </Button>
+        </div>
+      </header>
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Select
+                aria-label="发送通道"
+                value={activeFilter.channel ?? "all"}
+                onChange={(val) => applyFilter({ channel: val })}
+                options={CHANNEL_OPTIONS}
+                style={{ width: 120 }}
+              />
+              <Select
+                aria-label="验证类型"
+                value={activeFilter.purpose ?? "all"}
+                onChange={(val) => applyFilter({ purpose: val })}
+                options={PURPOSE_OPTIONS}
+                style={{ width: 140 }}
+              />
+              <Select
+                aria-label="验证状态"
+                value={activeFilter.status ?? "all"}
+                onChange={(val) => applyFilter({ status: val })}
+                options={STATUS_OPTIONS}
+                style={{ width: 120 }}
+              />
+              <Input
+                placeholder="搜索邮箱 / 手机 / 设备 / 用户 / IP"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                onPressEnter={() => applyFilter()}
+                allowClear
+                onClear={() => applyFilter({ keyword: "" })}
+                style={{ width: 248 }}
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+              />
+              <Button type="primary" onClick={() => applyFilter()}>
+                查询
+              </Button>
+              {hasCustomFilter ? <Button onClick={handleReset}>重置</Button> : null}
+            </div>
+
+            <div className="pisa-toolbar-extra">
+              <span className="text-xs pisa-text-tertiary">共 {total} 条记录</span>
+            </div>
+          </div>
+
+          <Table<VerificationCodeRecord>
+            rowKey="id"
+            columns={columns}
+            dataSource={items}
+            loading={loading}
+            bordered
+            size="middle"
+            scroll={{ x: 1120 }}
+            pagination={{
+              current: Math.floor(offset / limit) + 1,
+              pageSize: limit,
+              total,
+              showSizeChanger: true,
+              pageSizeOptions: ["10", "20", "50", "100"],
+              showTotal: (totalCount) => `共 ${totalCount} 条记录`,
+              onChange: (page, pageSize) => {
+                setOffset((page - 1) * pageSize);
+                setLimit(pageSize);
+              },
+            }}
+          />
+        </div>
+      </section>
+    </div>
   );
 }

@@ -91,7 +91,7 @@ export const GROUP_TITLE_MAP: Record<AdminRouteGroupKey, string> = {
 export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   account_identity: "账号治理",
   account_permission: "权限与配额",
-  account_device: "设备与消息",
+  account_device: "私信消息",
   content_assets: "资源与文件",
   content_interaction: "互动与治理",
   operation_publish: "发布与内容",
@@ -157,6 +157,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "devices",
+    path: "/devices",
+    title: "设备管理",
+    groupKey: "account_group",
+    subGroupKey: "account_identity",
+    groupTitle: GROUP_TITLE_MAP.account_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
+    hideGlobalActions: true,
+  },
+  {
     key: "verificationCodes",
     path: "/verification-codes",
     title: "验证码记录",
@@ -164,6 +174,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
+    hideGlobalActions: true,
   },
   {
     key: "listeningLevels",
@@ -173,6 +184,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
+    hideGlobalActions: true,
   },
   {
     key: "downloadPermissions",
@@ -193,15 +205,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
     hideGlobalActions: true,
-  },
-  {
-    key: "devices",
-    path: "/devices",
-    title: "设备管理",
-    groupKey: "account_group",
-    subGroupKey: "account_device",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_device,
   },
   {
     key: "messages",

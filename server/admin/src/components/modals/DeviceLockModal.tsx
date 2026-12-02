@@ -43,9 +43,10 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
 
   if (!device) return null;
 
-  const deviceName = "hostname" in device
-    ? `${device.deviceName} (${device.hostname})`
-    : `${device.brand} ${device.model} (${device.deviceName})`;
+  const deviceName =
+    "hostname" in device
+      ? `${device.deviceName} (${device.hostname})`
+      : `${device.brand} ${device.model} (${device.deviceName})`;
 
   const handleFinish = (values: FormValues) => {
     if (values.type === "temporary") {
@@ -69,7 +70,12 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
     <Modal
       open
       centered
-      title={<ModalTitle icon={<LockOutlined className="text-red-500" />} title="封禁设备确认" />}
+      title={
+        <ModalTitle
+          icon={<LockOutlined style={{ color: "var(--pisa-page-danger)" }} />}
+          title="封禁设备确认"
+        />
+      }
       width={MODAL_WIDTH.sm}
       onCancel={onClose}
       onOk={() => form.submit()}
@@ -85,14 +91,20 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
           message="封禁后该设备将无法正常访问或同步服务端数据"
         />
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
-          <div className="mb-1">
-            <span className="font-semibold text-slate-700">目标设备：</span>
-            <span className="text-slate-800">{deviceName}</span>
+        <div
+          className="rounded-lg p-3 text-xs space-y-1"
+          style={{
+            border: "1px solid var(--pisa-page-line)",
+            background: "var(--pisa-page-subtle)",
+          }}
+        >
+          <div>
+            <span className="font-medium pisa-text-secondary">目标设备：</span>
+            <span className="pisa-text-primary">{deviceName}</span>
           </div>
           <div>
-            <span className="font-semibold text-slate-700">设备 ID：</span>
-            <Text className="font-mono text-slate-500">{device.id}</Text>
+            <span className="font-medium pisa-text-secondary">设备 ID：</span>
+            <Text className="pisa-mono pisa-text-tertiary">{device.id}</Text>
           </div>
         </div>
 
@@ -109,14 +121,14 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
             >
               <Space direction="vertical" className="w-full">
                 <Radio value="permanent">
-                  <span className="font-bold text-slate-800">永久封禁</span>
-                  <span className="ml-2 text-xs text-slate-400">
+                  <span className="font-medium pisa-text-primary">永久封禁</span>
+                  <span className="ml-2 text-xs pisa-text-tertiary">
                     （无截止时间，需管理员手动解封）
                   </span>
                 </Radio>
                 <Radio value="temporary">
-                  <span className="font-bold text-slate-800">临时封禁</span>
-                  <span className="ml-2 text-xs text-slate-400">
+                  <span className="font-medium pisa-text-primary">临时封禁</span>
+                  <span className="ml-2 text-xs pisa-text-tertiary">
                     （到达截止时间后自动解除封禁）
                   </span>
                 </Radio>
@@ -124,7 +136,7 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
             </Radio.Group>
           </Form.Item>
 
-          {lockType === "temporary" && (
+          {lockType === "temporary" ? (
             <Form.Item
               label="截止时间"
               name="endTime"
@@ -140,7 +152,7 @@ export default function DeviceLockModal({ device, onClose, onLock }: Props) {
                 }
               />
             </Form.Item>
-          )}
+          ) : null}
         </Form>
       </div>
     </Modal>

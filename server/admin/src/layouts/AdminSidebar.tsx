@@ -8,7 +8,6 @@ import {
   CustomerServiceOutlined,
   DashboardOutlined,
   DatabaseOutlined,
-  DesktopOutlined,
   DownloadOutlined,
   FolderOutlined,
   GlobalOutlined,
@@ -51,7 +50,7 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
 const subgroupIcons = {
   account_identity: TeamOutlined,
   account_permission: SafetyOutlined,
-  account_device: DesktopOutlined,
+  account_device: MessageOutlined,
   content_assets: FolderOutlined,
   content_interaction: ShareAltOutlined,
   operation_publish: NotificationOutlined,

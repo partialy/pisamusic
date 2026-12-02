@@ -20,7 +20,9 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
       dataIndex: "content",
       key: "content",
       ellipsis: true,
-      render: (content: string) => <Text className="text-slate-800 whitespace-pre-wrap">{content}</Text>,
+      render: (content: string) => (
+        <Text className="whitespace-pre-wrap">{content}</Text>
+      ),
     },
     {
       title: "发送人",
@@ -28,29 +30,42 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
       key: "createdByAdmin",
       width: 130,
       ellipsis: true,
-      render: (value: string) => <Text className="font-mono text-xs text-slate-600">{value || "-"}</Text>,
+      render: (value: string) => (
+        <span className="pisa-mono pisa-text-secondary">{value || "-"}</span>
+      ),
     },
     {
       title: "发送时间",
       dataIndex: "createdAt",
       key: "createdAt",
-      width: 165,
-      render: (timestamp: number) => <Text type="secondary" className="text-xs">{formatTimestamp(timestamp)}</Text>,
+      width: 164,
+      render: (timestamp: number) => (
+        <span className="pisa-mono pisa-text-tertiary">{formatTimestamp(timestamp)}</span>
+      ),
     },
     {
       title: "状态",
       dataIndex: "read",
       key: "read",
-      width: 90,
+      width: 84,
       align: "center",
-      render: (read: boolean) => read ? <Tag color="green">已读</Tag> : <Tag color="orange">未读</Tag>,
+      render: (read: boolean) =>
+        read ? (
+          <Tag color="success" style={{ marginInlineEnd: 0 }}>已读</Tag>
+        ) : (
+          <Tag color="warning" style={{ marginInlineEnd: 0 }}>未读</Tag>
+        ),
     },
     {
       title: "已读时间",
       dataIndex: "readAt",
       key: "readAt",
-      width: 165,
-      render: (timestamp: number | null) => <Text type="secondary" className="text-xs">{timestamp ? formatTimestamp(timestamp) : "-"}</Text>,
+      width: 164,
+      render: (timestamp: number | null) => (
+        <span className="pisa-mono pisa-text-tertiary">
+          {timestamp ? formatTimestamp(timestamp) : "-"}
+        </span>
+      ),
     },
     {
       title: "操作",
@@ -71,6 +86,7 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
               type="link"
               danger
               size="small"
+              aria-label="删除留言"
               icon={<DeleteOutlined />}
             />
           </Popconfirm>
@@ -87,7 +103,7 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
       loading={loading}
       size="small"
       bordered
-      scroll={{ x: 880 }}
+      scroll={{ x: 860 }}
       pagination={{
         current: Math.floor(page.offset / page.limit) + 1,
         pageSize: page.limit,

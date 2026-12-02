@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   Button,
-  Card,
   Input,
   Popconfirm,
   Segmented,
@@ -24,7 +23,12 @@ import {
   SearchOutlined,
   UnlockOutlined,
 } from "@ant-design/icons";
-import type { AdminDirectMessagePage, DesktopDeviceInfo, DeviceFilter, DeviceInfo } from "../../types/config";
+import type {
+  AdminDirectMessagePage,
+  DesktopDeviceInfo,
+  DeviceFilter,
+  DeviceInfo,
+} from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
 import DeviceDetailModal from "../modals/DeviceDetailModal";
 import DeviceLockModal from "../modals/DeviceLockModal";
@@ -57,7 +61,7 @@ type Props = {
 };
 
 function isDesktopDevice(
-  device: DeviceInfo | DesktopDeviceInfo
+  device: DeviceInfo | DesktopDeviceInfo,
 ): device is DesktopDeviceInfo {
   return "hostname" in device;
 }
@@ -89,13 +93,13 @@ export default function DevicesTab({
     deviceFilter.locked === true
       ? "locked"
       : deviceFilter.locked === false
-      ? "unlocked"
-      : "all"
+        ? "unlocked"
+        : "all",
   );
   const [localBrand, setLocalBrand] = useState(
     deviceMode === "desktop"
-      ? deviceFilter.platform ?? ""
-      : deviceFilter.brand ?? ""
+      ? (deviceFilter.platform ?? "")
+      : (deviceFilter.brand ?? ""),
   );
   const [lockingDevice, setLockingDevice] = useState<DeviceInfo | DesktopDeviceInfo | null>(null);
 
@@ -103,28 +107,36 @@ export default function DevicesTab({
     setLocalSearch(deviceFilter.search ?? "");
     setLocalBrand(
       deviceMode === "desktop"
-        ? deviceFilter.platform ?? ""
-        : deviceFilter.brand ?? ""
+        ? (deviceFilter.platform ?? "")
+        : (deviceFilter.brand ?? ""),
     );
     setLocalLockedFilter(
       deviceFilter.locked === true
         ? "locked"
         : deviceFilter.locked === false
-        ? "unlocked"
-        : "all"
+          ? "unlocked"
+          : "all",
     );
   }, [deviceFilter, deviceMode]);
 
-  const handleApplyFilter = () => {
-    const filter: DeviceFilter = {};
-    if (localSearch.trim()) filter.search = localSearch.trim();
-    if (localBrand.trim()) {
-      if (deviceMode === "desktop") filter.platform = localBrand.trim();
-      else filter.brand = localBrand.trim();
+  const applyFilter = (overrides?: {
+    search?: string;
+    brand?: string;
+    lockedFilter?: string;
+  }) => {
+    const searchVal = (overrides?.search ?? localSearch).trim();
+    const brandVal = (overrides?.brand ?? localBrand).trim();
+    const lockedVal = overrides?.lockedFilter ?? localLockedFilter;
+
+    const nextFilter: DeviceFilter = {};
+    if (searchVal) nextFilter.search = searchVal;
+    if (brandVal) {
+      if (deviceMode === "desktop") nextFilter.platform = brandVal;
+      else nextFilter.brand = brandVal;
     }
-    if (localLockedFilter === "locked") filter.locked = true;
-    if (localLockedFilter === "unlocked") filter.locked = false;
-    onFilterChange(filter);
+    if (lockedVal === "locked") nextFilter.locked = true;
+    if (lockedVal === "unlocked") nextFilter.locked = false;
+    onFilterChange(nextFilter);
   };
 
   const handleResetFilter = () => {
@@ -134,33 +146,38 @@ export default function DevicesTab({
     onFilterChange({});
   };
 
+  const hasCustomFilter = Boolean(
+    deviceFilter.search ||
+      deviceFilter.brand ||
+      deviceFilter.platform ||
+      deviceFilter.locked !== undefined,
+  );
+
   const columns: ColumnsType<DeviceInfo | DesktopDeviceInfo> = [
     {
       title: "设备",
       key: "device",
-      width: 260,
+      width: 264,
       render: (_, record) => {
         const desktop = isDesktopDevice(record);
         const title = desktop
           ? record.deviceName || record.hostname || "未知设备"
-          : `${record.brand} ${record.model}`;
+          : `${record.brand} ${record.model}`.trim() || "未知设备";
         const subtitle = desktop ? record.hostname : record.deviceName;
         return (
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <Text strong ellipsis className="max-w-[180px] text-slate-800" title={title}>
-                {title}
-              </Text>
-            </div>
-            {subtitle && (
-              <Text type="secondary" className="block text-xs truncate max-w-[200px]">
+            <Text strong ellipsis className="block max-w-[228px]" title={title}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text type="secondary" className="block text-xs truncate max-w-[228px]" title={subtitle}>
                 {subtitle}
               </Text>
-            )}
+            ) : null}
             <Tooltip title={record.id}>
-              <Text type="secondary" className="block text-[11px] font-mono truncate max-w-[180px] text-slate-400">
+              <span className="pisa-mono pisa-text-tertiary block truncate max-w-[228px]">
                 {record.id}
-              </Text>
+              </span>
             </Tooltip>
           </div>
         );
@@ -169,26 +186,35 @@ export default function DevicesTab({
     {
       title: "系统 / 架构",
       key: "system",
-      width: 165,
+      width: 176,
       render: (_, record) => {
         const desktop = isDesktopDevice(record);
         if (desktop) {
           return (
-            <div>
+            <div className="min-w-0">
               <Space size={4} wrap>
-                <Tag color="blue">{record.platform}</Tag>
-                <Tag color="geekblue">{record.arch}</Tag>
+                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                  {record.platform}
+                </Tag>
+                <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                  {record.arch}
+                </Tag>
               </Space>
-              <div className="mt-1 text-xs text-slate-600 truncate" title={`${record.osName} ${record.osVersion}`}>
+              <div
+                className="mt-1 text-xs pisa-text-secondary truncate"
+                title={`${record.osName} ${record.osVersion}`}
+              >
                 {record.osName} {record.osVersion}
               </div>
             </div>
           );
         }
         return (
-          <div>
-            <Tag color="green">Android {record.osVersion}</Tag>
-            <span className="ml-1 text-xs text-slate-500 font-mono">SDK {record.sdkVersion}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag color="green" style={{ marginInlineEnd: 0 }}>
+              Android {record.osVersion}
+            </Tag>
+            <span className="pisa-mono pisa-text-tertiary">SDK {record.sdkVersion}</span>
           </div>
         );
       },
@@ -197,10 +223,10 @@ export default function DevicesTab({
       title: "客户端版本",
       dataIndex: "appVersion",
       key: "appVersion",
-      width: 120,
+      width: 116,
       align: "center",
       render: (ver: string) => (
-        <Tag color="cyan" className="font-mono">
+        <Tag color="cyan" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
           v{ver}
         </Tag>
       ),
@@ -208,21 +234,35 @@ export default function DevicesTab({
     {
       title: "封禁状态",
       key: "lockStatus",
-      width: 85,
+      width: 96,
       align: "center",
       render: (_, record) => {
         if (!record.locked) {
-          return <Tag color="success">正常</Tag>;
+          return (
+            <Tag color="success" style={{ marginInlineEnd: 0 }}>
+              正常
+            </Tag>
+          );
         }
         if (record.lockEndTime === null) {
-          return <Tag color="error">永久封禁</Tag>;
+          return (
+            <Tag color="error" style={{ marginInlineEnd: 0 }}>
+              永久封禁
+            </Tag>
+          );
         }
         if (record.lockEndTime <= Date.now()) {
-          return <Tag color="default">封禁已过期</Tag>;
+          return (
+            <Tag color="default" style={{ marginInlineEnd: 0 }}>
+              封禁已过期
+            </Tag>
+          );
         }
         return (
           <Tooltip title={`封禁至 ${formatTimestamp(record.lockEndTime)}`}>
-            <Tag color="warning">临时封禁</Tag>
+            <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+              临时封禁
+            </Tag>
           </Tooltip>
         );
       },
@@ -231,22 +271,18 @@ export default function DevicesTab({
       title: "最近活跃时间",
       dataIndex: "lastActiveAt",
       key: "lastActiveAt",
-      width: 170,
+      width: 164,
       render: (ts: number) => (
-        <Text type="secondary" className="text-xs">
-          {formatTimestamp(ts)}
-        </Text>
+        <span className="pisa-mono pisa-text-secondary">{formatTimestamp(ts)}</span>
       ),
     },
     {
       title: "首次上报时间",
       dataIndex: "firstSeenAt",
       key: "firstSeenAt",
-      width: 170,
+      width: 164,
       render: (ts: number) => (
-        <Text type="secondary" className="text-xs">
-          {formatTimestamp(ts)}
-        </Text>
+        <span className="pisa-mono pisa-text-tertiary">{formatTimestamp(ts)}</span>
       ),
     },
     {
@@ -254,32 +290,36 @@ export default function DevicesTab({
       dataIndex: "lastSeenIp",
       key: "lastSeenIp",
       width: 140,
-      render: (ip: string | null) => (
-        <Text className="font-mono text-xs text-slate-600">
-          {ip || "-"}
-        </Text>
-      ),
+      render: (ip: string | null) =>
+        ip ? (
+          <span className="pisa-mono pisa-text-secondary">{ip}</span>
+        ) : (
+          <span className="pisa-text-tertiary">-</span>
+        ),
     },
     {
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 150,
+      width: 144,
+      align: "right",
       render: (_, record) => (
-        <Space size="small">
+        <Space size={4}>
           <Tooltip title="设备详情">
             <Button
               type="link"
               size="small"
+              aria-label="设备详情"
               icon={<EyeOutlined />}
               onClick={() => onSelectDevice(record)}
             />
           </Tooltip>
 
-          <Tooltip title="发送留言">
+          <Tooltip title="发送私信">
             <Button
               type="link"
               size="small"
+              aria-label="发送私信"
               icon={<MessageOutlined />}
               onClick={() => {
                 const desktop = isDesktopDevice(record);
@@ -307,17 +347,19 @@ export default function DevicesTab({
                 <Button
                   type="link"
                   size="small"
+                  aria-label="解除设备封禁"
                   icon={<UnlockOutlined />}
-                  className="!text-emerald-600"
+                  style={{ color: "var(--pisa-page-success)" }}
                 />
               </Popconfirm>
             </Tooltip>
           ) : (
-            <Tooltip title="封禁该设备">
+            <Tooltip title="封禁设备">
               <Button
                 type="link"
                 danger
                 size="small"
+                aria-label="封禁设备"
                 icon={<LockOutlined />}
                 onClick={() => setLockingDevice(record)}
               />
@@ -337,6 +379,7 @@ export default function DevicesTab({
                 type="link"
                 danger
                 size="small"
+                aria-label="删除设备记录"
                 icon={<DeleteOutlined />}
               />
             </Popconfirm>
@@ -347,121 +390,126 @@ export default function DevicesTab({
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div className="flex items-center gap-3">
-            <span className="text-lg font-bold text-slate-800">设备管理</span>
-            <Segmented
-              options={[
-                {
-                  label: "Android 设备",
-                  value: "android",
-                  icon: <MobileOutlined />,
-                },
-                {
-                  label: "PC 桌面端",
-                  value: "desktop",
-                  icon: <LaptopOutlined />,
-                },
-              ]}
-              value={deviceMode}
-              onChange={(val) => onModeChange(val as "android" | "desktop")}
-            />
-            <span className="text-xs font-normal text-slate-500">
-              共 {totalDevices} 台设备
-            </span>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">设备管理</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>账号治理</Tag>
           </div>
-        }
-        extra={
+          <p className="pisa-page-desc">
+            查看 Android 与 PC 桌面端设备上报记录、关联账户、设备留言与封禁状态；切标签自动保留筛选与分页
+          </p>
+        </div>
+
+        <div className="pisa-page-actions">
+          <Segmented
+            aria-label="设备端切换"
+            options={[
+              {
+                label: "Android 设备",
+                value: "android",
+                icon: <MobileOutlined />,
+              },
+              {
+                label: "PC 桌面端",
+                value: "desktop",
+                icon: <LaptopOutlined />,
+              },
+            ]}
+            value={deviceMode}
+            onChange={(val) => onModeChange(val as "android" | "desktop")}
+          />
           <Button
             icon={<ReloadOutlined />}
             onClick={onRefreshDevices}
             loading={deviceLoading}
           >
-            刷新列表
-          </Button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Input
-            placeholder={
-              deviceMode === "desktop"
-                ? "搜索设备名、主机名、系统、ID"
-                : "搜索品牌、型号、设备名、ID"
-            }
-            prefix={<SearchOutlined className="text-slate-400" />}
-            value={localSearch}
-            onChange={(e) => setLocalSearch(e.target.value)}
-            onPressEnter={handleApplyFilter}
-            allowClear
-            className="w-full sm:w-72"
-          />
-
-          <Select
-            value={localLockedFilter}
-            onChange={(val) => setLocalLockedFilter(val)}
-            className="w-32"
-            options={[
-              { label: "全部状态", value: "all" },
-              { label: "正常", value: "unlocked" },
-              { label: "已封禁", value: "locked" },
-            ]}
-          />
-
-          <Input
-            placeholder={
-              deviceMode === "desktop"
-                ? "平台 (win32 / darwin / linux)"
-                : "品牌 (Xiaomi / Huawei / ...)"
-            }
-            value={localBrand}
-            onChange={(e) => setLocalBrand(e.target.value)}
-            onPressEnter={handleApplyFilter}
-            allowClear
-            className="w-full sm:w-56"
-          />
-
-          <Button type="primary" onClick={handleApplyFilter}>
-            查询
-          </Button>
-          <Button
-            onClick={handleResetFilter}
-            disabled={
-              !localSearch &&
-              !localBrand &&
-              localLockedFilter === "all" &&
-              !deviceFilter.search &&
-              !deviceFilter.brand &&
-              !deviceFilter.platform &&
-              deviceFilter.locked === undefined
-            }
-          >
-            重置
+            刷新
           </Button>
         </div>
+      </header>
 
-        <Table<DeviceInfo | DesktopDeviceInfo>
-          rowKey="id"
-          columns={columns}
-          dataSource={devices}
-          loading={deviceLoading}
-          size="middle"
-          scroll={{ x: 1515 }}
-          sticky={{ offsetHeader: 0 }}
-          bordered
-          pagination={{
-            current: Math.floor(deviceOffset / deviceLimit) + 1,
-            pageSize: deviceLimit,
-            total: totalDevices,
-            showTotal: (total) => `共 ${total} 台设备`,
-            showQuickJumper: true,
-            onChange: (page) => onPageChange((page - 1) * deviceLimit),
-          }}
-        />
-      </Card>
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Input
+                placeholder={
+                  deviceMode === "desktop"
+                    ? "搜索设备名、主机名、系统、ID"
+                    : "搜索品牌、型号、设备名、ID"
+                }
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                onPressEnter={() => applyFilter()}
+                allowClear
+                onClear={() => applyFilter({ search: "" })}
+                style={{ width: 256 }}
+              />
+
+              <Select
+                aria-label="封禁状态"
+                value={localLockedFilter}
+                onChange={(val) => {
+                  setLocalLockedFilter(val);
+                  applyFilter({ lockedFilter: val });
+                }}
+                style={{ width: 120 }}
+                options={[
+                  { label: "全部状态", value: "all" },
+                  { label: "正常", value: "unlocked" },
+                  { label: "已封禁", value: "locked" },
+                ]}
+              />
+
+              <Input
+                placeholder={
+                  deviceMode === "desktop"
+                    ? "平台 (win32 / darwin / linux)"
+                    : "品牌 (Xiaomi / Huawei / ...)"
+                }
+                value={localBrand}
+                onChange={(e) => setLocalBrand(e.target.value)}
+                onPressEnter={() => applyFilter()}
+                allowClear
+                onClear={() => applyFilter({ brand: "" })}
+                style={{ width: 212 }}
+              />
+
+              <Button type="primary" onClick={() => applyFilter()}>
+                查询
+              </Button>
+              {hasCustomFilter ? (
+                <Button onClick={handleResetFilter}>重置</Button>
+              ) : null}
+            </div>
+
+            <div className="pisa-toolbar-extra">
+              <span className="text-xs pisa-text-tertiary">共 {totalDevices} 台设备</span>
+            </div>
+          </div>
+
+          <Table<DeviceInfo | DesktopDeviceInfo>
+            rowKey="id"
+            columns={columns}
+            dataSource={devices}
+            loading={deviceLoading}
+            size="middle"
+            scroll={{ x: 1320 }}
+            bordered
+            pagination={{
+              current: Math.floor(deviceOffset / deviceLimit) + 1,
+              pageSize: deviceLimit,
+              total: totalDevices,
+              showTotal: (total) => `共 ${total} 台设备`,
+              showQuickJumper: true,
+              onChange: (page) => onPageChange((page - 1) * deviceLimit),
+            }}
+          />
+        </div>
+      </section>
 
       <DeviceDetailModal
         device={selectedDevice}
