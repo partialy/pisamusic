@@ -1,10 +1,15 @@
+import { Tag } from "antd";
+import "./dashboard.css";
+
 export interface DashboardMetricCardProps {
   label: string;
   value: number | string;
   hint?: string;
   accentColor?: string;
   badge?: string;
+  badgeColor?: string;
   isBytes?: boolean;
+  onClick?: () => void;
 }
 
 export function formatBytes(bytes: number): string {
@@ -20,48 +25,48 @@ export default function DashboardMetricCard({
   label,
   value,
   hint,
-  accentColor,
   badge,
+  badgeColor,
   isBytes,
+  onClick,
 }: DashboardMetricCardProps) {
   let displayValue = typeof value === "number" ? new Intl.NumberFormat("zh-CN").format(value) : value;
   if (isBytes && typeof value === "number") {
     displayValue = formatBytes(value);
   }
 
-  return (
-    <div className="min-w-0 rounded-2xl border border-white/60 bg-white/60 p-4 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-shadow duration-300">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-bold tracking-wider text-slate-500 uppercase">
-          {label}
-        </span>
+  const content = (
+    <>
+      <div className="pisa-dash-kpi-head">
+        <span className="pisa-dash-kpi-label">{label}</span>
         {badge ? (
-          <span
-            className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
-            style={{
-              backgroundColor: accentColor ? `${accentColor}18` : "#0ea5e918",
-              color: accentColor || "#0ea5e9",
-            }}
-          >
+          <Tag color={badgeColor} bordered style={{ marginInlineEnd: 0 }}>
             {badge}
-          </span>
+          </Tag>
         ) : null}
       </div>
-
-      <div className="mt-3 flex items-baseline gap-2">
-        <span
-          className="truncate font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
-          style={accentColor ? { color: accentColor } : { color: "#0f172a" }}
-        >
-          {displayValue}
-        </span>
+      <div className="pisa-dash-kpi-value" title={String(displayValue)}>
+        {displayValue}
       </div>
-
       {hint ? (
-        <p className="mt-1.5 truncate text-xs font-semibold text-slate-400">
+        <p className="pisa-dash-kpi-sub" title={hint}>
           {hint}
         </p>
       ) : null}
-    </div>
+    </>
   );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className="pisa-dash-kpi pisa-dash-kpi--clickable"
+        onClick={onClick}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return <div className="pisa-dash-kpi">{content}</div>;
 }

@@ -32,8 +32,8 @@ import {
   type AdminRouteItem,
   type AdminRouteKey,
 } from "../router/adminRoutes";
+import { useFavoriteRoutes } from "../utils/favoriteRoutes";
 
-const FAVORITES_KEY = "pisa-admin-favorite-routes";
 const sections = ADMIN_GROUP_KEYS.map((group) => ({
   group,
   subgroups: ADMIN_SUBGROUP_KEYS.map((key) => ({
@@ -64,21 +64,6 @@ const subgroupIcons = {
   system_runtime: DatabaseOutlined,
 };
 
-function readFavorites(): AdminRouteKey[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "[]");
-    if (Array.isArray(saved)) {
-      return [...new Set(saved.flatMap((key) => {
-        const route = typeof key === "string" ? findAdminRouteByKey(key) : undefined;
-        return route && route.key !== "dashboard" ? [route.key] : [];
-      }))];
-    }
-  } catch {
-    // 存储不可用时使用空列表。
-  }
-  return [];
-}
-
 type Props = {
   currentRoute: AdminRouteItem;
   onNavigate: () => void;
@@ -87,19 +72,11 @@ type Props = {
 export default function AdminSidebar({ currentRoute, onNavigate }: Props) {
   const activeSubgroup = currentRoute.subGroupKey;
   const [expanded, setExpanded] = useState(() => new Set(activeSubgroup ? [activeSubgroup] : []));
-  const [favorites, setFavorites] = useState(readFavorites);
+  const { favorites, toggleFavorite } = useFavoriteRoutes();
 
   useEffect(() => {
     if (activeSubgroup) setExpanded((previous) => previous.has(activeSubgroup) ? previous : new Set([...previous, activeSubgroup]));
   }, [currentRoute.key, activeSubgroup]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
-    } catch {
-      // 存储不可用时保留当前视图的常用项。
-    }
-  }, [favorites]);
 
   function renderRoute(route: AdminRouteItem, favoriteShortcut = false) {
     const Icon = favoriteShortcut ? StarFilled : overviewIcons[route.key];
@@ -118,9 +95,7 @@ export default function AdminSidebar({ currentRoute, onNavigate }: Props) {
             aria-label={favoriteLabel}
             title={favoriteLabel}
             aria-pressed={isFavorite}
-            onClick={() => setFavorites((previous) => previous.includes(route.key)
-              ? previous.filter((key) => key !== route.key)
-              : [...previous, route.key])}
+            onClick={() => toggleFavorite(route.key)}
           >
             {isFavorite ? <StarFilled /> : <StarOutlined />}
           </button>
