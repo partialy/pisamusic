@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import type { AdminThemeMode } from "../utils/themeStorage";
 
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
@@ -15,15 +16,11 @@ function syncRootTheme(isDark: boolean) {
   document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
 }
 
-/** 跟随浏览器 `prefers-color-scheme: dark` 并同步根节点的 `.dark` 类。 */
-export function usePrefersDark(): boolean {
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    const initial = readPrefersDark();
-    syncRootTheme(initial);
-    return initial;
-  });
+export function usePrefersDark(mode: AdminThemeMode): boolean {
+  const [prefersDark, setPrefersDark] = useState(readPrefersDark);
+  const isDark = mode === "system" ? prefersDark : mode === "dark";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     syncRootTheme(isDark);
   }, [isDark]);
 
@@ -31,9 +28,9 @@ export function usePrefersDark(): boolean {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mql = window.matchMedia(MEDIA_QUERY);
     const onChange = (e: MediaQueryListEvent) => {
-      setIsDark(e.matches);
+      setPrefersDark(e.matches);
     };
-    setIsDark(mql.matches);
+    setPrefersDark(mql.matches);
     if (typeof mql.addEventListener === "function") {
       mql.addEventListener("change", onChange);
       return () => mql.removeEventListener("change", onChange);

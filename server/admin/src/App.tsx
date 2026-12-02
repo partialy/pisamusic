@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
@@ -8,6 +8,7 @@ import RequireAuth from "./auth/RequireAuth";
 import AdminLayout from "./layouts/AdminLayout";
 import { useAdminLayout } from "./layouts/AdminLayoutContext";
 import { usePrefersDark } from "./hooks/usePrefersDark";
+import { loadTheme, saveTheme, type AdminThemeMode } from "./utils/themeStorage";
 import { AdminConfigWorkspaceProvider } from "./state/AdminConfigWorkspaceContext";
 import { CloudMusicUploadQueueProvider } from "./state/CloudMusicUploadQueueContext";
 import { ReleasePublishQueueProvider } from "./state/ReleasePublishQueueContext";
@@ -94,7 +95,13 @@ function RuntimeConfigRoute() {
 }
 
 export default function App() {
-  const isDark = usePrefersDark();
+  const [themeMode, setThemeMode] = useState(() => loadTheme().mode);
+  const isDark = usePrefersDark(themeMode);
+
+  function changeThemeMode(mode: AdminThemeMode) {
+    setThemeMode(mode);
+    saveTheme({ mode });
+  }
 
   return (
     <ConfigProvider
@@ -112,7 +119,7 @@ export default function App() {
                 <AdminConfigWorkspaceProvider>
                   <CloudMusicUploadQueueProvider>
                     <ReleasePublishQueueProvider>
-                      <AdminLayout />
+                      <AdminLayout isDark={isDark} themeMode={themeMode} onThemeModeChange={changeThemeMode} />
                     </ReleasePublishQueueProvider>
                   </CloudMusicUploadQueueProvider>
                 </AdminConfigWorkspaceProvider>
