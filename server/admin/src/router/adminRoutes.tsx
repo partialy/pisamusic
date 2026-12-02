@@ -202,17 +202,17 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
     hideGlobalActions: true,
   },
-
   {
     key: "musicSources",
     path: "/music-sources",
     title: "音源配置",
-    groupKey: "content_group",
-    subGroupKey: "content_assets",
-    groupTitle: GROUP_TITLE_MAP.content_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    groupKey: "account_group",
+    subGroupKey: "account_permission",
+    groupTitle: GROUP_TITLE_MAP.account_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
     hideGlobalActions: true,
   },
+
   {
     key: "musicCredentials",
     path: "/music-credentials",
@@ -251,6 +251,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
   },
   {
     key: "shares",
