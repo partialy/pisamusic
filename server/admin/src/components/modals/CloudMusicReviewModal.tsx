@@ -2,12 +2,12 @@ import { useState } from "react";
 import {
   Alert,
   Button,
-  Card,
   Form,
   Image,
   Input,
   Modal,
   Radio,
+  Space,
   Tag,
   Typography,
 } from "antd";
@@ -21,8 +21,14 @@ import {
 } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
-import { fetchCloudMusicPreviewUrl, reviewCloudMusic } from "../../api/cloudMusic";
-import type { CloudMusicReviewInput, CloudMusicTrack } from "../../types/cloudMusic";
+import {
+  fetchCloudMusicPreviewUrl,
+  reviewCloudMusic,
+} from "../../api/cloudMusic";
+import type {
+  CloudMusicReviewInput,
+  CloudMusicTrack,
+} from "../../types/cloudMusic";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -39,9 +45,11 @@ export default function CloudMusicReviewModal({
   onClose,
   onReviewed,
 }: Props) {
-  const [decision, setDecision] = useState<"approve" | "reject" | "resubmit" | "ban_destroy">("approve");
+  const [decision, setDecision] = useState<
+    "approve" | "reject" | "resubmit" | "ban_destroy"
+  >("approve");
   const [targetStatus, setTargetStatus] = useState<"active" | "disabled">(
-    track.status === "disabled" ? "disabled" : "active"
+    track.status === "disabled" ? "disabled" : "active",
   );
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -107,23 +115,27 @@ export default function CloudMusicReviewModal({
       centered
       title={
         <ModalTitle
-          icon={<AuditOutlined className="text-blue-500" />}
+          icon={
+            <AuditOutlined
+              style={{ color: "var(--pisa-shell-accent, #1677ff)" }}
+            />
+          }
           title="网盘歌曲审核与状态流转"
           idText={track.uuid}
         />
       }
       width={MODAL_WIDTH.lg}
       onCancel={onClose}
-      onOk={handleSubmit}
+      onOk={() => void handleSubmit()}
       confirmLoading={submitting}
       okText={
         decision === "ban_destroy"
           ? "确认违规销毁"
           : decision === "reject"
-          ? "确认驳回修改"
-          : decision === "resubmit"
-          ? "重置为待审核"
-          : "确认审核通过"
+            ? "确认驳回修改"
+            : decision === "resubmit"
+              ? "重置为待审核"
+              : "确认审核通过"
       }
       okButtonProps={{
         danger: decision === "ban_destroy" || decision === "reject",
@@ -133,50 +145,69 @@ export default function CloudMusicReviewModal({
     >
       <Form layout="vertical" component={false}>
         <div className={MODAL_BODY_SCROLL_CLASS}>
-          {error && <Alert type="error" showIcon message={error} />}
+          {error ? <Alert type="error" showIcon message={error} /> : null}
 
-          {/* Track Summary Card */}
-          <Card size="small" className="bg-slate-50/80 border-slate-200 rounded-xl">
+          <div
+            className="rounded-lg p-3"
+            style={{
+              border: "1px solid var(--pisa-page-line)",
+              background: "var(--pisa-page-subtle)",
+            }}
+          >
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <Image
-                  width={56}
-                  height={56}
+                  width={52}
+                  height={52}
                   src={track.cover?.url}
-                  className="rounded-lg object-cover bg-slate-100 shrink-0 border border-slate-200 shadow-2xs"
+                  className="rounded-md object-cover shrink-0"
+                  style={{ border: "1px solid var(--pisa-page-line)" }}
                   alt={track.title}
                 />
                 <div className="min-w-0">
-                  <Text strong className="text-sm text-slate-800 block">
+                  <Text strong className="text-sm block truncate">
                     {track.title || "未命名"}
                   </Text>
-                  <Text type="secondary" className="text-xs block">
-                    {track.artist} {track.album ? `· ${track.album}` : ""}
+                  <Text type="secondary" className="text-xs block truncate">
+                    {track.artist}
+                    {track.album ? ` · ${track.album}` : ""}
                   </Text>
-                  <div className="mt-1 flex items-center gap-2">
-                    <Tag color="geekblue">{track.format?.toUpperCase() || "-"}</Tag>
-                    <Tag color="purple">{track.owner?.displayName}</Tag>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Tag
+                      color="geekblue"
+                      className="pisa-mono"
+                      style={{ marginInlineEnd: 0 }}
+                    >
+                      {track.format?.toUpperCase() || "-"}
+                    </Tag>
+                    <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                      {track.owner?.displayName}
+                    </Tag>
                   </div>
                 </div>
               </div>
 
               <div>
                 {previewUrl ? (
-                  <audio controls src={previewUrl} autoPlay className="h-8 w-48" />
+                  <audio
+                    controls
+                    src={previewUrl}
+                    autoPlay
+                    className="h-8 w-48"
+                  />
                 ) : (
                   <Button
                     icon={<PlayCircleOutlined />}
                     loading={loadingAudio}
-                    onClick={handlePlayPreview}
+                    onClick={() => void handlePlayPreview()}
                   >
                     试听音频
                   </Button>
                 )}
               </div>
             </div>
-          </Card>
+          </div>
 
-          {/* Decision Selector */}
           <Form.Item label="审核决策与处理动作" className="!mb-0">
             <Radio.Group
               value={decision}
@@ -185,53 +216,77 @@ export default function CloudMusicReviewModal({
               className="w-full flex"
             >
               <Radio.Button value="approve" className="flex-1 text-center">
-                <CheckCircleOutlined className="text-emerald-500 mr-1" />
-                <span>审核通过</span>
+                <Space size={4}>
+                  <CheckCircleOutlined
+                    style={{ color: "var(--pisa-page-success)" }}
+                  />
+                  <span>审核通过</span>
+                </Space>
               </Radio.Button>
               <Radio.Button value="reject" className="flex-1 text-center">
-                <CloseCircleOutlined className="text-orange-500 mr-1" />
-                <span>驳回修改</span>
+                <Space size={4}>
+                  <CloseCircleOutlined style={{ color: "#faad14" }} />
+                  <span>驳回修改</span>
+                </Space>
               </Radio.Button>
               <Radio.Button value="resubmit" className="flex-1 text-center">
-                <SyncOutlined className="text-blue-500 mr-1" />
-                <span>重新提审</span>
+                <Space size={4}>
+                  <SyncOutlined
+                    style={{ color: "var(--pisa-shell-accent, #1677ff)" }}
+                  />
+                  <span>重新提审</span>
+                </Space>
               </Radio.Button>
               <Radio.Button value="ban_destroy" className="flex-1 text-center">
-                <DeleteOutlined className="text-red-500 mr-1" />
-                <span>违规销毁</span>
+                <Space size={4}>
+                  <DeleteOutlined
+                    style={{ color: "var(--pisa-page-danger)" }}
+                  />
+                  <span>违规销毁</span>
+                </Space>
               </Radio.Button>
             </Radio.Group>
           </Form.Item>
 
-          {/* Dynamic options based on decision */}
-          {decision === "approve" && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          {decision === "approve" ? (
+            <div
+              className="rounded-lg p-3"
+              style={{
+                border: "1px solid var(--pisa-page-line)",
+                background: "var(--pisa-page-subtle)",
+              }}
+            >
               <Form.Item label="通过后的初始状态" className="!mb-0">
                 <Radio.Group
                   value={targetStatus}
                   onChange={(e) => setTargetStatus(e.target.value)}
                 >
-                  <Radio value="active">
-                    <span className="font-bold text-emerald-700">可用 (active) - 立即开放播放</span>
-                  </Radio>
-                  <Radio value="disabled">
-                    <span className="font-bold text-amber-700">禁用 (disabled) - 仅可检索，暂不开放播</span>
-                  </Radio>
+                  <Space direction="vertical">
+                    <Radio value="active">
+                      <span className="font-medium pisa-text-primary">
+                        可用 — 立即开放播放
+                      </span>
+                    </Radio>
+                    <Radio value="disabled">
+                      <span className="font-medium pisa-text-primary">
+                        禁用 — 仅可检索，暂不开放播放
+                      </span>
+                    </Radio>
+                  </Space>
                 </Radio.Group>
               </Form.Item>
             </div>
-          )}
+          ) : null}
 
-          {decision === "ban_destroy" && (
+          {decision === "ban_destroy" ? (
             <Alert
               type="error"
               showIcon
               message="高风险操作"
-              description="执行违规销毁后，将立即从七牛云物理删除曲目的音频、封面和歌词文件，并永久清理关联记录！"
+              description="执行违规销毁后，将立即从对象存储物理删除曲目的音频、封面和歌词文件，并永久清理关联记录！"
             />
-          )}
+          ) : null}
 
-          {/* Reason TextArea */}
           <Form.Item
             label="审核说明 / 驳回或销毁原因"
             required={decision === "reject" || decision === "ban_destroy"}
@@ -243,10 +298,10 @@ export default function CloudMusicReviewModal({
               onChange={(e) => setReason(e.target.value)}
               placeholder={
                 decision === "reject"
-                  ? "例如: 音频音质受损严重或歌名歌手与音频不符，请重新上传。"
+                  ? "例如：音频音质受损严重或歌名歌手与音频不符，请重新上传。"
                   : decision === "ban_destroy"
-                  ? "例如: 严重涉及违规内容，已予以物理销毁。"
-                  : "例如: 审核通过，音质与元数据完备。"
+                    ? "例如：严重涉及违规内容，已予以物理销毁。"
+                    : "例如：审核通过，音质与元数据完备。"
               }
             />
           </Form.Item>

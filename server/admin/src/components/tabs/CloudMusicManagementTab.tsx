@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Avatar,
   Badge,
   Button,
-  Card,
   Image,
   Input,
   Modal,
@@ -16,6 +15,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -40,6 +40,7 @@ import {
   fetchCloudMusicTempSummary,
   fetchCloudMusicTracks,
 } from "../../api/cloudMusic";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import { useCloudMusicUploadQueue } from "../../state/CloudMusicUploadQueueContext";
 import type {
   CloudMusicListFilter,
@@ -55,6 +56,23 @@ const { Text } = Typography;
 
 type Props = {
   themeColor: string;
+};
+
+type CloudMusicTabState = {
+  keyword: string;
+  appliedKeyword: string;
+  statusFilter: CloudMusicStatus | "all";
+  uploadStateFilter: CloudMusicUploadState | "all";
+  offset: number;
+  limit: number;
+};
+
+const UPLOAD_STATE_LABELS: Record<CloudMusicUploadState, string> = {
+  reserved: "已预约",
+  uploaded: "已上传",
+  processing: "解析中",
+  ready: "已就绪",
+  failed: "失败",
 };
 
 function formatDuration(ms: number): string {
@@ -73,33 +91,68 @@ function formatFileSize(size: number): string {
 
 function formatDate(ts: number | null): string {
   if (!ts) return "-";
-  return new Date(ts).toLocaleString();
+  return new Date(ts).toLocaleString("zh-CN", { hour12: false });
 }
 
 function statusTag(status: CloudMusicStatus) {
   switch (status) {
     case "active":
-      return <Tag color="success">可用</Tag>;
+      return (
+        <Tag color="success" style={{ marginInlineEnd: 0 }}>
+          可用
+        </Tag>
+      );
     case "disabled":
-      return <Tag color="warning">禁用</Tag>;
+      return (
+        <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+          禁用
+        </Tag>
+      );
     case "offline":
-      return <Tag color="default">下架</Tag>;
+      return (
+        <Tag color="default" style={{ marginInlineEnd: 0 }}>
+          下架
+        </Tag>
+      );
     case "pending_review":
-      return <Tag color="processing">待审核</Tag>;
+      return (
+        <Tag color="processing" style={{ marginInlineEnd: 0 }}>
+          待审核
+        </Tag>
+      );
     case "rejected":
-      return <Tag color="error">已拒绝</Tag>;
+      return (
+        <Tag color="error" style={{ marginInlineEnd: 0 }}>
+          已拒绝
+        </Tag>
+      );
     case "temp":
-      return <Tag color="purple">临时未保存</Tag>;
+      return (
+        <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+          临时未保存
+        </Tag>
+      );
     case "deleting":
-      return <Tag color="processing">删除待完成</Tag>;
+      return (
+        <Tag color="processing" style={{ marginInlineEnd: 0 }}>
+          删除待完成
+        </Tag>
+      );
     case "deleted":
-      return <Tag color="default">已删除</Tag>;
+      return (
+        <Tag color="default" style={{ marginInlineEnd: 0 }}>
+          已删除
+        </Tag>
+      );
     default:
-      return <Tag>{status}</Tag>;
+      return <Tag style={{ marginInlineEnd: 0 }}>{status}</Tag>;
   }
 }
 
 export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
+  const { registerPageActions, getTabState, setTabState } = useAdminLayout();
+  const savedState = getTabState<CloudMusicTabState>("cloudMusic");
+
   const {
     stats: uploadStats,
     openUploadWizard,
@@ -109,73 +162,123 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
 
   const [tracks, setTracks] = useState<CloudMusicTrack[]>([]);
   const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [limit, setLimit] = useState(20);
+  const [offset, setOffset] = useState<number>(() => savedState?.offset ?? 0);
+  const [limit, setLimit] = useState<number>(() => savedState?.limit ?? 20);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
 
   // Filters
-  const [keyword, setKeyword] = useState("");
-  const [statusFilter, setStatusFilter] = useState<CloudMusicStatus | "all">("all");
-  const [uploadStateFilter, setUploadStateFilter] = useState<CloudMusicUploadState | "all">("all");
+  const [keyword, setKeyword] = useState<string>(
+    () => savedState?.keyword ?? "",
+  );
+  const [appliedKeyword, setAppliedKeyword] = useState<string>(
+    () => savedState?.appliedKeyword ?? "",
+  );
+  const [statusFilter, setStatusFilter] = useState<CloudMusicStatus | "all">(
+    () => savedState?.statusFilter ?? "all",
+  );
+  const [uploadStateFilter, setUploadStateFilter] = useState<
+    CloudMusicUploadState | "all"
+  >(() => savedState?.uploadStateFilter ?? "all");
 
   // Modals state
   const [editingTrack, setEditingTrack] = useState<CloudMusicTrack | null>(null);
-  const [reviewingTrack, setReviewingTrack] = useState<CloudMusicTrack | null>(null);
+  const [reviewingTrack, setReviewingTrack] = useState<CloudMusicTrack | null>(
+    null,
+  );
   const [showCleanupModal, setShowCleanupModal] = useState(false);
-  const [tempSummary, setTempSummary] = useState<CloudMusicTempSummary | null>(null);
+  const [tempSummary, setTempSummary] = useState<CloudMusicTempSummary | null>(
+    null,
+  );
   const [cleaningHours, setCleaningHours] = useState<0 | 24 | 72>(24);
   const [cleaning, setCleaning] = useState(false);
   const [cleanupResultMsg, setCleanupResultMsg] = useState("");
 
   // Audio preview player state
-  const [activePreviewUuid, setActivePreviewUuid] = useState<string | null>(null);
+  const [activePreviewUuid, setActivePreviewUuid] = useState<string | null>(
+    null,
+  );
   const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
-  const [loadingPreviewUuid, setLoadingPreviewUuid] = useState<string | null>(null);
+  const [loadingPreviewUuid, setLoadingPreviewUuid] = useState<string | null>(
+    null,
+  );
 
-  const loadTracks = async (newOffset = offset) => {
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    setTabState<CloudMusicTabState>("cloudMusic", {
+      keyword,
+      appliedKeyword,
+      statusFilter,
+      uploadStateFilter,
+      offset,
+      limit,
+    });
+  }, [
+    appliedKeyword,
+    keyword,
+    limit,
+    offset,
+    setTabState,
+    statusFilter,
+    uploadStateFilter,
+  ]);
+
+  const loadTracks = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError("");
     try {
       const filter: CloudMusicListFilter = {
-        keyword: keyword.trim() || undefined,
+        keyword: appliedKeyword.trim() || undefined,
         status: statusFilter,
         uploadState: uploadStateFilter,
-        offset: newOffset,
+        offset,
         limit,
       };
       const res = await fetchCloudMusicTracks(filter);
+      if (reqId !== requestIdRef.current) return;
       setTracks(res.list);
       setTotal(res.total);
-      setOffset(res.offset);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       setError(err instanceof Error ? err.message : "获取网盘音乐列表失败");
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) setLoading(false);
     }
-  };
-
-  const loadTracksRef = useRef(loadTracks);
-  loadTracksRef.current = loadTracks;
+  }, [appliedKeyword, limit, offset, statusFilter, uploadStateFilter]);
 
   useEffect(() => {
-    loadTracks(0);
-  }, [statusFilter, uploadStateFilter]);
+    void loadTracks();
+  }, [loadTracks, revision]);
+
+  const triggerReload = useCallback(() => {
+    setRevision((v) => v + 1);
+  }, []);
+
+  useEffect(() => {
+    registerPageActions({ refresh: triggerReload });
+    return () => registerPageActions(null);
+  }, [registerPageActions, triggerReload]);
 
   useEffect(() => {
     return subscribeTrackCompleted(() => {
-      void loadTracksRef.current();
+      setRevision((v) => v + 1);
     });
   }, [subscribeTrackCompleted]);
 
   const handleSearch = () => {
-    loadTracks(0);
+    setOffset(0);
+    setAppliedKeyword(keyword.trim());
   };
 
   const handleReset = () => {
     setKeyword("");
+    setAppliedKeyword("");
     setStatusFilter("all");
     setUploadStateFilter("all");
+    setOffset(0);
   };
 
   const handleOpenCleanup = async () => {
@@ -195,13 +298,15 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
     try {
       const res = await cleanupCloudMusicTemp(cleaningHours);
       setCleanupResultMsg(
-        `清理完成：扫描 ${res.scanned} 条，已删除 ${res.deleted} 条${res.failed.length > 0 ? `，失败 ${res.failed.length} 条` : ""}`
+        `清理完成：扫描 ${res.scanned} 条，已删除 ${res.deleted} 条${res.failed.length > 0 ? `，失败 ${res.failed.length} 条` : ""}`,
       );
       const summary = await fetchCloudMusicTempSummary();
       setTempSummary(summary);
-      loadTracks();
+      triggerReload();
     } catch (err) {
-      setCleanupResultMsg(`清理失败：${err instanceof Error ? err.message : String(err)}`);
+      setCleanupResultMsg(
+        `清理失败：${err instanceof Error ? err.message : String(err)}`,
+      );
     } finally {
       setCleaning(false);
     }
@@ -210,9 +315,14 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
   const handleDelete = async (track: CloudMusicTrack) => {
     try {
       await deleteCloudMusic(track.uuid);
-      loadTracks();
+      void message.success(`已删除《${track.title || "未命名"}》`);
+      if (activePreviewUuid === track.uuid) {
+        setActivePreviewUuid(null);
+        setPreviewAudioUrl(null);
+      }
+      triggerReload();
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "删除失败");
+      void message.error(err instanceof Error ? err.message : "删除失败");
     }
   };
 
@@ -229,17 +339,28 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       setActivePreviewUuid(track.uuid);
       setPreviewAudioUrl(urls.audioUrl);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : "获取试听地址失败");
+      void message.error(
+        err instanceof Error ? err.message : "获取试听地址失败",
+      );
     } finally {
       setLoadingPreviewUuid(null);
     }
   };
 
+  const hasCustomFilter =
+    Boolean(appliedKeyword) ||
+    statusFilter !== "all" ||
+    uploadStateFilter !== "all";
+
+  const activePreviewTrack = tracks.find(
+    (item) => item.uuid === activePreviewUuid,
+  );
+
   const columns: ColumnsType<CloudMusicTrack> = [
     {
       title: "封面",
       key: "cover",
-      width: 76,
+      width: 74,
       align: "center",
       render: (_, record) => {
         const coverUrl = record.cover?.url;
@@ -248,17 +369,22 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
             {coverUrl ? (
               <Image
                 src={coverUrl}
-                width={46}
-                height={46}
-                className="rounded-lg object-cover border border-slate-200 shadow-2xs"
+                width={44}
+                height={44}
+                className="rounded-md object-cover"
+                style={{ border: "1px solid var(--pisa-page-line)" }}
                 alt={record.title}
               />
             ) : (
               <Avatar
                 shape="square"
-                size={46}
+                size={44}
                 icon={<PictureOutlined />}
-                className="bg-slate-100 text-slate-400 rounded-lg"
+                style={{
+                  background: "var(--pisa-page-subtle)",
+                  color: "var(--pisa-page-tertiary)",
+                  border: "1px solid var(--pisa-page-line)",
+                }}
               />
             )}
           </div>
@@ -268,19 +394,25 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
     {
       title: "歌曲信息",
       key: "songInfo",
-      width: 220,
+      width: 240,
       render: (_, record) => (
         <div className="min-w-0">
-          <Text strong ellipsis className="text-slate-800 block text-xs" title={record.title}>
+          <Text strong ellipsis className="block max-w-[216px]" title={record.title}>
             {record.title || "未命名"}
           </Text>
-          <Text type="secondary" ellipsis className="block text-[11px] text-slate-500" title={record.artist}>
-            {record.artist} {record.album ? `· ${record.album}` : ""}
+          <Text
+            type="secondary"
+            ellipsis
+            className="block text-xs max-w-[216px]"
+            title={`${record.artist}${record.album ? ` · ${record.album}` : ""}`}
+          >
+            {record.artist}
+            {record.album ? ` · ${record.album}` : ""}
           </Text>
           <Tooltip title={record.uuid}>
-            <Text type="secondary" className="block text-[10px] font-mono text-slate-400 truncate">
+            <span className="pisa-mono pisa-text-tertiary block truncate max-w-[216px]">
               {record.uuid}
-            </Text>
+            </span>
           </Tooltip>
         </div>
       ),
@@ -288,35 +420,41 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
     {
       title: "状态",
       key: "status",
-      width: 130,
+      width: 136,
       render: (_, record) => (
         <div className="flex flex-col gap-1 items-start">
           {statusTag(record.status)}
-          {record.statusReason && (
+          {record.statusReason ? (
             <Tooltip title={record.statusReason}>
-              <span className="text-[10px] text-slate-400 truncate max-w-[110px] block">
+              <span className="text-xs pisa-text-tertiary truncate max-w-[116px] block">
                 {record.statusReason}
               </span>
             </Tooltip>
-          )}
-          {record.uploadState !== "ready" && (
-            <Tag color="default" className="!mr-0 text-[10px] font-mono">
-              {record.uploadState}
+          ) : null}
+          {record.uploadState !== "ready" ? (
+            <Tag style={{ marginInlineEnd: 0 }}>
+              {UPLOAD_STATE_LABELS[record.uploadState] ?? record.uploadState}
             </Tag>
-          )}
+          ) : null}
         </div>
       ),
     },
     {
       title: "格式 / 大小",
       key: "formatSpecs",
-      width: 110,
+      width: 112,
       render: (_, record) => (
-        <div className="text-xs font-mono">
-          <Tag color="geekblue">{record.format ? record.format.toUpperCase() : "-"}</Tag>
-          <span className="text-[11px] text-slate-400 block mt-0.5">
+        <div className="space-y-0.5">
+          <Tag
+            color="geekblue"
+            className="pisa-mono"
+            style={{ marginInlineEnd: 0 }}
+          >
+            {record.format ? record.format.toUpperCase() : "-"}
+          </Tag>
+          <div className="pisa-mono pisa-text-tertiary">
             {record.audioFile ? formatFileSize(record.audioFile.fileSize) : "-"}
-          </span>
+          </div>
         </div>
       ),
     },
@@ -325,8 +463,9 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       dataIndex: "durationMs",
       key: "duration",
       width: 80,
+      align: "right",
       render: (ms: number) => (
-        <span className="font-mono text-xs text-slate-600">
+        <span className="pisa-mono pisa-text-secondary">
           {formatDuration(ms)}
         </span>
       ),
@@ -338,9 +477,15 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       align: "center",
       render: (_, record) =>
         record.lyrics ? (
-          <Tag color="green">{record.lyrics.format.toUpperCase()}</Tag>
+          <Tag
+            color="success"
+            className="pisa-mono"
+            style={{ marginInlineEnd: 0 }}
+          >
+            {record.lyrics.format.toUpperCase()}
+          </Tag>
         ) : (
-          <span className="text-xs text-slate-400">无</span>
+          <span className="text-xs pisa-text-tertiary">无</span>
         ),
     },
     {
@@ -348,27 +493,26 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       key: "owner",
       width: 120,
       render: (_, record) => (
-        <Text strong className="text-xs text-slate-700">
+        <span className="text-xs font-medium pisa-text-primary">
           {record.owner?.displayName || "未知"}
-        </Text>
+        </span>
       ),
     },
     {
       title: "更新时间",
       dataIndex: "updatedAt",
       key: "updatedAt",
-      width: 170,
+      width: 168,
       render: (ts: number) => (
-        <Text type="secondary" className="text-xs">
-          {formatDate(ts)}
-        </Text>
+        <span className="pisa-mono pisa-text-tertiary">{formatDate(ts)}</span>
       ),
     },
     {
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 150,
+      width: 144,
+      align: "right",
       render: (_, record) => {
         const isPlaying = activePreviewUuid === record.uuid;
         const isLoadingPreview = loadingPreviewUuid === record.uuid;
@@ -378,44 +522,41 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
               <Button
                 type="link"
                 size="small"
-                icon={isPlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+                aria-label={isPlaying ? "停止试听" : "试听音乐"}
+                icon={
+                  isPlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />
+                }
                 disabled={record.uploadState !== "ready"}
                 loading={isLoadingPreview}
-                onClick={() => handlePlayPreview(record)}
-                className={isPlaying ? "!text-purple-600" : ""}
+                onClick={() => void handlePlayPreview(record)}
               />
             </Tooltip>
 
-            {record.status !== "deleted" && (
+            {record.status !== "deleted" ? (
               <Tooltip
                 title={
                   record.status === "pending_review"
                     ? "审核曲目"
                     : record.status === "rejected"
-                    ? "重审/改态"
-                    : "修改状态"
+                      ? "重审 / 改态"
+                      : "修改状态"
                 }
               >
                 <Button
                   type="link"
                   size="small"
+                  aria-label="审核或修改状态"
                   icon={<AuditOutlined />}
                   onClick={() => setReviewingTrack(record)}
-                  className={
-                    record.status === "pending_review"
-                      ? "!text-blue-600 font-bold"
-                      : record.status === "rejected"
-                      ? "!text-orange-600"
-                      : "!text-indigo-600"
-                  }
                 />
               </Tooltip>
-            )}
+            ) : null}
 
             <Tooltip title="编辑曲目">
               <Button
                 type="link"
                 size="small"
+                aria-label="编辑曲目"
                 icon={<EditOutlined />}
                 onClick={() => setEditingTrack(record)}
               />
@@ -424,13 +565,19 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
             <Tooltip title="删除曲目及文件">
               <Popconfirm
                 title={`确认删除《${record.title || "未命名"}》？`}
-                description="关联的七牛音频、封面和歌词文件将被物理删除！"
-                onConfirm={() => handleDelete(record)}
+                description="关联的对象存储音频、封面和歌词文件将被物理删除！"
+                onConfirm={() => void handleDelete(record)}
                 okText="确认删除"
                 cancelText="取消"
                 okButtonProps={{ danger: true }}
               >
-                <Button type="link" danger size="small" icon={<DeleteOutlined />} />
+                <Button
+                  type="link"
+                  danger
+                  size="small"
+                  aria-label="删除曲目"
+                  icon={<DeleteOutlined />}
+                />
               </Popconfirm>
             </Tooltip>
           </Space>
@@ -440,218 +587,244 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div>
-            <span className="text-lg font-bold text-slate-800">网盘音乐管理</span>
-            <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 首云盘曲目
-            </span>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">网盘音乐</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>资源与文件</Tag>
           </div>
-        }
-        extra={
-          <Space wrap>
-            <Button
-              icon={<ClearOutlined />}
-              onClick={handleOpenCleanup}
-            >
-              清理临时文件
-            </Button>
-            <Badge
-              count={
-                uploadStats.active > 0
-                  ? uploadStats.active
-                  : uploadStats.failed > 0
-                  ? uploadStats.failed
-                  : 0
-              }
-              color={uploadStats.failed > 0 ? "red" : "blue"}
-              size="small"
-            >
-              <Button
-                icon={<UnorderedListOutlined />}
-                onClick={openQueueView}
-              >
-                上传任务
-                {uploadStats.total > 0 ? ` (${uploadStats.completed}/${uploadStats.total})` : ""}
-              </Button>
-            </Badge>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={openUploadWizard}
-            >
-              批量上传音乐
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => loadTracks()}
-              loading={loading}
-            >
-              刷新
-            </Button>
-          </Space>
-        }
-      >
-        {error && (
-          <Alert type="error" showIcon message={error} className="mb-4" />
-        )}
-
-        {uploadStats.active > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            className="mb-4"
-            message={
-              <div className="flex items-center justify-between text-xs">
-                <span>
-                  后台正在队列上传网盘音乐：进行中 <strong>{uploadStats.uploading}</strong> 首，
-                  等待中 <strong>{uploadStats.queued}</strong> 首，
-                  已完成 <strong>{uploadStats.completed}</strong> / {uploadStats.total} 首
-                </span>
-                <Button size="small" type="link" onClick={openQueueView}>
-                  查看进度明细
-                </Button>
-              </div>
-            }
-          />
-        )}
-
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Input
-            placeholder="搜索歌名、歌手、专辑或 UUID..."
-            prefix={<SearchOutlined className="text-slate-400" />}
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onPressEnter={handleSearch}
-            allowClear
-            className="w-full sm:w-72"
-          />
-
-          <Select
-            value={statusFilter}
-            onChange={(val) => setStatusFilter(val)}
-            className="w-36"
-            options={[
-              { label: "全部业务状态", value: "all" },
-              { label: "可用 (active)", value: "active" },
-              { label: "待审核 (pending)", value: "pending_review" },
-              { label: "禁用 (disabled)", value: "disabled" },
-              { label: "下架 (offline)", value: "offline" },
-              { label: "临时未保存 (temp)", value: "temp" },
-              { label: "已拒绝 (rejected)", value: "rejected" },
-            ]}
-          />
-
-          <Select
-            value={uploadStateFilter}
-            onChange={(val) => setUploadStateFilter(val)}
-            className="w-36"
-            options={[
-              { label: "全部上传状态", value: "all" },
-              { label: "已就绪 (ready)", value: "ready" },
-              { label: "解析中 (processing)", value: "processing" },
-              { label: "已上传 (uploaded)", value: "uploaded" },
-              { label: "已预约 (reserved)", value: "reserved" },
-              { label: "失败 (failed)", value: "failed" },
-            ]}
-          />
-
-          <Button type="primary" onClick={handleSearch}>
-            查询
-          </Button>
-          <Button onClick={handleReset}>
-            重置
-          </Button>
+          <p className="pisa-page-desc">
+            管理自托管网盘曲目、元数据编辑、审核流转与后台批量上传队列；筛选与分页跨标签保留
+          </p>
         </div>
 
-        <Table<CloudMusicTrack>
-          rowKey="uuid"
-          columns={columns}
-          dataSource={tracks}
-          loading={loading}
-          size="middle"
-          scroll={{ x: 1350 }}
-          sticky={{ offsetHeader: 0 }}
-          bordered
-          pagination={{
-            current: Math.floor(offset / limit) + 1,
-            pageSize: limit,
-            total,
-            showTotal: (t) => `共 ${t} 首曲目`,
-            showQuickJumper: true,
-            showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "50", "100"],
-            onShowSizeChange: (_, size) => {
-              setLimit(size);
-              onPageChangeWithLimit(0, size);
-            },
-            onChange: (page, pageSize) => {
-              if (pageSize !== limit) {
-                setLimit(pageSize);
-                onPageChangeWithLimit(0, pageSize);
-              } else {
-                loadTracks((page - 1) * limit);
-              }
-            },
-          }}
-        />
+        <div className="pisa-page-actions">
+          <Button icon={<ClearOutlined />} onClick={() => void handleOpenCleanup()}>
+            清理临时文件
+          </Button>
+          <Badge
+            count={
+              uploadStats.active > 0
+                ? uploadStats.active
+                : uploadStats.failed > 0
+                  ? uploadStats.failed
+                  : 0
+            }
+            color={uploadStats.failed > 0 ? "red" : "blue"}
+            size="small"
+          >
+            <Button icon={<UnorderedListOutlined />} onClick={openQueueView}>
+              上传任务
+              {uploadStats.total > 0
+                ? ` (${uploadStats.completed}/${uploadStats.total})`
+                : ""}
+            </Button>
+          </Badge>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={openUploadWizard}
+          >
+            批量上传音乐
+          </Button>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={triggerReload}
+            loading={loading}
+          >
+            刷新
+          </Button>
+        </div>
+      </header>
 
-        {/* Global floating preview audio player */}
-        {activePreviewUuid && previewAudioUrl && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-purple-200 bg-purple-50/80 p-3">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold text-purple-800">正在试听：</span>
-              <audio controls src={previewAudioUrl} autoPlay className="h-8" />
+      {error ? <Alert type="error" showIcon message={error} /> : null}
+
+      {uploadStats.active > 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          message={
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                后台正在上传网盘音乐：进行中{" "}
+                <strong>{uploadStats.uploading}</strong> 首，等待中{" "}
+                <strong>{uploadStats.queued}</strong> 首，已完成{" "}
+                <strong>{uploadStats.completed}</strong> / {uploadStats.total} 首
+              </span>
+              <Button size="small" type="link" onClick={openQueueView}>
+                查看进度明细
+              </Button>
             </div>
-            <Button
-              size="small"
-              onClick={() => {
-                setActivePreviewUuid(null);
-                setPreviewAudioUrl(null);
+          }
+        />
+      ) : null}
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Input
+                placeholder="搜索歌名、歌手、专辑或 UUID"
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                onPressEnter={handleSearch}
+                allowClear
+                onClear={() => {
+                  setKeyword("");
+                  setAppliedKeyword("");
+                  setOffset(0);
+                }}
+                style={{ width: 256 }}
+              />
+
+              <Select
+                aria-label="业务状态筛选"
+                value={statusFilter}
+                onChange={(val) => {
+                  setStatusFilter(val);
+                  setOffset(0);
+                }}
+                style={{ width: 136 }}
+                options={[
+                  { label: "全部业务状态", value: "all" },
+                  { label: "可用", value: "active" },
+                  { label: "待审核", value: "pending_review" },
+                  { label: "禁用", value: "disabled" },
+                  { label: "下架", value: "offline" },
+                  { label: "临时未保存", value: "temp" },
+                  { label: "已拒绝", value: "rejected" },
+                ]}
+              />
+
+              <Select
+                aria-label="上传状态筛选"
+                value={uploadStateFilter}
+                onChange={(val) => {
+                  setUploadStateFilter(val);
+                  setOffset(0);
+                }}
+                style={{ width: 136 }}
+                options={[
+                  { label: "全部上传状态", value: "all" },
+                  { label: "已就绪", value: "ready" },
+                  { label: "解析中", value: "processing" },
+                  { label: "已上传", value: "uploaded" },
+                  { label: "已预约", value: "reserved" },
+                  { label: "失败", value: "failed" },
+                ]}
+              />
+
+              <Button type="primary" onClick={handleSearch}>
+                查询
+              </Button>
+              {hasCustomFilter ? (
+                <Button onClick={handleReset}>重置</Button>
+              ) : null}
+            </div>
+
+            <div className="pisa-toolbar-extra">
+              <span className="text-xs pisa-text-tertiary">共 {total} 首曲目</span>
+            </div>
+          </div>
+
+          <Table<CloudMusicTrack>
+            rowKey="uuid"
+            columns={columns}
+            dataSource={tracks}
+            loading={loading}
+            size="middle"
+            scroll={{ x: 1320 }}
+            bordered
+            pagination={{
+              current: Math.floor(offset / limit) + 1,
+              pageSize: limit,
+              total,
+              showTotal: (t) => `共 ${t} 首曲目`,
+              showQuickJumper: true,
+              showSizeChanger: true,
+              pageSizeOptions: ["10", "20", "50", "100"],
+              onChange: (nextPage, pageSize) => {
+                if (pageSize !== limit) {
+                  setLimit(pageSize);
+                  setOffset(0);
+                } else {
+                  setOffset((nextPage - 1) * limit);
+                }
+              },
+            }}
+          />
+
+          {activePreviewUuid && previewAudioUrl ? (
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5"
+              style={{
+                border: "1px solid var(--pisa-page-line)",
+                background: "var(--pisa-page-subtle)",
               }}
             >
-              关闭试听
-            </Button>
-          </div>
-        )}
-      </Card>
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                  正在试听
+                </Tag>
+                {activePreviewTrack ? (
+                  <span className="text-xs font-medium pisa-text-primary truncate max-w-[240px]">
+                    {activePreviewTrack.title} · {activePreviewTrack.artist}
+                  </span>
+                ) : null}
+                <audio controls src={previewAudioUrl} autoPlay className="h-8" />
+              </div>
+              <Button
+                size="small"
+                onClick={() => {
+                  setActivePreviewUuid(null);
+                  setPreviewAudioUrl(null);
+                }}
+              >
+                关闭试听
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </section>
 
-      {/* Edit Modal */}
-      {editingTrack && (
+      {editingTrack ? (
         <CloudMusicEditModal
           track={editingTrack}
           themeColor=""
           onClose={() => setEditingTrack(null)}
           onSaved={() => {
             setEditingTrack(null);
-            loadTracks();
+            void message.success("网盘歌曲信息已保存");
+            triggerReload();
           }}
         />
-      )}
+      ) : null}
 
-      {/* Review Modal */}
-      {reviewingTrack && (
+      {reviewingTrack ? (
         <CloudMusicReviewModal
           track={reviewingTrack}
           themeColor=""
           onClose={() => setReviewingTrack(null)}
           onReviewed={() => {
             setReviewingTrack(null);
-            loadTracks();
+            void message.success("审核状态已更新");
+            triggerReload();
           }}
         />
-      )}
+      ) : null}
 
-      {/* Cleanup Modal */}
-      {showCleanupModal && (
+      {showCleanupModal ? (
         <Modal
           open
           centered
-          title={<ModalTitle icon={<ClearOutlined className="text-amber-500" />} title="清理临时网盘文件" />}
+          title={
+            <ModalTitle
+              icon={<ClearOutlined style={{ color: "#faad14" }} />}
+              title="清理临时网盘文件"
+            />
+          }
           width={MODAL_WIDTH.sm}
           onCancel={() => setShowCleanupModal(false)}
           footer={[
@@ -663,7 +836,7 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
               type="primary"
               danger={cleaningHours === 0}
               loading={cleaning}
-              onClick={handleExecuteCleanup}
+              onClick={() => void handleExecuteCleanup()}
             >
               确认清理
             </Button>,
@@ -671,86 +844,75 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
           destroyOnClose
         >
           <div className={MODAL_BODY_SCROLL_CLASS}>
-            <p className="text-xs text-slate-500">
-              清理上传中断或未保存的临时曲目及其关联七牛对象，释放存储空间。
+            <p className="text-xs pisa-text-secondary m-0">
+              清理上传中断或未保存的临时曲目及其关联对象存储文件，释放存储空间。
             </p>
 
-            {tempSummary && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-1 text-xs font-mono">
+            {tempSummary ? (
+              <div
+                className="rounded-lg p-3 space-y-1.5 pisa-mono"
+                style={{
+                  border: "1px solid var(--pisa-page-line)",
+                  background: "var(--pisa-page-subtle)",
+                }}
+              >
                 <div className="flex justify-between">
-                  <span>全部临时曲目:</span>
-                  <span className="font-bold">
-                    {tempSummary.total.count} 个 ({formatFileSize(tempSummary.total.bytes)})
+                  <span className="pisa-text-secondary">全部临时曲目</span>
+                  <span className="font-semibold pisa-text-primary">
+                    {tempSummary.total.count} 个（
+                    {formatFileSize(tempSummary.total.bytes)}）
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>24 小时前临时曲目:</span>
-                  <span className="font-bold text-amber-600">
-                    {tempSummary.olderThan24h.count} 个 ({formatFileSize(tempSummary.olderThan24h.bytes)})
+                  <span className="pisa-text-secondary">24 小时前临时曲目</span>
+                  <span className="font-semibold" style={{ color: "#d48806" }}>
+                    {tempSummary.olderThan24h.count} 个（
+                    {formatFileSize(tempSummary.olderThan24h.bytes)}）
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>72 小时前临时曲目:</span>
-                  <span className="font-bold text-red-600">
-                    {tempSummary.olderThan72h.count} 个 ({formatFileSize(tempSummary.olderThan72h.bytes)})
+                  <span className="pisa-text-secondary">72 小时前临时曲目</span>
+                  <span
+                    className="font-semibold"
+                    style={{ color: "var(--pisa-page-danger)" }}
+                  >
+                    {tempSummary.olderThan72h.count} 个（
+                    {formatFileSize(tempSummary.olderThan72h.bytes)}）
                   </span>
                 </div>
               </div>
-            )}
+            ) : null}
 
             <div>
-              <label className="mb-2 block text-xs font-bold text-slate-700">
+              <div className="mb-2 text-xs font-medium pisa-text-primary">
                 选择清理范围
-              </label>
+              </div>
               <Radio.Group
                 value={cleaningHours}
                 onChange={(e) => setCleaningHours(e.target.value)}
                 className="w-full"
               >
                 <Space direction="vertical" className="w-full">
-                  <Radio value={24}>24 小时前 (推荐)</Radio>
+                  <Radio value={24}>24 小时前（推荐）</Radio>
                   <Radio value={72}>72 小时前</Radio>
                   <Radio value={0}>
-                    <span className="text-red-500 font-bold">全部临时记录 (立即删除)</span>
+                    <span
+                      className="font-semibold"
+                      style={{ color: "var(--pisa-page-danger)" }}
+                    >
+                      全部临时记录（立即删除）
+                    </span>
                   </Radio>
                 </Space>
               </Radio.Group>
             </div>
 
-            {cleanupResultMsg && (
-              <Alert
-                type="info"
-                showIcon
-                message={cleanupResultMsg}
-              />
-            )}
+            {cleanupResultMsg ? (
+              <Alert type="info" showIcon message={cleanupResultMsg} />
+            ) : null}
           </div>
         </Modal>
-      )}
+      ) : null}
     </div>
   );
-
-  function onPageChangeWithLimit(newOffset: number, newLimit: number) {
-    setLoading(true);
-    setError("");
-    const filter: CloudMusicListFilter = {
-      keyword: keyword.trim() || undefined,
-      status: statusFilter,
-      uploadState: uploadStateFilter,
-      offset: newOffset,
-      limit: newLimit,
-    };
-    fetchCloudMusicTracks(filter)
-      .then((res) => {
-        setTracks(res.list);
-        setTotal(res.total);
-        setOffset(res.offset);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : "获取网盘音乐列表失败");
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }
 }
