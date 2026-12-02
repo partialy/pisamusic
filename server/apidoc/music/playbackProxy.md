@@ -16,7 +16,7 @@ WY 统一由服务端按 `playbackQuality.wyRealIp`（默认 `116.25.146.177`，
 
 代理校验音源的播放能力，不把内部用途和客户端身份转到音源。命中缓存后先用限时 Range GET 探测媒体直链，HTTP 2xx 直接返回原结果。其他状态或网络失败触发取链刷新。新链接探测通过后写回，刷新失败返回原音源业务错误或 PisaMusic 的 502。响应带 `Cache-Control: private, no-store`。播放取链不计下载配额。
 
-KG 持久化缓存默认开启，默认 7 天刷新。Admin「缓存管理」设置 `config.linkCache.kgPersistence`、`kgDfid`、`mediaHosts`、刷新周期和热点 TTL，保存即生效；媒体主机仅支持精确域名，探测时拒绝非公网解析地址。热点层可通过 `MUSIC_LINK_REDIS_URL` 启用 Redis，否则使用内存。首次部署迁移旧环境变量，已有数据库显式值优先。
+KG 持久化缓存默认开启，默认 7 天刷新。Admin「缓存管理」设置 `config.linkCache.kgPersistence`、`kgDfid`、刷新周期和热点 TTL，保存即生效；媒体地址与音源网关不再限制特定域名白名单。热点层可通过 `MUSIC_LINK_REDIS_URL` 启用 Redis，否则使用内存。首次部署迁移旧环境变量，已有数据库显式值优先。
 
 KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动填写的 `kgDfid` 优先于自动注册，留空则恢复自动注册。注册失败时本次取链失败，下载不扣次，客户端无需提供 dfid。
 

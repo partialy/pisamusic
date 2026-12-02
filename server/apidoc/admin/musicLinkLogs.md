@@ -6,7 +6,8 @@ Admin JWT 鉴权，沿用后台加密协议，所有响应 private, no-store。�
 
 - GET /api/admin/music-link-logs：offset / limit（默认 20，最大 100），from / to（毫秒时间戳，左闭右开，最长 91 天，默认北京时间今天）；可选 source、purpose、status、deviceKind、userId、deviceId、songId、id、cacheStatus、keyword（按用户、设备、歌曲或日志 ID 精确匹配）。data 为 list、total、offset、limit、hasMore。列表不包含媒体链接及响应/事件 JSON。
 - GET /api/admin/music-link-logs/overview：相同筛选条件，返回 total、success、failed、rejected、hits、cacheRequests、successRate、cacheHitRate、writeFailures。命中率只针对已进入缓存流程的记录，writeFailures 为本进程日志写入失败次数。
-- GET /api/admin/music-link-logs/:id：完整详情，含 media_url、trace_json、response_json。上游响应采用已知诊断字段白名单，未知字段及任意字符串不原样保留。完整受信媒体链接可能包含临时签名，仅管理员可读，不自动加载。用户 ID 与设备 ID 来自服务端验证结果；用户名称为查询时的现有用户名。
+- GET /api/admin/music-link-logs/:id：完整详情，含 media_url、trace_json、response_json、has_raw_response。新日志的 response_json 结构为 `{ req, res }`（完整上游请求地址与上游原始响应）；详情接口保留 `req` 并对 `res` 按已知诊断字段白名单脱敏（兼容无包装的历史日志）。完整受信媒体链接可能包含临时签名，仅管理员可读，不自动加载。用户 ID 与设备 ID 来自服务端验证结果；用户名称为查询时的现有用户名。
+- GET /api/admin/music-link-logs/:id/response：返回未脱敏的原始 `response_json`（新日志包含完整的 `{ req, res }`），供管理员下载排查问题。
 
 status: processing / success / failed / rejected / interrupted。cache_status: memory / redis / db / origin / coalesced。cache_hit 独立记录是否实际命中。并发合并任务共享诊断快照及 operation_id，用户和配额独立记录。
 
