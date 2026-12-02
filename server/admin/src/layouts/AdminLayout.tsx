@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Outlet, useLocation } from "react-router-dom";
-import { Badge, ConfigProvider, Drawer, theme } from "antd";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Badge, ConfigProvider, Drawer, Modal, theme } from "antd";
 import { CloudUploadOutlined } from "@ant-design/icons";
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
@@ -12,13 +12,22 @@ import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useCloudMusicUploadQueue } from "../state/CloudMusicUploadQueueContext";
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
 import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
-import { ADMIN_ROUTES, findAdminRouteByPath } from "../router/adminRoutes";
+import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
+import {
+  getNextActiveTabAfterClose,
+  readWorkspaceTabs,
+  syncActiveRouteSearch,
+  upsertRouteTab,
+  writeWorkspaceTabs,
+  type WorkspaceTab,
+} from "../utils/workspaceTabs";
 import JsonExportModal from "../components/modals/JsonExportModal";
 import ChangePasswordModal from "../components/modals/ChangePasswordModal";
 import CloudMusicUploadModal from "../components/modals/CloudMusicUploadModal";
 import ReleasePublishQueueModal from "../components/modals/ReleasePublishQueueModal";
 import AdminShellHeader from "./AdminShellHeader";
 import AdminSidebar from "./AdminSidebar";
+import AdminTabBar from "./AdminTabBar";
 import "./adminShell.css";
 
 dayjs.locale("zh-cn");
@@ -47,7 +56,9 @@ type Props = {
 
 export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Props) {
   const { logout } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const [modal, modalContextHolder] = Modal.useModal();
   const { loadError, hydrated, refreshRemote, exportPayload } = useAdminConfigWorkspace();
   const { modalOpen: uploadModalOpen, stats: uploadStats, openQueueView } = useCloudMusicUploadQueue();
   const {
@@ -65,6 +76,13 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [pageActions, setPageActions] = useState<AdminPageActions | null>(null);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(() =>
+    upsertRouteTab(readWorkspaceTabs(), currentRoute, search),
+  );
+  const [dirtyTabs, setDirtyTabs] = useState<Set<AdminRouteKey>>(() => new Set());
+  const [refreshVersions, setRefreshVersions] = useState<Partial<Record<AdminRouteKey, number>>>({});
+  const tabStatesRef = useRef<Map<AdminRouteKey, unknown>>(new Map());
+  const prevRouteKeyRef = useRef<AdminRouteKey>(currentRoute.key);
   const narrow = useNarrowShell();
   const workspace = useRef<HTMLElement>(null);
 
@@ -83,6 +101,20 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
     if (!narrow) setMobileNavOpen(false);
   }, [narrow]);
 
+  useEffect(() => {
+    const routeChanged = prevRouteKeyRef.current !== currentRoute.key;
+    prevRouteKeyRef.current = currentRoute.key;
+    setTabs((previous) =>
+      routeChanged
+        ? upsertRouteTab(previous, currentRoute, search)
+        : syncActiveRouteSearch(previous, currentRoute, search),
+    );
+  }, [currentRoute, search]);
+
+  useEffect(() => {
+    writeWorkspaceTabs(tabs);
+  }, [tabs]);
+
   useLayoutEffect(() => {
     workspace.current?.scrollTo(0, 0);
   }, [pathname]);
@@ -91,16 +123,175 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
     setPageActions(actions);
   }, []);
 
+  const getTabState = useCallback(<T,>(key: AdminRouteKey): T | undefined => {
+    return tabStatesRef.current.get(key) as T | undefined;
+  }, []);
+
+  const setTabState = useCallback(<T,>(key: AdminRouteKey, value: T) => {
+    tabStatesRef.current.set(key, value);
+  }, []);
+
+  const clearTabState = useCallback((key: AdminRouteKey) => {
+    tabStatesRef.current.delete(key);
+  }, []);
+
+  const setTabDirty = useCallback((key: AdminRouteKey, dirty: boolean) => {
+    setDirtyTabs((previous) => {
+      const hasKey = previous.has(key);
+      if (hasKey === dirty) return previous;
+      const next = new Set(previous);
+      if (dirty) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const confirmIfDirty = useCallback(
+    (affectedKeys: AdminRouteKey[], actionLabel: string, onConfirm: () => void) => {
+      const dirtyAffected = affectedKeys.filter((key) => dirtyTabs.has(key));
+      if (dirtyAffected.length === 0) {
+        onConfirm();
+        return;
+      }
+      const names = dirtyAffected
+        .map((key) => tabs.find((tab) => tab.key === key)?.title ?? key)
+        .join("、");
+      modal.confirm({
+        title: "存在未保存修改",
+        content: `「${names}」有未保存的更改，确认${actionLabel}并放弃这些更改吗？`,
+        okText: "放弃修改",
+        okButtonProps: { danger: true },
+        cancelText: "继续编辑",
+        onOk: onConfirm,
+      });
+    },
+    [dirtyTabs, modal, tabs],
+  );
+
+  const cleanupTabs = useCallback((keys: AdminRouteKey[]) => {
+    for (const key of keys) {
+      tabStatesRef.current.delete(key);
+    }
+    setDirtyTabs((previous) => {
+      let changed = false;
+      const next = new Set(previous);
+      for (const key of keys) {
+        if (next.delete(key)) changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, []);
+
+  const handleSelectTab = useCallback(
+    (tab: WorkspaceTab) => {
+      const target = `${tab.path}${tab.search}`;
+      const current = `${pathname}${search}`;
+      if (target !== current) {
+        navigate(target);
+      }
+    },
+    [navigate, pathname, search],
+  );
+
+  const handleCloseTab = useCallback(
+    (key: AdminRouteKey) => {
+      const target = tabs.find((tab) => tab.key === key);
+      if (!target?.closable) return;
+      confirmIfDirty([key], "关闭标签", () => {
+        const nextActive = getNextActiveTabAfterClose(tabs, key, currentRoute.key);
+        setTabs((previous) => previous.filter((tab) => tab.key !== key));
+        cleanupTabs([key]);
+        if (nextActive) {
+          navigate(`${nextActive.path}${nextActive.search}`, { replace: true });
+        }
+      });
+    },
+    [cleanupTabs, confirmIfDirty, currentRoute.key, navigate, tabs],
+  );
+
+  const handleCloseOthers = useCallback(() => {
+    const closingKeys = tabs
+      .filter((tab) => tab.closable && tab.key !== currentRoute.key)
+      .map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭其他标签", () => {
+      const closingSet = new Set(closingKeys);
+      setTabs((previous) => previous.filter((tab) => !closingSet.has(tab.key)));
+      cleanupTabs(closingKeys);
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, tabs]);
+
+  const handleCloseRight = useCallback(() => {
+    const activeIndex = tabs.findIndex((tab) => tab.key === currentRoute.key);
+    if (activeIndex < 0) return;
+    const closingKeys = tabs
+      .slice(activeIndex + 1)
+      .filter((tab) => tab.closable)
+      .map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭右侧标签", () => {
+      const closingSet = new Set(closingKeys);
+      setTabs((previous) => previous.filter((tab) => !closingSet.has(tab.key)));
+      cleanupTabs(closingKeys);
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, tabs]);
+
+  const handleCloseAll = useCallback(() => {
+    const closingKeys = tabs.filter((tab) => tab.closable).map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭全部标签", () => {
+      const dashboardTab = tabs.find((tab) => tab.key === "dashboard") ?? tabs[0];
+      setTabs(dashboardTab ? [dashboardTab] : []);
+      cleanupTabs(closingKeys);
+      if (currentRoute.key !== "dashboard") {
+        navigate(dashboardTab ? `${dashboardTab.path}${dashboardTab.search}` : "/dashboard", {
+          replace: true,
+        });
+      }
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, navigate, tabs]);
+
+  const handleRefreshCurrent = useCallback(() => {
+    confirmIfDirty([currentRoute.key], "刷新当前页", () => {
+      if (pageActions?.refresh) {
+        void pageActions.refresh();
+        return;
+      }
+      cleanupTabs([currentRoute.key]);
+      if (!currentRoute.hideGlobalActions) {
+        void refreshRemote();
+      }
+      setRefreshVersions((previous) => ({
+        ...previous,
+        [currentRoute.key]: (previous[currentRoute.key] ?? 0) + 1,
+      }));
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.hideGlobalActions, currentRoute.key, pageActions, refreshRemote]);
+
   function changeThemeColor(color: string) {
     setThemeColor(color);
     saveTheme({ themeColor: color });
   }
 
+  const layoutContextValue = useMemo(
+    () => ({
+      themeColor,
+      registerPageActions,
+      getTabState,
+      setTabState,
+      clearTabState,
+      setTabDirty,
+    }),
+    [themeColor, registerPageActions, getTabState, setTabState, clearTabState, setTabDirty],
+  );
+
   const sidebar = <AdminSidebar currentRoute={currentRoute} onNavigate={() => setMobileNavOpen(false)} />;
+  const currentRefreshVersion = refreshVersions[currentRoute.key] ?? 0;
 
   return (
     <ConfigProvider locale={zhCN} componentSize="middle" theme={themeConfig}>
-      <AdminLayoutContext.Provider value={{ themeColor, registerPageActions }}>
+      {modalContextHolder}
+      <AdminLayoutContext.Provider value={layoutContextValue}>
         <div className="pisa-admin-shell" style={shellStyles}>
           {narrow ? (
             <Drawer
@@ -129,7 +320,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
               onThemeModeChange={onThemeModeChange}
               onThemeColorChange={changeThemeColor}
               configLoadFailed={hydrated && Boolean(loadError)}
-              onRefresh={() => void (pageActions?.refresh ?? refreshRemote)()}
+              onRefresh={handleRefreshCurrent}
               onExport={() => {
                 if (pageActions?.exportJson) void pageActions.exportJson();
                 else setShowJsonModal(true);
@@ -137,12 +328,20 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
               onChangePassword={() => setShowChangePasswordModal(true)}
               onLogout={logout}
             />
-            <div className="pisa-shell-tab-strip">
-              <span className="pisa-shell-current-tab" aria-current="page">{currentRoute.title}</span>
-            </div>
+            <AdminTabBar
+              tabs={tabs}
+              activeKey={currentRoute.key}
+              dirtyKeys={dirtyTabs}
+              onSelectTab={handleSelectTab}
+              onCloseTab={handleCloseTab}
+              onRefreshCurrent={handleRefreshCurrent}
+              onCloseOthers={handleCloseOthers}
+              onCloseRight={handleCloseRight}
+              onCloseAll={handleCloseAll}
+            />
             <main ref={workspace} className="pisa-shell-workspace" aria-label="工作区">
               <Suspense fallback={<div className="flex justify-center py-24 text-slate-500">加载中…</div>}>
-                <Outlet />
+                <Outlet key={`${currentRoute.key}:${currentRefreshVersion}`} />
               </Suspense>
             </main>
           </div>

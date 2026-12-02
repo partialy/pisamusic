@@ -1,3 +1,5 @@
+import { clearWorkspaceTabs } from "../utils/workspaceTabs";
+
 /** 与登录态绑定，关闭标签页即需重登；若需长期保持可改为 localStorage */
 const TOKEN_KEY = "pisa-admin-token";
 
@@ -23,4 +25,5 @@ export function clearStoredToken(): void {
   } catch {
     /* ignore */
   }
+  clearWorkspaceTabs();
 }

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Input, Empty } from "antd";
+import { useMemo, useState, type RefObject } from "react";
+import { Empty, Input, type InputRef } from "antd";
 import {
   CaretDownOutlined,
   CaretRightOutlined,
@@ -13,6 +13,7 @@ import {
   type ApiDocSearchHit,
   type ApiHttpMethod,
 } from "../../utils/apidocParser";
+import "./apidocs.css";
 
 type ApiDocSidebarProps = {
   groups: ApiDocGroup[];
@@ -24,7 +25,9 @@ type ApiDocSidebarProps = {
   selectedEntryId: string;
   selectedDocPath: string;
   onSelectEntry: (entry: ApiDocEntry) => void;
-  searchInputRef?: React.RefObject<any>;
+  collapsedKeys?: Record<string, boolean>;
+  onCollapsedKeysChange?: (next: Record<string, boolean>) => void;
+  searchInputRef?: RefObject<InputRef>;
 };
 
 const METHOD_FILTERS: Array<{ value: ApiHttpMethod | "ALL"; label: string }> = [
@@ -46,9 +49,14 @@ export default function ApiDocSidebar({
   selectedEntryId,
   selectedDocPath,
   onSelectEntry,
+  collapsedKeys: controlledCollapsedKeys,
+  onCollapsedKeysChange,
   searchInputRef,
 }: ApiDocSidebarProps) {
-  const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>({});
+  const [internalCollapsedKeys, setInternalCollapsedKeys] = useState<Record<string, boolean>>({});
+  const collapsedKeys = controlledCollapsedKeys ?? internalCollapsedKeys;
+  const setCollapsedKeys = onCollapsedKeysChange ?? setInternalCollapsedKeys;
+
   const isFiltering = keyword.trim().length > 0 || methodFilter !== "ALL";
 
   const groupedHits = useMemo(() => {
@@ -69,8 +77,10 @@ export default function ApiDocSidebar({
   }, [hits, isFiltering]);
 
   const toggleGroup = (key: string) => {
-    setCollapsedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+    setCollapsedKeys({ ...collapsedKeys, [key]: !collapsedKeys[key] });
   };
+
+  const hasExpandedGroup = groups.some((group) => !collapsedKeys[group.key]);
 
   const renderEntryRow = (entry: ApiDocEntry, snippet?: string) => {
     const isActive =
@@ -83,70 +93,48 @@ export default function ApiDocSidebar({
         key={entry.id}
         type="button"
         onClick={() => onSelectEntry(entry)}
-        className={`w-full text-left px-2.5 py-2 rounded-xl transition-all border ${
-          isActive
-            ? "bg-sky-50/90 border-sky-200 shadow-2xs"
-            : "bg-transparent border-transparent hover:bg-slate-100/80"
-        }`}
+        className={`pisa-apidoc-entry ${isActive ? "pisa-apidoc-entry--active" : ""}`}
+        aria-current={isActive ? "page" : undefined}
       >
-        <div className="flex items-start gap-2 min-w-0">
-          <span
-            className={`shrink-0 mt-0.5 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold rounded border leading-none min-w-[44px] ${meta.badgeClass}`}
-          >
-            {meta.label}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div
-              className={`text-xs font-semibold truncate ${
-                isActive ? "text-sky-900" : "text-slate-700"
-              }`}
-              title={entry.title}
-            >
-              {entry.title}
-            </div>
-            <div
-              className="text-[11px] font-mono text-slate-400 truncate mt-0.5"
-              title={entry.path}
-            >
-              {entry.path}
-            </div>
-            {snippet && (
-              <div className="text-[11px] text-slate-500 bg-amber-50/80 border border-amber-100 rounded px-1.5 py-0.5 mt-1 line-clamp-2 break-all">
-                {snippet}
-              </div>
-            )}
+        <span className={`pisa-apidoc-badge pisa-apidoc-badge--${entry.method}`}>
+          {meta.label}
+        </span>
+        <div className="pisa-apidoc-entry-body">
+          <div className="pisa-apidoc-entry-title" title={entry.title}>
+            {entry.title}
           </div>
+          <div className="pisa-apidoc-entry-path" title={entry.path}>
+            {entry.path}
+          </div>
+          {snippet ? <div className="pisa-apidoc-entry-snippet">{snippet}</div> : null}
         </div>
       </button>
     );
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="p-3 border-b border-slate-200/70 space-y-2.5 shrink-0">
+    <div className="pisa-apidoc-sidebar-inner">
+      <div className="pisa-apidoc-sidebar-head">
         <Input
           ref={searchInputRef}
           allowClear
           value={keyword}
           onChange={(e) => onKeywordChange(e.target.value)}
-          prefix={<SearchOutlined className="text-slate-400" />}
+          prefix={<SearchOutlined style={{ color: "var(--pisa-apidoc-tertiary)" }} />}
           placeholder="搜索接口名、路径、正文… (/)"
           size="middle"
         />
 
-        <div className="flex flex-wrap gap-1">
+        <div className="pisa-apidoc-method-bar" role="group" aria-label="按请求方法筛选">
           {METHOD_FILTERS.map((item) => {
             const active = methodFilter === item.value;
             return (
               <button
                 key={item.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onMethodFilterChange(item.value)}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-colors ${
-                  active
-                    ? "bg-slate-800 text-white border-slate-800"
-                    : "bg-white/70 text-slate-600 border-slate-200 hover:bg-slate-100"
-                }`}
+                className={`pisa-apidoc-method-btn ${active ? "pisa-apidoc-method-btn--active" : ""}`}
               >
                 {item.label}
               </button>
@@ -154,39 +142,40 @@ export default function ApiDocSidebar({
           })}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+        <div className="pisa-apidoc-sidebar-meta">
           <span>{isFiltering ? `匹配 ${hits.length} 项` : `共 ${hits.length} 项接口/文档`}</span>
-          {!isFiltering && (
+          {!isFiltering ? (
             <button
               type="button"
+              className="pisa-apidoc-toggle-all"
               onClick={() => {
-                const hasExpanded = groups.some((g) => !collapsedKeys[g.key]);
                 const next: Record<string, boolean> = {};
-                if (hasExpanded) {
-                  groups.forEach((g) => {
-                    next[g.key] = true;
+                if (hasExpandedGroup) {
+                  groups.forEach((group) => {
+                    next[group.key] = true;
                   });
                 }
                 setCollapsedKeys(next);
               }}
-              className="text-slate-500 hover:text-slate-800 transition-colors"
             >
-              {groups.some((g) => !collapsedKeys[g.key]) ? "全部收起" : "全部展开"}
+              {hasExpandedGroup ? "全部收起" : "全部展开"}
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-0">
+      <div className="pisa-apidoc-tree">
         {isFiltering ? (
           groupedHits && groupedHits.length > 0 ? (
             groupedHits.map((group) => (
-              <div key={group.key} className="space-y-1">
-                <div className="px-2 py-1 text-[11px] font-bold text-slate-500 flex items-center justify-between">
-                  <span className="truncate">{group.title}</span>
-                  <span className="text-slate-400 font-normal ml-1">{group.items.length}</span>
+              <div key={group.key}>
+                <div className="pisa-apidoc-group-btn" style={{ cursor: "default" }}>
+                  <span className="pisa-apidoc-group-label">
+                    <span>{group.title}</span>
+                  </span>
+                  <span className="pisa-apidoc-group-count">{group.items.length}</span>
                 </div>
-                <div className="space-y-0.5">
+                <div className="pisa-apidoc-group-items">
                   {group.items.map((hit) => renderEntryRow(hit.entry, hit.snippet))}
                 </div>
               </div>
@@ -203,30 +192,29 @@ export default function ApiDocSidebar({
           groups.map((group) => {
             const isCollapsed = Boolean(collapsedKeys[group.key]);
             return (
-              <div key={group.key} className="space-y-0.5">
+              <div key={group.key}>
                 <button
                   type="button"
+                  aria-expanded={!isCollapsed}
                   onClick={() => toggleGroup(group.key)}
-                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100/80 transition-colors"
+                  className="pisa-apidoc-group-btn"
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="pisa-apidoc-group-label">
                     {isCollapsed ? (
-                      <CaretRightOutlined className="text-[10px] text-slate-400 shrink-0" />
+                      <CaretRightOutlined style={{ fontSize: 10, color: "var(--pisa-apidoc-tertiary)", flexShrink: 0 }} />
                     ) : (
-                      <CaretDownOutlined className="text-[10px] text-slate-400 shrink-0" />
+                      <CaretDownOutlined style={{ fontSize: 10, color: "var(--pisa-apidoc-tertiary)", flexShrink: 0 }} />
                     )}
-                    <FileTextOutlined className="text-slate-400 shrink-0 text-[11px]" />
-                    <span className="truncate">{group.title}</span>
+                    <FileTextOutlined style={{ fontSize: 12, color: "var(--pisa-apidoc-tertiary)", flexShrink: 0 }} />
+                    <span>{group.title}</span>
                   </span>
-                  <span className="text-[11px] font-normal text-slate-400 shrink-0 ml-1.5">
-                    {group.entries.length}
-                  </span>
+                  <span className="pisa-apidoc-group-count">{group.entries.length}</span>
                 </button>
-                {!isCollapsed && (
-                  <div className="pl-2 space-y-0.5">
+                {!isCollapsed ? (
+                  <div className="pisa-apidoc-group-items">
                     {group.entries.map((entry) => renderEntryRow(entry))}
                   </div>
-                )}
+                ) : null}
               </div>
             );
           })

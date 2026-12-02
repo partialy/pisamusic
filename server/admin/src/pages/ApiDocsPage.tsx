@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Button, Drawer, Empty, Tag, message } from "antd";
+import { Button, Drawer, Empty, Tag, message, theme, type InputRef } from "antd";
 import {
   CopyOutlined,
   HomeOutlined,
   MenuUnfoldOutlined,
   SafetyCertificateOutlined,
 } from "@ant-design/icons";
+import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { APIDOC_FILES } from "../utils/apidocRegistry";
 import {
   API_METHOD_META,
@@ -19,26 +20,108 @@ import {
 } from "../utils/apidocParser";
 import ApiDocSidebar from "../components/apidocs/ApiDocSidebar";
 import ApiDocMarkdown from "../components/apidocs/ApiDocMarkdown";
+import "../components/apidocs/apidocs.css";
 
 const DEFAULT_DOC = "common/overview.md";
 
+type ApiDocsTabState = {
+  docPath: string;
+  section: string;
+  keyword: string;
+  methodFilter: ApiHttpMethod | "ALL";
+  selectedEntryId: string;
+  collapsedKeys: Record<string, boolean>;
+  scrollTop: number;
+};
+
 export default function ApiDocsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { token } = theme.useToken();
+  const { getTabState, setTabState } = useAdminLayout();
   const catalog = useMemo(() => getApiDocCatalog(), []);
 
-  const rawDocParam = searchParams.get("doc") || DEFAULT_DOC;
-  const currentDocPath = rawDocParam in APIDOC_FILES ? rawDocParam : "index.md";
-  const currentHash = searchParams.get("section") || "";
+  const initialTabStateRef = useRef<ApiDocsTabState | undefined>(getTabState<ApiDocsTabState>("apiDocs"));
+  const initialTabState = initialTabStateRef.current;
 
-  const [keyword, setKeyword] = useState("");
-  const [methodFilter, setMethodFilter] = useState<ApiHttpMethod | "ALL">("ALL");
+  const urlDocParam = searchParams.get("doc");
+  const urlSectionParam = searchParams.get("section") || "";
+
+  const currentDocPath = useMemo(() => {
+    if (urlDocParam) {
+      return urlDocParam in APIDOC_FILES ? urlDocParam : "index.md";
+    }
+    if (initialTabState?.docPath && initialTabState.docPath in APIDOC_FILES) {
+      return initialTabState.docPath;
+    }
+    return DEFAULT_DOC;
+  }, [initialTabState?.docPath, urlDocParam]);
+
+  const currentHash = urlDocParam ? urlSectionParam : (urlSectionParam || initialTabState?.section || "");
+
+  const [keyword, setKeyword] = useState<string>(() => initialTabState?.keyword ?? "");
+  const [methodFilter, setMethodFilter] = useState<ApiHttpMethod | "ALL">(
+    () => initialTabState?.methodFilter ?? "ALL",
+  );
+  const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>(
+    () => initialTabState?.collapsedKeys ?? {},
+  );
   const [selectedEntryId, setSelectedEntryId] = useState<string>(() => {
+    if (initialTabState?.selectedEntryId) {
+      const matched = catalog.entries.find((item) => item.id === initialTabState.selectedEntryId);
+      if (matched && matched.docPath === currentDocPath) {
+        return matched.id;
+      }
+    }
     return catalog.docPrimaryEntryMap.get(currentDocPath)?.id ?? currentDocPath;
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  const searchInputRef = useRef<any>(null);
+  const searchInputRef = useRef<InputRef>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
+  const scrollTopRef = useRef<number>(initialTabState?.scrollTop ?? 0);
+  const restoredInitialScrollRef = useRef(false);
+
+  // 从侧栏重新切回且未携带 ?doc= 时，恢复上次阅读位置到 URL
+  useEffect(() => {
+    if (!urlDocParam && initialTabState?.docPath && initialTabState.docPath in APIDOC_FILES) {
+      const nextParams = new URLSearchParams();
+      nextParams.set("doc", initialTabState.docPath);
+      if (initialTabState.section) {
+        nextParams.set("section", initialTabState.section);
+      }
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [initialTabState, setSearchParams, urlDocParam]);
+
+  // 当通过链接或前进/后退切换到不同文档时，同步高亮条目
+  useEffect(() => {
+    setSelectedEntryId((previous) => {
+      const current = catalog.entries.find((item) => item.id === previous);
+      if (current && current.docPath === currentDocPath) {
+        return previous;
+      }
+      return catalog.docPrimaryEntryMap.get(currentDocPath)?.id ?? currentDocPath;
+    });
+  }, [catalog.docPrimaryEntryMap, catalog.entries, currentDocPath]);
+
+  const persistTabState = useCallback(
+    (overrides?: Partial<ApiDocsTabState>) => {
+      setTabState<ApiDocsTabState>("apiDocs", {
+        docPath: overrides?.docPath ?? currentDocPath,
+        section: overrides?.section ?? currentHash,
+        keyword: overrides?.keyword ?? keyword,
+        methodFilter: overrides?.methodFilter ?? methodFilter,
+        selectedEntryId: overrides?.selectedEntryId ?? selectedEntryId,
+        collapsedKeys: overrides?.collapsedKeys ?? collapsedKeys,
+        scrollTop: overrides?.scrollTop ?? scrollTopRef.current,
+      });
+    },
+    [collapsedKeys, currentDocPath, currentHash, keyword, methodFilter, selectedEntryId, setTabState],
+  );
+
+  useEffect(() => {
+    persistTabState();
+  }, [persistTabState]);
 
   const hits = useMemo(
     () => searchApiDocs(catalog.entries, keyword, methodFilter),
@@ -47,7 +130,7 @@ export default function ApiDocsPage() {
 
   const activeEntry = useMemo(() => {
     return (
-      catalog.entries.find((e) => e.id === selectedEntryId) ??
+      catalog.entries.find((entry) => entry.id === selectedEntryId) ??
       catalog.docPrimaryEntryMap.get(currentDocPath)
     );
   }, [catalog.entries, catalog.docPrimaryEntryMap, selectedEntryId, currentDocPath]);
@@ -70,10 +153,22 @@ export default function ApiDocsPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (
+        !restoredInitialScrollRef.current &&
+        !currentHash &&
+        initialTabState &&
+        initialTabState.docPath === currentDocPath &&
+        initialTabState.scrollTop > 0
+      ) {
+        restoredInitialScrollRef.current = true;
+        contentScrollRef.current?.scrollTo({ top: initialTabState.scrollTop });
+        return;
+      }
+      restoredInitialScrollRef.current = true;
       scrollToSection(currentHash);
     }, 30);
     return () => window.clearTimeout(timer);
-  }, [currentDocPath, currentHash, scrollToSection]);
+  }, [currentDocPath, currentHash, initialTabState, scrollToSection]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,11 +189,10 @@ export default function ApiDocsPage() {
 
   const navigateDoc = useCallback(
     (docPath: string, hash?: string, entry?: ApiDocEntry) => {
-      if (entry) {
-        setSelectedEntryId(entry.id);
-      } else {
-        setSelectedEntryId(catalog.docPrimaryEntryMap.get(docPath)?.id ?? docPath);
-      }
+      const nextEntryId = entry
+        ? entry.id
+        : (catalog.docPrimaryEntryMap.get(docPath)?.id ?? docPath);
+      setSelectedEntryId(nextEntryId);
 
       let resolvedHash = hash || "";
       if (!resolvedHash && entry?.anchorHint && entry.anchorHint.startsWith("/")) {
@@ -113,6 +207,7 @@ export default function ApiDocsPage() {
         }
       }
 
+      scrollTopRef.current = 0;
       const nextParams = new URLSearchParams();
       nextParams.set("doc", docPath);
       if (resolvedHash) {
@@ -134,54 +229,73 @@ export default function ApiDocsPage() {
   };
 
   const methodMeta = activeEntry ? API_METHOD_META[activeEntry.method] : API_METHOD_META.DOC;
+  const activeMethod = activeEntry?.method ?? "DOC";
+  const drawerAccentVars = useMemo(
+    () =>
+      ({
+        "--pisa-apidoc-accent": token.colorPrimary,
+        "--pisa-apidoc-accent-bg": token.colorPrimaryBg,
+        "--pisa-apidoc-accent-text": token.colorPrimaryText,
+      }) as CSSProperties,
+    [token.colorPrimary, token.colorPrimaryBg, token.colorPrimaryText],
+  );
+
+  const sidebarContent = (
+    <ApiDocSidebar
+      groups={catalog.groups}
+      hits={hits}
+      keyword={keyword}
+      onKeywordChange={setKeyword}
+      methodFilter={methodFilter}
+      onMethodFilterChange={setMethodFilter}
+      selectedEntryId={selectedEntryId}
+      selectedDocPath={currentDocPath}
+      collapsedKeys={collapsedKeys}
+      onCollapsedKeysChange={setCollapsedKeys}
+      onSelectEntry={(entry) => navigateDoc(entry.docPath, undefined, entry)}
+      searchInputRef={searchInputRef}
+    />
+  );
 
   return (
-    <div className="flex gap-4 h-[calc(100vh-8.5rem)] min-h-[540px] animate-fade-in-up">
+    <div className="pisa-apidoc-shell">
       {/* Desktop Left Directory */}
-      <aside className="hidden lg:flex flex-col w-80 shrink-0 rounded-2xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm overflow-hidden">
-        <ApiDocSidebar
-          groups={catalog.groups}
-          hits={hits}
-          keyword={keyword}
-          onKeywordChange={setKeyword}
-          methodFilter={methodFilter}
-          onMethodFilterChange={setMethodFilter}
-          selectedEntryId={selectedEntryId}
-          selectedDocPath={currentDocPath}
-          onSelectEntry={(entry) => navigateDoc(entry.docPath, undefined, entry)}
-          searchInputRef={searchInputRef}
-        />
+      <aside className="pisa-apidoc-sider" aria-label="接口文档目录">
+        {sidebarContent}
       </aside>
 
       {/* Mobile Directory Drawer */}
       <Drawer
         title="接口文档目录"
         placement="left"
-        width={320}
+        width="min(312px, 92vw)"
         open={mobileDrawerOpen}
         onClose={() => setMobileDrawerOpen(false)}
         styles={{ body: { padding: 0 } }}
       >
-        <ApiDocSidebar
-          groups={catalog.groups}
-          hits={hits}
-          keyword={keyword}
-          onKeywordChange={setKeyword}
-          methodFilter={methodFilter}
-          onMethodFilterChange={setMethodFilter}
-          selectedEntryId={selectedEntryId}
-          selectedDocPath={currentDocPath}
-          onSelectEntry={(entry) => navigateDoc(entry.docPath, undefined, entry)}
-        />
+        <div className="pisa-apidoc-drawer-body" style={drawerAccentVars}>
+          <ApiDocSidebar
+            groups={catalog.groups}
+            hits={hits}
+            keyword={keyword}
+            onKeywordChange={setKeyword}
+            methodFilter={methodFilter}
+            onMethodFilterChange={setMethodFilter}
+            selectedEntryId={selectedEntryId}
+            selectedDocPath={currentDocPath}
+            collapsedKeys={collapsedKeys}
+            onCollapsedKeysChange={setCollapsedKeys}
+            onSelectEntry={(entry) => navigateDoc(entry.docPath, undefined, entry)}
+          />
+        </div>
       </Drawer>
 
-      {/* Main Content Area */}
-      <section className="flex-1 min-w-0 flex flex-col rounded-2xl bg-white/85 backdrop-blur-md border border-slate-200/80 shadow-sm overflow-hidden">
+      {/* Main Content Panel */}
+      <section className="pisa-apidoc-main" aria-label="接口文档正文">
         {/* Top Metadata Bar */}
-        <div className="px-5 py-3 border-b border-slate-200/70 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+        <div className="pisa-apidoc-topbar">
+          <div className="pisa-apidoc-topbar-left">
             <Button
-              type="default"
               size="small"
               icon={<MenuUnfoldOutlined />}
               onClick={() => setMobileDrawerOpen(true)}
@@ -190,35 +304,35 @@ export default function ApiDocsPage() {
               目录
             </Button>
 
-            <Tag color={methodMeta.tagColor} className="!m-0 font-bold">
+            <span className={`pisa-apidoc-badge pisa-apidoc-badge--${activeMethod}`}>
               {methodMeta.label}
-            </Tag>
+            </span>
 
             {activeEntry?.path && activeEntry.path.startsWith("/") ? (
               <button
                 type="button"
-                onClick={() => handleCopyPath(activeEntry.path)}
+                onClick={() => void handleCopyPath(activeEntry.path)}
                 title="点击复制接口路径"
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white border border-slate-200 hover:border-sky-300 text-xs font-mono text-slate-700 transition-colors"
+                className="pisa-apidoc-path-btn"
               >
-                <span className="truncate max-w-[360px]">{activeEntry.path}</span>
-                <CopyOutlined className="text-slate-400 text-[11px]" />
+                <span className="pisa-apidoc-path-text">{activeEntry.path}</span>
+                <CopyOutlined style={{ fontSize: 11, color: "var(--pisa-apidoc-tertiary)" }} />
               </button>
             ) : null}
 
-            {activeEntry?.auth && (
-              <Tag icon={<SafetyCertificateOutlined />} className="!m-0">
+            {activeEntry?.auth ? (
+              <Tag icon={<SafetyCertificateOutlined />} style={{ marginInlineEnd: 0 }}>
                 {activeEntry.auth}
               </Tag>
-            )}
+            ) : null}
 
-            <span className="text-xs font-mono text-slate-400 truncate">
+            <span className="pisa-apidoc-filepath" title={`server/apidoc/${currentDocPath}`}>
               server/apidoc/{currentDocPath}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {currentDocPath !== "index.md" && (
+          <div className="pisa-apidoc-topbar-right">
+            {currentDocPath !== "index.md" ? (
               <Button
                 size="small"
                 icon={<HomeOutlined />}
@@ -226,24 +340,28 @@ export default function ApiDocsPage() {
               >
                 文档索引
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
 
         {/* Content & Right TOC */}
-        <div className="flex-1 min-h-0 flex">
+        <div className="pisa-apidoc-body">
           <div
             ref={contentScrollRef}
-            className="flex-1 min-w-0 overflow-y-auto px-6 py-5 lg:px-8"
+            className="pisa-apidoc-content"
+            onScroll={(event) => {
+              scrollTopRef.current = event.currentTarget.scrollTop;
+              persistTabState({ scrollTop: event.currentTarget.scrollTop });
+            }}
           >
             {markdownContent ? (
-              <div className="max-w-4xl">
+              <article className="pisa-apidoc-article">
                 <ApiDocMarkdown
                   content={markdownContent}
                   currentDocPath={currentDocPath}
                   onNavigateDoc={(docPath, hash) => navigateDoc(docPath, hash)}
                 />
-              </div>
+              </article>
             ) : (
               <div className="py-20">
                 <Empty description="未找到对应接口文档文件" />
@@ -252,12 +370,10 @@ export default function ApiDocsPage() {
           </div>
 
           {/* Right TOC Outline */}
-          {tocItems.length > 0 && (
-            <aside className="hidden xl:flex flex-col w-60 shrink-0 border-l border-slate-200/70 bg-slate-50/40 p-4 overflow-y-auto">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-                本页大纲
-              </div>
-              <nav className="space-y-1">
+          {tocItems.length > 0 ? (
+            <aside className="pisa-apidoc-toc" aria-label="本页大纲">
+              <div className="pisa-apidoc-toc-title">本页大纲</div>
+              <nav className="pisa-apidoc-toc-nav">
                 {tocItems.map((item) => {
                   const active = currentHash === item.id;
                   return (
@@ -265,13 +381,9 @@ export default function ApiDocsPage() {
                       key={item.id}
                       type="button"
                       onClick={() => navigateDoc(currentDocPath, item.id)}
-                      className={`w-full text-left text-xs py-1 px-2 rounded-md transition-colors truncate ${
-                        item.level === 3 ? "pl-4" : ""
-                      } ${
-                        active
-                          ? "bg-sky-50 text-sky-700 font-semibold"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                      }`}
+                      className={`pisa-apidoc-toc-item ${
+                        item.level === 3 ? "pisa-apidoc-toc-item--sub" : ""
+                      } ${active ? "pisa-apidoc-toc-item--active" : ""}`}
                       title={item.text}
                     >
                       {item.text}
@@ -280,7 +392,7 @@ export default function ApiDocsPage() {
                 })}
               </nav>
             </aside>
-          )}
+          ) : null}
         </div>
       </section>
     </div>

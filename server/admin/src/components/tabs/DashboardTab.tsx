@@ -43,6 +43,11 @@ interface DashboardTabProps {
 
 type PrimaryChartMode = "users" | "devices";
 
+type DashboardTabState = {
+  rangeDays: DashboardRangeDays;
+  primaryChart: PrimaryChartMode;
+};
+
 const RANGE_OPTIONS: Array<{ label: string; value: DashboardRangeDays }> = [
   { label: "近 7 天", value: 7 },
   { label: "近 30 天", value: 30 },
@@ -74,17 +79,22 @@ const formatNum = (val: number) => numberFormatter.format(val);
 export default function DashboardTab({ themeColor }: DashboardTabProps) {
   const navigate = useNavigate();
   const { token } = theme.useToken();
-  const { registerPageActions } = useAdminLayout();
+  const { registerPageActions, getTabState, setTabState } = useAdminLayout();
   const { stats: uploadStats } = useCloudMusicUploadQueue();
   const { stats: releaseStats } = useReleasePublishQueue();
   const { favorites } = useFavoriteRoutes();
 
-  const [rangeDays, setRangeDays] = useState<DashboardRangeDays>(30);
-  const [primaryChart, setPrimaryChart] = useState<PrimaryChartMode>("users");
+  const savedTabState = getTabState<DashboardTabState>("dashboard");
+  const [rangeDays, setRangeDays] = useState<DashboardRangeDays>(() => savedTabState?.rangeDays ?? 30);
+  const [primaryChart, setPrimaryChart] = useState<PrimaryChartMode>(() => savedTabState?.primaryChart ?? "users");
   const [refreshKey, setRefreshKey] = useState(0);
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTabState<DashboardTabState>("dashboard", { rangeDays, primaryChart });
+  }, [primaryChart, rangeDays, setTabState]);
 
   const [reducedMotion] = useState(() => {
     if (typeof window === "undefined") return false;

@@ -1,4 +1,4 @@
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, isValidElement, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button, message } from "antd";
@@ -10,8 +10,8 @@ import {
   InfoCircleOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
-import { useState } from "react";
 import { resolveDocLink, slugifyHeading } from "../../utils/apidocParser";
+import "./apidocs.css";
 
 type ApiDocMarkdownProps = {
   content: string;
@@ -21,40 +21,12 @@ type ApiDocMarkdownProps = {
 
 type AlertType = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
 
-const ALERT_STYLES: Record<
-  AlertType,
-  { label: string; wrapper: string; title: string; icon: ReactNode }
-> = {
-  NOTE: {
-    label: "说明",
-    wrapper: "bg-sky-50/75 border-sky-400 text-slate-700",
-    title: "text-sky-700",
-    icon: <InfoCircleOutlined />,
-  },
-  TIP: {
-    label: "提示",
-    wrapper: "bg-emerald-50/75 border-emerald-400 text-slate-700",
-    title: "text-emerald-700",
-    icon: <BulbOutlined />,
-  },
-  IMPORTANT: {
-    label: "重要",
-    wrapper: "bg-indigo-50/75 border-indigo-400 text-slate-700",
-    title: "text-indigo-700",
-    icon: <ExclamationCircleOutlined />,
-  },
-  WARNING: {
-    label: "注意",
-    wrapper: "bg-amber-50/80 border-amber-400 text-slate-700",
-    title: "text-amber-700",
-    icon: <WarningOutlined />,
-  },
-  CAUTION: {
-    label: "警告",
-    wrapper: "bg-rose-50/80 border-rose-400 text-slate-700",
-    title: "text-rose-700",
-    icon: <WarningOutlined />,
-  },
+const ALERT_META: Record<AlertType, { label: string; icon: ReactNode }> = {
+  NOTE: { label: "说明", icon: <InfoCircleOutlined /> },
+  TIP: { label: "提示", icon: <BulbOutlined /> },
+  IMPORTANT: { label: "重要", icon: <ExclamationCircleOutlined /> },
+  WARNING: { label: "注意", icon: <WarningOutlined /> },
+  CAUTION: { label: "警告", icon: <WarningOutlined /> },
 };
 
 function extractPlainText(node: ReactNode): string {
@@ -86,22 +58,20 @@ function CodeBlockCard({ language, codeText }: { language: string; codeText: str
   };
 
   return (
-    <div className="my-4 rounded-xl overflow-hidden border border-slate-800/80 bg-slate-900 shadow-sm">
-      <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-800/90 border-b border-slate-700/80 text-xs text-slate-300">
-        <span className="font-mono uppercase tracking-wider text-[11px] text-slate-400">
-          {language || "text"}
-        </span>
+    <div className="pisa-apidoc-codeblock">
+      <div className="pisa-apidoc-codeblock-head">
+        <span className="pisa-apidoc-codeblock-lang">{language || "text"}</span>
         <Button
           type="text"
           size="small"
-          icon={copied ? <CheckOutlined className="text-emerald-400" /> : <CopyOutlined />}
+          icon={copied ? <CheckOutlined style={{ color: "#52c41a" }} /> : <CopyOutlined />}
           onClick={handleCopy}
-          className="!text-slate-300 hover:!text-white !text-xs !h-6"
+          style={{ color: "#c9d1d9", fontSize: 12, height: 22 }}
         >
           {copied ? "已复制" : "复制"}
         </Button>
       </div>
-      <pre className="p-3.5 m-0 overflow-x-auto text-[13px] leading-relaxed font-mono text-slate-100">
+      <pre className="pisa-apidoc-codeblock-pre">
         <code>{codeText}</code>
       </pre>
     </div>
@@ -128,136 +98,91 @@ export default function ApiDocMarkdown({
   const components: Components = {
     h1({ children }) {
       const id = allocateHeadingId(children, false);
-      return (
-        <h1
-          id={id}
-          className="text-2xl font-extrabold text-slate-900 pb-3 mb-5 border-b border-slate-200 tracking-tight"
-        >
-          {children}
-        </h1>
-      );
+      return <h1 id={id}>{children}</h1>;
     },
     h2({ children }) {
       const id = allocateHeadingId(children, true);
       return (
-        <h2
-          id={id}
-          className="group scroll-mt-4 text-lg font-bold text-slate-800 mt-8 mb-3 pb-1.5 border-b border-slate-200/80 flex items-center gap-2"
-        >
+        <h2 id={id}>
           <span>{children}</span>
-          {id && (
+          {id ? (
             <a
               href={`#${id}`}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigateDoc(currentDocPath, id);
               }}
-              className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-sky-600 text-sm transition-opacity"
+              className="pisa-apidoc-md-anchor"
               aria-label="定位到此小节"
             >
               #
             </a>
-          )}
+          ) : null}
         </h2>
       );
     },
     h3({ children }) {
       const id = allocateHeadingId(children, true);
       return (
-        <h3
-          id={id}
-          className="group scroll-mt-4 text-base font-bold text-slate-800 mt-6 mb-2.5 flex items-center gap-1.5"
-        >
+        <h3 id={id}>
           <span>{children}</span>
-          {id && (
+          {id ? (
             <a
               href={`#${id}`}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigateDoc(currentDocPath, id);
               }}
-              className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-sky-600 text-xs transition-opacity"
+              className="pisa-apidoc-md-anchor"
               aria-label="定位到此小节"
             >
               #
             </a>
-          )}
+          ) : null}
         </h3>
       );
     },
     h4({ children }) {
       const id = allocateHeadingId(children, false);
-      return (
-        <h4 id={id} className="scroll-mt-4 text-sm font-bold text-slate-700 mt-4 mb-2">
-          {children}
-        </h4>
-      );
-    },
-    p({ children }) {
-      return <p className="text-sm text-slate-600 leading-7 my-3">{children}</p>;
-    },
-    ul({ children }) {
-      return <ul className="list-disc pl-5 my-3 space-y-1.5 text-sm text-slate-600">{children}</ul>;
-    },
-    ol({ children }) {
-      return <ol className="list-decimal pl-5 my-3 space-y-1.5 text-sm text-slate-600">{children}</ol>;
-    },
-    li({ children }) {
-      return <li className="leading-6">{children}</li>;
-    },
-    hr() {
-      return <hr className="my-6 border-slate-200/80" />;
+      return <h4 id={id}>{children}</h4>;
     },
     blockquote({ children }) {
       const text = extractPlainText(children).trim();
       const alertMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i.exec(text);
       if (alertMatch) {
         const alertType = alertMatch[1].toUpperCase() as AlertType;
-        const style = ALERT_STYLES[alertType];
+        const meta = ALERT_META[alertType];
         const strippedChildren = Children.map(children, (child, idx) => {
           if (idx === 0 && isValidElement(child)) {
             const childProps = child.props as { children?: ReactNode };
             const innerArray = Children.toArray(childProps.children);
             if (typeof innerArray[0] === "string") {
               innerArray[0] = innerArray[0].replace(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, "");
-              return <p className="text-sm leading-6 m-0">{innerArray}</p>;
+              return <p style={{ margin: 0 }}>{innerArray}</p>;
             }
           }
           return child;
         });
 
         return (
-          <div className={`my-4 rounded-xl border-l-4 px-4 py-3 ${style.wrapper}`}>
-            <div className={`flex items-center gap-1.5 text-xs font-bold mb-1 ${style.title}`}>
-              {style.icon}
-              <span>{style.label}</span>
+          <div className={`pisa-apidoc-alert pisa-apidoc-alert--${alertType}`}>
+            <div className="pisa-apidoc-alert-title">
+              {meta.icon}
+              <span>{meta.label}</span>
             </div>
-            <div className="text-sm leading-6">{strippedChildren}</div>
+            <div>{strippedChildren}</div>
           </div>
         );
       }
 
-      return (
-        <blockquote className="my-4 border-l-4 border-slate-300 bg-slate-50/90 px-4 py-2.5 rounded-r-xl text-sm text-slate-600">
-          {children}
-        </blockquote>
-      );
+      return <blockquote className="pisa-apidoc-quote">{children}</blockquote>;
     },
     table({ children }) {
       return (
-        <div className="my-4 overflow-x-auto rounded-xl border border-slate-200/90 bg-white/90 shadow-2xs">
-          <table className="w-full border-collapse text-left text-[13px]">{children}</table>
+        <div className="pisa-apidoc-table-wrap">
+          <table className="pisa-apidoc-table">{children}</table>
         </div>
       );
-    },
-    thead({ children }) {
-      return <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">{children}</thead>;
-    },
-    th({ children }) {
-      return <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">{children}</th>;
-    },
-    td({ children }) {
-      return <td className="px-3.5 py-2.5 border-t border-slate-100 text-slate-600 align-top">{children}</td>;
     },
     pre({ children }) {
       const childArray = Children.toArray(children);
@@ -270,9 +195,9 @@ export default function ApiDocMarkdown({
         return <CodeBlockCard language={language} codeText={codeText} />;
       }
       return (
-        <pre className="my-4 p-3.5 rounded-xl bg-slate-900 text-slate-100 overflow-x-auto text-xs">
-          {children}
-        </pre>
+        <div className="pisa-apidoc-codeblock">
+          <pre className="pisa-apidoc-codeblock-pre">{children}</pre>
+        </div>
       );
     },
     code({ className, children }) {
@@ -280,11 +205,7 @@ export default function ApiDocMarkdown({
       if (hasLang) {
         return <code className={className}>{children}</code>;
       }
-      return (
-        <code className="px-1.5 py-0.5 mx-0.5 rounded-md bg-slate-100 text-rose-700 font-mono text-[12px] border border-slate-200/70 break-all">
-          {children}
-        </code>
-      );
+      return <code className="pisa-apidoc-inline-code">{children}</code>;
     },
     a({ href = "", children }) {
       const internalTarget = resolveDocLink(currentDocPath, href);
@@ -296,19 +217,13 @@ export default function ApiDocMarkdown({
               e.preventDefault();
               onNavigateDoc(internalTarget.docPath, internalTarget.hash);
             }}
-            className="text-sky-600 hover:text-sky-700 underline decoration-sky-300 underline-offset-2 font-medium"
           >
             {children}
           </a>
         );
       }
       return (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sky-600 hover:text-sky-700 underline underline-offset-2"
-        >
+        <a href={href} target="_blank" rel="noopener noreferrer">
           {children}
         </a>
       );
@@ -316,7 +231,7 @@ export default function ApiDocMarkdown({
   };
 
   return (
-    <div className="apidoc-markdown">
+    <div className="pisa-apidoc-md">
       <Markdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </Markdown>
