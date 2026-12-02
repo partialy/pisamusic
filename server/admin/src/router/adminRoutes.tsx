@@ -271,6 +271,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "content_interaction",
     groupTitle: GROUP_TITLE_MAP.content_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.content_interaction,
+    hideGlobalActions: true,
   },
 
   {
