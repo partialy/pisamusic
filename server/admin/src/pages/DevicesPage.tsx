@@ -20,8 +20,9 @@ import {
 } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import DevicesTab from "../components/tabs/DevicesTab";
-import DirectMessageComposeModal from "../components/modals/DirectMessageComposeModal";
-import { useDirectMessageComposer } from "../hooks/useDirectMessageComposer";
+import DirectMessageDrawer, {
+  type DirectMessageTarget,
+} from "../components/user/DirectMessageDrawer";
 
 type DevicesTabState = {
   deviceMode: "android" | "desktop";
@@ -56,7 +57,7 @@ export default function DevicesPage() {
   const [deviceMessagesPage, setDeviceMessagesPage] =
     useState<AdminDirectMessagePage>(EMPTY_MESSAGES_PAGE);
   const [deviceMessagesLoading, setDeviceMessagesLoading] = useState(false);
-  const directMessageComposer = useDirectMessageComposer();
+  const [messageTarget, setMessageTarget] = useState<DirectMessageTarget | null>(null);
 
   useEffect(() => {
     setTabState<DevicesTabState>("devices", {
@@ -221,21 +222,17 @@ export default function DevicesPage() {
         onSelectDevice={handleSelectDevice}
         onLockDevice={handleLockDevice}
         onDeleteDevice={handleDeleteDevice}
-        onMessage={directMessageComposer.openComposer}
+        onMessage={setMessageTarget}
         messagesPage={deviceMessagesPage}
         messagesLoading={deviceMessagesLoading}
         onMessagesPageChange={handleDeviceMessagesPageChange}
         onDeleteMessage={(id) => void handleDeleteDeviceMessage(id)}
       />
 
-      {directMessageComposer.target ? (
-        <DirectMessageComposeModal
-          target={directMessageComposer.target}
-          sending={directMessageComposer.sending}
-          onCancel={directMessageComposer.closeComposer}
-          onSubmit={directMessageComposer.submit}
-        />
-      ) : null}
+      <DirectMessageDrawer
+        target={messageTarget}
+        onClose={() => setMessageTarget(null)}
+      />
     </>
   );
 }

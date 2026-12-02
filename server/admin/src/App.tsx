@@ -25,7 +25,6 @@ const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab")
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
-const MessagesPage = lazy(() => import("./pages/users/MessagesPage"));
 const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
 const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
 const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
@@ -137,7 +136,7 @@ export default function App() {
               <Route path="/download-permissions" element={<DownloadPermissionsPage />} />
               <Route path="/download-quota" element={<DownloadQuotaPage />} />
               <Route path="/devices" element={<DevicesPage />} />
-              <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/messages" element={<Navigate to="/users" replace />} />
 
               <Route path="/music-sources" element={<MusicSourcesPage />} />
               <Route path="/scheduled-tasks" element={<ScheduledTasksPage />} />

@@ -9,7 +9,6 @@ export type AdminRouteKey =
   | "downloadPermissions"
   | "downloadQuota"
   | "devices"
-  | "messages"
   | "musicSources"
   | "musicCredentials"
   | "musicCache"
@@ -56,7 +55,6 @@ export type AdminRouteGroupKey =
 export type AdminSubGroupKey =
   | "account_identity"
   | "account_permission"
-  | "account_device"
   | "content_assets"
   | "content_interaction"
   | "operation_publish"
@@ -91,7 +89,6 @@ export const GROUP_TITLE_MAP: Record<AdminRouteGroupKey, string> = {
 export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   account_identity: "账号治理",
   account_permission: "权限与配额",
-  account_device: "私信消息",
   content_assets: "资源与文件",
   content_interaction: "互动与治理",
   operation_publish: "发布与内容",
@@ -116,7 +113,6 @@ export const ADMIN_GROUP_KEYS: AdminRouteGroupKey[] = [
 export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
   "account_identity",
   "account_permission",
-  "account_device",
   "content_assets",
   "content_interaction",
   "operation_publish",
@@ -204,16 +200,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "account_permission",
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
-    hideGlobalActions: true,
-  },
-  {
-    key: "messages",
-    path: "/messages",
-    title: "私信中心",
-    groupKey: "account_group",
-    subGroupKey: "account_device",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_device,
     hideGlobalActions: true,
   },
 

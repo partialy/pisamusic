@@ -32,7 +32,7 @@ import type {
 import { formatTimestamp } from "../../utils/date";
 import DeviceDetailModal from "../modals/DeviceDetailModal";
 import DeviceLockModal from "../modals/DeviceLockModal";
-import type { DirectMessageComposeTarget } from "../modals/DirectMessageComposeModal";
+import type { DirectMessageTarget } from "../user/DirectMessageDrawer";
 
 const { Text } = Typography;
 
@@ -53,7 +53,7 @@ type Props = {
   onSelectDevice: (device: DeviceInfo | DesktopDeviceInfo | null) => void;
   onLockDevice: (id: string, locked: boolean, lockEndTime?: number | null) => void;
   onDeleteDevice: (id: string) => void;
-  onMessage: (target: DirectMessageComposeTarget) => void;
+  onMessage: (target: DirectMessageTarget) => void;
   messagesPage: AdminDirectMessagePage;
   messagesLoading: boolean;
   onMessagesPageChange: (offset: number) => void;

@@ -11,6 +11,9 @@ import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import UserManagementTab from "../components/tabs/UserManagementTab";
 import UserEditModal from "../components/modals/UserEditModal";
 import BatchVipModal from "../components/modals/BatchVipModal";
+import DirectMessageDrawer, {
+  type DirectMessageTarget,
+} from "../components/user/DirectMessageDrawer";
 
 type UsersTabState = {
   filter: AdminUserFilter;
@@ -33,6 +36,7 @@ export default function UserManagementPage() {
   const [saving, setSaving] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<AdminUserListItem[]>([]);
   const [batchVipOpen, setBatchVipOpen] = useState(false);
+  const [messageTarget, setMessageTarget] = useState<DirectMessageTarget | null>(null);
 
   useEffect(() => {
     setTabState<UsersTabState>("users", { filter, offset });
@@ -114,9 +118,7 @@ export default function UserManagementPage() {
         onView={(user) => navigate(`/user-assets?userId=${encodeURIComponent(user.id)}`)}
         onEdit={setEditing}
         onDelete={(user) => void handleDelete(user)}
-        onMessage={(target) =>
-          navigate(`/messages?userId=${encodeURIComponent(target.id)}`)
-        }
+        onMessage={setMessageTarget}
         onBatchVip={() => setBatchVipOpen(true)}
       />
 
@@ -138,6 +140,11 @@ export default function UserManagementPage() {
           setSelectedUsers([]);
           void loadUsers();
         }}
+      />
+
+      <DirectMessageDrawer
+        target={messageTarget}
+        onClose={() => setMessageTarget(null)}
       />
     </>
   );

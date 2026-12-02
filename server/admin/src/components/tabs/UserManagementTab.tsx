@@ -22,7 +22,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import type { AdminUserFilter, AdminUserListItem } from "../../types/config";
-import type { DirectMessageComposeTarget } from "../modals/DirectMessageComposeModal";
+import type { DirectMessageTarget } from "../user/DirectMessageDrawer";
 import { formatTimestamp } from "../../utils/date";
 
 const { Text } = Typography;
@@ -44,7 +44,7 @@ type Props = {
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
   onDelete: (user: AdminUserListItem) => void;
-  onMessage: (target: DirectMessageComposeTarget) => void;
+  onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
 };
 

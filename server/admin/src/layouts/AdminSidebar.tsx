@@ -50,7 +50,6 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
 const subgroupIcons = {
   account_identity: TeamOutlined,
   account_permission: SafetyOutlined,
-  account_device: MessageOutlined,
   content_assets: FolderOutlined,
   content_interaction: ShareAltOutlined,
   operation_publish: NotificationOutlined,
