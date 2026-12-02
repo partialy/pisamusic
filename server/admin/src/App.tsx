@@ -25,7 +25,6 @@ const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab")
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
-const VipOperationsPage = lazy(() => import("./pages/users/VipOperationsPage"));
 const MessagesPage = lazy(() => import("./pages/users/MessagesPage"));
 const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
 const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
@@ -132,7 +131,7 @@ export default function App() {
 
               <Route path="/users" element={<UserManagementPage />} />
               <Route path="/user-assets" element={<UserAssetsPage />} />
-              <Route path="/vip-operations" element={<VipOperationsPage />} />
+              <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
               <Route path="/download-permissions" element={<DownloadPermissionsPage />} />

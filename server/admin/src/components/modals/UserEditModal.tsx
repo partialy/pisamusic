@@ -135,10 +135,16 @@ export default function UserEditModal({ user, saving, onClose, onSave }: Props) 
           <Input placeholder="请输入邮箱" allowClear />
         </Form.Item>
 
-        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-          <div className="flex items-center justify-between">
+        <div
+          className="mb-4 rounded-lg p-4"
+          style={{
+            border: "1px solid var(--pisa-page-line)",
+            background: "var(--pisa-page-subtle)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <Text strong className="text-sm text-slate-800">
+              <Text strong className="text-sm">
                 PisaMusic VIP 特权
               </Text>
               <Text type="secondary" className="block text-xs">
@@ -151,7 +157,10 @@ export default function UserEditModal({ user, saving, onClose, onSave }: Props) 
           </div>
 
           {vipEnabled && (
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-slate-200/60 pt-4">
+            <div
+              className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4"
+              style={{ borderTop: "1px solid var(--pisa-page-line)" }}
+            >
               <Form.Item
                 label="隐性 VIP 等级"
                 name="vipLevel"
