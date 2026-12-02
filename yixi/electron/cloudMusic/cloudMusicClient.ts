@@ -1,3 +1,5 @@
+import type { StorageUploadTicket } from "../../src/types/storageUpload";
+import { storageHttpsAddress, uploadStorageObject } from "../system/uploadStorageObject";
 import { getCachedBootstrapSync, requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "../music/playbackLinkClient";
@@ -81,7 +83,7 @@ export async function createCloudMusicSubmitSession(
   const response = await requestSystem<CloudMusicUploadSession>("/api/cloud-music/submit/upload-sessions", {
     method: "POST",
     token,
-    body: input,
+    body: { ...input, uploadProtocol: 2 },
   });
   const session = unwrapResponse(response);
   return {
@@ -102,10 +104,40 @@ export async function reserveCloudMusicSubmitAsset(
     {
       method: "POST",
       token,
-      body: input,
+      body: { ...input, uploadProtocol: 2 },
     },
   );
   return unwrapResponse(response);
+}
+
+async function cloudMusicStorageParts(id: string, partNumbers: number[], token: string) {
+  if (!/^[a-f0-9-]{36}$/.test(id) || !Array.isArray(partNumbers) || partNumbers.length < 1 || partNumbers.length > 12 ||
+     partNumbers.some(part => !Number.isInteger(part) || part < 1 || part > 10000)) throw new Error("无效的分片请求");
+  const response = await requestSystem<Array<{ partNumber: number; uploadUrl: string }>>("/api/storage/uploads/" + id + "/parts", {
+    method: "POST", token, body: { partNumbers }, recordFailure: false,
+  });
+  return unwrapResponse(response);
+}
+
+export async function cloudMusicUploadR2Blob(id: string, data: ArrayBuffer, partNumber: number | null, token: string) {
+  if (!/^[a-f0-9-]{36}$/.test(id) || !(data instanceof ArrayBuffer) || data.byteLength < 1 || data.byteLength > 64 * 1024 * 1024) {
+    throw new Error("网盘上传对象无效");
+  }
+  if (partNumber !== null) {
+    const part = (await cloudMusicStorageParts(id, [partNumber], token))[0];
+    if (!part || part.partNumber !== partNumber) throw new Error("分片上传凭证不匹配");
+    const response = await fetch(storageHttpsAddress(part.uploadUrl), {
+      method: "PUT", body: data, redirect: "error", signal: AbortSignal.timeout(90_000),
+    });
+    if (!response.ok) throw new Error("网盘分片上传失败：HTTP " + response.status);
+    return;
+  }
+  const response = await requestSystem<StorageUploadTicket>("/api/storage/uploads/" + id + "/renew", {
+    method: "POST", token, body: {}, recordFailure: false,
+  });
+  const ticket = unwrapResponse(response);
+  if (ticket.method !== "PUT" || ticket.sessionId !== id) throw new Error("网盘上传凭证不匹配");
+  await uploadStorageObject(ticket, data, ticket.key, "application/octet-stream");
 }
 
 export async function completeCloudMusicSubmitAsset(

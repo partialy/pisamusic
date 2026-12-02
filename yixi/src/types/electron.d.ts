@@ -1134,6 +1134,7 @@ type ElectronIpcApi = {
     uuid: string;
     input: import("./cloudMusic").CloudMusicAssetReserveRequest;
   }) => Promise<import("./cloudMusic").CloudMusicAssetUploadTicket>;
+  cloudMusicUploadR2Blob: (payload: { id: string; data: ArrayBuffer; partNumber: number | null }) => Promise<void>;
   completeCloudMusicSubmitAsset: (payload: {
     uuid: string;
     kind: "audio" | "cover-uploaded" | "lyrics";

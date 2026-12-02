@@ -246,7 +246,8 @@ async function checkForUpdatesWithFallback(
   try {
     for (const feedUrl of feeds) {
       try {
-        autoUpdater.setFeedURL({ provider: "generic", url: feedUrl });
+        const managedFeed = new URL(feedUrl).pathname.startsWith("/api/config/desktop-updates/");
+        autoUpdater.setFeedURL({ provider: "generic", url: feedUrl, ...(managedFeed ? { useMultipleRangeRequest: false } : {}) });
         setState(getMainWindow, { feedUrl, manual, error: "" });
         await autoUpdater.checkForUpdates();
         return;

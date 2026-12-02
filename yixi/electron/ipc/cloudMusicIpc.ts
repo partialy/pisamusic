@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import {
+  cloudMusicUploadR2Blob,
   completeCloudMusicSubmitAsset,
   createCloudMusicSubmitSession,
   getCloudMusicLyricsUrl,
@@ -84,6 +85,9 @@ export function setupCloudMusicIpc() {
       return reserveCloudMusicSubmitAsset(payload.uuid, payload.input, token);
     }
   );
+
+  ipcMain.handle("cloud-music:submit:upload-r2-blob", (_event, input: { id: string; data: ArrayBuffer; partNumber: number | null }) =>
+    cloudMusicUploadR2Blob(input.id, input.data, input.partNumber, resolveUserToken()));
 
   ipcMain.handle(
     "cloud-music:submit:complete-asset",

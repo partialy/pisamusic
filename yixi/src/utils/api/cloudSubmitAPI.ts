@@ -6,11 +6,41 @@ import type {
   CloudMusicUserSubmitInput,
 } from "@/types/cloudMusic";
 
-export function uploadToQiniu(
+import type { StorageUploadTicket } from "@/types/storageUpload";
+
+export async function uploadCloudAsset(
   file: File,
-  ticket: { uploadToken: string; uploadUrl: string; key: string },
+  ticket: StorageUploadTicket,
   onProgress?: (percent: number) => void,
 ): Promise<{ key?: string; hash?: string }> {
+  if (ticket.method === "PUT" || ticket.method === "MULTIPART") {
+    const id = ticket.sessionId;
+    if (!id) throw new Error("缺少网盘上传会话");
+    onProgress?.(0);
+    if (ticket.method === "PUT") {
+      await window.electronAPI.cloudMusicUploadR2Blob({ id, data: await file.arrayBuffer(), partNumber: null });
+    } else {
+      const { partCount, partSize } = ticket;
+      if (!partCount || !partSize || Math.ceil(file.size / partSize) !== partCount) throw new Error("网盘上传分片声明无效");
+      let bytes = 0;
+      for (let partNumber = 1; partNumber <= partCount; partNumber++) {
+        const part = file.slice((partNumber - 1) * partSize, partNumber * partSize);
+        const data = await part.arrayBuffer();
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            await window.electronAPI.cloudMusicUploadR2Blob({ id, data, partNumber });
+            break;
+          } catch (error) {
+            if (attempt === 2) throw error;
+          }
+        }
+        bytes += part.size;
+        onProgress?.(Math.min(99, Math.round(bytes * 100 / file.size)));
+      }
+    }
+    onProgress?.(100);
+    return { key: ticket.key };
+  }
   const formData = new FormData();
   formData.append("token", ticket.uploadToken);
   formData.append("key", ticket.key);
@@ -92,14 +122,14 @@ export async function uploadAndExtractSession(
   if (!audioTicket) throw new Error("缺少音频上传凭证");
 
   onProgress?.("audio", 0);
-  await uploadToQiniu(files.audio, audioTicket, (percent) => {
+  await uploadCloudAsset(files.audio, audioTicket, (percent) => {
     onProgress?.("audio", percent);
   });
 
   const coverTicket = session.tickets.find((t) => t.kind === "cover-uploaded");
   if (coverTicket && files.cover) {
     onProgress?.("cover", 0);
-    await uploadToQiniu(files.cover, coverTicket, (percent) => {
+    await uploadCloudAsset(files.cover, coverTicket, (percent) => {
       onProgress?.("cover", percent);
     });
     await window.electronAPI.completeCloudMusicSubmitAsset({
@@ -111,7 +141,7 @@ export async function uploadAndExtractSession(
   const lyricsTicket = session.tickets.find((t) => t.kind === "lyrics");
   if (lyricsTicket && files.lyrics) {
     onProgress?.("lyrics", 0);
-    await uploadToQiniu(files.lyrics, lyricsTicket, (percent) => {
+    await uploadCloudAsset(files.lyrics, lyricsTicket, (percent) => {
       onProgress?.("lyrics", percent);
     });
     await window.electronAPI.completeCloudMusicSubmitAsset({
@@ -146,7 +176,7 @@ export async function replaceSubmitCover(
     input: reserveInput,
   });
 
-  await uploadToQiniu(file, ticket, onProgress);
+  await uploadCloudAsset(file, ticket, onProgress);
 
   return window.electronAPI.completeCloudMusicSubmitAsset({
     uuid,
@@ -175,7 +205,7 @@ export async function replaceSubmitLyrics(
     input: reserveInput,
   });
 
-  await uploadToQiniu(file, ticket, onProgress);
+  await uploadCloudAsset(file, ticket, onProgress);
 
   return window.electronAPI.completeCloudMusicSubmitAsset({
     uuid,

@@ -1,3 +1,4 @@
+import type { StorageUploadTicket } from "./storageUpload";
 import type { Song } from "./song";
 
 type CloudMusicLyricsFormat = "lrc" | "txt" | "krc" | "yrc";
@@ -55,13 +56,10 @@ export interface CloudMusicResourceUrl {
   text?: string;
 }
 
-export interface CloudMusicAssetUploadTicket {
+export interface CloudMusicAssetUploadTicket extends StorageUploadTicket {
   assetId: string;
   fileRecordId: string;
   kind: "audio" | "cover-uploaded" | "lyrics";
-  key: string;
-  uploadToken: string;
-  uploadUrl: string;
 }
 
 export interface CloudMusicUploadSession {
