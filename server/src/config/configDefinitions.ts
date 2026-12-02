@@ -455,9 +455,38 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     defaultValue: 1,
     adminVisible: false,
     min: 1,
-    max: 4,
-    parse: (v) => parseNumberInRange(v, 1, 4, 1),
-    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 4 ? null : "播放音质数量必须为 1~4 的整数",
+    max: 5,
+    parse: (v) => parseNumberInRange(v, 1, 5, 1),
+    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5 ? null : "播放音质数量必须为 1~5 的整数（5 表示不锁定）",
+  },
+  {
+    key: "songPlayback.lowestQualityRouteEnabled",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "全局最低档播放路由",
+    type: "boolean",
+    defaultValue: false,
+    adminVisible: false,
+    parse: (v) => (typeof v === "boolean" ? v : v === "true" || v === 1 || v === "1"),
+    validate: (v) => (typeof v === "boolean" ? null : "全局最低档播放路由必须为布尔值"),
+  },
+  {
+    key: "songPlayback.wyRealIp",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "网易云统一 realIP",
+    type: "string",
+    defaultValue: "116.25.146.177",
+    adminVisible: false,
+    parse: (v) => (typeof v === "string" ? v.trim() : "116.25.146.177"),
+    validate: (v) => {
+      if (typeof v !== "string") return "网易云 realIP 必须是字符串";
+      const trimmed = v.trim();
+      if (!trimmed) return null;
+      return /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(trimmed)
+        ? null
+        : "网易云 realIP 必须为合法 IPv4 地址或留空";
+    },
   },
   {
     key: "songPlayback.guestTotalLimit",

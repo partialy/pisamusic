@@ -210,7 +210,7 @@ class PlayUrlGetter @Inject constructor(
     private suspend fun getKwUrl(songInfo: SongInfo): ResolvedPlayUrl {
         val source = MusicServiceSource.KUWO
         val runtime = musicServiceRepository.runtimeFor(source) ?: return ResolvedPlayUrl("error")
-        for (quality in listOf("high", "standard")) {
+        for (quality in listOf("exhigh", "standard")) {
             val result = getTrialUrl(songInfo, source, runtime, quality)
             if (isValidUrl(result.url)) return result
         }

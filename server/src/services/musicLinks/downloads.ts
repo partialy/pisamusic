@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
 import { getAppDb } from "../../db/appDb";
@@ -86,7 +87,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
           rank: tier.rank,
           request: parseLinkRequest(source, item.songId, tier.value, variant, {
             extra: raw.extra,
-            realIp: source === "wy" && caller.deviceIdentity.kind === "desktop" ? "116.25.146.177" : undefined,
+            realIp: source === "wy" ? (getPlaybackQualityPolicy().wyRealIp || undefined) : undefined,
           }),
         };
       }),

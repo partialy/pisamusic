@@ -119,10 +119,22 @@ class MediaItemFactory(
         if (song.type == SongType.CLOUD) {
             return buildCloudMediaItem(song, choice)
         }
-        require(playUrlGetter.isPlaybackChoiceAllowed(song.type, choice)) { "当前音质仅下载" }
-        val qualityKey = playUrlGetter.cacheQualityKey(song, choice.toPlaybackQualityKey())
-        if (choice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
+        val session = AccountSessionStore.read(context)
+        val access = MusicQualityAccessState(session.loggedIn, session.vipActive)
+        require(MusicQualityAccessPolicy.isPlaybackSelectionAllowed(song.type, choice, access)) { "当前音质仅下载" }
+        val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: choice
+        val qualityKey = playUrlGetter.cacheQualityKey(song, effectiveChoice.toPlaybackQualityKey())
+        if (effectiveChoice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
         return playbackMediaCache.mediaItem(song, qualityKey)
+    }
+
+    internal fun effectiveCacheKeyForSelection(song: SongInfo, choice: DownloadQualityChoice): String? {
+        if (song.type == SongType.LOCAL) return "local"
+        if (song.type == SongType.CLOUD) return "cloud:default"
+        val session = AccountSessionStore.read(context)
+        val access = MusicQualityAccessState(session.loggedIn, session.vipActive)
+        val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: return null
+        return playUrlGetter.cacheQualityKey(song, effectiveChoice.toPlaybackQualityKey())
     }
 
     private suspend fun buildCloudMediaItem(

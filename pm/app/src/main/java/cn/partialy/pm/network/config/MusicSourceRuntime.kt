@@ -98,6 +98,11 @@ object MusicSourceRuntime {
 
     fun nonVipQualityCount(): Int = stateProvider?.invoke()?.nonVipQualityCount ?: 1
 
+    fun lowestQualityRouteEnabled(): Boolean = stateProvider?.invoke()?.lowestQualityRouteEnabled ?: false
+
+    fun wyRealIp(): String = stateProvider?.invoke()?.wyRealIp
+        ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP
+
     internal fun qualityTiers(type: SongType): List<BootstrapMusicQuality>? =
         stateProvider?.invoke()?.musicSources?.qualities?.get(type.toCanonicalSource())
 

@@ -1449,6 +1449,14 @@ class PlayerEngine(
         val shouldPlay = player.playWhenReady || player.isPlaying
 
         return try {
+            val currentMediaItem = player.currentMediaItem
+            val currentCacheQualityKey = currentMediaItem?.let { playbackMediaCache.qualityKeyOf(song, it) }
+            val targetCacheQualityKey = factory.effectiveCacheKeyForSelection(song, choice)
+            if (currentCacheQualityKey != null && targetCacheQualityKey != null && currentCacheQualityKey == targetCacheQualityKey) {
+                SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
+                persistState(force = true)
+                return true
+            }
             val resolved = withContext(Dispatchers.IO) {
                 factory.createMediaItemWithQuality(song, choice)
             }
@@ -1485,7 +1493,11 @@ class PlayerEngine(
             true
         } catch (e: Exception) {
             cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(e)?.let { throw it }
-            if (recoverEffectiveQuality(e)) return false
+            if (recoverEffectiveQuality(e)) {
+                SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
+                persistState(force = true)
+                return true
+            }
             e.printStackTrace()
             false
         }

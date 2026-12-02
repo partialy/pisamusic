@@ -40,15 +40,30 @@ class MusicQualityAccessPolicyTest {
 
     @Test
     fun configuredCountsFollowCatalogOrderAndDoNotConsumeWyBrOrSodaPreviewSlots() {
-        val migu = MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.MIGU, regular, count = 4)
+        val migu = MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.MIGU, regular, count = 4, lowestRoute = false)
         assertEquals(listOf("migu:low", "migu:standard", "migu:high", "migu:lossless"),
             migu.map { it.choice.toPlaybackQualityKey() })
         assertEquals(listOf("wy-level:standard", "wy-level:higher", "wy-level:exhigh"),
-            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.WY, guest, count = 3).map { it.choice.toPlaybackQualityKey() })
+            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.WY, guest, count = 3, lowestRoute = false).map { it.choice.toPlaybackQualityKey() })
         assertEquals(listOf("soda:standard", "soda:higher", "soda:high", "soda:spatial"),
-            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.SODA, guest, count = 4).map { it.choice.toPlaybackQualityKey() })
+            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.SODA, guest, count = 4, lowestRoute = false).map { it.choice.toPlaybackQualityKey() })
         assertEquals(DownloadQualityChoice.NeteaseLevel("exhigh"),
-            MusicQualityAccessPolicy.canonicalPlaybackChoice(SongType.WY, DownloadQualityChoice.NeteaseBr(320000), regular))
+            MusicQualityAccessPolicy.canonicalPlaybackChoice(SongType.WY, DownloadQualityChoice.NeteaseBr(320000), regular, count = 1, lowestRoute = false))
+    }
+
+    @Test
+    fun count5UnlocksPlaybackOptionsAndLowestRouteForcesLowestEffectiveChoice() {
+        val unlockedOptions = MusicQualityAccessPolicy.playbackOptions(SongType.WY, regular, count = 5, lowestRoute = false)
+        assertTrue(unlockedOptions.all { it.enabled && it.badgeRes == null })
+        assertTrue(MusicQualityAccessPolicy.isPlaybackSelectionAllowed(SongType.WY, DownloadQualityChoice.NeteaseLevel("jymaster"), regular, count = 5, lowestRoute = false))
+
+        // Lowest route keeps UI unlocked and preserves user display choice, while routing effective choice to lowest
+        val routedOptions = MusicQualityAccessPolicy.playbackOptions(SongType.MIGU, guest, count = 1, lowestRoute = true)
+        assertTrue(routedOptions.all { it.enabled && it.badgeRes == null })
+        val master = DownloadQualityChoice.MusicService(SongType.MIGU, MusicServicePlaybackQuality.MASTER)
+        assertEquals(master, MusicQualityAccessPolicy.displayPlaybackChoice(SongType.MIGU, master, guest, count = 1, lowestRoute = true))
+        assertEquals(DownloadQualityChoice.MusicService(SongType.MIGU, MusicServicePlaybackQuality.LOW),
+            MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.MIGU, master, guest, count = 1, lowestRoute = true))
     }
 
     @Test

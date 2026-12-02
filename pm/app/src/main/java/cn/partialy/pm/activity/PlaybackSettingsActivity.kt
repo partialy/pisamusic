@@ -13,6 +13,7 @@ import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.SleepTimerPresetSettingsBottomSheet
+import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.formatQualityOptionLabel
 import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
@@ -108,14 +109,14 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
     }
 
     private fun playbackQualitySummary(type: SongType): String =
-        formatQualityOptionLabel(this, type, effectivePlaybackQualityChoice(this, type))
+        formatQualityOptionLabel(this, type, displayPlaybackQualityChoice(this, type))
 
     private fun showDefaultPlaybackQualityPicker(type: SongType) {
         if (!MusicSourceRuntime.can(type, MusicCapability.QUALITY)) return
         lifecycleScope.launch {
             val access = readMusicQualityAccessState()
             val options = cn.partialy.pm.model.MusicQualityAccessPolicy.playbackOptions(type, access)
-            val currentChoice = effectivePlaybackQualityChoice(this@PlaybackSettingsActivity, type, access)
+            val currentChoice = displayPlaybackQualityChoice(this@PlaybackSettingsActivity, type, access)
             val selected = showDownloadQualityPicker(
                 context = this@PlaybackSettingsActivity,
                 songSubtitle = "",
@@ -127,7 +128,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 selectedQualityKey = currentChoice?.toPlaybackQualityKey(),
 
             ) ?: return@launch
-            if (!cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(type, selected.choice, readMusicQualityAccessState())) return@launch
+            if (!cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackSelectionAllowed(type, selected.choice, readMusicQualityAccessState())) return@launch
             SettingsPrefs.setPlaybackQualityKey(
                 this@PlaybackSettingsActivity,
                 type,

@@ -300,6 +300,9 @@ class WyCookieRepository @Inject constructor(
         /** 与 music-login-hub `musicApi.ts` 中 `realIP` 查询参数一致 */
         const val WY_LOGIN_REAL_IP: String = "116.25.146.177"
 
+        fun currentWyRealIp(): String =
+            cn.partialy.pm.network.config.MusicSourceRuntime.wyRealIp().ifBlank { WY_LOGIN_REAL_IP }
+
         val WY_LOGIN_BROWSER_HEADERS: Map<String, String> = emptyMap()
     }
 }

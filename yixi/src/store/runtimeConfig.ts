@@ -36,6 +36,8 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     batchDownloadPolicy: normalizeBatchDownloadPolicy(null) as BatchDownloadPolicy,
     downloadEnabled: true,
     nonVipQualityCount: 1,
+    lowestQualityRouteEnabled: false,
+    wyRealIp: "116.25.146.177",
     localMode: false,
     musicSources: null as BootstrapMusicSources | null,
     musicServiceEnabledSources: [] as string[],
@@ -49,7 +51,11 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
         musicService: { enabledSources: state.musicServiceEnabledSources },
         musicSources: state.musicSources ?? undefined,
         userPermissions: { downloadEnabled: state.downloadEnabled },
-        playbackQuality: { nonVipQualityCount: state.nonVipQualityCount },
+        playbackQuality: {
+          nonVipQualityCount: state.nonVipQualityCount,
+          lowestQualityRouteEnabled: state.lowestQualityRouteEnabled,
+          wyRealIp: state.wyRealIp,
+        },
       };
     },
   },
@@ -85,7 +91,13 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
       }
       this.downloadEnabled = bootstrap.userPermissions?.downloadEnabled !== false;
       const count = bootstrap.playbackQuality?.nonVipQualityCount;
-      this.nonVipQualityCount = typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
+      this.nonVipQualityCount = typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 5 ? count : 1;
+      this.lowestQualityRouteEnabled = bootstrap.playbackQuality?.lowestQualityRouteEnabled === true;
+      if (typeof bootstrap.playbackQuality?.wyRealIp === "string") {
+        this.wyRealIp = bootstrap.playbackQuality.wyRealIp.trim();
+      } else if (!bootstrap.playbackQuality || bootstrap.playbackQuality.wyRealIp === undefined) {
+        this.wyRealIp = "116.25.146.177";
+      }
       this.musicSources = bootstrap.musicSources ?? null;
       this.musicServiceEnabledSources = Array.isArray(bootstrap.musicService?.enabledSources)
         ? [...bootstrap.musicService.enabledSources]

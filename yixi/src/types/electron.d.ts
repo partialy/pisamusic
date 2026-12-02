@@ -247,7 +247,11 @@ type BootstrapMusicSources = {
 };
 
 type BootstrapConfig = {
-  playbackQuality?: { nonVipQualityCount?: number };
+  playbackQuality?: {
+    nonVipQualityCount?: number;
+    lowestQualityRouteEnabled?: boolean;
+    wyRealIp?: string;
+  };
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;

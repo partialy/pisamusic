@@ -130,6 +130,8 @@ class ConfigManager @Inject constructor(
         val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
         val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
         val nonVipQualityCount: Int = 1,
+        val lowestQualityRouteEnabled: Boolean = false,
+        val wyRealIp: String = cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
     )
 
     internal data class RuntimeUrlTarget(
@@ -496,7 +498,9 @@ class ConfigManager @Inject constructor(
             runtimeBootstrapState.value = current.copy(
                 userPermissions = nextPermissions,
                 musicSources = nextSources,
-                nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..4 } ?: current.nonVipQualityCount,
+                nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
+                lowestQualityRouteEnabled = payload.playbackQuality?.lowestQualityRouteEnabled ?: current.lowestQualityRouteEnabled,
+                wyRealIp = payload.playbackQuality?.wyRealIp?.trim() ?: current.wyRealIp,
             )
             bootstrapRuntimeCache.readBootstrap()?.let { cached ->
                 bootstrapRuntimeCache.saveBootstrap(
@@ -569,7 +573,9 @@ class ConfigManager @Inject constructor(
                 ),
             batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
             userPermissions = userPermissions ?: BootstrapUserPermissions(),
-            nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..4 } ?: 1,
+            nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: 1,
+            lowestQualityRouteEnabled = playbackQuality?.lowestQualityRouteEnabled ?: false,
+            wyRealIp = playbackQuality?.wyRealIp?.trim() ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
         )
     }
 

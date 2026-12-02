@@ -1,3 +1,4 @@
+import { validWyRealIp } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
 import { musicSourceTrustedEndpoints } from "../../config/musicSources";
@@ -18,7 +19,7 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   const mayOmitQuality = source !== "kg" && source !== "wy";
   if (typeof id !== "string" || !idPattern.test(id) ||
       !(typeof value === "string" && qualityPattern.test(value)) && !(mayOmitQuality && (value === undefined || value === "")) ||
-      (options.realIp !== undefined && (source !== "wy" || options.realIp !== "116.25.146.177"))) {
+      (options.realIp !== undefined && options.realIp !== "" && (source !== "wy" || !validWyRealIp(options.realIp)))) {
     throw new MusicLinkError(400, "歌曲标识或音质参数无效");
   }
   const extra = objectValue(options.extra);

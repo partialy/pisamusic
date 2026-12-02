@@ -32,7 +32,11 @@ data class BootstrapUserPermissions(
     val downloadEnabled: Boolean = true,
 )
 
-data class BootstrapPlaybackQuality(val nonVipQualityCount: Int? = null)
+data class BootstrapPlaybackQuality(
+    val nonVipQualityCount: Int? = null,
+    val lowestQualityRouteEnabled: Boolean? = null,
+    val wyRealIp: String? = null,
+)
 
 data class UserPermissionsRefreshData(
     val downloadEnabled: Boolean = true,
