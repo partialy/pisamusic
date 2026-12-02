@@ -135,6 +135,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
+  { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
 
   {
     key: "users",
@@ -267,15 +268,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "cloudMusic",
     path: "/cloud-music",
     title: "网盘音乐",
-    groupKey: "content_group",
-    subGroupKey: "content_assets",
-    groupTitle: GROUP_TITLE_MAP.content_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
-  },
-  {
-    key: "files",
-    path: "/files",
-    title: "文件管理",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,

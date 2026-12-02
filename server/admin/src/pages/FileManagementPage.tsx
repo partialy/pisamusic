@@ -1,21 +1,44 @@
 import { useCallback, useEffect, useState } from "react";
+import { message } from "antd";
 import type { FileRecordInfo } from "../types/config";
 import { deleteFileRecord, fetchFileRecords } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import FileManagementTab, { type FileFilters } from "../components/tabs/FileManagementTab";
 import FileRecordDetailModal from "../components/modals/FileRecordDetailModal";
 
+type FilesTabState = {
+  filters: FileFilters;
+  offset: number;
+};
+
+const DEFAULT_FILTERS: FileFilters = {
+  status: "uploaded",
+  usageType: "all",
+  provider: "all",
+  keyword: "",
+};
+
 export default function FileManagementPage() {
-  const { themeColor } = useAdminLayout();
+  const { themeColor, registerPageActions, getTabState, setTabState } = useAdminLayout();
+  const savedState = getTabState<FilesTabState>("files");
 
   const [files, setFiles] = useState<FileRecordInfo[]>([]);
   const [fileTotal, setFileTotal] = useState(0);
-  const [fileOffset, setFileOffset] = useState(0);
+  const [fileOffset, setFileOffset] = useState<number>(() => savedState?.offset ?? 0);
   const [fileLimit] = useState(20);
   const [fileLoading, setFileLoading] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [selectedFileRecord, setSelectedFileRecord] = useState<FileRecordInfo | null>(null);
-  const [fileFilters, setFileFilters] = useState<FileFilters>({ status: "uploaded", usageType: "all", provider: "all", keyword: "" });
+  const [fileFilters, setFileFilters] = useState<FileFilters>(
+    () => savedState?.filters ?? DEFAULT_FILTERS,
+  );
+
+  useEffect(() => {
+    setTabState<FilesTabState>("files", {
+      filters: fileFilters,
+      offset: fileOffset,
+    });
+  }, [fileFilters, fileOffset, setTabState]);
 
   const loadFiles = useCallback(async () => {
     setFileLoading(true);
@@ -28,29 +51,37 @@ export default function FileManagementPage() {
       setFiles(result.list);
       setFileTotal(result.total);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "加载文件记录失败");
+      void message.error(e instanceof Error ? e.message : "加载文件记录失败");
     } finally {
       setFileLoading(false);
     }
   }, [fileFilters, fileOffset, fileLimit]);
 
   useEffect(() => {
+    registerPageActions({ refresh: loadFiles });
+    return () => registerPageActions(null);
+  }, [loadFiles, registerPageActions]);
+
+  useEffect(() => {
     void loadFiles();
   }, [loadFiles]);
 
-  const handleFileFilterChange = (next: typeof fileFilters) => {
+  const handleFileFilterChange = (next: FileFilters) => {
     setFileFilters(next);
     setFileOffset(0);
   };
 
   const handleDeleteFileRecord = async (file: FileRecordInfo) => {
-    if (!window.confirm(file.usageType === "faq-image" ? "确定回收该常见问题图片？已引用图片不能删除。" : `确定从对象存储删除 ${file.fileName} 吗？这会清理该文件的相关引用。`)) return;
     setDeletingFileId(file.id);
     try {
-      await deleteFileRecord(file.id);
+      const result = await deleteFileRecord(file.id);
+      void message.success(result.msg || `已删除 ${file.fileName}`);
+      if (selectedFileRecord?.id === file.id) {
+        setSelectedFileRecord(null);
+      }
       await loadFiles();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除文件失败");
+      void message.error(e instanceof Error ? e.message : "删除文件失败");
     } finally {
       setDeletingFileId(null);
     }
@@ -74,13 +105,13 @@ export default function FileManagementPage() {
         onDelete={(file) => void handleDeleteFileRecord(file)}
       />
 
-      {selectedFileRecord && (
+      {selectedFileRecord ? (
         <FileRecordDetailModal
           file={selectedFileRecord}
           themeColor={themeColor}
           onClose={() => setSelectedFileRecord(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }

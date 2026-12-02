@@ -29,6 +29,7 @@ import AdminShellHeader from "./AdminShellHeader";
 import AdminSidebar from "./AdminSidebar";
 import AdminTabBar from "./AdminTabBar";
 import "./adminShell.css";
+import "./adminPage.css";
 
 dayjs.locale("zh-cn");
 

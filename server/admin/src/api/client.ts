@@ -607,7 +607,7 @@ export async function fetchFileRecords(params: {
   return body.data;
 }
 
-export async function deleteFileRecord(id: string): Promise<void> {
+export async function deleteFileRecord(id: string): Promise<{ msg?: string; file?: unknown }> {
   const res = await fetchWithAuth(`/api/admin/files/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
@@ -615,6 +615,7 @@ export async function deleteFileRecord(id: string): Promise<void> {
   if (!res.ok || !body.success) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
+  return { msg: body.msg, file: body.data?.file };
 }
 
 export async function fetchEncryptionConfig(): Promise<{ plaintextPaths: string[] }> {

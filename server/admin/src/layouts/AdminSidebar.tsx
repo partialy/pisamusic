@@ -46,6 +46,7 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
   dashboard: DashboardOutlined,
   apiDocs: ApiOutlined,
   tasks: CloudUploadOutlined,
+  files: FolderOutlined,
 };
 const subgroupIcons = {
   account_identity: TeamOutlined,
