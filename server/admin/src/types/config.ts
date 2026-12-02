@@ -231,7 +231,8 @@ export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [
   "/api/config/about",
   "/api/config/announcements",
   "/api/analytics/site-visit",
-  "/api/feedback/*",
+  "/api/feedback",
+  "/api/feedback/v2",
   "/discover/*",
   "/uploads/*",
 ];
