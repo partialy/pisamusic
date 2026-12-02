@@ -1,5 +1,7 @@
 # 提交用户反馈（v2）
 
+已更新的客户端使用[反馈图片直传及 v3 提交](../storage/overview.md#反馈)。v2 保留 multipart 协议，附件在请求中转发到对象存储。
+
 登录用户提交问题反馈，表单字段与限制由后端配置 `feedback_form` 下发（`GET /api/config/feedback-form`）。支持描述、可选备注与最多 N 张截图（默认 3 张，JPEG / PNG / WebP，单张默认 ≤ 5MB）。
 
 - **请求方法**：`POST`

@@ -449,7 +449,7 @@
 ## P3 账号歌单封面上传（2026-11-15）
 
 - `pm_local_music.db` V16 仅新增 `playlist_cover_edits`，以账号/歌单复合键外联 V15 父表，保存私有编辑代次、预期封面、fallback、上传会话与资源标识、状态、尝试次数和真实文档时钟；不持久化七牛 token。未登录编辑保留本地图，不把旧账号任务转给新账号。
-- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再使用无账号鉴权头的资源 client 按 Server 受控 key/token 七牛直传；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 5MiB/3200 万像素，最长边 1024 缩放后重新编码 JPEG 去除 EXIF；先保存本机，再异步上传。
+- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再用无账号鉴权头的资源 client 按 Server 受控凭证直传七牛或 R2；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 5MiB/3200 万像素，最长边 1024 缩放后重新编码 JPEG 去除 EXIF；先保存本机，再异步上传。
 - `PlaylistCoverWork` 使用联网约束和指数退避，启动/账号切换恢复当前账号任务；未关联资料导入的统一入口在事务提交后主动唤醒队列，保证晚于启动任务排空的手动导入也会上传。每条任务最多五次自动尝试。token/上传/complete 都在 DB 事务外；READY 可在重启后继续建立引用。最终同事务复核代次和当前封面、写入资源/URL/outbox，再刷新 manager；删除、恢复默认、切模板、歌曲自动封面或真正远端改封面使迟到结果失效。
 - 封面引用补写、重传与 seed 沿用最近真实整项编辑时钟，不用上传完成时间制造新编辑；同代次后续改名/简介更新该时钟，引用时重新读取最新元信息。编辑页只改名称/简介时沿用后台已完成的新封面，不能将打开页面时的旧本地图重新排队。同设备空 cover 快照回声保留当前代次本机 fallback；其他设备实际清空仍生效。
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
@@ -459,7 +459,9 @@
 
 ## 意见反馈（2026-11-29 重构）
 
-- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。`FeedbackActivity` 上报 `/api/feedback/v2`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
+- 图片通过 `/api/feedback/uploads` 获取对象存储凭证，上传后由 `/api/feedback/v3` 绑定图片会话。头像、账号歌单封面与云盘投稿申领上传凭证时携带 `uploadProtocol=2`，客户端按返回的 POST、PUT 或分片协议处理；云盘音频分片从 Content URI 读取区间。见[对象存储协议](../server/apidoc/storage/overview.md)。
+
+- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
 - 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；关闭不标已读），点「查看」跳记录页并标记已读；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。

@@ -19,6 +19,8 @@
 
 ## 管理功能约束
 
+- 「运行策略 → 对象存储」分别设置大文件和小文件的七牛/R2 供应商。发布、云盘及后台图片复用 `utils/storageUpload.ts` 的直传逻辑。PC 同批更新文件一次申请凭证，所有文件配齐并校验 latest.yml 后再激活。文件管理可按实际供应商筛选，新旧对象混合展示。
+
 - 菜单与页面结构（2026-11-29 起）采用三级：一级分组 → 二级子组 → 页面。顶层入口为「仪表盘 / 接口文档 / 任务中心」，一级分组为「用户与账号 / 内容与资源 / 运营与增长 / 数据与监测 / 系统与安全」。分组、子组与路由统一定义在 `src/router/adminRoutes.tsx`，菜单渲染在 `src/layouts/AdminLayout.tsx`，路由挂载在 `src/App.tsx`；新增页面必须同步三处。
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。

@@ -6,7 +6,7 @@
 
 ## 1. 创建投稿上传会话
 
-向服务端预登记本次投稿的音频文件及可选的封面、歌词文件，获取七牛私有直传凭证（Upload Token 和 Upload URL）。
+向服务端预登记本次投稿的音频文件及可选的封面、歌词文件，获取[对象存储上传凭证](../storage/overview.md#上传凭证和会话)。JSON 携带 `uploadProtocol: 2` 时按 Admin 策略选择供应商，旧调用继续获得七牛表单凭证。音频始终私有，封面和歌词新对象公开。
 
 - **Method**: `POST`
 - **Path**: `/api/cloud-music/submit/upload-sessions`
@@ -71,7 +71,7 @@
 
 ## 2. 预登记补充资产 (封面/歌词)
 
-若在上传过程中用户想要更换封面或补充歌词文件，可调用此接口重新获取指定资产的七牛直传凭证。
+若在上传过程中用户想要更换封面或补充歌词文件，可调用此接口重新获取指定资产的上传凭证。重新预登记时也可携带 `uploadProtocol: 2`。
 
 - **Method**: `POST`
 - **Path**: `/api/cloud-music/submit/:uuid/assets/:kind/reserve`
@@ -94,9 +94,9 @@
 
 ## 3. 确认资产上传完成并提取元数据
 
-客户端将文件直传至七牛云成功后调用此接口通知服务端。当 `kind === 'audio'` 时，服务端将自动提取音频 ID3 元数据（歌名、歌手、专辑、时长、内置封面），并返回解析后的最新 Track DTO。
+客户端直传对象或完成分片传输后调用此接口通知服务端。当 `kind === 'audio'` 时，服务端将自动提取音频 ID3 元数据（歌名、歌手、专辑、时长、内置封面），并返回解析后的最新 Track DTO。
 
-服务端用七牛对象大小确认上传完成，优先从配置的源站读取音频和封面，按实际读取字节数校验完整性。封面按文件内容识别 JPEG、PNG、WebP、GIF、BMP、AVIF，并同步七牛对象及文件记录的 MIME。歌词支持 LRC、TXT、KRC、YRC，确认阶段只登记资产，歌词内容在后台审核时读取。
+服务端按实际供应商合并分片、校验对象大小，并从受控地址有界读取音频和封面。封面按文件内容识别 JPEG、PNG、WebP、GIF、BMP、AVIF，并同步文件记录的 MIME。歌词支持 LRC、TXT、KRC、YRC，确认阶段只登记资产，歌词内容在后台审核时读取。
 
 - **Method**: `POST`
 - **Path**: `/api/cloud-music/submit/:uuid/assets/:kind/complete`

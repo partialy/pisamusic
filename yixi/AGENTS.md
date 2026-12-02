@@ -56,9 +56,9 @@
 
 - `src/components/setting/about/AboutSetting.vue` 负责桌面端关于内容，并嵌入设置页“关于”Tab；设置页 Tab 由 `/setting?tab=<name>` 驱动，右上角“设置 → 关于”和旧 `/about` 地址必须统一进入 `/setting?tab=about`，不得恢复独立关于页。当前版本通过 main 侧 `system:get-app-version` 读取 Electron `app.getVersion()`，服务端关于信息通过 `system:get-about-info` 请求 `/api/config/about`；renderer 不直接拼接或请求 server 地址。
 - 开发环境的“模拟检查更新”走 `updater:simulate-check`，只用于未打包运行时触发有更新提示，不影响正式 `electron-updater` 下载和安装流程。
-- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示。反馈提交走 `system:submit-feedback` → `POST /api/feedback/v2`，表单类型/字数/图片限制由 `system:get-feedback-form`（`GET /api/config/feedback-form`）下发，字段固定为「类型 / 描述 / 图片 / 备注」，已移除联系方式。
+- 用户协议、隐私政策和意见反馈入口固定放在关于页内；协议/隐私通过 main 侧 system IPC 拉取 `/api/config/service-agreement`、`/api/config/privacy-policy` 后以纯文本（保留换行）在弹窗展示。反馈提交走 `system:submit-feedback`，主进程直传图片后通过 `POST /api/feedback/v3` 提交，表单类型/字数/图片限制由 `system:get-feedback-form`（`GET /api/config/feedback-form`）下发，字段固定为「类型 / 描述 / 图片 / 备注」，已移除联系方式。
 - 反馈提交与记录查询都要求登录：`useFeedbackLoginGate` 在提交、顶栏入口与关于页记录入口统一用 `openAccountLogin()` 登录后继续原意图；main 侧 `requireFeedbackAuthorization()` 负责读取账号 token，renderer 不接触 baseURL/token。
-- 反馈图片由 renderer 读取为可序列化二进制后交给 main 侧组装 `FormData`，数量与单张大小按配置校验（默认 3 张 / 5MB），格式限定 JPEG/PNG/WebP；不要让 renderer 直接持有反馈接口 URL。
+- 反馈图片由 renderer 读取二进制，main 申请凭证并直传，按配置校验数量、大小及 JPEG/PNG/WebP 格式。头像、歌单封面和云盘投稿携带 `uploadProtocol=2`。R2 云盘 PUT 及分片在 main 侧获取签名并上传；应用自动更新使用 Server 托管 feed 时逐段发起单 Range。见[对象存储协议](../server/apidoc/storage/overview.md)。
 
 ## 歌曲/歌单详情与分享规则补充
 
