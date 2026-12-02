@@ -48,6 +48,9 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     /** 由 PlayerEngine 初始化后注入 */
     var exoPlayer: ExoPlayer? = null
 
+    /** 由 PlayerEngine 注入：对已准备好的目标索引执行 seek，抑制 onMediaItemTransition(SEEK) 重复刷新。 */
+    internal var performPreparedSeek: ((ExoPlayer, Int, Long) -> Unit)? = null
+
     private val _playList = MutableStateFlow<List<SongInfo>>(emptyList())
     val playList = _playList.asStateFlow()
 
@@ -289,7 +292,12 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 if (!autoPlay) player.pause()
                 _currentIndex.value = index
                 _currentSong.value = song
-                player.seekTo(index, 0L)
+                val preparedSeek = performPreparedSeek
+                if (preparedSeek != null) {
+                    preparedSeek(player, index, 0L)
+                } else {
+                    player.seekTo(index, 0L)
+                }
                 player.prepare()
                 if (autoPlay) player.play() else player.pause()
                 true
