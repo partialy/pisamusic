@@ -65,17 +65,7 @@ export function normalizePlayableTrackForCurrentAccount<T extends PlayableTrackP
   }
   const access = getCurrentQualityAccessLevel();
   const bootstrap = getCachedBootstrapSync();
-  // 若客户端未显式指定音质且为酷我/试运行源，则保留空 qualityKey 走自动选档策略
   const explicitKey = track.qualityKey?.trim() || "";
-  if (access === "vip" && !explicitKey && track.source !== "kg" && track.source !== "wy" && track.source !== "cloud") {
-    return {
-      ...track,
-      qualityKey: undefined,
-      quality: undefined,
-      br: undefined,
-      level: undefined,
-    };
-  }
   const canonicalKey = normalizeQualityKeyForAccess(track.source, explicitKey, access, bootstrap);
   if (!canonicalKey) throw new Error("当前音源暂无可用播放音质");
   const parsed = parseQualityKey(canonicalKey, bootstrap);

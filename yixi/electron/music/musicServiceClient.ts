@@ -196,7 +196,7 @@ export async function getQQStructuredLyrics(id: string, songExtra?: Record<strin
     });
     if (response?.code === 404 || response?.code === 501) return null;
     const data=unwrapMusicServiceData(response);
-    if(!data)throw new Error("QQ ??????");
+    if(!data)throw new Error("QQ 歌词响应无效");
     return data;
   } catch(error) {
     if ([404,501].includes((error as {status?:number})?.status??0)) return null;

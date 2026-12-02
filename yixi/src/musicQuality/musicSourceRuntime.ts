@@ -80,7 +80,11 @@ export type BootstrapMusicService = {
 };
 
 export type BootstrapConfigLike = {
-  playbackQuality?: { nonVipQualityCount?: number };
+  playbackQuality?: {
+    nonVipQualityCount?: number;
+    lowestQualityRouteEnabled?: boolean;
+    wyRealIp?: string;
+  };
   endpoints?: Record<string, string>;
   musicService?: BootstrapMusicService;
   musicSources?: BootstrapMusicSources;

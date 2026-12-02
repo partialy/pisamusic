@@ -41,7 +41,6 @@ import {
   normalizeMusicUrlParamsForCurrentAccount,
   normalizePlayableTrackForCurrentAccount,
   type CanonicalMusicUrlParams,
-  getCurrentQualityAccessLevel,
 } from "./qualityAccess";
 import type {
   DynamicCoverParams,
@@ -190,13 +189,17 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams, onQuali
   switch (params.source) {
     case "kg":
       return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" }, onQuality);
-    case "wy":
+    case "wy": {
+      const configuredRealIp = bootstrap?.playbackQuality?.wyRealIp;
+      const realIp = typeof configuredRealIp === "string" ? configuredRealIp.trim() : WY_PLAYBACK_REAL_IP;
+      const realIpParam: Record<string, string> = realIp ? { realIP: realIp } : {};
       return quality?.level
-        ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, ...(getCurrentQualityAccessLevel() === "vip" ? { realIP: WY_PLAYBACK_REAL_IP } : {}) }, onQuality)
-        : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), realIP: WY_PLAYBACK_REAL_IP }, onQuality);
+        ? requestPlaybackLink("/wy/song/url/v1", { id: params.id, level: quality.level, ...realIpParam }, onQuality)
+        : requestPlaybackLink("/wy/song/url", { id: params.id, br: String(quality?.br ?? 128000), ...realIpParam }, onQuality);
+    }
     case "kw":
       return {
-        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? null, { capability: "play", onQuality }),
+        url: await getMusicServiceUrl("kw", params.id, quality?.quality ?? "standard", { capability: "play", onQuality }),
       };
     default: {
       if (isTrialMusicSource(params.source)) {

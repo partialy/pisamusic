@@ -96,7 +96,10 @@ export class MediaCacheManager {
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
       const requestedKey = track.qualityKey;
       if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
-        await refreshUserPermissions();
+        const expectedByPolicy = normalizePlayableTrackForCurrentAccount(track).qualityKey;
+        if (!expectedByPolicy || normalizeQualityKeyForCompare(expectedByPolicy) !== normalizeQualityKeyForCompare(effectiveKey)) {
+          await refreshUserPermissions();
+        }
       }
       if (effectiveKey !== requestedKey) {
         track = { ...track, qualityKey: effectiveKey, quality: undefined, br: undefined, level: undefined };

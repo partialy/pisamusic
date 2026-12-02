@@ -31,9 +31,11 @@ import {
   type QualitySource,
 } from "@/utils/musicQuality";
 import {
+  getDefaultQualityKey,
   getQualityAccessLevel,
   isKnownQualityKey,
   isQualityKeyAllowed,
+  isSelectablePlaybackQualityKey,
   normalizeQualityKeyForAccess,
 } from "@/musicQuality/musicQualityPolicy";
 import { audioAnalyser } from "@/utils/audioAnalyser";
@@ -675,8 +677,8 @@ export const useAudioStore = defineStore("audio", () => {
       return false;
     }
     const access = currentAccessLevel();
-    if (!isQualityKeyAllowed(option.source, option.key, access, runtimeConfig.bootstrapSnapshot)) {
-      window.$message.warning("当前音质仅下载");
+    if (!isSelectablePlaybackQualityKey(option.source, option.key, access, runtimeConfig.bootstrapSnapshot)) {
+      window.$message.warning("当前音质不可用");
       return false;
     }
 
@@ -686,17 +688,27 @@ export const useAudioStore = defineStore("audio", () => {
     const previousUrl = song.url;
     loading.value = true;
     try {
+      const routedNonVip = runtimeConfig.lowestQualityRouteEnabled && access !== "vip" && option.source !== "cloud";
+      if (routedNonVip && currentEffectiveQualityKey.value === getPreferredQualityKey(option.source)) {
+        await setPreferredQualityKey(option.source, option.key);
+        window.$message.success(`已切换到 ${option.shortLabel}`);
+        return true;
+      }
       let effectiveKey: string | undefined;
       const nextUrl = await getPlayableUrlByMusicApi(song, option.key, key => { effectiveKey = key; });
       if (requestGeneration !== playRequestGeneration) return false;
       if (!nextUrl) throw new Error("play url is empty");
-      if (effectiveKey === option.key) await setPreferredQualityKey(option.source, option.key);
+      if (routedNonVip || effectiveKey === option.key) await setPreferredQualityKey(option.source, option.key);
       if (requestGeneration !== playRequestGeneration) return false;
+      if (routedNonVip && nextUrl === previousUrl) {
+        window.$message.success(`已切换到 ${option.shortLabel}`);
+        return true;
+      }
       const nextSong = { ...song, url: nextUrl };
       currentSong.value = nextSong;
       replaceSongInPlaylist(nextSong);
       initPlayer(nextUrl, { autoPlay: shouldResume, seek: position, qualityKey: effectiveKey });
-      if (effectiveKey !== option.key) { window.$message.info("播放音质已自动调整"); return false; }
+      if (!routedNonVip && effectiveKey !== option.key) { window.$message.info("播放音质已自动调整"); return false; }
       window.$message.success(`已切换到 ${option.shortLabel}`);
       return true;
     } catch (error) {
@@ -728,9 +740,18 @@ export const useAudioStore = defineStore("audio", () => {
     return normalizeQualityKeyForAccess(source, saved, access, runtimeConfig.bootstrapSnapshot, forDownload);
   };
 
+  const getDisplayQualityKey = (source?: Song["source"]) => {
+    if (!source || !isQualitySource(source)) return "";
+    const access = currentAccessLevel();
+    if (runtimeConfig.lowestQualityRouteEnabled && access !== "vip" && source !== "cloud") {
+      return qualityPreference.value[source] || getDefaultQualityKey(source, access, runtimeConfig.bootstrapSnapshot);
+    }
+    return currentEffectiveQualityKey.value || getPreferredQualityKey(source) || "";
+  };
+
   const setPreferredQualityKey = async (source: QualitySource, qualityKey: string) => {
     const access = currentAccessLevel();
-    if (!isQualityKeyAllowed(source, qualityKey, access, runtimeConfig.bootstrapSnapshot)) {
+    if (!isSelectablePlaybackQualityKey(source, qualityKey, access, runtimeConfig.bootstrapSnapshot)) {
       return;
     }
     const nextPreference: PlaybackQualityPreference = {
@@ -779,7 +800,7 @@ export const useAudioStore = defineStore("audio", () => {
     }
   };
 
-  watch(() => [currentAccessLevel(), runtimeConfig.nonVipQualityCount, runtimeConfig.musicSources], () => {
+  watch(() => [currentAccessLevel(), runtimeConfig.nonVipQualityCount, runtimeConfig.lowestQualityRouteEnabled, runtimeConfig.musicSources], () => {
     if (loading.value || policyRecoveryInFlight || isCurrentPlaybackQualityAllowed()) return;
     void recoverCurrentQuality(isPlaying.value || pendingStart);
   }, { deep: true });
@@ -1169,6 +1190,7 @@ export const useAudioStore = defineStore("audio", () => {
     switchPlayList,
     switchCurrentQuality,
     getPreferredQualityKey,
+    getDisplayQualityKey,
     setPreferredQualityKey,
     getCurrentIndex,
     removeFromPlaylist,

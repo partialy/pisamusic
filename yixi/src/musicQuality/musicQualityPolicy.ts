@@ -244,10 +244,40 @@ function resolveCatalogForSource(
   return forDownload ? legacy.filter((opt) => canQualityOptionDownload(source, opt)) : legacy;
 }
 
+export function isPlaybackLowestRouteEnabled(bootstrap?: BootstrapConfigLike | null): boolean {
+  return bootstrap?.playbackQuality?.lowestQualityRouteEnabled === true;
+}
+
+export function isPlaybackQualityUnlocked(
+  access: QualityAccessLevel,
+  bootstrap?: BootstrapConfigLike | null,
+): boolean {
+  if (access === "vip") return true;
+  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
+  if (typeof count === "number" && Number.isInteger(count) && count >= 5) return true;
+  return isPlaybackLowestRouteEnabled(bootstrap);
+}
+
+export function getLowestPlaybackOption(
+  source: QualitySource,
+  bootstrap?: BootstrapConfigLike | null,
+): MusicQualityOption | null {
+  const catalog = resolveCatalogForSource(source, bootstrap);
+  if (source === "cloud") return catalog[0] ?? null;
+  return catalog.find(opt => (source !== "wy" || opt.kind === "wy-level") && !(source === "soda" && opt.quality === "preview")) ?? null;
+}
+
 export function getAllowedPlaybackOptions(source: QualitySource, access: QualityAccessLevel, bootstrap?: BootstrapConfigLike | null): MusicQualityOption[] {
   const catalog = resolveCatalogForSource(source, bootstrap);
   if (access === "vip" || source === "cloud") return catalog;
+  if (isPlaybackLowestRouteEnabled(bootstrap)) {
+    const lowest = getLowestPlaybackOption(source, bootstrap);
+    return lowest ? [lowest] : [];
+  }
   const count = bootstrap?.playbackQuality?.nonVipQualityCount;
+  if (typeof count === "number" && Number.isInteger(count) && count >= 5) {
+    return catalog.filter(opt => !(source === "soda" && opt.quality === "preview"));
+  }
   const limit = typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
   return catalog.filter(opt => (source !== "wy" || opt.kind === "wy-level") && !(source === "soda" && opt.quality === "preview")).slice(0, limit);
 }
@@ -258,13 +288,27 @@ export function getVisibleQualityOptions(
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): QualityAccessOption[] {
-  const allowed = new Set(getAllowedPlaybackOptions(source, access, bootstrap).map(opt => opt.key));
+  const unlocked = forDownload || source === "cloud" || isPlaybackQualityUnlocked(access, bootstrap);
+  const allowed = unlocked ? null : new Set(getAllowedPlaybackOptions(source, access, bootstrap).map(opt => opt.key));
   return resolveCatalogForSource(source, bootstrap, forDownload)
     .filter(opt => forDownload || access === "vip" || source !== "soda" || opt.quality !== "preview")
     .map(opt => {
-      const enabled = forDownload || allowed.has(opt.key);
+      const enabled = unlocked || allowed!.has(opt.key);
       return { ...opt, enabled, loginRequired: false, unlockRequired: false, ...(!enabled ? { badge: "仅下载" as const } : {}) };
     });
+}
+
+export function isSelectablePlaybackQualityKey(
+  source: QualitySource,
+  qualityKey: string | null | undefined,
+  access: QualityAccessLevel,
+  bootstrap?: BootstrapConfigLike | null,
+): boolean {
+  if (!qualityKey) return false;
+  if (source === "cloud" || isPlaybackQualityUnlocked(access, bootstrap)) {
+    return getVisibleQualityOptions(source, access, bootstrap, false).some(opt => opt.key === qualityKey);
+  }
+  return getAllowedPlaybackOptions(source, access, bootstrap).some(opt => opt.key === qualityKey);
 }
 
 export function isKnownQualityKey(
@@ -313,7 +357,7 @@ export function getDefaultQualityKey(
         ?? options[0]?.key
         ?? "wy-br:128000";
     case "kw":
-      return options.find((opt) => opt.key === "kw:exhigh")?.key ?? options[0]?.key ?? "kw:exhigh";
+      return options.find((opt) => opt.key === "kw:standard")?.key ?? options[0]?.key ?? "kw:standard";
     case "qq":
       return options[0]?.key ?? "qq:standard";
     default:
@@ -328,9 +372,16 @@ export function normalizeQualityKeyForAccess(
   bootstrap?: BootstrapConfigLike | null,
   forDownload = false,
 ): string {
-  if (!forDownload && access !== "vip" && source === "wy" && requestedKey?.startsWith("wy-br:")) {
-    const br = Number(requestedKey.slice(6));
-    if (Number.isFinite(br) && br > 0) requestedKey = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
+  if (!forDownload && access !== "vip" && source !== "cloud") {
+    if (isPlaybackLowestRouteEnabled(bootstrap)) {
+      return getLowestPlaybackOption(source, bootstrap)?.key ?? "";
+    }
+    const count = bootstrap?.playbackQuality?.nonVipQualityCount;
+    const unlocked = typeof count === "number" && Number.isInteger(count) && count >= 5;
+    if (!unlocked && source === "wy" && requestedKey?.startsWith("wy-br:")) {
+      const br = Number(requestedKey.slice(6));
+      if (Number.isFinite(br) && br > 0) requestedKey = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
+    }
   }
   if (requestedKey && isQualityKeyAllowed(source, requestedKey, access, bootstrap, forDownload)) {
     return requestedKey;
