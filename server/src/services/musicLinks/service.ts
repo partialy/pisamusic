@@ -242,7 +242,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       });
     },op,(shared,joined)=>trace?.operation(shared,key,joined));
     const media = extractMediaUrl(source, result.response.body);
-    if (media && !trustedMusicMediaUrl(media, source, (await readStoredMusicSources(getAppDb()))?.linkCache?.mediaHosts ?? [])) {
+    if (media && !trustedMusicMediaUrl(media, source, policy.mediaHosts)) {
       throw new MusicLinkError(502, "音源返回未受信的媒体地址");
     }
     hit = result.hit;

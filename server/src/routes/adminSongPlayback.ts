@@ -1,14 +1,29 @@
 import { Router } from "express";
 import { configManager } from "../config/configManager";
-import { getPlaybackQualityPolicy, validNonVipQualityCount } from "../config/playbackQualityPolicy";
+import { getPlaybackQualityPolicy, validNonVipQualityCount, validWyRealIp } from "../config/playbackQualityPolicy";
 import { getGuestPlaybackPolicy } from "../services/songPlaybackService";
 import { fail, ok } from "../types/response";
 export const adminSongPlaybackRouter = Router();
 adminSongPlaybackRouter.get("/quality-policy", (_req, res) => res.json(ok(getPlaybackQualityPolicy())));
 adminSongPlaybackRouter.put("/quality-policy", async (req, res) => {
+  const current = getPlaybackQualityPolicy();
   const value: unknown = req.body?.nonVipQualityCount;
-  if (!validNonVipQualityCount(value)) return res.status(400).json(fail("播放音质数量必须为 1~4 的整数", 400));
-  await configManager.set("songPlayback.nonVipQualityCount", value);
+  if (!validNonVipQualityCount(value)) return res.status(400).json(fail("播放音质数量必须为 1~5 的整数", 400));
+  const rawRoute: unknown = req.body?.lowestQualityRouteEnabled;
+  if (rawRoute !== undefined && typeof rawRoute !== "boolean") {
+    return res.status(400).json(fail("全局最低档播放路由必须为布尔值", 400));
+  }
+  const rawRealIp: unknown = req.body?.wyRealIp;
+  if (rawRealIp !== undefined && !validWyRealIp(rawRealIp)) {
+    return res.status(400).json(fail("网易云 realIP 必须为合法 IPv4 地址或留空", 400));
+  }
+  const nextRoute = rawRoute !== undefined ? rawRoute : current.lowestQualityRouteEnabled;
+  const nextRealIp = rawRealIp !== undefined ? rawRealIp.trim() : current.wyRealIp;
+  await configManager.setMany([
+    { key: "songPlayback.nonVipQualityCount", value },
+    { key: "songPlayback.lowestQualityRouteEnabled", value: nextRoute },
+    { key: "songPlayback.wyRealIp", value: nextRealIp },
+  ]);
   return res.json(ok(getPlaybackQualityPolicy(), "播放音质策略已保存"));
 });
 adminSongPlaybackRouter.get("/policy", (_req, res) => res.json(ok(getGuestPlaybackPolicy())));

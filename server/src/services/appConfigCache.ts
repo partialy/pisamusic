@@ -14,6 +14,9 @@ export const DEFAULT_APP_CONFIG_CACHE_TTL_MS = 2000;
 export const APP_CONFIG_DERIVED_RUNTIME_KEYS: ReadonlySet<string> = new Set([
   "songDownload.standardBatchLimit",
   "songDownload.vipBatchLimits",
+  "songPlayback.nonVipQualityCount",
+  "songPlayback.lowestQualityRouteEnabled",
+  "songPlayback.wyRealIp",
 ]);
 
 function deepFreeze<T>(value: T): T {

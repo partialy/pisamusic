@@ -60,12 +60,16 @@ function linkRoute(variant?: LinkVariant) {
       const request = parseLinkRequest(source, wire[source === "kg" ? "hash" : "id"], wire[quality], quality, {
         realIp: wire.realIP, extra: wire.extra,
       });
-      trace.song(request.id, (source==='wy'?'wy-'+quality:source)+':'+request.value);
+      const requestedKey = request.value ? (source === "wy" ? "wy-" + quality : source) + ":" + request.value : null;
+      trace.song(request.id, requestedKey);
       trace.setStage('quality');
       const { bootstrap } = await readAppConfig();
       const effective = normalizePlaybackQuality(request, isPlaybackVip(identity.user),
-        getPlaybackQualityPolicy().nonVipQualityCount, bootstrap.musicSources?.qualities[source]);
-      trace.effective(effective.quality??null);
+        getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
+      if (effective.routedToLowest) {
+        trace.add("quality_route", { mode: "lowest", requested: requestedKey, effective: effective.quality ?? null });
+      }
+      trace.effective(effective.quality ?? null);
       trace.setStage('quota');
       const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request,'play',trace),trace);
       resultStatus=result.status>=200 && result.status<300 && Boolean(extractMediaUrl(source,result.body))?'success':'failed';
