@@ -1,7 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { mkdirSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import multer from "multer";
 import {
   insertFeedback,
@@ -16,47 +14,36 @@ import {
   readFeedbackFormConfig,
   type FeedbackFormConfig,
 } from "../services/feedbackFormConfigService";
+import { deleteFeedbackImage, FEEDBACK_IMAGE_PATH, finishFeedbackImage, prepareFeedbackImage, relayFeedbackImage } from "../services/feedbackImageService";
 import { fail, ok } from "../types/response";
 
 export const feedbackRouter = Router();
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const FEEDBACK_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const UPLOAD_DIR = path.resolve(process.cwd(), "uploads", "feedback");
 const MAX_MARK_READ_IDS = 200;
 
 /** 表单字段问题统一走 400，其余异常仍按 500 处理 */
 class FeedbackSubmitValidationError extends Error {}
-
-function extForMime(mime: string): string {
-  if (mime === "image/jpeg") return ".jpg";
-  if (mime === "image/png") return ".png";
-  if (mime === "image/webp") return ".webp";
-  return "";
-}
 
 function formatMegabytes(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return Number.isInteger(mb) ? `${mb}MB` : `${mb.toFixed(1)}MB`;
 }
 
-try {
-  mkdirSync(UPLOAD_DIR, { recursive: true });
-} catch {
-  /* ignore */
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (_req, file, cb) => {
-    const ext = extForMime(file.mimetype) || path.extname(file.originalname) || ".bin";
-    cb(null, `${randomUUID()}${ext}`);
-  },
-});
-
 type FeedbackFile = Express.Multer.File;
 
-function buildUpload(config: FeedbackFormConfig) {
+function buildUpload(config: FeedbackFormConfig, userId: string) {
+  const storage: multer.StorageEngine = {
+    _handleFile(_req, file, callback) {
+      void relayFeedbackImage(userId, file.stream, file.mimetype, config.maxImageBytes).then(
+        image => callback(null, { filename: image.id, size: image.size }), error => callback(error),
+      );
+    },
+    _removeFile(_req, file, callback) {
+      void deleteFeedbackImage(file.filename, userId).then(() => callback(null), error => callback(error));
+    },
+  };
   return multer({
     storage,
     limits: { fileSize: config.maxImageBytes, files: config.maxImages },
@@ -86,17 +73,6 @@ function handleMulterErr(err: unknown, res: Response, next: NextFunction, config
     return;
   }
   next(err);
-}
-
-/** 校验失败时清掉已落盘的临时图片，避免 uploads 目录堆积孤儿文件 */
-function cleanupUploadedFiles(files: FeedbackFile[]): void {
-  for (const file of files) {
-    try {
-      unlinkSync(file.path);
-    } catch {
-      /* ignore missing files */
-    }
-  }
 }
 
 function parseDeviceJson(raw: unknown): Record<string, unknown> {
@@ -164,12 +140,22 @@ function validateUploadedFiles(files: FeedbackFile[], config: FeedbackFormConfig
 async function saveFeedbackFromRequest(
   req: UserAuthedRequest,
   config: FeedbackFormConfig,
+  directUpload = false,
 ): Promise<{ id: string; createdAt: string }> {
   const fields = validateSubmitFields(req, config);
   const files = (req.files as FeedbackFile[] | undefined) ?? [];
   validateUploadedFiles(files, config);
 
   const { userId } = getUserAuth(req);
+  const imageFileIds: string[] = files.map(file => file.filename);
+  if (directUpload) {
+    const values: unknown = req.body?.imageSessionIds ?? [];
+    if (!Array.isArray(values) || values.length > config.maxImages || new Set(values).size !== values.length ||
+        values.some(id => typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id))) {
+      throw new FeedbackSubmitValidationError("反馈图片上传编号不合法");
+    }
+    for (const session of values) imageFileIds.push(await finishFeedbackImage(session, userId, config.maxImageBytes));
+  }
   const { device, deviceKind, deviceId } = await resolveSubmitDevice(req);
   const id = randomUUID();
   const createdAt = new Date().toISOString();
@@ -181,7 +167,8 @@ async function saveFeedbackFromRequest(
     remark: fields.remark,
     contact: null,
     device,
-    imagePaths: files.map((file) => path.posix.join("uploads", "feedback", file.filename)),
+    imagePaths: imageFileIds.map(id => FEEDBACK_IMAGE_PATH + id),
+    imageFileIds,
     userId,
     deviceKind,
     deviceId,
@@ -189,11 +176,11 @@ async function saveFeedbackFromRequest(
   return { id, createdAt };
 }
 
-/** v2 与旧路径共用同一套「读取配置 → 动态 multer → 落库」流程 */
+/** 旧客户端继续提交 multipart，由流式存储转发至对象存储。 */
 function createSubmitHandlers() {
   const readConfigAndUpload = async (req: UserAuthedRequest, res: Response, next: NextFunction) => {
     const config = await readFeedbackFormConfig();
-    buildUpload(config).array("images", config.maxImages)(req, res, (err) =>
+    buildUpload(config, getUserAuth(req).userId).array("images", config.maxImages)(req, res, (err) =>
       handleMulterErr(err, res, next, config),
     );
   };
@@ -204,7 +191,7 @@ function createSubmitHandlers() {
     try {
       return res.json(ok(await saveFeedbackFromRequest(req, config), "提交成功"));
     } catch (e) {
-      cleanupUploadedFiles(files);
+      await Promise.allSettled(files.map(file => deleteFeedbackImage(file.filename, getUserAuth(req).userId)));
       if (e instanceof FeedbackSubmitValidationError) {
         return res.status(400).json(fail(e.message, 400));
       }
@@ -260,6 +247,24 @@ feedbackRouter.get("/:id", requireUserJwt, async (req: UserAuthedRequest, res) =
   } catch (e) {
     const msg = e instanceof Error ? e.message : "查询反馈详情失败";
     return res.status(500).json(fail(msg, 500));
+  }
+});
+
+feedbackRouter.post("/uploads", requireUserJwt, async (req, res) => {
+  try {
+    const config = await readFeedbackFormConfig();
+    const ticket = await prepareFeedbackImage(getUserAuth(req).userId, Number(req.body?.fileSize), String(req.body?.mimeType ?? ""), config.maxImageBytes);
+    return res.json(ok(ticket));
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "生成反馈图片上传凭证失败", 400));
+  }
+});
+
+feedbackRouter.post("/v3", requireUserJwt, async (req, res) => {
+  try {
+    return res.json(ok(await saveFeedbackFromRequest(req, await readFeedbackFormConfig(), true), "提交成功"));
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "提交反馈失败", 400));
   }
 });
 

@@ -1,4 +1,5 @@
 import type { DbTransaction } from "../core/types";
+import type { StorageProvider } from "../../services/storage/types";
 import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 import {
@@ -55,7 +56,7 @@ export async function createReleaseUploadRecord(input: {
   id: string;
   platform: ReleasePlatform;
   version?: string;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -90,7 +91,7 @@ export async function createDesktopUpdateUploadRecord(input: {
   platform: "win32";
   arch: "x64";
   fileType: DesktopUpdateAssetType;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -202,6 +203,7 @@ export async function activateDesktopUpdateVersion(
     if (normalizedIds.length > 0 && assets.length !== normalizedIds.length) {
       throw new Error("部分 PC 自动更新文件不存在或已删除，请重新上传");
     }
+    if (new Set(assets.map(asset => asset.provider)).size > 1) throw new Error("同一次 PC 发布的更新文件必须使用同一存储供应商");
     const hasLatest = assets.some((asset) => asset.fileType === "latest-yml" && asset.fileName === "latest.yml");
     const hasInstaller = assets.some((asset) => asset.fileType === "installer");
     if (!hasLatest) throw new Error("缺少 latest.yml，请先上传 electron-builder 生成的 latest.yml");
@@ -251,6 +253,15 @@ export async function readActiveDesktopUpdateAsset(
     }
   }
   return null;
+}
+
+export async function readPublishedDesktopBlockmap(fileName: string, platform = "win32", arch = "x64"): Promise<DesktopUpdateAssetInfo | null> {
+  if (!fileName.toLowerCase().endsWith(".blockmap")) return null;
+  const row = await getAppDb().queryOne<FileRecordRow>(
+    "SELECT f.* FROM file_records f WHERE f.file_name=? AND f.platform=? AND f.asset_type='blockmap' AND f.status='uploaded' " +
+    "AND EXISTS (SELECT 1 FROM update_history h WHERE h.platform='desktop' AND h.version=f.version AND h.deleted_at IS NULL) " +
+    "ORDER BY f.created_at DESC LIMIT 1", [fileName, platform + "/" + arch]);
+  return desktopAssetFromRecord(mapFileRecord(row ?? undefined));
 }
 
 export async function findDesktopInstallerForVersion(version: string): Promise<ReleaseFileInfo | null> {

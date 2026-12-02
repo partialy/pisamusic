@@ -41,7 +41,7 @@ function boolToDb(value: boolean): number {
 export async function createAnnouncementImageFileRecord(input: {
   id: string;
   announcementId: string;
-  provider: "qiniu";
+  provider: import("../../services/storage/types").StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;

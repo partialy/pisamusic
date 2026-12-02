@@ -21,7 +21,8 @@ import {
 } from "../db/userStore";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { sendContactCode, sendEmailCode, verifyContactCode, verifyEmailCode, type ContactChannel, type ContactCodePurpose, type EmailCodePurpose } from "../services/emailCodeService";
-import { createAccountAvatarUploadToken, deleteAccountAvatarObject, isAccountAvatarObjectKey } from "../services/qiniuReleaseFiles";
+import { createAccountAvatarUploadToken } from "../services/qiniuReleaseFiles";
+import { prepareAccountAvatar, removeAccountAvatar, verifyAccountAvatar } from "../services/accountAvatarStorage";
 import { issueUserAuthToken, type UserAuthTokenResult } from "../services/userTokenService";
 import { requireAuthDevice } from "../middleware/authDeviceIdentity";
 import { getClientIp } from "../middleware/clientIp";
@@ -326,19 +327,15 @@ authRouter.get("/me", requireUserJwt, (req: UserAuthedRequest, res) => {
   return res.json(ok(getUserAuth(req).user));
 });
 
-authRouter.post("/avatar/upload-token", requireUserJwt, (req: UserAuthedRequest, res) => {
+authRouter.post("/avatar/upload-token", requireUserJwt, async (req: UserAuthedRequest, res) => {
   try {
     if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
     const auth = getUserAuth(req);
     const fileName = normalizeText(req.body.fileName, 255);
     const fileSize = Number(req.body.fileSize);
     const mimeType = normalizeText(req.body.mimeType, 64);
-    return res.json(ok(createAccountAvatarUploadToken({
-      userId: auth.userId,
-      fileName,
-      fileSize,
-      mimeType,
-    })));
+    const input = { userId: auth.userId, fileName, fileSize, mimeType };
+    return res.json(ok(req.body.uploadProtocol === 2 ? await prepareAccountAvatar(input) : createAccountAvatarUploadToken(input)));
   } catch (error) {
     handleError(res, error, "头像上传凭证获取失败");
   }
@@ -383,7 +380,7 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
     const current = (await readUserById(auth.userId));
     if (!current) return res.status(404).json(fail("用户不存在", 404));
 
-    const patch: { username?: string; email?: string; phone?: string; avatarKey?: string } = {};
+    const patch: { username?: string; email?: string; phone?: string; avatarKey?: string; avatarFileId?: string } = {};
     if ("username" in req.body) {
       const username = normalizeText(req.body.username, 32);
       const usernameError = validateUsername(username);
@@ -399,6 +396,8 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
         return res.status(400).json(fail("头像不存在或不属于当前账号", 400));
       }
       patch.avatarKey = avatarKey;
+      const avatarSession = normalizeText(req.body.avatarSessionId, 36);
+      if (avatarSession) patch.avatarFileId = await verifyAccountAvatar(current.id, avatarSession, avatarKey);
     }
 
     if ("email" in req.body) {
@@ -437,10 +436,12 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
       return res.json(ok(await issueToken(current), "资料未变化"));
     }
 
-    if ("avatarKey" in patch && patch.avatarKey !== current.avatarKey && isAccountAvatarObjectKey(current.id, current.avatarKey)) {
-      await deleteAccountAvatarObject(current.avatarKey);
+    const updated = await updateUserProfile(current.id, patch);
+    if (updated.avatarKey !== current.avatarKey) {
+      await removeAccountAvatar(current.id, current.avatarKey, current.avatar).catch(() => {
+        console.warn("[avatar] 原头像对象待清理", current.id);
+      });
     }
-    const updated = (await updateUserProfile(current.id, patch));
     return res.json(ok(await issueToken(updated), "资料已更新"));
   } catch (error) {
     handleError(res, error, "资料更新失败");

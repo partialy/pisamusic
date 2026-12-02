@@ -1,6 +1,10 @@
+import { getAdminAuth } from "../middleware/requireAdminJwt";
+import { deleteFeedbackImage, feedbackImageId } from "../services/feedbackImageService";
 import { Router } from "express";
 import {
   deleteAdminFeedback,
+  readFeedbackAttachmentPaths,
+  readFeedbackReplyFileIds,
   FEEDBACK_REPLY_MAX_IMAGES,
   FEEDBACK_STATUSES,
   FeedbackReplyError,
@@ -145,7 +149,7 @@ adminFeedbackRouter.post("/:id/reply-images/upload-token", async (req, res) => {
   }
   try {
     assertFeedbackReplyable(await readAdminFeedbackState(id));
-    return res.json(ok(createFeedbackReplyImageToken({ feedbackId: id, fileName, fileSize, mimeType }), "上传凭证已生成"));
+    return res.json(ok(await createFeedbackReplyImageToken({ feedbackId: id, fileName, fileSize, mimeType }, "admin:" + getAdminAuth(req).username), "上传凭证已生成"));
   } catch (error) {
     const message = error instanceof Error ? error.message : "生成回复图片上传凭证失败";
     return res.status(400).json(fail(message, 400));
@@ -173,7 +177,7 @@ adminFeedbackRouter.post("/:id/reply-images/complete", async (req, res) => {
       fileName,
       mimeType,
       fileSize,
-    });
+    }, "admin:" + getAdminAuth(req).username);
     return res.json(ok(record, "回复图片已登记"));
   } catch (error) {
     const message = error instanceof Error ? error.message : "登记回复图片失败";
@@ -185,9 +189,13 @@ adminFeedbackRouter.delete("/:id", async (req, res) => {
   const id = normalizeId(req.params.id);
   if (!id) return res.status(400).json(fail("无效的反馈 ID", 400));
   try {
+    for (const path of await readFeedbackAttachmentPaths(id)) {
+      const fileId = feedbackImageId(path);
+      if (fileId) await deleteFeedbackImage(fileId);
+    }
+    await deleteFeedbackReplyImages(id, await readFeedbackReplyFileIds(id), true);
     const result = (await deleteAdminFeedback(id));
     if (!result.deleted) return res.status(404).json(fail("反馈不存在", 404));
-    await deleteFeedbackReplyImages(id, result.replyFileIds);
     return res.json(ok(null, "反馈已删除"));
   } catch (error) {
     const message = error instanceof Error ? error.message : "删除反馈失败";

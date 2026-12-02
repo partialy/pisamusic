@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getAppDb } from "../appDb";
 import type { DbClient, DbTransaction } from "../core/types";
 import { mapFileRecord, parseFileReferences, serializeFileReferences, type FileRecordRow } from "./fileRecordStore";
+import { readStorageProvider, type StorageProvider } from "../../services/storage/types";
 import { FaqError, faqId } from "../../services/faqContent";
 
 type Meta = {faqId:string;phase:"uploading"|"ready"|"cleanup";tokenExpiresAt:number;confirmedAt?:number;leaseId?:string;leaseUntil?:number;nextAttemptAt?:number;attempts?:number;lastError?:string};
@@ -18,9 +19,9 @@ export async function lockFaqImage(db:DbTransaction,id:string,lock=true){
   if(!row)throw new FaqError("常见问题图片不存在",404);
   return row;
 }
-export async function reserveFaqImage(input:{id:string;faqId:string;bucket:string;key:string;expiresAt:number;fileName:string;mimeType:string;fileSize:number},db:DbClient=getAppDb()){
+export async function reserveFaqImage(input:{id:string;faqId:string;provider?:StorageProvider;bucket:string;key:string;expiresAt:number;fileName:string;mimeType:string;fileSize:number},db:DbClient=getAppDb()){
   await db.execute("INSERT INTO file_records(id,usage_type,owner_type,owner_user_id,owner_snapshot_json,platform,version,asset_type,provider,bucket,object_key,hash,file_name,mime_type,file_size,download_url,status,referenced_by,created_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    [input.id,"faq-image","system",null,snapshot({faqId:input.faqId,phase:"uploading",tokenExpiresAt:input.expiresAt}),"","","image","qiniu",input.bucket,input.key,"",input.fileName,input.mimeType,input.fileSize,"","pending","[]",Date.now(),null]);
+    [input.id,"faq-image","system",null,snapshot({faqId:input.faqId,phase:"uploading",tokenExpiresAt:input.expiresAt}),"","","image",input.provider??"qiniu",input.bucket,input.key,"",input.fileName,input.mimeType,input.fileSize,"","pending","[]",Date.now(),null]);
 }
 export async function readFaqUpload(id:string,owner:string,db:DbClient=getAppDb()){
   const row=await lockFaqImage(db,id,false),m=meta(row);
@@ -92,7 +93,7 @@ export async function claimFaqImageDeletion(id:string,now=Date.now(),db:DbClient
     if(m.phase==="ready"&&(m.confirmedAt??now)+DRAFT_TTL>now)return null;
     const leaseId=randomUUID();
     await tx.execute("UPDATE file_records SET status='pending',owner_snapshot_json=? WHERE id=?",[snapshot({...cleanupMeta(m,now),leaseId,leaseUntil:now+LEASE}),id]);
-    return {id,bucket:row.bucket,key:row.object_key,leaseId};
+    return {id,provider:readStorageProvider(row.provider),bucket:row.bucket,objectKey:row.object_key,leaseId};
   });
 }
 export async function finishFaqImageDeletion(id:string,leaseId:string,error?:string,db:DbClient=getAppDb()){

@@ -71,6 +71,7 @@ export type UpdateUserProfileInput = {
   email?: string;
   phone?: string | null;
   avatarKey?: string;
+  avatarFileId?: string;
 };
 
 export function isAccountAvatarKey(value: string): value is AccountAvatarKey {
@@ -179,7 +180,16 @@ export async function updateUserProfile(id: string, input: UpdateUserProfileInpu
     const nextUsername = input.username ?? current.username;
     const nextAvatarKey = normalizeAccountAvatarKey(id, input.avatarKey ?? current.avatarKey);
     const now = Date.now();
-    const nextAvatarUrl = accountAvatarUrl(id, nextAvatarKey, now);
+    let nextAvatarUrl: string;
+    if (input.avatarFileId) nextAvatarUrl = "/uploads/account-avatars/managed/" + input.avatarFileId;
+    else if (nextAvatarKey === current.avatarKey && current.avatar.startsWith("/uploads/account-avatars/managed/")) nextAvatarUrl = current.avatar;
+    else nextAvatarUrl = accountAvatarUrl(id, nextAvatarKey, now);
+    if (input.avatarFileId) {
+      const row = await db.queryOne<{ id: string }>("SELECT id FROM file_records WHERE id=? AND owner_user_id=? AND object_key=? AND usage_type='account-avatar' AND status IN ('pending','uploaded')",
+        [input.avatarFileId, id, nextAvatarKey]);
+      if (!row) throw new Error("头像文件无法使用");
+      await db.execute("UPDATE file_records SET status='uploaded' WHERE id=? AND status='pending'", [row.id]);
+    }
     await db.execute(
       `UPDATE users
        SET email = ?, phone = ?, username = ?, avatar_key = ?, avatar = ?, updated_at = ?
@@ -288,7 +298,8 @@ export async function applyVipGrantInTx(
 
 export function toPublicUser(user: UserRecord): PublicUser {
   const avatarKey = normalizeAccountAvatarKey(user.id, user.avatarKey);
-  const avatarUrl = accountAvatarUrl(user.id, avatarKey, user.updatedAt);
+  const avatarUrl = avatarKey !== "default" && /^\/uploads\/account-avatars\/managed\/[a-f0-9-]{36}$/.test(user.avatar)
+    ? user.avatar : accountAvatarUrl(user.id, avatarKey, user.updatedAt);
   return {
     id: user.id,
     email: user.email.endsWith("@phone.invalid") ? "" : user.email,

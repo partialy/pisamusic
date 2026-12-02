@@ -5,7 +5,9 @@ import { bumpCloudMusicCacheRevision } from "./cloudMusicCacheRevision";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 
-export type CloudMusicStatus = "temp" | "active" | "disabled" | "offline" | "pending_review" | "rejected" | "deleted";
+import { readStorageProvider, type StorageProvider } from "../services/storage/types";
+
+export type CloudMusicStatus = "temp" | "active" | "disabled" | "offline" | "pending_review" | "rejected" | "deleting" | "deleted";
 export type CloudMusicUploadState = "reserved" | "uploaded" | "processing" | "ready" | "failed";
 export type CloudMusicAssetKind = "audio" | "cover-uploaded" | "cover-extracted" | "lyrics";
 export type CloudMusicAssetState = "pending" | "uploaded" | "superseded" | "deleted";
@@ -53,6 +55,7 @@ export type CloudMusicAssetReserveInput = {
   assetId: string;
   fileRecordId: string;
   kind: CloudMusicAssetKind;
+  provider?: StorageProvider;
   bucket: string;
   objectKey: string;
   fileName: string;
@@ -78,7 +81,7 @@ export type CloudMusicSessionCreateInput = {
 };
 
 export type CloudMusicReservedAsset = CloudMusicAsset & {
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   fileName: string;
@@ -140,7 +143,7 @@ export type CloudMusicListResult = PaginatedListData<CloudMusicTrack>;
 
 export type CloudMusicStatusTransitionInput = {
   uuid: string;
-  status: Exclude<CloudMusicStatus, "deleted">;
+  status: Exclude<CloudMusicStatus, "deleted" | "deleting">;
   statusReason?: string;
   reviewedBy?: string;
   reviewedAt?: number | null;
@@ -184,6 +187,7 @@ type CloudMusicAssetRow = {
 };
 
 type ReservedAssetRow = CloudMusicAssetRow & {
+  provider: string;
   bucket: string;
   object_key: string;
   file_name: string;
@@ -229,9 +233,10 @@ async function readAssets(db: DatabaseSync, trackUuid: string, includeDeleted: b
 }
 
 async function mapTrack(db: DatabaseSync, row: CloudMusicTrackRow, includeDeleted = false): Promise<CloudMusicTrack> {
+  const deleting = row.status === "offline" && await db.queryOne("SELECT uuid FROM cloud_music_deletions WHERE uuid=?", [row.uuid]);
   return {
     uuid: row.uuid,
-    status: row.status as CloudMusicStatus,
+    status: deleting ? "deleting" : row.status as CloudMusicStatus,
     uploadState: row.upload_state as CloudMusicUploadState,
     statusReason: row.status_reason,
     title: row.title,
@@ -265,7 +270,7 @@ async function readTrackWithDb(db: DatabaseSync, uuid: string, includeDeleted = 
 async function reserveAssetWithDb(db: DatabaseSync, input: CloudMusicAssetReserveInput, now: number): Promise<CloudMusicReservedAsset> {
   if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0) throw new Error("网盘音乐资产声明大小不正确");
   if (!input.mimeType.trim()) throw new Error("网盘音乐资产 MIME 不能为空");
-  const track = (await db.queryOne("SELECT uuid FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL", [input.trackUuid])) as { uuid: string } | undefined;
+  const track = (await db.queryOne("SELECT uuid FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid)", [input.trackUuid])) as { uuid: string } | undefined;
   if (!track) throw new Error("网盘音乐曲目不存在");
 
   const ownerType = input.ownerType ?? "system";
@@ -276,19 +281,19 @@ async function reserveAssetWithDb(db: DatabaseSync, input: CloudMusicAssetReserv
       id, usage_type, owner_type, owner_user_id, owner_snapshot_json,
       platform, version, asset_type, provider, bucket, object_key, hash,
       file_name, mime_type, file_size, download_url, status, referenced_by, created_at, deleted_at
-    ) VALUES (?, 'cloud-music', ?, ?, ?, 'server', '', ?, 'qiniu', ?, ?, '', ?, ?, ?, '', 'pending', ?, ?, NULL)`, [input.fileRecordId, ownerType, ownerUserId, ownerSnapshotJson, input.kind, input.bucket, input.objectKey, input.fileName, input.mimeType, input.fileSize, JSON.stringify([{ type: "cloud-music", id: input.trackUuid }]), now]));
+    ) VALUES (?, 'cloud-music', ?, ?, ?, 'server', '', ?, ?, ?, ?, '', ?, ?, ?, '', 'pending', ?, ?, NULL)`, [input.fileRecordId, ownerType, ownerUserId, ownerSnapshotJson, input.kind, input.provider ?? "qiniu", input.bucket, input.objectKey, input.fileName, input.mimeType, input.fileSize, JSON.stringify([{ type: "cloud-music", id: input.trackUuid }]), now]));
   (await db.execute(`INSERT INTO cloud_music_assets (
       id, track_uuid, file_record_id, kind, state, is_current, created_at, updated_at, deleted_at
     ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL)`, [input.assetId, input.trackUuid, input.fileRecordId, input.kind, now, now]));
 
-  const row = (await db.queryOne(`SELECT a.*, f.bucket, f.object_key, f.file_name, f.mime_type, f.file_size
+  const row = (await db.queryOne(`SELECT a.*, f.provider, f.bucket, f.object_key, f.file_name, f.mime_type, f.file_size
      FROM cloud_music_assets a
      JOIN file_records f ON f.id = a.file_record_id
      WHERE a.id = ?`, [input.assetId])) as ReservedAssetRow | undefined;
   if (!row) throw new Error("网盘音乐资产预登记失败");
   return {
     ...mapAsset(row),
-    provider: "qiniu",
+    provider: readStorageProvider(row.provider),
     bucket: row.bucket,
     objectKey: row.object_key,
     fileName: row.file_name,
@@ -336,7 +341,7 @@ async function updateDraftWithDb(db: DatabaseSync, uuid: string, input: CloudMus
   if (assignments.length === 0) return;
   assignments.push("updated_at = ?");
   values.push(now, uuid);
-  (await db.execute(`UPDATE cloud_music_tracks SET ${assignments.join(", ")} WHERE uuid = ? AND deleted_at IS NULL`, [...values]));
+  (await db.execute(`UPDATE cloud_music_tracks SET ${assignments.join(", ")} WHERE uuid = ? AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid)`, [...values]));
 }
 
 function assertUploadTransition(current: CloudMusicUploadState, next: Exclude<CloudMusicUploadState, "reserved">): void {
@@ -432,7 +437,7 @@ export async function confirmCloudMusicAsset(input: CloudMusicAssetConfirmInput)
     const now = Date.now();
     const asset = (await db.queryOne(`SELECT * FROM cloud_music_assets WHERE file_record_id = ? AND deleted_at IS NULL`, [input.fileRecordId])) as CloudMusicAssetRow | undefined;
     if (!asset) throw new Error("网盘音乐资产不存在");
-    const trackRow = (await db.queryOne(`SELECT upload_state FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL`, [asset.track_uuid])) as { upload_state: CloudMusicUploadState } | undefined;
+    const trackRow = (await db.queryOne(`SELECT upload_state FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid)`, [asset.track_uuid])) as { upload_state: CloudMusicUploadState } | undefined;
     if (!trackRow) throw new Error("网盘音乐曲目不存在");
     const nextUploadState = asset.kind === "audio"
       ? input.uploadState ?? "uploaded"
@@ -469,7 +474,7 @@ export async function readCloudMusicTrack(uuid: string, includeDeleted = false):
 }
 
 export async function readCloudMusicReservedAsset(fileRecordId: string): Promise<CloudMusicReservedAsset | null> {
-  const row = (await getAppDb().queryOne(`SELECT a.*, f.bucket, f.object_key, f.file_name, f.mime_type, f.file_size
+  const row = (await getAppDb().queryOne(`SELECT a.*, f.provider, f.bucket, f.object_key, f.file_name, f.mime_type, f.file_size
      FROM cloud_music_assets a
      JOIN cloud_music_tracks t ON t.uuid = a.track_uuid
      JOIN file_records f ON f.id = a.file_record_id
@@ -482,7 +487,7 @@ export async function readCloudMusicReservedAsset(fileRecordId: string): Promise
   if (!row) return null;
   return {
     ...mapAsset(row),
-    provider: "qiniu",
+    provider: readStorageProvider(row.provider),
     bucket: row.bucket,
     objectKey: row.object_key,
     fileName: row.file_name,
@@ -509,7 +514,10 @@ async function queryTracks(input: CloudMusicListInput, visibleOnly: boolean): Pr
       ? []
       : Array.isArray(input.status) ? input.status : [input.status];
     if (statuses.length > 0) {
-      where.push(`status IN (${statuses.map(() => "?").join(",")})`);
+      const statusColumn = statuses.includes("offline") || statuses.includes("deleting")
+        ? "(CASE WHEN status='offline' AND EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid) THEN 'deleting' ELSE status END)"
+        : "status";
+      where.push(statusColumn + " IN (" + statuses.map(() => "?").join(",") + ")");
       params.push(...statuses);
     }
     if (!input.includeDeleted) where.push("deleted_at IS NULL");
@@ -609,7 +617,7 @@ export async function transitionCloudMusicStatus(input: CloudMusicStatusTransiti
   const db = getAppDb();
   return (await runInTransaction(db, async () => {
     const now = Date.now();
-    const existing = (await db.queryOne(`SELECT upload_state FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL`, [input.uuid])) as { upload_state: CloudMusicUploadState } | undefined;
+    const existing = (await db.queryOne(`SELECT upload_state FROM cloud_music_tracks WHERE uuid = ? AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid)`, [input.uuid])) as { upload_state: CloudMusicUploadState } | undefined;
     if (!existing) return null;
     if (input.status === "active" || input.status === "disabled") {
       const readyAudio = (await db.queryOne(`SELECT 1 AS ready
@@ -632,7 +640,7 @@ export async function transitionCloudMusicStatus(input: CloudMusicStatusTransiti
       : input.reviewedAt;
     (await db.execute(`UPDATE cloud_music_tracks
        SET status = ?, status_reason = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
-       WHERE uuid = ? AND deleted_at IS NULL`, [input.status, input.statusReason ?? "", input.reviewedBy ?? "", reviewedAt, now, input.uuid]));
+       WHERE uuid = ? AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM cloud_music_deletions d WHERE d.uuid=cloud_music_tracks.uuid)`, [input.status, input.statusReason ?? "", input.reviewedBy ?? "", reviewedAt, now, input.uuid]));
     await bumpCloudMusicCacheRevision(db);
     return (await readTrackWithDb(db, input.uuid));
   }));
@@ -644,6 +652,39 @@ export async function listStaleTempTracks(olderThan: number, limit: number): Pro
      WHERE status = 'temp' AND deleted_at IS NULL AND created_at < ?
      ORDER BY created_at ASC LIMIT ?`, [olderThan, Math.min(500, Math.max(1, Math.trunc(limit)))])) as CloudMusicTrackRow[];
   return Promise.all(rows.map(async (row) => (await mapTrack(db, row))));
+}
+
+export async function beginCloudMusicDeletion(uuid: string): Promise<CloudMusicTrack | null> {
+  const db = getAppDb();
+  return db.transaction(async tx => {
+    const now = Date.now();
+    const result = await tx.execute("UPDATE cloud_music_tracks SET status='offline',updated_at=? WHERE uuid=? AND deleted_at IS NULL", [now, uuid]);
+    if (result.affectedRows) {
+      await tx.execute(tx.dialect === "mysql" ?
+        "INSERT INTO cloud_music_deletions(uuid,created_at) VALUES (?,?) ON DUPLICATE KEY UPDATE uuid=uuid" :
+        "INSERT OR IGNORE INTO cloud_music_deletions(uuid,created_at) VALUES (?,?)", [uuid, now]);
+      await bumpCloudMusicCacheRevision(tx);
+    }
+    return readTrackWithDb(db, uuid, true);
+  });
+}
+
+export async function claimCloudMusicDeletion(uuid: string, now: number) {
+  const lease = now + 10 * 60_000;
+  const result = await getAppDb().execute("UPDATE cloud_music_deletions SET lease_until=? WHERE uuid=? AND lease_until<=?", [lease, uuid, now]);
+  return result.affectedRows ? lease : null;
+}
+
+export async function releaseCloudMusicDeletion(uuid: string, lease: number) {
+  await getAppDb().execute("UPDATE cloud_music_deletions SET lease_until=0 WHERE uuid=? AND lease_until=?", [uuid, lease]);
+}
+
+export function pendingCloudMusicDeletions(now: number) {
+  return getAppDb().query<{ uuid: string }>("SELECT uuid FROM cloud_music_deletions WHERE lease_until<=? ORDER BY created_at LIMIT 20", [now]);
+}
+
+export async function markCloudMusicObjectDeleted(id: string, now: number): Promise<void> {
+  await getAppDb().execute("UPDATE file_records SET status='deleted',deleted_at=? WHERE id=? AND status<>'deleted'", [now, id]);
 }
 
 export async function markCloudMusicDeleted(uuid: string, deletedAt: number): Promise<CloudMusicTrack | null> {
@@ -660,6 +701,7 @@ export async function markCloudMusicDeleted(uuid: string, deletedAt: number): Pr
     (await db.execute(`UPDATE file_records
        SET status = 'deleted', referenced_by = '[]', deleted_at = ?
        WHERE id IN (SELECT file_record_id FROM cloud_music_assets WHERE track_uuid = ?)`, [deletedAt, uuid]));
+    await db.execute("DELETE FROM cloud_music_deletions WHERE uuid=?", [uuid]);
     if (existing.status === "active" || existing.status === "disabled") await bumpCloudMusicCacheRevision(db);
     return (await readTrackWithDb(db, uuid, true));
   }));

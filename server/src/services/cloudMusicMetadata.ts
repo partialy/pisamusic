@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { r2Endpoint } from "../config/storageEnvironment";
 import path from "node:path";
 import {
   CLOUD_MUSIC_DEFAULT_COVER_PATH,
@@ -10,8 +8,6 @@ import {
   requireCloudMusicAssetExtension,
   type CloudMusicCoverMimeType,
 } from "./cloudMusicAssets";
-
-const TEMP_DIRECTORY = path.join(os.tmpdir(), "pisamusic-cloud-music");
 
 export type MetadataExtractInput = {
   signedUrl: string;
@@ -46,14 +42,9 @@ function requireExpectedSize(expectedSize: number, maxSize: number): void {
   if (expectedSize > maxSize) throw new Error("临时下载文件超过大小限制");
 }
 
-function safeTempExtension(fileName: string): string {
-  const ext = path.extname(fileName).toLowerCase();
-  return /^\.[a-z0-9]{1,10}$/.test(ext) ? ext : ".bin";
-}
-
-function configuredQiniuDownloadHosts(): Set<string> {
+function configuredDownloadHosts(): Set<string> {
   const hosts = new Set<string>();
-  for (const name of ["QINIU_DOMAIN", "QINIU_DOMAIN_CDN"] as const) {
+  for (const name of ["QINIU_DOMAIN", "QINIU_DOMAIN_CDN", "QINIU_PUBLIC_IMAGE_DOMAIN", "QINIU_PUBLIC_IMAGE_DOMAIN_CDN", "R2_PUBLIC_FILE_DOMAIN"] as const) {
     const raw = String(process.env[name] ?? "").trim();
     if (!raw) continue;
     const candidate = raw.startsWith("//") ? `https:${raw}` : /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -61,14 +52,18 @@ function configuredQiniuDownloadHosts(): Set<string> {
     try {
       configured = new URL(candidate);
     } catch {
-      throw new Error(`七牛下载域名配置无效：${name}`);
+      throw new Error(`对象下载域名配置无效：${name}`);
     }
     if (configured.protocol !== "https:" || !configured.host || configured.username || configured.password) {
-      throw new Error(`七牛下载域名配置无效：${name} 必须是不含认证信息的 HTTPS 地址`);
+      throw new Error(`对象下载域名配置无效：${name} 必须是不含认证信息的 HTTPS 地址`);
     }
     hosts.add(configured.host.toLowerCase());
   }
-  if (hosts.size === 0) throw new Error("缺少七牛下载域名配置：QINIU_DOMAIN 或 QINIU_DOMAIN_CDN");
+  if (process.env.R2_ACCOUNT_ID || process.env.R2_ENDPOINT) {
+    try { hosts.add(new URL(r2Endpoint()).host.toLowerCase()); }
+    catch { /* 未启用的 R2 配置不影响七牛历史对象读取 */ }
+  }
+  if (hosts.size === 0) throw new Error("缺少对象下载域名配置");
   return hosts;
 }
 
@@ -77,11 +72,11 @@ export function validateCloudMusicSignedUrl(signedUrl: string): string {
   try {
     url = new URL(signedUrl);
   } catch {
-    throw new Error("七牛临时下载 URL 无效");
+    throw new Error("对象临时下载 URL 无效");
   }
-  if (url.protocol !== "https:") throw new Error("七牛临时下载 URL 仅允许 HTTPS");
-  if (!url.host || url.username || url.password) throw new Error("七牛临时下载 URL 不允许认证信息");
-  if (!configuredQiniuDownloadHosts().has(url.host.toLowerCase())) throw new Error("七牛临时下载 URL host 不在配置白名单");
+  if (url.protocol !== "https:") throw new Error("对象临时下载 URL 仅允许 HTTPS");
+  if (!url.host || url.username || url.password) throw new Error("对象临时下载 URL 不允许认证信息");
+  if (!configuredDownloadHosts().has(url.host.toLowerCase())) throw new Error("对象临时下载 URL host 不在配置白名单");
   return url.toString();
 }
 
@@ -120,23 +115,33 @@ export async function readCloudMusicDownload(
   }
 }
 
-async function withDownloadedTempFile<T>(
-  input: MetadataExtractInput,
-  maxSize: number,
-  reader: (tempPath: string) => Promise<T>,
-): Promise<T> {
-  await mkdir(TEMP_DIRECTORY, { recursive: true });
-  const tempPath = path.join(TEMP_DIRECTORY, `${randomUUID()}${safeTempExtension(input.fileName)}`);
-  const fileHandle = await open(tempPath, "wx");
+async function parseCloudAudio(input: MetadataExtractInput, maxSize: number) {
+  requireExpectedSize(input.expectedSize, maxSize);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 300_000);
   try {
-    try {
-      await readCloudMusicDownload(input, maxSize, (chunk) => fileHandle.writeFile(chunk), 300_000);
-    } finally {
-      await fileHandle.close();
-    }
-    return await reader(tempPath);
+    const response = await fetch(validateCloudMusicSignedUrl(input.signedUrl), {
+      signal: controller.signal, redirect: "error", headers: { "Accept-Encoding": "identity" },
+    });
+    if (!response.ok || !response.body) throw new Error("读取音频失败：HTTP " + response.status);
+    const contentLength = response.headers.get("content-length");
+    if (contentLength !== null && Number(contentLength) !== input.expectedSize) throw new Error("音频大小与预登记不一致");
+    let received = 0;
+    const reader = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, output) {
+        received += chunk.byteLength;
+        if (received > input.expectedSize) throw new Error("音频累计字节超过限制");
+        output.enqueue(chunk);
+      },
+      flush() {
+        if (received !== input.expectedSize) throw new Error("音频累计字节与预期不一致");
+      },
+    }));
+    const { parseWebStream } = await import("music-metadata");
+    return await parseWebStream(reader, { path: input.fileName, size: input.expectedSize }, { duration: true });
   } finally {
-    await rm(tempPath, { force: true }).catch(() => undefined);
+    clearTimeout(timer);
+    controller.abort();
   }
 }
 
@@ -160,9 +165,8 @@ export async function extractCloudMusicMetadata(input: MetadataExtractInput): Pr
   requireCloudMusicAssetExtension("audio", input.fileName);
   const audioMaxBytes = getCloudMusicAudioMaxBytes();
   const coverMaxBytes = getCloudMusicCoverMaxBytes();
-  return (await withDownloadedTempFile(input, audioMaxBytes, async (tempPath) => {
-    const { parseFile } = await import("music-metadata");
-    const parsed = await parseFile(tempPath, { duration: true });
+  const parsed = await parseCloudAudio(input, audioMaxBytes);
+  {
     const { common, format } = parsed;
     const ext = path.extname(input.fileName);
     const artists = common.artists
@@ -220,14 +224,17 @@ export async function extractCloudMusicMetadata(input: MetadataExtractInput): Pr
       warnings,
       embeddedCover,
     };
-  }));
+  }
 }
 
 export async function readCloudMusicCoverMimeType(input: MetadataExtractInput): Promise<CloudMusicCoverMimeType> {
-  return (await withDownloadedTempFile(input, getCloudMusicCoverMaxBytes(), async (tempPath) => {
-    const data = await readFile(tempPath);
-    const mimeType = detectCoverMimeType(data);
-    if (!mimeType) throw new Error("无法识别封面图片，支持 JPEG、PNG、WebP、GIF、BMP、AVIF");
-    return mimeType;
-  }));
+  const header = Buffer.alloc(Math.min(input.expectedSize, 32));
+  let length = 0;
+  await readCloudMusicDownload(input, getCloudMusicCoverMaxBytes(), chunk => {
+    const copy = Math.min(header.length - length, chunk.byteLength);
+    if (copy > 0) { header.set(chunk.subarray(0, copy), length); length += copy; }
+  }, 30_000);
+  const mimeType = detectCoverMimeType(header);
+  if (!mimeType) throw new Error("无法识别封面图片，支持 JPEG、PNG、WebP、GIF、BMP、AVIF");
+  return mimeType;
 }

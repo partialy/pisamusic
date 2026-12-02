@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
+import { getAdminAuth } from "../../middleware/requireAdminJwt";
+import { validateDesktopUpdateManifest } from "../../services/storage/desktopUpdateValidation";
+import { completeDesktopUpload, completeReleaseUpload, prepareDesktopUpload, prepareDesktopUploadBatch, prepareReleaseUpload } from "../../services/storage/releaseUploads";
 import {
   type DesktopUpdateAssetType,
   type ReleaseInfo,
   type ReleasePlatform,
   activateDesktopUpdateVersion,
-  createDesktopUpdateUploadRecord,
-  createReleaseUploadRecord,
   publishUpdate,
   readDesktopUpdateAssets,
   updatePublishedUpdate,
@@ -22,8 +23,6 @@ import {
   previewManagedUpdateHistoryDeletion,
 } from "../../services/fileManagementService";
 import {
-  createDesktopUpdateUploadToken,
-  createQiniuUploadToken,
   validateDesktopUpdateAsset,
   validateReleaseFile,
 } from "../../services/qiniuReleaseFiles";
@@ -257,11 +256,11 @@ adminUpdatesRouter.get("/update-history/export", async (req, res) => {
   }
 });
 
-adminUpdatesRouter.post("/release-files/upload-token", (req, res) => {
+adminUpdatesRouter.post("/release-files/upload-token", async (req, res) => {
   try {
     const payload = normalizeUploadTokenPayload(req.body);
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
-    return res.json(ok(createQiniuUploadToken(payload.value), "上传凭证已生成"));
+    return res.json(ok(await prepareReleaseUpload("admin:" + getAdminAuth(req).username, payload.value), "上传凭证已生成"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "生成上传凭证失败";
     return res.status(500).json(fail(message, 500));
@@ -272,18 +271,7 @@ adminUpdatesRouter.post("/release-files/complete", async (req, res) => {
   try {
     const payload = normalizeUploadCompletePayload(req.body);
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
-    const file = await createReleaseUploadRecord({
-      id: randomUUID(),
-      platform: payload.value.platform,
-      version: payload.value.version,
-      provider: "qiniu",
-      bucket: payload.value.bucket,
-      objectKey: payload.value.key,
-      hash: payload.value.hash,
-      fileName: payload.value.fileName,
-      mimeType: payload.value.mimeType,
-      fileSize: payload.value.fileSize,
-    });
+    const file = await completeReleaseUpload("admin:" + getAdminAuth(req).username, String(req.body?.sessionId ?? ""), payload.value);
     return res.json(ok(file, "安装包已登记"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "登记安装包失败";
@@ -291,14 +279,33 @@ adminUpdatesRouter.post("/release-files/complete", async (req, res) => {
   }
 });
 
-adminUpdatesRouter.post("/desktop-updates/upload-token", (req, res) => {
+adminUpdatesRouter.post("/desktop-updates/upload-token", async (req, res) => {
   try {
     const payload = normalizeDesktopUpdateUploadTokenPayload(req.body);
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
-    return res.json(ok(createDesktopUpdateUploadToken(payload.value), "自动更新上传凭证已生成"));
+    return res.json(ok(await prepareDesktopUpload("admin:" + getAdminAuth(req).username, payload.value), "自动更新上传凭证已生成"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "生成自动更新上传凭证失败";
     return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminUpdatesRouter.post("/desktop-updates/upload-tokens", async (req, res) => {
+  try {
+    const files: unknown = req.body?.files;
+    if (!Array.isArray(files) || files.length < 1 || files.length > 3) return res.status(400).json(fail("请选择 1 至 3 个更新文件", 400));
+    const declarations = files.map(file => normalizeDesktopUpdateUploadTokenPayload({ ...(isRecord(file) ? file : {}), version: req.body.version }));
+    const valid = declarations.filter(item => item.ok).map(item => item.value);
+    if (valid.length !== files.length || new Set(valid.map(item => item.fileType)).size !== files.length) {
+      return res.status(400).json(fail("更新文件无效或类型重复", 400));
+    }
+    const existingIds: unknown = req.body?.existingIds ?? [];
+    if (!Array.isArray(existingIds) || existingIds.length > 3 || existingIds.some(id => typeof id !== "string" || !/^[a-z0-9-]{1,128}$/i.test(id))) {
+      return res.status(400).json(fail("更新文件编号无效", 400));
+    }
+    return res.json(ok(await prepareDesktopUploadBatch("admin:" + getAdminAuth(req).username, valid, existingIds)));
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "生成自动更新凭证失败", 400));
   }
 });
 
@@ -306,20 +313,7 @@ adminUpdatesRouter.post("/desktop-updates/complete", async (req, res) => {
   try {
     const payload = normalizeDesktopUpdateCompletePayload(req.body);
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
-    const asset = await createDesktopUpdateUploadRecord({
-      id: randomUUID(),
-      version: payload.value.version,
-      platform: payload.value.platform,
-      arch: payload.value.arch,
-      fileType: payload.value.fileType,
-      provider: "qiniu",
-      bucket: payload.value.bucket,
-      objectKey: payload.value.key,
-      hash: payload.value.hash,
-      fileName: payload.value.fileName,
-      mimeType: payload.value.mimeType,
-      fileSize: payload.value.fileSize,
-    });
+    const asset = await completeDesktopUpload("admin:" + getAdminAuth(req).username, String(req.body?.sessionId ?? ""), payload.value);
     return res.json(ok(asset, "自动更新文件已登记"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "登记自动更新文件失败";
@@ -343,6 +337,7 @@ adminUpdatesRouter.post("/desktop-updates/activate", async (req, res) => {
   try {
     const payload = normalizeDesktopUpdateActivatePayload(req.body);
     if (!payload.ok) return res.status(400).json(fail(payload.msg, 400));
+    await validateDesktopUpdateManifest(payload.value);
     const assets = await activateDesktopUpdateVersion(
       payload.value.version,
       payload.value.platform,

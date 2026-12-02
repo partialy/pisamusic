@@ -15,6 +15,8 @@ const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "sidebar-menu-icon",
   "playlist-cover",
   "feedback-reply-image",
+  "feedback-image",
+  "account-avatar",
   "faq-image",
 ];
 
@@ -26,6 +28,7 @@ adminFilesRouter.get("/", async (req, res) => {
   try {
     const status = String(req.query.status ?? "uploaded");
     const usageType = String(req.query.usageType ?? "all");
+    const provider = req.query.provider;
     const platform = String(req.query.platform ?? "");
     const version = String(req.query.version ?? "");
     const keyword = String(req.query.keyword ?? "");
@@ -36,6 +39,7 @@ adminFilesRouter.get("/", async (req, res) => {
         await listFileRecords({
           status: status === "deleted" || status === "pending" || status === "all" ? status : "uploaded",
           usageType: normalizeUsageType(usageType),
+          provider: provider === "r2" || provider === "qiniu" ? provider : undefined,
           platform,
           version,
           keyword,

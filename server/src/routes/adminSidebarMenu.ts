@@ -1,3 +1,4 @@
+import { getAdminAuth } from "../middleware/requireAdminJwt";
 import { Router } from "express";
 import {
   completeSidebarMenuIcon,
@@ -27,7 +28,7 @@ adminSidebarMenuRouter.put("/", async (req, res) => {
 
 adminSidebarMenuRouter.post("/icon/upload-token", async (req, res) => {
   try {
-    return res.json(ok(await createSidebarMenuIconToken(req.body)));
+    return res.json(ok(await createSidebarMenuIconToken(req.body, "admin:" + getAdminAuth(req).username)));
   } catch (e) {
     return res.status(400).json(fail(e instanceof Error ? e.message : "创建图标上传凭证失败", 400));
   }
@@ -35,7 +36,7 @@ adminSidebarMenuRouter.post("/icon/upload-token", async (req, res) => {
 
 adminSidebarMenuRouter.post("/icon/complete", async (req, res) => {
   try {
-    return res.json(ok(await completeSidebarMenuIcon(req.body)));
+    return res.json(ok(await completeSidebarMenuIcon(req.body, "admin:" + getAdminAuth(req).username)));
   } catch (e) {
     return res.status(400).json(fail(e instanceof Error ? e.message : "核验图标失败", 400));
   }

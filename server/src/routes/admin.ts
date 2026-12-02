@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { configManager } from "../config/configManager";
 import { readInstallation } from "../db/installationStore";
 import { readAdminUser } from "../db/configStore";
-import { getAdminJwtSecret, requireAdminJwt } from "../middleware/requireAdminJwt";
+import { getAdminAuth, getAdminJwtSecret, requireAdminJwt } from "../middleware/requireAdminJwt";
 import { fail, ok } from "../types/response";
 
 import { adminAppShareRouter } from "./adminAppShare";
@@ -37,6 +37,7 @@ import { adminMusicSourcesRouter } from "./admin/adminMusicSourcesRouter";
 import { adminScheduledTasksRouter } from "./admin/adminScheduledTasksRouter";
 import { adminMusicCredentialsRouter } from "./admin/adminMusicCredentialsRouter";
 import { adminSystemRouter } from "./admin/adminSystemRouter";
+import { createStorageUploadsRouter } from "./storageUploads";
 import { adminUpdatesRouter } from "./admin/adminUpdatesRouter";
 import { adminUsersRouter } from "./adminUsers";
 import { adminUserPermissionsRouter } from "./adminUserPermissions";
@@ -78,6 +79,7 @@ adminRouter.post("/login", async (req, res) => {
 
 // Admin JWT Authentication Guard for all subsequent routes
 adminRouter.use(requireAdminJwt);
+adminRouter.use("/storage/uploads", createStorageUploadsRouter(req => "admin:" + getAdminAuth(req).username));
 
 // Modular Sub-Routers
 adminRouter.use("/database-migration", adminDatabaseMigrationRouter);

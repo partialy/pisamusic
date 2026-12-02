@@ -26,7 +26,11 @@ import { configRouter } from "./routes/config";
 import { businessApiRouter } from "./routes/businessApi";
 import { BUSINESS_API_PREFIX } from "./routes/businessApiRegistry";
 import { deviceRouter } from "./routes/device";
+import { getUserAuth, requireUserJwt } from "./middleware/requireUserJwt";
+import { createStorageUploadsRouter } from "./routes/storageUploads";
 import { feedbackRouter } from "./routes/feedback";
+import { accountAvatarRedirect } from "./services/accountAvatarStorage";
+import { feedbackImageRedirect, legacyFeedbackImageRedirect } from "./services/feedbackImageService";
 import { faultReportsRouter } from "./routes/faultReports";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
@@ -193,6 +197,8 @@ const DEFAULT_PLAINTEXT_PATHS = [
 
 const MANDATORY_PLAINTEXT_PATHS = [
   "/api/health",
+  "/api/feedback/uploads",
+  "/api/feedback/v3",
   "/api/setup/*",
   "/api/config/get",
   "/api/config/app-share",
@@ -243,6 +249,7 @@ app.use("/api/analytics", analyticsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/feedback", feedbackRouter);
+app.use("/api/storage/uploads", requireUserJwt, createStorageUploadsRouter(req => "user:" + getUserAuth(req).userId));
 app.use("/api/fault-reports", faultReportsRouter);
 app.use("/api/device", deviceRouter);
 app.use("/api/sync", syncRouter);
@@ -266,6 +273,35 @@ app.use(
     fallthrough: false,
   }),
 );
+
+app.get("/uploads/account-avatars/managed/:id", async (req, res) => {
+  try {
+    const url = await accountAvatarRedirect(String(req.params.id));
+    return url ? res.redirect(302, url) : res.sendStatus(404);
+  } catch {
+    return res.sendStatus(404);
+  }
+});
+
+app.get("/uploads/feedback/managed/:id", async (req, res) => {
+  try {
+    const url = await feedbackImageRedirect(String(req.params.id));
+    if (!url) return res.sendStatus(404);
+    return res.redirect(302, url);
+  } catch {
+    return res.sendStatus(404);
+  }
+});
+
+app.get("/uploads/feedback/:fileName", async (req, res, next) => {
+  try {
+    const url = await legacyFeedbackImageRedirect(String(req.params.fileName));
+    if (url) return res.redirect(302, url);
+  } catch {
+    // 迁移过渡期保留原静态路径的读取行为。
+  }
+  return next();
+});
 
 app.use(
   "/uploads",

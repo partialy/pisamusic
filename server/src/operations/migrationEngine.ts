@@ -100,7 +100,7 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
     validateCopySource(tables);
     const names = new Set(tables.map(table=>table.name));
     if (tables.length) {
-      const missing = MYSQL_TABLES.filter(table=>!["music_link_logs","user_device_relations","device_registration_history","verification_rate_limit_events","auth_guard_locks","auth_verification_challenges","faq_items","song_playback_usage","song_playback_reservations","scheduled_tasks","scheduled_task_runs","link_probe_sessions","music_source_credentials","music_source_credential_logs","site_page_view_records","playlist_cover_resources","playlist_cover_refs","song_download_quota_states","song_download_batches","song_download_records","song_download_vip_tiers","song_download_extra_logs","redemption_codes","redemption_logs","sidebar_menu_config","sidebar_menu_icon_uploads","user_permissions","user_checkin_states","user_checkin_logs","music_link_cache","music_link_cache_stats","music_download_plans","music_link_cache_stats_hourly"].includes(table.name)&&!names.has(table.name));
+      const missing = MYSQL_TABLES.filter(table=>!["storage_upload_sessions","cloud_music_deletions","music_link_logs","user_device_relations","device_registration_history","verification_rate_limit_events","auth_guard_locks","auth_verification_challenges","faq_items","song_playback_usage","song_playback_reservations","scheduled_tasks","scheduled_task_runs","link_probe_sessions","music_source_credentials","music_source_credential_logs","site_page_view_records","playlist_cover_resources","playlist_cover_refs","song_download_quota_states","song_download_batches","song_download_records","song_download_vip_tiers","song_download_extra_logs","redemption_codes","redemption_logs","sidebar_menu_config","sidebar_menu_icon_uploads","user_permissions","user_checkin_states","user_checkin_logs","music_link_cache","music_link_cache_stats","music_download_plans","music_link_cache_stats_hourly"].includes(table.name)&&!names.has(table.name));
       if (missing.length) throw new Error(`备份业务结构不完整，禁止恢复：${missing.map(table=>table.name).join(",")}`);
       let version: number | undefined;
       if (names.has("schema_migrations")) {
@@ -140,6 +140,7 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
       if ((version ?? 0) >= 19 && (!names.has("scheduled_tasks") || !names.has("scheduled_task_runs") || !names.has("link_probe_sessions"))) throw new Error("v19 备份缺少定时任务结构，禁止恢复");
       if ((version ?? 0) >= 20 && (!names.has("song_playback_usage") || !names.has("song_playback_reservations"))) throw new Error("v20 备份缺少游客播放配额表，禁止恢复");
       if ((version ?? 0) >= 21 && !names.has("faq_items")) throw new Error("v21 备份缺少常见问题表，禁止恢复");
+      if ((version ?? 0) >= 25 && (!names.has("storage_upload_sessions") || !names.has("cloud_music_deletions"))) throw new Error("v25 备份缺少对象存储会话或删除账本，禁止恢复");
       if ((version ?? 0) >= 23 && !names.has("music_link_logs")) throw new Error("v23 备份缺少取链日志表，禁止恢复");
       if ((version ?? 0) >= 22 && !["user_device_relations","device_registration_history","verification_rate_limit_events","auth_guard_locks","auth_verification_challenges"].every(name=>names.has(name))) throw new Error("v22 备份缺少账号防刷表，禁止恢复");
       // 无标记的旧备份仅兼容完整业务结构，账本可缺省或为已应用 v1；归档容器允许补空。

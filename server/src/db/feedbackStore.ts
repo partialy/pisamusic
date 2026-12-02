@@ -1,6 +1,8 @@
 import { unlinkSync } from "node:fs";
 import path from "node:path";
-import { buildUrl } from "../services/qiniuReleaseFiles";
+import { publicStorageUrl } from "../services/storage/objectStorage";
+import { readStorageProvider } from "../services/storage/types";
+import { addFileReference } from "./files/fileRecordStore";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
@@ -22,6 +24,7 @@ export type FeedbackCreateInput = {
   contact: string | null;
   device: Record<string, unknown>;
   imagePaths: string[];
+  imageFileIds?: string[];
   userId: string;
   deviceKind?: "android" | "desktop" | null;
   deviceId?: string | null;
@@ -207,12 +210,12 @@ async function hydrateReplyImageUrls(fileIdLists: string[][]): Promise<Map<strin
   if (ids.length === 0) return result;
   const placeholders = ids.map(() => "?").join(", ");
   const rows = (await getAppDb().query(
-    `SELECT id, object_key FROM file_records
+    `SELECT id, provider, bucket, object_key FROM file_records
      WHERE id IN (${placeholders}) AND usage_type = 'feedback-reply-image' AND status = 'uploaded'`,
     ids,
-  )) as Array<{ id: string; object_key: string }>;
+  )) as Array<{ id: string; provider: string; bucket: string; object_key: string }>;
   for (const row of rows) {
-    result.set(row.id, buildUrl(row.object_key, "public-image"));
+    result.set(row.id, publicStorageUrl({ provider: readStorageProvider(row.provider), bucket: row.bucket, objectKey: row.object_key }));
   }
   return result;
 }
@@ -269,6 +272,11 @@ export async function insertFeedback(item: FeedbackCreateInput): Promise<void> {
         id, created_at, feedback_type, description, contact, device_json, status, processed_at, user_id, device_kind, device_id, remark
       ) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?, ?)`, [item.id, item.createdAt, item.feedbackType, item.description, item.contact, JSON.stringify(item.device ?? {}), item.userId, item.deviceKind ?? null, item.deviceId ?? null, item.remark ?? null]));
 
+    for (const id of item.imageFileIds ?? []) {
+      const result = await db.execute("UPDATE file_records SET status='uploaded' WHERE id=? AND owner_user_id=? AND usage_type='feedback-image' AND status='pending'", [id, item.userId]);
+      if (!result.affectedRows) throw new Error("反馈图片已提交或不属于当前账号");
+      await addFileReference(db, id, { type: "feedback", id: item.id });
+    }
     for (const [index, imagePath] of item.imagePaths.entries()) {
       (await db.execute(`INSERT INTO feedback_images (feedback_id, image_path, sort_order)
        SELECT ?, ?, ?
@@ -566,7 +574,17 @@ export async function readAdminFeedbackState(
   return row ? { status: row.status, hasReply: hasReplyRecord(row.reply_content, row.reply_images) } : null;
 }
 
-/** 删除反馈：返回需要清理的回复图片 fileId，供调用方删除七牛对象 */
+export async function readFeedbackReplyFileIds(id: string): Promise<string[]> {
+  const row = await getAppDb().queryOne<{ reply_images: string | null }>("SELECT reply_images FROM feedback WHERE id=?", [id]);
+  return parseReplyFileIds(row?.reply_images ?? null);
+}
+
+export async function readFeedbackAttachmentPaths(id: string): Promise<string[]> {
+  const rows = await getAppDb().query<{ image_path: string }>("SELECT image_path FROM feedback_images WHERE feedback_id=?", [id]);
+  return rows.map(row => row.image_path);
+}
+
+/** 删除反馈，清除历史本地附件。远端附件由业务层先删除。 */
 export async function deleteAdminFeedback(id: string): Promise<{ deleted: boolean; replyFileIds: string[] }> {
   const db = getAppDb();
   const row = (await db.queryOne("SELECT reply_images FROM feedback WHERE id = ?", [id])) as
@@ -579,9 +597,9 @@ export async function deleteAdminFeedback(id: string): Promise<{ deleted: boolea
   if (result.affectedRows === 0) return { deleted: false, replyFileIds: [] };
 
   for (const img of imageRows) {
-    if (!img.image_path) continue;
+    if (!/^\/?uploads[\\/]feedback[\\/][a-z0-9_.-]+$/i.test(img.image_path) || /[\\/]\.\.?$/.test(img.image_path)) continue;
     try {
-      unlinkSync(path.resolve(process.cwd(), img.image_path));
+      unlinkSync(path.resolve(process.cwd(), img.image_path.replace(/^[/\\]+/, "")));
     } catch {
       /* ignore missing files */
     }

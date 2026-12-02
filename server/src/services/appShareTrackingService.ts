@@ -28,7 +28,7 @@ import {
 import { readPublicAppShare, renderAppShareCopy } from "./appShareService";
 import { readAppShareConfig } from "../db/appShareStore";
 import { readReleaseFileById } from "../db/configStore";
-import { createPrivateQiniuDownloadUrl } from "./qiniuReleaseFiles";
+import { releaseStorageUrl } from "./storage/objectStorage";
 export class AppShareTrackingError extends Error {
   constructor(
     message: string,
@@ -236,7 +236,7 @@ export async function resolveTrackedDownloadTarget(
     const file = (await readReleaseFileById(fileRecordId));
     if (!file || file.status !== "uploaded")
       throw new AppShareTrackingError("安装包不存在或已删除", 404);
-    return createPrivateQiniuDownloadUrl(file.objectKey);
+    return await releaseStorageUrl(file);
   }
   // 根相对站内安装包地址是既有配置能力；拒绝协议相对地址及反斜杠，避免变成站外跳转。
   const isRootRelative = downloadUrl.startsWith("/");

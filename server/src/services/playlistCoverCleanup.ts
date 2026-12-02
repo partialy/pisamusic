@@ -1,12 +1,12 @@
 import { claimCoverDeletion, finishCoverDeletion, coverDeletionCandidates, coverResourceForFile } from "../db/playlistCoverCleanupStore";
 import { readFileRecordById } from "../db/files/fileRecordStore";
-import { deleteQiniuObject } from "./qiniuReleaseFiles";
+import { deleteStorageObject } from "./storage/objectStorage";
 async function deleteResource(id: string): Promise<boolean> {
   const claim = await claimCoverDeletion(id);
   if (!claim) return false;
   try {
     // claim 已锁定并复核引用，deleting 状态永久阻止重新引用；612 由七牛 helper 幂等处理。
-    await deleteQiniuObject(claim.file.bucket,claim.file.objectKey);
+    await deleteStorageObject(claim.file);
     await finishCoverDeletion(id,claim.claimAt);
     return true;
   } catch(error) {

@@ -1,34 +1,36 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { createFaqImageUploadToken,statQiniuObjectInSpace,buildUrl,deleteQiniuObject } from "./qiniuReleaseFiles";
+import { deleteStorageObject, publicStorageUrl } from "./storage/objectStorage";
+import { preparePublicImageUpload, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
+import { readStorageProvider, type StorageObject } from "./storage/types";
 import { FaqError,faqId,faqObject,safeHttps } from "./faqContent";
 import { reserveFaqImage,readFaqUpload,confirmFaqImage,discardFaqImages,requestFaqImageDeletion,faqImageCandidates,claimFaqImageDeletion,finishFaqImageDeletion } from "../db/files/faqImageStore";
 import { readFileRecordById } from "../db/files/fileRecordStore";
 import { readOperationState,trackBusinessRequest } from "../operations/maintenance";
 const MIME:Record<string,string>={".jpg":"image/jpeg",".jpeg":"image/jpeg",".png":"image/png",".webp":"image/webp"};
-export function faqImageUrl(key:string){const url=buildUrl(key,"public-image");if(!safeHttps(url))throw new FaqError("请配置有效的 HTTPS 公共图片域名",409);return url;}
-export async function prepareFaqImage(raw:unknown){
+export function faqImageUrl(object:StorageObject){const url=publicStorageUrl(object);if(!safeHttps(url))throw new FaqError("请配置有效的 HTTPS 公共图片域名",409);return url;}
+export async function prepareFaqImage(raw:unknown,uploader="admin:system"){
   const b=faqObject(raw),owner=faqId(b.faqId),fileName=typeof b.fileName==="string"?b.fileName.trim():"",mimeType=String(b.mimeType??"").toLowerCase(),fileSize=Number(b.fileSize);
   if(!fileName||fileName.length>255||/[\x00-\x1f]/.test(fileName)||MIME[path.extname(fileName).toLowerCase()]!==mimeType||typeof b.fileSize!=="number"||!Number.isSafeInteger(fileSize)||fileSize<1||fileSize>10*1024*1024)throw new FaqError("图片仅支持 JPG、PNG、WebP，且不超过10MB");
-  const id=randomUUID(),token=createFaqImageUploadToken({faqId:owner,fileName,fileSize});
-  faqImageUrl(token.key);
-  await reserveFaqImage({id,faqId:owner,bucket:token.bucket,key:token.key,expiresAt:token.expiresAt,fileName,mimeType,fileSize});
+  const id = randomUUID();
+  const key = "pisamusic/faqs/" + owner + "/" + randomUUID() + path.extname(fileName).toLowerCase();
+  const token = await preparePublicImageUpload(uploader, "faq:" + owner, key, fileSize, mimeType);
+  await reserveFaqImage({id,faqId:owner,provider:token.provider,bucket:token.bucket,key:token.key,expiresAt:token.expiresAt,fileName,mimeType,fileSize});
   return {...token,fileId:id};
 }
-export async function completeFaqImage(raw:unknown){
+export async function completeFaqImage(raw:unknown,uploader="admin:system"){
   const b=faqObject(raw),owner=faqId(b.faqId),id=faqId(b.fileId),{row,ready}=await readFaqUpload(id,owner);
   if(b.bucket!==row.bucket||b.key!==row.object_key)throw new FaqError("图片上传结果与预占记录不一致");
+  const object = { provider:readStorageProvider(row.provider),bucket:row.bucket,objectKey:row.object_key };
   if(!ready){
-    const stat=await statQiniuObjectInSpace("public-image",row.bucket,row.object_key);
-    if(stat.fileSize!==Number(row.file_size)||stat.mimeType!==row.mime_type||stat.hash!==b.hash)throw new FaqError("图片实际大小、类型或摘要不一致");
-    const response=await fetch(faqImageUrl(row.object_key)+"?imageInfo",{signal:AbortSignal.timeout(10000),redirect:"error"});
-    if(!response.ok)throw new FaqError("图片无法解码");
-    const info=await response.json() as {format?:string;width?:number;height?:number};
+    const { stat } = await verifyPublicImageUpload({ owner:uploader,context:"faq:"+owner,bucket:row.bucket,key:row.object_key,fileSize:Number(row.file_size) });
+    if(stat.fileSize!==Number(row.file_size)||stat.mimeType!==row.mime_type||(object.provider==="qiniu"&&Boolean(b.hash)&&stat.hash!==b.hash))throw new FaqError("图片实际大小、类型或摘要不一致");
+    const info = await readPublicImageInfo(object, stat.fileSize);
     const format=String(info.format??"").toLowerCase(),detected=format==="jpg"||format==="jpeg"?"image/jpeg":"image/"+format;
     if(detected!==row.mime_type||!["jpg","jpeg","png","webp"].includes(format)||!Number.isSafeInteger(info.width)||!Number.isSafeInteger(info.height)||Number(info.width)<1||Number(info.height)<1||Number(info.width)>8192||Number(info.height)>8192||Number(info.width)*Number(info.height)>32000000)throw new FaqError("图片真实格式或尺寸不合法");
     await confirmFaqImage(id,owner,stat.hash);
   }
-  return {fileId:id,url:faqImageUrl(row.object_key)};
+  return {fileId:id,url:faqImageUrl(object)};
 }
 export async function discardFaqImageDraft(raw:unknown){
   const b=faqObject(raw),owner=faqId(b.faqId);
@@ -38,7 +40,7 @@ export async function discardFaqImageDraft(raw:unknown){
 }
 async function removeClaimed(id:string){
   const claim=await claimFaqImageDeletion(id);if(!claim)return;
-  try{await deleteQiniuObject(claim.bucket,claim.key);await finishFaqImageDeletion(id,claim.leaseId);}
+  try{await deleteStorageObject(claim);await finishFaqImageDeletion(id,claim.leaseId);}
   catch(e){await finishFaqImageDeletion(id,claim.leaseId,e instanceof Error?e.message:"七牛删除失败");throw e;}
 }
 export async function deleteFaqImageFile(id:string){

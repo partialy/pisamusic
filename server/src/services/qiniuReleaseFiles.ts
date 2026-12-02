@@ -22,13 +22,6 @@ const ANNOUNCEMENT_IMAGE_ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"]
 const ANNOUNCEMENT_IMAGE_ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const FEEDBACK_REPLY_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
 
-export type QiniuUploadTokenInput = {
-  platform: ReleasePlatform;
-  fileName: string;
-  fileSize: number;
-  mimeType?: string;
-};
-
 export type DesktopUpdateUploadTokenInput = {
   version: string;
   platform: "win32";
@@ -138,11 +131,18 @@ function assertReleaseBucket(bucket: string): SpaceConfig {
   return config;
 }
 
-export function createFixedQiniuUploadToken(input: FixedQiniuUploadTokenInput): QiniuUploadTokenInfo {
+export function createFixedQiniuUploadToken(input: FixedQiniuUploadTokenInput, space: QiniuSpace = "release"): QiniuUploadTokenInfo {
   if (!input.key.trim()) throw new Error("七牛对象 Key 不能为空");
   if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0) throw new Error("文件大小不正确");
-  const { domain, cdnDomain } = assertReleaseBucket(input.bucket);
+  const { bucket, domain, cdnDomain } = getSpaceConfig(space);
+  if (bucket !== input.bucket) throw new Error("七牛空间与服务端配置不一致");
+  const mime = (input.mimeType ?? "").toLowerCase();
+  const publicImage = space === "public-image" && ["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"].includes(mime);
+  const publicCloudText = space === "public-image" && input.key.startsWith("pisamusic/cloud-music/") &&
+    (mime === "text/plain" || mime === "application/octet-stream");
   const putPolicy = new qiniu.rs.PutPolicy({
+    ...(publicImage ? { mimeLimit: mime, detectMime: 1 } : {}),
+    ...(publicCloudText ? { mimeLimit: "text/plain;application/octet-stream" } : {}),
     scope: `${input.bucket}:${input.key}`,
     insertOnly: 1,
     expires: TOKEN_TTL_SECONDS,
@@ -157,7 +157,7 @@ export function createFixedQiniuUploadToken(input: FixedQiniuUploadTokenInput): 
     bucket: input.bucket,
     domain,
     cdnDomain,
-    downloadUrl: "",
+    downloadUrl: space === "public-image" ? buildUrl(input.key, space) : "",
     expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
   };
 }
@@ -194,24 +194,24 @@ export function validateDesktopUpdateAsset(fileName: string, fileSize: number): 
   return fileType;
 }
 
-function buildObjectKey(platform: ReleasePlatform, fileName: string): string {
+export function buildReleaseObjectKey(platform: ReleasePlatform, fileName: string): string {
   const ext = getExtension(fileName);
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   return `pisamusic/releases/${platform}/${day}/${randomUUID()}${ext}`;
 }
 
-function buildDesktopUpdateObjectKey(input: DesktopUpdateUploadTokenInput): string {
+export function buildDesktopUpdateObjectKey(input: DesktopUpdateUploadTokenInput): string {
   const ext = getExtension(input.fileName);
   const safeName = input.fileName.replace(/[^A-Za-z0-9._-]/g, "_");
   return `pisamusic/desktop-updates/${input.platform}/${input.arch}/${encodeURIComponent(input.version)}/${randomUUID()}-${safeName || `asset${ext}`}`;
 }
 
-function buildAccountAvatarObjectKey(input: AccountAvatarUploadTokenInput): string {
+export function buildAccountAvatarObjectKey(input: AccountAvatarUploadTokenInput): string {
   const ext = getExtension(input.fileName);
   return `pisamusic/account-avatars/${input.userId}/${randomUUID()}${ext}`;
 }
 
-function buildAnnouncementImageObjectKey(input: AnnouncementImageUploadTokenInput): string {
+export function buildAnnouncementImageObjectKey(input: AnnouncementImageUploadTokenInput): string {
   const ext = getExtension(input.fileName);
   return `pisamusic/announcements/${encodeURIComponent(input.announcementId)}/${randomUUID()}${ext}`;
 }
@@ -223,54 +223,6 @@ export function buildUrl(key: string, space: QiniuSpace): string {
 
 export function buildReleaseFileDownloadPath(fileId: string): string {
   return `/api/config/release-files/${encodeURIComponent(fileId)}/download`;
-}
-
-export function createQiniuUploadToken(input: QiniuUploadTokenInput): QiniuUploadTokenInfo {
-  validateReleaseFile(input.platform, input.fileName, input.fileSize);
-  const { bucket, domain, cdnDomain } = getSpaceConfig("release");
-  const key = buildObjectKey(input.platform, input.fileName);
-  const putPolicy = new qiniu.rs.PutPolicy({
-    scope: `${bucket}:${key}`,
-    insertOnly: 1,
-    expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)","name":"$(x:name)"}',
-  });
-  return {
-    provider: PROVIDER,
-    uploadToken: putPolicy.uploadToken(getMac()),
-    uploadUrl: getUploadUrl(),
-    key,
-    bucket,
-    domain,
-    cdnDomain,
-    downloadUrl: "",
-    expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
-  };
-}
-
-export function createDesktopUpdateUploadToken(input: DesktopUpdateUploadTokenInput): QiniuUploadTokenInfo {
-  validateDesktopUpdateAsset(input.fileName, input.fileSize);
-  const { bucket, domain, cdnDomain } = getSpaceConfig("release");
-  const key = buildDesktopUpdateObjectKey(input);
-  const putPolicy = new qiniu.rs.PutPolicy({
-    scope: `${bucket}:${key}`,
-    insertOnly: 1,
-    expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)","name":"$(x:name)"}',
-  });
-  return {
-    provider: PROVIDER,
-    uploadToken: putPolicy.uploadToken(getMac()),
-    uploadUrl: getUploadUrl(),
-    key,
-    bucket,
-    domain,
-    cdnDomain,
-    downloadUrl: "",
-    expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
-  };
 }
 
 export function isAccountAvatarObjectKey(userId: string, key: string): boolean {
@@ -338,31 +290,6 @@ export function validateAnnouncementImageFile(fileName: string, fileSize: number
   }
 }
 
-export function createAnnouncementImageUploadToken(input: AnnouncementImageUploadTokenInput): QiniuUploadTokenInfo {
-  if (!/^[A-Za-z0-9._-]{1,120}$/.test(input.announcementId)) throw new Error("公告 ID 格式不正确");
-  validateAnnouncementImageFile(input.fileName, input.fileSize, input.mimeType);
-  const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
-  const key = buildAnnouncementImageObjectKey(input);
-  const putPolicy = new qiniu.rs.PutPolicy({
-    scope: `${bucket}:${key}`,
-    insertOnly: 1,
-    expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)","name":"$(x:name)"}',
-  });
-  return {
-    provider: PROVIDER,
-    uploadToken: putPolicy.uploadToken(getMac()),
-    uploadUrl: getUploadUrl(),
-    key,
-    bucket,
-    domain,
-    cdnDomain,
-    downloadUrl: buildUrl(key, "public-image"),
-    expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
-  };
-}
-
 export function validateFeedbackReplyImageFile(fileName: string, fileSize: number, mimeType?: string): void {
   if (!fileName.trim()) throw new Error("反馈回复图片文件名不能为空");
   if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > FEEDBACK_REPLY_IMAGE_MAX_SIZE) {
@@ -381,31 +308,6 @@ export function validateFeedbackReplyImageFile(fileName: string, fileSize: numbe
 export function buildFeedbackReplyImageObjectKey(feedbackId: string, fileName: string): string {
   const ext = getExtension(fileName);
   return `pisamusic/feedback/${encodeURIComponent(feedbackId)}/reply/${randomUUID()}${ext}`;
-}
-
-export function createFeedbackReplyImageUploadToken(input: FeedbackReplyImageUploadTokenInput): QiniuUploadTokenInfo {
-  if (!/^[A-Za-z0-9._-]{1,128}$/.test(input.feedbackId)) throw new Error("反馈 ID 格式不正确");
-  validateFeedbackReplyImageFile(input.fileName, input.fileSize, input.mimeType);
-  const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
-  const key = buildFeedbackReplyImageObjectKey(input.feedbackId, input.fileName);
-  const putPolicy = new qiniu.rs.PutPolicy({
-    scope: `${bucket}:${key}`,
-    insertOnly: 1,
-    expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)","name":"$(x:name)"}',
-  });
-  return {
-    provider: PROVIDER,
-    uploadToken: putPolicy.uploadToken(getMac()),
-    uploadUrl: getUploadUrl(),
-    key,
-    bucket,
-    domain,
-    cdnDomain,
-    downloadUrl: buildUrl(key, "public-image"),
-    expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000,
-  };
 }
 
 function isQiniuNotFoundError(error: unknown): boolean {
@@ -432,8 +334,8 @@ export async function statQiniuObject(bucket: string, key: string): Promise<Qini
   return (await statQiniuObjectInSpace("release", bucket, key));
 }
 
-export async function updateQiniuObjectMimeType(bucket: string, key: string, mimeType: string): Promise<void> {
-  assertReleaseBucket(bucket);
+export async function updateQiniuObjectMimeType(bucket: string, key: string, mimeType: string, space: QiniuSpace = "release"): Promise<void> {
+  if (bucket !== getSpaceConfig(space).bucket) throw new Error("七牛空间与服务端配置不一致");
   const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
   const result = await bucketManager.changeMime(bucket, key, mimeType);
   if (result.resp.statusCode !== 200) throw new Error(`七牛更新文件类型失败：HTTP ${result.resp.statusCode}`);
@@ -455,14 +357,14 @@ export async function statQiniuObjectInSpace(space: QiniuSpace, bucket: string, 
   return { bucket, key, hash, mimeType, fileSize };
 }
 
-export async function uploadQiniuBuffer(input: FixedQiniuUploadTokenInput & { data: Buffer }): Promise<QiniuObjectStat> {
+export async function uploadQiniuBuffer(input: FixedQiniuUploadTokenInput & { data: Buffer }, space: QiniuSpace = "release"): Promise<QiniuObjectStat> {
   if (input.data.byteLength !== input.fileSize) throw new Error("待上传文件大小与声明不一致");
-  const token = createFixedQiniuUploadToken(input);
+  const token = createFixedQiniuUploadToken(input, space);
   const uploader = new qiniu.form_up.FormUploader(new qiniu.conf.Config({ useHttpsDomain: true }));
   const putExtra = new qiniu.form_up.PutExtra(undefined, undefined, input.mimeType);
   const result = await uploader.putStream(token.uploadToken, input.key, Readable.from(input.data), putExtra);
   if (result.resp.statusCode !== 200) throw new Error(`七牛上传失败：HTTP ${result.resp.statusCode}`);
-  return (await statQiniuObject(input.bucket, input.key));
+  return statQiniuObjectInSpace(space, input.bucket, input.key);
 }
 
 export async function deleteAccountAvatarObject(key: string): Promise<void> {
@@ -498,26 +400,6 @@ export function createReleaseDownloadUrl(key: string, ttlSeconds?: number): stri
   return createPrivateQiniuDownloadUrl(key, ttlSeconds);
 }
 
-export function createAppShareIconUploadToken(input: { fileName: string; fileSize: number; mimeType: string }): QiniuUploadTokenInfo {
-  const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
-  const key = "pisamusic/app-share-icons/" + randomUUID() + getExtension(input.fileName);
-  const policy = new qiniu.rs.PutPolicy({ scope: bucket + ":" + key, insertOnly: 1, expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize, mimeLimit: "image/jpeg;image/png;image/webp", detectMime: 1,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}' });
-  return { provider: PROVIDER, uploadToken: policy.uploadToken(getMac()), uploadUrl: getUploadUrl(), key, bucket,
-    domain, cdnDomain, downloadUrl: buildUrl(key, "public-image"), expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000 };
-}
-
-export function createSidebarMenuIconUploadToken(input: { fileName: string; fileSize: number; mimeType: string }): QiniuUploadTokenInfo {
-  const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
-  const key = "pisamusic/sidebar-menu-icons/" + randomUUID() + getExtension(input.fileName);
-  const policy = new qiniu.rs.PutPolicy({ scope: bucket + ":" + key, insertOnly: 1, expires: TOKEN_TTL_SECONDS,
-    fsizeLimit: input.fileSize, mimeLimit: "image/jpeg;image/png;image/webp", detectMime: 1,
-    returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}' });
-  return { provider: PROVIDER, uploadToken: policy.uploadToken(getMac()), uploadUrl: getUploadUrl(), key, bucket,
-    domain, cdnDomain, downloadUrl: buildUrl(key, "public-image"), expiresAt: Date.now() + TOKEN_TTL_SECONDS * 1000 };
-}
-
 /** 仅供账号歌单封面；调用方在返回凭证前持久化会话和 pending 对象账本。 */
 export function createPlaylistCoverUploadToken(input: { userId: string; playlistId: string; uploadId: string; editGeneration: string; fileName: string; fileSize: number }): QiniuUploadTokenInfo {
   const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
@@ -530,12 +412,3 @@ export function createPlaylistCoverUploadToken(input: { userId: string; playlist
 }
 
 /** FAQ 固定对象凭证，调用方须在返回前登记 pending 账本。 */
-export function createFaqImageUploadToken(input: { faqId: string; fileName: string; fileSize: number }): QiniuUploadTokenInfo {
-  if(!/^[0-9a-f-]{36}$/.test(input.faqId))throw new Error("问题标识无效");
-  const {bucket,domain,cdnDomain}=getSpaceConfig("public-image");
-  const key="pisamusic/faqs/"+input.faqId+"/"+randomUUID()+getExtension(input.fileName);
-  const policy=new qiniu.rs.PutPolicy({scope:bucket+":"+key,insertOnly:1,expires:TOKEN_TTL_SECONDS,
-    fsizeLimit:input.fileSize,mimeLimit:"image/jpeg;image/png;image/webp",detectMime:1,
-    returnBody:'{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}'});
-  return {provider:PROVIDER,uploadToken:policy.uploadToken(getMac()),uploadUrl:getUploadUrl(),key,bucket,domain,cdnDomain,downloadUrl:buildUrl(key,"public-image"),expiresAt:Date.now()+TOKEN_TTL_SECONDS*1000};
-}

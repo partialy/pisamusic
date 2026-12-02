@@ -9,16 +9,11 @@ import {
   type CloudMusicReservedAsset,
 } from "../db/cloudMusicStore";
 import { readFileRecordById } from "../db/configStore";
-import {
-  createFixedQiniuUploadToken,
-  createPrivateQiniuDownloadUrlForBucket,
-  deleteQiniuObject,
-  statQiniuObject,
-  updateQiniuObjectMimeType,
-  uploadQiniuBuffer,
-  type QiniuObjectStat,
-  type QiniuUploadTokenInfo,
-} from "./qiniuReleaseFiles";
+import { updateQiniuObjectMimeType } from "./qiniuReleaseFiles";
+import { readStorageUploadAt } from "../db/storageUploadStore";
+import { deleteStorageObject, isPublicStorageObject, putStorageBuffer, qiniuSpace, statStorageObject, storageReadUrl, storageTarget } from "./storage/objectStorage";
+import { createStorageUpload, verifyStorageUpload } from "./storage/storageUploads";
+import type { StorageObject, StorageProvider } from "./storage/types";
 
 export const CLOUD_MUSIC_AUDIO_MAX_SIZE = 500 * 1024 * 1024;
 export const CLOUD_MUSIC_COVER_MAX_SIZE = 10 * 1024 * 1024;
@@ -74,10 +69,7 @@ const COVER_EXTENSION_MIME_TYPES: Record<string, CloudMusicCoverMimeType> = {
   ".avif": "image/avif",
 };
 
-export type CloudMusicFileLocation = {
-  bucket: string;
-  objectKey: string;
-};
+export type CloudMusicFileLocation = StorageObject;
 
 export type CloudMusicFileInfo = CloudMusicFileLocation & {
   assetId: string;
@@ -94,6 +86,7 @@ export type ExtractedCoverUploadInput = {
   uuid: string;
   data: Buffer;
   mimeType: CloudMusicCoverMimeType;
+  provider?: StorageProvider;
 };
 
 function normalizeMimeType(value: string): string {
@@ -137,7 +130,7 @@ export function buildCloudMusicAssetObjectKey(
     "cover-extracted": "cover-embedded",
     lyrics: "lyrics",
   };
-  return `pisamusic/cloud-music/${monthStamp(date)}/${uuid}/${baseName[kind]}${ext}`;
+  return `pisamusic/cloud-music/${monthStamp(date)}/${uuid}/${baseName[kind]}-${randomUUID()}${ext}`;
 }
 
 const AUDIO_EXTENSION_MIME_TYPES: Record<string, string> = {
@@ -164,7 +157,6 @@ export function inferAssetMimeType(kind: CloudMusicAssetKind, fileName: string, 
   }
   if (kind === "lyrics") {
     if (getCloudMusicLyricsFormat(fileName) === "krc") return "application/octet-stream";
-    if (normalized && (normalized === "text/plain" || normalized.startsWith("text/"))) return normalized;
     return "text/plain";
   }
   return normalized || "application/octet-stream";
@@ -193,7 +185,8 @@ function validateAssetDeclaration(asset: CloudMusicReservedAsset): void {
     || parts[1] !== "cloud-music"
     || !/^\d{4}(0[1-9]|1[0-2])$/.test(parts[2])
     || parts[3] !== asset.trackUuid
-    || parts[4] !== `${expectedBaseName[asset.kind]}${ext}`
+    || !(parts[4] === `${expectedBaseName[asset.kind]}${ext}` ||
+      (parts[4]?.startsWith(expectedBaseName[asset.kind] + "-") && parts[4].endsWith(ext) && /^[a-f0-9-]{36}$/.test(parts[4].slice(expectedBaseName[asset.kind].length + 1, -ext.length))))
   ) throw new Error("网盘音乐资产 Key 与预登记信息不一致");
 }
 
@@ -213,6 +206,7 @@ async function readVerifiedPendingAsset(uuid: string, asset: CloudMusicReservedA
     || file.usageType !== "cloud-music"
     || file.status !== "pending"
     || file.deletedAt !== null
+    || file.provider !== asset.provider
     || file.bucket !== asset.bucket
     || file.objectKey !== asset.objectKey
     || file.fileName !== asset.fileName
@@ -228,37 +222,42 @@ async function readVerifiedPendingAsset(uuid: string, asset: CloudMusicReservedA
 export async function createCloudMusicAssetUploadToken(input: {
   uuid: string;
   asset: CloudMusicReservedAsset;
-}): Promise<QiniuUploadTokenInfo> {
+  owner: string;
+}) {
   const asset = (await readVerifiedPendingAsset(input.uuid, input.asset));
   if (asset.kind === "cover-extracted") throw new Error("内嵌封面只能由服务端上传");
-  return createFixedQiniuUploadToken({
-    bucket: asset.bucket,
-    key: asset.objectKey,
-    fileSize: asset.fileSize,
+  return createStorageUpload({
+    owner: input.owner, context: asset.fileRecordId, object: asset, fileSize: asset.fileSize,
     mimeType: normalizeMimeType(asset.mimeType),
   });
 }
 
-export async function statCloudMusicAsset(asset: CloudMusicReservedAsset): Promise<QiniuObjectStat> {
-  (await readVerifiedPendingAsset(asset.trackUuid, asset));
-  const stat = await statQiniuObject(asset.bucket, asset.objectKey);
-  if (stat.fileSize !== asset.fileSize) throw new Error("七牛对象真实大小与预登记不一致");
+export async function statCloudMusicAsset(asset: CloudMusicReservedAsset) {
+  await readVerifiedPendingAsset(asset.trackUuid, asset);
+  const session = await readStorageUploadAt(asset.provider, asset.bucket, asset.objectKey);
+  if (!session && asset.provider === "r2") throw new Error("R2 上传会话已失效");
+  const stat = session ? (await verifyStorageUpload(session.id, session.owner, asset.fileRecordId)).stat : await statStorageObject(asset);
+  if (stat.fileSize !== asset.fileSize) throw new Error("对象真实大小与预登记不一致");
   return stat;
 }
 
 export async function deleteCloudMusicAsset(asset: CloudMusicFileLocation): Promise<void> {
-  await deleteQiniuObject(asset.bucket, asset.objectKey);
+  await deleteStorageObject(asset);
 }
 
 export function createCloudMusicAssetUrl(
   asset: CloudMusicFileLocation,
   ttlSeconds: number = getCloudMusicAssetUrlTtlSeconds(),
-): string {
-  return createPrivateQiniuDownloadUrlForBucket(asset.bucket, asset.objectKey, ttlSeconds);
+): Promise<string> {
+  return storageReadUrl(asset, ttlSeconds);
 }
 
-export function createCloudMusicAssetReadUrl(asset: CloudMusicFileLocation, ttlSeconds: number): string {
-  return createPrivateQiniuDownloadUrlForBucket(asset.bucket, asset.objectKey, ttlSeconds, true);
+export function createCloudMusicAssetReadUrl(asset: CloudMusicFileLocation, ttlSeconds: number): Promise<string> {
+  return storageReadUrl(asset, ttlSeconds, true);
+}
+
+export function assertPrivateCloudAudio(asset: CloudMusicFileLocation): void {
+  if (isPublicStorageObject(asset)) throw new Error("音频对象必须位于私有空间");
 }
 
 export function detectCoverMimeType(data: Uint8Array): CloudMusicCoverMimeType | null {
@@ -293,30 +292,23 @@ export async function uploadExtractedCover(input: ExtractedCoverUploadInput): Pr
   const { mimeType } = input;
   const ext = COVER_MIME_EXTENSIONS[mimeType];
   const fileName = `cover-embedded${ext}`;
-  const bucket = String(process.env.QINIU_BUCKET ?? "").trim();
-  if (!bucket) throw new Error("缺少七牛配置：QINIU_BUCKET");
+  const target = storageTarget(input.provider ?? "qiniu", "public");
   const reserved = (await reserveCloudMusicAsset({
     trackUuid: input.uuid,
     assetId: randomUUID(),
     fileRecordId: randomUUID(),
     kind: "cover-extracted",
-    bucket,
+    ...target,
     objectKey: buildCloudMusicAssetObjectKey(input.uuid, "cover-extracted", fileName),
     fileName,
     mimeType,
     fileSize: input.data.byteLength,
   }));
-  const stat = await uploadQiniuBuffer({
-    bucket: reserved.bucket,
-    key: reserved.objectKey,
-    data: input.data,
-    fileSize: reserved.fileSize,
-    mimeType,
-  });
+  const stat = await putStorageBuffer(reserved, mimeType, input.data);
   if (stat.fileSize !== reserved.fileSize) {
     throw new Error("内嵌封面上传大小与预登记不一致");
   }
-  if (stat.mimeType !== mimeType) await updateQiniuObjectMimeType(reserved.bucket, reserved.objectKey, mimeType);
+  if (stat.mimeType !== mimeType && reserved.provider === "qiniu") await updateQiniuObjectMimeType(reserved.bucket, reserved.objectKey, mimeType, qiniuSpace(reserved));
   (await confirmCloudMusicAsset({
     fileRecordId: reserved.fileRecordId,
     hash: stat.hash,
@@ -328,6 +320,7 @@ export async function uploadExtractedCover(input: ExtractedCoverUploadInput): Pr
     fileRecordId: reserved.fileRecordId,
     trackUuid: reserved.trackUuid,
     kind: reserved.kind,
+    provider: reserved.provider,
     bucket: reserved.bucket,
     objectKey: reserved.objectKey,
     fileName: reserved.fileName,

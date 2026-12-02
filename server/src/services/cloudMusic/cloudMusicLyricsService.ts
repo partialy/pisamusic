@@ -18,7 +18,7 @@ const KRC_HEADER = Buffer.from("krc1");
 const KRC_KEY = Buffer.from("@Gaw^2tGQ61-\xCE\xD2ni", "latin1");
 
 export async function readCloudMusicLyricsText(file: CloudMusicFileLocation & { fileName: string; fileSize: number }): Promise<string> {
-  const signedUrl = createCloudMusicAssetReadUrl(file, 60);
+  const signedUrl = await createCloudMusicAssetReadUrl(file, 60);
   const chunks: Uint8Array[] = [];
   await readCloudMusicDownload({ signedUrl, expectedSize: file.fileSize }, CLOUD_MUSIC_LYRICS_MAX_SIZE, (chunk) => {
     chunks.push(chunk);

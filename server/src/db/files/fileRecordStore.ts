@@ -3,6 +3,7 @@ import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb } from "../appDb";
 import type { ReleasePlatform } from "../system/systemConfigStore";
 import type { PaginatedListData } from "../../types/response";
+import { readStorageProvider, type StorageProvider } from "../../services/storage/types";
 import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
 
 export type ReleaseFileStatus = "uploaded" | "deleted";
@@ -16,7 +17,7 @@ export type DesktopUpdateAssetInfo = {
   platform: "win32";
   arch: "x64";
   fileType: DesktopUpdateAssetType;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -35,7 +36,7 @@ export type ReleaseFileInfo = {
   fileRecordId?: string | null;
   historyId: string | null;
   platform: ReleasePlatform;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -49,7 +50,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 
@@ -62,7 +63,7 @@ export type FileRecordInfo = {
   platform: string;
   version: string;
   assetType: string;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -79,6 +80,7 @@ export type FileRecordInfo = {
 export type FileRecordListQuery = {
   status?: FileRecordStatus | "all";
   usageType?: FileRecordUsageType | "all";
+  provider?: StorageProvider;
   platform?: string;
   version?: string;
   keyword?: string;
@@ -120,7 +122,7 @@ type FileRecordReferenceBase = {
 
 export type FileRecordReference =
   | (FileRecordReferenceBase & { type: "cloud-music"; id: string })
-  | (FileRecordReferenceBase & { type: "announcement-image" | "app-share-icon" | "playlist-cover" | "faq-image"; id: string })
+  | (FileRecordReferenceBase & { type: "announcement-image" | "app-share-icon" | "playlist-cover" | "faq-image" | "feedback"; id: string })
   | (FileRecordReferenceBase & { type: "history" | "current-release" | "active-desktop-update" });
 
 export type FileRecordReferenceType = FileRecordReference["type"];
@@ -145,6 +147,7 @@ export function parseFileReferences(raw: string): FileRecordReference[] {
           item.type === "active-desktop-update" ||
           item.type === "cloud-music" ||
           item.type === "faq-image" ||
+          item.type === "feedback" ||
           item.type === "announcement-image" ||
           item.type === "app-share-icon" ||
           item.type === "playlist-cover" ||
@@ -152,7 +155,7 @@ export function parseFileReferences(raw: string): FileRecordReference[] {
             ? item.type
             : "history";
         const id = typeof item.id === "string" ? item.id : undefined;
-        if (type === "cloud-music" || type === "announcement-image" || type === "app-share-icon" || type === "playlist-cover" || type === "faq-image") {
+        if (type === "cloud-music" || type === "announcement-image" || type === "app-share-icon" || type === "playlist-cover" || type === "faq-image" || type === "feedback") {
           return id ? [{ type, id }] : [];
         }
         return [
@@ -196,6 +199,7 @@ export function fileReferenceLabel(ref: FileRecordReference): string {
   if (ref.type === "cloud-music") return ref.id ? `网盘音乐 ${ref.id}` : "网盘音乐";
   if (ref.type === "playlist-cover") return `歌单封面 ${ref.id}`;
   if (ref.type === "app-share-icon") return "当前 App 分享图标";
+  if (ref.type === "feedback") return "反馈 " + ref.id;
   if (ref.type === "faq-image") return "常见问题图片 " + ref.id;
   if (ref.type === "announcement-image") return ref.id ? `公告图片 ${ref.id}` : "公告图片";
   return ref.id ? `发布记录 ${ref.id}` : "发布记录";
@@ -256,7 +260,10 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
       row.usage_type === "announcement-image" ||
       row.usage_type === "app-share-icon" ||
       row.usage_type === "playlist-cover" ||
-      row.usage_type === "feedback-reply-image"
+      row.usage_type === "feedback-reply-image" ||
+      row.usage_type === "sidebar-menu-icon" ||
+      row.usage_type === "account-avatar" ||
+      row.usage_type === "feedback-image"
         ? row.usage_type
         : "release-package",
     ownerType: row.owner_type === "user" ? "user" : "system",
@@ -265,7 +272,7 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
     platform: row.platform,
     version: row.version,
     assetType: row.asset_type,
-    provider: "qiniu",
+    provider: readStorageProvider(row.provider),
     bucket: row.bucket,
     objectKey: row.object_key,
     hash: row.hash,
@@ -273,7 +280,7 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
     mimeType: row.mime_type,
     fileSize: Number(row.file_size) || 0,
     downloadUrl: row.download_url,
-    status: row.status === "deleted" ? "deleted" : row.status === "pending" ? "pending" : "uploaded",
+    status: row.status === "deleted" ? "deleted" : (row.status === "pending" || row.status === "deleting") ? "pending" : "uploaded",
     referencedBy: refs.map(fileReferenceLabel),
     createdAt: row.created_at,
     deletedAt: row.deleted_at,
@@ -287,7 +294,7 @@ export function releaseFileFromRecord(record?: FileRecordInfo | null): ReleaseFi
     fileRecordId: record.id,
     historyId: null,
     platform: releasePlatformFromRecord(record),
-    provider: "qiniu",
+    provider: record.provider,
     bucket: record.bucket,
     objectKey: record.objectKey,
     hash: record.hash,
@@ -312,7 +319,7 @@ export function desktopAssetFromRecord(record?: FileRecordInfo | null): DesktopU
     platform: "win32",
     arch: "x64",
     fileType,
-    provider: "qiniu",
+    provider: record.provider,
     bucket: record.bucket,
     objectKey: record.objectKey,
     hash: record.hash,
@@ -337,7 +344,7 @@ export async function readFileRecordRowById(db: DbTransaction, id: string): Prom
 }
 
 export async function readFileRecordByProviderKey(
-  provider: "qiniu",
+  provider: StorageProvider,
   bucket: string,
   objectKey: string,
 ): Promise<FileRecordInfo | null> {
@@ -394,7 +401,7 @@ export type CreateFileRecordInput = {
   platform: string;
   version: string;
   assetType: string;
-  provider: "qiniu";
+  provider: StorageProvider;
   bucket: string;
   objectKey: string;
   hash: string;
@@ -402,6 +409,7 @@ export type CreateFileRecordInput = {
   mimeType: string;
   fileSize: number;
   downloadUrl?: string;
+  status?: "pending" | "uploaded";
 };
 
 export async function createFileRecord(input: CreateFileRecordInput, db: DbTransaction = getAppDb()): Promise<FileRecordInfo> {
@@ -413,7 +421,7 @@ export async function createFileRecord(input: CreateFileRecordInput, db: DbTrans
       ? `INSERT INTO file_records (
           id, usage_type, owner_type, owner_user_id, owner_snapshot_json, platform, version, asset_type, provider, bucket, object_key,
           hash, file_name, mime_type, file_size, download_url, status, referenced_by, created_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'uploaded', ?, ?, NULL)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
         ON DUPLICATE KEY UPDATE
           usage_type = CASE
             WHEN VALUES(usage_type) = 'desktop-update' OR file_records.usage_type = 'desktop-update' THEN 'desktop-update'
@@ -430,12 +438,12 @@ export async function createFileRecord(input: CreateFileRecordInput, db: DbTrans
           mime_type = VALUES(mime_type),
           file_size = VALUES(file_size),
           download_url = CASE WHEN VALUES(asset_type) = 'installer' THEN file_records.download_url ELSE '' END,
-          status = 'uploaded',
-          deleted_at = NULL`
+          status = CASE WHEN VALUES(status) = 'pending' THEN file_records.status ELSE 'uploaded' END,
+          deleted_at = CASE WHEN VALUES(status) = 'pending' THEN file_records.deleted_at ELSE NULL END`
       : `INSERT INTO file_records (
           id, usage_type, owner_type, owner_user_id, owner_snapshot_json, platform, version, asset_type, provider, bucket, object_key,
           hash, file_name, mime_type, file_size, download_url, status, referenced_by, created_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'uploaded', ?, ?, NULL)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
         ON CONFLICT(provider, bucket, object_key) DO UPDATE SET
           usage_type = CASE
             WHEN excluded.usage_type = 'desktop-update' OR file_records.usage_type = 'desktop-update' THEN 'desktop-update'
@@ -452,8 +460,8 @@ export async function createFileRecord(input: CreateFileRecordInput, db: DbTrans
           mime_type = excluded.mime_type,
           file_size = excluded.file_size,
           download_url = CASE WHEN excluded.asset_type = 'installer' THEN file_records.download_url ELSE '' END,
-          status = 'uploaded',
-          deleted_at = NULL`,
+          status = CASE WHEN excluded.status = 'pending' THEN file_records.status ELSE 'uploaded' END,
+          deleted_at = CASE WHEN excluded.status = 'pending' THEN file_records.deleted_at ELSE NULL END`,
     [
       input.id,
       input.usageType,
@@ -471,6 +479,7 @@ export async function createFileRecord(input: CreateFileRecordInput, db: DbTrans
       input.mimeType,
       input.fileSize,
       downloadUrl,
+      input.status ?? "uploaded",
       serializeFileReferences([]),
       now,
     ],
@@ -497,6 +506,10 @@ export async function listFileRecords(query: FileRecordListQuery = {}): Promise<
   if (query.status && query.status !== "all") {
     where.push("status = ?");
     params.push(query.status);
+  }
+  if (query.provider) {
+    where.push("provider = ?");
+    params.push(query.provider);
   }
   if (query.usageType && query.usageType !== "all") {
     where.push("usage_type = ?");

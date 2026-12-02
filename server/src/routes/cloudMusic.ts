@@ -176,7 +176,7 @@ cloudMusicRouter.post("/submit/:uuid/assets/:kind/reserve", requireUserJwt, asyn
       res.status(400).json(fail("文件声明信息不完整", 400));
       return;
     }
-    const ticket = (await reserveUserAsset(uuid, { fileName, fileSize, mimeType, kind }, user));
+    const ticket = (await reserveUserAsset(uuid, { fileName, fileSize, mimeType, kind, uploadProtocol: body.uploadProtocol }, user));
     res.json(ok(ticket));
   } catch (error) {
     const statusCode = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number"

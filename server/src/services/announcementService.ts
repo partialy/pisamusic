@@ -13,14 +13,12 @@ import {
   reconcileAnnouncementImageReferences,
 } from "../db/configStore";
 import {
-  buildUrl,
-  createAnnouncementImageUploadToken,
-  deleteQiniuObject,
-  statQiniuObjectInSpace,
+  buildAnnouncementImageObjectKey,
   validateAnnouncementImageFile,
   type AnnouncementImageUploadTokenInput,
-  type QiniuUploadTokenInfo,
 } from "./qiniuReleaseFiles";
+import { deleteStorageObject, publicStorageUrl } from "./storage/objectStorage";
+import { preparePublicImageUpload, publicImageMimeType, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
 import { getAnnouncementImageFileIds, type AnnouncementContent } from "./announcementContent";
 
 export type AnnouncementImageRecord = {
@@ -34,8 +32,10 @@ export type AnnouncementImageRecord = {
   url: string;
 };
 
-export function createAnnouncementImageToken(input: AnnouncementImageUploadTokenInput): QiniuUploadTokenInfo {
-  return createAnnouncementImageUploadToken(input);
+export function createAnnouncementImageToken(input: AnnouncementImageUploadTokenInput, owner = "admin:system") {
+  validateAnnouncementImageFile(input.fileName, input.fileSize, input.mimeType);
+  return preparePublicImageUpload(owner, "announcement:" + input.announcementId, buildAnnouncementImageObjectKey(input),
+    input.fileSize, publicImageMimeType(input.fileName, input.mimeType));
 }
 
 export async function completeAnnouncementImageUpload(input: {
@@ -46,16 +46,19 @@ export async function completeAnnouncementImageUpload(input: {
   fileName: string;
   mimeType: string;
   fileSize: number;
-}): Promise<AnnouncementImageRecord> {
+}, owner = "admin:system"): Promise<AnnouncementImageRecord> {
   validateAnnouncementImageFile(input.fileName, input.fileSize, input.mimeType);
   const prefix = `pisamusic/announcements/${encodeURIComponent(input.announcementId)}/`;
   if (!input.key.startsWith(prefix)) throw new Error("七牛文件 key 与公告 ID 不匹配");
-  const stat = await statQiniuObjectInSpace("public-image", input.bucket, input.key);
+  const { stat, object } = await verifyPublicImageUpload({ ...input, owner, context: "announcement:" + input.announcementId });
+  if ((await readPublicImageInfo(object, stat.fileSize)).mimeType !== publicImageMimeType(input.fileName, input.mimeType)) {
+    throw new Error("公告图片实际格式不匹配");
+  }
   if (stat.fileSize !== input.fileSize) throw new Error("公告图片实际大小与声明不一致");
   const record = (await createAnnouncementImageFileRecord({
     id: randomUUID(),
     announcementId: input.announcementId,
-    provider: "qiniu",
+    provider: object.provider,
     bucket: input.bucket,
     objectKey: input.key,
     hash: stat.hash,
@@ -71,7 +74,7 @@ export async function completeAnnouncementImageUpload(input: {
     fileName: record.fileName,
     mimeType: record.mimeType,
     fileSize: record.fileSize,
-    url: buildUrl(record.objectKey, "public-image"),
+    url: publicStorageUrl(record),
   };
 }
 
@@ -91,7 +94,7 @@ export async function hydrateAnnouncementContent(content: AnnouncementContent): 
       if (block.type !== "image") return block;
       const file = (await readFileRecordById(block.fileId));
       return file?.usageType === "announcement-image" && file.status === "uploaded"
-        ? { ...block, url: buildUrl(file.objectKey, "public-image") }
+        ? { ...block, url: publicStorageUrl(file) }
         : block;
     })),
   };
@@ -141,7 +144,7 @@ export async function cleanupUnreferencedAnnouncementImages(files: FileRecordInf
     const current = (await readFileRecordById(file.id));
     if (!current || current.status !== "uploaded" || current.referencedBy.length > 0) continue;
     try {
-      await deleteQiniuObject(current.bucket, current.objectKey);
+      await deleteStorageObject(current);
       (await markFileRecordDeleted(current.id));
     } catch {
       // Keep an unreferenced record for the file-management page to retry later.

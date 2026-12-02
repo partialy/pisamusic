@@ -3,6 +3,11 @@ import path from "node:path";
 import { getAppDb } from "../../db/appDb";
 import { bumpCloudMusicCacheRevision } from "../../db/cloudMusicCacheRevision";
 import {
+  beginCloudMusicDeletion,
+  claimCloudMusicDeletion,
+  pendingCloudMusicDeletions,
+  releaseCloudMusicDeletion,
+  markCloudMusicObjectDeleted,
   confirmCloudMusicAsset,
   listCloudMusicTracks,
   listStaleTempTracks,
@@ -18,6 +23,7 @@ import {
 } from "../../db/cloudMusicStore";
 import { readFileRecordById } from "../../db/configStore";
 import {
+  assertPrivateCloudAudio,
   buildCloudMusicAssetObjectKey,
   CLOUD_MUSIC_LYRICS_MAX_SIZE,
   createCloudMusicAssetUploadToken,
@@ -33,7 +39,7 @@ import {
 } from "../cloudMusicAssets";
 import {
   createUploadSessionInternal,
-  getRequiredBucket,
+  cloudAssetTarget,
   toCloudMusicTrackDto,
 } from "./cloudMusicShared";
 import { buildPaginatedList } from "../../utils/pagination";
@@ -53,11 +59,11 @@ import type {
   CloudMusicUploadSessionRequest,
 } from "./types";
 
-export async function createAdminUploadSession(input: CloudMusicUploadSessionRequest): Promise<CloudMusicUploadSession> {
-  return await createUploadSessionInternal(input, { type: "system", userId: null, snapshot: { displayName: "system" } });
+export async function createAdminUploadSession(input: CloudMusicUploadSessionRequest, uploader = "admin:system"): Promise<CloudMusicUploadSession> {
+  return await createUploadSessionInternal({ ...input, uploadProtocol: 2 }, { type: "system", userId: null, snapshot: { displayName: "system" } }, uploader);
 }
 
-export async function reserveAsset(uuid: string, input: CloudMusicAssetReserveRequest): Promise<CloudMusicAssetUploadTicket> {
+export async function reserveAsset(uuid: string, input: CloudMusicAssetReserveRequest, uploader = "admin:system"): Promise<CloudMusicAssetUploadTicket> {
   if (input.kind !== "cover-uploaded" && input.kind !== "lyrics") {
     throw new Error("仅支持预登记封面或歌词资产");
   }
@@ -66,7 +72,7 @@ export async function reserveAsset(uuid: string, input: CloudMusicAssetReserveRe
 
   requireCloudMusicAssetExtension(input.kind, input.fileName);
 
-  const bucket = getRequiredBucket();
+  const target = cloudAssetTarget(input.kind, input.uploadProtocol === 2);
   const assetId = randomUUID();
   const fileRecordId = randomUUID();
   const objectKey = buildCloudMusicAssetObjectKey(uuid, input.kind, input.fileName);
@@ -77,21 +83,19 @@ export async function reserveAsset(uuid: string, input: CloudMusicAssetReserveRe
     assetId,
     fileRecordId,
     kind: input.kind,
-    bucket,
+    ...target,
     objectKey,
     fileName: input.fileName,
     mimeType,
     fileSize: input.fileSize,
   });
 
-  const ticket = await createCloudMusicAssetUploadToken({ uuid, asset: reserved });
+  const ticket = await createCloudMusicAssetUploadToken({ uuid, asset: reserved, owner: uploader });
   return {
     assetId,
     fileRecordId,
     kind: input.kind,
-    key: objectKey,
-    uploadToken: ticket.uploadToken,
-    uploadUrl: ticket.uploadUrl,
+    ...ticket,
   };
 }
 
@@ -365,7 +369,7 @@ export async function removeManualCover(uuid: string): Promise<CloudMusicTrackDt
 
   const file = await readFileRecordById(uploadedCover.fileRecordId);
   if (file && file.status !== "deleted") {
-    await deleteCloudMusicAsset({ bucket: file.bucket, objectKey: file.objectKey }).catch(() => undefined);
+    await deleteCloudMusicAsset(file);
   }
 
   const db = getAppDb();
@@ -387,21 +391,34 @@ export async function removeManualCover(uuid: string): Promise<CloudMusicTrackDt
 }
 
 export async function deleteCloudMusic(uuid: string): Promise<CloudMusicTrackDto> {
-  const track = await readCloudMusicTrack(uuid, true);
+  const track = await beginCloudMusicDeletion(uuid);
   if (!track) throw new Error("网盘音乐曲目不存在");
-
-  for (const asset of track.assets) {
-    if (asset.deletedAt === null) {
-      const file = await readFileRecordById(asset.fileRecordId);
-      if (file && file.status !== "deleted") {
-        await deleteCloudMusicAsset({ bucket: file.bucket, objectKey: file.objectKey }).catch(() => undefined);
+  if (track.status === "deleted") return toCloudMusicTrackDto(track);
+  const lease = await claimCloudMusicDeletion(uuid, Date.now());
+  if (!lease) throw new Error("网盘音乐正在删除，请稍后重试");
+  try {
+    for (const asset of track.assets) {
+      if (asset.deletedAt === null) {
+        const file = await readFileRecordById(asset.fileRecordId);
+        if (file && file.status !== "deleted") {
+          await deleteCloudMusicAsset(file);
+          await markCloudMusicObjectDeleted(file.id, Date.now());
+        }
       }
     }
+    const deleted = await markCloudMusicDeleted(uuid, Date.now());
+    if (!deleted) throw new Error("删除网盘音乐记录失败");
+    return await toCloudMusicTrackDto(deleted);
+  } finally {
+    await releaseCloudMusicDeletion(uuid, lease);
   }
+}
 
-  const deleted = await markCloudMusicDeleted(uuid, Date.now());
-  if (!deleted) throw new Error("删除网盘音乐记录失败");
-  return await toCloudMusicTrackDto(deleted);
+export async function retryCloudMusicDeletions(): Promise<void> {
+  for (const { uuid } of await pendingCloudMusicDeletions(Date.now())) {
+    try { await deleteCloudMusic(uuid); }
+    catch { console.warn("[cloud-music] 曲目删除仍待重试", uuid); }
+  }
 }
 
 export async function preview(uuid: string): Promise<CloudMusicResourceUrls> {
@@ -415,7 +432,8 @@ export async function preview(uuid: string): Promise<CloudMusicResourceUrls> {
   if (!audioFile || audioFile.status !== "uploaded") throw new Error("音频文件记录状态不正确");
 
   const ttlSeconds = getCloudMusicAssetUrlTtlSeconds();
-  const audioUrl = createCloudMusicAssetUrl(audioFile, ttlSeconds);
+  assertPrivateCloudAudio(audioFile);
+  const audioUrl = await createCloudMusicAssetUrl(audioFile, ttlSeconds);
   const dto = await toCloudMusicTrackDto(track);
 
   let lyricsUrl: string | null = null;
@@ -423,7 +441,7 @@ export async function preview(uuid: string): Promise<CloudMusicResourceUrls> {
   if (lyricsAsset) {
     const lyricsFile = await readFileRecordById(lyricsAsset.fileRecordId);
     if (lyricsFile && lyricsFile.status === "uploaded") {
-      lyricsUrl = createCloudMusicAssetUrl(lyricsFile, ttlSeconds);
+      lyricsUrl = await createCloudMusicAssetUrl(lyricsFile, ttlSeconds);
     }
   }
 

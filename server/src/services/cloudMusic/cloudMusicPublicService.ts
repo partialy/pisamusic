@@ -7,6 +7,7 @@ import {
 import { readFileRecordById } from "../../db/configStore";
 import {
   CLOUD_MUSIC_DEFAULT_COVER_PATH,
+  assertPrivateCloudAudio,
   createCloudMusicAssetUrl,
   getCloudMusicAssetUrlTtlSeconds,
   getCloudMusicLyricsFormat,
@@ -96,12 +97,13 @@ export async function getPublicAudioFile(uuid: string) {
     throw err;
   }
 
+  assertPrivateCloudAudio(audioFile);
   return audioFile;
 }
 
-export function createPublicPlayUrl(uuid: string, audioFile: Awaited<ReturnType<typeof getPublicAudioFile>>): CloudMusicPlayUrlResponse {
+export async function createPublicPlayUrl(uuid: string, audioFile: Awaited<ReturnType<typeof getPublicAudioFile>>): Promise<CloudMusicPlayUrlResponse> {
   const ttlSeconds = getCloudMusicAssetUrlTtlSeconds();
-  const url = createCloudMusicAssetUrl(audioFile, ttlSeconds);
+  const url = await createCloudMusicAssetUrl(audioFile, ttlSeconds);
   return {
     uuid,
     source: "cloud",
@@ -124,7 +126,7 @@ export async function getPublicCoverRedirect(uuid: string): Promise<string> {
 
   const coverFile = await readFileRecordById(coverAsset.fileRecordId);
   return coverFile && coverFile.status === "uploaded"
-    ? createCloudMusicAssetUrl(coverFile)
+    ? await createCloudMusicAssetUrl(coverFile)
     : CLOUD_MUSIC_DEFAULT_COVER_PATH;
 }
 
@@ -163,7 +165,7 @@ export async function getPublicLyricsUrl(uuid: string, includeText = false): Pro
   }
 
   const ttlSeconds = getCloudMusicAssetUrlTtlSeconds();
-  const url = createCloudMusicAssetUrl(lyricsFile, ttlSeconds);
+  const url = await createCloudMusicAssetUrl(lyricsFile, ttlSeconds);
   const format = getCloudMusicLyricsFormat(lyricsFile.fileName, track.lyricsFormat);
   return {
     uuid,
