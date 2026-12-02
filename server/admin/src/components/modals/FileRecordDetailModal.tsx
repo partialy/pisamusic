@@ -85,7 +85,7 @@ export default function FileRecordDetailModal({ file, onClose }: Props) {
             <Tag color="cyan">{assetTypeText(file)}</Tag>
           </Descriptions.Item>
           <Descriptions.Item label="存储服务">
-            {file.provider || "qiniu"}
+            {file.provider === "qiniu" ? "七牛" : "Cloudflare R2"}
           </Descriptions.Item>
           <Descriptions.Item label="Bucket 空间">
             <Text className="font-mono text-xs">{file.bucket || "-"}</Text>
@@ -107,7 +107,7 @@ export default function FileRecordDetailModal({ file, onClose }: Props) {
           <Descriptions.Item label="删除时间" span={2}>
             {formatDate(file.deletedAt)}
           </Descriptions.Item>
-          <Descriptions.Item label="七牛对象 Key" span={3}>
+          <Descriptions.Item label="对象路径" span={3}>
             <Text copyable={{ text: file.objectKey }} className="font-mono text-xs text-slate-700 break-all">
               {file.objectKey || "-"}
             </Text>

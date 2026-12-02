@@ -1,6 +1,8 @@
 import type { FileRecordInfo } from "../types/config";
 
 export function fileUsageText(file: FileRecordInfo): string {
+  if (file.usageType === "account-avatar") return "用户头像";
+  if (file.usageType === "feedback-image") return "用户反馈图片";
   if (file.usageType === "playlist-cover") return "歌单封面";
   if (file.usageType === "app-share-icon") return "App分享图标";
   if (file.usageType === "sidebar-menu-icon") return "侧栏菜单图标";

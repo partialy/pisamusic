@@ -27,7 +27,7 @@ import {
   reserveCloudMusicAsset,
   saveCloudMusic,
 } from "../../api/cloudMusic";
-import { uploadFileToQiniu } from "../../api/client";
+import { uploadStorageFile } from "../../api/client";
 import type { CloudMusicAdminSaveInput, CloudMusicTrack } from "../../types/cloudMusic";
 import CloudMusicLyricsModal from "./CloudMusicLyricsModal";
 
@@ -144,16 +144,7 @@ export default function CloudMusicEditModal({
     try {
       const ticket = await reserveCloudMusicAsset(track.uuid, file, "cover-uploaded");
 
-      await uploadFileToQiniu(file, {
-        uploadToken: ticket.uploadToken,
-        uploadUrl: ticket.uploadUrl,
-        key: ticket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      });
+      await uploadStorageFile(file, ticket);
 
       const updated = await completeCloudMusicAsset(track.uuid, "cover-uploaded");
       setTrack(updated);
@@ -171,16 +162,7 @@ export default function CloudMusicEditModal({
     try {
       const ticket = await reserveCloudMusicAsset(track.uuid, file, "lyrics");
 
-      await uploadFileToQiniu(file, {
-        uploadToken: ticket.uploadToken,
-        uploadUrl: ticket.uploadUrl,
-        key: ticket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      });
+      await uploadStorageFile(file, ticket);
 
       const updated = await completeCloudMusicAsset(track.uuid, "lyrics");
       setTrack(updated);

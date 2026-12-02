@@ -17,7 +17,7 @@ import type {
   CloudMusicUploadTaskPhase,
 } from "../types/cloudMusic";
 import { buildLyricsFileFromDraft } from "../utils/cloudMusicLyrics";
-import { fetchWithAuth, parseJson, uploadFileToQiniu } from "./client";
+import { fetchWithAuth, parseJson, uploadStorageFile } from "./client";
 
 export async function fetchCloudMusicTracks(filter: CloudMusicListFilter): Promise<CloudMusicListResponse> {
   const params = new URLSearchParams();
@@ -236,18 +236,9 @@ export async function executeCloudMusicBatchTask(
   if (!audioTicket) throw new Error("缺少音频上传凭证");
 
   onProgress?.({ phase: "audio", percent: 0 });
-  await uploadFileToQiniu(
+  await uploadStorageFile(
     draft.audioFile,
-    {
-      uploadToken: audioTicket.uploadToken,
-      uploadUrl: audioTicket.uploadUrl,
-      key: audioTicket.key,
-      bucket: "",
-      domain: "",
-      cdnDomain: "",
-      downloadUrl: "",
-      expiresAt: 0,
-    },
+    audioTicket,
     (percent) => onProgress?.({ phase: "audio", percent }),
   );
 
@@ -262,18 +253,9 @@ export async function executeCloudMusicBatchTask(
   const coverTicket = session.tickets.find((t) => t.kind === "cover-uploaded");
   if (coverTicket && coverFile) {
     onProgress?.({ phase: "cover", percent: 0 });
-    await uploadFileToQiniu(
+    await uploadStorageFile(
       coverFile,
-      {
-        uploadToken: coverTicket.uploadToken,
-        uploadUrl: coverTicket.uploadUrl,
-        key: coverTicket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      },
+      coverTicket,
       (percent) => onProgress?.({ phase: "cover", percent }),
     );
     await completeCloudMusicAsset(session.uuid, "cover-uploaded");
@@ -282,18 +264,9 @@ export async function executeCloudMusicBatchTask(
   const lyricsTicket = session.tickets.find((t) => t.kind === "lyrics");
   if (lyricsTicket && lyricsFile) {
     onProgress?.({ phase: "lyrics", percent: 0 });
-    await uploadFileToQiniu(
+    await uploadStorageFile(
       lyricsFile,
-      {
-        uploadToken: lyricsTicket.uploadToken,
-        uploadUrl: lyricsTicket.uploadUrl,
-        key: lyricsTicket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      },
+      lyricsTicket,
       (percent) => onProgress?.({ phase: "lyrics", percent }),
     );
     await completeCloudMusicAsset(session.uuid, "lyrics");

@@ -1,4 +1,4 @@
-import {fetchWithAuth,parseJson,uploadFileToQiniu,type UploadTokenResponse} from "./client";
+import {fetchWithAuth,parseJson,uploadStorageFile,type UploadTokenResponse} from "./client";
 import type {FaqSummary,FaqDetail,FaqDraft,FaqPage,FaqFilters,FaqBatchDraft,FaqBatchResult} from "../types/faq";
 export class FaqApiError extends Error {constructor(message:string,readonly status:number){super(message);}}
 async function request<T>(path:string,options?:RequestInit):Promise<T>{
@@ -20,6 +20,6 @@ export const discardFaqImages=(faqId:string,fileIds:string[])=>request<{accepted
 export async function uploadFaqImage(faqId:string,file:File,onReserved:(id:string)=>void,onProgress?:(n:number)=>void){
   const token=await request<UploadTokenResponse&{fileId:string}>("/images/upload-token",json("POST",{faqId,fileName:file.name,mimeType:file.type,fileSize:file.size}));
   onReserved(token.fileId);
-  const uploaded=await uploadFileToQiniu(file,token,onProgress);
+  const uploaded=await uploadStorageFile(file,token,onProgress);
   return request<{fileId:string;url:string}>("/images/complete",json("POST",{faqId,fileId:token.fileId,bucket:uploaded.bucket||token.bucket,key:uploaded.key||token.key,hash:uploaded.hash||""}));
 }

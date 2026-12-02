@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FileRecordInfo } from "../types/config";
 import { deleteFileRecord, fetchFileRecords } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
-import FileManagementTab from "../components/tabs/FileManagementTab";
+import FileManagementTab, { type FileFilters } from "../components/tabs/FileManagementTab";
 import FileRecordDetailModal from "../components/modals/FileRecordDetailModal";
 
 export default function FileManagementPage() {
@@ -15,11 +15,7 @@ export default function FileManagementPage() {
   const [fileLoading, setFileLoading] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [selectedFileRecord, setSelectedFileRecord] = useState<FileRecordInfo | null>(null);
-  const [fileFilters, setFileFilters] = useState<{
-    status: "uploaded" | "deleted" | "pending" | "all";
-    usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "all";
-    keyword: string;
-  }>({ status: "uploaded", usageType: "all", keyword: "" });
+  const [fileFilters, setFileFilters] = useState<FileFilters>({ status: "uploaded", usageType: "all", provider: "all", keyword: "" });
 
   const loadFiles = useCallback(async () => {
     setFileLoading(true);
@@ -48,7 +44,7 @@ export default function FileManagementPage() {
   };
 
   const handleDeleteFileRecord = async (file: FileRecordInfo) => {
-    if (!window.confirm(file.usageType === "faq-image" ? "确定回收该常见问题图片？已引用图片不能删除。" : `确定要删除七牛文件 ${file.fileName} 吗？删除后会清理发布历史、当前发布和自动更新引用。`)) return;
+    if (!window.confirm(file.usageType === "faq-image" ? "确定回收该常见问题图片？已引用图片不能删除。" : `确定从对象存储删除 ${file.fileName} 吗？这会清理该文件的相关引用。`)) return;
     setDeletingFileId(file.id);
     try {
       await deleteFileRecord(file.id);

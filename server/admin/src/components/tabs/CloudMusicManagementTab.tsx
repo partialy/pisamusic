@@ -90,6 +90,8 @@ function statusTag(status: CloudMusicStatus) {
       return <Tag color="error">已拒绝</Tag>;
     case "temp":
       return <Tag color="purple">临时未保存</Tag>;
+    case "deleting":
+      return <Tag color="processing">删除待完成</Tag>;
     case "deleted":
       return <Tag color="default">已删除</Tag>;
     default:

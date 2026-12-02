@@ -1,4 +1,4 @@
-import { fetchWithAuth, parseJson, uploadFileToQiniu, type UploadTokenResponse, type UploadProgressHandler } from "./client";
+import { fetchWithAuth, parseJson, uploadStorageFile, type UploadTokenResponse, type UploadProgressHandler } from "./client";
 
 export type AppShareDraft = {
   appName: string;
@@ -36,6 +36,6 @@ export async function uploadAppShareIcon(file: File, onProgress?: UploadProgress
     method: "POST",
     body: JSON.stringify({ fileName: file.name, fileSize: file.size, mimeType: file.type }),
   });
-  await uploadFileToQiniu(file, token, onProgress);
+  await uploadStorageFile(file, token, onProgress);
   return request("/icon/complete", { method: "POST", body: JSON.stringify({ key: token.key, bucket: token.bucket }) });
 }

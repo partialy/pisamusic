@@ -23,9 +23,10 @@ import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "
 
 const { Text } = Typography;
 
-type FileFilters = {
+export type FileFilters = {
   status: "uploaded" | "deleted" | "pending" | "all";
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "all";
+  usageType: FileRecordInfo["usageType"] | "all";
+  provider: FileRecordInfo["provider"] | "all";
   keyword: string;
 };
 
@@ -87,11 +88,13 @@ export default function FileManagementTab({
 }: Props) {
   const [localStatus, setLocalStatus] = useState(filters.status);
   const [localUsage, setLocalUsage] = useState(filters.usageType);
+  const [localProvider, setLocalProvider] = useState(filters.provider);
   const [localKeyword, setLocalKeyword] = useState(filters.keyword);
 
   useEffect(() => {
     setLocalStatus(filters.status);
     setLocalUsage(filters.usageType);
+    setLocalProvider(filters.provider);
     setLocalKeyword(filters.keyword);
   }, [filters]);
 
@@ -99,6 +102,7 @@ export default function FileManagementTab({
     onFilterChange({
       status: localStatus,
       usageType: localUsage,
+      provider: localProvider,
       keyword: localKeyword.trim(),
     });
   };
@@ -106,8 +110,9 @@ export default function FileManagementTab({
   const handleReset = () => {
     setLocalStatus("uploaded");
     setLocalUsage("all");
+    setLocalProvider("all");
     setLocalKeyword("");
-    onFilterChange({ status: "uploaded", usageType: "all", keyword: "" });
+    onFilterChange({ status: "uploaded", usageType: "all", provider: "all", keyword: "" });
   };
 
   const columns: ColumnsType<FileRecordInfo> = [
@@ -221,7 +226,7 @@ export default function FileManagementTab({
           <Tooltip title={record.status === "deleted" ? "文件已删除" : "删除七牛文件与记录"}>
             <Popconfirm
               title="确认删除该七牛文件？"
-              description={record.usageType === "faq-image" ? "已引用的常见问题图片不可删除；未引用图片登记回收。" : record.usageType === "playlist-cover" ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。" : "删除后将调用七牛云物理删除对象，并清理发布引用。"}
+              description={record.usageType === "faq-image" ? "已引用的常见问题图片不可删除；未引用图片登记回收。" : record.usageType === "playlist-cover" ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。" : "删除后将从对象存储移除文件，并清理相关引用。"}
               onConfirm={() => onDelete(record)}
               disabled={record.status === "deleted" || deletingId === record.id || (record.usageType === "faq-image" && record.referencedBy.length > 0)}
               okText="确认删除"
@@ -252,7 +257,7 @@ export default function FileManagementTab({
           <div>
             <span className="text-lg font-bold text-slate-800">文件管理</span>
             <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 条七牛云文件记录
+              共 {total} 条对象文件记录
             </span>
           </div>
         }
@@ -293,12 +298,21 @@ export default function FileManagementTab({
               { label: "歌单封面", value: "playlist-cover" },
               { label: "公告图片", value: "announcement-image" },
               { label: "反馈回复图片", value: "feedback-reply-image" },
+              { label: "用户反馈图片", value: "feedback-image" },
+              { label: "用户头像", value: "account-avatar" },
               { label: "常见问题图片", value: "faq-image" },
             ]}
           />
 
+          <Select
+            value={localProvider}
+            onChange={setLocalProvider}
+            className="w-36"
+            options={[{ label: "全部存储", value: "all" }, { label: "七牛", value: "qiniu" }, { label: "Cloudflare R2", value: "r2" }]}
+          />
+
           <Input
-            placeholder="搜索文件名或七牛 Key"
+            placeholder="搜索文件名或对象路径"
             prefix={<SearchOutlined className="text-slate-400" />}
             value={localKeyword}
             onChange={(e) => setLocalKeyword(e.target.value)}

@@ -71,7 +71,7 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "bot_blocking", label: "爬虫拦截", icon: "🤖" },
   { group: "auth", label: "认证与会话", icon: "🔐" },
   { group: "verification", label: "验证码", icon: "🔑" },
-  { group: "storage", label: "七牛与存储", icon: "☁️" },
+  { group: "storage", label: "对象存储", icon: "☁️" },
   { group: "song_download", label: "歌曲下载配额", icon: "⬇️" },
   { group: "analytics", label: "统计与留存", icon: "📊" },
   { group: "sync", label: "数据同步", icon: "🔄" },
@@ -478,7 +478,17 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     />
                                   )}
 
-                                  {item.type === "string" && (
+                                  {item.type === "string" && Boolean(item.options?.length) && (
+                                    <Select
+                                      value={String(val ?? "")}
+                                      onChange={(next) => handleFieldChange(item.key, next)}
+                                      disabled={!item.adminEditable || saving}
+                                      className="w-full max-w-md"
+                                      options={item.options?.map(value => ({ value, label: value === "qiniu" ? "七牛" : value === "r2" ? "Cloudflare R2" : value }))}
+                                    />
+                                  )}
+
+                                  {item.type === "string" && !item.options?.length && (
                                     <Input
                                       value={String(val ?? "")}
                                       onChange={(e) => handleFieldChange(item.key, e.target.value)}

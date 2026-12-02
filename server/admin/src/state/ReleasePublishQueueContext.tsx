@@ -13,6 +13,7 @@ import {
   activateDesktopUpdate,
   publishUpdate,
   updatePublishedUpdate,
+  fetchDesktopUploadBatch,
   uploadDesktopUpdateAsset,
   uploadReleasePackage,
 } from "../api/client";
@@ -80,6 +81,7 @@ type ReleasePublishQueueContextValue = {
   closeQueueModal: () => void;
   enqueuePublish: (input: EnqueueReleasePublishInput) => string;
   retryTask: (taskId: string) => void;
+  cancelUpload: (taskId: string) => void;
   removeTask: (taskId: string) => void;
   clearCompletedTasks: () => void;
   completedRevision: number;
@@ -121,6 +123,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
   const tasksRef = useRef<ReleasePublishTaskItem[]>([]);
   tasksRef.current = tasks;
   const runningTaskIdRef = useRef<string | null>(null);
+  const runningUploadRef = useRef<AbortController | null>(null);
 
   const patchTask = useCallback(
     (taskId: string, updater: (item: ReleasePublishTaskItem) => ReleasePublishTaskItem) => {
@@ -130,7 +133,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
   );
 
   const runTask = useCallback(
-    async (task: ReleasePublishTaskItem) => {
+    async (task: ReleasePublishTaskItem, signal: AbortSignal) => {
       const { id: taskId } = task;
       const basePayload = draftToPayload(task.draft);
       let finalPayload = { ...basePayload };
@@ -181,6 +184,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
             "android",
             basePayload.latestVersion,
             (pct) => updateUploadProgress("package", pct),
+            signal,
           );
           uploadedAndroid = releaseFile;
           patchTask(taskId, (cur) => ({
@@ -189,13 +193,20 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
             fileProgress: { ...cur.fileProgress, package: 100 },
           }));
         } else {
-          await Promise.all(
-            pendingUploads.map(async (item) => {
+          const pendingTypes = new Set(pendingUploads.map(item => item.key));
+          const reused = { ...task.existingDesktopAssets, ...uploadedDesktop };
+          const existingIds = Object.entries(reused).flatMap(([type, asset]) =>
+            asset && !pendingTypes.has(type as DesktopUpdateAssetType) ? [asset.id] : []);
+          const tickets = await fetchDesktopUploadBatch(pendingUploads.map(item => item.file), basePayload.latestVersion, existingIds);
+          const results = await Promise.allSettled(
+            pendingUploads.map(async (item, index) => {
               const slotType = item.key as DesktopUpdateAssetType;
               const asset = await uploadDesktopUpdateAsset(
                 item.file,
                 basePayload.latestVersion,
                 (pct) => updateUploadProgress(slotType, pct),
+                tickets[index],
+                signal,
               );
               uploadedDesktop[slotType] = asset;
               patchTask(taskId, (cur) => ({
@@ -208,9 +219,13 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
               }));
             }),
           );
+          const failed = results.find(result => result.status === "rejected");
+          if (failed) throw failed.reason;
         }
       }
 
+      signal.throwIfAborted();
+      runningUploadRef.current = null;
       if (task.draft.platform === "android") {
         if (uploadedAndroid) {
           finalPayload = {
@@ -302,6 +317,8 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
     if (!nextTask) return;
 
     runningTaskIdRef.current = nextTask.id;
+    const controller = new AbortController();
+    runningUploadRef.current = controller;
     patchTask(nextTask.id, (cur) => ({
       ...cur,
       state: "running",
@@ -312,9 +329,9 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
 
     void (async () => {
       try {
-        await runTask(nextTask);
+        await runTask(nextTask, controller.signal);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "发布任务执行失败";
+        const msg = controller.signal.aborted ? "上传已取消" : err instanceof Error ? err.message : "发布任务执行失败";
         patchTask(nextTask.id, (cur) => ({
           ...cur,
           state: "failed",
@@ -322,9 +339,11 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
           errorMessage: msg,
           finishedAt: Date.now(),
         }));
-        void message.error(`版本 ${nextTask.draft.version} 发布失败：${msg}`);
+        if (controller.signal.aborted) void message.info(msg);
+        else void message.error(`版本 ${nextTask.draft.version} 发布失败：${msg}`);
       } finally {
         runningTaskIdRef.current = null;
+        runningUploadRef.current = null;
         window.setTimeout(() => {
           scheduleNext();
         }, 0);
@@ -409,6 +428,10 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
     );
   }, []);
 
+  const cancelUpload = useCallback((taskId: string) => {
+    if (runningTaskIdRef.current === taskId) runningUploadRef.current?.abort();
+  }, []);
+
   const removeTask = useCallback((taskId: string) => {
     setTasks((prev) =>
       prev.filter((item) => item.id !== taskId || item.state === "running"),
@@ -427,6 +450,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       closeQueueModal,
       enqueuePublish,
       retryTask,
+      cancelUpload,
       removeTask,
       clearCompletedTasks,
       completedRevision,
@@ -439,6 +463,7 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
       closeQueueModal,
       enqueuePublish,
       retryTask,
+      cancelUpload,
       removeTask,
       clearCompletedTasks,
       completedRevision,
