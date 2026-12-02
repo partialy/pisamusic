@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, ConfigProvider, Input, Space, Spin, Switch, Table, Typography } from "antd";
+import { Alert, Button, Card, ConfigProvider, Input, Space, Spin, Switch, Table, Tag, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { requestMusicSources, saveMusicSources } from "../api/musicSources";
@@ -10,7 +10,13 @@ import {
   type MusicSourceId, type MusicSourcesConfig, type MusicSourcesResponse,
 } from "../types/musicSources";
 
-const capabilityKeys = Object.keys(musicCapabilityLabels) as MusicCapability[];
+const readonlyCapabilityKeys = (Object.keys(musicCapabilityLabels) as MusicCapability[]).filter(cap => cap !== "download");
+
+function renderSupportStatus(supported: boolean) {
+  return supported
+    ? <Tag color="success" bordered={false}>支持</Tag>
+    : <Tag color="warning" bordered={false}>待适配</Tag>;
+}
 const legacyKeys: Partial<Record<MusicSourceId, readonly (typeof musicEndpointKeys[number])[]>> = {
   kg: ["kgBaseUrl", "kgSongUrl", "kgProxyUrl"],
   wy: ["wyBaseUrl", "wySongUrl", "wySongUrlV1", "wyProxyUrl"],
@@ -130,20 +136,20 @@ export default function MusicSourcesPage() {
               onChange={enabled => updateSource(id, { enabled })} /> },
             { title: "试运行", render: (_, id) => id === "cloud" ? "—" : <Switch size="small" aria-label={`${musicSourceNames[id]}试运行`}
               checked={draft.sources[id].trial} onChange={trial => updateSource(id, { trial })} /> },
-            { title: "歌曲分享", render: (_, id) => baseline.supported[id].includes("play")
-              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
-            { title: "一起听", render: (_, id) => baseline.supported[id].includes("play")
-              ? <Typography.Text type="success">已接入</Typography.Text> : <Typography.Text type="secondary">未接入</Typography.Text> },
-            ...capabilityKeys.map(capability => ({
-              title: capability === "share" ? "歌单分享（原配置）" : musicCapabilityLabels[capability],
+            { title: "下载", render: (_, id) => {
+              if (!baseline.supported[id].includes("download")) return renderSupportStatus(false);
+              const disabled = draft.sources[id].disabledCapabilities;
+              return <Switch size="small" aria-label={`${musicSourceNames[id]}下载`}
+                checked={!disabled.includes("download")} disabled={saving || (id !== "cloud" && !draft.sources[id].enabled)}
+                onChange={enabled => updateSource(id, { disabledCapabilities: enabled ? [] : ["download"] })} />;
+            } },
+            { title: "歌曲分享", render: (_, id) => renderSupportStatus(baseline.supported[id].includes("play")) },
+            { title: "一起听", render: (_, id) => renderSupportStatus(baseline.supported[id].includes("play")) },
+            ...readonlyCapabilityKeys.map(capability => ({
+              title: musicCapabilityLabels[capability],
               render: (_: unknown, id: MusicSourceId) => {
                 if (id === "cloud" && !baseline.supported[id].includes(capability)) return "—";
-                if (!baseline.supported[id].includes(capability)) return <Typography.Text type="secondary">未接入</Typography.Text>;
-                const disabled = draft.sources[id].disabledCapabilities;
-                return <Switch size="small" aria-label={`${musicSourceNames[id]}${musicCapabilityLabels[capability]}`}
-                  checked={!disabled.includes(capability)} disabled={saving || !draft.sources[id].enabled}
-                  onChange={enabled => updateSource(id, { disabledCapabilities: enabled
-                    ? disabled.filter(key => key !== capability) : [...disabled, capability] })} />;
+                return renderSupportStatus(baseline.supported[id].includes(capability));
               },
             })),
             { title: "服务地址", ellipsis: true, render: (_, id) => id === "cloud" ? "—" : id === "kg" || id === "wy"
