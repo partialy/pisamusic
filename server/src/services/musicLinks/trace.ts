@@ -51,6 +51,32 @@ function boundedJson(value: unknown): string {
   const json=JSON.stringify(value);
   return Buffer.byteLength(json,"utf8") <= MAX_JSON ? json : JSON.stringify({ truncated:true, reason:"超过日志存储上限" });
 }
+function isResponseEnvelope(value: unknown): value is { req: unknown; res: unknown } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 2 && keys.includes("req") && keys.includes("res");
+}
+function boundedResponseEnvelope(body: unknown, req?: string): string {
+  if (req === undefined) return boundedJson(body);
+  const json = JSON.stringify({ req, res: body });
+  if (Buffer.byteLength(json, "utf8") <= MAX_JSON) return json;
+  return boundedJson({ req, res: { truncated: true, reason: "超过日志存储上限" } });
+}
+export function sanitizeStoredResponseJson(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (isResponseEnvelope(parsed)) {
+      return boundedJson({
+        req: typeof parsed.req === "string" ? parsed.req : "",
+        res: sanitizeLinkResponse(parsed.res),
+      });
+    }
+    return boundedJson(sanitizeLinkResponse(parsed));
+  } catch {
+    return JSON.stringify({ truncated: true, reason: "原始响应非有效 JSON，请下载原始文件查看" });
+  }
+}
 export class LinkOperationTrace {
   readonly id = randomUUID();
   readonly events: LinkTraceEvent[] = [];
@@ -66,7 +92,7 @@ export class LinkOperationTrace {
     if (Buffer.byteLength(JSON.stringify([...this.events,event]),"utf8") > MAX_JSON-1024) { this.truncated=true; return; }
     this.events.push(event);
   }
-  captureResponse(body: unknown) { this.response=boundedJson(sanitizeLinkResponse(body)); }
+  captureResponse(body: unknown, req?: string) { this.response=boundedResponseEnvelope(body, req); }
 }
 export class MusicLinkTrace {
   readonly id = randomUUID();
@@ -120,7 +146,7 @@ export class MusicLinkTrace {
     this.truncated ||= op.truncated;
     if (op.errorStage) { this.stage=op.errorStage; this.failureCode=op.errorCode; }
   }
-  captureResponse(body: unknown) { this.row.response_json=boundedJson(sanitizeLinkResponse(body)); }
+  captureResponse(body: unknown, req?: string) { this.row.response_json=boundedResponseEnvelope(body, req); }
   error(error: unknown) {
     this.row.error_message=error instanceof MusicLinkError ? safeLogText(error.message) : "取链处理异常";
     this.row.error_stage=this.stage;

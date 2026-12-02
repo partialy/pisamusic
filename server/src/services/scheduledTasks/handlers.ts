@@ -1,6 +1,5 @@
 import type { DbClient } from "../../db/core/types";
 import { readAppConfig } from "../../db/configStore";
-import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { buildMusicCredentialBase } from "../musicLinks/adapter";
 import type { RefreshResponse } from "../musicCredentials/refreshResponse";
 import { refreshMusicCredential } from "../musicCredentials/refresh";
@@ -50,8 +49,7 @@ export function taskHandlers(db: DbClient): Record<TaskType, TaskHandler> {
         }};
       }
       const url = decryptCredential(session.url_encrypted, "link-probe:" + task.id);
-      const hosts = (await readStoredMusicSources(db))?.linkCache?.mediaHosts ?? [];
-      const status = await probeMusicMediaHealth(url, session.source, hosts, signal);
+      const status = await probeMusicMediaHealth(url, session.source, [], signal);
       const now = Date.now(), good = status === "available";
       const failures = good ? 0 : Number(session.consecutive_failures) + 1;
       const definite = status === "host" || status === 401 || status === 403 || status === 404 || status === 410;

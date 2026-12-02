@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { migrateMusicSources, normalizeMusicMediaHost } from "../../config/musicSources";
+import { migrateMusicSources } from "../../config/musicSources";
 import { initializeDatabase } from "../../db/appDb";
 import { migrateMusicLinkEnvironment, readStoredMusicSources, writeMusicSources } from "../../db/system/musicSourcesStore";
 import { getPreparedDownloadLink, prepareMusicDownloads, MusicDownloadQuotaError } from "./downloads";
-import { isPublicMusicMediaAddress, trustedMusicMediaUrl } from "./mediaProbe";
+import { trustedMusicMediaUrl } from "./mediaProbe";
 import type * as LinkService from "./service";
 
 test("迁移配置、每次成功取链独立扣次、失败不扣次", async t => {
@@ -20,16 +20,13 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
     const raw = JSON.parse(JSON.stringify(sources));
     delete raw.linkCache.kgPersistence;
     delete raw.linkCache.kgDfid;
-    delete raw.linkCache.mediaHosts;
     await db.transaction(tx => writeMusicSources(tx, raw));
     process.env.MUSIC_LINK_KG_PERSISTENCE = "0";
     process.env.MUSIC_LINK_KG_DFID = "test-dfid";
-    process.env.MUSIC_LINK_MEDIA_HOSTS = "CDN.example.com, bad/path";
     await db.transaction(tx => migrateMusicLinkEnvironment(tx, sources));
     let policy = (await readStoredMusicSources(db))!.linkCache!;
     assert.equal(policy.kgPersistence, false);
     assert.equal(policy.kgDfid, "test-dfid");
-    assert.deepEqual(policy.mediaHosts, ["cdn.example.com"]);
     process.env.MUSIC_LINK_KG_DFID = "should-not-overwrite";
     await db.transaction(tx => migrateMusicLinkEnvironment(tx, sources));
     policy = (await readStoredMusicSources(db))!.linkCache!;
@@ -74,17 +71,9 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
   }
 });
 
-test("媒体主机及连接地址校验", () => {
-  assert.equal(normalizeMusicMediaHost(" CDN.EXAMPLE.COM "), "cdn.example.com");
-  for (const host of ["127.0.0.1", "localhost", "*.example.com", "https://example.com", "example.com:8080"]) {
-    assert.equal(normalizeMusicMediaHost(host), undefined);
-  }
-  assert.ok(trustedMusicMediaUrl("https://cdn.example.com/a", "kg", ["cdn.example.com"]));
-  assert.equal(trustedMusicMediaUrl("https://sub.cdn.example.com/a", "kg", ["cdn.example.com"]), undefined);
-  assert.equal(trustedMusicMediaUrl("https://127.0.0.1/a", "kg", ["127.0.0.1"]), undefined);
-  for (const ip of ["127.0.0.1", "10.0.0.1", "169.254.169.254", "192.168.1.1", "::1", "::ffff:127.0.0.1", "fc00::1"]) {
-    assert.equal(isPublicMusicMediaAddress(ip), false, ip);
-  }
-  assert.equal(isPublicMusicMediaAddress("8.8.8.8"), true);
-  assert.equal(isPublicMusicMediaAddress("2001:4860:4860::8888"), true);
+test("媒体链接协议校验放开域名与端口限制", () => {
+  assert.ok(trustedMusicMediaUrl("https://cdn.example.com/a", "kg"));
+  assert.ok(trustedMusicMediaUrl("http://127.0.0.1:8080/a", "kg"));
+  assert.equal(trustedMusicMediaUrl("ftp://cdn.example.com/a", "kg"), undefined);
+  assert.equal(trustedMusicMediaUrl("not-a-url", "kg"), undefined);
 });

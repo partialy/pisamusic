@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { encryptCredential } from "../musicCredentials/secret";
 import { isRefreshableCredentialSource } from "../musicCredentials/pool";
 import { parseLinkRequest } from "../musicLinks/adapter";
@@ -55,7 +54,7 @@ export async function createScheduledTask(input: unknown) {
     const source = sourceValue(data.source);
     if (typeof data.url === "string" && data.url.trim()) {
       const url = data.url.trim();
-      if (url.length > 8192 || !trustedMusicMediaUrl(url, source, (await readStoredMusicSources(db))?.linkCache?.mediaHosts ?? [])) throw new TaskAdminError("媒体链接不受信");
+      if (url.length > 8192 || !trustedMusicMediaUrl(url, source)) throw new TaskAdminError("媒体链接格式无效");
       spec.config = { source, mode: "url", urlEncrypted: encryptCredential(url, "probe-input:" + id) };
     } else {
       const variant = data.variant as LinkVariant;

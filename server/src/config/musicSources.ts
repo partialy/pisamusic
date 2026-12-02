@@ -72,11 +72,10 @@ export type MusicLinkCachePolicy = {
   kgPersistence: boolean;
   probeEnabled: boolean;
   kgDfid: string;
-  mediaHosts: string[];
 };
 
 export function defaultMusicLinkCache(): MusicLinkCachePolicy {
-  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, probeEnabled: true, kgDfid: "", mediaHosts: [] };
+  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, probeEnabled: true, kgDfid: "" };
 }
 
 export type PublicMusicSources = {
@@ -119,7 +118,9 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
       config.sources[id].disabledCapabilities = config.sources[id].disabledCapabilities.filter(cap => cap !== "playlistCategories" && cap !== "playlistCategory");
     }
   }
-  config.linkCache = { ...defaultMusicLinkCache(), ...config.linkCache };
+  const rawLinkCache = { ...defaultMusicLinkCache(), ...config.linkCache } as MusicLinkCachePolicy & { mediaHosts?: unknown };
+  delete rawLinkCache.mediaHosts;
+  config.linkCache = rawLinkCache;
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
     config.kuwo.musicServiceSearch = true;
@@ -268,7 +269,7 @@ function normalizeQualityOverrides(input: unknown): MusicQualityOverrides | unde
   return Object.keys(overrides).length ? overrides : undefined;
 }
 
-export function normalizeMusicSources(input: unknown, previous: MusicSourcesConfig, trustedEndpoints: string[]): MusicSourcesConfig {
+export function normalizeMusicSources(input: unknown, previous: MusicSourcesConfig, _trustedEndpoints: string[] = []): MusicSourcesConfig {
   const body = record(input);
   const sources = record(body.sources);
   const legacy = record(body.legacyEndpoints);
@@ -282,16 +283,12 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
     throw new MusicSourcesValidationError("存在未知音源或端点");
   }
 
-  const trustedOrigins = new Set(["https://gateway.partialy.cn"]);
-  for (const value of [...trustedEndpoints, ...(process.env.MUSIC_SOURCE_GATEWAY_ORIGINS ?? "").split(",")]) {
-    if (isMusicServiceBaseUrl(value.trim())) trustedOrigins.add(new URL(value.trim()).origin);
-  }
   function address(value: unknown, field: string, old?: string): string {
     if (typeof value !== "string") throw new MusicSourcesValidationError(`${field} 地址必须是字符串`);
     const url = value.trim();
     if (!url || url === old) return url;
-    if (!isMusicServiceBaseUrl(url) || !trustedOrigins.has(new URL(url).origin)) {
-      throw new MusicSourcesValidationError(`${field} 必须使用已信任的 HTTPS 网关地址`);
+    if (!isMusicServiceBaseUrl(url)) {
+      throw new MusicSourcesValidationError(`${field} 必须使用有效的 HTTPS 地址`);
     }
     return url;
   }
@@ -350,14 +347,6 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   return config;
 }
 
-export function normalizeMusicMediaHost(value: unknown): string | undefined {
-  if (typeof value !== "string") return;
-  const host = value.trim().toLowerCase();
-  if (host.length > 253 || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) return;
-  if (!/[a-z]/.test(host.slice(host.lastIndexOf(".") + 1)) || /(?:^|\.)(?:localhost|local|internal|home|lan|test|invalid|example|onion)$/.test(host)) return;
-  return host;
-}
-
 function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): MusicLinkCachePolicy {
   const policy = record(input);
   const sources = record(policy.sourceMinutes);
@@ -376,12 +365,10 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
   if (typeof probeEnabled !== 'boolean') throw new MusicSourcesValidationError('取链探测必须为布尔值');
   const kgPersistence = policy.kgPersistence === undefined ? previous.kgPersistence : policy.kgPersistence;
   const kgDfid = policy.kgDfid === undefined ? previous.kgDfid : policy.kgDfid;
-  const mediaHosts = policy.mediaHosts === undefined ? previous.mediaHosts : policy.mediaHosts;
   if (typeof kgPersistence !== "boolean") throw new MusicSourcesValidationError("酷狗持久化缓存必须为布尔值");
   if (typeof kgDfid !== "string" || (kgDfid.trim() && !/^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid.trim()))) throw new MusicSourcesValidationError("酷狗 DFID 格式无效");
-  if (!Array.isArray(mediaHosts) || mediaHosts.length > 100 || mediaHosts.some(host => !normalizeMusicMediaHost(host))) throw new MusicSourcesValidationError("可信媒体主机必须为合法域名，最多100项");
   return {
-    kgPersistence, probeEnabled, kgDfid: kgDfid.trim(), mediaHosts: [...new Set(mediaHosts.map(host => normalizeMusicMediaHost(host)!))],
+    kgPersistence, probeEnabled, kgDfid: kgDfid.trim(),
     defaultMinutes: boundedInteger(policy.defaultMinutes, 1440, "默认缓存分钟数"),
     kgRefreshDays: boundedInteger(policy.kgRefreshDays, 90, "酷狗刷新天数"),
     sourceMinutes,

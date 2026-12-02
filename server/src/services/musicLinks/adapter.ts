@@ -1,7 +1,6 @@
 import { validWyRealIp } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
-import { musicSourceTrustedEndpoints } from "../../config/musicSources";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
 
 const MIGU_FIELDS = ["album_id", "content_id", "copyright_id", "format_type", "resource_type", "song_id"];
@@ -60,15 +59,10 @@ function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | 
   }
 }
 
-function trustedMusicEndpoint(location: string | undefined, bootstrap: BootstrapConfig): URL {
+function trustedMusicEndpoint(location: string | undefined, _bootstrap?: BootstrapConfig): URL {
   if (!location || !URL.canParse(location)) throw new MusicLinkError(503, "音源取链未配置");
   const base = new URL(location);
-  if (base.protocol !== "https:" || base.username || base.password) throw new MusicLinkError(503, "音源端点必须使用 HTTPS");
-  const origins = [
-    "https://gateway.partialy.cn", ...musicSourceTrustedEndpoints(bootstrap.endpoints),
-    ...(process.env.MUSIC_SOURCE_GATEWAY_ORIGINS ?? "").split(","),
-  ].flatMap(value => URL.canParse(value.trim()) ? [new URL(value.trim()).origin] : []);
-  if (!origins.includes(base.origin)) throw new MusicLinkError(503, "音源端点未受信");
+  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) throw new MusicLinkError(503, "音源端点协议无效");
   return base;
 }
 

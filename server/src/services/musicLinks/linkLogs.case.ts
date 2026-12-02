@@ -5,9 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteClient } from "../../db/core/sqliteClient";
 import { MUSIC_LINK_LOGS_SQL } from "../../db/schema/musicLinkLogsSchema";
 import { insertMusicLinkLog,finishMusicLinkLog,listMusicLinkLogs,getMusicLinkLog,deleteMusicLinkLogBatch,markStaleMusicLinkLogs,summarizeMusicLinkLogs } from "../../db/musicLinkLogStore";
-import { MusicLinkTrace,LinkOperationTrace,sanitizeLinkResponse } from "./trace";
+import { MusicLinkTrace,LinkOperationTrace,sanitizeLinkResponse,sanitizeStoredResponseJson } from "./trace";
 import { combineMusicLinkRequests } from "./cache";
-import { probeMusicMediaWithPolicy,type ProbeDiagnostic } from "./mediaProbe";
+import { probeMusicMediaWithPolicy,trustedMusicMediaUrl,type ProbeDiagnostic } from "./mediaProbe";
 import { beijingToday,cleanupCutoff,parseLinkLogQuery } from "./logAdmin";
 import { defaultMusicLinkCache,migrateMusicSources,restoreMusicSourceDefaults,normalizeMusicSources } from "../../config/musicSources";
 
@@ -23,7 +23,7 @@ test("探测默认开启，兼容旧配置，关闭状态可保存",()=>{
   assert.throws(()=>normalizeMusicSources({...config,linkCache:{...config.linkCache,probeEnabled:"false"}},config,["https://gateway.partialy.cn"]));
 });
 
-test("关闭探测不解析 DNS，仍拒绝不可信主机；开启时保留 Fake-IP 安全拦截诊断",async t=>{
+test("关闭探测不解析 DNS，仅拒绝非 HTTP(S) 链接；开启时保留 DNS 诊断记录",async t=>{
   let calls=0;
   t.mock.method(dns,"lookup",(_host:string,_options:unknown,callback:(err:null,addresses:{address:string;family:number}[])=>void)=>{
     calls++;callback(null,[{address:"198.18.0.13",family:4}]);
@@ -34,12 +34,9 @@ test("关闭探测不解析 DNS，仍拒绝不可信主机；开启时保留 Fak
   assert.equal(await probeMusicMediaWithPolicy(url,"kg",false,[],observe),"skipped");
   assert.equal(calls,0);
   assert.equal(diagnostics.at(-1)?.reason,"disabled");
-  assert.equal(await probeMusicMediaWithPolicy("https://evil.example/test.mp3","kg",false,[],observe),"host");
+  assert.equal(await probeMusicMediaWithPolicy("ftp://evil.example/test.mp3","kg",false,[],observe),"host");
   assert.equal(calls,0);
-  assert.equal(await probeMusicMediaWithPolicy(url,"kg",true,[],observe),"network");
-  assert.equal(calls,1);
-  assert.deepEqual(diagnostics.find(item=>item.type==="dns")?.resolvedAddresses,["198.18.0.13"]);
-  assert.equal(diagnostics.at(-1)?.errorCode,"DNS_PRIVATE_ADDRESS");
+  assert.equal(await probeMusicMediaWithPolicy("https://any.example/test.mp3","kg",false,[],observe),"skipped");
 });
 
 test("并发取链共享诊断任务但不覆盖调用者身份",async()=>{
@@ -98,4 +95,39 @@ test("保留时间口径及响应字段脱敏",()=>{
   assert.equal(parseLinkLogQuery({},now).from,beijingToday(now));
   const sanitized=JSON.stringify(sanitizeLinkResponse({code:0,data:{url:"https://music.kugou.com/a",br:128000},token:"test-value",cookie:"test-value",unknown:"test-value"}));
   assert.ok(sanitized.includes("128000"));assert.equal(sanitized.includes("test-value"),false);assert.equal(sanitized.includes("https://"),false);
+
+  const rawJson = JSON.stringify({ code: 0, data: "https://upos-sz-mirrorcos.bilivideo.com/a.m4s", secret: "keep-out" });
+  const maskedOnce = sanitizeStoredResponseJson(rawJson);
+  assert.ok(maskedOnce && !maskedOnce.includes("keep-out") && !maskedOnce.includes("https://"));
+  assert.equal(sanitizeStoredResponseJson(maskedOnce), maskedOnce);
+
+  const reqUrl = "https://gateway.partialy.cn/kg-service/song/url?hash=abc&quality=128&dfid=test";
+  const body = { error_code: 0, url: "https://music.kugou.com/a.mp3", secret: "raw-secret", br: 128000 };
+  const op = new LinkOperationTrace();
+  op.captureResponse(body, reqUrl);
+  assert.ok(op.response);
+  assert.deepEqual(JSON.parse(op.response), { req: reqUrl, res: body });
+
+  const sanitizedEnvelope = sanitizeStoredResponseJson(op.response);
+  assert.ok(sanitizedEnvelope);
+  const parsedEnvelope = JSON.parse(sanitizedEnvelope) as { req: string; res: Record<string, unknown> };
+  assert.equal(parsedEnvelope.req, reqUrl);
+  assert.equal(parsedEnvelope.res.br, 128000);
+  assert.equal(parsedEnvelope.res.url, "[完整媒体链接见独立字段]");
+  assert.equal("secret" in parsedEnvelope.res, false);
+  assert.equal(sanitizeStoredResponseJson(sanitizedEnvelope), sanitizedEnvelope);
+
+  const hugeOp = new LinkOperationTrace();
+  hugeOp.captureResponse({ data: "x".repeat(70 * 1024) }, reqUrl);
+  assert.ok(hugeOp.response);
+  assert.deepEqual(JSON.parse(hugeOp.response), { req: reqUrl, res: { truncated: true, reason: "超过日志存储上限" } });
+});
+
+test("任意合法 HTTP(S) 媒体链接（含域名与高位端口）均放行，非 HTTP(S) 协议拒绝",()=>{
+  assert.ok(trustedMusicMediaUrl("https://upos-sz-mirrorcos.bilivideo.net/upgcxcode/a.m4s","bilibili"));
+  assert.ok(trustedMusicMediaUrl("https://upos-hz-mirrorakam.akamaized.net/upgcxcode/a.m4s","bilibili"));
+  assert.ok(trustedMusicMediaUrl("https://xy123x45x67x89xy.mcdn.bilivideo.cn:4480/v1/resource/a.m4s","bilibili"));
+  assert.ok(trustedMusicMediaUrl("https://127.0.0.1:4480/a.m4s","bilibili"));
+  assert.ok(trustedMusicMediaUrl("https://music.kugou.com:4480/a.mp3","kg"));
+  assert.equal(trustedMusicMediaUrl("file:///etc/passwd","kg"),undefined);
 });

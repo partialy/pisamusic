@@ -3,7 +3,7 @@ import { getMusicQualityDefaults } from "../../config/musicQualityCatalog";
 import type { DbTransaction } from "../core/types";
 import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
-  effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, normalizeMusicMediaHost, restoreMusicSourceDefaults, type MusicSourcesConfig,
+  effectiveMusicSources, MUSIC_SOURCE_CAPABILITIES, normalizeMusicSources, restoreMusicSourceDefaults, type MusicSourcesConfig,
 } from "../../config/musicSources";
 
 const KEY = "bootstrap.musicSources";
@@ -39,18 +39,15 @@ export async function migrateMusicLinkEnvironment(db: DbTransaction, fallback: M
   const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [KEY]);
   const raw = row ? JSON.parse(row.value_json) as MusicSourcesConfig : undefined;
   const oldPolicy = raw?.linkCache;
-  if (raw && oldPolicy?.kgPersistence !== undefined && oldPolicy.kgDfid !== undefined && oldPolicy.mediaHosts !== undefined) return;
+  if (raw && oldPolicy?.kgPersistence !== undefined && oldPolicy.kgDfid !== undefined) return;
   const config = restoreMusicSourceDefaults(raw ?? fallback);
   const dfid = process.env.MUSIC_LINK_KG_DFID?.trim() ?? "";
-  const hosts = (process.env.MUSIC_LINK_MEDIA_HOSTS ?? "").split(",").filter(value => value.trim());
-  const validHosts = hosts.map(normalizeMusicMediaHost).filter((value): value is string => !!value);
   const validDfid = !dfid || /^[a-zA-Z0-9_-]{1,64}$/.test(dfid);
-  if (!validDfid || validHosts.length !== hosts.length) console.warn("[music-link] 忽略无效旧取链配置");
+  if (!validDfid) console.warn("[music-link] 忽略无效旧取链配置");
   config.linkCache = {
     ...config.linkCache!,
     kgPersistence: oldPolicy?.kgPersistence ?? (process.env.MUSIC_LINK_KG_PERSISTENCE !== "0"),
     kgDfid: oldPolicy?.kgDfid ?? (validDfid ? dfid : ""),
-    mediaHosts: oldPolicy?.mediaHosts ?? [...new Set(validHosts)].slice(0, 100),
   };
   await writeMusicSources(db, config);
 }

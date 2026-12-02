@@ -14,7 +14,7 @@ import { parseSongDownloadRequest, resolveSubject, type SongDownloadCaller } fro
 import { getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { objectValue, parseLinkRequest } from "./adapter";
 import type { MusicLinkTrace } from "./trace";
-import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
+import { probeMusicMediaWithPolicy } from "./mediaProbe";
 import { extractMediaUrl, resolveMusicLink } from "./service";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type MusicLinkRequest } from "./types";
 
@@ -187,7 +187,7 @@ export async function getPreparedDownloadLink(
       if (!result.probed) {
         const probePolicy=(await readStoredMusicSources(getAppDb()))?.linkCache;
         trace?.setStage("media_probe");
-        const status = await probeMusicMediaWithPolicy(url,source,probePolicy?.probeEnabled !== false,probePolicy?.mediaHosts ?? [],data=>trace?.add("media_probe",data));
+        const status = await probeMusicMediaWithPolicy(url,source,probePolicy?.probeEnabled !== false,[],data=>trace?.add("media_probe",data));
         if (status !== "skipped" && (typeof status !== "number" || status < 200 || status >= 300)) continue;
       }
       const quality = actualQuality(candidate, task, result.body, url);
@@ -197,9 +197,6 @@ export async function getPreparedDownloadLink(
       trace?.setStage("quota");
       await getAppDb().transaction(async tx => {
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
-        if (!trustedMusicMediaUrl(url, source, (await readStoredMusicSources(tx))?.linkCache?.mediaHosts ?? [])) {
-          throw new MusicLinkError(502, "音源返回未受信的媒体地址");
-        }
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
         await checkPermission(caller);

@@ -47,8 +47,8 @@ test("独立地址和生效能力通过启动配置下发，旧后台写入仍�
     await updateAdminMusicSources(draft, upgraded.revision);
     await assert.rejects(updateAdminMusicSources(draft, upgraded.revision), /已更新/);
     await assert.rejects(saveAppConfigSections({ bootstrap: { endpoints: {
-      msBaseUrl: "https://untrusted.example/music-service/",
-    } } }), /已信任/);
+      msBaseUrl: "http://insecure.example/music-service/",
+    } } }), /HTTPS/);
     const saved = await saveAppConfigSections({ bootstrap: { musicService: { enabledSources: ["migu", "soda"] } } });
     const { bootstrap } = await readAppConfig();
     assert.equal(bootstrap.musicSources?.sources.migu.serviceBaseUrl, draft.sources.migu.serviceBaseUrl);
