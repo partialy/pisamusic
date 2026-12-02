@@ -30,10 +30,13 @@ class MusicSourceRuntimeTest {
             sources = mapOf(
                 "migu" to BootstrapMusicSource(true, true, listOf("play"), null),
                 "qq" to BootstrapMusicSource(false, false, listOf("play", "share"), null),
+                "joox" to BootstrapMusicSource(true, true, listOf("play", "share"), null),
             ), kuwo = null,
         ))
         assertTrue(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state))
-        assertFalse(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.SHARE, state))
+        assertTrue(MusicSourceRuntime.can(SongType.MIGU, MusicCapability.SHARE, state))
+        assertFalse(MusicSourceRuntime.can(SongType.JOOX, MusicCapability.SHARE, state))
+        assertFalse(MusicSourceRuntime.can(SongType.QQ, MusicCapability.SHARE, state))
         assertFalse(MusicSourceRuntime.canShareSong(SongType.QQ, "id", state))
         assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "", state))
         assertFalse(MusicSourceRuntime.canShareSong(SongType.MIGU, "id", state, localMode = true))
@@ -72,12 +75,17 @@ class MusicSourceRuntimeTest {
         val state = legacy.copy(musicSources = BootstrapMusicSources(
             sources = mapOf(
                 "kg" to BootstrapMusicSource(true, false, listOf("search", "play"), null),
+                "qq" to BootstrapMusicSource(true, true, listOf("play"), "https://gateway.partialy.cn/qq/"),
                 "soda" to BootstrapMusicSource(false, true, emptyList(), null),
             ),
             kuwo = null,
         ))
         assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH, state))
+        assertTrue(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS, state))
         assertFalse(MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD, state))
+        assertTrue(MusicSourceRuntime.can(SongType.QQ, MusicCapability.SEARCH, state))
+        assertTrue(MusicSourceRuntime.can(SongType.QQ, MusicCapability.ACCOUNT_LOGIN, state))
+        assertTrue(MusicSourceRuntime.can(SongType.QQ, MusicCapability.SHARE, state))
         assertFalse(MusicSourceRuntime.can(SongType.SODA, MusicCapability.PLAY, state))
         assertTrue(MusicSourceRuntime.can(SongType.LOCAL, MusicCapability.PLAY, state, localMode = true))
     }

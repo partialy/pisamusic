@@ -19,6 +19,9 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCollectedPlaylist
 import cn.partialy.pm.model.toSongInfo
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.share.SharePublicData
 import cn.partialy.pm.share.ShareRepository
 import cn.partialy.pm.ui.dialog.ShareBottomSheet
@@ -262,14 +265,7 @@ class ShareDetailActivity : BaseActivity() {
 
     private fun bindSourceTag(source: String) {
         binding.shareDetailInfoRow1.setText(R.string.region)
-        val type = when (source.trim().lowercase()) {
-            "kg" -> SongType.KG
-            "wy" -> SongType.WY
-            "kw" -> SongType.KW
-            "cloud" -> SongType.CLOUD
-            "local" -> SongType.LOCAL
-            else -> null
-        }
+        val type = runCatching { SongType.valueOf(source.trim().uppercase()) }.getOrNull()
         if (type == null) {
             SongSourceTagBinder.hide(binding.shareDetailSourceTag)
             return
@@ -291,8 +287,11 @@ class ShareDetailActivity : BaseActivity() {
     }
 
     private fun bindPlaylistFavoriteAction(playlist: CanonicalPlaylist?) {
-        val normalizedSource = playlist?.source?.lowercase()
-        if (playlist == null || normalizedSource !in setOf("kg", "wy")) {
+        val normalizedSource = playlist?.source?.trim()?.lowercase()
+        val canFavoriteOnline = normalizedSource in setOf("kg", "wy") || MusicServiceSource.entries.any {
+            it.platform == normalizedSource && MusicSourceRuntime.can(it.songType, MusicCapability.PLAYLIST_TRACKS)
+        }
+        if (playlist == null || !canFavoriteOnline) {
             binding.shareDetailSecondaryButton.setText(R.string.share_detail_favorite)
             binding.shareDetailSecondaryButton.setIconResource(R.drawable.ic_love_24)
             binding.shareDetailSecondaryButton.setOnClickListener {
@@ -301,10 +300,10 @@ class ShareDetailActivity : BaseActivity() {
             return
         }
 
-        fun existingFavorite() = when (playlist.source.lowercase()) {
+        fun existingFavorite() = when (normalizedSource) {
             "kg" -> playlistCollectionManager.findKgLikeCollected(playlist.id)
             "wy" -> playlistCollectionManager.findWyLikeCollected(playlist.id)
-            else -> null
+            else -> playlistCollectionManager.getCollectedPlaylist(playlist.toCollectedPlaylist().type, playlist.id)
         }
 
         fun renderFavoriteState() {
@@ -433,10 +432,19 @@ class ShareDetailActivity : BaseActivity() {
     }
 
     private fun sourceLabel(source: String): String =
-        when (source.lowercase()) {
+        when (source.trim().lowercase()) {
             "kg" -> getString(R.string.search_source_kg)
             "wy" -> getString(R.string.search_source_wy)
             "kw" -> getString(R.string.search_source_kw)
+            "qq" -> getString(R.string.search_source_qq_name)
+            "soda" -> getString(R.string.search_source_soda_name)
+            "migu" -> getString(R.string.search_source_migu_name)
+            "qianqian" -> getString(R.string.search_source_qianqian_name)
+            "fivesing" -> getString(R.string.search_source_fivesing_name)
+            "bilibili" -> getString(R.string.search_source_bilibili_name)
+            "apple" -> getString(R.string.search_source_apple_name)
+            "jamendo" -> getString(R.string.search_source_jamendo_name)
+            "joox" -> getString(R.string.search_source_joox_name)
             "local" -> getString(R.string.source_local_music)
             else -> source.ifBlank { getString(R.string.account_profile_value_placeholder) }
         }

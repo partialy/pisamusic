@@ -18,6 +18,68 @@ object MusicSourceRuntime {
     @Volatile private var stateProvider: (() -> ConfigManager.RuntimeBootstrapState)? = null
     @Volatile private var localProvider: (() -> Boolean)? = null
 
+    private val kgWyCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY,
+    )
+    private val kwCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_SEARCH, MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+        MusicCapability.PLAYLIST_RECOMMENDED,
+    )
+    private val qqCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_SEARCH, MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+        MusicCapability.PLAYLIST_RECOMMENDED, MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY,
+        MusicCapability.ACCOUNT_LOGIN,
+    )
+    private val sodaMiguBilibiliCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_SEARCH, MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+    )
+    private val bilibiliCapabilities = sodaMiguBilibiliCapabilities - MusicCapability.LYRICS
+    private val qianqianJamendoCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+    )
+    private val fivesingCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.PLAYLIST_PARSE,
+    )
+    private val appleCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY,
+        MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
+        MusicCapability.PLAYLIST_SEARCH, MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+    )
+    private val jooxCapabilities = setOf(
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST,
+    )
+    private val kwRequiresServiceBaseUrl = setOf(
+        MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD, MusicCapability.LYRICS,
+        MusicCapability.PLAYLIST_SEARCH, MusicCapability.PLAYLIST_TRACKS, MusicCapability.PLAYLIST_PARSE,
+        MusicCapability.PLAYLIST_RECOMMENDED,
+    )
+
+    internal fun builtInCapabilities(type: SongType): Set<MusicCapability> = when (type) {
+        SongType.LOCAL -> setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
+        SongType.CLOUD -> setOf(MusicCapability.PLAY, MusicCapability.DOWNLOAD, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.LYRICS)
+        SongType.KG, SongType.WY -> kgWyCapabilities
+        SongType.KW -> kwCapabilities
+        SongType.QQ -> qqCapabilities
+        SongType.SODA, SongType.MIGU -> sodaMiguBilibiliCapabilities
+        SongType.BILIBILI -> bilibiliCapabilities
+        SongType.QIANQIAN, SongType.JAMENDO -> qianqianJamendoCapabilities
+        SongType.FIVESING -> fivesingCapabilities
+        SongType.APPLE -> appleCapabilities
+        SongType.JOOX -> jooxCapabilities
+    }
+
     internal fun bind(provider: () -> ConfigManager.RuntimeBootstrapState, localMode: () -> Boolean) {
         stateProvider = provider
         localProvider = localMode
@@ -32,39 +94,33 @@ object MusicSourceRuntime {
         state: ConfigManager.RuntimeBootstrapState?,
         localMode: Boolean = false,
     ): Boolean {
-        if (capability == MusicCapability.ACCOUNT_LOGIN) {
-            if (localMode || type != SongType.QQ) return false
-            val source = state?.musicSources?.sources?.get("qq") ?: return false
-            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
-        }
-        if (capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST) {
-            if (capability == MusicCapability.PLAYLIST_CATEGORIES || capability == MusicCapability.PLAYLIST_CATEGORY) {
-                if (localMode || type !in setOf(SongType.KG, SongType.WY, SongType.QQ)) return false
-                if (state?.musicSources == null && type in setOf(SongType.KG, SongType.WY)) return true
-            } else if (localMode || type in setOf(SongType.LOCAL, SongType.CLOUD, SongType.KG, SongType.WY)) return false
-            val source = state?.musicSources?.sources?.get(type.toCanonicalSource()) ?: return false
-            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
-        }
-        if (type == SongType.LOCAL) return capability in setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
+        if (type == SongType.LOCAL) return capability in builtInCapabilities(SongType.LOCAL)
         if (capability == MusicCapability.DOWNLOAD && state?.userPermissions?.downloadEnabled == false) return false
         if (type == SongType.CLOUD) {
-            if (capability != MusicCapability.PLAY && capability != MusicCapability.DOWNLOAD) return true
+            if (capability != MusicCapability.DOWNLOAD) return true
             val source = state?.musicSources?.sources?.get("cloud") ?: return true
-            return source.capabilities.orEmpty().contains(capability.key)
+            return source.capabilities.orEmpty().contains(MusicCapability.DOWNLOAD.key)
         }
         if (localMode && capability !in setOf(MusicCapability.FAVORITE, MusicCapability.PLAYLIST)) return false
+        if (capability !in builtInCapabilities(type)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()
-        if (type == SongType.KW && capability in setOf(MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD) &&
+        if (type == SongType.KW && capability in kwRequiresServiceBaseUrl &&
             serviceBaseUrl(box?.sources?.get(id)?.serviceBaseUrl) == null &&
             serviceBaseUrl(state?.endpoints?.msBaseUrl) == null
         ) return false
         if (box != null) {
             val source = box.sources?.get(id) ?: return false
-            return source.enabled && source.capabilities.orEmpty().contains(capability.key)
+            if (!source.enabled) return false
+            return if (capability == MusicCapability.DOWNLOAD) {
+                source.capabilities.orEmpty().contains(MusicCapability.DOWNLOAD.key)
+            } else {
+                true
+            }
         }
         return when (type) {
-            SongType.KW -> capability != MusicCapability.LYRICS
+            SongType.KW -> capability != MusicCapability.LYRICS &&
+                !(capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST)
             SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> false
             SongType.QQ, SongType.SODA, SongType.MIGU -> id in state?.musicServiceSources.orEmpty() && (
                 capability == MusicCapability.SEARCH || capability == MusicCapability.PLAY ||
