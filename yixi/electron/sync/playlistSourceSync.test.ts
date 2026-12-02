@@ -18,11 +18,13 @@ describe("multi-source local playlist sync", () => {
       expect(syncPayload("playlist_track", publicTrack({ source, id }))).toMatchObject({ source, id, urlParam: id });
     }
   });
-  it("local playlist permission is independent of trial and online playlist support", () => {
+  it("local playlist permission follows source enablement and ignores non-download capability flags", () => {
     const matrix = { musicSources: { sources: { joox: { enabled: true, trial: true, capabilities: ["play", "playlist"] } } } } as Parameters<typeof canMusicSource>[2];
     expect(canMusicSource("joox", "playlist", matrix)).toBe(true);
     expect(canMusicSource("joox", "playlistTracks", matrix)).toBe(false);
-    const disabled = { musicSources: { sources: { joox: { enabled: true, trial: true, capabilities: ["play"] } } } } as Parameters<typeof canMusicSource>[2];
+    const minimal = { musicSources: { sources: { joox: { enabled: true, trial: true, capabilities: [] } } } } as Parameters<typeof canMusicSource>[2];
+    expect(canMusicSource("joox", "playlist", minimal)).toBe(true);
+    const disabled = { musicSources: { sources: { joox: { enabled: false, trial: true, capabilities: ["play", "playlist"] } } } } as Parameters<typeof canMusicSource>[2];
     expect(canMusicSource("joox", "playlist", disabled)).toBe(false);
     expect(canMusicSource("cloud", "playlist", disabled)).toBe(true);
   });

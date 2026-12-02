@@ -458,7 +458,9 @@ const moreOptions = computed(() => {
         ]
       : []),
     { label: "详情", key: "detail", icon: () => h(Info, { size: 16 }) },
-    { label: "分享", key: "share", icon: () => h(Share2, { size: 16 }) },
+    ...(listDetail.value && runtimeConfig.can(listDetail.value.source, "share")
+      ? [{ label: "分享", key: "share", icon: () => h(Share2, { size: 16 }) }]
+      : []),
   ];
 });
 
