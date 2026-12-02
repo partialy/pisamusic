@@ -853,6 +853,7 @@ class ConfigManager @Inject constructor(
         code: String?,
         avatarKey: String?,
         phone: String? = null,
+        avatarSessionId: String? = null,
     ): AccountAuthResult {
         val response = systemCall("资料更新失败") {
             systemApiService.updateAccountProfile(
@@ -863,6 +864,7 @@ class ConfigManager @Inject constructor(
                     code = code,
                     avatarKey = avatarKey,
                     phone = phone,
+                    avatarSessionId = avatarSessionId,
                 ),
             )
         }

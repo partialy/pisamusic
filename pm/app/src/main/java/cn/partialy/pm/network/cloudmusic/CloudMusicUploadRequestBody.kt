@@ -18,6 +18,8 @@ class CloudMusicUploadRequestBody(
     private val mediaType: MediaType?,
     private val isCallCanceled: () -> Boolean = { false },
     private val onProgress: (Int) -> Unit = {},
+    private val offset: Long = 0,
+    private val checkEndOfFile: Boolean = true,
 ) : RequestBody() {
     private val cancellationRequested = AtomicBoolean(false)
     private val activeInput = AtomicReference<InputStream?>()
@@ -38,12 +40,20 @@ class CloudMusicUploadRequestBody(
         }
 
         try {
+            var remainingOffset = offset
+            while (remainingOffset > 0) {
+                ensureActive()
+                val skipped = input.skip(remainingOffset)
+                if (skipped > 0) remainingOffset -= skipped
+                else if (input.read() < 0) throw IOException("所选文件大小已变化，请重新选择")
+                else remainingOffset--
+            }
             val buffer = ByteArray(BUFFER_SIZE)
             var written = 0L
             var lastProgress = 0
-            while (true) {
+            while (written < size) {
                 ensureActive()
-                val read = input.read(buffer)
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), size - written).toInt())
                 if (read < 0) break
                 if (read == 0) continue
                 ensureActive()
@@ -59,7 +69,7 @@ class CloudMusicUploadRequestBody(
                 }
             }
             ensureActive()
-            if (written != size) {
+            if (written != size || (checkEndOfFile && input.read() != -1)) {
                 throw IOException("所选文件大小已变化，请重新选择")
             }
             if (lastProgress < 100) onProgress(100)
@@ -77,7 +87,7 @@ class CloudMusicUploadRequestBody(
 
     private fun ensureActive() {
         if (cancellationRequested.get() || isCallCanceled()) {
-            throw IOException("七牛直传已取消")
+            throw IOException("对象上传已取消")
         }
     }
 

@@ -380,6 +380,13 @@ interface SystemApiService {
         @Query("includeText") includeText: Int = 1,
     ): CloudMusicEnvelope<CloudMusicSignedResourceDto>
 
+    @POST("api/storage/uploads/{id}/parts")
+    suspend fun storageUploadParts(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: cn.partialy.pm.network.storage.StorageUploadPartRequest,
+    ): CloudMusicEnvelope<List<cn.partialy.pm.network.storage.StorageUploadPart>>
+
     @POST("api/cloud-music/submit/upload-sessions")
     suspend fun createCloudMusicUploadSession(
         @Header("Authorization") authorization: String,

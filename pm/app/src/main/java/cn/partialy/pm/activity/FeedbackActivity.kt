@@ -46,10 +46,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
+import cn.partialy.pm.network.storage.storageUploadRequest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 @AndroidEntryPoint
@@ -425,14 +426,9 @@ class FeedbackActivity : BaseActivity() {
     ): FeedbackSubmitResponse {
         val session = AccountSessionStore.read(this)
         require(session.loggedIn && session.token.isNotBlank()) { getString(R.string.feedback_login_required_submit) }
-        val url = serviceDiscoveryManager.resolveApiUrl("/api/feedback/v2")
-        val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("feedback_type", type)
-            .addFormDataPart("description", description)
-            .addFormDataPart("device", device)
-        if (remark.isNotBlank()) {
-            builder.addFormDataPart("remark", remark)
-        }
+        val jsonType = "application/json".toMediaTypeOrNull()
+        val storageClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val sessionIds = JSONArray()
         images.forEachIndexed { index, uri ->
             val mime = contentResolver.getType(uri) ?: "image/jpeg"
             val ext = when {
@@ -446,16 +442,34 @@ class FeedbackActivity : BaseActivity() {
             require(bytes.size <= maxImageBytes) {
                 getString(R.string.feedback_image_too_large, formatBytes(maxImageBytes))
             }
-            builder.addFormDataPart(
-                "images",
-                "image_${index + 1}.$ext",
-                bytes.toRequestBody(mime.toMediaTypeOrNull()),
-            )
+            val ticketRequest = Request.Builder()
+                .url(serviceDiscoveryManager.resolveApiUrl("/api/feedback/uploads"))
+                .header("Authorization", "Bearer ${session.token}")
+                .post(JSONObject().put("fileSize", bytes.size).put("mimeType", mime).toString().toRequestBody(jsonType))
+                .build()
+            val ticket = httpClient.newCall(ticketRequest).execute().use { response ->
+                val json = JSONObject(response.body?.string().orEmpty())
+                check(response.isSuccessful && json.optBoolean("success")) { json.optString("msg", "申请反馈图片凭证失败") }
+                json.getJSONObject("data")
+            }
+            val rawHeaders = ticket.optJSONObject("headers")
+            val headers = rawHeaders?.keys()?.asSequence()?.associateWith { rawHeaders.getString(it) }
+            val method = ticket.optString("method").ifBlank { null }
+            val storageRequest = storageUploadRequest(ticket.getString("uploadUrl"), method, headers,
+                ticket.optString("uploadToken"), ticket.getString("key"), "image_${index + 1}.$ext",
+                bytes.toRequestBody((headers?.get("Content-Type") ?: mime).toMediaTypeOrNull()))
+            storageClient.newCall(storageRequest).execute().use { response ->
+                check(response.isSuccessful || (method == "PUT" && response.code == 412)) { "反馈图片上传失败：HTTP ${response.code}" }
+            }
+            sessionIds.put(ticket.getString("sessionId"))
         }
+        require(AccountSessionStore.read(this).user.id == session.user.id) { getString(R.string.feedback_login_required_submit) }
+        val payload = JSONObject().put("feedback_type", type).put("description", description)
+            .put("device", device).put("remark", remark).put("imageSessionIds", sessionIds)
         val requestBuilder = Request.Builder()
-            .url(url)
+            .url(serviceDiscoveryManager.resolveApiUrl("/api/feedback/v3"))
             .header("Authorization", "Bearer ${session.token}")
-            .post(builder.build())
+            .post(payload.toString().toRequestBody(jsonType))
         val deviceToken = ServerDevicePrefs.getMessageToken(this)
         if (deviceToken.isNotBlank()) {
             requestBuilder.header("x-pm-device-token", deviceToken)

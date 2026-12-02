@@ -13,6 +13,7 @@ import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import cn.partialy.pm.network.storage.storageUploadRequest
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -76,7 +77,7 @@ class PlaylistCoverUploadManager @Inject constructor(
                             val ticket=api.coverUploadToken(authorization,CoverTokenRequest(edit.playlist,edit.generation,
                                 file.name,file.length(),"image/jpeg")).requireData()
                             check(ticket.userId == account && ticket.playlistId == edit.playlist && ticket.editGeneration == edit.generation &&
-                                ticket.uploadId.isNotBlank() && ticket.key.isNotBlank() && ticket.provider == "qiniu") { "封面上传归属不符" }
+                                ticket.uploadId.isNotBlank() && ticket.key.isNotBlank() && ticket.provider in setOf("qiniu", "r2")) { "封面上传归属不符" }
                             synchronized(AccountSessionStore.libraryBoundary) {
                                 requireCurrent(); check(store.update(edit,ContentValues().apply { put("upload_id",ticket.uploadId) }))
                             }
@@ -118,18 +119,16 @@ class PlaylistCoverUploadManager @Inject constructor(
     }
 
     private suspend fun upload(ticket: CoverToken,file: java.io.File) {
-        val url=ticket.uploadUrl.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: error("上传地址必须为 HTTPS")
-        val body=MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("token",ticket.uploadToken).addFormDataPart("key",ticket.key)
-            .addFormDataPart("file",file.name,file.asRequestBody("image/jpeg".toMediaType())).build()
+        val request = storageUploadRequest(ticket.uploadUrl, ticket.method, ticket.headers, ticket.uploadToken,
+            ticket.key, file.name, file.asRequestBody("image/jpeg".toMediaType()))
         suspendCancellableCoroutine<Unit> { continuation ->
-            val call=uploadClient.newCall(Request.Builder().url(url).post(body).build())
+            val call=uploadClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object: Callback {
                 override fun onFailure(call: Call,e: IOException) { if(continuation.isActive) continuation.resumeWithException(e) }
                 override fun onResponse(call: Call,response: Response) {
                     response.use { if(continuation.isActive) {
-                        if(it.isSuccessful) continuation.resume(Unit)
+                        if(it.isSuccessful || (ticket.method == "PUT" && it.code == 412)) continuation.resume(Unit)
                         else continuation.resumeWithException(IOException("封面文件上传失败"))
                     } }
                 }
