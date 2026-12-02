@@ -62,6 +62,7 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.network.search.SongSearchRepository
+import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.ensureActive
@@ -417,10 +418,13 @@ class PlayerActivity : BaseDownloadActivity() {
                 PmMessage.warning(this@PlayerActivity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = if (song.type.isPlaybackTrial) {
+            val currentQualityKey = if (song.type.isPlaybackTrial &&
+                !( !access.vipActive && cn.partialy.pm.network.config.MusicSourceRuntime.lowestQualityRouteEnabled() &&
+                    SettingsPrefs.getPlaybackQualityKey(this@PlayerActivity, song.type)?.isNotBlank() == true )
+            ) {
                 musicController.currentTrialQualityKey()
             } else {
-                effectivePlaybackQualityChoice(this@PlayerActivity, song.type, access)?.toPlaybackQualityKey()
+                displayPlaybackQualityChoice(this@PlayerActivity, song.type, access)?.toPlaybackQualityKey()
             }
             val selected = showDownloadQualityPicker(
                 context = this@PlayerActivity,
@@ -434,7 +438,7 @@ class PlayerActivity : BaseDownloadActivity() {
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
 
-            val stillAllowed = cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(song.type, selected.choice, readMusicQualityAccessState())
+            val stillAllowed = cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackSelectionAllowed(song.type, selected.choice, readMusicQualityAccessState())
             if (!stillAllowed) {
                 PmMessage.warning(this@PlayerActivity, getString(R.string.download_quality_unavailable_reselect))
                 return@launch

@@ -162,7 +162,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 val resp = withContext(Dispatchers.IO) {
                     wyApiService.sendLoginCaptcha(
                         phone = phone,
-                        realIp = WyCookieRepository.WY_LOGIN_REAL_IP,
+                        realIp = WyCookieRepository.currentWyRealIp(),
                     )
                 }
                 val root = resp.body() ?: JsonObject()
@@ -211,7 +211,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                     wyApiService.loginCellphone(
                         phone = phone,
                         captcha = captcha,
-                        realIp = WyCookieRepository.WY_LOGIN_REAL_IP,
+                        realIp = WyCookieRepository.currentWyRealIp(),
                     )
                 }
                 val root = resp.body() ?: JsonObject()
@@ -259,7 +259,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 val keyResp = withContext(Dispatchers.IO) {
                     wyApiService.loginQrKey(
                         timestamp = System.currentTimeMillis().toString(),
-                        realIp = WyCookieRepository.WY_LOGIN_REAL_IP,
+                        realIp = WyCookieRepository.currentWyRealIp(),
                     )
                 }
                 val keyEnv = keyResp.body()
@@ -276,7 +276,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                         key = unikey,
                         qrimg = "1",
                         timestamp = System.currentTimeMillis().toString(),
-                        realIp = WyCookieRepository.WY_LOGIN_REAL_IP,
+                        realIp = WyCookieRepository.currentWyRealIp(),
                         cookie = keyCookie,
                     )
                 }
@@ -320,7 +320,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 wyApiService.loginQrCheck(
                     key = unikey,
                     timestamp = System.currentTimeMillis().toString(),
-                    realIp = WyCookieRepository.WY_LOGIN_REAL_IP,
+                    realIp = WyCookieRepository.currentWyRealIp(),
                     cookie = cookieForNext,
                 )
             }

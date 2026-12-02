@@ -53,6 +53,15 @@ internal fun effectivePlaybackQualityChoice(
     return MusicQualityAccessPolicy.allowedChoiceOrFallback(type, savedChoice, access)
 }
 
+internal fun displayPlaybackQualityChoice(
+    context: Context,
+    type: SongType,
+    access: MusicQualityAccessState = context.readMusicQualityAccessState(),
+): DownloadQualityChoice? {
+    val savedChoice = playbackQualityChoiceFromKey(SettingsPrefs.getPlaybackQualityKey(context, type))
+    return MusicQualityAccessPolicy.displayPlaybackChoice(type, savedChoice, access)
+}
+
 internal fun formatQualityOptionLabel(
     context: Context,
     type: SongType,
