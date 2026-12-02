@@ -52,6 +52,8 @@
   let leftPage = false;
   let fallbackTimer = 0;
 
+  const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+
   const siteOrigin = window.location.origin && window.location.origin !== "null"
     ? window.location.origin
     : "https://pisamusic.partialy.cn";
@@ -178,8 +180,8 @@
   function normalizeShareCoverUrl(source, coverUrl) {
     const cover = String(coverUrl || "").trim();
     if (!cover) return "";
-    if (String(source || "").toLowerCase() === "kg") return cover.replace(/\{size\}/g, "240");
-    return cover;
+    const resolved = String(source || "").toLowerCase() === "kg" ? cover.replace(/\{size\}/g, "240") : cover;
+    return resolved.startsWith("/") ? apiUrl(resolved) : resolved;
   }
 
   function setMetadataContent(element, content) {
@@ -283,7 +285,7 @@
       return;
     }
     try {
-      const response = await fetch(`/api/shares/public/${encodeURIComponent(uuid)}`);
+      const response = await fetch(apiUrl(`/api/shares/public/${encodeURIComponent(uuid)}`));
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload || !payload.success || !payload.data) {
         showShareError("分享不存在或已失效", payload && payload.msg ? payload.msg : "请让分享人重新发送链接。");

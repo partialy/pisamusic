@@ -73,6 +73,11 @@ const staticRoot = path.resolve(process.cwd(), "static");
 
 app.use(cors());
 
+// 防止 API 域名（如 pm.hs.partialy.cn）被搜索引擎索引；官网静态托管由 Nginx/CF Pages 自行提供 frontend-html/robots.txt。
+app.get("/robots.txt", (_req, res) => {
+  res.type("text/plain; charset=utf-8").send("User-agent: *\nDisallow: /\n");
+});
+
 // 挂载明显爬虫拦截中间件（排在限流之前，防爬虫消耗正常额度）
 app.use(
   createObviousBotBlocker(() => ({

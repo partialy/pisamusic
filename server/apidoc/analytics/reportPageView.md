@@ -1,7 +1,7 @@
 # 官网页面 PV 与每日域名 UV 上报
 
 - `POST /api/analytics/page-view`，无需鉴权，明文白名单；仅由正常执行脚本的浏览器采集，已识别爬虫跳过。
-- 同源 `/api` 反代必须保留 `Host`，例如 `proxy_set_header Host $host;`。Server 不信任 `X-Forwarded-Host` 或 body 中的域名，不维护域名白名单。
+- 同源 `/api` 反代必须保留 `Host`，例如 `proxy_set_header Host $host;`。Server 不信任 `X-Forwarded-Host` 或 body 中的域名；当 `Host` 为 API 域名（默认 `pm.hs.partialy.cn`，支持 `WEBSITE_API_DOMAIN` 覆盖）时，仅允许校验 `Origin`、`Referer` 或查询参数 `site` 是否匹配固定官网域名（默认 `pisamusic.partialy.cn`，支持 `WEBSITE_CANONICAL_DOMAIN` 覆盖），不接受任意域名。
 
 ## 请求体
 

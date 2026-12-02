@@ -16,6 +16,10 @@ test("Host 规范化与隐私清理不信任转发头", () => {
   assert.equal(normalizeWebsiteDomain("[::1]:3000"), "[::1]");
   for (const host of ["a.com,b.com", "a.com/path", "a.com@b.com", "a.com:99999", "a..com", "-bad.com", "bad\n.com"]) assert.equal(normalizeWebsiteDomain(host), "");
   assert.equal(getWebsiteDomain({ headers: { host: "a.com", "x-forwarded-host": "evil.com" } } as unknown as Request), "a.com");
+  assert.equal(getWebsiteDomain({ headers: { host: "pm.hs.partialy.cn", origin: "https://pisamusic.partialy.cn" } } as unknown as Request), "pisamusic.partialy.cn");
+  assert.equal(getWebsiteDomain({ headers: { host: "pm.hs.partialy.cn" }, query: { site: "pisamusic.partialy.cn" } } as unknown as Request), "pisamusic.partialy.cn");
+  assert.equal(getWebsiteDomain({ headers: { host: "pm.hs.partialy.cn", origin: "https://evil.com" }, query: { site: "evil.com" } } as unknown as Request), "pm.hs.partialy.cn");
+  assert.equal(getWebsiteDomain({ headers: { host: "pisamusic.partialy.cn" } } as unknown as Request), "pisamusic.partialy.cn");
   assert.equal(sanitizeWebsiteReferrer("https://user:pass@example.com/path?q=secret#code"), "https://example.com/path");
   assert.equal(sanitizeWebsiteReferrer("https://example.com/app-share/ABC123?code=secret"), "https://example.com/app-share/");
 });
