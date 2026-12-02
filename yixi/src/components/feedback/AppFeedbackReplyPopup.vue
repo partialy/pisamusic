@@ -43,12 +43,12 @@ const {
   hotRefreshVersion,
   setFeedbackReplySettled,
 } = useStartupPopupGate();
-const { sync } = useFeedbackUnreadStore();
+const { sync, markServerRead } = useFeedbackUnreadStore();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
 
 const visible = ref(false);
 const unreadCount = ref(0);
-// 进程内只出示一次：关闭后本次运行不再弹，下次冷启动再提示
+// 进程内只出示一次：弹出即标服务端已读，当前会话保留顶栏红点直到查看记录
 let presentedInProcess = false;
 
 function settle() {
@@ -70,6 +70,7 @@ async function tryPresent() {
   if (data && data.total > 0) {
     unreadCount.value = data.total;
     visible.value = true;
+    void markServerRead();
     return;
   }
   settle();
@@ -81,7 +82,7 @@ function handleUpdateShow(value: boolean) {
 
 function handleClose() {
   visible.value = false;
-  // 关闭不标已读，下次冷启动仍会提示
+  // 关闭只隐藏弹窗，当前会话继续保留顶栏未读红点
   settle();
 }
 
@@ -99,9 +100,9 @@ watch(
   { immediate: true },
 );
 
-// 热刷新只更新红点数据，不再重复弹窗
+// 热刷新只更新红点数据，不再重复弹窗；已弹出过且仍保持会话红点时不被 0 覆盖
 watch(hotRefreshVersion, () => {
-  if (presentedInProcess) void sync(false);
+  if (presentedInProcess) void sync(false, { preservePositiveWhenZero: true });
 });
 </script>
 

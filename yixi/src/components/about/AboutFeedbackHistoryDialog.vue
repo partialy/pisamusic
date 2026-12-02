@@ -218,6 +218,7 @@ watch(
       void loadList(true);
     }
   },
+  { immediate: true },
 );
 
 async function loadList(reset: boolean) {
