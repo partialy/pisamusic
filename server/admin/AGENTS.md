@@ -6,7 +6,7 @@
 
 - React 18 + TypeScript + Ant Design + React Router + Vite；图表使用 Recharts，优先复用项目现有组件、请求封装与交互模式。
 - Admin `vite.config.ts` 固定 `base: "/partialy/"`，并通过同目录 `nginx.partialy.conf.example`（不进入 `web-admin/` 打包产物）隔离 `/`（返回 404）、`/partialy/`（Admin）与 `/h5/`（`web-h5/`）；构建时通过 `transformIndexHtml` 保留 `index.html` 中 `pisamusic_icon_1024.png` 的根路径 `/pisamusic_icon_1024.png`（不带 `/partialy` 前缀）。
-- 深色模式跟随浏览器 `prefers-color-scheme: dark` 自动切换：通过 `hooks/usePrefersDark.ts` 同步根元素 `dark` 类与 Ant Design `darkAlgorithm`（覆盖安装向导、登录页与主控制台），并在 `index.css` 统一映射常用浅色表面与文本色。页面背景统一为纯色：浅色 `bg-white`、深色 `bg-slate-950`；不再提供彩色渐变/背景预设，也不渲染彩色光斑。主题色面板仅保留 AntD 主色设置。
+- 外观默认跟随浏览器 `prefers-color-scheme`，顶栏可选浅色、深色或跟随系统，支持既有 AntD 主色。`App.tsx` 统一使用 `hooks/usePrefersDark.ts` 同步根元素 `dark` 类与 AntD 算法，覆盖安装、登录和主控制台。`utils/themeStorage.ts` 保留浏览器主题偏好。主控制台由 `layouts/adminShell.css` 提供纯色画布与面板，站内页面继续使用自身表面样式。
 - **统一控件与弹窗规范**：`App.tsx` 与 `AdminLayout.tsx` 共用 `constants/theme.ts` 的 `getAdminThemeConfig`（`componentSize="middle"`、统一 `controlHeight` 与 `borderRadius`）；AntD `<Card>` 统一使用 `bordered={false}` + `adminCardClasses`（不叠加 `glassCardClasses` 的 `p-4`）；表单与设置卡片内统一使用 `middle` 尺寸 AntD 控件与 `<DatePicker showTime />`（不使用原生 `datetime-local`、`glassInputClasses` 或手写 `<label>` 上传假按钮）；主表格统一 `size="middle" bordered`、弹窗/二级子表统一 `size="small" bordered`，表格行内及高密度列表行内控件与 `Switch` 统一 `size="small"`，操作列统一纯图标 `<Button type="link" size="small" />` 配 `Tooltip`；弹窗统一使用 `MODAL_WIDTH`（`480/640/800/1000`）、`MODAL_BODY_SCROLL_CLASS` 与 `components/ui/ModalTitle.tsx`。
 - 以下命令从仓库根目录执行：开发 `pnpm --dir server/admin dev`，构建 `pnpm --dir server/admin build`。
 - 构建产物输出到 `server/web-admin/`，已忽略，不提交。不要恢复旧 `build:web`、`deploy:web` 或复制到 `server/web/` 的流程。
@@ -21,7 +21,8 @@
 
 - 「运行策略 → 对象存储」分别设置大文件和小文件的七牛/R2 供应商。发布、云盘及后台图片复用 `utils/storageUpload.ts` 的直传逻辑。PC 同批更新文件一次申请凭证，所有文件配齐并校验 latest.yml 后再激活。文件管理可按实际供应商筛选，新旧对象混合展示。
 
-- 菜单与页面结构（2026-11-29 起）采用三级：一级分组 → 二级子组 → 页面。顶层入口为「仪表盘 / 接口文档 / 任务中心」，一级分组为「用户与账号 / 内容与资源 / 运营与增长 / 数据与监测 / 系统与安全」。分组、子组与路由统一定义在 `src/router/adminRoutes.tsx`，菜单渲染在 `src/layouts/AdminLayout.tsx`，路由挂载在 `src/App.tsx`；新增页面必须同步三处。
+- 菜单采用「业务分组 → 可折叠子组 → 页面」，概览包含仪表盘、接口文档和任务中心。`src/layouts/AdminSidebar.tsx` 从 `src/router/adminRoutes.tsx` 生成菜单，星标常用保存在当前浏览器。新增页面同步路由元数据与 `src/App.tsx` 的路由挂载。
+- 主控制台采用 248 px 侧栏、48 px 顶栏和 40 px 当前页栏，主内容区独立滚动，720 px 及以下使用侧滑导航。`src/layouts/AdminShellHeader.tsx` 保留面包屑、外观、刷新、导出及账号动作，`AdminLayout.tsx` 维持单个路由内容区及既有上传、发布队列入口。
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
