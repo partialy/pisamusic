@@ -12,7 +12,7 @@
 
 Android、PC 所有支持播放/下载的音源统一走 Server 代理，不再下发灰度开关，不保留客户端直领取链回退。
 
-WY 支持 yixi 现有的固定 `realIP` 请求参数，并按该参数隔离缓存。PM 仍使用原来省略区域参数的请求。酷我、QQ、汽水、咪咕、千千、5sing、哔哩哔哩及 Apple Music 使用现有 music-service 原有响应。网盘返回原签名资源结构，查当前音频资产后按资产版本查缓存。Apple Music 仅试听，Spotify 仍未开放。
+WY 统一由服务端按 `playbackQuality.wyRealIp`（默认 `116.25.146.177`，可留空）注入 `realIP` 参数，使 PC、Android 与官网试听共享服务端缓存。开启 `playbackQuality.lowestQualityRouteEnabled` 后，除 `cloud` 与 `spotify` 外的非 VIP 播放取链直接路由到最低档位（如 `wy-level:standard`、`kg:128`），`x-pm-playback-quality` 返回实际生效档位，VIP 与下载不受影响。酷我、QQ、汽水、咪咕、千千、5sing、哔哩哔哩及 Apple Music 使用现有 music-service 原有响应。网盘返回原签名资源结构，查当前音频资产后按资产版本查缓存。Apple Music 仅试听，Spotify 仍未开放。
 
 代理校验音源的播放能力，不把内部用途和客户端身份转到音源。命中缓存后先用限时 Range GET 探测媒体直链，HTTP 2xx 直接返回原结果。其他状态或网络失败触发取链刷新。新链接探测通过后写回，刷新失败返回原音源业务错误或 PisaMusic 的 502。响应带 `Cache-Control: private, no-store`。播放取链不计下载配额。
 
