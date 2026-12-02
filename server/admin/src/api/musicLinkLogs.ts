@@ -6,7 +6,8 @@ export type MusicLinkLog = {
   cache_status:string|null; cache_hit:number|null; cache_key:string|null; operation_id:string|null; status:string;
   http_status:number|null; error_stage:string|null; error_code:string|null; error_message:string|null;
 };
-export type MusicLinkLogDetail=MusicLinkLog & {media_url:string|null;trace_json:string|null;response_json:string|null};
+export type MusicLinkLogDetail=MusicLinkLog & {media_url:string|null;trace_json:string|null;response_json:string|null;has_raw_response?:boolean};
+export type LinkLogRawResponse={id:string;source:string|null;songId:string|null;filename:string;rawJson:string};
 export type LinkLogFilter={from?:number;to?:number;keyword?:string;source?:string;purpose?:string;status?:string;deviceKind?:string;cacheStatus?:string};
 export type LogPage={list:MusicLinkLog[];total:number;offset:number;limit:number;hasMore:boolean};
 export type LogOverview={total:number;success:number;failed:number;rejected:number;hits:number;cacheRequests:number;successRate:number|null;cacheHitRate:number|null;writeFailures:number};
@@ -29,6 +30,7 @@ function query(filter:LinkLogFilter & {offset?:number;limit?:number}) {
 export const fetchLinkLogs=(filter:LinkLogFilter,offset:number,limit:number,signal?:AbortSignal)=>request<LogPage>(query({...filter,offset,limit}),{signal});
 export const fetchLinkLogOverview=(filter:LinkLogFilter,signal?:AbortSignal)=>request<LogOverview>("/overview"+query(filter),{signal});
 export const fetchLinkLogDetail=(id:string,signal?:AbortSignal)=>request<MusicLinkLogDetail>("/"+encodeURIComponent(id),{signal});
+export const fetchLinkLogRawResponse=(id:string)=>request<LinkLogRawResponse>("/"+encodeURIComponent(id)+"/response");
 export const fetchLinkLogPolicy=()=>request<LogPolicy>("/policy");
 export const saveLinkLogPolicy=(retentionDays:number)=>request<LogPolicy>("/policy",{method:"PUT",body:JSON.stringify({retentionDays})});
 export const previewLinkLogCleanup=(input:CleanupInput)=>request<CleanupPreview>("/cleanup/preview",{method:"POST",body:JSON.stringify(input)});

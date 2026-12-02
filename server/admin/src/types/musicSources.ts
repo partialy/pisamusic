@@ -66,7 +66,6 @@ export type MusicLinkCachePolicy = {
   kgPersistence: boolean;
   probeEnabled?: boolean;
   kgDfid: string;
-  mediaHosts: string[];
 };
 export type MusicSourcesResponse = {
   config: MusicSourcesConfig;

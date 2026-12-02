@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Space, Spin, Tag, Timeline, Typography } from "antd";
+import { Alert, Button, Descriptions, Drawer, Space, Spin, Tag, Timeline, Typography, message } from "antd";
+import { DownloadOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { fetchLinkLogDetail, type MusicLinkLogDetail as Detail } from "../../api/musicLinkLogs";
+import { fetchLinkLogDetail, fetchLinkLogRawResponse, type MusicLinkLogDetail as Detail } from "../../api/musicLinkLogs";
 
 export const linkLogTime = (value?: number | null) => value == null ? "—" : new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false,
@@ -28,6 +29,7 @@ export default function MusicLinkLogDetail({id,onClose,onFilterDevice}:{id:strin
   const [data,setData]=useState<Detail>();
   const [error,setError]=useState("");
   const [loading,setLoading]=useState(false);
+  const [downloadingRaw,setDownloadingRaw]=useState(false);
   const [revision,setRevision]=useState(0);
   useEffect(()=>{
     setData(undefined);setError("");
@@ -40,6 +42,35 @@ export default function MusicLinkLogDetail({id,onClose,onFilterDevice}:{id:strin
     return()=>controller.abort();
   },[id,revision]);
   const trace=parseTrace(data?.trace_json??null);
+  const canDownloadRaw = Boolean(data && (data.has_raw_response ?? Boolean(data.response_json)));
+
+  async function handleDownloadRawResponse() {
+    if (!data) return;
+    setDownloadingRaw(true);
+    try {
+      const payload = await fetchLinkLogRawResponse(data.id);
+      let content = payload.rawJson;
+      try {
+        content = JSON.stringify(JSON.parse(payload.rawJson), null, 2);
+      } catch {
+        // 非 JSON 文本保留原样下载
+      }
+      const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = payload.filename || `music-link-response-${data.id}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "下载原始响应失败");
+    } finally {
+      setDownloadingRaw(false);
+    }
+  }
+
   return <Drawer title="取链详情" open={!!id} width="min(850px, 100vw)" onClose={onClose}
     extra={<Button size="small" loading={loading} onClick={()=>setRevision(n=>n+1)}>刷新</Button>}>
     {error&&<Alert showIcon type="error" message={error}/>}
@@ -81,7 +112,15 @@ export default function MusicLinkLogDetail({id,onClose,onFilterDevice}:{id:strin
         <Typography.Paragraph copyable={!!data.media_url} className="break-all">{data.media_url||"—"}</Typography.Paragraph>
         {data.media_url&&<Typography.Text type="secondary">链接可能包含短期访问签名或已经过期，请勿对外分享。</Typography.Text>}
       </div>
-      <div><Typography.Title level={5}>上游响应（脱敏）</Typography.Title>
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <Typography.Title level={5} className="!mb-0">上游响应（脱敏）</Typography.Title>
+          {canDownloadRaw && (
+            <Button size="small" icon={<DownloadOutlined />} loading={downloadingRaw} onClick={() => void handleDownloadRawResponse()}>
+              下载原始 JSON
+            </Button>
+          )}
+        </div>
         <Typography.Paragraph copyable={!!data.response_json} className="whitespace-pre-wrap break-all font-mono text-xs">{pretty(data.response_json)}</Typography.Paragraph>
       </div>
     </Space>}
