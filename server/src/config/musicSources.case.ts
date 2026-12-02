@@ -39,17 +39,17 @@ test("旧后台部分更新保留 W/WN 独立配置和逐源覆盖", () => {
   assert.equal(effectiveMusicSources(next).sources.kg.capabilities.includes("download"), false);
 });
 
-test("独立配置拒绝未知能力及新签名目标，并检查继承地址", () => {
+test("独立配置拒绝未知能力与无效协议地址，允许任意合法 HTTPS 地址", () => {
   const config = defaults();
   const invalid = structuredClone(config);
   invalid.sources.soda.disabledCapabilities = ["share"];
   assert.throws(() => normalizeMusicSources(invalid, config, []));
   invalid.sources.soda.disabledCapabilities = [];
-  invalid.sources.soda.serviceBaseUrl = "https://untrusted.example/music/";
+  invalid.sources.soda.serviceBaseUrl = "http://insecure.example/music/";
   assert.throws(() => normalizeMusicSources(invalid, config, []));
-  invalid.sources.soda.serviceBaseUrl = `${gateway}/another-prefix/`;
+  invalid.sources.soda.serviceBaseUrl = "https://custom-gateway.example/another-prefix/";
   assert.equal(effectiveMusicSources(normalizeMusicSources(invalid, config, [])).sources.soda.serviceBaseUrl,
-    `${gateway}/another-prefix/`);
+    "https://custom-gateway.example/another-prefix/");
 });
 
 test("cloud only controls play/download; existing settings migrate enabled", () => {

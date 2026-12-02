@@ -64,12 +64,12 @@ async function persistent<T>(event: string, action: () => Promise<T>): Promise<T
   catch { console.warn("[music-link] 持久缓存操作失败", { event }); }
 }
 
-async function probeEntry(source: LinkSource, entry: MusicLinkEntry, mediaHosts: readonly string[], enabled: boolean, trace: LinkOperationTrace): Promise<boolean> {
-  if (trustedMusicMediaUrl(entry.mediaUrl,source,mediaHosts)) trace.add('media_url',{url:entry.mediaUrl});
+async function probeEntry(source: LinkSource, entry: MusicLinkEntry, enabled: boolean, trace: LinkOperationTrace): Promise<boolean> {
+  if (trustedMusicMediaUrl(entry.mediaUrl, source)) trace.add('media_url', { url: entry.mediaUrl });
   const start = Date.now();
-  const status = await probeMusicMediaWithPolicy(entry.mediaUrl, source, enabled, mediaHosts, data => {
-    trace.add("media_probe",data);
-    if (data.type === "result" && typeof data.errorCode === "string") trace.errorCode=data.errorCode;
+  const status = await probeMusicMediaWithPolicy(entry.mediaUrl, source, enabled, [], data => {
+    trace.add("media_probe", data);
+    if (data.type === "result" && typeof data.errorCode === "string") trace.errorCode = data.errorCode;
   });
   log("probe", source, { status, durationMs: Date.now() - start });
   return status === "skipped" || typeof status === "number" && status >= 200 && status < 300;
@@ -165,14 +165,23 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   op.add("probe_policy",{enabled:probeEnabled});
   const usePersistent = source === "kg" && policy.kgPersistence;
   const ttl = musicLinkTtl(source, policy);
+  let requestUrl = target?.url.href ?? "";
 
   async function fetchLink(upstream: NonNullable<typeof target>) {
-    if (source !== "kg" || kgDfid) return fetchUpstream(source, upstream, signing!, true, undefined, op);
+    if (source !== "kg" || kgDfid) {
+      requestUrl = upstream.url.href;
+      op.captureResponse(null, requestUrl);
+      return fetchUpstream(source, upstream, signing!, true, undefined, op);
+    }
+    requestUrl = upstream.url.href;
+    op.captureResponse(null, requestUrl);
     const registration = buildKgRegistrationTarget(bootstrap);
     const dfid = await resolveKgDfid(registration.url, signing!, () => fetchUpstream(source, registration, signing!, false, undefined, op));
     // 自动注册的 dfid 只随回源请求发送，已有链接仍按原键读取和探测。
     const url = new URL(upstream.url);
     url.searchParams.set("dfid", dfid);
+    requestUrl = url.href;
+    op.captureResponse(null, requestUrl);
     return fetchUpstream(source, { ...upstream, url }, signing!, true, undefined, op);
   }
 
@@ -191,8 +200,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   try {
     const result = await combineMusicLinkRequests(key, async () => {
       const cached = await lookup();
-      if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source,policy.mediaHosts)) op.url=cached.entry.mediaUrl; op.captureResponse(cached.entry.body); }
-      if (cached && await probeEntry(source, cached.entry, policy.mediaHosts, probeEnabled, op)) {
+      if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=cached.entry.mediaUrl; op.captureResponse(cached.entry.body, requestUrl); }
+      if (cached && await probeEntry(source, cached.entry, probeEnabled, op)) {
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
           await writeHotMusicLink(key, cached.entry, remainingMusicLinkTtl(cached.entry, ttl));
@@ -204,9 +213,9 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         op.add("refresh_lock",{durationMs:Date.now()-lockStart});
         const updated = await lookup();
         if (updated && updated.entry.version !== cached?.entry.version) {
-          op.cacheStatus=updated.tier; op.captureResponse(updated.entry.body);
-          if(trustedMusicMediaUrl(updated.entry.mediaUrl,source,policy.mediaHosts)) op.url=updated.entry.mediaUrl;
-          if (await probeEntry(source, updated.entry, policy.mediaHosts, probeEnabled, op)) return { response: updated.entry, hit: false, probed: probeEnabled };
+          op.cacheStatus=updated.tier; op.captureResponse(updated.entry.body, requestUrl);
+          if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=updated.entry.mediaUrl;
+          if (await probeEntry(source, updated.entry, probeEnabled, op)) return { response: updated.entry, hit: false, probed: probeEnabled };
         }
         const stale = updated?.entry ?? cached?.entry;
         if (stale) {
@@ -216,14 +225,18 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
         const upstreamStart=Date.now();
         const response: MusicLinkResponse = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
-        op.captureResponse(response.body);
+        op.captureResponse(response.body, audioFile ? "" : requestUrl);
         op.add("upstream",{status:response.status,durationMs:Date.now()-upstreamStart,credentialId:response.credentialId??null,host:target?.url.hostname??null});
         const mediaUrl = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
         if (!mediaUrl) {
           if (cached && response.status < 400) throw new MusicLinkError(502, "音源刷新未返回可用链接");
           return { response, hit: false };
         }
-        if (!trustedMusicMediaUrl(mediaUrl, source, policy.mediaHosts)) { op.errorStage='media_probe'; op.errorCode='HOST_REJECTED'; throw new MusicLinkError(502, "音源返回未受信的媒体地址"); }
+        if (!trustedMusicMediaUrl(mediaUrl, source)) {
+          op.errorStage = "media_probe";
+          op.errorCode = "INVALID_MEDIA_URL";
+          throw new MusicLinkError(502, "音源返回无效的媒体地址");
+        }
         op.url=mediaUrl;
         op.add('media_url',{url:mediaUrl});
         const entry = {
@@ -232,7 +245,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         if (remainingMusicLinkTtl(entry, ttl) <= 0) { op.errorCode='LINK_EXPIRED'; throw new MusicLinkError(502, "音源返回的链接已过期"); }
         const shouldProbe = Boolean(cached) || purpose === "download" || Boolean(response.credentialId);
         op.errorStage="media_probe";
-        if (shouldProbe && !await probeEntry(source, entry, policy.mediaHosts, probeEnabled, op)) throw new MusicLinkError(502, "音源未返回可访问的链接");
+        if (shouldProbe && !await probeEntry(source, entry, probeEnabled, op)) throw new MusicLinkError(502, "音源未返回可访问的链接");
         if (!shouldProbe) op.add("media_probe",{status:"skipped",reason:probeEnabled?"not_required":"disabled"});
         op.errorStage=null; op.errorCode=null;
         if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry));
@@ -242,8 +255,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       });
     },op,(shared,joined)=>trace?.operation(shared,key,joined));
     const media = extractMediaUrl(source, result.response.body);
-    if (media && !trustedMusicMediaUrl(media, source, policy.mediaHosts)) {
-      throw new MusicLinkError(502, "音源返回未受信的媒体地址");
+    if (media && !trustedMusicMediaUrl(media, source)) {
+      throw new MusicLinkError(502, "音源返回无效的媒体地址");
     }
     hit = result.hit;
     if(trace) trace.row.cache_hit=hit?1:0;
@@ -270,6 +283,6 @@ export async function resolveFreshMusicLink(request: MusicLinkRequest, credentia
   }
   const response = await fetchUpstream(source, target, bootstrap.gatewaySign, true, credentialId);
   const url = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
-  if (!url || !trustedMusicMediaUrl(url, source, policy.mediaHosts)) throw new MusicLinkError(502, "没有可用的媒体链接");
+  if (!url || !trustedMusicMediaUrl(url, source)) throw new MusicLinkError(502, "没有可用的媒体链接");
   return { url, credentialId: response.credentialId };
 }

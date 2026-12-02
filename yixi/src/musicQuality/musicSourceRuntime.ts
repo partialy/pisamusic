@@ -367,22 +367,8 @@ export function sanitizeMusicServiceExtra(
 }
 
 export function musicServiceMediaHeaders(source: string | null | undefined, url: string): Record<string, string> {
-  if (source === "joox") {
-    try { const host = new URL(url).hostname; if (host === "hk.stream.music.joox.com" || host === "ak-hk.stream.music.joox.com") return { Referer: "https://www.joox.com/" }; } catch {}
-    return {};
-  }
-  if (source !== "bilibili" || !url) return {};
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    if (
-      host.endsWith(".bilivideo.com")
-      || host.endsWith(".bilivideo.cn")
-      || host.endsWith(".bilivideo.net")
-    ) {
-      return { Referer: "https://www.bilibili.com/" };
-    }
-  } catch {
-    return {};
-  }
+  if (!url) return {};
+  if (source === "joox") return { Referer: "https://www.joox.com/" };
+  if (source === "bilibili") return { Referer: "https://www.bilibili.com/" };
   return {};
 }

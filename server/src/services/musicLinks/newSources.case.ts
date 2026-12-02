@@ -18,7 +18,8 @@ test("new source defaults and media domains", () => {
   }
   assert.ok(trustedMusicMediaUrl("https://prod-1.storage.jamendo.com/a.ogg","jamendo"));
   assert.ok(trustedMusicMediaUrl("https://hk.stream.music.joox.com/a.mp3","joox"));
-  assert.equal(trustedMusicMediaUrl("https://hk.stream.music.joox.com.evil.example/a","joox"),undefined);
+  assert.ok(trustedMusicMediaUrl("https://any-cdn.example.com/a","joox"));
+  assert.equal(trustedMusicMediaUrl("javascript:alert(1)","joox"),undefined);
 });
 test("JOOX opaque ID round-trip, source-scoped validation", () => {
   const id="bLnv0PqDX_qAlIqapc+Okw==";

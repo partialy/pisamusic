@@ -1,4 +1,4 @@
-import { Button, Card, Input, InputNumber, Select, Space, Switch, Typography } from "antd";
+import { Button, Card, Input, InputNumber, Space, Switch, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { adminCardClasses } from "../../constants/theme";
 import {
@@ -28,7 +28,7 @@ type MusicCacheConfigCardProps = {
 export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, onSave }: MusicCacheConfigCardProps) {
   const current: MusicLinkCachePolicy = policy ?? {
     defaultMinutes: DEFAULT_MINUTES, kgRefreshDays: DEFAULT_KG_REFRESH_DAYS, sourceMinutes: {},
-    kgPersistence: true, probeEnabled: true, kgDfid: "", mediaHosts: [],
+    kgPersistence: true, probeEnabled: true, kgDfid: "",
   };
   const updateSourceMinutes = (id: MusicSourceId | "cloud", minutes: number | null) => {
     const sourceMinutes = { ...current.sourceMinutes };
@@ -56,18 +56,13 @@ export default function MusicCacheConfigCard({ policy, saving, dirty, onChange, 
       </Space>
       <Space wrap size="large">
         <label>取链探测 <Switch className="ml-2" checked={current.probeEnabled !== false} onChange={probeEnabled => onChange({ ...current, probeEnabled })} /></label>
-        <div className="text-xs text-slate-500">关闭后跳过媒体可达性探测，失效链接可能直接发给客户端；域名校验及独立健康检测不受影响。</div>
+        <div className="text-xs text-slate-500">关闭后跳过媒体可达性探测，失效链接可能直接发给客户端；独立健康检测不受影响。</div>
         <label>酷狗持久化缓存 <Switch className="ml-2" checked={current.kgPersistence} onChange={kgPersistence => onChange({ ...current, kgPersistence })} /></label>
         <Typography.Text type="secondary">关闭后仅使用内存和 Redis，仍按配置天数缓存，不删除数据库记录。</Typography.Text>
       </Space>
       <label className="block">酷狗 DFID
         <Input className="mt-2" maxLength={64} value={current.kgDfid} placeholder="留空时自动注册" allowClear
           onChange={event => onChange({ ...current, kgDfid: event.target.value })} />
-      </label>
-      <label className="block">额外可信媒体主机
-        <Select mode="tags" className="mt-2 w-full" value={current.mediaHosts} tokenSeparators={[","]}
-          placeholder="输入主机名后按回车" onChange={(mediaHosts: string[]) => onChange({ ...current, mediaHosts })} />
-        <Typography.Text type="secondary">内置白名单始终有效，仅填写精确主机名。</Typography.Text>
       </label>
       <div>
         <Typography.Text strong>音源覆盖</Typography.Text>
