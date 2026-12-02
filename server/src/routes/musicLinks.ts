@@ -100,7 +100,7 @@ musicLinksRouter.get("/kw/song/search", async (req, res) => {
   try {
     const { bootstrap } = await readAppConfig();
     const sources = bootstrap.musicSources;
-    if (!sources?.kuwo.legacySearch || !sources.sources.kw.enabled || !sources.sources.kw.capabilities.includes("search")) {
+    if (!sources?.kuwo.legacySearch || !sources.sources.kw.enabled) {
       return res.status(403).json(fail("酷我旧接口搜索未启用", 403));
     }
     if (typeof req.query.keywords !== "string" || (req.query.offset !== undefined && (typeof req.query.offset !== "string" || !/^\d+$/.test(req.query.offset))) ||

@@ -16,15 +16,15 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   kg: [...stable, "playlistCategories", "playlistCategory"],
   wy: [...stable, "playlistCategories", "playlistCategory"],
   kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
-  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],
-  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
-  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
-  qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],
+  qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],
+  soda: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse"],
+  migu: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse"],
+  qianqian: ["search", "play", "quality", "download", "favorite", "playlist", "share", "playlistTracks", "playlistParse"],
   fivesing: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistParse"],
-  bilibili: ["search", "play", "quality", "download", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
-  apple: ["search", "play", "quality", "favorite", "playlist", "playlistSearch", "playlistTracks", "playlistParse"],
+  bilibili: ["search", "play", "quality", "download", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse"],
+  apple: ["search", "play", "quality", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse"],
   spotify: [],
-  jamendo: ["search", "play", "quality", "download", "favorite", "playlist", "playlistTracks", "playlistParse"],
+  jamendo: ["search", "play", "quality", "download", "favorite", "playlist", "share", "playlistTracks", "playlistParse"],
   joox: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
   cloud: ["play", "download"],
 };
@@ -111,12 +111,18 @@ function newTrialSource(): SourceConfig {
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
   config.sources.cloud ??= { enabled: true, trial: false, disabledCapabilities: [] };
-  config.sources.cloud = { enabled: true, trial: false, disabledCapabilities: config.sources.cloud.disabledCapabilities.filter(cap => cap === "play" || cap === "download") };
-  // Remove obsolete category switches without changing unrelated settings.
+  config.sources.cloud = {
+    enabled: true,
+    trial: false,
+    disabledCapabilities: config.sources.cloud.disabledCapabilities.filter(cap => cap === "download"),
+  };
+  // 能力矩阵仅保留下载控制，自动清理历史残留的非下载禁用开关。
   for (const id of MUSIC_SOURCE_IDS) {
-    if (id !== "kg" && id !== "wy" && id !== "qq") {
-      config.sources[id].disabledCapabilities = config.sources[id].disabledCapabilities.filter(cap => cap !== "playlistCategories" && cap !== "playlistCategory");
-    }
+    if (id === "cloud") continue;
+    const canDownload = MUSIC_SOURCE_CAPABILITIES[id].includes("download");
+    config.sources[id].disabledCapabilities = canDownload
+      ? config.sources[id].disabledCapabilities.filter(cap => cap === "download")
+      : [];
   }
   const rawLinkCache = { ...defaultMusicLinkCache(), ...config.linkCache } as MusicLinkCachePolicy & { mediaHosts?: unknown };
   delete rawLinkCache.mediaHosts;
@@ -156,8 +162,7 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     const onlyService = usesService && id !== "kw";
     const enabled = source.enabled && (!onlyService || Boolean(serviceBaseUrl));
     const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(capability =>
-      !source.disabledCapabilities.includes(capability) &&
-      (id !== "qq" || capability !== "quality" || qualities.qq.length > 1) &&
+      (capability !== "download" || !source.disabledCapabilities.includes("download")) &&
       (id !== "kw" || Boolean(serviceBaseUrl) || !(["play", "quality", "download", "lyrics"].includes(capability) || (capability.startsWith("playlist") && capability !== "playlist")))) : [];
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
@@ -308,16 +313,19 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
       if (id === "cloud") {
         const raw = Object.prototype.hasOwnProperty.call(sources, id) ? record(sources[id]) : previous.sources.cloud;
         const disabled = raw.disabledCapabilities;
-        if (!Array.isArray(disabled) || disabled.some(value => value !== "play" && value !== "download")) throw new MusicSourcesValidationError("网盘仅支持播放和下载控制");
-        return { enabled: true, trial: false, disabledCapabilities: MUSIC_SOURCE_CAPABILITIES.cloud.filter(capability => disabled.includes(capability)) };
+        if (!Array.isArray(disabled) || disabled.some(value => value !== "download")) {
+          throw new MusicSourcesValidationError("网盘仅支持下载开关控制");
+        }
+        return { enabled: true, trial: false, disabledCapabilities: disabled.includes("download") ? ["download"] : [] };
       }
       if (!Object.prototype.hasOwnProperty.call(sources, id) && MATRIX_ONLY_SOURCES.some(source => source === id)) {
         return previous.sources[id];
       }
       const source = record(sources[id]);
       const disabled = source.disabledCapabilities;
+      const supportsDownload = MUSIC_SOURCE_CAPABILITIES[id].includes("download");
       if (typeof source.enabled !== "boolean" || typeof source.trial !== "boolean" || !Array.isArray(disabled) ||
-          disabled.some(value => !MUSIC_SOURCE_CAPABILITIES[id].some(capability => capability === value))) {
+          disabled.some(value => value !== "download" || !supportsDownload)) {
         throw new MusicSourcesValidationError(`${id} 开关或能力配置无效`);
       }
       if ((id === "kg" || id === "wy") && source.serviceBaseUrl) {
@@ -335,7 +343,7 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
         enabled: source.enabled,
         trial: source.trial,
         ...(trialLabel === undefined ? {} : { trialLabel }),
-        disabledCapabilities: MUSIC_SOURCE_CAPABILITIES[id].filter(capability => disabled.includes(capability)),
+        disabledCapabilities: supportsDownload && disabled.includes("download") ? ["download"] : [],
         ...(source.serviceBaseUrl === undefined ? {} : {
           serviceBaseUrl: address(source.serviceBaseUrl, id, previous.sources[id].serviceBaseUrl) || undefined,
         }),
