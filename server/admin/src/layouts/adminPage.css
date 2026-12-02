@@ -167,11 +167,20 @@ html.dark {
 }
 
 .pisa-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--pisa-page-line);
   border-radius: 8px;
   background: var(--pisa-page-surface);
   box-shadow: var(--pisa-page-shadow);
+}
+
+.pisa-panel-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
 }
 
 .pisa-panel-head {
@@ -193,6 +202,7 @@ html.dark {
 }
 
 .pisa-panel-body {
+  flex: 1;
   padding: 16px;
   min-width: 0;
 }
@@ -275,6 +285,12 @@ html.dark {
 @media (max-width: 960px) {
   .pisa-kpi-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .pisa-panel-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

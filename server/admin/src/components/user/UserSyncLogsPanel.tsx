@@ -22,15 +22,15 @@ type Props = {
 function itemTypeTag(itemType: string) {
   switch (itemType) {
     case "favorite_song":
-      return <Tag color="cyan">收藏歌曲</Tag>;
+      return <Tag color="cyan" style={{ marginInlineEnd: 0 }}>收藏歌曲</Tag>;
     case "favorite_playlist":
-      return <Tag color="geekblue">收藏歌单</Tag>;
+      return <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>收藏歌单</Tag>;
     case "user_playlist":
-      return <Tag color="purple">自建歌单</Tag>;
+      return <Tag color="purple" style={{ marginInlineEnd: 0 }}>自建歌单</Tag>;
     case "playlist_track":
-      return <Tag color="blue">歌单曲目</Tag>;
+      return <Tag color="blue" style={{ marginInlineEnd: 0 }}>歌单曲目</Tag>;
     default:
-      return <Tag>{itemType || "-"}</Tag>;
+      return <Tag style={{ marginInlineEnd: 0 }}>{itemType || "-"}</Tag>;
   }
 }
 
@@ -47,23 +47,31 @@ export default function UserSyncLogsPanel({
       title: "版本",
       dataIndex: "version",
       key: "version",
-      width: 82,
-      render: (version: number) => <Tag color="cyan">v{version}</Tag>,
+      width: 84,
+      render: (version: number) => (
+        <Tag color="cyan" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
+          v{version}
+        </Tag>
+      ),
     },
     {
       title: "动作",
       dataIndex: "action",
       key: "action",
-      width: 82,
+      width: 80,
       align: "center",
       render: (action: string) =>
-        action === "delete" ? <Tag color="red">删除</Tag> : <Tag color="green">写入</Tag>,
+        action === "delete" ? (
+          <Tag color="error" style={{ marginInlineEnd: 0 }}>删除</Tag>
+        ) : (
+          <Tag color="success" style={{ marginInlineEnd: 0 }}>写入</Tag>
+        ),
     },
     {
       title: "类型",
       dataIndex: "itemType",
       key: "itemType",
-      width: 98,
+      width: 100,
       render: (itemType: string) => itemTypeTag(itemType),
     },
     {
@@ -72,22 +80,24 @@ export default function UserSyncLogsPanel({
       ellipsis: true,
       render: (_, item) => (
         <div className="min-w-0">
-          <div className="text-slate-800 text-xs font-medium truncate">{item.summary || "-"}</div>
-          <Text copyable={{ text: item.itemKey }} className="font-mono text-[11px] text-slate-500">
+          <div className="text-xs font-medium pisa-text-primary truncate">
+            {item.summary || "-"}
+          </div>
+          <Text copyable={{ text: item.itemKey }} className="pisa-mono pisa-text-tertiary">
             {item.itemKey}
           </Text>
         </div>
       ),
     },
     {
-      title: "设备 / 操作ID",
+      title: "设备 / 操作 ID",
       key: "deviceOp",
-      width: 190,
+      width: 196,
       ellipsis: true,
       render: (_, item) => (
         <div className="min-w-0">
-          <div className="font-mono text-[11px] text-slate-700 truncate">{item.deviceId || "-"}</div>
-          <Text copyable={{ text: item.opId }} className="font-mono text-[11px] text-slate-400">
+          <div className="pisa-mono pisa-text-secondary truncate">{item.deviceId || "-"}</div>
+          <Text copyable={{ text: item.opId }} className="pisa-mono pisa-text-tertiary">
             {item.opId}
           </Text>
         </div>
@@ -96,15 +106,11 @@ export default function UserSyncLogsPanel({
     {
       title: "客户端时间 / 落库时间",
       key: "time",
-      width: 175,
+      width: 176,
       render: (_, item) => (
-        <div>
-          <div className="text-[11px] text-slate-500 font-mono truncate">
-            {item.clientUpdatedAt || "-"}
-          </div>
-          <Text type="secondary" className="text-[11px]">
-            {formatTimestamp(item.serverUpdatedAt)}
-          </Text>
+        <div className="pisa-mono leading-5">
+          <div className="pisa-text-secondary truncate">{item.clientUpdatedAt || "-"}</div>
+          <div className="pisa-text-tertiary">{formatTimestamp(item.serverUpdatedAt)}</div>
         </div>
       ),
     },
@@ -112,9 +118,10 @@ export default function UserSyncLogsPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Space wrap size={8}>
+      <div className="pisa-toolbar" style={{ marginBottom: 0 }}>
+        <div className="pisa-toolbar-filters">
           <Select
+            aria-label="变更类型"
             size="small"
             value={filter.itemType || "all"}
             style={{ width: 120 }}
@@ -128,6 +135,7 @@ export default function UserSyncLogsPanel({
             ]}
           />
           <Select
+            aria-label="变更动作"
             size="small"
             value={filter.action || "all"}
             style={{ width: 100 }}
@@ -142,27 +150,33 @@ export default function UserSyncLogsPanel({
             size="small"
             allowClear
             placeholder="设备 ID"
-            style={{ width: 140 }}
+            style={{ width: 144 }}
             value={filter.deviceId || ""}
             onChange={(e) => onFilterChange({ ...filter, deviceId: e.target.value })}
           />
           <Input
             size="small"
             allowClear
-            prefix={<SearchOutlined className="text-slate-400" />}
+            prefix={<SearchOutlined className="pisa-text-tertiary" />}
             placeholder="搜索 itemKey / opId"
-            style={{ width: 200 }}
+            style={{ width: 204 }}
             value={filter.keyword || ""}
             onChange={(e) => onFilterChange({ ...filter, keyword: e.target.value })}
           />
-        </Space>
-        <Space size={8}>
-          <Tag color="cyan">当前 v{page.syncVersion}</Tag>
-          <Tag color="default">日志下限 v{page.syncLogFloor}</Tag>
-          <Button size="small" icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
-            刷新
-          </Button>
-        </Space>
+        </div>
+        <div className="pisa-toolbar-extra">
+          <Space size={6} wrap>
+            <Tag color="cyan" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
+              当前 v{page.syncVersion}
+            </Tag>
+            <Tag className="pisa-mono" style={{ marginInlineEnd: 0 }}>
+              日志下限 v{page.syncLogFloor}
+            </Tag>
+            <Button size="small" icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
+              刷新
+            </Button>
+          </Space>
+        </div>
       </div>
 
       <Table<AdminUserSyncLogItem>
@@ -172,9 +186,16 @@ export default function UserSyncLogsPanel({
         loading={loading}
         size="small"
         bordered
+        scroll={{ x: 860 }}
         expandable={{
           expandedRowRender: (record) => (
-            <pre className="m-0 max-h-48 overflow-auto rounded bg-slate-50 p-2 text-[11px] font-mono text-slate-700 whitespace-pre-wrap break-all">
+            <pre
+              className="m-0 max-h-48 overflow-auto rounded-md p-2.5 pisa-mono pisa-text-secondary whitespace-pre-wrap break-all"
+              style={{
+                border: "1px solid var(--pisa-page-line)",
+                background: "var(--pisa-page-subtle)",
+              }}
+            >
               {record.payloadJson}
             </pre>
           ),

@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { Spin, message } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Tag, message } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
 import { fetchTierPolicies, saveTierPolicies } from "../../api/songDownloads";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import PlaybackQualityPolicySection from "../../components/songPlayback/PlaybackQualityPolicySection";
 import GuestPlaybackPolicySection from "../../components/songPlayback/GuestPlaybackPolicySection";
 import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
@@ -12,53 +14,93 @@ const DEFAULT_TIER_POLICIES: AdminTierPoliciesPayload = {
   standardBatchLimit: 10,
   registerGiftExtraCount: 10,
   vipTiers: [
-    { level: 1, name: "VIP 1档", daily: null, weekly: null, monthly: null, total: null, batchLimit: 100 },
+    {
+      level: 1,
+      name: "VIP 1档",
+      daily: null,
+      weekly: null,
+      monthly: null,
+      total: null,
+      batchLimit: 100,
+    },
   ],
 };
 
 export default function DownloadQuotaPage() {
+  const { registerPageActions } = useAdminLayout();
   const [policies, setPolicies] = useState<AdminTierPoliciesPayload>(DEFAULT_TIER_POLICIES);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const loadTierPolicies = useCallback(async () => {
+    setLoading(true);
+    try {
+      setPolicies(await fetchTierPolicies());
+    } catch (err) {
+      void message.error(err instanceof Error ? err.message : "读取下载配额策略失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetchTierPolicies()
-      .then(setPolicies)
-      .catch((err) => message.error(err instanceof Error ? err.message : "读取下载配额策略失败"))
-      .finally(() => setLoading(false));
+    void loadTierPolicies();
+  }, [loadTierPolicies, refreshKey]);
+
+  const handleRefreshAll = useCallback(() => {
+    setRefreshKey((k) => k + 1);
   }, []);
+
+  useEffect(() => {
+    registerPageActions({ refresh: handleRefreshAll });
+    return () => registerPageActions(null);
+  }, [handleRefreshAll, registerPageActions]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
       const saved = await saveTierPolicies(policies);
       setPolicies(saved);
-      message.success("四档下载配额策略已保存");
+      void message.success("四档下载配额策略已保存");
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "保存失败");
+      void message.error(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="py-12 flex justify-center">
-        <Spin />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4">
-    <GuestPlaybackPolicySection />
-    <PlaybackQualityPolicySection />
-    <TierPoliciesSection
-      policies={policies}
-      saving={saving}
-      onChange={setPolicies}
-      onSave={() => void handleSave()}
-    />
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">播放与下载</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>权限与配额</Tag>
+          </div>
+          <p className="pisa-page-desc">
+            统一维护游客播放次数、非会员音质路由与四级下载配额策略；三个分组独立取数与保存
+          </p>
+        </div>
+
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={handleRefreshAll}>
+            刷新全部
+          </Button>
+        </div>
+      </header>
+
+      <div className="pisa-panel-grid-2">
+        <GuestPlaybackPolicySection refreshKey={refreshKey} />
+        <PlaybackQualityPolicySection refreshKey={refreshKey} />
+      </div>
+      <TierPoliciesSection
+        policies={policies}
+        loading={loading}
+        saving={saving}
+        onChange={setPolicies}
+        onSave={() => void handleSave()}
+      />
     </div>
   );
 }
