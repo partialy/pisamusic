@@ -1,48 +1,61 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Select, Space, Table, Tag, Tooltip, message } from "antd";
+import { useEffect, useState } from "react";
+import { Alert, Button, DatePicker, Input, Select, Space, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { EyeOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { EyeOutlined, SearchOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
 import { fetchSongDownloadRecords } from "../../api/songDownloads";
-import { adminCardClasses } from "../../constants/theme";
 import { downloadSourceOptions } from "../../types/musicSources";
 import type { SongDownloadRecordItem } from "../../types/songDownloads";
 import { resolveSongCoverUrl } from "../../utils/songCover";
-import SongDownloadRecordDetailModal from "./SongDownloadRecordDetailModal";
+import SongDownloadRecordDetailDrawer from "./SongDownloadRecordDetailDrawer";
 
-export default function SongDownloadRecordsTab() {
-  const [keyword, setKeyword] = useState("");
-  const [source, setSource] = useState("all");
-  const [platform, setPlatform] = useState("all");
-  const [subjectType, setSubjectType] = useState("all");
-  const [page, setPage] = useState(1);
-  const [items, setItems] = useState<SongDownloadRecordItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [detailRecord, setDetailRecord] = useState<SongDownloadRecordItem | null>(null);
+type RecordFilters = {
+  keyword: string;
+  source: string;
+  platform: string;
+  subjectType: string;
+  page: number;
+  dates: [string, string] | null;
+};
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetchSongDownloadRecords({
-        keyword: keyword.trim() || undefined,
-        source,
-        platform,
-        subjectType,
-        offset: (page - 1) * 20,
-        limit: 20,
-      });
-      setItems(res.list);
-      setTotal(res.total);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载下载流水失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [keyword, source, platform, subjectType, page]);
+export const DEFAULT_RECORD_FILTERS: RecordFilters = {
+  keyword: "", source: "all", platform: "all", subjectType: "all", page: 1, dates: null,
+};
+const PAGE_SIZE = 20;
+const DAY_FORMAT = "YYYY-MM-DD";
+
+export default function SongDownloadRecordsTab({ filters, onFiltersChange, refreshVersion }: {
+  filters: RecordFilters;
+  onFiltersChange: (filters: RecordFilters) => void;
+  refreshVersion: number;
+}) {
+  const { keyword, source, platform, subjectType, page, dates } = filters;
+  const [data, setData] = useState<Awaited<ReturnType<typeof fetchSongDownloadRecords>>>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  const [detailRecord, setDetailRecord] = useState<SongDownloadRecordItem>();
+  const startDay = dates?.[0];
+  const endDay = dates?.[1];
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    setLoading(true);
+    setError(undefined);
+    setData(undefined);
+    void fetchSongDownloadRecords({
+      keyword: keyword.trim() || undefined,
+      source, platform, subjectType, startDay, endDay,
+      offset: (page - 1) * PAGE_SIZE,
+      limit: PAGE_SIZE,
+    })
+      .then((data) => { if (active) setData(data); })
+      .catch((error) => {
+        if (active) setError(error instanceof Error ? error.message : "加载下载流水失败");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [keyword, source, platform, subjectType, startDay, endDay, page, refreshVersion, retry]);
 
   const columns: ColumnsType<SongDownloadRecordItem> = [
     {
@@ -58,15 +71,15 @@ export default function SongDownloadRecordsTab() {
         return (
           <div className="flex items-center gap-2.5">
             {coverSrc ? (
-              <img src={coverSrc} alt="" className="h-9 w-9 rounded object-cover bg-slate-100" />
+              <img src={coverSrc} alt="" className="h-9 w-9 rounded object-cover bg-[var(--pisa-page-subtle)]" />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded bg-slate-100 text-[10px] text-slate-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded bg-[var(--pisa-page-subtle)] text-[10px] pisa-text-tertiary">
                 无图
               </div>
             )}
             <div className="min-w-0">
-              <div className="font-medium text-slate-800 truncate max-w-[220px]">{r.songName}</div>
-              <div className="text-xs text-slate-500 truncate max-w-[220px]">{r.singer || "未知歌手"}</div>
+              <div className="font-medium pisa-text-primary truncate max-w-[220px]">{r.songName || "未知歌曲"}</div>
+              <div className="text-xs pisa-text-secondary truncate max-w-[220px]">{r.singer || "未知歌手"}</div>
             </div>
           </div>
         );
@@ -78,7 +91,7 @@ export default function SongDownloadRecordsTab() {
       render: (_v, r) => (
         <Space size={4}>
           <Tag>{r.source.toUpperCase()}</Tag>
-          <span className="font-mono text-xs text-slate-600">{r.qualityKey}</span>
+          <span className="font-mono text-xs pisa-text-secondary">{r.qualityKey}</span>
         </Space>
       ),
     },
@@ -95,12 +108,12 @@ export default function SongDownloadRecordsTab() {
           {r.userId ? (
             <div>
               <Tag color="blue" className="!mr-1">账号</Tag>
-              <span className="font-medium text-slate-800">{r.username || r.userId}</span>
+              <span className="font-medium pisa-text-primary">{r.username || r.userId}</span>
             </div>
           ) : (
             <Tag color="purple">游客设备</Tag>
           )}
-          <div className="text-slate-400 mt-0.5 truncate max-w-[220px]">
+          <div className="pisa-text-tertiary mt-0.5 truncate max-w-[220px]">
             {r.deviceName || r.deviceId}
           </div>
         </div>
@@ -110,7 +123,7 @@ export default function SongDownloadRecordsTab() {
       title: "批次 ID",
       dataIndex: "batchId",
       width: 140,
-      render: (id: string) => <span className="font-mono text-xs text-slate-400">{id.slice(0, 8)}…</span>,
+      render: (id: string) => <span className="font-mono text-xs pisa-text-tertiary">{id.slice(0, 8)}…</span>,
     },
     {
       title: "操作",
@@ -123,6 +136,7 @@ export default function SongDownloadRecordsTab() {
             type="link"
             size="small"
             icon={<EyeOutlined />}
+            aria-label="查看下载详情"
             onClick={() => setDetailRecord(r)}
           />
         </Tooltip>
@@ -131,77 +145,82 @@ export default function SongDownloadRecordsTab() {
   ];
 
   return (
-    <Card bordered={false} className={adminCardClasses}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input
-          allowClear
-          placeholder="搜索歌名 / 歌手 / 用户名 / 设备ID"
-          prefix={<SearchOutlined />}
-          value={keyword}
-          onChange={(e) => {
-            setPage(1);
-            setKeyword(e.target.value);
+    <section className="pisa-panel">
+      <div className="pisa-panel-head"><h2 className="pisa-panel-title">下载记录</h2></div>
+      <div className="pisa-panel-body space-y-3">
+        <div className="pisa-toolbar-filters">
+          <Input
+            allowClear
+            aria-label="搜索下载流水"
+            placeholder="歌名 / 歌手 / 用户名 / 设备 ID"
+            prefix={<SearchOutlined />}
+            value={keyword}
+            onChange={(event) => onFiltersChange({ ...filters, page: 1, keyword: event.target.value })}
+            className="w-64 max-w-full"
+          />
+          <Select
+            aria-label="下载音源"
+            value={source}
+            onChange={(source) => onFiltersChange({ ...filters, page: 1, source })}
+            className="w-28"
+            options={downloadSourceOptions}
+          />
+          <Select
+            aria-label="下载平台"
+            value={platform}
+            onChange={(platform) => onFiltersChange({ ...filters, page: 1, platform })}
+            className="w-28"
+            options={[
+              { value: "all", label: "全部平台" },
+              { value: "desktop", label: "PC" },
+              { value: "android", label: "Android" },
+            ]}
+          />
+          <Select
+            aria-label="下载主体"
+            value={subjectType}
+            onChange={(subjectType) => onFiltersChange({ ...filters, page: 1, subjectType })}
+            className="w-32"
+            options={[
+              { value: "all", label: "全部主体" },
+              { value: "user", label: "已登录账号" },
+              { value: "device", label: "游客设备" },
+            ]}
+          />
+          <DatePicker.RangePicker
+            aria-label="下载日期范围（北京时间）"
+            placeholder={["开始日期", "结束日期"]}
+            value={dates ? [dayjs(dates[0]), dayjs(dates[1])] : null}
+            onChange={(range) => onFiltersChange({
+              ...filters,
+              page: 1,
+              dates: range?.[0] && range[1] ? [range[0].format(DAY_FORMAT), range[1].format(DAY_FORMAT)] : null,
+            })}
+            className="max-w-full"
+          />
+        </div>
+        <p className="m-0 text-xs pisa-text-secondary">日期筛选按北京时间。每条记录对应一首下载歌曲。</p>
+        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
+
+        <Table
+          rowKey="id"
+          size="middle"
+          bordered
+          scroll={{ x: 1000 }}
+          loading={loading}
+          columns={columns}
+          dataSource={data?.list ?? []}
+          pagination={{
+            current: page,
+            pageSize: PAGE_SIZE,
+            total: data?.total ?? 0,
+            showSizeChanger: false,
+            onChange: (page) => onFiltersChange({ ...filters, page }),
+            showTotal: (total) => "共 " + total + " 条下载记录",
           }}
-          className="w-64"
         />
-        <Select
-          value={source}
-          onChange={(v) => {
-            setPage(1);
-            setSource(v);
-          }}
-          className="w-28"
-          options={downloadSourceOptions}
-        />
-        <Select
-          value={platform}
-          onChange={(v) => {
-            setPage(1);
-            setPlatform(v);
-          }}
-          className="w-28"
-          options={[
-            { value: "all", label: "全部平台" },
-            { value: "desktop", label: "PC" },
-            { value: "android", label: "Android" },
-          ]}
-        />
-        <Select
-          value={subjectType}
-          onChange={(v) => {
-            setPage(1);
-            setSubjectType(v);
-          }}
-          className="w-28"
-          options={[
-            { value: "all", label: "全部主体" },
-            { value: "user", label: "已登录账号" },
-            { value: "device", label: "游客设备" },
-          ]}
-        />
-        <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-          刷新
-        </Button>
       </div>
-
-      <Table
-        rowKey="id"
-        size="middle"
-        bordered
-        scroll={{ x: 1000 }}
-        loading={loading}
-        columns={columns}
-        dataSource={items}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total,
-          onChange: setPage,
-          showTotal: (t) => `共 ${t} 条下载记录`,
-        }}
-      />
-
-      <SongDownloadRecordDetailModal record={detailRecord} onClose={() => setDetailRecord(null)} />
-    </Card>
+      {detailRecord && <SongDownloadRecordDetailDrawer record={detailRecord} onClose={() => setDetailRecord(undefined)} />}
+    </section>
   );
 }
