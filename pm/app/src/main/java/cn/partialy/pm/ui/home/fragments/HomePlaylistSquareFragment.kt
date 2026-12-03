@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.PopupMenu
 import androidx.core.view.isVisible
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
@@ -20,6 +19,10 @@ import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.databinding.FragmentHomePlaylistSquareBinding
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistSquareViewModel
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -32,6 +35,8 @@ class HomePlaylistSquareFragment : Fragment() {
 
     private val viewModel: HomePlaylistSquareViewModel by viewModels()
     private lateinit var adapter: HomePlaylistGridAdapter
+    private var sourcePopup: PmAnchoredPopupHandle? = null
+    private var categoryPopup: PmAnchoredPopupHandle? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -100,28 +105,65 @@ class HomePlaylistSquareFragment : Fragment() {
 
     private fun setupSourcePicker() {
         binding.playlistSourceButton.setOnClickListener { anchor ->
+            categoryPopup?.dismissImmediate()
             val sources = viewModel.supportedSources()
-            PopupMenu(requireContext(), anchor).apply {
-                sources.forEachIndexed { index, source -> menu.add(0, index, index, source.name) }
-                setOnMenuItemClickListener { item -> sources.getOrNull(item.itemId)?.let(viewModel::selectSource); true }
-                show()
+            if (sources.isEmpty()) return@setOnClickListener
+            val options = sources.map { source ->
+                PmAnchoredSelectOption(value = source, label = source.name)
             }
+            sourcePopup = PmAnchoredSelect.show(
+                anchor = anchor,
+                options = options,
+                selectedValue = viewModel.source.value,
+                arrowView = binding.playlistSourceArrow,
+                minWidthDp = 104,
+                maxWidthDp = 180,
+                horizontalAlign = PmAnchoredHorizontalAlign.START,
+                topOffsetDp = 40,
+                onSelected = viewModel::selectSource,
+            )
         }
         binding.playlistCategoryButton.setOnClickListener { anchor ->
+            sourcePopup?.dismissImmediate()
             val current = viewModel.source.value
             val rows = viewModel.categories.value
-            PopupMenu(requireContext(), anchor).apply {
-                if (viewModel.recommendedAllowed(current)) menu.add(0, 0, 0, R.string.music_service_playlist_recommended)
-                rows.forEachIndexed { index, row -> menu.add(0, index + 1, index + 1, row.name.ifBlank { row.id }) }
-                setOnMenuItemClickListener { item -> viewModel.selectCategory(rows.getOrNull(item.itemId - 1)?.id); true }
-                show()
+            val options = buildList {
+                if (viewModel.recommendedAllowed(current)) {
+                    add(
+                        PmAnchoredSelectOption(
+                            value = "",
+                            label = getString(R.string.music_service_playlist_recommended),
+                        ),
+                    )
+                }
+                rows.forEach { row ->
+                    add(
+                        PmAnchoredSelectOption(
+                            value = row.id,
+                            label = row.name.ifBlank { row.id },
+                        ),
+                    )
+                }
             }
+            if (options.isEmpty()) return@setOnClickListener
+            categoryPopup = PmAnchoredSelect.show(
+                anchor = anchor,
+                options = options,
+                selectedValue = viewModel.selectedCategory.value.orEmpty(),
+                arrowView = binding.playlistCategoryArrow,
+                minWidthDp = 124,
+                maxWidthDp = 210,
+                horizontalAlign = PmAnchoredHorizontalAlign.START,
+                topOffsetDp = 40,
+                maxHeightDp = 320,
+                onSelected = { id -> viewModel.selectCategory(id.ifEmpty { null }) },
+            )
         }
         fun updatePicker() {
             val current = viewModel.source.value
-            binding.playlistSourceButton.text = current.name
+            binding.playlistSourceLabel.text = current.name
             binding.playlistCategoryButton.isVisible = viewModel.categoriesAllowed(current)
-            binding.playlistCategoryButton.text = viewModel.categories.value.firstOrNull { it.id == viewModel.selectedCategory.value }?.name
+            binding.playlistCategoryLabel.text = viewModel.categories.value.firstOrNull { it.id == viewModel.selectedCategory.value }?.name
                 ?: getString(R.string.music_service_playlist_recommended)
         }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.source.collectLatest { updatePicker() } }
@@ -155,6 +197,10 @@ class HomePlaylistSquareFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        sourcePopup?.dismissImmediate()
+        sourcePopup = null
+        categoryPopup?.dismissImmediate()
+        categoryPopup = null
         super.onDestroyView()
         _binding = null
     }

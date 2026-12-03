@@ -271,4 +271,10 @@
     <color name="comment_sticker_badge_bg">#282D38</color>
     <color name="comment_sticker_badge_text">#B4BCC8</color>
     <color name="comment_avatar_placeholder_bg">#282C35</color>
+
+    <!-- 锚点微动画卡片菜单（深色） -->
+    <color name="pm_anchored_menu_surface">#2A2D34</color>
+    <color name="pm_anchored_menu_stroke">#FF3D424C</color>
+    <color name="pm_anchored_menu_selected_bg">#2E2196F3</color>
+    <color name="pm_anchored_menu_dot_inactive">#4DFFFFFF</color>
 </resources>

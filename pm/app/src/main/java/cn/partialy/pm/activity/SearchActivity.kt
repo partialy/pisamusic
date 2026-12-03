@@ -9,15 +9,10 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -51,6 +46,10 @@ import cn.partialy.pm.ui.search.adapter.SuggestionsAdapter
 import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.chip.Chip
@@ -79,7 +78,7 @@ class SearchActivity : BaseDownloadActivity() {
     private val songLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMoreResults(fromButton = true) }
     private val playlistLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMorePlaylistResults(fromButton = true) }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
-    private var sourcePopup: PopupWindow? = null
+    private var sourcePopup: PmAnchoredPopupHandle? = null
     private var errorWebController: LocalGenericErrorWebViewController? = null
     private var searchScreenMode: SearchScreenMode = SearchScreenMode.INITIAL
     private var shouldRequestInitialSearchFocus = true
@@ -231,23 +230,11 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun showSourceDropdown() {
-        sourcePopup?.dismiss()
-        val content = LayoutInflater.from(this).inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
         viewModel.refreshSearchSources()
         val options = viewModel.availableSearchSources()
         if (options.isEmpty()) return
         val current = viewModel.searchSource.value ?: SearchSource.KG
-        options.forEach { source ->
-            val row = LayoutInflater.from(this).inflate(
-                R.layout.item_search_source_option,
-                container,
-                false,
-            )
-            val tag = row.findViewById<TextView>(R.id.sourceOptionTag)
-            val check = row.findViewById<ImageView>(R.id.sourceOptionCheck)
-            bindSearchSourceTag(tag, source)
-            check.visibility = if (source == current) View.VISIBLE else View.INVISIBLE
+        val selectOptions = options.map { source ->
             val sourceName = when (source) {
                 SearchSource.KW -> getString(R.string.search_source_kw_name)
                 SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
@@ -262,25 +249,25 @@ class SearchActivity : BaseDownloadActivity() {
                 SearchSource.JOOX -> getString(R.string.search_source_joox_name)
                 SearchSource.KG, SearchSource.WY -> source.name
             }
-            row.contentDescription = getString(R.string.search_source_option_cd, sourceName)
-            row.setOnClickListener {
-                sourcePopup?.dismiss()
-                viewModel.setSearchSource(source)
-            }
-            container.addView(row)
+            PmAnchoredSelectOption(
+                value = source,
+                label = null,
+                bindLeadingTag = { tag -> bindSearchSourceTag(tag, source) },
+                contentDescription = getString(R.string.search_source_option_cd, sourceName),
+            )
         }
-
-        val width = binding.searchSourceCard.width.coerceAtLeast((resources.displayMetrics.density * 96).toInt())
-        sourcePopup = PopupWindow(
-            content,
-            width,
-            RecyclerView.LayoutParams.WRAP_CONTENT,
-            true,
-        ).apply {
-            isOutsideTouchable = true
-            elevation = resources.displayMetrics.density * 8f
-        }
-        sourcePopup?.showAsDropDown(binding.searchSourceCard, 0, (resources.displayMetrics.density * 6).toInt(), Gravity.END)
+        val anchorWidthDp = (binding.searchSourceCard.width / resources.displayMetrics.density).toInt()
+        sourcePopup = PmAnchoredSelect.show(
+            anchor = binding.searchSourceCard,
+            options = selectOptions,
+            selectedValue = current,
+            arrowView = binding.searchSourceArrow,
+            minWidthDp = anchorWidthDp.coerceAtLeast(88),
+            maxWidthDp = 148,
+            horizontalAlign = PmAnchoredHorizontalAlign.END,
+            topOffsetDp = 40,
+            onSelected = { source -> viewModel.setSearchSource(source) },
+        )
     }
 
     private fun bindSearchSourceTag(tag: TextView, source: SearchSource) {
@@ -715,6 +702,8 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        sourcePopup?.dismissImmediate()
+        sourcePopup = null
         errorWebController?.detach()
         errorWebController = null
         val wv = binding.searchErrorWebView

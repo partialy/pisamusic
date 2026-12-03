@@ -5,13 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +47,9 @@ import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.MessageType
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import com.google.android.material.checkbox.MaterialCheckBox
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -74,7 +73,7 @@ class DownloadManagementActivity : BaseActivity() {
     private var actionDialog: Dialog? = null
     private val model: DownloadManagementViewModel by viewModels()
     private lateinit var binding: ActivityDownloadManagementBinding
-    private var menu: PopupWindow? = null
+    private var menu: PmAnchoredPopupHandle? = null
     private var saveTargetTaskId: String? = null
     private var saveTargetBusy = false
     private val saveTargetPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -142,7 +141,6 @@ class DownloadManagementActivity : BaseActivity() {
     }
     private data class MenuAction(val title: Int, val icon: Int, val enabled: Boolean = true, val danger: Boolean = false, val action: () -> Unit)
     private fun showMenu() {
-        menu?.dismiss()
         val state = model.state.value
         val actions = mutableListOf(MenuAction(R.string.download_management_edit, R.drawable.ic_edit_24, state.visibleTasks(state.page).isNotEmpty()) { model.edit(true) })
         if (state.page == 0) {
@@ -158,20 +156,18 @@ class DownloadManagementActivity : BaseActivity() {
         } else actions += MenuAction(R.string.download_ui_clear_all, R.drawable.ic_delete_24, state.tasks.any { it.status.isTerminal }, true) {
             showDeleteConfirmation { repository.tasks.value.filter { it.status.isTerminal }.map { it.id }.toSet() }
         }
-        val content = layoutInflater.inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-        actions.forEach { item ->
-            val row = layoutInflater.inflate(R.layout.item_compact_action_menu_row, container, false)
-            val color = if (item.danger) getColor(R.color.pm_dialog_danger) else com.google.android.material.color.MaterialColors.getColor(container, com.google.android.material.R.attr.colorOnSurface)
-            row.findViewById<ImageView>(R.id.actionMenuItemIcon).apply { setImageResource(item.icon); setColorFilter(color) }
-            row.findViewById<TextView>(R.id.actionMenuItemText).apply { setText(item.title); setTextColor(color) }
-            row.isEnabled = item.enabled; row.alpha = if (item.enabled) 1f else .4f
-            row.setOnClickListener { menu?.dismiss(); item.action() }
-            container.addView(row)
-        }
-        content.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 32.dp, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        menu = PopupWindow(content, content.measuredWidth.coerceAtLeast(160.dp), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply { isOutsideTouchable = true; elevation = 8.dp.toFloat() }
-        menu?.showAsDropDown(binding.moreButton, 0, 6.dp, Gravity.END)
+        menu = PmAnchoredMenu.show(
+            anchor = binding.moreButton,
+            items = actions.map { item ->
+                PmAnchoredMenuItem(
+                    title = getString(item.title),
+                    iconRes = item.icon,
+                    enabled = item.enabled,
+                    danger = item.danger,
+                    onClick = item.action,
+                )
+            },
+        )
     }
     fun onDownloadTaskClick(id: String) {
         val task = repository.find(id) ?: return
@@ -361,7 +357,7 @@ class DownloadManagementActivity : BaseActivity() {
             view.clearFocus()
         }
     }
-    override fun onDestroy() { actionJob?.cancel(); actionDialog?.dismiss(); menu?.dismiss(); binding.taskPager.unregisterOnPageChangeCallback(pageCallback); super.onDestroy() }
+    override fun onDestroy() { actionJob?.cancel(); actionDialog?.dismiss(); menu?.dismissImmediate(); menu = null; binding.taskPager.unregisterOnPageChangeCallback(pageCallback); super.onDestroy() }
     override fun finish() { super.finish(); AppActivityTransitions.applyBack(this) }
     private val Int.dp get() = (this * resources.displayMetrics.density).toInt()
     companion object {

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.widget.PopupWindow
 import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
@@ -26,6 +25,7 @@ import cn.partialy.pm.ui.mine.PlaylistManagementState
 import cn.partialy.pm.ui.mine.PlaylistManagementViewModel
 import cn.partialy.pm.ui.mine.PlaylistSourceFilterPopup
 import cn.partialy.pm.ui.mine.ThirdPartySourceFilter
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.mine.managementKey
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,7 +36,7 @@ class PlaylistManagementActivity : BaseActivity() {
     private val model: PlaylistManagementViewModel by viewModels()
     private lateinit var binding: ActivityPlaylistManagementBinding
     private lateinit var adapter: PlaylistManagementAdapter
-    private var sourcePopup: PopupWindow? = null
+    private var sourcePopup: PmAnchoredPopupHandle? = null
     private var deleteDialog: android.app.Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,11 +115,16 @@ class PlaylistManagementActivity : BaseActivity() {
 
     private fun showSources() {
         val state = model.state.value
-        sourcePopup?.dismiss()
         val counts = ThirdPartySourceFilter.values().associateWith { filter ->
             state.playlists.count { filter.sourceKey == null || it.type.toCanonicalSource() == filter.sourceKey }
         }
-        sourcePopup = PlaylistSourceFilterPopup.show(binding.sourceFilterCard, state.source, counts, model::setSource)
+        sourcePopup = PlaylistSourceFilterPopup.show(
+            anchor = binding.sourceFilterCard,
+            arrowView = binding.sourceFilterArrow,
+            selected = state.source,
+            counts = counts,
+            onSelected = model::setSource,
+        )
     }
 
     private fun finishAnimated() {
@@ -128,7 +133,8 @@ class PlaylistManagementActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        sourcePopup?.dismiss()
+        sourcePopup?.dismissImmediate()
+        sourcePopup = null
         deleteDialog?.dismiss()
         super.onDestroy()
     }

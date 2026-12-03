@@ -9,12 +9,10 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.animation.doOnEnd
@@ -38,6 +36,9 @@ import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.ui.player.lyricstyle.LyricStyleColorPresetsRepository
 import cn.partialy.pm.ui.player.lyricstyle.LyricStyleColorPresetsStore
 import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsMeta
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import kotlin.math.roundToInt
 
 /**
@@ -51,7 +52,7 @@ class LyricColorPresetsActivity : BaseActivity() {
     private var focusSlotKey: String? = null
     private var hasFocusedInitialSlot = false
     private var isEditing = false
-    private var moreMenu: PopupWindow? = null
+    private var moreMenu: PmAnchoredPopupHandle? = null
     private var focusAnimator: ValueAnimator? = null
     private val groupViewsBySlot = mutableMapOf<String, View>()
 
@@ -77,7 +78,7 @@ class LyricColorPresetsActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        moreMenu?.dismiss()
+        moreMenu?.dismissImmediate()
         moreMenu = null
         focusAnimator?.cancel()
         focusAnimator = null
@@ -138,49 +139,17 @@ class LyricColorPresetsActivity : BaseActivity() {
     }
 
     private fun showMoreMenu() {
-        moreMenu?.dismiss()
-        val content = layoutInflater.inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-
-        val menuItems = listOf(
-            Triple(R.string.lyric_color_manager_edit, R.drawable.ic_edit_24) { setEditMode(true) },
-            Triple(R.string.lyric_color_manager_reset_action, R.drawable.ic_refresh_24) { confirmResetDefaults() },
+        val items = listOf(
+            PmAnchoredMenuItem(
+                title = getString(R.string.lyric_color_manager_edit),
+                iconRes = R.drawable.ic_edit_24,
+            ) { setEditMode(true) },
+            PmAnchoredMenuItem(
+                title = getString(R.string.lyric_color_manager_reset_action),
+                iconRes = R.drawable.ic_refresh_24,
+            ) { confirmResetDefaults() },
         )
-        val textColor = MaterialColors.getColor(
-            container,
-            com.google.android.material.R.attr.colorOnSurface,
-        )
-        menuItems.forEach { (titleRes, iconRes, action) ->
-            val row = layoutInflater.inflate(R.layout.item_compact_action_menu_row, container, false)
-            row.findViewById<ImageView>(R.id.actionMenuItemIcon).apply {
-                setImageResource(iconRes)
-                setColorFilter(textColor)
-            }
-            row.findViewById<TextView>(R.id.actionMenuItemText).apply {
-                setText(titleRes)
-                setTextColor(textColor)
-            }
-            row.setOnClickListener {
-                moreMenu?.dismiss()
-                action()
-            }
-            container.addView(row)
-        }
-
-        content.measure(
-            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - dp(32f), View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
-        moreMenu = PopupWindow(
-            content,
-            content.measuredWidth.coerceAtLeast(dp(140f)),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true,
-        ).apply {
-            isOutsideTouchable = true
-            elevation = dp(8f).toFloat()
-            showAsDropDown(binding.colorManagerMore, 0, dp(6f), Gravity.END)
-        }
+        moreMenu = PmAnchoredMenu.show(binding.colorManagerMore, items)
     }
 
     private fun confirmResetDefaults() {

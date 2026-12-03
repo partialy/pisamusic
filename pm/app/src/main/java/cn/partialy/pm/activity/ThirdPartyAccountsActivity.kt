@@ -5,12 +5,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -45,6 +42,9 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.thirdparty.ThirdPartyAccountsEvent
 import cn.partialy.pm.ui.thirdparty.ThirdPartyAccountsViewModel
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import coil.load
 import coil.request.Disposable
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -66,7 +66,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private lateinit var binding: ActivityThirdPartyAccountsBinding
     private var firstResume = true
     private var recreated = false
-    private var menu: PopupWindow? = null
+    private var menu: PmAnchoredPopupHandle? = null
     private var accountMenu: BottomSheetDialog? = null
     private var confirmation: android.app.Dialog? = null
     private var loadingHandle: PmLoadingDialog.Handle? = null
@@ -153,7 +153,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         }
         binding.lastRefreshResultTextView.text = getString(R.string.third_party_accounts_last_refresh_result, getString(result))
         if (busy) {
-            menu?.dismiss()
+            menu?.dismissImmediate()
             accountMenu?.dismiss()
         }
     }
@@ -327,36 +327,21 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     }
 
     private fun showMenu() {
-        menu?.dismiss()
-        val content = layoutInflater.inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-        val window = PopupWindow(content, dp(180), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            elevation = dp(8).toFloat()
-        }
-        val actions = listOf(
-            Triple(R.drawable.ic_refresh_24, R.string.third_party_accounts_batch_refresh, { model.refreshAll() }),
-            Triple(R.drawable.ic_delete_24, R.string.third_party_accounts_clear_kg_wy, { confirmClearAll() }),
+        val enabled = model.states.value.any { it.loggedIn }
+        val items = listOf(
+            PmAnchoredMenuItem(
+                title = getString(R.string.third_party_accounts_batch_refresh),
+                iconRes = R.drawable.ic_refresh_24,
+                enabled = enabled,
+            ) { model.refreshAll() },
+            PmAnchoredMenuItem(
+                title = getString(R.string.third_party_accounts_clear_kg_wy),
+                iconRes = R.drawable.ic_delete_24,
+                enabled = enabled,
+                danger = true,
+            ) { confirmClearAll() },
         )
-        actions.forEachIndexed { index, (icon, title, action) ->
-            val row = layoutInflater.inflate(R.layout.item_compact_action_menu_row, container, false)
-            val image = row.findViewById<ImageView>(R.id.actionMenuItemIcon)
-            val text = row.findViewById<TextView>(R.id.actionMenuItemText)
-            image.setImageResource(icon)
-            text.setText(title)
-            if (index == 1) {
-                val danger = ContextCompat.getColor(this, R.color.pm_dialog_danger)
-                image.setColorFilter(danger)
-                text.setTextColor(danger)
-            }
-            row.isEnabled = model.states.value.any { it.loggedIn }
-            row.alpha = if (row.isEnabled) 1f else 0.45f
-            row.setOnClickListener { window.dismiss(); action() }
-            container.addView(row)
-        }
-        menu = window
-        window.setOnDismissListener { if (menu === window) menu = null }
-        window.showAsDropDown(binding.moreButton, 0, dp(6), Gravity.END)
+        menu = PmAnchoredMenu.show(binding.moreButton, items)
     }
 
     private fun showAccountMenu(account: ThirdPartyAccountState) {
@@ -462,7 +447,8 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        menu?.dismiss()
+        menu?.dismissImmediate()
+        menu = null
         accountMenu?.dismiss()
         confirmation?.dismiss()
         loadingHandle?.dismiss()

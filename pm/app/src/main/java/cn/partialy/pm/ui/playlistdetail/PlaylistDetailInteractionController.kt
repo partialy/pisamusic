@@ -13,16 +13,16 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
-import cn.partialy.pm.ui.dialog.SettingsOption
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import com.google.android.material.appbar.AppBarLayout
-import kotlinx.coroutines.launch
 
 class PlaylistDetailInteractionController private constructor(
     private val activity: FragmentActivity,
@@ -35,6 +35,7 @@ class PlaylistDetailInteractionController private constructor(
     private val onBatchRequested: (() -> Unit)? = null,
 ) {
     private var currentQuery: String = headerController.state.searchQuery
+    private var sortPopup: PmAnchoredPopupHandle? = null
     private val insetsController = WindowInsetsControllerCompat(activity.window, binding.root)
     private val isDarkMode =
         (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -117,6 +118,8 @@ class PlaylistDetailInteractionController private constructor(
     }
 
     fun dispose() {
+        sortPopup?.dismissImmediate()
+        sortPopup = null
         binding.playlistAppBar.removeOnOffsetChangedListener(appBarOffsetListener)
         headerController.onStateChanged = null
         headerController.setActions(PlaylistDetailHeaderActions())
@@ -202,39 +205,30 @@ class PlaylistDetailInteractionController private constructor(
 
     private fun showSortOptionsDialog() {
         val currentOrder = contentAdapter.sortOrder
-        val selectedIndex = when (currentOrder) {
-            PlaylistSortOrder.DEFAULT -> 0
-            PlaylistSortOrder.TITLE_ASC -> 1
-            PlaylistSortOrder.ARTIST_ASC -> 2
-        }
         val options = listOf(
-            SettingsOption(
-                id = PlaylistSortOrder.DEFAULT.name,
+            PmAnchoredSelectOption(
+                value = PlaylistSortOrder.DEFAULT,
                 label = activity.getString(R.string.playlist_sort_default),
             ),
-            SettingsOption(
-                id = PlaylistSortOrder.TITLE_ASC.name,
+            PmAnchoredSelectOption(
+                value = PlaylistSortOrder.TITLE_ASC,
                 label = activity.getString(R.string.playlist_sort_title_asc),
             ),
-            SettingsOption(
-                id = PlaylistSortOrder.ARTIST_ASC.name,
+            PmAnchoredSelectOption(
+                value = PlaylistSortOrder.ARTIST_ASC,
                 label = activity.getString(R.string.playlist_sort_artist_asc),
             ),
         )
-        activity.lifecycleScope.launch {
-            val selected = showSettingsOptionPicker(
-                context = activity,
-                title = activity.getString(R.string.playlist_sort_title),
-                options = options,
-                selectedIndex = selectedIndex,
-            ) ?: return@launch
-            val newOrder = when (selected.id) {
-                PlaylistSortOrder.TITLE_ASC.name -> PlaylistSortOrder.TITLE_ASC
-                PlaylistSortOrder.ARTIST_ASC.name -> PlaylistSortOrder.ARTIST_ASC
-                else -> PlaylistSortOrder.DEFAULT
-            }
-            contentAdapter.setSortOrder(newOrder)
-        }
+        sortPopup = PmAnchoredSelect.show(
+            anchor = binding.stickyPlayAllBar.sortPlaylistButton,
+            options = options,
+            selectedValue = currentOrder,
+            minWidthDp = 124,
+            maxWidthDp = 188,
+            horizontalAlign = PmAnchoredHorizontalAlign.END,
+            topOffsetDp = 40,
+            onSelected = { newOrder -> contentAdapter.setSortOrder(newOrder) },
+        )
     }
 
     companion object {
