@@ -34,6 +34,12 @@ const configTargets = [
   { route: "systemDiscover", section: "discover-source", title: "发现页来源", aliases: "fxyly 发现页加载地址 发现页地址 本地模板 USE_LOCAL_FILE" },
   { route: "systemFeedbackForm", section: "feedback-types", title: "反馈类型", aliases: "fklx 反馈分类 反馈类型提示" },
   { route: "systemFeedbackForm", section: "feedback-limits", title: "反馈提交限制", aliases: "fktjxz 反馈字数 描述字数上限 反馈图片数量 单张图片大小" },
+  { route: "systemGateway", section: "gateway-sign", title: "网关签名", aliases: "wgqm 签名密钥 签名算法 gatewaySign" },
+  { route: "systemGateway", section: "gateway-endpoints", title: "音源端点入口", aliases: "yydd 音源端点 网关端点" },
+  { route: "h5ApiProxy", section: "proxy-status", title: "H5 请求代理状态", aliases: "qqdlzt H5代理开关" },
+  { route: "h5ApiProxy", section: "proxy-rules", title: "业务来源与接口规则", aliases: "ywlyjk H5 鉴权 业务域名 允许来源 接口白名单 proxy origin" },
+  { route: "encryption", section: "plaintext-paths", title: "明文路径", aliases: "mwlj 明文白名单 明文接口 通配路径 plaintextPaths x-pm-random" },
+  { route: "dynamicConfig", section: "dynamic-entries", title: "动态配置列表", aliases: "dtpzlb 配置ID 键值 可信原生动作来源 trusted_action_origins gain_method" },
 ] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
 
 export type AdminSearchResult = {

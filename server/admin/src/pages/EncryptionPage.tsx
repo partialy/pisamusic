@@ -1,69 +1,35 @@
-import { useMemo, useState } from "react";
-import { DEFAULT_PLAINTEXT_PATHS } from "../types/config";
+import { useCallback } from "react";
 import { fetchEncryptionConfig, saveEncryptionConfig } from "../api/client";
-import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
-import { useAdminLayout } from "../layouts/AdminLayoutContext";
+import SystemSettingsPage from "../components/system/SystemSettingsPage";
 import EncryptionTab from "../components/tabs/EncryptionTab";
+import { useSystemSettingsEditor } from "../hooks/useSystemSettingsEditor";
+import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
+import { DEFAULT_PLAINTEXT_PATHS, type AppConfigJson } from "../types/config";
+
+async function loadPlaintextPaths() {
+  return (await fetchEncryptionConfig()).plaintextPaths;
+}
 
 export default function EncryptionPage() {
-  const { themeColor } = useAdminLayout();
-  const {
-    encryptionPathsServer,
-    setEncryptionPathsServer,
-    encryptionPathsDraft,
-    setEncryptionPathsDraft,
-    setAppConfig,
-  } = useAdminConfigWorkspace();
-
-  const [encryptionSaving, setEncryptionSaving] = useState(false);
-
-  const encryptionDirty = useMemo(() => {
-    if (encryptionPathsServer.length !== encryptionPathsDraft.length) return true;
-    for (let i = 0; i < encryptionPathsServer.length; i += 1) {
-      if (encryptionPathsServer[i] !== encryptionPathsDraft[i]) return true;
-    }
-    return false;
-  }, [encryptionPathsServer, encryptionPathsDraft]);
-
-  const handleSaveEncryption = async () => {
-    setEncryptionSaving(true);
-    try {
-      const result = await saveEncryptionConfig(encryptionPathsDraft);
-      setEncryptionPathsServer(result.plaintextPaths);
-      setEncryptionPathsDraft(result.plaintextPaths);
-      setAppConfig((prev) => ({
-        ...prev,
-        encryption: { plaintextPaths: result.plaintextPaths },
-      }));
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "保存失败";
-      alert(msg);
-    } finally {
-      setEncryptionSaving(false);
-    }
-  };
-
-  const handleReloadEncryption = async () => {
-    try {
-      const enc = await fetchEncryptionConfig();
-      setEncryptionPathsServer(enc.plaintextPaths);
-      setEncryptionPathsDraft(enc.plaintextPaths);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "拉取失败";
-      alert(msg);
-    }
-  };
+  const { setAppConfig, setAppConfigServer } = useAdminConfigWorkspace();
+  const persist = useCallback(async (paths: string[]) => {
+    const { plaintextPaths } = await saveEncryptionConfig(paths);
+    const merge = (previous: AppConfigJson): AppConfigJson => ({
+      ...previous,
+      encryption: { plaintextPaths },
+    });
+    setAppConfig(merge);
+    setAppConfigServer(merge);
+    return plaintextPaths;
+  }, [setAppConfig, setAppConfigServer]);
+  const editor = useSystemSettingsEditor("encryption", "加密白名单", loadPlaintextPaths, persist);
 
   return (
-    <EncryptionTab
-      paths={encryptionPathsDraft}
-      themeColor={themeColor}
-      saving={encryptionSaving}
-      dirty={encryptionDirty}
-      onChange={setEncryptionPathsDraft}
-      onSave={() => void handleSaveEncryption()}
-      onResetToDefault={() => setEncryptionPathsDraft([...DEFAULT_PLAINTEXT_PATHS])}
-      onReloadFromServer={() => void handleReloadEncryption()}
-    />
+    <SystemSettingsPage title="加密白名单" description="维护允许明文请求和响应的接口路径。" editor={editor}>
+      {(paths) => (
+        <EncryptionTab paths={paths} onChange={editor.change}
+          onResetToDefault={() => editor.change([...DEFAULT_PLAINTEXT_PATHS])} />
+      )}
+    </SystemSettingsPage>
   );
 }

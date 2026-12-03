@@ -437,16 +437,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "h5ApiProxy",
-    path: "/system/h5-api-proxy",
-    title: "H5 请求代理",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
     key: "systemFeedbackForm",
     path: "/system/feedback-form",
     title: "反馈表单配置",
@@ -477,6 +467,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "h5ApiProxy",
+    path: "/system/h5-api-proxy",
+    title: "H5 请求代理",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
     key: "encryption",
     path: "/encryption",
     title: "加密白名单",
@@ -484,6 +484,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
   },
   {
     key: "decryptTool",
@@ -512,6 +513,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "system_runtime",
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
+    hideGlobalActions: true,
   },
   {
     key: "runtimeConfig",
