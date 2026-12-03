@@ -29,9 +29,9 @@
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`）；下载与使用（歌曲下载 `/song-downloads`）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
-- 系统与安全包括应用基础（应用可用性 `/system/availability`、邮件服务 `/system/email`、启动与更新 `/system/bootstrap`、反馈表单配置 `/system/feedback-form`、发现页配置 `/system/discover`）、网关与安全（网关与端点 `/system/gateway`、加密白名单 `/encryption`、加密解密工具 `/decrypt-tool`）和运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、对象存储 `/system/storage`、数据迁移 `/database-migration`）。
-- 应用基础五页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新、发现页沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
-- 「网关与安全」包含网关与端点、H5 请求代理、加密白名单和加密解密工具。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
+- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、发现页配置四个 Tab）、网关与安全（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；H5 请求代理、加密白名单 `/encryption`）和运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、对象存储 `/system/storage`、数据迁移 `/database-migration`）。
+- 基础配置的四个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新、发现页沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
+- 「网关与安全」包含网关与端点（含加解密工具 Tab）、H5 请求代理和加密白名单。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
 - 动态配置通过 `/api/admin/dynamic-configs` 独立读取和逐条编辑，弹窗关闭前确认放弃未保存的修改，数组表单草稿随标签恢复。`feedback_form` 在 Admin 由反馈表单配置页统一编辑。全局配置工作区负责应用配置和公告，动态配置、加密白名单各自处理读取失败。
 - 任务中心 `/tasks` 聚合网盘上传与版本发布队列，右下角悬浮状态条保留且共用同一 Context。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
 - 「内容与资源 → 资源与文件 → 缓存管理」（`/music-cache`，页面 `MusicCacheManagementPage.tsx` + `components/musicCache/`）集中管理取链缓存。顶部为缓存策略（含 KG 持久化开关、手动 DFID；已移除额外可信媒体主机）：默认热点 TTL 10 分钟、KG 持久化刷新 7 天，音源覆盖留空继承默认值，网盘可独立设置；配置仍随音源保存接口 `PUT /api/admin/music-sources` 提交，因此保存时会带上完整音源配置与 `revision`，版本冲突按 409 提示。中部为统计图表：命中率与取链趋势（24 小时按小时、7 天按 6 小时、30 天按天）、分音源命中率、累计 Top 10；统计口径只含进入缓存流程的取链请求，直链探测通过才计为命中，未命中即触发一次真实取链。底部为内存缓存明细：一次拉取当前进程全部条目（含尚未命中的新写入）后前端分页，支持搜索、单条失效、多选删除与全部清空，删除会同时清理进程内存、Redis 共享层与 `music_link_cache` 持久层；多实例部署时列表只反映当前实例，Redis 键数量为 SCAN 概览值（上限 5000，60 秒缓存）。
@@ -60,7 +60,7 @@
 - 邮件 provider 默认含 `aliyun / 阿里云`、`resend / Resend`。端点批量替换只修改 hostname，保留协议、端口、路径，替换后仍须“保存端点”。
 - 「内容与资源 → 资源与文件 → 音源配置」（`/music-sources`）管理外部音源的启用、试运行、下载开关及地址，含千千、5sing、哔哩哔哩、Apple Music 和预留的 Spotify，支持公共 music-service 地址继承、逐源覆盖、酷我 W/WN 搜索独立开关，两者统一通过 WN 取链。矩阵中除「启用」「试运行」「下载」（网盘仅保留「下载」开关）外，其余能力列仅做只读接入状态展示：已接入显示绿色「支持」、未接入显示橙色「待适配」（网盘非适用列显示 `—`），支持在线歌单详情的 10 个音源在「歌单分享」列均显示「支持」。展开音源行可设置单音源试运行标签文案，清空即恢复默认，PM 只在试运行开启时显示。能力矩阵下方的音质目录按音源逐行排列（网易云拆分为 `WY1（数字取值）` 与 `WY2（字母取值）` 两行编辑，保存后下发仍合并为 `wy`），档位表头统一为 `第1档`~`第N档`，每档分“显示 / 取值”两列，横向滚动时固定音源列，提供半填/非法取值即时错误高亮，跟随页面顶部的“保存音源配置”提交。支持扩展音质的音源可在空白档同时填入显示名称与取值，清空两项即可移除新增档。修改地址时显示差异并复用域名替换表单。系统与安全 → 网关与安全 → 网关与端点只保留网关签名配置（Secret / as），不再提供通用端点的单项编辑；音源地址的批量域名替换仍在音源配置页。
 - 服务发现的 API / realtime 地址须为纯 origin，仅 HTTPS（开发 localhost 可用 HTTP），不带认证信息、路径、query 或 hash；更新 feed 可含路径，但必须是无认证信息、query、hash 的 HTTPS URL，后端保存时也须校验。
-- 「系统与安全 → 应用基础 → 反馈表单配置」（`/system/feedback-form`，页面 `src/pages/system/SystemFeedbackFormPage.tsx`）维护反馈类型（value/label/hint，1-12 项）与描述字数、单张图片大小、图片数量三项限制，通过 `GET/PUT /api/admin/feedback-form` 读写 `dynamic_configs.feedback_form`，前端校验与服务端一致；不再使用 `runtime_configs` 的 `feedback.*` 定义。
+- 「数据与监测 → 反馈与故障 → 反馈管理 → 反馈表单配置」（`/feedback?tab=config`，页面 `src/pages/system/SystemFeedbackFormPage.tsx`）维护反馈类型（value/label/hint，1-12 项）与描述字数、单张图片大小、图片数量三项限制，通过 `GET/PUT /api/admin/feedback-form` 读写 `dynamic_configs.feedback_form`，前端校验与服务端一致；不再使用 `runtime_configs` 的 `feedback.*` 定义。
 - 动态配置支持 `html / string / number / url / object_array / string_array`。对象数组逐个对象填写键和字符串值，字符串数组逐项填写单个输入框，由表单编码为 JSON 文本提交。`gain_method` 对象使用「显示状态」下拉框设置 `enable`，字段见[公开读取接口](../apidoc/config/getDynamicConfig.md#提升配额获取方式)。运行时策略通过 `/api/admin/runtime-config` 维护。听歌等级配置按 `expectedVersion` 乐观并发整组提交，区间规则查阅[跨模块契约](../../agents/CROSS_MODULE.md)。
 - 「用户与账号 → 权限与配额」包含「下载权限」（`/download-permissions`）和「播放与下载」（`/download-quota`）。下载权限维护全局下载开关及按账号查询和批量设置三态（`inherit` / `allow` / `deny`）。播放与下载独立保存游客播放、音质和下载配额，三组分别沿用 `/api/admin/song-playback/policy`、`/api/admin/song-playback/quality-policy`、`/api/admin/song-downloads/tier-policies`。`src/constants/playbackDownloadSettings.ts` 的 16 个配置键在 Admin 由该页统一编辑。运行策略保留跳转入口及其他网络和安全限流配置。`useDownloadQuotaWorkspace` 保留跨标签草稿，对读取失败的分组提供单独重试。原 `/user-permissions` 路由已废弃。
 - 「数据与监测 → 下载与使用 → 歌曲下载」（`/song-downloads`，页面 `SongDownloadsPage.tsx`）提供下载概览与 Recharts 趋势、Top 排行、用户/设备下载流水及配额用量明细列表（四档配额与单次批量下载上限策略配置已迁移至「用户与账号 → 权限与配额 → 下载配额策略」，用量列表与单/批量覆盖弹窗仍保留在本页），Top 排行和下载流水均可按 QQ、汽水、咪咕、千千、5sing 和哔哩哔哩筛选。支持多选 Modal 与列表多选批量配置。「用户与账号 → 账号治理 → VIP 批量运营」（`/vip-operations`，页面 `VipOperationsPage.tsx` + `components/users/AdminUserPicker.tsx`）选人与策略平铺在同一页面、不再套弹窗：第一步在用户列表内搜索（用户名 / 邮箱 / 用户 ID）并勾选，服务端分页、跨页保留勾选，列表直接显示当前 VIP 状态；第二步叠加时间与升档，提交前用确认框汇总人数与策略，不再要求手工粘贴邮箱或 ID。用户编辑弹窗隐藏 VIP 档位选择；「运营与增长 → 增长活动 → 兑换码管理」（`/redemption-codes`，页面 `RedemptionCodesPage.tsx` + `components/redemption/RedemptionCodeTable.tsx`）支持按批次命名与聚合管理（左栏批次列表、右栏批次内码分页与搜码定位）及「全部兑换码」直查切换、批量停用与删除（已使用码禁止删除、已核销完锁定状态），以及核销流水查询。
@@ -73,7 +73,7 @@
 
 ## 契约维护与验证
 
-- 「系统与安全 → 应用基础 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → 业务页面」保存。
+- 「系统与安全 → 应用基础 → 基础配置 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → 业务页面」保存。
 - 动态配置的「快速添加」在 `constants/dynamicConfig.ts` 维护现用配置的名称和预置值，仅列出后台尚未保存的条目。选择后预填新增弹窗，确认保存才发布。
 - 音源服务地址的批量替换统一从「音源管理」发起。系统与安全 → 网关与安全 → 网关与端点仍提供通用端点的单项编辑。
 
@@ -134,3 +134,5 @@
 - 数据库迁移采用分步维护向导，来源、文件和选择状态在工作区内存中恢复；状态、历史与进度可独立重试，状态未确认时不允许危险操作，继续使用原有预检查和确认流程。
 - 独立解密工具只在浏览器本地解密，密钥默认遮盖；输入和结果仅存于工作区内存，关闭、清空及刷新遵循现有工作区规则。
 - 运行策略采用分组配置面板，普通配置仅提交变更字段，密钥继续独立写入；密钥操作不覆盖普通配置草稿，敏感值不从响应回显。跨标签草稿、关闭和刷新确认使用统一工作区机制，保留对象存储和播放与下载迁移入口。
+
+- 聚合页统一使用 `AdminTabbedPage.tsx` 与 `router/adminPageTabs.ts`；反馈管理、基础配置和网关与端点各占一个顶栏工作标签，子 Tab 独立保存内存状态，父标签聚合脏态，关闭时清理全部子状态，刷新仅针对当前子 Tab。搜索优先按 section 定位对应子 Tab，旧独立地址及会话标签自动归并。
