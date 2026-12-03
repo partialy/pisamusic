@@ -34,6 +34,7 @@ const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
 const SystemFeedbackFormPage = lazy(() => import("./pages/system/SystemFeedbackFormPage"));
 const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
 const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
+const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const DecryptToolPage = lazy(() => import("./pages/system/DecryptToolPage"));
 const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
 const AppSharePage = lazy(() => import("./pages/AppSharePage"));
@@ -171,6 +172,7 @@ export default function App() {
               <Route path="/system/feedback-form" element={<SystemFeedbackFormPage />} />
               <Route path="/system/discover" element={<SystemDiscoverPage />} />
               <Route path="/system/gateway" element={<SystemGatewayPage />} />
+              <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/decrypt-tool" element={<DecryptToolPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />

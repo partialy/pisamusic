@@ -43,6 +43,7 @@ export type AdminRouteKey =
   | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
+  | "systemStorage"
   | "databaseMigration";
 
 export type AdminRouteGroupKey =
@@ -520,6 +521,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "system_runtime",
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
+  },
+  {
+    key: "systemStorage",
+    path: "/system/storage",
+    title: "对象存储",
+    groupKey: "system_group",
+    subGroupKey: "system_runtime",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
+    hideGlobalActions: true,
   },
   {
     key: "databaseMigration",

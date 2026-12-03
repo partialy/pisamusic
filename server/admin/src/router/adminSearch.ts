@@ -14,11 +14,13 @@ const initials: Record<AdminRouteKey, string> = {
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
   decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
-  runtimeConfig: "yxcl", databaseMigration: "sjqy",
+  runtimeConfig: "yxcl", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
 };
 
 const configTargets = [
-  { route: "runtimeConfig", section: "storage", title: "对象存储", aliases: "R2 七牛 qiniu oss dxcc 大文件 小文件 头像 公开桶 私有桶" },
+  { route: "systemStorage", section: "provider", title: "存储供应商", aliases: "R2 七牛 qiniu ccgys 大文件 小文件 公开桶 私有桶" },
+  { route: "systemStorage", section: "links", title: "签名链接有效期", aliases: "qmljyxq ttl 时效 私有链接 安装包下载 音频签名" },
+  { route: "systemStorage", section: "limits", title: "上传大小限制", aliases: "scdxxz 上传上限 头像 封面 单曲音频 字节" },
   { route: "downloadQuota", section: "guest-playback", title: "游客播放", aliases: "ykbf 试听 播放次数 guest" },
   { route: "downloadQuota", section: "playback-quality", title: "播放音质策略", aliases: "bfyz 音质 档位 最低档 realip" },
   { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 quota" },

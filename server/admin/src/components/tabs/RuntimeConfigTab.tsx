@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -19,6 +20,7 @@ import {
   message,
 } from "antd";
 import {
+  CloudServerOutlined,
   FilterOutlined,
   KeyOutlined,
   ReloadOutlined,
@@ -30,6 +32,7 @@ import {
 } from "@ant-design/icons";
 import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } from "../../api/client";
 import { adminCardClasses } from "../../constants/theme";
+import { isStorageSetting } from "../../constants/storageSettings";
 import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem } from "../../types/runtimeConfig";
 
 function formatHumanReadableHint(value: any, unit?: string): string {
@@ -86,7 +89,10 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "encryption", label: "加密安全", icon: "🔒" },
 ];
 
+const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key);
+
 export default function RuntimeConfigTab({ themeColor }: { themeColor: string }) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const navigationType = useNavigationType();
@@ -117,11 +123,12 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setLoading(true);
     try {
       const res = await fetchRuntimeConfig();
-      setItems(res.items);
+      const items = res.items.filter(isGeneralSetting);
+      setItems(items);
       setSnapshot(res.snapshot);
       // 初始化编辑草稿（敏感配置不进入普通 PATCH 草稿流，改由独立弹窗走 PUT /secrets）
       const drafts: Record<string, any> = {};
-      for (const item of res.items) {
+      for (const item of items) {
         if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
@@ -192,10 +199,11 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setSaving(true);
     try {
       const res = await updateRuntimeConfig(changes);
-      setItems(res.items);
+      const items = res.items.filter(isGeneralSetting);
+      setItems(items);
       setSnapshot(res.snapshot);
       const drafts: Record<string, any> = {};
-      for (const item of res.items) {
+      for (const item of items) {
         if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
@@ -224,7 +232,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setSavingSecret(true);
     try {
       const res = await updateRuntimeConfigSecrets([{ key: secretModalItem.key, value: trimmed }]);
-      setItems(res.items);
+      setItems(res.items.filter(isGeneralSetting));
       setSnapshot(res.snapshot);
       setSecretModalItem(null);
       setSecretInputValue("");
@@ -266,6 +274,12 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     }));
   }, [filteredItems]);
 
+  const openStorage = () => navigate("/system/storage?section=provider");
+  if (section === "storage" && !items.some(({ group }) => group === "storage")) {
+    return <Alert showIcon type="info" message="对象存储已迁移到独立页面"
+      action={<Button icon={<CloudServerOutlined />} onClick={openStorage}>打开对象存储</Button>} />;
+  }
+
   return (
     <div className="space-y-4">
       {/* 顶部总览与操作栏 */}
@@ -294,7 +308,8 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={<CloudServerOutlined />} onClick={openStorage}>对象存储</Button>
             <Button
               icon={<ReloadOutlined spin={loading} />}
               onClick={() => void loadData()}

@@ -312,7 +312,7 @@ export default function FileManagementTab({
         <div className="pisa-page-actions">
           <Button
             icon={<CloudServerOutlined />}
-            onClick={() => navigate("/runtime-config")}
+            onClick={() => navigate("/system/storage?section=provider")}
           >
             存储策略配置
           </Button>
