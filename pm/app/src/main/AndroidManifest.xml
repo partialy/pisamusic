@@ -262,7 +262,7 @@
             android:name=".activity.PlayerActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Pm"
+            android:theme="@style/Theme.Pm.Player"
             android:windowSoftInputMode="adjustResize" />
 
         <activity

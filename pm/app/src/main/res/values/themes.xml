@@ -37,4 +37,13 @@
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
     </style>
 
+    <!-- 播放页支持透明底窗，用于从迷你播放器封面平滑放大归位与缩回。 -->
+    <style name="Theme.Pm.Player" parent="Theme.Pm">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
 </resources>

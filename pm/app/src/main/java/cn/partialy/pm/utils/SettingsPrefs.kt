@@ -24,6 +24,7 @@ object SettingsPrefs {
     private const val KEY_AUTO_SWITCH_LIST_MODE = "auto_switch_list_mode"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
+    private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
     private const val KEY_PLAYBACK_QUALITY_WY = "playback_quality_wy"
     private const val KEY_PLAYBACK_QUALITY_KW = "playback_quality_kw"
@@ -244,6 +245,13 @@ object SettingsPrefs {
 
     fun setDynamicLyricBackgroundEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, enabled).apply()
+    }
+
+    fun isPlayerCoverLinkageEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PLAYER_COVER_LINKAGE, true)
+
+    fun setPlayerCoverLinkageEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAYER_COVER_LINKAGE, enabled).apply()
     }
 
     internal fun getPlayerFlowBackgroundConfig(context: Context): PlayerFlowBackgroundConfig = runCatching {
