@@ -32,7 +32,7 @@ class HomeMiniPlayerBinder(
     private val musicController: MusicController,
 ) {
     private var coverRotationAnimator: ObjectAnimator? = null
-    private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton)
+    private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton, animated = false)
 
     fun setupClicks() {
         mini.miniPlayerCard.setOnClickListener { PlayerActivity.start(activity) }

@@ -18,7 +18,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/play_all"
         android:padding="8dp"
-        android:src="@drawable/ic_play_24"
+        android:src="@drawable/ic_play_anim_24"
         app:tint="@color/primary" />
 
     <TextView

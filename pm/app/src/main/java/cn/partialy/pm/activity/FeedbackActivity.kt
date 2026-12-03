@@ -319,7 +319,7 @@ class FeedbackActivity : BaseActivity() {
             val iconSize = (22 * density + 0.5f).toInt()
             val icon = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-                setImageResource(R.drawable.ic_plus_24)
+                setImageResource(R.drawable.ic_add_24)
                 setColorFilter(
                     ContextCompat.getColor(this@FeedbackActivity, R.color.feedback_pick_button_icon),
                 )

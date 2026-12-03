@@ -200,7 +200,7 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailToolbarTitle.setText(R.string.share_detail_song_title)
         binding.shareDetailPrimaryButton.setText(R.string.share_detail_play)
         binding.shareDetailSecondaryButton.setText(R.string.share_detail_favorite)
-        binding.shareDetailPrimaryButton.setIconResource(R.drawable.ic_play_24)
+        binding.shareDetailPrimaryButton.setIconResource(R.drawable.ic_play_anim_24)
         binding.shareDetailSecondaryButton.setIconResource(R.drawable.ic_love_24)
         SongSourceTagBinder.hide(binding.shareDetailSourceTag)
         binding.shareDetailInfoRow1.text = infoLine(getString(R.string.singer), artist)

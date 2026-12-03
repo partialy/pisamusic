@@ -383,7 +383,7 @@
                             android:layout_width="26dp"
                             android:layout_height="26dp"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_plus_24"
+                            android:src="@drawable/ic_add_24"
                             app:tint="@color/feedback_pick_button_icon" />
 
                         <TextView

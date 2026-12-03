@@ -392,7 +392,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun updateAudioEffectsButtonColor(enabled: Boolean) {
-        binding.audioEffectsButton.setTextColor(
+        binding.audioEffectsButton.imageTintList = ColorStateList.valueOf(
             if (enabled) LyricDisplayPrefs.readStyle(this).currentColorArgb else Color.WHITE,
         )
     }
@@ -500,12 +500,12 @@ class PlayerActivity : BaseDownloadActivity() {
             },
             PlayerActionGrid.Item(R.drawable.ic_listen_together_24, R.string.listen_together_title,
                 song.supportsListenTogether() && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
-            PlayerActionGrid.Item(R.drawable.ic_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
+            PlayerActionGrid.Item(R.drawable.ic_add_to_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
                 SongMoreMenu.showAddToTargets(this, song, musicController, playlistCollectionManager)
             },
             PlayerActionGrid.Item(R.drawable.ic_alarm_24, R.string.sleep_timer_sheet_title) { SleepTimerBottomSheet.show(this, sleepTimerManager) },
             PlayerActionGrid.Item(R.drawable.ic_download_24, R.string.download, song.playable && can(MusicCapability.DOWNLOAD)) { onDownloadClick(song) },
-            PlayerActionGrid.Item(R.drawable.ic_tone_change_24, R.string.player_pitch_placeholder) {
+            PlayerActionGrid.Item(R.drawable.ic_play_speed_24, R.string.player_pitch_placeholder) {
                 PmMessage.info(this, R.string.player_pitch_unavailable)
             },
             PlayerActionGrid.Item(R.drawable.ic_equalizer_24, R.string.player_actions_effects) { AudioEffectsActivity.start(this) },

@@ -235,18 +235,16 @@
                     android:src="@drawable/ic_love_24"
                     app:tint="@android:color/white" />
 
-                <TextView
+                <ImageButton
                     android:id="@+id/audioEffectsButton"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/audio_effects_button_cd"
-                    android:gravity="center"
-                    android:text="@string/placeholder_audio_effect_3d"
-                    android:textColor="@android:color/white"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:padding="12dp"
+                    android:src="@drawable/ic_equalizer_24"
+                    app:tint="@android:color/white" />
 
                 <ImageButton
                     android:id="@+id/qualityButton"
@@ -383,7 +381,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/song_name"
                 android:padding="12dp"
-                android:src="@drawable/ic_previous_24"
+                android:src="@drawable/ic_prev_new_24"
                 app:tint="@android:color/white" />
 
             <ImageButton
@@ -392,9 +390,9 @@
                 android:layout_height="56dp"
                 android:background="@drawable/bg_play_pause_circle"
                 android:contentDescription="@string/now_playing"
-                android:padding="14dp"
-                android:src="@drawable/ic_pause_24"
-                app:tint="#1A1A1A" />
+                android:padding="16dp"
+                android:src="@drawable/ic_play_pause_pause"
+                app:tint="@android:color/white" />
 
             <ImageButton
                 android:id="@+id/nextButton"
@@ -404,7 +402,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/song_name"
                 android:padding="12dp"
-                android:src="@drawable/ic_next_24"
+                android:src="@drawable/ic_next_new_24"
                 app:tint="@android:color/white" />
 
             <ImageButton
@@ -415,7 +413,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/currentPlayList"
                 android:padding="12dp"
-                android:src="@drawable/ic_playlist_24"
+                android:src="@drawable/ic_play_queue_24"
                 app:tint="@android:color/white" />
         </LinearLayout>
 

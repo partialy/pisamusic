@@ -61,7 +61,7 @@ object SongMoreMenu {
     fun show(activity: FragmentActivity, song: SongInfo, deps: SongMoreMenuDependencies) {
         val actions = buildList {
             if (deps.showPlayNext && song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)) {
-                add(ActionMenuItem(R.drawable.ic_next_24, activity.getString(R.string.song_more_play_next)) {
+                add(ActionMenuItem(R.drawable.ic_play_next_24, activity.getString(R.string.song_more_play_next)) {
                     deps.musicController.addPlayNext(song)
                     PmMessage.success(activity, R.string.toast_song_added_to_play_next)
                 })
@@ -83,7 +83,7 @@ object SongMoreMenu {
                 PmMessage.success(activity, activity.getString(if (liked) R.string.share_favorited else R.string.share_unfavorited))
             })
             if (MusicSourceRuntime.can(song.type, MusicCapability.PLAYLIST)) add(ActionMenuItem(
-                R.drawable.ic_playlist_24,
+                R.drawable.ic_add_to_playlist_24,
                 activity.getString(R.string.song_more_add_to_playlist),
             ) {
                 showAddToTargets(activity, song, deps.musicController, deps.playlistCollectionManager, deps.allowQueueTarget)
