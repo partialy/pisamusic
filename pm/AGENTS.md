@@ -91,7 +91,7 @@
 ## 播放器规则
 
 - 播放器原下载位使用侧栏反馈矢量图标打开「查看评论」，原歌词设置位改为固定四列的 `PlayerActionGrid`，顶栏右上使用独立分享入口。宫格沿用现有收藏、一起听、添加、定时关闭、下载、音效、音质、详情、分享和歌词动作。变调保留占位，状态栏歌词格直接打开对应设置页。
-- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY 签名网关。歌曲信息滚出后评论数和排序栏吸顶。KG 保留默认顺序，WY 提供推荐、最热和最新，最新与楼中楼各用实际游标。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
+- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY 签名网关（网易楼中楼补充解析 `beReplied[0].user.nickname` 作为 `replyTo`）。页面采用纯原生重构：歌曲信息卡片右侧展示 `KG` / `WY` 标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 统一通过 `CommentTextFormatter` 过滤楼主并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
 
 - 通用歌曲、歌单及播放器缺图统一使用 `R.drawable.default_music_cover`，`drawable-nodpi` 为白天草地披萨、`drawable-night-nodpi` 为黑夜窗台披萨，跟随 App 深浅色配置自动选择；只作为展示兜底，不写入歌曲/歌单数据，不替换用户已选模板、自定义封面、收藏特色图或品牌/头像图标。
 - 播放页切歌请求不清空当前封面或 CD；新图成功后同步替换，720/480/240/原地址候选失败期间保留当前画面，全部失败或元数据无封面时才展示主题兜底。封面请求的开始、成功、错误与回退均受代次/释放守卫保护，背景加载期间也保留旧画面，避免短暂闪现 App 图标。
@@ -100,6 +100,7 @@
 - KG 歌曲/歌单从接口 DTO、搜索行到 SongInfo、收藏/同步、一起听和分享必须保留原始封面（含 `{size}` 模板），禁止在转换或播放入口固定为 120/240。显示、通知与封面下载时统一调用 `SongCoverUrl` 指定尺寸；播放封面首选 720，列表按 120/240 取图。历史固定尺寸封面仅对已知 KG CDN 的 `/stdmusic/<尺寸>/` 段按需替换，不改未知域名或任意数字路径，不批量改写历史数据库。
 
 - 播放器中央采用 `ViewPager2` 固定双页：封面/CD/三行歌词与完整歌词；`PlayerPagesController` 管理视图，`PlayerActivity` 统一分发歌曲、歌词和媒体位置，两页不重复订阅或请求。顶部中央只显示分页指示器，现有功能栏、进度条和控制区保持独立。进入播放页默认显示封面页，不再持久化记忆歌词页，仅配置重建时优先恢复短期 Bundle，切歌不跳页；关闭播放页时在 `finish()` 与 `isFinishing` 的 `onPause()` 提前停帧，避免高刷歌词与动态背景在退场动画期间抢占 RenderThread。
+- `PlayerActivity` 保留为生命周期与依赖注入宿主壳，业务职责已拆分至 `ui/player/controller/`：`PlayerListenTogetherController`（一起听胶囊、Sheet 与扫码切房）、`PlayerLyricsController`（歌词加载、三套渲染器、中线 Seek 与本地匹配入口）、`PlayerQueueSheetController` + `PlayerQueueAdapter`（底部队列 Sheet 与搜索）及 `PlayerControlsController`（控制栏、音质选择器与四列宫格）。
 - 从迷你播放器（`HomeMiniPlayerBinder` → `PlayerActivity.startFromMiniCover`）进入播放页时，受「设置 → 播放设置 → 封面联动」（`SettingsPrefs.isPlayerCoverLinkageEnabled`，默认开启）控制：开启时 `PlayerActivity` 使用透明窗体主题 `Theme.Pm.Player` 与 `PlayerCoverTransitionController`，启动时单封面隐身交棒并伴随迷你条整体轻沉微动、播放页封面从 1:1 正圆尺寸及实时旋转角按柔和线性曲线（进场 520ms / 退场 460ms）放大归位为 12dp 圆角方形，进场完成后静默复位迷你条；在封面页退出时迷你条整体保持静止，仅单封面纯透明淡入交叉接棒（无缩放裁切与闪动），关闭开关、非迷你入口进入或在完整歌词页退出时自动降级为原 `slide_up`/`slide_down` 转场。播放页左上角返回键移除点击涟漪。
 - 封面页复用 `PlayerCoverStageLayout`：左侧方形封面在前，右侧 CD 直径为封面边长的 90%，CD 中心对齐封面右边缘，露出约半张盘；整体按实际组合宽度居中，并受剩余高度约束。`CompactDiscView` 管理旋转生命周期，`CompactDiscRenderer` 绘制亮色金属外圈、较宽间距的约 20 道同心纹、68% 半径的圆形封面、半透明黑色内圈和黑色中心孔。CD 与背景共用 `CoverFlowPaletteExtractor.extractColors()` 异步获取原始主色，外圈保留色相、降低饱和度并提高亮度，黑白封面接近白色；CD 取色不套用背景的深色/偏蓝规则。共用封面请求位图和切歌代次守卫，不重复请求；取色、Shader 和裁剪矩阵仅在封面/尺寸变化时计算，材质、高光与内层封面整盘同步旋转；暂停保留角度，隐藏或系统禁动画时停帧，detach 取消取色，释放时清除封面引用。
 - 封面右侧中央通过 `PlayerCoverNotchEdge` 接入现有 ShapeableImageView 遮罩，内凹透明半圆直径为 CD 中心黑点的 1.125 倍，露出完整黑点及少量外侧遮罩。实际切换歌曲时封面向右、CD 向左，用 1 秒同时居中合拢，停留 1 秒，再用 1 秒展开，共 3 秒；缺口随合拢同步闭合以完全遮住 CD。首次绑定、同歌曲元信息刷新及隐藏页面不触发；动画内或相邻切歌间隔小于 2 秒的连切仅更新最新歌曲，不重启、排队或延长本轮动画，跨动画结束边界的连点也合并。切页、离开/销毁及视图隐藏时取消并恢复初始位置，系统禁动画时保持静态。

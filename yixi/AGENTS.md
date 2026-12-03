@@ -564,8 +564,8 @@
 
 ## 评论富媒体（2026-11-30）
 
-- `electron/music/songComments.ts` 负责主列表富媒体映射与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
-- `SongCommentItem.vue` / `CommentMediaImage.vue` 渲染图片、预览、语音药丸和转写；`commentMedia.ts` 严格校验 CDN、匿名 fetch、禁止重定向、限制响应大小，使用临时 Blob URL 并在释放时回收。
+- `electron/music/songComments.ts` 负责主列表富媒体映射、网易楼中楼 `replyTo`（`beReplied[0].user.nickname`）提取与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
+- `SongCommentsDrawer.vue` / `SongCommentItem.vue` / `CommentMediaImage.vue` 统一走 `src/utils/commentFormatter.ts`：顶部歌曲卡片在滚动后使顶栏淡显迷你封面歌名；楼中楼采用柔和半透明圆角卡片、22px 头像与 `楼主` 徽章；回复链与 `replyTo` 过滤楼主后展示 `回复 xxxx：yyyy`；时间采用 4 档不带秒格式；中括号表情通过结构化 token 安全渲染为系统 Emoji + 淡底贴纸徽章（禁止 `v-html`）；`useCommentVoice.ts` 提供播放中整秒进度 `elapsedFor()`，配合 5 根动态声波条与 `00:05 / 00:16` 实时计时；图片沿用 `n-image-group` 原生多图左右切换与缩放，单图尺寸对齐 `152×114px`、`commentMedia.ts` 保持匿名 fetch 与 Blob URL 回收。
 - `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。
 
 - 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。
