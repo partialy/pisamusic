@@ -48,6 +48,8 @@ const configTargets = [
   { route: "sidebarMenus", section: "builtin", title: "侧栏内置入口", aliases: "clnz 导入歌单 链接导入 定时关闭 主题外观" },
   { route: "businessPages", section: "business-domain", title: "H5 业务域名", aliases: "ywym 业务页面域名 批量替换 origin" },
   { route: "businessPages", section: "business-nav", title: "H5 业务导航", aliases: "ywdh 右上角导航 页面显隐 H5 导航" },
+  { route: "checkin", section: "checkin-rules", title: "每日签到规则", aliases: "qdgz 签到开关 同设备账号限制 签到说明" },
+  { route: "checkin", section: "checkin-rewards", title: "七天连签奖励", aliases: "lxjl 签到奖励 阶梯奖励 连续签到 VIP 时长 下载次数" },
 ] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
 
 export type AdminSearchResult = {
