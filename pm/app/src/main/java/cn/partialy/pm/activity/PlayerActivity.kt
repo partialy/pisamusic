@@ -26,6 +26,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.animation.ValueAnimator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -70,6 +71,7 @@ import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.toCanonicalSong
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
@@ -87,6 +89,8 @@ import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
+import cn.partialy.pm.ui.player.PlayerCoverTransitionController
+import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.PlayerPagesController
 import cn.partialy.pm.ui.player.LyricRow
 import cn.partialy.pm.ui.player.LyricSettingsSheet
@@ -162,7 +166,10 @@ class PlayerActivity : BaseDownloadActivity() {
     private var lyricLoading = true
     private var localHasManualMatch = false
     private var displayedLyricSongKey: String? = null
+    private var lyricLoadKey: LyricLoadKey? = null
     private var lyricMatchSheet: LocalLyricMatchBottomSheet? = null
+    private var coverTransitionController: PlayerCoverTransitionController? = null
+    private var finishedViaCoverTransition: Boolean = false
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var playerBackgroundController: PlayerBackgroundController
     private var karaokeBasePaddingTop: Int = -1
@@ -252,6 +259,16 @@ class PlayerActivity : BaseDownloadActivity() {
             observeListenTogether()
             observeAudioEffects()
             consumePendingListenTogetherJoin(intent)
+
+            coverTransitionController = PlayerCoverTransitionController(
+                binding = binding,
+                pages = pages,
+                spec = if (SettingsPrefs.isPlayerCoverLinkageEnabled(this)) {
+                    PlayerCoverTransitionSpec.fromIntent(intent)
+                } else {
+                    null
+                },
+            ).also { it.playEnterIfEligible(savedInstanceState) }
 
             onBackPressedDispatcher.addCallback(this) {
                 if (bottomSheetBehavior.state != BottomSheetBehavior.STATE_HIDDEN) {
@@ -561,8 +578,53 @@ class PlayerActivity : BaseDownloadActivity() {
                 }
             })
     }
+    private data class LyricLoadKey(
+        val songKey: String,
+        val available: Boolean,
+        val endpoint: String?,
+        val sourceEndpoint: String?,
+        val sourceFields: Map<String, String>?,
+    )
+
+    private fun buildLyricLoadKey(song: SongInfo, runtime: ConfigManager.RuntimeBootstrapState): LyricLoadKey {
+        val available = song.type == SongType.LOCAL ||
+            MusicSourceRuntime.can(song.type, MusicCapability.LYRICS, runtime, configManager.isLocalMode())
+        val endpoint = when (song.type) {
+            SongType.LOCAL -> null
+            SongType.KG -> runtime.endpoints.kgBaseUrl
+            SongType.WY -> runtime.endpoints.wyBaseUrl
+            SongType.CLOUD -> runtime.endpoints.proxyBaseUrl
+            else -> runtime.endpoints.msBaseUrl
+        }
+        val sourceEndpoint = if (song.type == SongType.LOCAL) {
+            null
+        } else {
+            runtime.musicSources?.sources?.get(song.type.toCanonicalSource())?.serviceBaseUrl
+        }
+        return LyricLoadKey(
+            songKey = songIdentityKey(song),
+            available = available,
+            endpoint = endpoint,
+            sourceEndpoint = sourceEndpoint,
+            sourceFields = song.musicServiceExtra,
+        )
+    }
+
+    private fun refreshLyricsIfNeeded(song: SongInfo?, runtime: ConfigManager.RuntimeBootstrapState) {
+        val key = song?.let { buildLyricLoadKey(it, runtime) }
+        if (key == lyricLoadKey && (key != null || lyricRequestRevision != 0L)) return
+        val songChanged = key?.songKey != lyricLoadKey?.songKey
+        lyricLoadKey = key
+        if (song == null) {
+            reloadLyrics(null, false)
+            return
+        }
+        reloadLyrics(song, showLoading = songChanged || !lyricContent.hasLyrics)
+    }
+
     private fun reloadLyrics(song: SongInfo?, showLoading: Boolean) {
         lyricLoadJob?.cancel()
+        lyricLoadJob = null
         val revision = ++lyricRequestRevision
         if (song == null) {
             lyricLoading = false; localHasManualMatch = false; displayedLyricSongKey = null
@@ -606,9 +668,8 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
-            combine(musicController.currentSong, configManager.runtimeChanges) { song, _ -> song }.collectLatest { song ->
-                lyricLoadJob?.cancel()
-                lyricLoadJob = null
+            combine(musicController.currentSong, configManager.runtimeChanges) { song, runtime -> song to runtime }.collectLatest { (song, runtime) ->
+                refreshLyricsIfNeeded(song, runtime)
 
                 binding.loveButton.visibility = if (song != null && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)) View.VISIBLE else View.GONE
                 binding.commentButton.isEnabled = SongCommentsActivity.supports(song)
@@ -620,12 +681,10 @@ class PlayerActivity : BaseDownloadActivity() {
                         ?.setCurrentPlayingSong(null)
                     pages.bindSong(null)
                     playerBackgroundController.bind(songKey = "empty", model = null)
-                    reloadLyrics(null, false)
                     return@collectLatest
                 }
 
                 val lyricSongKey = songIdentityKey(song)
-                reloadLyrics(song, true)
 
                 (binding.playlistBottomSheet.playlistRecyclerView.adapter as? PlaylistAdapter)
                     ?.setCurrentPlayingSong(song)
@@ -1609,6 +1668,8 @@ class PlayerActivity : BaseDownloadActivity() {
         playerActionsDialog = null
         lyricMatchSheet?.dismiss()
         lyricMatchSheet = null
+        coverTransitionController?.cancel()
+        coverTransitionController = null
         lyricLoadJob?.cancel()
         lyricLoadJob = null
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()
@@ -1862,9 +1923,30 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     override fun finish() {
+        if (!finishedViaCoverTransition) {
+            val handled = coverTransitionController?.playExitIfEligible(
+                onBeforeStart = {
+                    pauseActiveRendering()
+                    playerActionsDialog?.dismiss()
+                    playerActionsDialog = null
+                    lyricMatchSheet?.dismiss()
+                    lyricMatchSheet = null
+                },
+                onComplete = {
+                    finishedViaCoverTransition = true
+                    super.finish()
+                    overridePendingTransition(0, 0)
+                },
+            ) == true
+            if (handled) return
+        }
         pauseActiveRendering()
         super.finish()
-        AppActivityTransitions.applyPlayerBack(this)
+        if (finishedViaCoverTransition) {
+            overridePendingTransition(0, 0)
+        } else {
+            AppActivityTransitions.applyPlayerBack(this)
+        }
     }
 
     companion object {
@@ -1883,6 +1965,31 @@ class PlayerActivity : BaseDownloadActivity() {
             }
             context.startActivity(intent)
             AppActivityTransitions.applyPlayerForward(context)
+        }
+
+        fun startFromMiniCover(
+            context: Context,
+            coverView: ImageView,
+            miniCardView: View? = null,
+        ) {
+            if (!SettingsPrefs.isPlayerCoverLinkageEnabled(context)) {
+                start(context)
+                return
+            }
+            val spec = PlayerCoverTransitionSpec.captureFrom(
+                coverView = coverView,
+                miniCardView = miniCardView,
+            )
+            if (spec != null && context is Activity && ValueAnimator.areAnimatorsEnabled()) {
+                PlayerCoverTransitionSpec.onMiniHostLiftOff(coverView, miniCardView)
+                val intent = createLaunchIntent(context).apply {
+                    spec.writeToIntent(this)
+                }
+                context.startActivity(intent)
+                context.overridePendingTransition(0, 0)
+            } else {
+                start(context)
+            }
         }
 
         fun startForListenTogetherJoin(context: Context, roomId: String) {

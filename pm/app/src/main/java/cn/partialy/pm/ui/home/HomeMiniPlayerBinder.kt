@@ -10,6 +10,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.animation.LinearInterpolator
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -17,6 +18,7 @@ import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.HomeMiniPlayerBinding
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
@@ -33,9 +35,25 @@ class HomeMiniPlayerBinder(
 ) {
     private var coverRotationAnimator: ObjectAnimator? = null
     private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton, animated = false)
+    private var observedOwner: LifecycleOwner? = null
+    private val hostResumeObserver = object : DefaultLifecycleObserver {
+        override fun onResume(owner: LifecycleOwner) {
+            PlayerCoverTransitionSpec.restoreMiniHostIfIdle(
+                coverView = mini.miniPlayerCover,
+                miniCardView = mini.miniPlayerCard,
+                defaultOverlapPx = activity.resources.getDimension(R.dimen.home_mini_player_overlap),
+            )
+        }
+    }
 
     fun setupClicks() {
-        mini.miniPlayerCard.setOnClickListener { PlayerActivity.start(activity) }
+        mini.miniPlayerCard.setOnClickListener {
+            PlayerActivity.startFromMiniCover(
+                context = activity,
+                coverView = mini.miniPlayerCover,
+                miniCardView = mini.miniPlayerCard,
+            )
+        }
         mini.miniPlayerPlayButton.setOnClickListener {
             activity.lifecycleScope.launch {
                 if (musicController.currentSong.value == null) {
@@ -45,10 +63,19 @@ class HomeMiniPlayerBinder(
                 musicController.togglePlayPause()
             }
         }
-        mini.miniPlayerQueueButton.setOnClickListener { PlayerActivity.start(activity) }
+        mini.miniPlayerQueueButton.setOnClickListener {
+            PlayerActivity.startFromMiniCover(
+                context = activity,
+                coverView = mini.miniPlayerCover,
+                miniCardView = mini.miniPlayerCard,
+            )
+        }
     }
 
     fun startObserving(owner: LifecycleOwner) {
+        observedOwner?.lifecycle?.removeObserver(hostResumeObserver)
+        observedOwner = owner
+        owner.lifecycle.addObserver(hostResumeObserver)
         owner.lifecycleScope.launch {
             musicController.currentSong.collect { song ->
                 if (song == null) {
@@ -83,6 +110,8 @@ class HomeMiniPlayerBinder(
     }
 
     fun onDestroy() {
+        observedOwner?.lifecycle?.removeObserver(hostResumeObserver)
+        observedOwner = null
         playbackButtonStateRenderer.release()
         coverRotationAnimator?.cancel()
         coverRotationAnimator = null
