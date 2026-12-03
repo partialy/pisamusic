@@ -397,6 +397,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "analytics_feedback",
     groupTitle: GROUP_TITLE_MAP.analytics_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.analytics_feedback,
+    hideGlobalActions: true,
   },
   {
     key: "faultReports",
