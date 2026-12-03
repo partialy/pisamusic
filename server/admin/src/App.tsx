@@ -28,7 +28,6 @@ const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
 const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
 const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
-const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
 const AppSharePage = lazy(() => import("./pages/AppSharePage"));
@@ -50,7 +49,7 @@ const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage")
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
-const BusinessPagesPage = lazy(() => import("./pages/BusinessPagesPage"));
+const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
 const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
 const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
@@ -156,7 +155,7 @@ export default function App() {
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/app-share" element={<AppSharePage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
-              <Route path="/business-pages" element={<BusinessPagesPage />} />
+              <Route path="/business-pages" element={<H5ConfigPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
 
@@ -168,7 +167,6 @@ export default function App() {
 
               <Route path="/system/basic" element={<SystemBasicsPage />} />
               {LEGACY_ADMIN_PAGE_TABS.map(legacy => <Route key={legacy.path} path={legacy.path} element={<LegacyAdminPageRedirect legacy={legacy} />} />)}
-              <Route path="/system/h5-api-proxy" element={<H5ApiProxyPage />} />
               <Route path="/system/gateway" element={<SystemGatewayToolsPage />} />
               <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />

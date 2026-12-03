@@ -23,7 +23,7 @@ export default function SystemDiscoverPage() {
               <Button onClick={() => updateUrl("USE_LOCAL_FILE")}>使用本地模板</Button>
             </div>
             <p className="text-xs pisa-text-secondary">
-              正式客户端使用 HTTPS。业务 H5 可从页面清单选取，业务域名由「运营与增长 → 业务页面」维护。
+              正式客户端使用 HTTPS。业务 H5 可从页面清单选取，业务域名由「运营与增长 → H5配置 → 业务页面」维护。
             </p>
           </div>
           <div className="max-w-sm space-y-2">

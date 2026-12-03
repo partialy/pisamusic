@@ -70,7 +70,7 @@ export default function BusinessPagesPage() {
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">业务页面</h1>
+            <h2 className="pisa-panel-title">业务页面</h2>
             {(domainDirty || navDirty) && <Tag color="warning">有未保存修改</Tag>}
           </div>
           <p className="pisa-page-desc">管理 H5 业务域名与导航，查阅页面及接口并预览客户端展示。</p>

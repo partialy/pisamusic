@@ -2,6 +2,10 @@ import type { AdminRouteKey } from "./adminRoutes";
 
 type InnerTab = { key: AdminRouteKey; value: string; label: string; sections: readonly string[] };
 export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>> = {
+  businessPages: [
+    { key: "businessPages", value: "pages", label: "业务页面", sections: ["business-domain", "business-nav"] },
+    { key: "h5ApiProxy", value: "proxy", label: "H5 请求代理", sections: ["proxy-status", "proxy-rules"] },
+  ],
   feedback: [
     { key: "feedback", value: "records", label: "反馈记录", sections: [] },
     { key: "systemFeedbackForm", value: "config", label: "反馈表单配置", sections: ["feedback-types", "feedback-limits"] },
@@ -33,6 +37,7 @@ export function getAdminPageStateKeys(route: AdminRouteKey): AdminRouteKey[] {
 }
 
 export const LEGACY_ADMIN_PAGE_TABS = [
+  { key: "h5ApiProxy", path: "/system/h5-api-proxy", parent: "businessPages", parentPath: "/business-pages", tab: "proxy" },
   { key: "systemAvailability", path: "/system/availability", parent: "systemBasics", parentPath: "/system/basic", tab: "availability" },
   { key: "systemEmail", path: "/system/email", parent: "systemBasics", parentPath: "/system/basic", tab: "email" },
   { key: "systemBootstrap", path: "/system/bootstrap", parent: "systemBasics", parentPath: "/system/basic", tab: "bootstrap" },
