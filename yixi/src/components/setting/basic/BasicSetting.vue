@@ -54,6 +54,15 @@
 
       <div class="setting-item">
         <div class="setting-info">
+          <div class="setting-title">logo动画</div>
+          <div class="setting-desc">左上角Logo文字动画</div>
+        </div>
+        <n-switch :value="themeStore.logoAnimation" aria-label="logo动画"
+          @update:value="handleLogoAnimationChange" />
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
           <div class="setting-title">页面切换动画</div>
           <div class="setting-desc">{{ currentPageTransitionMeta.description }}</div>
         </div>
@@ -328,6 +337,10 @@ const colorfulProgressColorItems = computed<ColorGroupItem[]>(() =>
 
 const handleColorfulProgressBarChange = (value: boolean) => {
   void themeStore.setColorfulProgressBar(value);
+};
+
+const handleLogoAnimationChange = (value: boolean) => {
+  void themeStore.setLogoAnimation(value);
 };
 
 const handleColorfulProgressColorsConfirm = (
