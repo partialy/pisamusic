@@ -1,50 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Form, Input, InputNumber, Skeleton, Space, message } from "antd";
+import { Alert, Button, Form, Input, InputNumber, Skeleton, Space } from "antd";
 import { SaveOutlined, UndoOutlined } from "@ant-design/icons";
-import {
-  fetchGuestPlaybackPolicy,
-  saveGuestPlaybackPolicy,
-  type GuestPlaybackPolicy,
-} from "../../api/songPlayback";
+import type { GuestPlaybackPolicy } from "../../api/songPlayback";
+import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
+import { usePolicyForm } from "./usePolicyForm";
 
-type Props = {
-  refreshKey?: number;
-};
-
-export default function GuestPlaybackPolicySection({ refreshKey = 0 }: Props) {
+export default function GuestPlaybackPolicySection({ editor }: { editor: DownloadPolicyEditor<GuestPlaybackPolicy> }) {
   const [form] = Form.useForm<GuestPlaybackPolicy>();
-  const [loading, setLoading] = useState(true);
-  const [ready, setReady] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { loading, draft, saving, error, dirty, change, save, reload } = editor;
+  usePolicyForm(form, draft);
   const limit = Form.useWatch("guestTotalLimit", form);
   const prompt = Form.useWatch("guestLimitMessage", form);
-
-  const loadPolicy = useCallback(() => {
-    setLoading(true);
-    fetchGuestPlaybackPolicy()
-      .then((value) => {
-        form.setFieldsValue(value);
-        setReady(true);
-      })
-      .catch(() => void message.error("读取游客播放策略失败"))
-      .finally(() => setLoading(false));
-  }, [form]);
-
-  useEffect(() => {
-    loadPolicy();
-  }, [loadPolicy, refreshKey]);
-
-  async function save(value: GuestPlaybackPolicy) {
-    setSaving(true);
-    try {
-      form.setFieldsValue(await saveGuestPlaybackPolicy(value));
-      void message.success("游客播放策略已保存");
-    } catch (error) {
-      void message.error(error instanceof Error ? error.message : "保存播放策略失败");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <section className="pisa-panel">
@@ -55,9 +20,9 @@ export default function GuestPlaybackPolicySection({ refreshKey = 0 }: Props) {
         <Space size={8}>
           <Button
             icon={<UndoOutlined />}
-            disabled={!ready || saving}
+            disabled={!draft || loading || saving}
             onClick={() =>
-              form.setFieldsValue({
+              change({
                 guestTotalLimit: 5,
                 guestLimitMessage: "登录后可无限畅听，游客仅能播放{limit}首。",
               })
@@ -69,7 +34,7 @@ export default function GuestPlaybackPolicySection({ refreshKey = 0 }: Props) {
             type="primary"
             icon={<SaveOutlined />}
             loading={saving}
-            disabled={!ready || loading}
+            disabled={!draft || loading || !dirty}
             onClick={() => form.submit()}
           >
             保存播放策略
@@ -78,14 +43,16 @@ export default function GuestPlaybackPolicySection({ refreshKey = 0 }: Props) {
       </div>
 
       <div className="pisa-panel-body">
-        {loading && !ready ? (
-          <Skeleton active paragraph={{ rows: 4 }} />
-        ) : (
+        {error && <Alert type="error" showIcon message={error} className="mb-3"
+          action={!draft && <Button size="small" onClick={() => void reload()}>重试</Button>} />}
+        {!draft && !error && <Skeleton active paragraph={{ rows: 4 }} />}
+        {draft && (
           <Form
             form={form}
             layout="vertical"
+            onValuesChange={(_, value) => change(value)}
             onFinish={(value) => void save(value)}
-            disabled={!ready || saving}
+            disabled={!draft || loading || saving}
             style={{ maxWidth: 760 }}
           >
             <Form.Item

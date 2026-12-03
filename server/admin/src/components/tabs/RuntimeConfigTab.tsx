@@ -33,6 +33,7 @@ import {
 import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } from "../../api/client";
 import { adminCardClasses } from "../../constants/theme";
 import { isStorageSetting } from "../../constants/storageSettings";
+import { isPlaybackDownloadSetting } from "../../constants/playbackDownloadSettings";
 import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem } from "../../types/runtimeConfig";
 
 function formatHumanReadableHint(value: any, unit?: string): string {
@@ -76,7 +77,7 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "auth", label: "认证与会话", icon: "🔐" },
   { group: "verification", label: "验证码", icon: "🔑" },
   { group: "storage", label: "对象存储", icon: "☁️" },
-  { group: "song_download", label: "歌曲下载配额", icon: "⬇️" },
+  { group: "song_download", label: "下载相关策略", icon: "⬇️" },
   { group: "analytics", label: "统计与留存", icon: "📊" },
   { group: "sync", label: "数据同步", icon: "🔄" },
   { group: "listening", label: "听歌上报", icon: "🎧" },
@@ -89,7 +90,7 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "encryption", label: "加密安全", icon: "🔒" },
 ];
 
-const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key);
+const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key) && !isPlaybackDownloadSetting(key);
 
 export default function RuntimeConfigTab({ themeColor }: { themeColor: string }) {
   const navigate = useNavigate();
@@ -275,9 +276,14 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
   }, [filteredItems]);
 
   const openStorage = () => navigate("/system/storage?section=provider");
+  const openDownloadQuota = () => navigate("/download-quota?section=download-tiers");
   if (section === "storage" && !items.some(({ group }) => group === "storage")) {
     return <Alert showIcon type="info" message="对象存储已迁移到独立页面"
       action={<Button icon={<CloudServerOutlined />} onClick={openStorage}>打开对象存储</Button>} />;
+  }
+  if (section === "song_download" && !items.some(({ group }) => group === "song_download")) {
+    return <Alert showIcon type="info" message="下载配额已迁移到播放与下载"
+      action={<Button onClick={openDownloadQuota}>打开下载配额</Button>} />;
   }
 
   return (
@@ -310,6 +316,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
 
           <div className="flex flex-wrap items-center gap-2">
             <Button icon={<CloudServerOutlined />} onClick={openStorage}>对象存储</Button>
+            <Button onClick={openDownloadQuota}>播放与下载</Button>
             <Button
               icon={<ReloadOutlined spin={loading} />}
               onClick={() => void loadData()}

@@ -1,56 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Radio, Skeleton, Space, Switch, message } from "antd";
+import { Alert, Button, Form, Input, Radio, Skeleton, Space, Switch } from "antd";
 import { SaveOutlined, UndoOutlined } from "@ant-design/icons";
-import {
-  fetchPlaybackQualityPolicy,
-  savePlaybackQualityPolicy,
-  type PlaybackQualityPolicy,
-} from "../../api/songPlayback";
+import type { PlaybackQualityPolicy } from "../../api/songPlayback";
+import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
+import { usePolicyForm } from "./usePolicyForm";
 
 const DEFAULT_WY_REAL_IP = "116.25.146.177";
 const IPV4_REGEX =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
-type Props = {
-  refreshKey?: number;
-};
-
-export default function PlaybackQualityPolicySection({ refreshKey = 0 }: Props) {
+export default function PlaybackQualityPolicySection({ editor }: { editor: DownloadPolicyEditor<PlaybackQualityPolicy> }) {
   const [form] = Form.useForm<PlaybackQualityPolicy>();
-  const [loading, setLoading] = useState(true);
-  const [ready, setReady] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { loading, draft, saving, error, dirty, change, save, reload } = editor;
+  usePolicyForm(form, draft);
 
-  const loadPolicy = useCallback(() => {
-    setLoading(true);
-    fetchPlaybackQualityPolicy()
-      .then((value) => {
-        form.setFieldsValue(value);
-        setReady(true);
-      })
-      .catch(() => void message.error("读取播放音质策略失败"))
-      .finally(() => setLoading(false));
-  }, [form]);
-
-  useEffect(() => {
-    loadPolicy();
-  }, [loadPolicy, refreshKey]);
-
-  async function save(value: PlaybackQualityPolicy) {
-    setSaving(true);
-    try {
-      const payload: PlaybackQualityPolicy = {
-        nonVipQualityCount: value.nonVipQualityCount,
-        lowestQualityRouteEnabled: Boolean(value.lowestQualityRouteEnabled),
-        wyRealIp: (value.wyRealIp ?? "").trim(),
-      };
-      form.setFieldsValue(await savePlaybackQualityPolicy(payload));
-      void message.success("播放音质策略已保存");
-    } catch (error) {
-      void message.error(error instanceof Error ? error.message : "保存播放音质策略失败");
-    } finally {
-      setSaving(false);
-    }
+  function submit(value: PlaybackQualityPolicy) {
+    void save({
+      nonVipQualityCount: value.nonVipQualityCount,
+      lowestQualityRouteEnabled: Boolean(value.lowestQualityRouteEnabled),
+      wyRealIp: (value.wyRealIp ?? "").trim(),
+    });
   }
 
   return (
@@ -62,9 +30,9 @@ export default function PlaybackQualityPolicySection({ refreshKey = 0 }: Props) 
         <Space size={8}>
           <Button
             icon={<UndoOutlined />}
-            disabled={!ready || saving}
+            disabled={!draft || loading || saving}
             onClick={() =>
-              form.setFieldsValue({
+              change({
                 nonVipQualityCount: 1,
                 lowestQualityRouteEnabled: false,
                 wyRealIp: DEFAULT_WY_REAL_IP,
@@ -77,7 +45,7 @@ export default function PlaybackQualityPolicySection({ refreshKey = 0 }: Props) 
             type="primary"
             icon={<SaveOutlined />}
             loading={saving}
-            disabled={!ready || loading}
+            disabled={!draft || loading || !dirty}
             onClick={() => form.submit()}
           >
             保存音质策略
@@ -86,14 +54,16 @@ export default function PlaybackQualityPolicySection({ refreshKey = 0 }: Props) 
       </div>
 
       <div className="pisa-panel-body">
-        {loading && !ready ? (
-          <Skeleton active paragraph={{ rows: 4 }} />
-        ) : (
+        {error && <Alert type="error" showIcon message={error} className="mb-3"
+          action={!draft && <Button size="small" onClick={() => void reload()}>重试</Button>} />}
+        {!draft && !error && <Skeleton active paragraph={{ rows: 4 }} />}
+        {draft && (
           <Form
             form={form}
             layout="vertical"
-            onFinish={(value) => void save(value)}
-            disabled={!ready || saving}
+            onValuesChange={(_, value) => change(value)}
+            onFinish={submit}
+            disabled={!draft || loading || saving}
             style={{ maxWidth: 760 }}
           >
             <Form.Item

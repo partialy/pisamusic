@@ -19,6 +19,7 @@ type Props = {
   policies: AdminTierPoliciesPayload;
   loading?: boolean;
   saving: boolean;
+  dirty: boolean;
   onChange: (next: AdminTierPoliciesPayload) => void;
   onSave: () => void;
 };
@@ -95,6 +96,7 @@ export default function TierPoliciesSection({
   policies,
   loading = false,
   saving,
+  dirty,
   onChange,
   onSave,
 }: Props) {
@@ -143,7 +145,7 @@ export default function TierPoliciesSection({
           type="primary"
           icon={<SaveOutlined />}
           loading={saving}
-          disabled={loading}
+          disabled={loading || !dirty}
           onClick={onSave}
         >
           保存配额策略
