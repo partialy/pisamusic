@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { Alert, Button, Card, Input, message, Typography } from "antd";
-import { CopyOutlined, KeyOutlined, UnlockOutlined } from "@ant-design/icons";
+import { useCallback, useEffect } from "react";
+import { Alert, Button, Input, message, Empty, Space } from "antd";
+import { CopyOutlined, DeleteOutlined, UnlockOutlined } from "@ant-design/icons";
 import { decrypt } from "../../api/crypto";
-import { adminCardClasses } from "../../constants/theme";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
+import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
 
-const { Text } = Typography;
 const FULL_KEY_REGEX = /^[0-9a-fA-F]{128}$/;
+const ROUTE_KEY = "decryptTool";
 
 function extractEncData(input: string): string {
   const trimmed = input.trim();
@@ -18,153 +19,102 @@ function extractEncData(input: string): string {
       if (typeof encData === "string") return encData.trim();
       throw new Error("未找到 encData 字段");
     }
-  } catch (e) {
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) throw e;
+  } catch (error) {
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) throw error;
   }
   return trimmed;
 }
 
 function formatPlainText(plain: string): string {
-  try {
-    return JSON.stringify(JSON.parse(plain) as unknown, null, 2);
-  } catch {
-    return plain;
-  }
+  try { return JSON.stringify(JSON.parse(plain) as unknown, null, 2); }
+  catch { return plain; }
 }
 
-export default function DecryptToolPage() {
-  const [decryptKey, setDecryptKey] = useState("");
-  const [cipherInput, setCipherInput] = useState("");
-  const [decryptResult, setDecryptResult] = useState("");
-  const [decryptError, setDecryptError] = useState<string | null>(null);
-  const [decrypting, setDecrypting] = useState(false);
+type Workspace = { key: string; cipher: string; result?: string; error?: string; pending?: symbol };
+const INITIAL: Workspace = { key: "", cipher: "", result: undefined, error: undefined, pending: undefined };
 
-  const handleDecrypt = async () => {
-    const fullKey = decryptKey.trim();
+export default function DecryptToolPage() {
+  const { registerPageActions, setTabDirty } = useAdminLayout();
+  const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>(ROUTE_KEY, INITIAL);
+  const { key, cipher, result, error, pending } = snapshot;
+  const [messageApi, messageHolder] = message.useMessage();
+  const clear = useCallback(() => {
+    if (update(INITIAL)) setTabDirty(ROUTE_KEY, false);
+  }, [update, setTabDirty]);
+  useEffect(() => {
+    registerPageActions({ refresh: clear });
+    return () => registerPageActions(null);
+  }, [registerPageActions, clear]);
+
+  function change(patch: Partial<Workspace>) {
+    const next = { ...read(), ...patch, result: undefined, error: undefined, pending: undefined };
+    if (update(next)) setTabDirty(ROUTE_KEY, Boolean(next.key || next.cipher));
+  }
+
+  async function handleDecrypt() {
+    const current = read();
+    const fullKey = current.key.trim();
+    if (current.pending) return;
     if (!FULL_KEY_REGEX.test(fullKey)) {
-      setDecryptError("x-pm-random 必须是 128 位十六进制 (hex) 字符串");
-      setDecryptResult("");
+      update({ error: "x-pm-random 必须是 128 位十六进制字符串", result: undefined });
       return;
     }
-    let encData = "";
-    try {
-      encData = extractEncData(cipherInput);
-    } catch {
-      setDecryptError("密文格式不正确，请输入 encData 或完整的加密 JSON");
-      setDecryptResult("");
+    let encData: string;
+    try { encData = extractEncData(current.cipher); }
+    catch {
+      update({ error: "密文格式不正确，请输入 encData 或完整的加密 JSON", result: undefined });
       return;
     }
-    if (!encData) {
-      setDecryptError("密文不能为空");
-      setDecryptResult("");
-      return;
-    }
-    setDecrypting(true);
-    setDecryptError(null);
+    if (!encData) { update({ error: "密文不能为空", result: undefined }); return; }
+    const request = Symbol();
+    if (!update({ pending: request, error: undefined, result: undefined })) return;
     try {
       const plain = await decrypt(fullKey, encData);
-      setDecryptResult(formatPlainText(plain));
+      if (read().pending === request) update({ result: formatPlainText(plain), pending: undefined });
     } catch {
-      setDecryptResult("");
-      setDecryptError("解密失败，请检查密文和 x-pm-random 是否对应匹配");
-    } finally {
-      setDecrypting(false);
+      if (read().pending === request) update({ error: "解密失败，请检查密文与 x-pm-random 是否匹配", result: undefined, pending: undefined });
     }
-  };
+  }
 
-  const copyDecryptResult = async () => {
-    if (!decryptResult) return;
+  async function copyResult() {
+    if (result === undefined) return;
     try {
-      await navigator.clipboard.writeText(decryptResult);
-      void message.success("明文已复制到剪贴板！");
+      await navigator.clipboard.writeText(result);
+      void messageApi.success("明文已复制");
     } catch {
-      window.alert("复制失败，请检查剪贴板权限。");
+      void messageApi.error("复制失败，请检查剪贴板权限或手动复制明文");
     }
-  };
+  }
 
-  return (
-    <Card
-      bordered={false}
-      className={adminCardClasses}
-      title={
-        <div className="flex items-center gap-2">
-          <KeyOutlined className="text-emerald-600 text-lg" />
-          <span className="text-lg font-bold text-slate-800">加密响应本地解密工具</span>
-          <Typography.Text type="secondary" className="text-xs">
-            浏览器纯本地解密 · 无网络上报
-          </Typography.Text>
-        </div>
-      }
-    >
-      <div className="space-y-4">
-        <p className="text-xs text-slate-500 leading-relaxed">
-          输入接口响应中的{" "}
-          <code className="px-1 py-0.5 bg-slate-100 rounded font-mono text-slate-700">encData</code>{" "}
-          和对应响应头中的{" "}
-          <code className="px-1 py-0.5 bg-slate-100 rounded font-mono text-slate-700">x-pm-random</code>
-          ，在浏览器本地解密排查，安全不泄露。
-        </p>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            响应头 x-pm-random <span className="text-slate-400 font-normal">(128 位十六进制密钥)</span>
-          </label>
-          <Input
-            placeholder="例如 4a2f8c..."
-            value={decryptKey}
-            onChange={(e) => {
-              setDecryptKey(e.target.value);
-              if (decryptError) setDecryptError(null);
-            }}
-            className="font-mono text-xs"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            密文 / 响应 JSON <span className="text-slate-400 font-normal">(可粘贴完整 JSON 或仅 encData 字符串)</span>
-          </label>
-          <Input.TextArea
-            rows={4}
-            placeholder='例如: {"isEnc": true, "encData": "..."}'
-            value={cipherInput}
-            onChange={(e) => {
-              setCipherInput(e.target.value);
-              if (decryptError) setDecryptError(null);
-            }}
-            className="font-mono text-xs"
-          />
-        </div>
-
-        {decryptError && (
-          <Alert type="error" showIcon message={decryptError} className="text-xs py-1.5" />
-        )}
-
-        <Button
-          type="primary"
-          icon={<UnlockOutlined />}
-          loading={decrypting}
-          onClick={() => void handleDecrypt()}
-        >
-          执行解密
-        </Button>
-
-        {decryptResult && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Text strong className="text-xs text-slate-700">
-                解密明文结果:
-              </Text>
-              <Button size="small" icon={<CopyOutlined />} onClick={() => void copyDecryptResult()}>
-                复制明文
-              </Button>
-            </div>
-            <pre className="min-h-36 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 font-mono text-xs text-emerald-400 leading-relaxed shadow-inner">
-              {decryptResult}
-            </pre>
+  return <div className="pisa-page">
+    {messageHolder}
+    <header className="pisa-page-header">
+      <div><h1 className="pisa-page-title">加密解密工具</h1><p className="pisa-page-desc">在浏览器本地解密接口响应，不向服务端发送密钥、密文或明文。</p></div>
+      <Space><Button icon={<DeleteOutlined />} disabled={!key && !cipher && result === undefined} onClick={clear}>清空</Button><Button type="primary" icon={<UnlockOutlined />} loading={Boolean(pending)} onClick={() => void handleDecrypt()}>执行解密</Button></Space>
+    </header>
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <section className="pisa-panel">
+        <div className="pisa-panel-head"><h2 className="pisa-panel-title">解密参数</h2></div>
+        <div className="pisa-panel-body space-y-4">
+          <div>
+            <label htmlFor="decrypt-key" className="block text-sm font-medium mb-2">响应头 x-pm-random</label>
+            <Input.Password id="decrypt-key" autoComplete="off" value={key} onChange={e => change({ key: e.target.value })} placeholder="输入 128 位十六进制密钥" className="font-mono" />
           </div>
-        )}
-      </div>
-    </Card>
-  );
+          <div>
+            <label htmlFor="decrypt-cipher" className="block text-sm font-medium mb-2">密文 / 响应 JSON</label>
+            <Input.TextArea id="decrypt-cipher" rows={12} value={cipher} onChange={e => change({ cipher: e.target.value })} placeholder='例如：{"isEnc": true, "encData": "..."}' className="font-mono" />
+          </div>
+          {error && <Alert type="error" showIcon message={error} />}
+          <p className="pisa-text-secondary text-xs">密钥、密文及结果仅保留在当前登录工作区内存中，清空、关闭或刷新此标签后移除。</p>
+        </div>
+      </section>
+      <section className="pisa-panel">
+        <div className="pisa-panel-head"><h2 className="pisa-panel-title">解密明文</h2><Button size="small" icon={<CopyOutlined />} disabled={result === undefined} onClick={() => void copyResult()}>复制明文</Button></div>
+        <div className="pisa-panel-body">
+          {result === undefined ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={pending ? "正在解密" : "解密结果将在此显示"} /> :
+            <pre className="min-h-36 max-h-[65vh] overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3 pisa-text-primary font-mono text-xs leading-relaxed">{result}</pre>}
+        </div>
+      </section>
+    </div>
+  </div>;
 }
