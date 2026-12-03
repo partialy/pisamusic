@@ -72,6 +72,59 @@ html.dark .pisa-shell-mobile-sidebar {
   font-size: 13px;
 }
 
+.pisa-shell-search-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 10px 12px 0;
+  padding: 0 8px;
+  border: 1px solid var(--pisa-shell-line);
+  border-radius: 6px;
+  background: var(--pisa-shell-subtle);
+  color: var(--pisa-shell-secondary);
+  font-size: 12px;
+  text-align: left;
+}
+
+.pisa-shell-search-trigger:hover {
+  background: var(--pisa-shell-hover);
+}
+
+.pisa-shell-search-trigger kbd {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.pisa-command-results {
+  max-height: min(50vh, 360px);
+  margin-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pisa-command-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pisa-command-result > .anticon {
+  grid-area: 1 / 2 / span 2;
+}
+
+.pisa-command-result-title { font-weight: 500; }
+.pisa-command-result-path { grid-column: 1; }
+.pisa-command-result-path, .pisa-command-hint { opacity: .7; font-size: 12px; }
+.pisa-command-hint { margin: 8px 0 0; }
+
+.pisa-shell-workspace [id^="admin-config-"] { scroll-margin-block-start: 16px; }
+
 .pisa-shell-menu-section + .pisa-shell-menu-section {
   margin-top: 8px;
 }

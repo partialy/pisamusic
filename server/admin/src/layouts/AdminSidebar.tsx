@@ -16,6 +16,7 @@ import {
   RightOutlined,
   RocketOutlined,
   SafetyOutlined,
+  SearchOutlined,
   ShareAltOutlined,
   StarFilled,
   StarOutlined,
@@ -66,9 +67,11 @@ const subgroupIcons = {
 type Props = {
   currentRoute: AdminRouteItem;
   onNavigate: () => void;
+  onOpenSearch: () => void;
+  getRouteSearch: (key: AdminRouteKey) => string;
 };
 
-export default function AdminSidebar({ currentRoute, onNavigate }: Props) {
+export default function AdminSidebar({ currentRoute, onNavigate, onOpenSearch, getRouteSearch }: Props) {
   const activeSubgroup = currentRoute.subGroupKey;
   const [expanded, setExpanded] = useState(() => new Set(activeSubgroup ? [activeSubgroup] : []));
   const { favorites, toggleFavorite } = useFavoriteRoutes();
@@ -83,7 +86,7 @@ export default function AdminSidebar({ currentRoute, onNavigate }: Props) {
     const favoriteLabel = `${isFavorite ? "移除常用" : "添加常用"} · ${route.title}`;
     return (
       <div key={route.key} className="pisa-shell-menu-row">
-        <NavLink end to={route.path} onClick={onNavigate} className="pisa-shell-menu-link">
+        <NavLink end to={{ pathname: route.path, search: getRouteSearch(route.key) }} onClick={onNavigate} className="pisa-shell-menu-link">
           {Icon && <Icon aria-hidden="true" />}
           <span>{route.title}</span>
         </NavLink>
@@ -109,6 +112,11 @@ export default function AdminSidebar({ currentRoute, onNavigate }: Props) {
         <Avatar shape="square" size={24} src={`${import.meta.env.BASE_URL}pisamusic_icon_1024.png`} icon={<CustomerServiceOutlined />} />
         <span>PisaAdmin</span>
       </div>
+      <button className="pisa-shell-search-trigger" type="button" onClick={onOpenSearch}>
+        <SearchOutlined aria-hidden="true" />
+        <span>搜索页面和配置</span>
+        <kbd>Ctrl / ⌘ K</kbd>
+      </button>
       <nav className="pisa-shell-navigation" aria-label="管理导航">
         {favorites.length > 0 && (
           <section className="pisa-shell-menu-section" aria-label="常用">

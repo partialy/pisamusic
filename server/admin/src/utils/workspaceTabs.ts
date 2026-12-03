@@ -105,26 +105,6 @@ export function upsertRouteTab(
   const existingIdx = normalized.findIndex((tab) => tab.key === route.key);
   if (existingIdx >= 0) {
     const existing = normalized[existingIdx];
-    const nextSearch = search || existing.search;
-    if (existing.search === nextSearch && existing.title === route.title && existing.path === route.path) {
-      return normalized;
-    }
-    const next = [...normalized];
-    next[existingIdx] = createWorkspaceTab(route, nextSearch);
-    return next;
-  }
-  return [...normalized, createWorkspaceTab(route, search)];
-}
-
-export function syncActiveRouteSearch(
-  tabs: WorkspaceTab[],
-  route: AdminRouteItem,
-  search: string,
-): WorkspaceTab[] {
-  const normalized = normalizeWorkspaceTabs(tabs);
-  const existingIdx = normalized.findIndex((tab) => tab.key === route.key);
-  if (existingIdx >= 0) {
-    const existing = normalized[existingIdx];
     if (existing.search === search && existing.title === route.title && existing.path === route.path) {
       return normalized;
     }

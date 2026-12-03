@@ -13,10 +13,10 @@ import { useCloudMusicUploadQueue } from "../state/CloudMusicUploadQueueContext"
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
 import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
 import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
+import type { AdminSearchResult } from "../router/adminSearch";
 import {
   getNextActiveTabAfterClose,
   readWorkspaceTabs,
-  syncActiveRouteSearch,
   upsertRouteTab,
   writeWorkspaceTabs,
   type WorkspaceTab,
@@ -28,6 +28,7 @@ import ReleasePublishQueueModal from "../components/modals/ReleasePublishQueueMo
 import AdminShellHeader from "./AdminShellHeader";
 import AdminSidebar from "./AdminSidebar";
 import AdminTabBar from "./AdminTabBar";
+import AdminCommandPalette from "./AdminCommandPalette";
 import "./adminShell.css";
 import "./adminPage.css";
 
@@ -76,6 +77,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pageActions, setPageActions] = useState<AdminPageActions | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() =>
     upsertRouteTab(readWorkspaceTabs(), currentRoute, search),
@@ -83,7 +85,6 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   const [dirtyTabs, setDirtyTabs] = useState<Set<AdminRouteKey>>(() => new Set());
   const [refreshVersions, setRefreshVersions] = useState<Partial<Record<AdminRouteKey, number>>>({});
   const tabStatesRef = useRef<Map<AdminRouteKey, unknown>>(new Map());
-  const prevRouteKeyRef = useRef<AdminRouteKey>(currentRoute.key);
   const narrow = useNarrowShell();
   const workspace = useRef<HTMLElement>(null);
 
@@ -102,14 +103,24 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
     if (!narrow) setMobileNavOpen(false);
   }, [narrow]);
 
+  const openSearch = useCallback(() => {
+    setMobileNavOpen(false);
+    setSearchOpen(true);
+  }, []);
+
   useEffect(() => {
-    const routeChanged = prevRouteKeyRef.current !== currentRoute.key;
-    prevRouteKeyRef.current = currentRoute.key;
-    setTabs((previous) =>
-      routeChanged
-        ? upsertRouteTab(previous, currentRoute, search)
-        : syncActiveRouteSearch(previous, currentRoute, search),
-    );
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.isComposing && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (!event.repeat) openSearch();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openSearch]);
+
+  useEffect(() => {
+    setTabs((previous) => upsertRouteTab(previous, currentRoute, search));
   }, [currentRoute, search]);
 
   useEffect(() => {
@@ -278,15 +289,35 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
     () => ({
       themeColor,
       registerPageActions,
+      refreshCurrentPage: handleRefreshCurrent,
       getTabState,
       setTabState,
       clearTabState,
       setTabDirty,
     }),
-    [themeColor, registerPageActions, getTabState, setTabState, clearTabState, setTabDirty],
+    [themeColor, registerPageActions, handleRefreshCurrent, getTabState, setTabState, clearTabState, setTabDirty],
   );
 
-  const sidebar = <AdminSidebar currentRoute={currentRoute} onNavigate={() => setMobileNavOpen(false)} />;
+  function selectSearchResult(result: AdminSearchResult) {
+    const tab = tabs.find((item) => item.key === result.routeKey);
+    setSearchOpen(false);
+    if (result.section) {
+      const params = new URLSearchParams(tab?.search);
+      params.set("section", result.section);
+      navigate({ pathname: result.path, search: params.toString() });
+    } else if (tab) {
+      handleSelectTab(tab);
+    } else {
+      navigate(result.path);
+    }
+  }
+
+  const sidebar = <AdminSidebar
+    currentRoute={currentRoute}
+    onNavigate={() => setMobileNavOpen(false)}
+    onOpenSearch={openSearch}
+    getRouteSearch={(key) => tabs.find((tab) => tab.key === key)?.search ?? ""}
+  />;
   const currentRefreshVersion = refreshVersions[currentRoute.key] ?? 0;
 
   return (
@@ -316,6 +347,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
               route={currentRoute}
               navOpen={narrow ? mobileNavOpen : desktopNavOpen}
               onToggleNav={() => narrow ? setMobileNavOpen((open) => !open) : setDesktopNavOpen((open) => !open)}
+              onOpenSearch={openSearch}
               themeMode={themeMode}
               themeColor={themeColor}
               onThemeModeChange={onThemeModeChange}
@@ -346,6 +378,8 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
               </Suspense>
             </main>
           </div>
+
+          <AdminCommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} onSelect={selectSearchResult} />
 
           {showJsonModal && (
             <JsonExportModal

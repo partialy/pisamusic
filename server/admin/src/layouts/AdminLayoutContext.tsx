@@ -9,6 +9,7 @@ export type AdminPageActions = {
 export type AdminLayoutContextValue = {
   themeColor: string;
   registerPageActions: (actions: AdminPageActions | null) => void;
+  refreshCurrentPage: () => void;
   getTabState: <T>(key: AdminRouteKey) => T | undefined;
   setTabState: <T>(key: AdminRouteKey, state: T) => void;
   clearTabState: (key: AdminRouteKey) => void;
@@ -18,6 +19,7 @@ export type AdminLayoutContextValue = {
 export const AdminLayoutContext = createContext<AdminLayoutContextValue>({
   themeColor: "#1677ff",
   registerPageActions: () => {},
+  refreshCurrentPage: () => {},
   getTabState: () => undefined,
   setTabState: () => {},
   clearTabState: () => {},

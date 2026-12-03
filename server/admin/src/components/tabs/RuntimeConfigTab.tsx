@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -86,16 +87,31 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
 ];
 
 export default function RuntimeConfigTab({ themeColor }: { themeColor: string }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const navigationType = useNavigationType();
+  const section = searchParams.get("section");
+  const selectedGroup = GROUP_ORDER.find(({ group }) => group === section)?.group ?? "all";
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<RuntimeConfigItem[]>([]);
   const [snapshot, setSnapshot] = useState<Record<string, any>>({});
   const [draftValues, setDraftValues] = useState<Record<string, any>>({});
-  const [selectedGroup, setSelectedGroup] = useState<string>("all");
   const [keyword, setKeyword] = useState<string>("");
   const [secretModalItem, setSecretModalItem] = useState<RuntimeConfigItem | null>(null);
   const [secretInputValue, setSecretInputValue] = useState<string>("");
   const [savingSecret, setSavingSecret] = useState(false);
+
+  useEffect(() => {
+    if (section && navigationType === "PUSH") setKeyword("");
+  }, [locationKey, navigationType, section]);
+
+  function changeGroup(group: RuntimeConfigGroup | "all") {
+    const next = new URLSearchParams(searchParams);
+    if (group === "all") next.delete("section");
+    else next.set("section", group);
+    setSearchParams(next, { replace: true });
+  }
 
   const loadData = async () => {
     setLoading(true);
@@ -314,7 +330,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
             <Select
               className="w-full"
               value={selectedGroup}
-              onChange={setSelectedGroup}
+              onChange={changeGroup}
               prefix={<FilterOutlined className="text-slate-400" />}
               options={[
                 { value: "all", label: `全部策略分组 (${items.length})` },

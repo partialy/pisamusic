@@ -3,6 +3,7 @@ import { Button, Tag, message } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { fetchTierPolicies, saveTierPolicies } from "../../api/songDownloads";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
+import { useAdminConfigSection } from "../../hooks/useAdminConfigSection";
 import PlaybackQualityPolicySection from "../../components/songPlayback/PlaybackQualityPolicySection";
 import GuestPlaybackPolicySection from "../../components/songPlayback/GuestPlaybackPolicySection";
 import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
@@ -27,6 +28,7 @@ const DEFAULT_TIER_POLICIES: AdminTierPoliciesPayload = {
 };
 
 export default function DownloadQuotaPage() {
+  useAdminConfigSection();
   const { registerPageActions } = useAdminLayout();
   const [policies, setPolicies] = useState<AdminTierPoliciesPayload>(DEFAULT_TIER_POLICIES);
   const [loading, setLoading] = useState(true);
@@ -91,16 +93,18 @@ export default function DownloadQuotaPage() {
       </header>
 
       <div className="pisa-panel-grid-2">
-        <GuestPlaybackPolicySection refreshKey={refreshKey} />
-        <PlaybackQualityPolicySection refreshKey={refreshKey} />
+        <div id="admin-config-guest-playback"><GuestPlaybackPolicySection refreshKey={refreshKey} /></div>
+        <div id="admin-config-playback-quality"><PlaybackQualityPolicySection refreshKey={refreshKey} /></div>
       </div>
-      <TierPoliciesSection
-        policies={policies}
-        loading={loading}
-        saving={saving}
-        onChange={setPolicies}
-        onSave={() => void handleSave()}
-      />
+      <div id="admin-config-download-tiers">
+        <TierPoliciesSection
+          policies={policies}
+          loading={loading}
+          saving={saving}
+          onChange={setPolicies}
+          onSave={() => void handleSave()}
+        />
+      </div>
     </div>
   );
 }

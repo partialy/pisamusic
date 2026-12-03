@@ -7,6 +7,7 @@ import {
   LogoutOutlined,
   MenuOutlined,
   ReloadOutlined,
+  SearchOutlined,
   UserOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
@@ -18,6 +19,7 @@ type Props = {
   route: AdminRouteItem;
   navOpen: boolean;
   onToggleNav: () => void;
+  onOpenSearch: () => void;
   themeMode: AdminThemeMode;
   themeColor: string;
   onThemeModeChange: (mode: AdminThemeMode) => void;
@@ -39,6 +41,7 @@ export default function AdminShellHeader({
   route,
   navOpen,
   onToggleNav,
+  onOpenSearch,
   themeMode,
   themeColor,
   onThemeModeChange,
@@ -84,6 +87,9 @@ export default function AdminShellHeader({
         )}
       </div>
       <div className="pisa-shell-header-actions">
+        <Tooltip title="快速查找（Ctrl/⌘ + K）">
+          <Button type="text" aria-label="快速查找" aria-keyshortcuts="Control+K Meta+K" className="pisa-shell-icon-button" icon={<SearchOutlined />} onClick={onOpenSearch} />
+        </Tooltip>
         {!route.hideGlobalActions && (
           <>
             <Tooltip title="重新拉取">

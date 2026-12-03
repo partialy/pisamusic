@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   Alert,
   Button,
@@ -11,7 +11,6 @@ import {
   Table,
   Tag,
   Typography,
-  message,
 } from "antd";
 import {
   DatabaseOutlined,
@@ -20,7 +19,8 @@ import {
   UndoOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { requestMusicSources, saveMusicSources } from "../api/musicSources";
+import { useAdminConfigSection } from "../hooks/useAdminConfigSection";
+import { useMusicSourcesDraft } from "../hooks/useMusicSourcesDraft";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
 import MusicQualityCatalogTable from "../components/musicSources/MusicQualityCatalogTable";
@@ -33,7 +33,6 @@ import {
   type MusicSourceConfig,
   type MusicSourceId,
   type MusicSourcesConfig,
-  type MusicSourcesResponse,
 } from "../types/musicSources";
 
 const readonlyCapabilityKeys = (
@@ -77,50 +76,15 @@ function addresses(config: MusicSourcesConfig): Record<string, string> {
 
 export default function MusicSourcesPage() {
   const navigate = useNavigate();
-  const { registerPageActions, setTabDirty } = useAdminLayout();
-  const [baseline, setBaseline] = useState<MusicSourcesResponse>();
-  const [draft, setDraft] = useState<MusicSourcesConfig>();
-  const [attempt, setAttempt] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const reload = useCallback(() => {
-    setAttempt((value) => value + 1);
-  }, []);
+  const { registerPageActions, refreshCurrentPage } = useAdminLayout();
+  const { baseline, draft, dirty: changed, loading, saving, error, setDraft, discard, reload, save } =
+    useMusicSourcesDraft("musicSources");
+  useAdminConfigSection(Boolean(draft));
 
   useEffect(() => {
     registerPageActions({ refresh: reload });
     return () => registerPageActions(null);
   }, [registerPageActions, reload]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    requestMusicSources({ signal: controller.signal })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setBaseline(result);
-        setDraft(result.config);
-        setError(undefined);
-      })
-      .catch((err: Error) => {
-        if (!controller.signal.aborted) setError(err.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [attempt]);
-
-  const changed =
-    Boolean(draft && baseline) &&
-    JSON.stringify(draft) !== JSON.stringify(baseline?.config);
-
-  useEffect(() => {
-    setTabDirty("musicSources", changed);
-    return () => setTabDirty("musicSources", false);
-  }, [changed, setTabDirty]);
 
   const availableSources =
     draft && baseline
@@ -157,23 +121,6 @@ export default function MusicSourcesPage() {
     new Set([...Object.keys(before), ...Object.keys(after)]),
   ).filter((key) => before[key] !== after[key]);
 
-  async function save(config: MusicSourcesConfig, revision: string) {
-    setSaving(true);
-    setError(undefined);
-    try {
-      const result = await saveMusicSources(config, revision);
-      setDraft(result.config);
-      setBaseline(result);
-      void message.success("音源配置已保存");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "保存失败";
-      setError(msg);
-      void message.error(msg);
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <div className="pisa-page">
       <header className="pisa-page-header">
@@ -206,10 +153,7 @@ export default function MusicSourcesPage() {
               okText="放弃修改"
               cancelText="继续编辑"
               okButtonProps={{ danger: true }}
-              onConfirm={() => {
-                setDraft(baseline.config);
-                setError(undefined);
-              }}
+              onConfirm={discard}
             >
               <Button icon={<UndoOutlined />} disabled={saving}>
                 放弃修改
@@ -220,16 +164,16 @@ export default function MusicSourcesPage() {
             icon={<ReloadOutlined />}
             loading={loading}
             disabled={saving}
-            onClick={reload}
+            onClick={refreshCurrentPage}
           >
             刷新
           </Button>
           <Button
             type="primary"
             icon={<SaveOutlined />}
-            disabled={!draft || !baseline || !changed}
+            disabled={!changed || loading}
             loading={saving}
-            onClick={() => draft && baseline && void save(draft, baseline.revision)}
+            onClick={() => void save()}
           >
             保存音源配置
           </Button>
@@ -243,7 +187,7 @@ export default function MusicSourcesPage() {
           message={error}
           action={
             !draft ? (
-              <Button size="small" onClick={reload}>
+              <Button size="small" onClick={refreshCurrentPage}>
                 重试
               </Button>
             ) : undefined
@@ -563,40 +507,42 @@ export default function MusicSourcesPage() {
             />
           ) : null}
 
-          <EndpointDomainReplaceForm
-            endpoints={after}
-            themeColor=""
-            saveLabel="保存音源配置"
-            onReplace={(replaced) => {
-              setDraft({
-                ...draft,
-                serviceBaseUrl: replaced.msBaseUrl ?? draft.serviceBaseUrl,
-                legacyEndpoints: {
-                  ...draft.legacyEndpoints,
-                  ...Object.fromEntries(
-                    musicEndpointKeys.flatMap((key) =>
-                      replaced[key] ? [[key, replaced[key]]] : [],
+          <div id="admin-config-source-domains">
+            <EndpointDomainReplaceForm
+              endpoints={after}
+              themeColor=""
+              saveLabel="保存音源配置"
+              onReplace={(replaced) => {
+                setDraft({
+                  ...draft,
+                  serviceBaseUrl: replaced.msBaseUrl ?? draft.serviceBaseUrl,
+                  legacyEndpoints: {
+                    ...draft.legacyEndpoints,
+                    ...Object.fromEntries(
+                      musicEndpointKeys.flatMap((key) =>
+                        replaced[key] ? [[key, replaced[key]]] : [],
+                      ),
                     ),
-                  ),
-                },
-                sources: {
-                  ...draft.sources,
-                  ...Object.fromEntries(
-                    availableSources.flatMap((id) =>
-                      replaced[id]
-                        ? [
-                            [
-                              id,
-                              { ...draft.sources[id], serviceBaseUrl: replaced[id] },
-                            ],
-                          ]
-                        : [],
+                  },
+                  sources: {
+                    ...draft.sources,
+                    ...Object.fromEntries(
+                      availableSources.flatMap((id) =>
+                        replaced[id]
+                          ? [
+                              [
+                                id,
+                                { ...draft.sources[id], serviceBaseUrl: replaced[id] },
+                              ],
+                            ]
+                          : [],
+                      ),
                     ),
-                  ),
-                },
-              });
-            }}
-          />
+                  },
+                });
+              }}
+            />
+          </div>
 
           {changedAddressKeys.length > 0 ? (
             <section className="pisa-panel">
