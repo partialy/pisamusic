@@ -69,6 +69,10 @@ class ThirdPartyAccountsRepository @Inject constructor(
     }
 
     private suspend fun validate(session: MusicSessionSnapshot): Boolean {
+        if (!ThirdPartyCookiePolicy.hasValidSessionCredentials(session.source, session.cookie)) {
+            manager.applyValidation(session, ThirdPartyLoginValidity.EXPIRED)
+            return true
+        }
         checking[session.source] = session.sessionKey
         publish()
         try {

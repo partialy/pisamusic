@@ -19,6 +19,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWyPlaylistLoginBinding
 import cn.partialy.pm.databinding.IncludePlaylistImportKgLoginBinding
 import cn.partialy.pm.network.CookieRequest
+import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.network.cookie.WyQrCheckEnvelope
 import cn.partialy.pm.network.cookie.WyQrCreateEnvelope
@@ -223,11 +224,12 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 }
                 val cookieFromBody = wyJsonStringField(root, "cookie")
                 val merged = mergeWyCookieChain(resp.cookieHeaderForNextRequest(), cookieFromBody)
-                if (merged.isBlank()) {
+                val sanitized = ThirdPartyCookiePolicy.buildSanitizedWyCookie(merged)
+                if (sanitized == null) {
                     PmMessage.error(this@WyPlaylistLoginActivity, R.string.playlist_import_wy_cookie_missing)
                     return@launch
                 }
-                wyCookieRepository.saveLoginSession(merged)
+                wyCookieRepository.saveLoginSession(sanitized)
                     .onSuccess {
                         PmMessage.success(this@WyPlaylistLoginActivity, R.string.playlist_import_cookie_saved)
                     }
@@ -350,11 +352,12 @@ class WyPlaylistLoginActivity : BaseActivity() {
                     b.kgQrOverlayExpired.visibility = View.GONE
                     b.kgQrImage.alpha = 1f
                     val merged = mergeWyCookieChain(cookieForNext.orEmpty(), env.cookie)
-                    if (merged.isBlank()) {
+                    val sanitized = ThirdPartyCookiePolicy.buildSanitizedWyCookie(merged)
+                    if (sanitized == null) {
                         PmMessage.error(this@WyPlaylistLoginActivity, R.string.playlist_import_wy_cookie_missing)
                         return
                     }
-                    val saveResult = wyCookieRepository.saveLoginSession(merged)
+                    val saveResult = wyCookieRepository.saveLoginSession(sanitized)
                     saveResult.onSuccess {
                         PmMessage.success(this@WyPlaylistLoginActivity, R.string.playlist_import_cookie_saved)
                         applyWyQrLoggedInUi(b)
@@ -448,9 +451,9 @@ class WyPlaylistLoginActivity : BaseActivity() {
     }
 
     private fun mergeWyCookieChain(headerMerged: String, bodyCookie: String?): String {
-        val map = CookieRequest.parseCookieHeader(headerMerged)
+        val map = ThirdPartyCookiePolicy.sanitizeCookiePairs(headerMerged)
         if (!bodyCookie.isNullOrBlank()) {
-            for ((k, v) in CookieRequest.parseCookieHeader(bodyCookie)) {
+            for ((k, v) in ThirdPartyCookiePolicy.sanitizeCookiePairs(bodyCookie)) {
                 map[k] = v
             }
         }

@@ -160,6 +160,7 @@ export async function wyOpenLoginWindow(payload: { mode: WyLoginWindowMode }): P
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
+        partition: `wy-login-${randomUUID()}`,
       },
     });
 
@@ -262,6 +263,7 @@ async function refreshWyCookie(): Promise<CookieRefreshResult> {
       buildUrl(endpoints.wyServer, "/login/refresh", { timestamp: Date.now() }),
       {
         cookie: currentCookie,
+        bypassCache: true,
       },
     );
     const body = response.data;
@@ -391,8 +393,8 @@ export async function refreshAllCookieAccounts(
   }
 
   const activeSources: CookieSource[] = [];
-  if (getStore("kg").getHeader()) activeSources.push("kg");
-  if (getStore("wy").getHeader() && parseCookieHeader(getStore("wy").getHeader()).get("MUSIC_U")) {
+  if (hasValidKgCredentials(getStore("kg").getHeader())) activeSources.push("kg");
+  if (hasValidWyMusicU(getStore("wy").getHeader())) {
     activeSources.push("wy");
   }
   if (!activeSources.length) {
@@ -472,17 +474,27 @@ export async function getCookieUserPlaylists(payload: {
 }) {
   const endpoints = await getRuntimeEndpointsCached();
   if (payload.source === "kg") {
+    const kgCookie = getStore("kg").getHeader();
+    if (!hasValidKgCredentials(kgCookie)) {
+      throw new Error("酷狗账号未登录或凭证无效");
+    }
     return requestSignedGatewayWithCookie(
       buildUrl(endpoints.kgServer, "/user/playlist", {
         page: payload.page,
         pagesize: payload.pageSize,
+        timestamp: Date.now(),
       }),
       {
         store: getStore("kg"),
+        bypassCache: true,
       }
     ).then((response) => response.data);
   }
 
+  const wyCookie = getStore("wy").getHeader();
+  if (!hasValidWyMusicU(wyCookie)) {
+    throw new Error("网易云账号未登录或凭证无效");
+  }
   const uid = payload.uid || (await getWyAccountProfile()).userId;
   if (!uid) throw new Error("网易账号信息缺少 uid");
   return requestSignedGatewayWithCookie(
@@ -490,9 +502,11 @@ export async function getCookieUserPlaylists(payload: {
       uid,
       limit: payload.pageSize,
       offset: payload.offset ?? ((payload.page ?? 1) - 1) * (payload.pageSize ?? 30),
+      timestamp: Date.now(),
     }),
     {
       store: getStore("wy"),
+      bypassCache: true,
     }
   ).then((response) => response.data);
 }
@@ -502,14 +516,19 @@ export async function getWyCloudSongs(payload: {
   pageSize?: number;
   offset?: number;
 }) {
+  if (!hasValidWyMusicU(getStore("wy").getHeader())) {
+    throw new Error("网易云账号未登录或凭证无效");
+  }
   const endpoints = await getRuntimeEndpointsCached();
   return requestSignedGatewayWithCookie(
     buildUrl(endpoints.wyServer, "/user/cloud", {
       limit: payload.pageSize,
       offset: payload.offset ?? ((payload.page ?? 1) - 1) * (payload.pageSize ?? 200),
+      timestamp: Date.now(),
     }),
     {
       store: getStore("wy"),
+      bypassCache: true,
     }
   ).then((response) => response.data);
 }
@@ -518,9 +537,12 @@ export async function getCookieDebugUserInfo(source: CookieSource): Promise<Cook
   const endpoints = await getRuntimeEndpointsCached();
   const endpoint = source === "kg" ? "/user/detail" : "/user/account";
   const response = await requestSignedGatewayWithCookie(
-    buildUrl(source === "kg" ? endpoints.kgServer : endpoints.wyServer, endpoint, {}),
+    buildUrl(source === "kg" ? endpoints.kgServer : endpoints.wyServer, endpoint, {
+      timestamp: Date.now(),
+    }),
     {
       store: getStore(source),
+      bypassCache: true,
     }
   );
   return {
@@ -579,9 +601,10 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
   try {
     const endpoints = await getRuntimeEndpointsCached();
     const response = await requestSignedGatewayWithCookie<Record<string, unknown>>(
-      buildUrl(endpoints.kgServer, "/user/detail", {}),
+      buildUrl(endpoints.kgServer, "/user/detail", { timestamp: Date.now() }),
       {
         store: getStore("kg"),
+        bypassCache: true,
       }
     );
     const root = objectRecord(response.data) ?? {};
@@ -627,13 +650,14 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
 
 async function getWyAccountProfile(): Promise<CookieAccountProfile> {
   const cookie = getStore("wy").getHeader();
-  if (!cookie || !cookie.includes("MUSIC_U=")) return emptyProfile("wy", false, "unchecked");
+  if (!hasValidWyMusicU(cookie)) return emptyProfile("wy", false, "unchecked");
   try {
     const endpoints = await getRuntimeEndpointsCached();
     const response = await requestSignedGatewayWithCookie<WyAccountResponse>(
-      buildUrl(endpoints.wyServer, "/user/account", {}),
+      buildUrl(endpoints.wyServer, "/user/account", { timestamp: Date.now() }),
       {
         store: getStore("wy"),
+        bypassCache: true,
       }
     );
     const code = Number(response.data?.code ?? 0);
@@ -668,7 +692,7 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
 async function finalizeKgLoginSession(token: string, userid: string) {
   const endpoints = await getRuntimeEndpointsCached();
   const response = await requestSignedGateway<KgEnvelope>(
-    buildUrl(endpoints.kgServer, "/login/token", { token, userid })
+    buildUrl(endpoints.kgServer, "/login/token", { token, userid, timestamp: Date.now() })
   );
   assertKgSuccess(response, "failed to finalize kg login");
   const data = response.data ?? {};
@@ -694,8 +718,8 @@ async function getKgProfileFallback(data: Record<string, unknown>) {
   try {
     const endpoints = await getRuntimeEndpointsCached();
     const response = await requestSignedGatewayWithCookie<Record<string, unknown>>(
-      buildUrl(endpoints.kgServer, "/user/playlist", { page: 1, pagesize: 30 }),
-      { store: getStore("kg") }
+      buildUrl(endpoints.kgServer, "/user/playlist", { page: 1, pagesize: 30, timestamp: Date.now() }),
+      { store: getStore("kg"), bypassCache: true }
     );
     const root = objectRecord(response.data) ?? {};
     const payload = objectRecord(root.data) ?? root;
@@ -727,6 +751,26 @@ async function saveWyCookiesFromSession(loginSession: Session) {
   if (musicU) {
     getStore("wy").replaceElectronCookies([musicU]);
   }
+}
+
+function hasValidWyMusicU(cookie: string): boolean {
+  const musicU = parseCookieHeader(cookie).get("MUSIC_U")?.trim() ?? "";
+  return Boolean(musicU) && !/^null$/i.test(musicU) && !/^undefined$/i.test(musicU);
+}
+
+function hasValidKgCredentials(cookie: string): boolean {
+  const pairs = parseCookieHeader(cookie);
+  const token = pairs.get("token")?.trim() ?? "";
+  const userid = pairs.get("userid")?.trim() ?? "";
+  return (
+    Boolean(token) &&
+    !/^null$/i.test(token) &&
+    !/^undefined$/i.test(token) &&
+    Boolean(userid) &&
+    userid !== "0" &&
+    !/^null$/i.test(userid) &&
+    !/^undefined$/i.test(userid)
+  );
 }
 
 function getStore(source: CookieSource) {

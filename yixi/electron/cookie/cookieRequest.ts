@@ -17,6 +17,7 @@ export type SignedCookieGatewayOptions = {
   body?: unknown;
   cookie?: string;
   store?: UserCookieStore;
+  bypassCache?: boolean;
 };
 
 export async function requestSignedGatewayWithCookie<T>(
@@ -31,6 +32,7 @@ export async function requestSignedGatewayWithCookie<T>(
     ...signed.headers,
     ...(body ? { "content-type": "application/json" } : {}),
     ...(currentCookie ? { Cookie: currentCookie } : {}),
+    ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
   };
   logDebugRequest({
     scope: "gateway:cookie",
@@ -46,9 +48,6 @@ export async function requestSignedGatewayWithCookie<T>(
   });
   const raw = await response.text();
   const mergedCookie = mergeCookieHeaders(currentCookie, getSetCookieLines(response));
-  if (options.store && mergedCookie && mergedCookie !== currentCookie) {
-    options.store.updateFromHeader(mergedCookie);
-  }
   if (!response.ok) {
     throw Object.assign(
       new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw ? `: ${raw}` : ""}`),
