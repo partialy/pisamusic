@@ -1,6 +1,6 @@
 <template>
-  <div ref="target" class="comment-media-image">
-    <n-image v-if="src" :src="src" width="84" height="84" object-fit="cover" />
+  <div ref="target" class="comment-media-image" :class="{ single }">
+    <n-image v-if="src" :src="src" :width="single ? 152 : 82" :height="single ? 114 : 82" object-fit="cover" />
     <span v-else class="comment-media-placeholder">{{ failed ? "加载失败" : "图片" }}</span>
   </div>
 </template>
@@ -8,7 +8,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { fetchCommentMedia } from "@/utils/commentMedia";
 import type { CommentImage } from "@/types/songComments";
-const props = defineProps<{ image: CommentImage }>();
+const props = withDefaults(defineProps<{ image: CommentImage; single?: boolean }>(), { single: false });
 const target = ref<HTMLDivElement>();
 const src = ref("");
 const failed = ref(false);
@@ -31,7 +31,6 @@ async function load() {
   try {
     const raw = await fetchCommentMedia(props.image.url, "image", aborter.signal);
     if (generation !== g) return;
-    // Use decoded pixel dimensions, never upstream metadata, to preserve the actual aspect ratio.
     const bitmap = await createImageBitmap(raw);
     let blob = raw;
     try {
@@ -62,6 +61,7 @@ watch(() => props.image.url, observe);
 onBeforeUnmount(clear);
 </script>
 <style scoped>
-.comment-media-image { width: 84px; height: 84px; overflow: hidden; border-radius: 8px; background: var(--comment-subtle); flex: none; }
+.comment-media-image { width: 82px; height: 82px; overflow: hidden; border-radius: 10px; border: 1px solid var(--comment-divider); background: var(--comment-subtle); flex: none; }
+.comment-media-image.single { width: 152px; height: 114px; }
 .comment-media-placeholder { display: grid; height: 100%; place-items: center; color: var(--comment-muted); font-size: 12px; }
 </style>

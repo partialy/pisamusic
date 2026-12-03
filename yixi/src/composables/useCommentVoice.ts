@@ -14,18 +14,40 @@ export function useCommentVoice(songKey: string) {
   const room = useListenTogetherStore();
   const state = ref<CommentVoiceState>("IDLE");
   const activeId = ref<string | null>(null);
+  const elapsedSec = ref(0);
   let generation = 0;
   let instance: Howl | null = null;
   let controller: AbortController | null = null;
   let objectUrl: string | null = null;
   let timeout: ReturnType<typeof setTimeout> | null = null;
+  let tickTimer: ReturnType<typeof setInterval> | null = null;
   let token: ReturnType<typeof audio.beginCommentVoice> = null;
   let disposed = false;
   let requestedPlay = false;
 
+  function stopProgress() {
+    if (tickTimer !== null) {
+      clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  }
+  function startProgress(g: number, player: Howl) {
+    stopProgress();
+    tickTimer = setInterval(() => {
+      if (g !== generation || instance !== player || state.value !== "PLAYING") {
+        stopProgress();
+        return;
+      }
+      const pos = player.seek();
+      if (typeof pos === "number" && Number.isFinite(pos)) {
+        elapsedSec.value = Math.max(0, Math.floor(pos));
+      }
+    }, 500);
+  }
   function clearMedia() {
     generation++;
     requestedPlay = false;
+    stopProgress();
     if (timeout !== null) clearTimeout(timeout);
     timeout = null;
     controller?.abort();
@@ -42,12 +64,16 @@ export function useCommentVoice(songKey: string) {
     token = null;
     if (activeStop === stop) activeStop = null;
     if (captured) audio.endCommentVoice(captured, restore);
+    elapsedSec.value = 0;
     if (!error) activeId.value = null;
     state.value = error ? "ERROR" : "IDLE";
   }
   function stop(restore = true) { finish(restore); }
   function statusFor(comment: SongComment): CommentVoiceState {
     return activeId.value === comment.id ? state.value : "IDLE";
+  }
+  function elapsedFor(comment: SongComment): number {
+    return activeId.value === comment.id ? elapsedSec.value : 0;
   }
   function fail(g: number) {
     if (g === generation) finish(true, true);
@@ -67,6 +93,7 @@ export function useCommentVoice(songKey: string) {
       if (state.value === "LOADING") { stop(true); return; }
       if (state.value === "PLAYING" && instance) {
         requestedPlay = false;
+        stopProgress();
         instance.pause();
         state.value = "PAUSED";
         return;
@@ -81,6 +108,7 @@ export function useCommentVoice(songKey: string) {
     }
     clearMedia();
     activeId.value = comment.id;
+    elapsedSec.value = 0;
     state.value = "LOADING";
     const g = generation;
     const aborter = new AbortController();
@@ -98,8 +126,9 @@ export function useCommentVoice(songKey: string) {
           if (timeout !== null) clearTimeout(timeout);
           timeout = null;
           state.value = "PLAYING";
+          startProgress(g, player);
         },
-        onpause: () => { if (g === generation && instance === player && !requestedPlay) state.value = "PAUSED"; },
+        onpause: () => { if (g === generation && instance === player && !requestedPlay) { stopProgress(); state.value = "PAUSED"; } },
         onend: () => { if (g === generation && instance === player) stop(true); },
         onloaderror: () => fail(g),
         onplayerror: () => fail(g),
@@ -125,5 +154,5 @@ export function useCommentVoice(songKey: string) {
     offRoom(); offVolume(); offSong(); offHide?.(); offMinimize?.();
     window.removeEventListener("beforeunload", beforeUnload);
   }
-  return { state, activeId, statusFor, toggle, stop, release };
+  return { state, activeId, elapsedSec, statusFor, elapsedFor, toggle, stop, release };
 }

@@ -111,6 +111,8 @@ export function mapComments(value: unknown, kg: boolean, main: boolean): SongCom
   return rows(value).map((row) => {
     const user = record(row.user);
     const avatar = scalar(kg ? row.user_pic : user.avatarUrl);
+    const firstBeReplied = !kg && !main ? rows(row.beReplied)[0] : undefined;
+    const replyTo = firstBeReplied ? scalar(record(firstBeReplied.user).nickname).trim() || null : null;
     return {
       id: scalar(kg ? row.id : row.commentId),
       author: scalar(kg ? row.user_name : user.nickname),
@@ -120,6 +122,7 @@ export function mapComments(value: unknown, kg: boolean, main: boolean): SongCom
       likes: count(kg ? record(row.like).count : row.likedCount),
       replyCount: count(kg ? row.reply_num : record(row.showFloorComment).replyCount),
       specialId: scalar(row.special_child_id),
+      replyTo,
       ...mediaFields(row, kg, main),
     };
   }).filter((item) => idPattern.test(item.id));
