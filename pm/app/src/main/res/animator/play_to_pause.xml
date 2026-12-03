@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="sequentially">
+    <objectAnimator
+        android:propertyName="pathData"
+        android:valueType="pathType"
+        android:duration="330"
+        android:interpolator="@android:interpolator/linear"
+        android:valueFrom="M13,15L8,18L8,6L13,9L13,9M13,9L18,12L18,12L13,15L13,15"
+        android:valueTo="M13,15L8,18L8,6L13,9L13,15M13,9L18,12L18,12L13,15L13,9" />
+    <objectAnimator
+        android:propertyName="pathData"
+        android:valueType="pathType"
+        android:duration="170"
+        android:interpolator="@android:interpolator/linear"
+        android:valueFrom="M13,15L8,18L8,6L13,9L13,15M13,9L18,12L18,12L13,15L13,9"
+        android:valueTo="M9,18L7,18L7,6L9,6L9,18M15,6L17,6L17,18L15,18L15,6" />
+</set>

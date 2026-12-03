@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Button,
-  Card,
   Input,
   Popconfirm,
   Select,
@@ -13,6 +13,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  CloudServerOutlined,
   DeleteOutlined,
   EyeOutlined,
   ReloadOutlined,
@@ -23,9 +24,10 @@ import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "
 
 const { Text } = Typography;
 
-type FileFilters = {
+export type FileFilters = {
   status: "uploaded" | "deleted" | "pending" | "all";
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "all";
+  usageType: FileRecordInfo["usageType"] | "all";
+  provider: FileRecordInfo["provider"] | "all";
   keyword: string;
 };
 
@@ -54,7 +56,7 @@ export function formatFileSize(size: number): string {
 
 export function formatDate(ts: number | null): string {
   if (!ts) return "-";
-  return new Date(ts).toLocaleString();
+  return new Date(ts).toLocaleString("zh-CN", { hour12: false });
 }
 
 export function referencesText(file: FileRecordInfo): string {
@@ -63,12 +65,26 @@ export function referencesText(file: FileRecordInfo): string {
 
 function statusTag(file: FileRecordInfo) {
   if (file.status === "pending") {
-    return <Tag color="warning">待上传</Tag>;
+    return <Tag color="warning" style={{ marginInlineEnd: 0 }}>待上传</Tag>;
   }
   if (file.status === "uploaded") {
-    return <Tag color="success">已上传</Tag>;
+    return <Tag color="success" style={{ marginInlineEnd: 0 }}>已上传</Tag>;
   }
-  return <Tag color="default">已删除</Tag>;
+  return <Tag color="default" style={{ marginInlineEnd: 0 }}>已删除</Tag>;
+}
+
+function providerTag(provider: FileRecordInfo["provider"]) {
+  if (provider === "r2") {
+    return <Tag color="orange" style={{ marginInlineEnd: 0 }}>Cloudflare R2</Tag>;
+  }
+  return <Tag color="blue" style={{ marginInlineEnd: 0 }}>七牛</Tag>;
+}
+
+function usageColor(usageType: FileRecordInfo["usageType"]): string {
+  if (usageType === "desktop-update" || usageType === "release-package") return "blue";
+  if (usageType === "cloud-music") return "purple";
+  if (usageType === "faq-image" || usageType === "announcement-image") return "geekblue";
+  return "cyan";
 }
 
 export default function FileManagementTab({
@@ -85,30 +101,41 @@ export default function FileManagementTab({
   onView,
   onDelete,
 }: Props) {
+  const navigate = useNavigate();
   const [localStatus, setLocalStatus] = useState(filters.status);
   const [localUsage, setLocalUsage] = useState(filters.usageType);
+  const [localProvider, setLocalProvider] = useState(filters.provider);
   const [localKeyword, setLocalKeyword] = useState(filters.keyword);
 
   useEffect(() => {
     setLocalStatus(filters.status);
     setLocalUsage(filters.usageType);
+    setLocalProvider(filters.provider);
     setLocalKeyword(filters.keyword);
   }, [filters]);
 
-  const handleApplyFilter = () => {
+  const applyFilters = (overrides?: Partial<FileFilters>) => {
     onFilterChange({
-      status: localStatus,
-      usageType: localUsage,
-      keyword: localKeyword.trim(),
+      status: overrides?.status ?? localStatus,
+      usageType: overrides?.usageType ?? localUsage,
+      provider: overrides?.provider ?? localProvider,
+      keyword: (overrides?.keyword ?? localKeyword).trim(),
     });
   };
 
   const handleReset = () => {
     setLocalStatus("uploaded");
     setLocalUsage("all");
+    setLocalProvider("all");
     setLocalKeyword("");
-    onFilterChange({ status: "uploaded", usageType: "all", keyword: "" });
+    onFilterChange({ status: "uploaded", usageType: "all", provider: "all", keyword: "" });
   };
+
+  const hasCustomFilters =
+    filters.status !== "uploaded" ||
+    filters.usageType !== "all" ||
+    filters.provider !== "all" ||
+    filters.keyword.length > 0;
 
   const columns: ColumnsType<FileRecordInfo> = [
     {
@@ -117,11 +144,11 @@ export default function FileManagementTab({
       width: 280,
       render: (_, record) => (
         <div className="min-w-0">
-          <Text strong ellipsis className="max-w-[240px] text-slate-800" title={record.fileName}>
+          <Text strong ellipsis className="block max-w-[250px]" title={record.fileName}>
             {record.fileName || "-"}
           </Text>
           <Tooltip title={record.objectKey}>
-            <Text type="secondary" className="block text-xs font-mono truncate max-w-[240px]">
+            <Text type="secondary" className="pisa-mono block truncate max-w-[250px]">
               {record.objectKey || "-"}
             </Text>
           </Tooltip>
@@ -129,52 +156,59 @@ export default function FileManagementTab({
       ),
     },
     {
+      title: "存储",
+      dataIndex: "provider",
+      key: "provider",
+      width: 124,
+      render: (provider: FileRecordInfo["provider"]) => providerTag(provider),
+    },
+    {
       title: "用途",
       key: "usage",
-      width: 140,
-      render: (_, record) => {
-        const text = usageText(record);
-        const color =
-          record.usageType === "desktop-update"
-            ? "blue"
-            : record.usageType === "cloud-music"
-            ? "purple"
-            : "cyan";
-        return <Tag color={color}>{text}</Tag>;
-      },
+      width: 136,
+      render: (_, record) => (
+        <Tag color={usageColor(record.usageType)} style={{ marginInlineEnd: 0 }}>
+          {usageText(record)}
+        </Tag>
+      ),
     },
     {
       title: "平台 / 版本",
       key: "version",
-      width: 140,
+      width: 132,
       render: (_, record) => {
         const values = [record.platform, record.version].filter(Boolean);
-        return <span className="font-mono text-xs text-slate-600">{values.length ? values.join(" / ") : "-"}</span>;
+        return (
+          <span className="pisa-mono pisa-text-secondary">
+            {values.length ? values.join(" / ") : "-"}
+          </span>
+        );
       },
     },
     {
       title: "资源类型",
       key: "assetType",
-      width: 110,
+      width: 104,
       render: (_, record) => (
-        <Tag color="geekblue">{assetTypeText(record)}</Tag>
+        <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+          {assetTypeText(record)}
+        </Tag>
       ),
     },
     {
       title: "大小",
       dataIndex: "fileSize",
       key: "fileSize",
-      width: 110,
+      width: 100,
+      align: "right",
       render: (size: number) => (
-        <Text className="font-mono text-xs text-slate-700">
-          {formatFileSize(size)}
-        </Text>
+        <span className="pisa-mono pisa-text-primary">{formatFileSize(size)}</span>
       ),
     },
     {
       title: "状态",
       key: "status",
-      width: 100,
+      width: 88,
       align: "center",
       render: (_, record) => statusTag(record),
     },
@@ -184,22 +218,22 @@ export default function FileManagementTab({
       ellipsis: true,
       render: (_, record) => (
         <Tooltip title={referencesText(record)}>
-          <span className="text-xs text-slate-500 truncate">
-            {referencesText(record)}
-          </span>
+          <span className="text-xs pisa-text-secondary">{referencesText(record)}</span>
         </Tooltip>
       ),
     },
     {
       title: "时间",
       key: "time",
-      width: 180,
+      width: 184,
       render: (_, record) => (
-        <div className="text-xs text-slate-500">
+        <div className="pisa-mono pisa-text-tertiary leading-5">
           <div>上传：{formatDate(record.createdAt)}</div>
-          {record.deletedAt && (
-            <div className="text-red-400">删除：{formatDate(record.deletedAt)}</div>
-          )}
+          {record.deletedAt ? (
+            <div style={{ color: "var(--pisa-page-danger)" }}>
+              删除：{formatDate(record.deletedAt)}
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -207,56 +241,81 @@ export default function FileManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 90,
-      render: (_, record) => (
-        <Space size="small">
-          <Tooltip title="查看文件详情">
-            <Button
-              type="link"
-              size="small"
-              icon={<EyeOutlined />}
-              onClick={() => onView(record)}
-            />
-          </Tooltip>
-          <Tooltip title={record.status === "deleted" ? "文件已删除" : "删除七牛文件与记录"}>
-            <Popconfirm
-              title="确认删除该七牛文件？"
-              description={record.usageType === "faq-image" ? "已引用的常见问题图片不可删除；未引用图片登记回收。" : record.usageType === "playlist-cover" ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。" : "删除后将调用七牛云物理删除对象，并清理发布引用。"}
-              onConfirm={() => onDelete(record)}
-              disabled={record.status === "deleted" || deletingId === record.id || (record.usageType === "faq-image" && record.referencedBy.length > 0)}
-              okText="确认删除"
-              cancelText="取消"
-              okButtonProps={{ danger: true }}
-            >
+      width: 84,
+      align: "right",
+      render: (_, record) => {
+        const faqReferenced = record.usageType === "faq-image" && record.referencedBy.length > 0;
+        const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced;
+        const deleteTooltip =
+          record.status === "deleted"
+            ? "文件已删除"
+            : faqReferenced
+              ? "已引用的常见问题图片不可删除"
+              : "删除对象存储文件与记录";
+        const deleteDesc =
+          record.usageType === "faq-image"
+            ? "已引用的常见问题图片不可删除；未引用图片将回收。"
+            : record.usageType === "playlist-cover"
+              ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。"
+              : "删除后将从对象存储移除文件，并清理相关引用。";
+
+        return (
+          <Space size={4}>
+            <Tooltip title="查看详情">
               <Button
                 type="link"
-                danger
                 size="small"
-                icon={<DeleteOutlined />}
-                disabled={record.status === "deleted" || deletingId === record.id || (record.usageType === "faq-image" && record.referencedBy.length > 0)}
-                loading={deletingId === record.id}
+                aria-label="查看详情"
+                icon={<EyeOutlined />}
+                onClick={() => onView(record)}
               />
-            </Popconfirm>
-          </Tooltip>
-        </Space>
-      ),
+            </Tooltip>
+            <Tooltip title={deleteTooltip}>
+              <Popconfirm
+                title="确认删除该对象文件？"
+                description={deleteDesc}
+                onConfirm={() => onDelete(record)}
+                disabled={deleteDisabled}
+                okText="确认删除"
+                cancelText="取消"
+                okButtonProps={{ danger: true }}
+              >
+                <Button
+                  type="link"
+                  danger
+                  size="small"
+                  aria-label="删除"
+                  icon={<DeleteOutlined />}
+                  disabled={deleteDisabled}
+                  loading={deletingId === record.id}
+                />
+              </Popconfirm>
+            </Tooltip>
+          </Space>
+        );
+      },
     },
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div>
-            <span className="text-lg font-bold text-slate-800">文件管理</span>
-            <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 条七牛云文件记录
-            </span>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">文件管理</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>对象存储</Tag>
           </div>
-        }
-        extra={
+          <p className="pisa-page-desc">
+            查看七牛与 Cloudflare R2 对象文件记录、引用状态与清理回收；筛选与分页在切换标签时自动保留
+          </p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button
+            icon={<CloudServerOutlined />}
+            onClick={() => navigate("/system/storage?section=provider")}
+          >
+            存储策略配置
+          </Button>
           <Button
             icon={<ReloadOutlined />}
             onClick={onRefresh}
@@ -264,76 +323,109 @@ export default function FileManagementTab({
           >
             刷新
           </Button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Select
-            value={localStatus}
-            onChange={(val) => setLocalStatus(val)}
-            className="w-36"
-            options={[
-              { label: "仅已上传", value: "uploaded" },
-              { label: "仅待上传", value: "pending" },
-              { label: "仅已删除", value: "deleted" },
-              { label: "全部状态", value: "all" },
-            ]}
-          />
-
-          <Select
-            value={localUsage}
-            onChange={(val) => setLocalUsage(val)}
-            className="w-36"
-            options={[
-              { label: "全部用途", value: "all" },
-              { label: "发布安装包", value: "release-package" },
-              { label: "PC 自动更新", value: "desktop-update" },
-              { label: "网盘音乐", value: "cloud-music" },
-              { label: "App分享图标", value: "app-share-icon" },
-              { label: "侧栏菜单图标", value: "sidebar-menu-icon" },
-              { label: "歌单封面", value: "playlist-cover" },
-              { label: "公告图片", value: "announcement-image" },
-              { label: "反馈回复图片", value: "feedback-reply-image" },
-              { label: "常见问题图片", value: "faq-image" },
-            ]}
-          />
-
-          <Input
-            placeholder="搜索文件名或七牛 Key"
-            prefix={<SearchOutlined className="text-slate-400" />}
-            value={localKeyword}
-            onChange={(e) => setLocalKeyword(e.target.value)}
-            onPressEnter={handleApplyFilter}
-            allowClear
-            className="w-full sm:w-64"
-          />
-
-          <Button type="primary" onClick={handleApplyFilter}>
-            查询
-          </Button>
-          <Button onClick={handleReset}>
-            重置
-          </Button>
         </div>
+      </header>
 
-        <Table<FileRecordInfo>
-          rowKey="id"
-          columns={columns}
-          dataSource={files}
-          loading={loading}
-          size="middle"
-          scroll={{ x: 1350 }}
-          sticky={{ offsetHeader: 0 }}
-          bordered
-          pagination={{
-            current: Math.floor(offset / limit) + 1,
-            pageSize: limit,
-            total,
-            showTotal: (t) => `共 ${t} 条文件记录`,
-            showQuickJumper: true,
-            onChange: (page) => onPageChange((page - 1) * limit),
-          }}
-        />
-      </Card>
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Select
+                aria-label="文件状态"
+                value={localStatus}
+                onChange={(val) => {
+                  setLocalStatus(val);
+                  applyFilters({ status: val });
+                }}
+                style={{ width: 124 }}
+                options={[
+                  { label: "仅已上传", value: "uploaded" },
+                  { label: "仅待上传", value: "pending" },
+                  { label: "仅已删除", value: "deleted" },
+                  { label: "全部状态", value: "all" },
+                ]}
+              />
+
+              <Select
+                aria-label="文件用途"
+                value={localUsage}
+                onChange={(val) => {
+                  setLocalUsage(val);
+                  applyFilters({ usageType: val });
+                }}
+                style={{ width: 148 }}
+                options={[
+                  { label: "全部用途", value: "all" },
+                  { label: "发布安装包", value: "release-package" },
+                  { label: "PC 自动更新", value: "desktop-update" },
+                  { label: "网盘音乐", value: "cloud-music" },
+                  { label: "App分享图标", value: "app-share-icon" },
+                  { label: "侧栏菜单图标", value: "sidebar-menu-icon" },
+                  { label: "歌单封面", value: "playlist-cover" },
+                  { label: "公告图片", value: "announcement-image" },
+                  { label: "反馈回复图片", value: "feedback-reply-image" },
+                  { label: "用户反馈图片", value: "feedback-image" },
+                  { label: "用户头像", value: "account-avatar" },
+                  { label: "常见问题图片", value: "faq-image" },
+                ]}
+              />
+
+              <Select
+                aria-label="存储供应商"
+                value={localProvider}
+                onChange={(val) => {
+                  setLocalProvider(val);
+                  applyFilters({ provider: val });
+                }}
+                style={{ width: 140 }}
+                options={[
+                  { label: "全部存储", value: "all" },
+                  { label: "七牛", value: "qiniu" },
+                  { label: "Cloudflare R2", value: "r2" },
+                ]}
+              />
+
+              <Input
+                placeholder="搜索文件名或对象 Key"
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                value={localKeyword}
+                onChange={(e) => setLocalKeyword(e.target.value)}
+                onPressEnter={() => applyFilters()}
+                allowClear
+                onClear={() => applyFilters({ keyword: "" })}
+                style={{ width: 228 }}
+              />
+
+              <Button type="primary" onClick={() => applyFilters()}>
+                查询
+              </Button>
+              {hasCustomFilters ? <Button onClick={handleReset}>重置</Button> : null}
+            </div>
+
+            <div className="pisa-toolbar-extra">
+              <span className="text-xs pisa-text-tertiary">共 {total} 条记录</span>
+            </div>
+          </div>
+
+          <Table<FileRecordInfo>
+            rowKey="id"
+            columns={columns}
+            dataSource={files}
+            loading={loading}
+            size="middle"
+            scroll={{ x: 1440 }}
+            bordered
+            pagination={{
+              current: Math.floor(offset / limit) + 1,
+              pageSize: limit,
+              total,
+              showTotal: (t) => `共 ${t} 条文件记录`,
+              showQuickJumper: true,
+              onChange: (page) => onPageChange((page - 1) * limit),
+            }}
+          />
+        </div>
+      </section>
     </div>
   );
 }

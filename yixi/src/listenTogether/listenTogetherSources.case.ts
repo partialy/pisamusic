@@ -25,11 +25,16 @@ test("local, disabled songs and unsupported Spotify remain rejected", () => {
   assert.throws(() => fromListenTogetherSong({ ...toListenTogetherSong(song), source: "spotify" } as never));
 });
 
-test("song sharing ignores the old share flag but respects source enablement and local mode", () => {
-  const bootstrap = { musicSources: { sources: { migu: { enabled: true, trial: true, capabilities: ["play"] },
-    qq: { enabled: false, trial: false, capabilities: ["play", "share"] } } } };
+test("song sharing and playlist sharing follow local built-in capabilities plus source enablement", () => {
+  const bootstrap = { musicSources: { sources: {
+    migu: { enabled: true, trial: true, capabilities: ["play"] },
+    joox: { enabled: true, trial: true, capabilities: ["play", "share"] },
+    qq: { enabled: false, trial: false, capabilities: ["play", "share"] },
+  } } };
   assert.equal(canShareOnlineSong("migu", "id", bootstrap), true);
-  assert.equal(canMusicSource("migu", "share", bootstrap), false);
+  assert.equal(canMusicSource("migu", "share", bootstrap), true);
+  assert.equal(canMusicSource("joox", "share", bootstrap), false);
+  assert.equal(canMusicSource("qq", "share", bootstrap), false);
   assert.equal(canShareOnlineSong("qq", "id", bootstrap), false);
   assert.equal(canShareOnlineSong("migu", "id", bootstrap, true), false);
   assert.equal(canShareOnlineSong("spotify", "id", bootstrap), false);

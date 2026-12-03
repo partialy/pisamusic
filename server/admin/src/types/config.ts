@@ -50,7 +50,7 @@ export type ReleaseFileInfo = {
   fileRecordId?: string | null;
   historyId: string | null;
   platform: ReleasePlatform;
-  provider: "qiniu";
+  provider: "qiniu" | "r2";
   bucket: string;
   objectKey: string;
   hash: string;
@@ -73,7 +73,7 @@ export type DesktopUpdateAssetInfo = {
   platform: "win32";
   arch: "x64";
   fileType: DesktopUpdateAssetType;
-  provider: "qiniu";
+  provider: "qiniu" | "r2";
   bucket: string;
   objectKey: string;
   hash: string;
@@ -89,14 +89,14 @@ export type DesktopUpdateAssetInfo = {
 
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "feedback-image" | "account-avatar";
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
   platform: string;
   version: string;
   assetType: string;
-  provider: "qiniu";
+  provider: "qiniu" | "r2";
   bucket: string;
   objectKey: string;
   hash: string;
@@ -231,7 +231,8 @@ export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [
   "/api/config/about",
   "/api/config/announcements",
   "/api/analytics/site-visit",
-  "/api/feedback/*",
+  "/api/feedback",
+  "/api/feedback/v2",
   "/discover/*",
   "/uploads/*",
 ];

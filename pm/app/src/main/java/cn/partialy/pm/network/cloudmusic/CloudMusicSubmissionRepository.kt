@@ -23,7 +23,8 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
+import cn.partialy.pm.network.storage.StorageUploadPartRequest
+import cn.partialy.pm.network.storage.storageUploadRequest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -261,30 +262,49 @@ class CloudMusicSubmissionRepository @Inject constructor(
         file: CloudMusicSubmissionFile,
         onProgress: (Int) -> Unit,
     ) {
-        val uploadUrl = ticket.uploadUrl.toHttpUrlOrNull()
-            ?.takeIf { it.isHttps }
-            ?: throw CloudMusicSubmissionException.Upload("七牛上传地址必须为 HTTPS")
+        if (ticket.method == "MULTIPART") {
+            val id = checkNotNull(ticket.sessionId) { "缺少上传会话" }
+            val partSize = checkNotNull(ticket.partSize).also { check(it > 0) }
+            val partCount = checkNotNull(ticket.partCount)
+            check(partCount in 1..10000 && (file.size + partSize - 1) / partSize == partCount.toLong()) { "分片信息无效" }
+            for (part in 1..partCount) {
+                val offset = (part - 1) * partSize
+                val size = minOf(partSize, file.size - offset)
+                var failure: CloudMusicSubmissionException.Upload? = null
+                for (attempt in 1..3) {
+                    val signed = requestData("获取分片上传凭证失败") {
+                        systemApiService.storageUploadParts(authorization(), id, StorageUploadPartRequest(listOf(part)))
+                    }.single { it.partNumber == part }
+                    try {
+                        sendUpload(ticket.copy(method = "PUT", uploadUrl = signed.uploadUrl, headers = null), file,
+                            offset, size, false) { percent -> onProgress(((offset + size * percent / 100) * 100 / file.size).toInt()) }
+                        failure = null
+                        break
+                    } catch (error: CloudMusicSubmissionException.Upload) {
+                        failure = error
+                    }
+                }
+                failure?.let { throw it }
+            }
+        } else sendUpload(ticket, file, 0, file.size, true, onProgress)
+    }
+
+    private suspend fun sendUpload(ticket: CloudMusicAssetUploadTicketDto, file: CloudMusicSubmissionFile,
+        offset: Long, size: Long, wholeObject: Boolean, onProgress: (Int) -> Unit) {
         val callReference = AtomicReference<Call?>()
         lateinit var requestBody: CloudMusicUploadRequestBody
         requestBody = CloudMusicUploadRequestBody(
             contentResolver = contentResolver,
             uri = file.uri,
-            size = file.size,
-            mediaType = file.mimeType.toMediaTypeOrNull(),
+            size = size,
+            mediaType = if (ticket.method == "PUT") ticket.headers?.get("Content-Type")?.toMediaTypeOrNull() else file.mimeType.toMediaTypeOrNull(),
+            offset = offset,
+            checkEndOfFile = wholeObject,
             isCallCanceled = { callReference.get()?.isCanceled() == true },
             onProgress = onProgress,
         )
-        val multipartBody = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("token", ticket.uploadToken)
-            .addFormDataPart("key", ticket.key)
-            .addFormDataPart("x:name", file.displayName)
-            .addFormDataPart("file", file.displayName, requestBody)
-            .build()
-        val request = Request.Builder()
-            .url(uploadUrl)
-            .post(multipartBody)
-            .build()
+        val request = storageUploadRequest(ticket.uploadUrl, ticket.method, ticket.headers, ticket.uploadToken,
+            ticket.key, file.displayName, requestBody)
 
         suspendCancellableCoroutine<Unit> { continuation ->
             val call = cloudAssetClient.newCall(request)
@@ -299,7 +319,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
                         if (continuation.isActive) {
                             continuation.resumeWithException(
                                 CloudMusicSubmissionException.Upload(
-                                    if (call.isCanceled()) "七牛直传已取消" else "七牛直传网络异常",
+                                    if (call.isCanceled()) "对象上传已取消" else "对象上传网络异常",
                                     error,
                                 ),
                             )
@@ -309,14 +329,14 @@ class CloudMusicSubmissionRepository @Inject constructor(
                     override fun onResponse(call: Call, response: Response) {
                         response.use {
                             if (!continuation.isActive) return
-                            if (!response.isSuccessful) {
+                            if (!response.isSuccessful && !(ticket.method == "PUT" && wholeObject && response.code == 412)) {
                                 val responseText = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
                                 val qiniuMessage = runCatching { JSONObject(responseText).optString("error") }
                                     .getOrDefault("")
                                     .trim()
                                 continuation.resumeWithException(
                                     CloudMusicSubmissionException.Upload(
-                                        qiniuMessage.ifBlank { "七牛上传失败：HTTP ${response.code}" },
+                                        qiniuMessage.ifBlank { "对象上传失败：HTTP ${response.code}" },
                                     ),
                                 )
                                 return

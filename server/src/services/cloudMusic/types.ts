@@ -7,6 +7,7 @@ import type {
   CloudMusicPublicSummary as StorePublicSummary,
 } from "../../db/cloudMusicStore";
 import type { CloudMusicFileInfo, CloudMusicLyricsFormat } from "../cloudMusicAssets";
+import type { StorageUploadTicket } from "../storage/storageUploads";
 import type { PaginatedListData } from "../../types/response";
 
 export type {
@@ -72,6 +73,7 @@ export type CloudMusicSelectedFile = {
 };
 
 export type CloudMusicUploadSessionRequest = {
+  uploadProtocol?: number;
   audio: CloudMusicSelectedFile;
   cover?: CloudMusicSelectedFile;
   lyrics?: CloudMusicSelectedFile;
@@ -79,16 +81,14 @@ export type CloudMusicUploadSessionRequest = {
 
 export type CloudMusicAssetReserveRequest = CloudMusicSelectedFile & {
   kind: "cover-uploaded" | "lyrics";
+  uploadProtocol?: number;
 };
 
 export type CloudMusicAssetUploadTicket = {
   assetId: string;
   fileRecordId: string;
   kind: CloudMusicAssetKind;
-  key: string;
-  uploadToken: string;
-  uploadUrl: string;
-};
+} & StorageUploadTicket;
 
 export type CloudMusicUploadSession = {
   uuid: string;

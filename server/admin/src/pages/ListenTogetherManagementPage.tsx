@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { message, Tabs, Tag, Typography } from "antd";
+import { Button, Segmented, Tag, message } from "antd";
 import {
   ClockCircleOutlined,
-  CustomerServiceOutlined,
   FireOutlined,
+  ReloadOutlined,
 } from "@ant-design/icons";
 import {
   dissolveAdminOnlineRoom,
@@ -18,43 +18,92 @@ import HistoryRoomTable from "../components/listenTogether/HistoryRoomTable";
 import RoomDetailModal from "../components/listenTogether/RoomDetailModal";
 import DissolveRoomModal from "../components/listenTogether/DissolveRoomModal";
 
-const { Title, Text } = Typography;
+type ListenTogetherView = "online" | "history";
+
+type HistoryFilter = {
+  keyword?: string;
+  endReason?: string;
+  startFrom?: number;
+  startTo?: number;
+};
+
+type ListenTogetherTabState = {
+  activeTab: ListenTogetherView;
+  onlineKeyword: string;
+  onlineOffset: number;
+  onlineAutoRefresh: boolean;
+  historyFilter: HistoryFilter;
+  historyOffset: number;
+};
 
 export default function ListenTogetherManagementPage() {
-  const { themeColor } = useAdminLayout();
-  const [activeTab, setActiveTab] = useState<"online" | "history">("online");
+  const { registerPageActions, getTabState, setTabState } = useAdminLayout();
+  const savedState = getTabState<ListenTogetherTabState>("listenTogether");
+
+  const [activeTab, setActiveTab] = useState<ListenTogetherView>(
+    () => savedState?.activeTab ?? "online",
+  );
 
   // Online state
   const [onlineItems, setOnlineItems] = useState<AdminOnlineRoomListItem[]>([]);
   const [onlineTotal, setOnlineTotal] = useState(0);
-  const [onlineOffset, setOnlineOffset] = useState(0);
+  const [onlineOffset, setOnlineOffset] = useState<number>(
+    () => savedState?.onlineOffset ?? 0,
+  );
   const [onlineLimit] = useState(20);
-  const [onlineKeyword, setOnlineKeyword] = useState("");
+  const [onlineKeyword, setOnlineKeyword] = useState<string>(
+    () => savedState?.onlineKeyword ?? "",
+  );
   const [onlineLoading, setOnlineLoading] = useState(false);
-  const [onlineAutoRefresh, setOnlineAutoRefresh] = useState(true);
+  const [onlineAutoRefresh, setOnlineAutoRefresh] = useState<boolean>(
+    () => savedState?.onlineAutoRefresh ?? true,
+  );
 
   // History state
-  const [historyItems, setHistoryItems] = useState<AdminRoomHistoryListItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<AdminRoomHistoryListItem[]>(
+    [],
+  );
   const [historyTotal, setHistoryTotal] = useState(0);
-  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyOffset, setHistoryOffset] = useState<number>(
+    () => savedState?.historyOffset ?? 0,
+  );
   const [historyLimit] = useState(20);
-  const [historyFilter, setHistoryFilter] = useState<{
-    keyword?: string;
-    endReason?: string;
-    startFrom?: number;
-    startTo?: number;
-  }>({});
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>(
+    () => savedState?.historyFilter ?? {},
+  );
   const [historyLoading, setHistoryLoading] = useState(false);
 
   // Detail Modal state
   const [detailModalOpen, setDetailModalOpen] = useState(false);
-  const [detailModalType, setDetailModalType] = useState<"online" | "history" | null>(null);
+  const [detailModalType, setDetailModalType] = useState<
+    "online" | "history" | null
+  >(null);
   const [detailRecordId, setDetailRecordId] = useState<string | null>(null);
 
   // Dissolve Modal state
   const [dissolveModalOpen, setDissolveModalOpen] = useState(false);
-  const [dissolvingRoom, setDissolvingRoom] = useState<AdminOnlineRoomListItem | null>(null);
+  const [dissolvingRoom, setDissolvingRoom] =
+    useState<AdminOnlineRoomListItem | null>(null);
   const [dissolveLoading, setDissolveLoading] = useState(false);
+
+  useEffect(() => {
+    setTabState<ListenTogetherTabState>("listenTogether", {
+      activeTab,
+      onlineKeyword,
+      onlineOffset,
+      onlineAutoRefresh,
+      historyFilter,
+      historyOffset,
+    });
+  }, [
+    activeTab,
+    historyFilter,
+    historyOffset,
+    onlineAutoRefresh,
+    onlineKeyword,
+    onlineOffset,
+    setTabState,
+  ]);
 
   const loadOnlineRooms = useCallback(
     async (silent = false) => {
@@ -69,7 +118,9 @@ export default function ListenTogetherManagementPage() {
         setOnlineTotal(Number(result?.total || 0));
       } catch (e) {
         if (!silent) {
-          void message.error(e instanceof Error ? e.message : "加载在线房间失败");
+          void message.error(
+            e instanceof Error ? e.message : "加载在线房间失败",
+          );
         }
       } finally {
         if (!silent) setOnlineLoading(false);
@@ -98,6 +149,19 @@ export default function ListenTogetherManagementPage() {
     }
   }, [historyFilter, historyOffset, historyLimit]);
 
+  const handleRefreshCurrent = useCallback(async () => {
+    if (activeTab === "online") {
+      await loadOnlineRooms();
+    } else {
+      await loadHistoryRooms();
+    }
+  }, [activeTab, loadHistoryRooms, loadOnlineRooms]);
+
+  useEffect(() => {
+    registerPageActions({ refresh: handleRefreshCurrent });
+    return () => registerPageActions(null);
+  }, [handleRefreshCurrent, registerPageActions]);
+
   // Initial load & Tab switch
   useEffect(() => {
     if (activeTab === "online") {
@@ -116,7 +180,6 @@ export default function ListenTogetherManagementPage() {
     return () => clearInterval(timer);
   }, [activeTab, onlineAutoRefresh, loadOnlineRooms]);
 
-  // Handlers for Online Tab
   const handleOnlineKeywordChange = (kw: string) => {
     setOnlineKeyword(kw);
     setOnlineOffset(0);
@@ -148,8 +211,7 @@ export default function ListenTogetherManagementPage() {
     }
   };
 
-  // Handlers for History Tab
-  const handleHistoryFilterChange = (filter: typeof historyFilter) => {
+  const handleHistoryFilterChange = (filter: HistoryFilter) => {
     setHistoryFilter(filter);
     setHistoryOffset(0);
   };
@@ -166,83 +228,107 @@ export default function ListenTogetherManagementPage() {
     setDetailRecordId(null);
   };
 
-  // Metrics calculation
-  const totalOnlineListeners = (onlineItems || []).reduce((sum, r) => sum + (r?.onlinePeople || 0), 0);
+  const totalOnlineListeners = (onlineItems || []).reduce(
+    (sum, r) => sum + (r?.onlinePeople || 0),
+    0,
+  );
+
+  const currentLoading = activeTab === "online" ? onlineLoading : historyLoading;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="pisa-page">
+      <header className="pisa-page-header">
         <div>
-          <Title level={4} className="!mb-0 flex items-center gap-2">
-            <CustomerServiceOutlined style={{ color: themeColor }} />
-            一起听房间管理
-          </Title>
-          <Text type="secondary" className="text-xs">
-            实时监控内存权威在线房间状态与播放信令，追溯 SQLite 持久化生命周期流水与成员参与记录
-          </Text>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">一起听管理</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>互动与治理</Tag>
+            <Tag
+              color={onlineTotal > 0 ? "success" : "default"}
+              icon={<FireOutlined />}
+              style={{ marginInlineEnd: 0 }}
+            >
+              在线 {onlineTotal} 间 · 当前页听众 {totalOnlineListeners} 人
+            </Tag>
+          </div>
+          <p className="pisa-page-desc">
+            实时查看在线一起听房间播放状态与成员列表，支持安全解散房间及追溯历史房间流水
+          </p>
         </div>
 
-        <Tag color="success" icon={<FireOutlined />} className="!mr-0 px-3 py-1 text-xs">
-          在线房间: <strong>{onlineTotal}</strong> 间 | 在线听众: <strong>{totalOnlineListeners}</strong> 人
-        </Tag>
-      </div>
+        <div className="pisa-page-actions">
+          <Button
+            icon={<ReloadOutlined />}
+            loading={currentLoading}
+            onClick={() => void handleRefreshCurrent()}
+          >
+            刷新
+          </Button>
+        </div>
+      </header>
 
-      <Tabs
-        activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as "online" | "history")}
-        items={[
-          {
-            key: "online",
-            label: (
-              <span>
-                <FireOutlined /> 在线房间 ({onlineTotal})
-              </span>
-            ),
-            children: (
-              <OnlineRoomTable
-                items={onlineItems}
-                total={onlineTotal}
-                offset={onlineOffset}
-                limit={onlineLimit}
-                keyword={onlineKeyword}
-                loading={onlineLoading}
-                autoRefresh={onlineAutoRefresh}
-                onKeywordChange={handleOnlineKeywordChange}
-                onPageChange={setOnlineOffset}
-                onRefresh={() => void loadOnlineRooms()}
-                onAutoRefreshChange={setOnlineAutoRefresh}
-                onViewDetail={handleOpenOnlineDetail}
-                onDissolve={handleOpenDissolve}
-              />
-            ),
-          },
-          {
-            key: "history",
-            label: (
-              <span>
-                <ClockCircleOutlined /> 房间历史流水 ({historyTotal})
-              </span>
-            ),
-            children: (
-              <HistoryRoomTable
-                items={historyItems}
-                total={historyTotal}
-                offset={historyOffset}
-                limit={historyLimit}
-                keyword={historyFilter.keyword ?? ""}
-                endReason={historyFilter.endReason ?? ""}
-                startFrom={historyFilter.startFrom}
-                startTo={historyFilter.startTo}
-                loading={historyLoading}
-                onFilterChange={handleHistoryFilterChange}
-                onPageChange={setHistoryOffset}
-                onRefresh={() => void loadHistoryRooms()}
-                onViewDetail={handleOpenHistoryDetail}
-              />
-            ),
-          },
-        ]}
-      />
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <Segmented<ListenTogetherView>
+            aria-label="房间视图切换"
+            value={activeTab}
+            onChange={(value) => setActiveTab(value)}
+            options={[
+              {
+                label: `在线房间 (${onlineTotal})`,
+                value: "online",
+                icon: <FireOutlined />,
+              },
+              {
+                label:
+                  historyTotal > 0
+                    ? `历史流水 (${historyTotal})`
+                    : "历史流水",
+                value: "history",
+                icon: <ClockCircleOutlined />,
+              },
+            ]}
+          />
+          <span className="text-xs pisa-text-tertiary">
+            {activeTab === "online"
+              ? `共 ${onlineTotal} 个在线房间`
+              : `共 ${historyTotal} 条历史记录`}
+          </span>
+        </div>
+
+        <div className="pisa-panel-body">
+          {activeTab === "online" ? (
+            <OnlineRoomTable
+              items={onlineItems}
+              total={onlineTotal}
+              offset={onlineOffset}
+              limit={onlineLimit}
+              keyword={onlineKeyword}
+              loading={onlineLoading}
+              autoRefresh={onlineAutoRefresh}
+              onKeywordChange={handleOnlineKeywordChange}
+              onPageChange={setOnlineOffset}
+              onAutoRefreshChange={setOnlineAutoRefresh}
+              onViewDetail={handleOpenOnlineDetail}
+              onDissolve={handleOpenDissolve}
+            />
+          ) : (
+            <HistoryRoomTable
+              items={historyItems}
+              total={historyTotal}
+              offset={historyOffset}
+              limit={historyLimit}
+              keyword={historyFilter.keyword ?? ""}
+              endReason={historyFilter.endReason ?? ""}
+              startFrom={historyFilter.startFrom}
+              startTo={historyFilter.startTo}
+              loading={historyLoading}
+              onFilterChange={handleHistoryFilterChange}
+              onPageChange={setHistoryOffset}
+              onViewDetail={handleOpenHistoryDetail}
+            />
+          )}
+        </div>
+      </section>
 
       <RoomDetailModal
         open={detailModalOpen}

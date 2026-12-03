@@ -4,12 +4,10 @@ import { FEEDBACK_REPLY_MAX_IMAGES, type FeedbackStatus } from "../db/feedbackSt
 import { deleteManagedFileRecord } from "./fileManagementService";
 import {
   buildFeedbackReplyImageObjectKey,
-  buildUrl,
-  createFeedbackReplyImageUploadToken,
-  statQiniuObjectInSpace,
   validateFeedbackReplyImageFile,
-  type QiniuUploadTokenInfo,
 } from "./qiniuReleaseFiles";
+import { publicStorageUrl } from "./storage/objectStorage";
+import { preparePublicImageUpload, publicImageMimeType, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
 
 export type FeedbackReplyImageUploadInput = {
   feedbackId: string;
@@ -42,8 +40,10 @@ export function createFeedbackReplyImageToken(input: {
   fileName: string;
   fileSize: number;
   mimeType?: string;
-}): QiniuUploadTokenInfo {
-  return createFeedbackReplyImageUploadToken(input);
+}, owner = "admin:system") {
+  validateFeedbackReplyImageFile(input.fileName, input.fileSize, input.mimeType);
+  return preparePublicImageUpload(owner, "feedback-reply:" + input.feedbackId,
+    buildFeedbackReplyImageObjectKey(input.feedbackId, input.fileName), input.fileSize, publicImageMimeType(input.fileName, input.mimeType));
 }
 
 function assertFeedbackReplyImageKey(feedbackId: string, key: string): void {
@@ -52,11 +52,14 @@ function assertFeedbackReplyImageKey(feedbackId: string, key: string): void {
 }
 
 export async function completeFeedbackReplyImageUpload(
-  input: FeedbackReplyImageUploadInput,
+  input: FeedbackReplyImageUploadInput, owner = "admin:system",
 ): Promise<FeedbackReplyImageRecord> {
   validateFeedbackReplyImageFile(input.fileName, input.fileSize, input.mimeType);
   assertFeedbackReplyImageKey(input.feedbackId, input.key);
-  const stat = await statQiniuObjectInSpace("public-image", input.bucket, input.key);
+  const { object, stat } = await verifyPublicImageUpload({ ...input, owner, context: "feedback-reply:" + input.feedbackId });
+  if ((await readPublicImageInfo(object, stat.fileSize)).mimeType !== publicImageMimeType(input.fileName, input.mimeType)) {
+    throw new Error("回复图片实际格式不匹配");
+  }
   if (stat.fileSize !== input.fileSize) throw new Error("反馈回复图片实际大小与声明不一致");
   const record = (await createFileRecord({
     id: randomUUID(),
@@ -66,7 +69,7 @@ export async function completeFeedbackReplyImageUpload(
     platform: "",
     version: "",
     assetType: "image",
-    provider: "qiniu",
+    provider: object.provider,
     bucket: input.bucket,
     objectKey: input.key,
     hash: stat.hash,
@@ -82,7 +85,7 @@ export async function completeFeedbackReplyImageUpload(
     fileName: record.fileName,
     mimeType: record.mimeType,
     fileSize: record.fileSize,
-    url: buildUrl(record.objectKey, "public-image"),
+    url: publicStorageUrl(record),
   };
 }
 
@@ -95,12 +98,15 @@ function assertReplyImageFile(record: FileRecordInfo | null, feedbackId: string)
 }
 
 /** 删除反馈后清理其回复图片：七牛对象 + file_records 标记 deleted，失败只记录日志不阻断 */
-export async function deleteFeedbackReplyImages(feedbackId: string, fileIds: string[]): Promise<void> {
+export async function deleteFeedbackReplyImages(feedbackId: string, fileIds: string[], strict = false): Promise<void> {
   for (const fileId of [...new Set(fileIds)].slice(0, FEEDBACK_REPLY_MAX_IMAGES * 2)) {
     try {
-      const record = assertReplyImageFile(await readFileRecordById(fileId), feedbackId);
+      const file = await readFileRecordById(fileId);
+      if (file?.status === "deleted") continue;
+      const record = assertReplyImageFile(file, feedbackId);
       await deleteManagedFileRecord(record.id);
     } catch (error) {
+      if (strict) throw error;
       const message = error instanceof Error ? error.message : String(error);
       console.warn(`[feedback] 清理回复图片失败 fileId=${fileId} feedbackId=${feedbackId}: ${message}`);
     }

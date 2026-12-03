@@ -170,7 +170,7 @@
                     android:textColor="@android:color/white"
                     android:textStyle="bold"
                     app:backgroundTint="@null"
-                    app:icon="@drawable/ic_play_24"
+                    app:icon="@drawable/ic_play_anim_24"
                     app:iconGravity="textStart"
                     app:iconTint="@android:color/white"
                     tools:text="播放" />

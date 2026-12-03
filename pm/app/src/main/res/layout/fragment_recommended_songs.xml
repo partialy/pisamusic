@@ -111,7 +111,7 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/home_cd_play_section"
                         android:padding="8dp"
-                        android:src="@drawable/ic_play_24"
+                        android:src="@drawable/ic_play_anim_24"
                         app:tint="@color/home_tab_selected" />
                 </LinearLayout>
 

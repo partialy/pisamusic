@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -18,6 +20,7 @@ import {
   message,
 } from "antd";
 import {
+  CloudServerOutlined,
   FilterOutlined,
   KeyOutlined,
   ReloadOutlined,
@@ -29,6 +32,8 @@ import {
 } from "@ant-design/icons";
 import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } from "../../api/client";
 import { adminCardClasses } from "../../constants/theme";
+import { isStorageSetting } from "../../constants/storageSettings";
+import { isPlaybackDownloadSetting } from "../../constants/playbackDownloadSettings";
 import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem } from "../../types/runtimeConfig";
 
 function formatHumanReadableHint(value: any, unit?: string): string {
@@ -71,8 +76,8 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "bot_blocking", label: "爬虫拦截", icon: "🤖" },
   { group: "auth", label: "认证与会话", icon: "🔐" },
   { group: "verification", label: "验证码", icon: "🔑" },
-  { group: "storage", label: "七牛与存储", icon: "☁️" },
-  { group: "song_download", label: "歌曲下载配额", icon: "⬇️" },
+  { group: "storage", label: "对象存储", icon: "☁️" },
+  { group: "song_download", label: "下载相关策略", icon: "⬇️" },
   { group: "analytics", label: "统计与留存", icon: "📊" },
   { group: "sync", label: "数据同步", icon: "🔄" },
   { group: "listening", label: "听歌上报", icon: "🎧" },
@@ -85,27 +90,46 @@ const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] 
   { group: "encryption", label: "加密安全", icon: "🔒" },
 ];
 
+const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key) && !isPlaybackDownloadSetting(key);
+
 export default function RuntimeConfigTab({ themeColor }: { themeColor: string }) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const navigationType = useNavigationType();
+  const section = searchParams.get("section");
+  const selectedGroup = GROUP_ORDER.find(({ group }) => group === section)?.group ?? "all";
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<RuntimeConfigItem[]>([]);
   const [snapshot, setSnapshot] = useState<Record<string, any>>({});
   const [draftValues, setDraftValues] = useState<Record<string, any>>({});
-  const [selectedGroup, setSelectedGroup] = useState<string>("all");
   const [keyword, setKeyword] = useState<string>("");
   const [secretModalItem, setSecretModalItem] = useState<RuntimeConfigItem | null>(null);
   const [secretInputValue, setSecretInputValue] = useState<string>("");
   const [savingSecret, setSavingSecret] = useState(false);
 
+  useEffect(() => {
+    if (section && navigationType === "PUSH") setKeyword("");
+  }, [locationKey, navigationType, section]);
+
+  function changeGroup(group: RuntimeConfigGroup | "all") {
+    const next = new URLSearchParams(searchParams);
+    if (group === "all") next.delete("section");
+    else next.set("section", group);
+    setSearchParams(next, { replace: true });
+  }
+
   const loadData = async () => {
     setLoading(true);
     try {
       const res = await fetchRuntimeConfig();
-      setItems(res.items);
+      const items = res.items.filter(isGeneralSetting);
+      setItems(items);
       setSnapshot(res.snapshot);
       // 初始化编辑草稿（敏感配置不进入普通 PATCH 草稿流，改由独立弹窗走 PUT /secrets）
       const drafts: Record<string, any> = {};
-      for (const item of res.items) {
+      for (const item of items) {
         if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
@@ -176,10 +200,11 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setSaving(true);
     try {
       const res = await updateRuntimeConfig(changes);
-      setItems(res.items);
+      const items = res.items.filter(isGeneralSetting);
+      setItems(items);
       setSnapshot(res.snapshot);
       const drafts: Record<string, any> = {};
-      for (const item of res.items) {
+      for (const item of items) {
         if (item.sensitive) continue;
         drafts[item.key] = res.snapshot[item.key] ?? item.value;
       }
@@ -208,7 +233,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setSavingSecret(true);
     try {
       const res = await updateRuntimeConfigSecrets([{ key: secretModalItem.key, value: trimmed }]);
-      setItems(res.items);
+      setItems(res.items.filter(isGeneralSetting));
       setSnapshot(res.snapshot);
       setSecretModalItem(null);
       setSecretInputValue("");
@@ -250,6 +275,17 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     }));
   }, [filteredItems]);
 
+  const openStorage = () => navigate("/system/storage?section=provider");
+  const openDownloadQuota = () => navigate("/download-quota?section=download-tiers");
+  if (section === "storage" && !items.some(({ group }) => group === "storage")) {
+    return <Alert showIcon type="info" message="对象存储已迁移到独立页面"
+      action={<Button icon={<CloudServerOutlined />} onClick={openStorage}>打开对象存储</Button>} />;
+  }
+  if (section === "song_download" && !items.some(({ group }) => group === "song_download")) {
+    return <Alert showIcon type="info" message="下载配额已迁移到播放与下载"
+      action={<Button onClick={openDownloadQuota}>打开下载配额</Button>} />;
+  }
+
   return (
     <div className="space-y-4">
       {/* 顶部总览与操作栏 */}
@@ -278,7 +314,9 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={<CloudServerOutlined />} onClick={openStorage}>对象存储</Button>
+            <Button onClick={openDownloadQuota}>播放与下载</Button>
             <Button
               icon={<ReloadOutlined spin={loading} />}
               onClick={() => void loadData()}
@@ -314,7 +352,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
             <Select
               className="w-full"
               value={selectedGroup}
-              onChange={setSelectedGroup}
+              onChange={changeGroup}
               prefix={<FilterOutlined className="text-slate-400" />}
               options={[
                 { value: "all", label: `全部策略分组 (${items.length})` },
@@ -478,7 +516,17 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     />
                                   )}
 
-                                  {item.type === "string" && (
+                                  {item.type === "string" && Boolean(item.options?.length) && (
+                                    <Select
+                                      value={String(val ?? "")}
+                                      onChange={(next) => handleFieldChange(item.key, next)}
+                                      disabled={!item.adminEditable || saving}
+                                      className="w-full max-w-md"
+                                      options={item.options?.map(value => ({ value, label: value === "qiniu" ? "七牛" : value === "r2" ? "Cloudflare R2" : value }))}
+                                    />
+                                  )}
+
+                                  {item.type === "string" && !item.options?.length && (
                                     <Input
                                       value={String(val ?? "")}
                                       onChange={(e) => handleFieldChange(item.key, e.target.value)}

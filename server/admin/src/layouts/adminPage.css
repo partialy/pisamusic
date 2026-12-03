@@ -1,0 +1,301 @@
+:root {
+  --pisa-page-canvas: #f5f5f5;
+  --pisa-page-surface: #ffffff;
+  --pisa-page-subtle: #fafafa;
+  --pisa-page-line: #f0f0f0;
+  --pisa-page-border-strong: #d9d9d9;
+  --pisa-page-hover: rgba(0, 0, 0, 0.04);
+  --pisa-page-text: rgba(0, 0, 0, 0.88);
+  --pisa-page-secondary: rgba(0, 0, 0, 0.65);
+  --pisa-page-tertiary: rgba(0, 0, 0, 0.45);
+  --pisa-page-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+  --pisa-page-danger: #cf1322;
+  --pisa-page-danger-bg: #fff2f0;
+  --pisa-page-danger-border: #ffccc7;
+  --pisa-page-success: #389e0d;
+}
+
+html.dark {
+  --pisa-page-canvas: #0a0a0a;
+  --pisa-page-surface: #141414;
+  --pisa-page-subtle: #1d1d1d;
+  --pisa-page-line: #303030;
+  --pisa-page-border-strong: #424242;
+  --pisa-page-hover: rgba(255, 255, 255, 0.06);
+  --pisa-page-text: rgba(255, 255, 255, 0.85);
+  --pisa-page-secondary: rgba(255, 255, 255, 0.65);
+  --pisa-page-tertiary: rgba(255, 255, 255, 0.45);
+  --pisa-page-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --pisa-page-danger: #ff7875;
+  --pisa-page-danger-bg: #2a1215;
+  --pisa-page-danger-border: #58181c;
+  --pisa-page-success: #73d13d;
+}
+
+.pisa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pisa-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pisa-page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pisa-page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--pisa-page-text);
+}
+
+.pisa-page-desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pisa-page-tertiary);
+}
+
+.pisa-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pisa-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pisa-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--pisa-page-line);
+  border-radius: 8px;
+  background: var(--pisa-page-surface);
+  box-shadow: var(--pisa-page-shadow);
+  text-align: left;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.pisa-kpi-card--clickable {
+  cursor: pointer;
+}
+
+.pisa-kpi-card--clickable:hover,
+.pisa-kpi-card--active {
+  border-color: var(--pisa-shell-accent, #1677ff);
+}
+
+.pisa-kpi-card--active {
+  background: var(--pisa-shell-accent-bg, #e6f4ff);
+}
+
+.pisa-kpi-card--danger {
+  border-color: var(--pisa-page-danger-border);
+  background: var(--pisa-page-danger-bg);
+}
+
+.pisa-kpi-card:focus-visible {
+  outline: 2px solid var(--pisa-shell-accent, #1677ff);
+  outline-offset: -2px;
+}
+
+.pisa-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pisa-kpi-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pisa-page-tertiary);
+}
+
+.pisa-kpi-value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pisa-page-text);
+}
+
+.pisa-kpi-value--danger {
+  color: var(--pisa-page-danger);
+}
+
+.pisa-kpi-value--accent {
+  color: var(--pisa-shell-accent-text, #1677ff);
+}
+
+.pisa-kpi-value--success {
+  color: var(--pisa-page-success);
+}
+
+.pisa-kpi-sub {
+  margin: 4px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pisa-page-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pisa-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--pisa-page-line);
+  border-radius: 8px;
+  background: var(--pisa-page-surface);
+  box-shadow: var(--pisa-page-shadow);
+}
+
+.pisa-panel-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.pisa-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--pisa-page-line);
+}
+
+.pisa-panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--pisa-page-text);
+}
+
+.pisa-panel-body {
+  flex: 1;
+  padding: 16px;
+  min-width: 0;
+}
+
+.pisa-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.pisa-toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pisa-toolbar-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.pisa-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pisa-text-primary {
+  color: var(--pisa-page-text);
+}
+
+.pisa-text-secondary {
+  color: var(--pisa-page-secondary);
+}
+
+.pisa-text-tertiary {
+  color: var(--pisa-page-tertiary);
+}
+
+.pisa-drawer-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pisa-drawer-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pisa-page-line);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pisa-drawer-row:last-child {
+  border-bottom: 0;
+}
+
+.pisa-drawer-key {
+  flex-shrink: 0;
+  color: var(--pisa-page-tertiary);
+}
+
+.pisa-drawer-val {
+  min-width: 0;
+  color: var(--pisa-page-text);
+  text-align: right;
+  word-break: break-all;
+}
+
+@media (max-width: 960px) {
+  .pisa-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .pisa-panel-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .pisa-kpi-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

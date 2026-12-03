@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
@@ -8,6 +8,7 @@ import RequireAuth from "./auth/RequireAuth";
 import AdminLayout from "./layouts/AdminLayout";
 import { useAdminLayout } from "./layouts/AdminLayoutContext";
 import { usePrefersDark } from "./hooks/usePrefersDark";
+import { loadTheme, saveTheme, type AdminThemeMode } from "./utils/themeStorage";
 import { AdminConfigWorkspaceProvider } from "./state/AdminConfigWorkspaceContext";
 import { CloudMusicUploadQueueProvider } from "./state/CloudMusicUploadQueueContext";
 import { ReleasePublishQueueProvider } from "./state/ReleasePublishQueueContext";
@@ -24,8 +25,6 @@ const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab")
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
-const VipOperationsPage = lazy(() => import("./pages/users/VipOperationsPage"));
-const MessagesPage = lazy(() => import("./pages/users/MessagesPage"));
 const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
 const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
 const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
@@ -35,6 +34,7 @@ const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
 const SystemFeedbackFormPage = lazy(() => import("./pages/system/SystemFeedbackFormPage"));
 const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
 const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
+const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const DecryptToolPage = lazy(() => import("./pages/system/DecryptToolPage"));
 const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
 const AppSharePage = lazy(() => import("./pages/AppSharePage"));
@@ -94,7 +94,13 @@ function RuntimeConfigRoute() {
 }
 
 export default function App() {
-  const isDark = usePrefersDark();
+  const [themeMode, setThemeMode] = useState(() => loadTheme().mode);
+  const isDark = usePrefersDark(themeMode);
+
+  function changeThemeMode(mode: AdminThemeMode) {
+    setThemeMode(mode);
+    saveTheme({ mode });
+  }
 
   return (
     <ConfigProvider
@@ -112,7 +118,7 @@ export default function App() {
                 <AdminConfigWorkspaceProvider>
                   <CloudMusicUploadQueueProvider>
                     <ReleasePublishQueueProvider>
-                      <AdminLayout />
+                      <AdminLayout isDark={isDark} themeMode={themeMode} onThemeModeChange={changeThemeMode} />
                     </ReleasePublishQueueProvider>
                   </CloudMusicUploadQueueProvider>
                 </AdminConfigWorkspaceProvider>
@@ -125,13 +131,13 @@ export default function App() {
 
               <Route path="/users" element={<UserManagementPage />} />
               <Route path="/user-assets" element={<UserAssetsPage />} />
-              <Route path="/vip-operations" element={<VipOperationsPage />} />
+              <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
               <Route path="/download-permissions" element={<DownloadPermissionsPage />} />
               <Route path="/download-quota" element={<DownloadQuotaPage />} />
               <Route path="/devices" element={<DevicesPage />} />
-              <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/messages" element={<Navigate to="/users" replace />} />
 
               <Route path="/music-sources" element={<MusicSourcesPage />} />
               <Route path="/scheduled-tasks" element={<ScheduledTasksPage />} />
@@ -166,6 +172,7 @@ export default function App() {
               <Route path="/system/feedback-form" element={<SystemFeedbackFormPage />} />
               <Route path="/system/discover" element={<SystemDiscoverPage />} />
               <Route path="/system/gateway" element={<SystemGatewayPage />} />
+              <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/decrypt-tool" element={<DecryptToolPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />

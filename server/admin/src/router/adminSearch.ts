@@ -1,0 +1,84 @@
+import { ADMIN_ROUTES, type AdminRouteKey } from "./adminRoutes";
+
+const initials: Record<AdminRouteKey, string> = {
+  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营",
+  userAssets: "yhzcytb", verificationCodes: "yzmjl", listeningLevels: "tgdj",
+  downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl",
+  musicSources: "yypz", musicCredentials: "yypj", musicCache: "hcgl",
+  musicLinkLogs: "qlrz", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
+  listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
+  content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", businessPages: "ywym",
+  redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
+  appShareRecords: "fxjl", songDownloads: "gqxz", feedback: "fkgl",
+  faultReports: "gzgl", systemAvailability: "yykyx", systemEmail: "yjfw",
+  systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
+  systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
+  decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
+  runtimeConfig: "yxcl", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
+};
+
+const configTargets = [
+  { route: "systemStorage", section: "provider", title: "存储供应商", aliases: "R2 七牛 qiniu ccgys 大文件 小文件 公开桶 私有桶" },
+  { route: "systemStorage", section: "links", title: "签名链接有效期", aliases: "qmljyxq ttl 时效 私有链接 安装包下载 音频签名" },
+  { route: "systemStorage", section: "limits", title: "上传大小限制", aliases: "scdxxz 上传上限 头像 封面 单曲音频 字节" },
+  { route: "downloadQuota", section: "guest-playback", title: "游客播放", aliases: "ykbf 试听 播放次数 游客总播放次数 耗尽提示 登录提示 guest guestTotalLimit guestLimitMessage" },
+  { route: "downloadQuota", section: "playback-quality", title: "播放音质策略", aliases: "bfyz 音质 档位 最低档 网易云 realip nonVipQualityCount lowestQualityRouteEnabled wyRealIp" },
+  { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 游客下载 单日配额 每日下载 每周下载 每月下载 注册赠送 VIP档位 quota registerGiftExtraCount vipBatchLimits" },
+  { route: "musicSources", section: "source-domains", title: "音源域名替换", aliases: "yyymth 服务地址 端点 endpoint" },
+  { route: "musicCache", section: "cache-policy", title: "取链缓存策略", aliases: "qlhc TTL DFID 探测 缓存有效期" },
+  { route: "systemAvailability", section: "service-status", title: "服务开关与维护提示", aliases: "wh tx 停服 维护 服务开关 appAvailable unavailableReason" },
+  { route: "systemEmail", section: "email-gateway", title: "验证码发信网关", aliases: "yzmfxwg 邮件验证码 发信地址 邮件网关 serviceUrl" },
+  { route: "systemEmail", section: "email-providers", title: "邮件服务商", aliases: "yjfws 邮件默认服务商 mail provider" },
+  { route: "systemBootstrap", section: "bootstrap-version", title: "启动配置版本", aliases: "qdpzbb 启动版本 启动更新时间 bootstrap" },
+  { route: "systemBootstrap", section: "desktop-updater", title: "桌面自动更新", aliases: "zmzdgx PC更新 PC自动更新 启动检查 Feed updater" },
+  { route: "systemDiscover", section: "discover-source", title: "发现页来源", aliases: "fxyly 发现页加载地址 发现页地址 本地模板 USE_LOCAL_FILE" },
+  { route: "systemFeedbackForm", section: "feedback-types", title: "反馈类型", aliases: "fklx 反馈分类 反馈类型提示" },
+  { route: "systemFeedbackForm", section: "feedback-limits", title: "反馈提交限制", aliases: "fktjxz 反馈字数 描述字数上限 反馈图片数量 单张图片大小" },
+  { route: "systemGateway", section: "gateway-sign", title: "网关签名", aliases: "wgqm 签名密钥 签名算法 gatewaySign" },
+  { route: "systemGateway", section: "gateway-endpoints", title: "音源端点入口", aliases: "yydd 音源端点 网关端点" },
+  { route: "h5ApiProxy", section: "proxy-status", title: "H5 请求代理状态", aliases: "qqdlzt H5代理开关" },
+  { route: "h5ApiProxy", section: "proxy-rules", title: "业务来源与接口规则", aliases: "ywlyjk H5 鉴权 业务域名 允许来源 接口白名单 proxy origin" },
+  { route: "encryption", section: "plaintext-paths", title: "明文路径", aliases: "mwlj 明文白名单 明文接口 通配路径 plaintextPaths x-pm-random" },
+  { route: "dynamicConfig", section: "dynamic-entries", title: "动态配置列表", aliases: "dtpzlb 配置ID 键值 可信原生动作来源 trusted_action_origins gain_method" },
+] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
+
+export type AdminSearchResult = {
+  key: string;
+  routeKey: AdminRouteKey;
+  title: string;
+  breadcrumb: string;
+  path: string;
+  section?: string;
+  aliases: string;
+};
+
+const searchIndex = ADMIN_ROUTES.flatMap<AdminSearchResult>((route) => {
+  const breadcrumb = [route.groupTitle, route.subGroupTitle].filter(Boolean).join(" / ");
+  return [
+    { key: route.key, routeKey: route.key, title: route.title, breadcrumb, path: route.path,
+      aliases: `${initials[route.key]} ${route.key} ${route.path}` },
+    ...configTargets.filter((target) => target.route === route.key).map((target) => ({
+      key: `${route.key}:${target.section}`, routeKey: route.key, title: target.title,
+      breadcrumb: [breadcrumb, route.title].filter(Boolean).join(" / "), path: route.path,
+      section: target.section, aliases: target.aliases,
+    })),
+  ];
+});
+
+export function searchAdminWorkspace(query: string): AdminSearchResult[] {
+  const normalized = query.trim().normalize("NFKC").toLowerCase();
+  if (!normalized) return searchIndex.filter((item) => !item.section);
+
+  const terms = normalized.split(/\s+/);
+  return searchIndex.map((item) => {
+    const title = item.title.toLowerCase();
+    const aliases = item.aliases.toLowerCase();
+    const haystack = `${title} ${aliases} ${item.breadcrumb.toLowerCase()}`;
+    const score = !terms.every((term) => haystack.includes(term)) ? 0
+      : title === normalized || aliases.split(/\s+/).includes(normalized) ? 4
+      : title.startsWith(normalized) ? 3
+      : title.includes(normalized) ? 2
+      : 1;
+    return { item, score };
+  }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).map(({ item }) => item);
+}

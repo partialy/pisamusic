@@ -64,8 +64,10 @@
     link.href = destination();
     location.replace(link.href);
   });
+  const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+
   async function request(path, init) {
-    const response = await fetch(path, {...init, credentials:"same-origin", cache:"no-store", signal:controller.signal});
+    const response = await fetch(apiUrl(path), {...init, credentials:"same-origin", cache:"no-store", signal:controller.signal});
     const body = await response.json();
     if (!response.ok || !body.success) throw new Error("分享链接暂不可用");
     return body.data;
@@ -78,7 +80,7 @@
       if (!config.valid) throw new Error("分享链接已失效");
       validCode = code;
       document.getElementById("title").textContent = config.appName || "Pisa Music";
-      if (config.iconUrl) document.getElementById("icon").src = config.iconUrl;
+      if (config.iconUrl) document.getElementById("icon").src = apiUrl(config.iconUrl);
       let result;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {

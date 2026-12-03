@@ -1,13 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Avatar,
   Button,
-  Card,
   DatePicker,
   Image,
   Input,
   Select,
-  Space,
   Table,
   Tag,
   Tooltip,
@@ -15,19 +13,28 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
-  ClearOutlined,
   EyeOutlined,
-  ReloadOutlined,
   SearchOutlined,
   SoundOutlined,
   UserOutlined,
 } from "@ant-design/icons";
+import dayjs from "dayjs";
 import type { AdminRoomHistoryListItem } from "../../api/listenTogetherAdmin";
-import { adminCardClasses } from "../../constants/theme";
-import { formatDurationHuman, formatSeconds, formatTimestampFull } from "../../utils/date";
+import {
+  formatDurationHuman,
+  formatSeconds,
+  formatTimestampFull,
+} from "../../utils/date";
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
+
+type HistoryFilterPayload = {
+  keyword?: string;
+  endReason?: string;
+  startFrom?: number;
+  startTo?: number;
+};
 
 type Props = {
   items: AdminRoomHistoryListItem[];
@@ -39,21 +46,15 @@ type Props = {
   startFrom?: number;
   startTo?: number;
   loading: boolean;
-  onFilterChange: (filter: {
-    keyword?: string;
-    endReason?: string;
-    startFrom?: number;
-    startTo?: number;
-  }) => void;
+  onFilterChange: (filter: HistoryFilterPayload) => void;
   onPageChange: (offset: number) => void;
-  onRefresh: () => void;
   onViewDetail: (room: AdminRoomHistoryListItem) => void;
 };
 
 const END_REASON_MAP: Record<string, { label: string; color: string }> = {
   empty: { label: "全员离开", color: "default" },
-  host_left: { label: "房主离开", color: "orange" },
-  admin_dissolved: { label: "管理员安全解散", color: "red" },
+  host_left: { label: "房主离开", color: "warning" },
+  admin_dissolved: { label: "管理员安全解散", color: "error" },
   server_restart: { label: "服务重启回收", color: "blue" },
   timeout: { label: "超时自动归档", color: "volcano" },
 };
@@ -65,26 +66,46 @@ export default function HistoryRoomTable({
   limit,
   keyword,
   endReason,
-  startFrom: _startFrom,
-  startTo: _startTo,
+  startFrom,
+  startTo,
   loading,
   onFilterChange,
   onPageChange,
-  onRefresh,
   onViewDetail,
 }: Props) {
   const [localKeyword, setLocalKeyword] = useState(keyword);
   const [localEndReason, setLocalEndReason] = useState(endReason);
-  const [dateRange, setDateRange] = useState<[any, any] | null>(null);
+  const [dateRange, setDateRange] = useState<
+    [dayjs.Dayjs, dayjs.Dayjs] | null
+  >(() =>
+    startFrom && startTo ? [dayjs(startFrom), dayjs(startTo)] : null,
+  );
 
-  const handleSearch = () => {
-    const sFrom = dateRange && dateRange[0] ? dateRange[0].valueOf() : undefined;
-    const sTo = dateRange && dateRange[1] ? dateRange[1].valueOf() : undefined;
+  useEffect(() => {
+    setLocalKeyword(keyword);
+    setLocalEndReason(endReason);
+    setDateRange(
+      startFrom && startTo ? [dayjs(startFrom), dayjs(startTo)] : null,
+    );
+  }, [endReason, keyword, startFrom, startTo]);
+
+  const applyFilter = (overrides?: {
+    keyword?: string;
+    endReason?: string;
+    range?: [dayjs.Dayjs, dayjs.Dayjs] | null;
+  }) => {
+    const nextKw =
+      overrides?.keyword !== undefined ? overrides.keyword : localKeyword;
+    const nextReason =
+      overrides?.endReason !== undefined ? overrides.endReason : localEndReason;
+    const nextRange =
+      overrides?.range !== undefined ? overrides.range : dateRange;
+
     onFilterChange({
-      keyword: localKeyword.trim() || undefined,
-      endReason: localEndReason || undefined,
-      startFrom: sFrom,
-      startTo: sTo,
+      keyword: nextKw.trim() || undefined,
+      endReason: nextReason || undefined,
+      startFrom: nextRange?.[0]?.valueOf(),
+      startTo: nextRange?.[1]?.valueOf(),
     });
   };
 
@@ -95,23 +116,32 @@ export default function HistoryRoomTable({
     onFilterChange({});
   };
 
+  const hasCustomFilter = Boolean(keyword || endReason || startFrom || startTo);
+
   const columns: ColumnsType<AdminRoomHistoryListItem> = [
     {
       title: "房间记录",
       key: "roomInfo",
-      width: 200,
+      width: 210,
       render: (_, r) => (
-        <div>
-          <div className="font-semibold text-sm text-slate-800">{r.roomName}</div>
+        <div className="min-w-0">
+          <Text strong ellipsis className="block max-w-[186px]" title={r.roomName}>
+            {r.roomName}
+          </Text>
           <div className="flex items-center gap-1.5 mt-1">
-            <Tag color="blue" className="!mr-0">房号</Tag>
-            <Text copyable={{ text: r.roomId }} className="font-mono text-xs">
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+              房号
+            </Tag>
+            <Text copyable={{ text: r.roomId }} className="pisa-mono">
               {r.roomId}
             </Text>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            <Text copyable={{ text: r.recordId }} className="text-[11px] text-slate-400">
-              ID: {r.recordId.slice(0, 8)}...
+          <div className="mt-0.5">
+            <Text
+              copyable={{ text: r.recordId }}
+              className="pisa-mono pisa-text-tertiary"
+            >
+              {r.recordId.slice(0, 8)}…
             </Text>
           </div>
         </div>
@@ -120,38 +150,43 @@ export default function HistoryRoomTable({
     {
       title: "房主",
       key: "host",
-      width: 155,
+      width: 160,
       render: (_, r) => {
         const host = r.finalHost || r.initialHost;
-        const changed = r.finalHost && r.initialHost && r.finalHost.userId !== r.initialHost.userId;
+        const displayName = host.nickname || host.username || "匿名";
+        const changed =
+          r.finalHost &&
+          r.initialHost &&
+          r.finalHost.userId !== r.initialHost.userId;
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Avatar
               src={host.avatarUrl}
               icon={<UserOutlined />}
-              size={36}
+              size={34}
               className="shrink-0"
+              style={{ border: "1px solid var(--pisa-page-line)" }}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1">
                 <span
-                  className="font-medium text-xs truncate max-w-[68px]"
-                  title={host.nickname || host.username || "匿名"}
+                  className="font-medium text-xs pisa-text-primary truncate max-w-[76px]"
+                  title={displayName}
                 >
-                  {host.nickname || host.username || "匿名"}
+                  {displayName}
                 </span>
                 <Text
                   copyable={{
                     text: host.userId,
-                    tooltips: ["复制房主ID", "已复制"],
+                    tooltips: ["复制房主 ID", "已复制"],
                   }}
                 />
               </div>
-              {changed && (
-                <Tag color="cyan" className="!mr-0 mt-0.5 text-[10px]">
+              {changed ? (
+                <Tag color="cyan" style={{ marginInlineEnd: 0, marginTop: 2 }}>
                   曾转让
                 </Tag>
-              )}
+              ) : null}
             </div>
           </div>
         );
@@ -160,38 +195,57 @@ export default function HistoryRoomTable({
     {
       title: "结束时曲目",
       key: "song",
-      minWidth: 220,
+      minWidth: 230,
       render: (_, r) => {
         if (!r.lastSong) {
-          return <Text type="secondary">无曲目记录</Text>;
+          return <span className="text-xs pisa-text-tertiary">无曲目记录</span>;
         }
         return (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             {r.lastSong.cover ? (
               <Image
                 src={r.lastSong.cover.replace("{size}", "120")}
                 width={40}
                 height={40}
-                className="rounded object-cover shrink-0"
+                className="rounded-md object-cover shrink-0"
+                style={{ border: "1px solid var(--pisa-page-line)" }}
                 fallback="/static/account-avatars/default.jpg"
               />
             ) : (
-              <div className="w-10 h-10 rounded bg-slate-100 flex items-center justify-center shrink-0">
-                <SoundOutlined className="text-slate-400" />
+              <div
+                className="w-10 h-10 rounded-md flex items-center justify-center shrink-0"
+                style={{
+                  background: "var(--pisa-page-subtle)",
+                  border: "1px solid var(--pisa-page-line)",
+                }}
+              >
+                <SoundOutlined className="pisa-text-tertiary" />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Text strong className="text-xs truncate max-w-[130px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Text
+                  strong
+                  ellipsis
+                  className="text-xs max-w-[138px]"
+                  title={r.lastSong.name}
+                >
                   {r.lastSong.name}
                 </Text>
-                <Tag color="geekblue" className="!mr-0 text-[10px]">
+                <Tag
+                  color="geekblue"
+                  className="pisa-mono"
+                  style={{ marginInlineEnd: 0 }}
+                >
                   {r.lastSong.source.toUpperCase()}
                 </Tag>
               </div>
-              <div className="text-xs text-slate-500 mt-0.5">{r.lastSong.singer}</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                {formatSeconds(r.finalPosition)} / {formatSeconds(r.lastSong.duration)}
+              <div className="text-xs pisa-text-secondary mt-0.5 truncate">
+                {r.lastSong.singer}
+              </div>
+              <div className="pisa-mono pisa-text-tertiary mt-0.5">
+                {formatSeconds(r.finalPosition)} /{" "}
+                {formatSeconds(r.lastSong.duration)}
               </div>
             </div>
           </div>
@@ -201,17 +255,17 @@ export default function HistoryRoomTable({
     {
       title: "统计指标",
       key: "stats",
-      width: 170,
+      width: 176,
       render: (_, r) => (
-        <div className="text-xs">
+        <div className="text-xs leading-5 pisa-text-secondary">
           <div>
-            最高峰值: <b>{r.peakPeople}</b> 人
+            峰值：<span className="pisa-mono font-semibold pisa-text-primary">{r.peakPeople}</span> 人
           </div>
-          <div className="mt-0.5">
-            累计入房: <b>{r.totalJoinCount}</b> 人次
+          <div>
+            累计入房：<span className="pisa-mono font-semibold pisa-text-primary">{r.totalJoinCount}</span> 人次
           </div>
-          <div className="mt-0.5">
-            独立访客: <b>{r.uniquePeople}</b> 人
+          <div>
+            独立访客：<span className="pisa-mono font-semibold pisa-text-primary">{r.uniquePeople}</span> 人
           </div>
         </div>
       ),
@@ -219,18 +273,23 @@ export default function HistoryRoomTable({
     {
       title: "结束原因",
       key: "endReason",
-      width: 150,
+      width: 156,
       render: (_, r) => {
-        if (!r.endReason) return <Tag>活跃中</Tag>;
-        const conf = END_REASON_MAP[r.endReason] ?? { label: r.endReason, color: "default" };
+        if (!r.endReason) return <Tag style={{ marginInlineEnd: 0 }}>活跃中</Tag>;
+        const conf = END_REASON_MAP[r.endReason] ?? {
+          label: r.endReason,
+          color: "default",
+        };
         return (
-          <div>
-            <Tag color={conf.color}>{conf.label}</Tag>
-            {r.endedByAdmin && (
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                操作人: {r.endedByAdmin}
+          <div className="space-y-0.5">
+            <Tag color={conf.color} style={{ marginInlineEnd: 0 }}>
+              {conf.label}
+            </Tag>
+            {r.endedByAdmin ? (
+              <div className="text-xs pisa-text-tertiary truncate">
+                操作人：{r.endedByAdmin}
               </div>
-            )}
+            ) : null}
           </div>
         );
       },
@@ -238,16 +297,17 @@ export default function HistoryRoomTable({
     {
       title: "持续与结束时间",
       key: "time",
-      width: 180,
+      width: 192,
       render: (_, r) => (
-        <div className="text-xs">
-          <div>
-            <Text type="secondary">持续: </Text>
-            <Tag color="blue">{formatDurationHuman(r.durationMs)}</Tag>
+        <div className="space-y-1">
+          <div className="text-xs">
+            <span className="pisa-text-tertiary">持续：</span>
+            <Tag color="blue" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
+              {formatDurationHuman(r.durationMs)}
+            </Tag>
           </div>
-          <div className="mt-1">
-            <Text type="secondary">结束: </Text>
-            {r.endedAt ? formatTimestampFull(r.endedAt) : "-"}
+          <div className="pisa-mono pisa-text-tertiary">
+            结束：{r.endedAt ? formatTimestampFull(r.endedAt) : "-"}
           </div>
         </div>
       ),
@@ -257,12 +317,13 @@ export default function HistoryRoomTable({
       key: "action",
       width: 72,
       fixed: "right",
-      align: "center",
+      align: "right",
       render: (_, r) => (
         <Tooltip title="查看历史房间详情">
           <Button
             type="link"
             size="small"
+            aria-label="查看历史房间详情"
             icon={<EyeOutlined />}
             onClick={() => onViewDetail(r)}
           />
@@ -272,50 +333,61 @@ export default function HistoryRoomTable({
   ];
 
   return (
-    <Card bordered={false} className={adminCardClasses}>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Space wrap>
+    <>
+      <div className="pisa-toolbar">
+        <div className="pisa-toolbar-filters">
           <Input
             placeholder="搜索房号 / 房间名 / 房主"
             value={localKeyword}
             onChange={(e) => setLocalKeyword(e.target.value)}
-            onPressEnter={handleSearch}
-            prefix={<SearchOutlined className="text-slate-400" />}
-            className="w-56"
+            onPressEnter={() => applyFilter()}
+            prefix={<SearchOutlined className="pisa-text-tertiary" />}
+            style={{ width: 224 }}
             allowClear
+            onClear={() => {
+              setLocalKeyword("");
+              applyFilter({ keyword: "" });
+            }}
           />
           <Select
-            placeholder="结束原因"
+            aria-label="结束原因筛选"
+            placeholder="全部结束原因"
             value={localEndReason || undefined}
-            onChange={setLocalEndReason}
-            className="w-40"
+            onChange={(val) => {
+              const next = val ?? "";
+              setLocalEndReason(next);
+              applyFilter({ endReason: next });
+            }}
+            style={{ width: 148 }}
             allowClear
             options={[
-              { label: "全部原因", value: "" },
-              { label: "全员离开 (empty)", value: "empty" },
-              { label: "房主离开 (host_left)", value: "host_left" },
-              { label: "管理员安全解散 (admin_dissolved)", value: "admin_dissolved" },
-              { label: "服务重启回收 (server_restart)", value: "server_restart" },
-              { label: "超时结束 (timeout)", value: "timeout" },
+              { label: "全员离开", value: "empty" },
+              { label: "房主离开", value: "host_left" },
+              { label: "管理员安全解散", value: "admin_dissolved" },
+              { label: "服务重启回收", value: "server_restart" },
+              { label: "超时自动归档", value: "timeout" },
             ]}
           />
           <RangePicker
             value={dateRange}
-            onChange={(dates) => setDateRange(dates as [any, any])}
+            onChange={(dates) => {
+              const nextRange =
+                dates && dates[0] && dates[1]
+                  ? ([dates[0], dates[1]] as [dayjs.Dayjs, dayjs.Dayjs])
+                  : null;
+              setDateRange(nextRange);
+              applyFilter({ range: nextRange });
+            }}
             showTime
             placeholder={["创建起始时间", "创建截止时间"]}
-            className="w-80"
           />
-          <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
+          <Button type="primary" onClick={() => applyFilter()}>
             查询
           </Button>
-          <Button icon={<ClearOutlined />} onClick={handleReset}>
-            重置
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
-            刷新
-          </Button>
-        </Space>
+          {hasCustomFilter ? (
+            <Button onClick={handleReset}>重置</Button>
+          ) : null}
+        </div>
       </div>
 
       <Table
@@ -324,7 +396,7 @@ export default function HistoryRoomTable({
         rowKey="recordId"
         size="middle"
         bordered
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1160 }}
         loading={loading}
         pagination={{
           current: Math.floor(offset / limit) + 1,
@@ -335,6 +407,6 @@ export default function HistoryRoomTable({
           showSizeChanger: false,
         }}
       />
-    </Card>
+    </>
   );
 }

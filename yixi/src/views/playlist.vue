@@ -119,7 +119,9 @@ const PAGE_SIZE = 30;
 
 const runtimeConfig = useRuntimeConfigStore();
 const sourceOptions = computed<SelectOption[]>(() => [
-  { label: "KG", value: "kg" }, { label: "WY", value: "wy" },
+  ...(["kg", "wy"] as const)
+    .filter(source => runtimeConfig.can(source, "playlistCategories"))
+    .map(source => ({ label: source.toUpperCase(), value: source })),
   ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && (runtimeConfig.can(source, "playlistRecommended") || (source === "qq" && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")))).map(source => ({ label: getSourceTagLabel(source), value: source })),
 ]);
 

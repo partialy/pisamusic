@@ -124,7 +124,8 @@
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
 - `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.11.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。
-- 主播放页和通用迷你播放器的播放按钮统一由 `PlaybackButtonStateRenderer` 根据 `playbackState + isPlaying` 渲染；Media3 处于 `STATE_BUFFERING` 时显示 `ic_loading_loop_24` 并由代码做 1.5 秒无限旋转，离开缓冲态或页面销毁时必须取消动画并恢复播放/暂停图标。
+- 主播放页和通用迷你播放器的播放按钮统一由 `PlaybackButtonStateRenderer` 根据 `playbackState + isPlaying` 渲染。`STATE_BUFFERING` 显示 `ic_loading_loop_24` 并以 1.5 秒为一圈持续旋转，离开缓冲态或销毁时取消旋转。首次绑定与退出缓冲显示当前状态对应的静态图标，播放与暂停直接互切时播放形变动画。
+- 主播放页播放键使用 `bg_play_pause_circle.xml` 的半透明径向渐变、细边与圆形按压波纹，配白色图标。径向渐变在缓冲按钮旋转时保持圆底观感稳定。
 - `PlayerEngine` 默认使用 Media3 原生音频渲染器；只有宽声场处理确实启用时才接入 `AudioEffectsRenderersFactory`，音频渲染异常时应回退到原生渲染器并对当前歌曲重试一次。
 - `MediaItemFactory` 创建延迟解析的 `MediaItem`。
 - `PlayUrlGetter` 负责 KG / WY / KW / LOCAL 播放地址解析和音质降级。
@@ -202,7 +203,7 @@
 - 一起听支持 `CLOUD`（`source=cloud`、`id/urlParam=UUID`）创建房间、共享队列、切歌、播放/暂停、进度同步与结束续播；仅拒绝 LOCAL。房间及队列只传稳定元数据、空 `url`，接收设备通过 `MusicController.playLatest` → `MediaItemFactory` → `CloudMusicRepository` 临播放签发自己的 URL，不共享或持久化签名地址。非房间播放拖动进度直接 Seek，不经过一起听协议检查。
 - KG / WY 已登录且本地存在对应 Cookie 时，非播放 URL 的数据接口（搜索、推荐、歌单、歌词等）必须优先走 `KugouCookieRepository` / `WyCookieRepository` 的 Cookie 请求，失败后回退匿名 Retrofit；唯一例外是 KG `search/suggest` 搜索提示词，为保证输入变化时能取消底层 OkHttp Call，固定使用匿名 Retrofit `suspend` 接口。播放和下载 URL 仍只走Server 统一取链代理，不带 Cookie。
 - 音源运行时以 `bootstrap.musicSources` 为准，读取启用、试运行、能力和逐源地址。旧 Server 缺该字段时继续读取 `bootstrap.endpoints.msBaseUrl` 和 `bootstrap.musicService.enabledSources`。地址和开关随启动快照缓存，PM 共用网关签名与 `res-dec=1`，保留地址路径前缀。
-- PM 搜索、推荐、播放、歌曲操作与下载队列统一查询 `MusicSourceRuntime`。停用后保留已存歌曲和队列条目，在线操作按新能力重新校验。已受理的下载继续用已配置的取链路由。试运行标记独立于功能能力。仅开启该音源的试运行时显示 `音源字母 试运行文案`，`trialLabel` 可按源覆盖。`MusicSourceRuntime.can(..., MusicCapability.DOWNLOAD)` 同时受 `bootstrap.userPermissions.downloadEnabled` 约束：为 `false` 时覆盖所有音源（含 `CLOUD` 网盘），即使音源配置已开启下载也一律隐藏；账号登录、切换或退出时通过 `App.kt` 监听 `AccountSessionStore.onLibraryAccountChanged` 自动调用 `ConfigManager.refreshUserPermissionsInBackground()` 请求 `/api/config/user-permissions` 即时刷新权限与音源能力，无需重启 App。
+- PM 搜索、推荐、播放、歌曲操作与下载队列统一查询 `MusicSourceRuntime`。客户端本地内置各音源固有能力表，不再根据后端 `capabilities` 数组限制搜索、播放、歌词、收藏、歌单、歌单分享、QQ 登录等非下载能力，后端仅控制**启用**（`enabled`）、**试运行**（`trial` / `trialLabel`）与**下载**（`download`）。停用后保留已存歌曲和队列条目，在线操作按新状态重新校验。已受理的下载继续用已配置的取链路由。试运行标记独立于功能能力。仅开启该音源的试运行时显示 `音源字母 试运行文案`，`trialLabel` 可按源覆盖。`MusicSourceRuntime.can(..., MusicCapability.DOWNLOAD)` 同时受 `bootstrap.userPermissions.downloadEnabled` 约束：为 `false` 时覆盖所有音源（含 `CLOUD` 网盘），即使音源配置已开启下载也一律隐藏；账号登录、切换或退出时通过 `App.kt` 监听 `AccountSessionStore.onLibraryAccountChanged` 自动调用 `ConfigManager.refreshUserPermissionsInBackground()` 请求 `/api/config/user-permissions` 即时刷新权限与音源能力，无需重启 App。`ShareDetailActivity` 已适配全在线歌单源的标签与收藏动作。
 - 主搜索的单曲和歌单统一每页 20 条；旧酷我搜索固定每页 10 条，PM 每次读取连续两页，任一页失败可重试同一批。云盘独立搜索同样每页 20 条。
 - 播放和下载的选档、默认音质选择及下载记录名称优先读启动配置 `musicSources.qualities`。取链和历史任务继续使用稳定键，旧 Server 未下发目录时使用本地兼容档位。试听档可选播放。后台修改显示名称时保留音质键，修改取值后新选档使用新键，历史下载仍可按原键恢复。QQ 使用后端目录中的首档作为默认档，目录有多个档位且能力已开启时可选档。可播放、下载上游补录的档位，未定义降档排序的档位只尝试原取值。
 - 酷我沿用 `SongType.KW` 和旧歌曲 ID。搜索选择器按配置分别显示 W（旧搜索）和 WN（music-service 搜索）。W 使用原搜索接口，WN 使用 music-service 搜索接口。两个入口的歌曲均由 WN 提供播放与下载地址。酷我封面取 `cover`；显示时按大小改写酷我 CDN 的 `/wmvpic/{尺寸}/` 路径段，保留原始地址和无封面占位。QQ 使用 `SongType.QQ` 和 MID，试运行播放使用普通档。
@@ -449,7 +450,7 @@
 ## P3 账号歌单封面上传（2026-11-15）
 
 - `pm_local_music.db` V16 仅新增 `playlist_cover_edits`，以账号/歌单复合键外联 V15 父表，保存私有编辑代次、预期封面、fallback、上传会话与资源标识、状态、尝试次数和真实文档时钟；不持久化七牛 token。未登录编辑保留本地图，不把旧账号任务转给新账号。
-- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再使用无账号鉴权头的资源 client 按 Server 受控 key/token 七牛直传；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 5MiB/3200 万像素，最长边 1024 缩放后重新编码 JPEG 去除 EXIF；先保存本机，再异步上传。
+- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再用无账号鉴权头的资源 client 按 Server 受控凭证直传七牛或 R2；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 5MiB/3200 万像素，最长边 1024 缩放后重新编码 JPEG 去除 EXIF；先保存本机，再异步上传。
 - `PlaylistCoverWork` 使用联网约束和指数退避，启动/账号切换恢复当前账号任务；未关联资料导入的统一入口在事务提交后主动唤醒队列，保证晚于启动任务排空的手动导入也会上传。每条任务最多五次自动尝试。token/上传/complete 都在 DB 事务外；READY 可在重启后继续建立引用。最终同事务复核代次和当前封面、写入资源/URL/outbox，再刷新 manager；删除、恢复默认、切模板、歌曲自动封面或真正远端改封面使迟到结果失效。
 - 封面引用补写、重传与 seed 沿用最近真实整项编辑时钟，不用上传完成时间制造新编辑；同代次后续改名/简介更新该时钟，引用时重新读取最新元信息。编辑页只改名称/简介时沿用后台已完成的新封面，不能将打开页面时的旧本地图重新排队。同设备空 cover 快照回声保留当前代次本机 fallback；其他设备实际清空仍生效。
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
@@ -459,10 +460,12 @@
 
 ## 意见反馈（2026-11-29 重构）
 
-- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。`FeedbackActivity` 上报 `/api/feedback/v2`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
+- 图片通过 `/api/feedback/uploads` 获取对象存储凭证，上传后由 `/api/feedback/v3` 绑定图片会话。头像、账号歌单封面与云盘投稿申领上传凭证时携带 `uploadProtocol=2`，客户端按返回的 POST、PUT 或分片协议处理；云盘音频分片从 Content URI 读取区间。见[对象存储协议](../server/apidoc/storage/overview.md)。
+
+- 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
-- 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；关闭不标已读），点「查看」跳记录页并标记已读；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
+- 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；弹窗一弹出即异步调用已读接口，后续冷启动不再弹窗，当前会话保留红点直到进入记录页再清空），点「查看」清红点并跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 
 ## 侧栏动态菜单与网页容器（2026-11-24）
 
@@ -509,16 +512,15 @@
 
 - QQ 歌词独立请求 Music Service /api/v1/lib/song/lyric/qq，由 QQLyricParser 将分轨 QRC 转为现有 YRC/LRC 与副歌词，QQ 缓存以 network_music_service_qq_v2 标识；旧合并歌词仅保守保留主轨，404/501 时回退旧接口，非 QQ 的取数与缓存保持原逻辑。下载逐字用 YRC，逐行及内嵌用标准 LRC。
 
-## 本地歌曲手动歌词匹配（2026-12-01）
+## 本地歌曲手动歌词匹配（2026-12-03 更新）
 
-- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。`LocalLyricMatchActivity` 按已启用且具备搜索与取词实现的音源分组，每源首页最多三首，固定三列预览；点击有效候选经确认后保存。
-- `SongSearchRepository` 复用普通搜索单页路由，匹配预览不翻页、不补封面、不取播放地址；`LocalLyricMatchViewModel` 搜索/取词并发分别为 3/6，各项超时 15 秒，使用任务代次隔离重搜、重试与切歌。
+- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。已移除旧全屏 `LocalLyricMatchActivity`，改为在 `PlayerActivity` 直接弹出 `LocalLyricMatchBottomSheet`：顶栏左侧「匹配歌词」、右侧复用 `layout_search_source_dropdown.xml` 的音源下拉选择器（默认 `KG`，列出 `SongSearchRepository.lyricSources()` 全部支持源）、直接铺在 Sheet 上的关键词搜索框与搜索按钮。
+- 每次只按当前选中音源懒加载前 3 条候选并并发拉取歌词（15 秒超时），同一关键词按音源做内存缓存；仅展示成功解析出有效歌词的候选（1~3 张），通过 `LyricMatchCardDeckView` 实现 iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动切换（浅色/深色主蓝淡渐变实心卡片、3 卡默认第 1 候选居中、2 卡隐藏左侧、滑出/未入卡线性 30% 透明过渡、封面+歌名+缩放按钮+歌手+时长/模式、5 行歌词预览、底部无边框磨砂「使用此歌词」按钮及胶囊指示点），点击右上角 `ic_scale_max_24` 按钮后卡片以线性动画扩展覆盖搜索框至指示点区域（按钮切换为主蓝色 `ic_scale_min_24`），禁用左右滑动并支持滚动查看带开始时间（`mm:ss`）的全部歌词，点击经 `PmMinimalDialog` 确认后保存。搜索无结果、网络异常或全部候选解析失败时展示居中单卡（`img_lyric_match_empty.webp` +「内容走丢了，看看其他源吧~」）。
 - `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
 - `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
-- 验证：合并前 Kotlin 编译通过，独立 JUnit 歌词匹配及解析回归 21/21 通过；真实网络并发、SQLite 迁移、真机 UI 尚待验收。
 
 ## 多音源歌曲分享与一起听（2026-12-01）
 
 - `MusicSourceRuntime.canShareSong()` 以已实现在线音源、有效 ID、整体启用及在线模式判断单曲分享，不再依赖 SHARE 或试运行标记；歌单分享继续沿用原规则。`ShareRepository` 同样校验源，空歌名/歌手采用中文占位。Spotify 尚无取链实现，不纳入。
 - `ListenTogetherModels` 支持 13 个已实现在线源（含 cloud），严格恢复 canonical source，拒绝 LOCAL/未知源；普通本地可播状态和已有取链权限不变。咪咕仅保留白名单 `musicServiceExtra`，不发送本地路径或实际播放地址；房间和队列各设备独立取链。与 Server/Yixi 同步升级。
-- 音质仅下载标签仅次级色文字居中；歌词匹配页去掉目标歌曲展示，搜索区底部间距 8dp、白字按钮，内部目标身份校验不变。
+- 音质仅下载标签仅次级色文字居中。

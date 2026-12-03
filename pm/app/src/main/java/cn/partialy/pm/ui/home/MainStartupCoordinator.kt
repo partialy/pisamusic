@@ -202,8 +202,14 @@ class MainStartupCoordinator(
         skipStartupNotices: Boolean,
         canShowDirectMessages: () -> Boolean = { true },
     ) {
-        // 未读回复只按当前登录账号下发，未登录时服务端返回 0，这里同步清空红点
-        FeedbackUnreadStore.update(snapshot.unreadFeedbackReplies?.total ?: 0)
+        // 未读回复只按当前登录账号下发，未登录时同步清空红点；
+        // 当前会话已弹窗并自动标服务端已读时，若热刷新返回 0 则保持会话内红点，直到进入记录页再清
+        val serverUnreadTotal = snapshot.unreadFeedbackReplies?.total ?: 0
+        if (!AccountSessionStore.read(activity).loggedIn) {
+            FeedbackUnreadStore.clear()
+        } else if (serverUnreadTotal > 0 || !feedbackReplyCoordinator.hasPresentedInProcess()) {
+            FeedbackUnreadStore.update(serverUnreadTotal)
+        }
 
         if (snapshot.device.isCurrentlyLocked()) {
             if (!activity.isFinishing && !activity.isDestroyed) {
@@ -243,6 +249,8 @@ class MainStartupCoordinator(
                 if (!currentSession.loggedIn) return
                 if (refreshed.user.id != currentSession.user.id) {
                     SyncPrefs.clearAccountState(activity)
+                    FeedbackUnreadStore.clear()
+                    feedbackReplyCoordinator.reset()
                 }
                 AccountSessionStore.save(activity, refreshed)
             }
@@ -251,6 +259,8 @@ class MainStartupCoordinator(
                 if (currentSession.loggedIn) {
                     SyncPrefs.clearAccountState(activity)
                     AccountSessionStore.clear(activity)
+                    FeedbackUnreadStore.clear()
+                    feedbackReplyCoordinator.reset()
                 }
             }
         }

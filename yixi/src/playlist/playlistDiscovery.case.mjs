@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canMusicSource } from "../musicQuality/musicSourceRuntime.ts";
 test("category scope and independent recommendations", () => {
- const cfg = { enabled: true, capabilities: ["playlistCategories", "playlistCategory", "playlistRecommended", "playlistTracks"] };
- const bootstrap = { musicSources: { sources: Object.fromEntries(["kg","wy","qq","kw","soda"].map(s=>[s,cfg])) } };
+ const cfg = { enabled: true, capabilities: [] };
+ const bootstrap = {
+  endpoints: { msBaseUrl: "https://gateway.partialy.cn/music-service/" },
+  musicSources: { sources: Object.fromEntries(["kg","wy","qq","kw","soda"].map(s=>[s,cfg])) },
+ };
  for (const source of ["kg","wy","qq"]) {
   assert.ok(canMusicSource(source,"playlistCategories",bootstrap));
   assert.ok(canMusicSource(source,"playlistCategory",bootstrap));

@@ -33,7 +33,7 @@ export async function createUserUploadSession(
     type: "user",
     userId: user.id,
     snapshot: { userId: user.id, username: user.username, email: user.email },
-  });
+  }, "user:" + user.id);
 }
 
 export async function checkUserTrackOwnership(uuid: string, userId: string): Promise<void> {
@@ -42,11 +42,9 @@ export async function checkUserTrackOwnership(uuid: string, userId: string): Pro
     throw new Error("网盘音乐曲目不存在");
   }
   const audioAsset = track.assets.find((item) => item.kind === "audio" && item.deletedAt === null);
-  if (audioAsset) {
-    const file = await readFileRecordById(audioAsset.fileRecordId);
-    if (file && file.ownerType === "user" && file.ownerUserId && file.ownerUserId !== userId) {
-      throw new Error("无权操作此曲目");
-    }
+  const file = audioAsset ? await readFileRecordById(audioAsset.fileRecordId) : null;
+  if (!file || file.ownerType !== "user" || file.ownerUserId !== userId || track.status === "deleting") {
+    throw new Error("无权操作此曲目");
   }
 }
 
@@ -56,7 +54,7 @@ export async function reserveUserAsset(
   user: { id: string; username: string; email: string },
 ): Promise<CloudMusicAssetUploadTicket> {
   await checkUserTrackOwnership(uuid, user.id);
-  const ticket = await reserveAsset(uuid, input);
+  const ticket = await reserveAsset(uuid, input, "user:" + user.id);
   return ticket;
 }
 

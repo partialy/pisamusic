@@ -1,7 +1,4 @@
-import { Button, Descriptions, Modal, Tag, Typography } from "antd";
-import { FileTextOutlined } from "@ant-design/icons";
-import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
-import { ModalTitle } from "../ui/ModalTitle";
+import { Button, Drawer, Tag, Typography } from "antd";
 import type { FileRecordInfo } from "../../types/config";
 import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
 
@@ -22,7 +19,7 @@ function formatFileSize(size: number): string {
 
 function formatDate(ts: number | null): string {
   if (!ts) return "-";
-  return new Date(ts).toLocaleString();
+  return new Date(ts).toLocaleString("zh-CN", { hour12: false });
 }
 
 function referencesText(file: FileRecordInfo): string {
@@ -30,114 +27,148 @@ function referencesText(file: FileRecordInfo): string {
 }
 
 function statusTag(file: FileRecordInfo) {
-  if (file.status === "pending") return <Tag color="warning">待上传</Tag>;
-  if (file.status === "uploaded") return <Tag color="success">已上传</Tag>;
-  return <Tag color="default">已删除</Tag>;
+  if (file.status === "pending") return <Tag color="warning" style={{ marginInlineEnd: 0 }}>待上传</Tag>;
+  if (file.status === "uploaded") return <Tag color="success" style={{ marginInlineEnd: 0 }}>已上传</Tag>;
+  return <Tag color="default" style={{ marginInlineEnd: 0 }}>已删除</Tag>;
 }
 
 export default function FileRecordDetailModal({ file, onClose }: Props) {
+  const platformVersion = [file.platform, file.version].filter(Boolean).join(" / ") || "-";
+
   return (
-    <Modal
+    <Drawer
       open
-      centered
-      title={
-        <ModalTitle
-          icon={<FileTextOutlined className="text-blue-500" />}
-          title="文件记录详情"
-          idText={file.id}
-        />
-      }
-      width={MODAL_WIDTH.lg}
-      onCancel={onClose}
-      footer={[
-        <Button key="close" type="primary" onClick={onClose}>
-          关闭
-        </Button>,
-      ]}
+      title={`文件详情 · ${file.fileName || file.id}`}
+      width="min(440px, 92vw)"
+      onClose={onClose}
       destroyOnClose
+      extra={
+        <Button size="small" onClick={onClose}>
+          关闭
+        </Button>
+      }
     >
-      <div className={MODAL_BODY_SCROLL_CLASS}>
-        <Descriptions
-          bordered
-          size="small"
-          column={{ xxl: 3, xl: 3, lg: 2, md: 2, sm: 1, xs: 1 }}
-          className="bg-slate-50/50 rounded-xl overflow-hidden"
-        >
-          <Descriptions.Item label="记录 ID">
-            <Text copyable={{ text: file.id }} className="font-mono text-xs">
+      <div className="pisa-drawer-list">
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">记录 ID</span>
+          <span className="pisa-drawer-val">
+            <Text copyable={{ text: file.id }} className="pisa-mono">
               {file.id}
             </Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="文件名" span={2}>
-            <Text strong className="font-mono text-xs text-slate-800">
-              {file.fileName || "-"}
-            </Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="用途">
-            <Tag color="geekblue">{usageText(file)}</Tag>
-          </Descriptions.Item>
-          <Descriptions.Item label="平台 / 版本">
-            <span className="font-mono text-xs">
-              {[file.platform, file.version].filter(Boolean).join(" / ") || "-"}
-            </span>
-          </Descriptions.Item>
-          <Descriptions.Item label="资源类型">
-            <Tag color="cyan">{assetTypeText(file)}</Tag>
-          </Descriptions.Item>
-          <Descriptions.Item label="存储服务">
-            {file.provider || "qiniu"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Bucket 空间">
-            <Text className="font-mono text-xs">{file.bucket || "-"}</Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="文件状态">
-            {statusTag(file)}
-          </Descriptions.Item>
-          <Descriptions.Item label="MIME 类型">
-            <span className="font-mono text-xs">{file.mimeType || "-"}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="文件大小" span={2}>
-            <span className="font-mono text-xs font-bold">
-              {formatFileSize(file.fileSize)} ({file.fileSize || 0} bytes)
-            </span>
-          </Descriptions.Item>
-          <Descriptions.Item label="上传时间">
-            {formatDate(file.createdAt)}
-          </Descriptions.Item>
-          <Descriptions.Item label="删除时间" span={2}>
-            {formatDate(file.deletedAt)}
-          </Descriptions.Item>
-          <Descriptions.Item label="七牛对象 Key" span={3}>
-            <Text copyable={{ text: file.objectKey }} className="font-mono text-xs text-slate-700 break-all">
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">文件名</span>
+          <span className="pisa-drawer-val pisa-mono">{file.fileName || "-"}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">存储服务</span>
+          <span className="pisa-drawer-val">
+            <Tag color={file.provider === "r2" ? "orange" : "blue"} style={{ marginInlineEnd: 0 }}>
+              {file.provider === "r2" ? "Cloudflare R2" : "七牛"}
+            </Tag>
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">Bucket 空间</span>
+          <span className="pisa-drawer-val pisa-mono">{file.bucket || "-"}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">文件状态</span>
+          <span className="pisa-drawer-val">{statusTag(file)}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">用途</span>
+          <span className="pisa-drawer-val">
+            <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>{usageText(file)}</Tag>
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">资源类型</span>
+          <span className="pisa-drawer-val">
+            <Tag color="cyan" style={{ marginInlineEnd: 0 }}>{assetTypeText(file)}</Tag>
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">平台 / 版本</span>
+          <span className="pisa-drawer-val pisa-mono">{platformVersion}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">MIME 类型</span>
+          <span className="pisa-drawer-val pisa-mono">{file.mimeType || "-"}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">文件大小</span>
+          <span className="pisa-drawer-val pisa-mono">
+            {formatFileSize(file.fileSize)}（{file.fileSize || 0} bytes）
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">上传时间</span>
+          <span className="pisa-drawer-val pisa-mono">{formatDate(file.createdAt)}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">删除时间</span>
+          <span className="pisa-drawer-val pisa-mono">{formatDate(file.deletedAt)}</span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">对象路径</span>
+          <span className="pisa-drawer-val">
+            <Text copyable={{ text: file.objectKey }} className="pisa-mono">
               {file.objectKey || "-"}
             </Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="Hash / ETag" span={3}>
-            <Text copyable={{ text: file.hash }} className="font-mono text-xs text-slate-500 break-all">
-              {file.hash || "-"}
-            </Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="下载入口地址" span={3}>
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">Hash / ETag</span>
+          <span className="pisa-drawer-val">
+            {file.hash ? (
+              <Text copyable={{ text: file.hash }} className="pisa-mono">
+                {file.hash}
+              </Text>
+            ) : (
+              "-"
+            )}
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">下载入口地址</span>
+          <span className="pisa-drawer-val">
             {file.downloadUrl ? (
               <a
                 href={file.downloadUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-xs text-blue-600 hover:underline break-all"
+                className="pisa-mono underline"
+                style={{ color: "var(--pisa-shell-accent-text, #1677ff)" }}
               >
                 {file.downloadUrl}
               </a>
             ) : (
               "-"
             )}
-          </Descriptions.Item>
-          <Descriptions.Item label="当前关联引用" span={3}>
-            <span className="text-xs text-slate-700 break-all">
-              {referencesText(file)}
-            </span>
-          </Descriptions.Item>
-        </Descriptions>
+          </span>
+        </div>
+
+        <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">当前关联引用</span>
+          <span className="pisa-drawer-val">{referencesText(file)}</span>
+        </div>
       </div>
-    </Modal>
+    </Drawer>
   );
 }

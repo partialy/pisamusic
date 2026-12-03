@@ -47,7 +47,7 @@
             android:layout_margin="6dp"
             android:contentDescription="@string/home_cd_play_section"
             android:padding="3dp"
-            android:src="@drawable/ic_play_24"
+            android:src="@drawable/ic_play_anim_24"
             app:tint="@color/white" />
     </FrameLayout>
 

@@ -260,9 +260,9 @@
 
 - 游客播放配额提示：`GuestPlaybackQuotaDialog`（复用 `PmMinimalDialog`，去登录/取消，前后台事件统一去重）。
 
-## 本地歌曲歌词匹配（2026-12-01）
+## 本地歌曲歌词匹配 Sheet（2026-12-03 更新）
 
-- `activity_local_lyric_match.xml` / `LocalLyricMatchActivity.kt`：独立全屏匹配页、固定搜索区、三列 RecyclerView；`item_lyric_match_source.xml` / `item_lyric_match_status.xml` 为跨三列音源标题与状态行，`item_lyric_match_candidate.xml` 为等宽歌词预览卡片，复用 `SongSourceTagBinder` 和 `PmMinimalDialog`。
-- `LocalLyricMatchAdapter.kt`：按源分组、独立加载/失败/重试、静态歌词预览及点击确认；播放页查找入口为 `player_page_lyrics.xml` 的 `findLyricButton`，仅针对无有效歌词的本地歌曲。
+- `bottom_sheet_lyric_match.xml` / `LocalLyricMatchBottomSheet.kt`：播放页直接弹出的底部 Sheet，顶部标题「匹配歌词」+ 右侧音源选择胶囊（`bg_lyric_match_source_select.xml` + `item_lyric_match_source_option.xml` + `SongSourceTagBinder`，默认 KG），下方直接铺搜索框与搜索按钮。
+- `LyricMatchCardDeckView.kt` / `item_lyric_match_deck_card.xml` / `item_lyric_match_full_line.xml` / `item_lyric_match_status_card.xml`：iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动舞台（`bg_lyric_match_card.xml` 日夜实心主蓝淡渐变、封面+歌名+`ic_scale_max_24`/`ic_scale_min_24` 线性展开按钮+歌手+5 行歌词预览+`bg_lyric_match_frosted_button.xml` 无边框磨砂「使用此歌词」按钮，展开后禁用横滑并滚动查看带 `mm:ss` 时间戳的全部歌词）与底部指示点；加载/无结果/解析失败时展示居中单卡（`img_lyric_match_empty.webp` +「内容走丢了，看看其他源吧~」）。
 
-- 音质选择 `OptionPickerRows.kt` 的「仅下载」标签使用纯次级色文字，去锁图标；原禁用反馈不变。歌词匹配页面搜索区底部 8dp 间距、按钮白字，不显示当前歌曲行。
+- 音质选择 `OptionPickerRows.kt` 的「仅下载」标签使用纯次级色文字，去锁图标；原禁用反馈不变。

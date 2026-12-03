@@ -1,79 +1,66 @@
-import { useMemo, useState } from "react";
-import { Input } from "antd";
-import { KeyOutlined } from "@ant-design/icons";
-import type { GatewaySignConfig } from "../../types/config";
+import { useCallback } from "react";
+import { Button, Form, Input, message } from "antd";
+import { useNavigate } from "react-router-dom";
+import { fetchAppConfig, saveAppConfigSections } from "../../api/client";
+import SystemSettingsPage, { SystemConfigPanel } from "../../components/system/SystemSettingsPage";
+import { useSystemSettingsEditor } from "../../hooks/useSystemSettingsEditor";
 import { useAdminConfigWorkspace } from "../../state/AdminConfigWorkspaceContext";
-import SystemSectionCard from "../../components/system/SystemSectionCard";
+import type { AppConfigJson, GatewaySignConfig } from "../../types/config";
+
+async function loadGatewaySign(): Promise<GatewaySignConfig> {
+  const { bootstrap } = await fetchAppConfig();
+  if (!bootstrap) throw new Error("服务端未返回启动配置");
+  return bootstrap.gatewaySign ?? { secret: "", as: "" };
+}
 
 export default function SystemGatewayPage() {
-  const {
-    appConfig,
-    appConfigServer,
-    updateGatewaySign,
-    saveConfigSections,
-  } = useAdminConfigWorkspace();
-  const [gatewaySignSaving, setGatewaySignSaving] = useState(false);
+  const navigate = useNavigate();
+  const { setAppConfig, setAppConfigServer } = useAdminConfigWorkspace();
+  const persist = useCallback(async (gatewaySign: GatewaySignConfig) => {
+    const result = await saveAppConfigSections({ bootstrap: { gatewaySign } });
+    const saved = result.bootstrap?.gatewaySign;
+    if (!saved) throw new Error("服务端未返回网关签名配置");
+    const merge = (previous: AppConfigJson): AppConfigJson => ({
+      ...previous,
+      bootstrap: { ...previous.bootstrap, gatewaySign: saved },
+    });
+    setAppConfig(merge);
+    setAppConfigServer(merge);
+    return saved;
+  }, [setAppConfig, setAppConfigServer]);
+  const editor = useSystemSettingsEditor("systemGateway", "网关签名", loadGatewaySign, persist);
 
-  const gatewaySignDirty = useMemo(
-    () =>
-      JSON.stringify(appConfig.bootstrap.gatewaySign ?? {}) !==
-      JSON.stringify(appConfigServer.bootstrap.gatewaySign ?? {}),
-    [appConfig.bootstrap.gatewaySign, appConfigServer.bootstrap.gatewaySign],
-  );
-
-  const handleSaveGatewaySign = async () => {
-    const payload: GatewaySignConfig = {
-      secret: (appConfig.bootstrap.gatewaySign?.secret ?? "").trim(),
-      as: (appConfig.bootstrap.gatewaySign?.as ?? "").trim(),
-    };
-    if (!payload.secret || !payload.as) {
-      window.alert("网关签名密钥(secret)和签名算法(as)不能为空");
+  function save() {
+    if (!editor.draft) return;
+    const draft = { secret: editor.draft.secret.trim(), as: editor.draft.as.trim() };
+    if (!draft.secret || !draft.as) {
+      void message.warning("请填写签名密钥和算法标识");
       return;
     }
-    await saveConfigSections(
-      { bootstrap: { gatewaySign: payload } },
-      setGatewaySignSaving,
-      "保存网关签名失败",
-    );
-  };
+    void editor.save(draft);
+  }
 
   return (
-    <div className="space-y-4">
-      <SystemSectionCard
-        title={
-          <div className="flex items-center gap-2">
-            <KeyOutlined className="text-slate-700 text-lg" />
-            <span className="text-lg font-bold text-slate-800">网关签名配置</span>
-          </div>
-        }
-        dirty={gatewaySignDirty}
-        saving={gatewaySignSaving}
-        saveText="保存签名配置"
-        onSave={() => void handleSaveGatewaySign()}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              签名密钥 (Secret)
-            </label>
-            <Input
-              value={appConfig.bootstrap.gatewaySign?.secret ?? ""}
-              onChange={(e) => updateGatewaySign("secret", e.target.value)}
-              className="font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              签名算法标识 (as)
-            </label>
-            <Input
-              value={appConfig.bootstrap.gatewaySign?.as ?? ""}
-              onChange={(e) => updateGatewaySign("as", e.target.value)}
-              className="font-mono text-xs"
-            />
-          </div>
-        </div>
-      </SystemSectionCard>
-    </div>
+    <SystemSettingsPage title="网关与端点" description="管理服务端请求上游网关时使用的签名。" editor={editor} onSave={save}>
+      {(draft) => (
+        <>
+          <SystemConfigPanel section="gateway-sign" title="网关签名">
+            <Form layout="vertical" className="max-w-xl">
+              <Form.Item label="签名密钥" htmlFor="gateway-secret">
+                <Input.Password id="gateway-secret" autoComplete="off" maxLength={256} className="pisa-mono"
+                  value={draft.secret} onChange={(event) => editor.change({ ...draft, secret: event.target.value })} />
+              </Form.Item>
+              <Form.Item label="签名算法标识" htmlFor="gateway-algorithm" className="!mb-0">
+                <Input id="gateway-algorithm" maxLength={256} className="pisa-mono"
+                  value={draft.as} onChange={(event) => editor.change({ ...draft, as: event.target.value })} />
+              </Form.Item>
+            </Form>
+          </SystemConfigPanel>
+          <SystemConfigPanel section="gateway-endpoints" title="音源端点">
+            <Button onClick={() => navigate("/music-sources?section=source-domains")}>打开音源端点配置</Button>
+          </SystemConfigPanel>
+        </>
+      )}
+    </SystemSettingsPage>
   );
 }

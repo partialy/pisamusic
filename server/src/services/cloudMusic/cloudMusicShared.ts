@@ -28,6 +28,8 @@ import {
   extractCloudMusicMetadata,
   readCloudMusicCoverMimeType,
 } from "../cloudMusicMetadata";
+import { qiniuSpace, storageProvider, storageTarget } from "../storage/objectStorage";
+import { assertPrivateCloudAudio } from "../cloudMusicAssets";
 import { updateQiniuObjectMimeType } from "../qiniuReleaseFiles";
 import type {
   CloudMusicAssetUploadTicket,
@@ -38,10 +40,9 @@ import type {
   CloudMusicUploadSessionRequest,
 } from "./types";
 
-export function getRequiredBucket(): string {
-  const bucket = String(process.env.QINIU_BUCKET ?? "").trim();
-  if (!bucket) throw new Error("缺少七牛配置：QINIU_BUCKET");
-  return bucket;
+export function cloudAssetTarget(kind: CloudMusicAssetKind, useStoragePolicy: boolean) {
+  return storageTarget(useStoragePolicy ? storageProvider(kind === "audio" ? "large" : "small") : "qiniu",
+    kind === "audio" ? "private" : "public");
 }
 
 export function findCurrentAsset(assets: CloudMusicAsset[], kind: CloudMusicAssetKind): CloudMusicAsset | null {
@@ -55,6 +56,7 @@ export async function resolveFileInfo(asset: CloudMusicAsset | null): Promise<Cl
   const file = await readFileRecordById(asset.fileRecordId);
   if (!file) return null;
   return {
+    provider: file.provider,
     bucket: file.bucket,
     objectKey: file.objectKey,
     assetId: asset.id,
@@ -86,7 +88,7 @@ export async function toCloudMusicTrackDto(track: StoreTrack): Promise<CloudMusi
     if (file && file.status === "uploaded") {
       cover = {
         source: "uploaded",
-        url: createCloudMusicAssetUrl(file),
+        url: await createCloudMusicAssetUrl(file),
       };
     }
   } else if (extractedCoverAsset) {
@@ -94,7 +96,7 @@ export async function toCloudMusicTrackDto(track: StoreTrack): Promise<CloudMusi
     if (file && file.status === "uploaded") {
       cover = {
         source: "embedded",
-        url: createCloudMusicAssetUrl(file),
+        url: await createCloudMusicAssetUrl(file),
       };
     }
   }
@@ -181,10 +183,13 @@ export function toCloudMusicPublicTrack(dto: CloudMusicTrackDto): CloudMusicPubl
 
 export async function createUploadSessionInternal(
   input: CloudMusicUploadSessionRequest,
-  owner?: { type: "system" | "user"; userId?: string | null; snapshot?: Record<string, unknown> },
+  owner: { type: "system" | "user"; userId?: string | null; snapshot?: Record<string, unknown> },
+  uploader: string,
 ): Promise<CloudMusicUploadSession> {
   const uuid = randomUUID();
-  const bucket = getRequiredBucket();
+  const useStoragePolicy = input.uploadProtocol === 2;
+  const audioTarget = cloudAssetTarget("audio", useStoragePolicy);
+  const smallProvider = useStoragePolicy ? storageProvider("small") : "qiniu";
   const now = new Date();
 
   requireCloudMusicAssetExtension("audio", input.audio.fileName);
@@ -193,13 +198,13 @@ export async function createUploadSessionInternal(
   const audioObjectKey = buildCloudMusicAssetObjectKey(uuid, "audio", input.audio.fileName, now);
   const audioMimeType = inferAssetMimeType("audio", input.audio.fileName, input.audio.mimeType);
 
-  let coverAssetInput: { assetId: string; fileRecordId: string; bucket: string; objectKey: string; fileName: string; mimeType: string; fileSize: number } | undefined;
+  let coverAssetInput: NonNullable<Parameters<typeof dbCreateUploadSession>[0]["cover"]> | undefined;
   if (input.cover) {
     requireCloudMusicAssetExtension("cover-uploaded", input.cover.fileName);
     coverAssetInput = {
       assetId: randomUUID(),
       fileRecordId: randomUUID(),
-      bucket,
+      ...storageTarget(smallProvider, "public"),
       objectKey: buildCloudMusicAssetObjectKey(uuid, "cover-uploaded", input.cover.fileName, now),
       fileName: input.cover.fileName,
       mimeType: inferAssetMimeType("cover-uploaded", input.cover.fileName, input.cover.mimeType),
@@ -207,13 +212,13 @@ export async function createUploadSessionInternal(
     };
   }
 
-  let lyricsAssetInput: { assetId: string; fileRecordId: string; bucket: string; objectKey: string; fileName: string; mimeType: string; fileSize: number } | undefined;
+  let lyricsAssetInput: NonNullable<Parameters<typeof dbCreateUploadSession>[0]["lyrics"]> | undefined;
   if (input.lyrics) {
     requireCloudMusicAssetExtension("lyrics", input.lyrics.fileName);
     lyricsAssetInput = {
       assetId: randomUUID(),
       fileRecordId: randomUUID(),
-      bucket,
+      ...storageTarget(smallProvider, "public"),
       objectKey: buildCloudMusicAssetObjectKey(uuid, "lyrics", input.lyrics.fileName, now),
       fileName: input.lyrics.fileName,
       mimeType: inferAssetMimeType("lyrics", input.lyrics.fileName, input.lyrics.mimeType),
@@ -226,7 +231,7 @@ export async function createUploadSessionInternal(
     audio: {
       assetId: audioAssetId,
       fileRecordId: audioFileRecordId,
-      bucket,
+      ...audioTarget,
       objectKey: audioObjectKey,
       fileName: input.audio.fileName,
       mimeType: audioMimeType,
@@ -234,48 +239,42 @@ export async function createUploadSessionInternal(
     },
     cover: coverAssetInput,
     lyrics: lyricsAssetInput,
-    owner,
+    owner: { ...owner, snapshot: { ...owner.snapshot, smallStorageProvider: smallProvider } },
   });
 
   const tickets: CloudMusicAssetUploadTicket[] = [];
 
   const audioReserved = await readCloudMusicReservedAsset(audioFileRecordId);
   if (!audioReserved) throw new Error("音频资产预登记失败");
-  const audioTicket = await createCloudMusicAssetUploadToken({ uuid, asset: audioReserved });
+  const audioTicket = await createCloudMusicAssetUploadToken({ uuid, asset: audioReserved, owner: uploader });
   tickets.push({
     assetId: audioAssetId,
     fileRecordId: audioFileRecordId,
     kind: "audio",
-    key: audioObjectKey,
-    uploadToken: audioTicket.uploadToken,
-    uploadUrl: audioTicket.uploadUrl,
+    ...audioTicket,
   });
 
   if (coverAssetInput) {
     const coverReserved = await readCloudMusicReservedAsset(coverAssetInput.fileRecordId);
     if (!coverReserved) throw new Error("封面资产预登记失败");
-    const coverTicket = await createCloudMusicAssetUploadToken({ uuid, asset: coverReserved });
+    const coverTicket = await createCloudMusicAssetUploadToken({ uuid, asset: coverReserved, owner: uploader });
     tickets.push({
       assetId: coverAssetInput.assetId,
       fileRecordId: coverAssetInput.fileRecordId,
       kind: "cover-uploaded",
-      key: coverAssetInput.objectKey,
-      uploadToken: coverTicket.uploadToken,
-      uploadUrl: coverTicket.uploadUrl,
+      ...coverTicket,
     });
   }
 
   if (lyricsAssetInput) {
     const lyricsReserved = await readCloudMusicReservedAsset(lyricsAssetInput.fileRecordId);
     if (!lyricsReserved) throw new Error("歌词资产预登记失败");
-    const lyricsTicket = await createCloudMusicAssetUploadToken({ uuid, asset: lyricsReserved });
+    const lyricsTicket = await createCloudMusicAssetUploadToken({ uuid, asset: lyricsReserved, owner: uploader });
     tickets.push({
       assetId: lyricsAssetInput.assetId,
       fileRecordId: lyricsAssetInput.fileRecordId,
       kind: "lyrics",
-      key: lyricsAssetInput.objectKey,
-      uploadToken: lyricsTicket.uploadToken,
-      uploadUrl: lyricsTicket.uploadUrl,
+      ...lyricsTicket,
     });
   }
 
@@ -288,7 +287,7 @@ export async function createUploadSessionInternal(
 
 export async function confirmAsset(uuid: string, kind: CloudMusicAssetKind): Promise<CloudMusicTrackDto> {
   const track = await readCloudMusicTrack(uuid, true);
-  if (!track || track.deletedAt !== null) throw new Error("网盘音乐曲目不存在");
+  if (!track || track.deletedAt !== null || track.status === "deleting") throw new Error("网盘音乐曲目不存在");
 
   const pendingAsset = track.assets.find((item) => item.kind === kind && item.state === "pending" && item.deletedAt === null);
 
@@ -306,13 +305,14 @@ export async function confirmAsset(uuid: string, kind: CloudMusicAssetKind): Pro
   const stat = await statCloudMusicAsset(reserved);
 
   if (kind === "audio") {
+    assertPrivateCloudAudio(reserved);
     const db = getAppDb();
     await db.transaction(async tx => {
       await tx.execute(`UPDATE cloud_music_tracks SET upload_state = 'processing', updated_at = ? WHERE uuid = ?`, [Date.now(), uuid]);
       const state = await tx.queryOne<{ status: string }>("SELECT status FROM cloud_music_tracks WHERE uuid = ?", [uuid]);
       if (state?.status === "active" || state?.status === "disabled") await bumpCloudMusicCacheRevision(tx);
     });
-    const signedUrl = createCloudMusicAssetReadUrl(reserved, 300);
+    const signedUrl = await createCloudMusicAssetReadUrl(reserved, 300);
 
     try {
       const extracted = await extractCloudMusicMetadata({
@@ -327,6 +327,7 @@ export async function confirmAsset(uuid: string, kind: CloudMusicAssetKind): Pro
             uuid,
             data: extracted.embeddedCover.data,
             mimeType: extracted.embeddedCover.mimeType,
+            provider: (await readFileRecordById(reserved.fileRecordId))?.ownerSnapshot.smallStorageProvider === "r2" ? "r2" : "qiniu",
           });
         } catch (coverErr) {
           extracted.warnings.push(`内嵌封面提取失败: ${coverErr instanceof Error ? coverErr.message : String(coverErr)}`);
@@ -371,13 +372,13 @@ export async function confirmAsset(uuid: string, kind: CloudMusicAssetKind): Pro
   }
 
   if (kind === "cover-uploaded") {
-    const signedUrl = createCloudMusicAssetReadUrl(reserved, 300);
+    const signedUrl = await createCloudMusicAssetReadUrl(reserved, 300);
     const mimeType = await readCloudMusicCoverMimeType({
       signedUrl,
       fileName: reserved.fileName,
       expectedSize: stat.fileSize,
     });
-    if (stat.mimeType !== mimeType) await updateQiniuObjectMimeType(reserved.bucket, reserved.objectKey, mimeType);
+    if (stat.mimeType !== mimeType && reserved.provider === "qiniu") await updateQiniuObjectMimeType(reserved.bucket, reserved.objectKey, mimeType, qiniuSpace(reserved));
     const updated = await confirmCloudMusicAsset({
       fileRecordId: reserved.fileRecordId,
       hash: stat.hash,

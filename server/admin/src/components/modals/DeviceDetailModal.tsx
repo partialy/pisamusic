@@ -10,7 +10,11 @@ import {
 import { LaptopOutlined, MobileOutlined } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
-import type { AdminDirectMessagePage, DesktopDeviceInfo, DeviceInfo } from "../../types/config";
+import type {
+  AdminDirectMessagePage,
+  DesktopDeviceInfo,
+  DeviceInfo,
+} from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
 import UserDeviceRelationsPanel from "../user/UserDeviceRelationsPanel";
 import UserDirectMessagesPanel from "../user/UserDirectMessagesPanel";
@@ -27,7 +31,7 @@ type Props = {
 };
 
 function isDesktopDevice(
-  device: DeviceInfo | DesktopDeviceInfo
+  device: DeviceInfo | DesktopDeviceInfo,
 ): device is DesktopDeviceInfo {
   return "hostname" in device;
 }
@@ -40,15 +44,31 @@ function LockStatusTag({
   lockEndTime: number | null;
 }) {
   if (!locked) {
-    return <Tag color="success">正常</Tag>;
+    return (
+      <Tag color="success" style={{ marginInlineEnd: 0 }}>
+        正常
+      </Tag>
+    );
   }
   if (lockEndTime === null) {
-    return <Tag color="error">永久封禁</Tag>;
+    return (
+      <Tag color="error" style={{ marginInlineEnd: 0 }}>
+        永久封禁
+      </Tag>
+    );
   }
   if (lockEndTime <= Date.now()) {
-    return <Tag color="default">封禁已过期</Tag>;
+    return (
+      <Tag color="default" style={{ marginInlineEnd: 0 }}>
+        封禁已过期
+      </Tag>
+    );
   }
-  return <Tag color="warning">临时封禁至 {formatTimestamp(lockEndTime)}</Tag>;
+  return (
+    <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+      临时封禁至 {formatTimestamp(lockEndTime)}
+    </Tag>
+  );
 }
 
 export default function DeviceDetailModal({
@@ -79,9 +99,9 @@ export default function DeviceDetailModal({
         <ModalTitle
           icon={
             <Avatar
-              size={36}
+              size={34}
               icon={desktop ? <LaptopOutlined /> : <MobileOutlined />}
-              className="bg-sky-500 text-white shadow-sm"
+              style={{ backgroundColor: "var(--pisa-shell-accent, #1677ff)" }}
             />
           }
           title={title}
@@ -98,17 +118,22 @@ export default function DeviceDetailModal({
       destroyOnClose
     >
       <div className={MODAL_BODY_SCROLL_CLASS}>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <div className="text-xs text-slate-600">
-            <span className="font-semibold text-slate-700">系统信息：</span>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg p-3"
+          style={{
+            border: "1px solid var(--pisa-page-line)",
+            background: "var(--pisa-page-subtle)",
+          }}
+        >
+          <div className="text-xs pisa-text-secondary">
+            <span className="font-semibold pisa-text-primary">系统信息：</span>
             {subtitle}
           </div>
-          <Space>
-            <LockStatusTag
-              locked={device.locked}
-              lockEndTime={device.lockEndTime}
-            />
-            <Tag color="cyan">客户端 v{device.appVersion}</Tag>
+          <Space size={6} wrap>
+            <LockStatusTag locked={device.locked} lockEndTime={device.lockEndTime} />
+            <Tag color="cyan" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
+              客户端 v{device.appVersion}
+            </Tag>
           </Space>
         </div>
 
@@ -116,15 +141,14 @@ export default function DeviceDetailModal({
           bordered
           size="small"
           column={{ xxl: 3, xl: 3, lg: 2, md: 2, sm: 1, xs: 1 }}
-          className="bg-slate-50/50 rounded-xl overflow-hidden"
         >
           <Descriptions.Item label="设备 ID">
-            <Text copyable={{ text: device.id }} className="font-mono text-xs">
+            <Text copyable={{ text: device.id }} className="pisa-mono">
               {device.id}
             </Text>
           </Descriptions.Item>
-          <Descriptions.Item label="设备指纹 (Fingerprint)">
-            <Text copyable={{ text: device.fingerprint }} className="font-mono text-xs">
+          <Descriptions.Item label="设备指纹">
+            <Text copyable={{ text: device.fingerprint }} className="pisa-mono">
               {device.fingerprint}
             </Text>
           </Descriptions.Item>
@@ -134,7 +158,7 @@ export default function DeviceDetailModal({
 
           {desktop ? (
             <>
-              <Descriptions.Item label="主机名 (Hostname)">
+              <Descriptions.Item label="主机名">
                 {device.hostname || "-"}
               </Descriptions.Item>
               <Descriptions.Item label="操作系统名称">
@@ -144,10 +168,14 @@ export default function DeviceDetailModal({
                 {device.osVersion || "-"}
               </Descriptions.Item>
               <Descriptions.Item label="平台">
-                <Tag color="blue">{device.platform}</Tag>
+                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                  {device.platform}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="架构">
-                <Tag color="geekblue">{device.arch}</Tag>
+                <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                  {device.arch}
+                </Tag>
               </Descriptions.Item>
             </>
           ) : (
@@ -180,53 +208,71 @@ export default function DeviceDetailModal({
           )}
 
           <Descriptions.Item label="首次上报时间">
-            {formatTimestamp(device.firstSeenAt)}
+            <span className="pisa-mono">{formatTimestamp(device.firstSeenAt)}</span>
           </Descriptions.Item>
           <Descriptions.Item label="最近活跃时间">
-            {formatTimestamp(device.lastActiveAt)}
+            <span className="pisa-mono">{formatTimestamp(device.lastActiveAt)}</span>
           </Descriptions.Item>
           <Descriptions.Item label="首次上报 IP">
-            <Text className="font-mono text-xs">{device.firstSeenIp || "未知"}</Text>
+            <span className="pisa-mono">{device.firstSeenIp || "未知"}</span>
           </Descriptions.Item>
           <Descriptions.Item label="最近上报 IP">
-            <Text className="font-mono text-xs">{device.lastSeenIp || "未知"}</Text>
+            <span className="pisa-mono">{device.lastSeenIp || "未知"}</span>
           </Descriptions.Item>
         </Descriptions>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h4 className="mb-3 text-xs font-bold text-slate-700">关联账户</h4>
-          <UserDeviceRelationsPanel path={"/api/admin/"+(desktop?"desktop-device":"device")+"/"+encodeURIComponent(device.id)+"/users"} mode="accounts"/>
-        </div>
-        {extras.length > 0 && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <h4 className="mb-3 text-xs font-bold text-slate-700">
-              扩展字段 (Extra Info)
-            </h4>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {extras.map(([k, v]) => (
-                <div
-                  key={k}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs"
-                >
-                  <span className="font-semibold text-slate-600">{k}</span>
-                  <Text copyable={{ text: String(v) }} className="font-mono text-slate-800">
-                    {String(v)}
-                  </Text>
-                </div>
-              ))}
-            </div>
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h4 className="pisa-panel-title">关联账户</h4>
           </div>
-        )}
+          <div className="pisa-panel-body">
+            <UserDeviceRelationsPanel
+              path={`/api/admin/${desktop ? "desktop-device" : "device"}/${encodeURIComponent(device.id)}/users`}
+              mode="accounts"
+            />
+          </div>
+        </section>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h4 className="mb-3 text-xs font-bold text-slate-700">留言记录</h4>
-          <UserDirectMessagesPanel
-            page={messagesPage}
-            loading={messagesLoading}
-            onPageChange={onMessagesPageChange}
-            onDelete={onDeleteMessage}
-          />
-        </div>
+        {extras.length > 0 ? (
+          <section className="pisa-panel">
+            <div className="pisa-panel-head">
+              <h4 className="pisa-panel-title">扩展字段</h4>
+            </div>
+            <div className="pisa-panel-body">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {extras.map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex items-center justify-between gap-3 rounded-md px-3 py-2 text-xs"
+                    style={{
+                      border: "1px solid var(--pisa-page-line)",
+                      background: "var(--pisa-page-subtle)",
+                    }}
+                  >
+                    <span className="font-medium pisa-text-secondary">{k}</span>
+                    <Text copyable={{ text: String(v) }} className="pisa-mono">
+                      {String(v)}
+                    </Text>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h4 className="pisa-panel-title">留言记录</h4>
+          </div>
+          <div className="pisa-panel-body">
+            <UserDirectMessagesPanel
+              page={messagesPage}
+              loading={messagesLoading}
+              onPageChange={onMessagesPageChange}
+              onDelete={onDeleteMessage}
+            />
+          </div>
+        </section>
       </div>
     </Modal>
   );

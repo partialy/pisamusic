@@ -1,3 +1,4 @@
+import type { StorageUploadTicket } from "../utils/storageUpload";
 import type { PaginatedListData } from "./config";
 
 export type CloudMusicStatus =
@@ -7,6 +8,7 @@ export type CloudMusicStatus =
   | "offline"
   | "pending_review"
   | "rejected"
+  | "deleting"
   | "deleted";
 
 export type CloudMusicUploadState =
@@ -77,10 +79,7 @@ export type CloudMusicAssetUploadTicket = {
   assetId: string;
   fileRecordId: string;
   kind: CloudMusicAssetKind;
-  key: string;
-  uploadToken: string;
-  uploadUrl: string;
-};
+} & StorageUploadTicket;
 
 export type CloudMusicUploadSession = {
   uuid: string;

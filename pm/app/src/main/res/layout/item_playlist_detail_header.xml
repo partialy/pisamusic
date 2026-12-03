@@ -91,7 +91,7 @@
             app:backgroundTint="@null"
             app:cornerRadius="16dp"
             app:elevation="0dp"
-            app:icon="@drawable/ic_play_24"
+            app:icon="@drawable/ic_play_anim_24"
             app:iconGravity="textStart"
             app:iconPadding="6dp"
             app:iconTint="@color/listen_together_create_button_text"

@@ -1,10 +1,14 @@
 const STORAGE_KEY = "pisa-admin-theme";
 
+export type AdminThemeMode = "system" | "light" | "dark";
+
 export type StoredTheme = {
+  mode: AdminThemeMode;
   themeColor: string;
 };
 
 const defaultTheme: StoredTheme = {
+  mode: "system",
   themeColor: "#1677ff",
 };
 
@@ -20,16 +24,17 @@ export function loadTheme(): StoredTheme {
     const o = JSON.parse(raw) as Record<string, unknown>;
     const themeColor =
       typeof o.themeColor === "string" && isHexColor(o.themeColor) ? o.themeColor : defaultTheme.themeColor;
-    return { themeColor };
+    const mode = o.mode === "light" || o.mode === "dark" ? o.mode : defaultTheme.mode;
+    return { mode, themeColor };
   } catch {
     return defaultTheme;
   }
 }
 
-export function saveTheme(t: StoredTheme): void {
+export function saveTheme(preferences: Partial<StoredTheme>): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(t));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...loadTheme(), ...preferences }));
   } catch {
     /* 无痕模式或配额 */
   }

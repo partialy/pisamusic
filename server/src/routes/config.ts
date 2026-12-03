@@ -8,6 +8,7 @@ import {
   type ReleaseInfo,
   readAppConfig,
   readActiveDesktopUpdateAsset,
+  readPublishedDesktopBlockmap,
   readReleaseFileById,
   shouldBlock,
 } from "../db/configStore";
@@ -15,7 +16,7 @@ import { readPublicDynamicConfig } from "../services/dynamicConfigService";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
-import { createPrivateQiniuDownloadUrl } from "../services/qiniuReleaseFiles";
+import { releaseStorageUrl } from "../services/storage/objectStorage";
 import { readPublicAnnouncements } from "../services/announcementService";
 import { readFeedbackFormConfig } from "../services/feedbackFormConfigService";
 import { AnnouncementDeliveryError } from "../services/announcementDelivery";
@@ -224,7 +225,8 @@ configRouter.get("/desktop-updates/:platform/:arch/latest.yml", async (req, res)
       res.status(404).type("text/plain").send("latest.yml not configured");
       return;
     }
-    res.redirect(302, createPrivateQiniuDownloadUrl(asset.objectKey));
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, await releaseStorageUrl(asset));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取自动更新配置失败";
     res.status(500).type("text/plain").send(message);
@@ -245,12 +247,13 @@ configRouter.get("/desktop-updates/:platform/:arch/:fileName", async (req, res) 
       res.status(404).type("text/plain").send("Not found");
       return;
     }
-    const asset = (await readActiveDesktopUpdateAsset(fileName, platform, arch));
+    const asset = await readActiveDesktopUpdateAsset(fileName, platform, arch) ?? await readPublishedDesktopBlockmap(fileName, platform, arch);
     if (!asset) {
       res.status(404).type("text/plain").send("update asset not configured");
       return;
     }
-    res.redirect(302, createPrivateQiniuDownloadUrl(asset.objectKey));
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, await releaseStorageUrl(asset));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取自动更新文件失败";
     res.status(500).type("text/plain").send(message);
@@ -493,7 +496,8 @@ configRouter.get("/release-files/:id/download", async (req, res) => {
       res.status(404).json(fail("安装包不存在或已删除", 404));
       return;
     }
-    res.redirect(302, createPrivateQiniuDownloadUrl(file.objectKey));
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, await releaseStorageUrl(file));
   } catch (e) {
     const message = e instanceof Error ? e.message : "生成下载链接失败";
     res.status(500).json(fail(message, 500));

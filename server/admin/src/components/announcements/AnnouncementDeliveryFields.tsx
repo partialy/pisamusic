@@ -25,7 +25,7 @@ const ruleOptions = [
 
 type Props = {
   announcement: Announcement;
-  releases: ReleaseConfig;
+  releases?: ReleaseConfig;
   onChange: (announcement: Announcement) => void;
 };
 
@@ -54,8 +54,8 @@ export function AnnouncementDeliveryFields({ announcement, releases, onChange }:
 
   const setRule = (versionRule: AnnouncementVersionRule) => onChange({ ...announcement, versionRule });
   const suggestedVersions = {
-    ...(platform !== "pc" ? { mobile: releases.android.latestVersion } : {}),
-    ...(platform !== "mobile" ? { pc: releases.desktop.latestVersion } : {}),
+    ...(releases && platform !== "pc" ? { mobile: releases.android.latestVersion } : {}),
+    ...(releases && platform !== "mobile" ? { pc: releases.desktop.latestVersion } : {}),
   };
   const options = [...new Set([...Object.values(suggestedVersions), ...historyOptions])]
     .filter((version) => /^v?\d/i.test(version))
@@ -126,7 +126,11 @@ export function AnnouncementDeliveryFields({ announcement, releases, onChange }:
         {rule.mode === "current" && (
           <div className="sm:col-span-2">
             <Text type="secondary">
-              {rule.versions ? `已锁定 ${describeAnnouncementVersion(rule)}` : `保存时锁定当前发布版本（当前配置 ${describeAnnouncementVersion({ mode: "current", versions: suggestedVersions })}）`}
+              {rule.versions
+                ? `已锁定 ${describeAnnouncementVersion(rule)}`
+                : releases
+                  ? `保存时锁定当前发布版本（${describeAnnouncementVersion({ mode: "current", versions: suggestedVersions })}）`
+                  : "保存时锁定当前发布版本"}
             </Text>
             {rule.versions && <Button type="link" size="small" onClick={() => setRule({ mode: "current" })}>重新选择当前版本</Button>}
           </div>

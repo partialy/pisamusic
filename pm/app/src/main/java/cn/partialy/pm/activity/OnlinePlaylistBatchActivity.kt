@@ -179,7 +179,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                 add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_love_24, getString(R.string.online_batch_favorite)) { favoriteSelected() })
             }
             if (songs.any { MusicSourceRuntime.can(it.type, MusicCapability.PLAYLIST) }) {
-                add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_playlist_24, getString(R.string.online_batch_add)) { addSelected() })
+                add(cn.partialy.pm.ui.dialog.ActionMenuItem(R.drawable.ic_add_to_playlist_24, getString(R.string.online_batch_add)) { addSelected() })
             }
         }
         if (actions.isNotEmpty()) cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.show(this, songs, actions)

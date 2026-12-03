@@ -1,3 +1,4 @@
+import { uploadR2File, type StorageUploadTicket } from "../utils/storageUpload";
 import type { ApiResponse } from "../types/api";
 import type {
   AdminFeedbackDetail,
@@ -236,7 +237,7 @@ export async function uploadAnnouncementImage(
     throw new Error(tokenBody.msg || `HTTP ${tokenRes.status}`);
   }
   const token = tokenBody.data;
-  const uploaded = await uploadFileToQiniu(file, token, onProgress);
+  const uploaded = await uploadStorageFile(file, token, onProgress);
   const completeRes = await fetchWithAuth("/api/admin/announcements/images/complete", {
     method: "POST",
     body: JSON.stringify({
@@ -318,7 +319,7 @@ export async function updatePublishedUpdate(historyId: string, payload: AppUpdat
   return body.data.history;
 }
 
-export type UploadTokenResponse = {
+export type UploadTokenResponse = StorageUploadTicket & {
   uploadToken: string;
   uploadUrl: string;
   key: string;
@@ -355,7 +356,25 @@ async function fetchReleaseUploadToken(file: File, platform: ReleasePlatform): P
   return body.data;
 }
 
-export function uploadFileToQiniu(file: File, token: UploadTokenResponse, onProgress?: UploadProgressHandler): Promise<QiniuUploadResponse> {
+async function requestStorageUpload<T>(id: string, action: string, body: object = {}): Promise<T> {
+  const response = await fetchWithAuth("/api/admin/storage/uploads/" + encodeURIComponent(id) + "/" + action, {
+    method: "POST", body: JSON.stringify(body),
+  });
+  const result = await parseJson<T>(response);
+  if (!response.ok || !result.success || result.data == null) throw new Error(result.msg || "对象存储请求失败");
+  return result.data;
+}
+
+export async function uploadStorageFile(file: File, token: StorageUploadTicket, onProgress?: UploadProgressHandler, signal?: AbortSignal): Promise<QiniuUploadResponse> {
+  if (token.method === "PUT" || token.method === "MULTIPART") {
+    await uploadR2File(file, token, (id, partNumbers) => requestStorageUpload(id, "parts", { partNumbers }),
+      id => requestStorageUpload(id, "renew"), onProgress, signal);
+    return { key: token.key, bucket: token.bucket, fsize: file.size };
+  }
+  return uploadQiniuFile(file, token, onProgress, signal);
+}
+
+function uploadQiniuFile(file: File, token: StorageUploadTicket, onProgress?: UploadProgressHandler, signal?: AbortSignal): Promise<QiniuUploadResponse> {
   const formData = new FormData();
   formData.append("token", token.uploadToken);
   formData.append("key", token.key);
@@ -364,8 +383,12 @@ export function uploadFileToQiniu(file: File, token: UploadTokenResponse, onProg
   onProgress?.(0);
 
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const xhr = new XMLHttpRequest();
+    const cancel = () => xhr.abort();
     xhr.open("POST", token.uploadUrl);
+    signal?.addEventListener("abort", cancel, { once: true });
+    xhr.onloadend = () => signal?.removeEventListener("abort", cancel);
 
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable || event.total <= 0) return;
@@ -405,6 +428,7 @@ async function completeReleaseUpload(
     method: "POST",
     body: JSON.stringify({
       platform,
+      sessionId: token.sessionId,
       bucket: uploaded.bucket || token.bucket,
       key: uploaded.key || token.key,
       hash: uploaded.hash || "",
@@ -421,9 +445,25 @@ async function completeReleaseUpload(
   return body.data;
 }
 
-export async function uploadReleasePackage(file: File, platform: ReleasePlatform, version?: string, onProgress?: UploadProgressHandler): Promise<ReleaseFileInfo> {
+async function uploadReleaseObject(file: File, ticket: UploadTokenResponse, onProgress?: UploadProgressHandler, signal?: AbortSignal) {
+  try {
+    signal?.throwIfAborted();
+    const uploaded = await uploadStorageFile(file, ticket, onProgress, signal);
+    signal?.throwIfAborted();
+    return uploaded;
+  } catch (error) {
+    if (signal?.aborted && ticket.sessionId) {
+      await fetchWithAuth("/api/admin/storage/uploads/" + encodeURIComponent(ticket.sessionId) + "/abort", {
+        method: "POST", body: "{}",
+      }).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+export async function uploadReleasePackage(file: File, platform: ReleasePlatform, version?: string, onProgress?: UploadProgressHandler, signal?: AbortSignal): Promise<ReleaseFileInfo> {
   const token = await fetchReleaseUploadToken(file, platform);
-  const uploaded = await uploadFileToQiniu(file, token, onProgress);
+  const uploaded = await uploadReleaseObject(file, token, onProgress, signal);
   return completeReleaseUpload(file, platform, version, token, uploaded);
 }
 
@@ -458,6 +498,7 @@ async function completeDesktopUpdateUpload(
       version,
       platform: "win32",
       arch: "x64",
+      sessionId: token.sessionId,
       bucket: uploaded.bucket || token.bucket,
       key: uploaded.key || token.key,
       hash: uploaded.hash || "",
@@ -473,10 +514,19 @@ async function completeDesktopUpdateUpload(
   return body.data;
 }
 
-export async function uploadDesktopUpdateAsset(file: File, version: string, onProgress?: UploadProgressHandler): Promise<DesktopUpdateAssetInfo> {
-  const token = await fetchDesktopUpdateUploadToken(file, version);
-  const uploaded = await uploadFileToQiniu(file, token, onProgress);
+export async function uploadDesktopUpdateAsset(file: File, version: string, onProgress?: UploadProgressHandler, prepared?: UploadTokenResponse, signal?: AbortSignal): Promise<DesktopUpdateAssetInfo> {
+  const token = prepared ?? await fetchDesktopUpdateUploadToken(file, version);
+  const uploaded = await uploadReleaseObject(file, token, onProgress, signal);
   return completeDesktopUpdateUpload(file, version, token, uploaded);
+}
+
+export async function fetchDesktopUploadBatch(files: File[], version: string, existingIds: string[] = []): Promise<UploadTokenResponse[]> {
+  const response = await fetchWithAuth("/api/admin/desktop-updates/upload-tokens", { method: "POST", body: JSON.stringify({
+    version, existingIds, files: files.map(file => ({ fileName: file.name, fileSize: file.size, mimeType: file.type })),
+  }) });
+  const body = await parseJson<UploadTokenResponse[]>(response);
+  if (!response.ok || !body.success || !body.data) throw new Error(body.msg || "申请更新文件上传凭证失败");
+  return body.data;
 }
 
 export async function fetchDesktopUpdateAssets(version: string): Promise<DesktopUpdateAssetInfo[]> {
@@ -538,6 +588,7 @@ export async function deleteUpdateHistory(historyId: string): Promise<{ id: stri
 export async function fetchFileRecords(params: {
   status?: "uploaded" | "deleted" | "pending" | "all";
   usageType?: FileRecordInfo["usageType"] | "all";
+  provider?: FileRecordInfo["provider"] | "all";
   platform?: string;
   version?: string;
   keyword?: string;
@@ -556,7 +607,7 @@ export async function fetchFileRecords(params: {
   return body.data;
 }
 
-export async function deleteFileRecord(id: string): Promise<void> {
+export async function deleteFileRecord(id: string): Promise<{ msg?: string; file?: unknown }> {
   const res = await fetchWithAuth(`/api/admin/files/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
@@ -564,6 +615,7 @@ export async function deleteFileRecord(id: string): Promise<void> {
   if (!res.ok || !body.success) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
+  return { msg: body.msg, file: body.data?.file };
 }
 
 export async function fetchEncryptionConfig(): Promise<{ plaintextPaths: string[] }> {
@@ -926,7 +978,7 @@ export async function uploadFeedbackReplyImage(
     throw new Error(tokenBody.msg || `HTTP ${tokenRes.status}`);
   }
   const token = tokenBody.data;
-  const uploaded = await uploadFileToQiniu(file, token, onProgress);
+  const uploaded = await uploadStorageFile(file, token, onProgress);
   const completeRes = await fetchWithAuth(
     `/api/admin/feedback/${encodeURIComponent(feedbackId)}/reply-images/complete`,
     {

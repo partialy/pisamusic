@@ -88,8 +88,13 @@
       .filter(Boolean);
   }
 
+  const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+
   function formatTrackedDownloadHref(platform, release) {
     if (!release || !release.available || !release.downloadUrl) return "#download";
+    if (typeof window.__pmBuildDownloadUrl === "function") {
+      return window.__pmBuildDownloadUrl(platform);
+    }
     const target = new URL(`/api/config/download/${platform}`, location.origin);
     const params = new URLSearchParams(location.search);
     if (params.has("code")) {
@@ -101,7 +106,7 @@
 
   async function fetchReleaseConfig() {
     try {
-      const res = await fetch("/api/config/releases", {
+      const res = await fetch(apiUrl("/api/config/releases"), {
         headers: { Accept: "application/json" },
       });
       const body = await res.json();
@@ -110,7 +115,7 @@
       }
       return body.data;
     } catch {
-      const fallbackRes = await fetch("/api/config/check-update", {
+      const fallbackRes = await fetch(apiUrl("/api/config/check-update"), {
         headers: { Accept: "application/json" },
       });
       const fallbackBody = await fallbackRes.json();
@@ -321,7 +326,7 @@
       contentEl.classList.add("hidden");
 
       try {
-        const res = await fetch(`/api/config/${kind}`, {
+        const res = await fetch(apiUrl(`/api/config/${kind}`), {
           headers: { Accept: "application/json" },
         });
         const body = await res.json();

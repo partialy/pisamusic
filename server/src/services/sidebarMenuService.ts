@@ -27,7 +27,8 @@ import {
   type SidebarMenuStoredConfig,
   type SidebarMenuStoredItem,
 } from "../db/sidebarMenuStore";
-import { buildUrl, createSidebarMenuIconUploadToken, statQiniuObjectInSpace } from "./qiniuReleaseFiles";
+import { publicStorageUrl } from "./storage/objectStorage";
+import { preparePublicImageUpload, readPublicImageInfo, verifyPublicImageUpload } from "./storage/publicImages";
 
 export const deletingSidebarMenuIcons = new Set<string>();
 
@@ -449,7 +450,7 @@ async function resolveItemIconUrl(
   if (iconFileId) {
     const file = await readFileRecordById(iconFileId);
     if (!file || file.status !== "uploaded") return "";
-    const rawUrl = buildUrl(file.objectKey, "public-image");
+    const rawUrl = publicStorageUrl(file);
     return absolutizeUrl ? absolutizeUrl(rawUrl) : rawUrl;
   }
   return iconValue;
@@ -627,7 +628,7 @@ export async function readPublicSidebarMenu(
   };
 }
 
-export async function createSidebarMenuIconToken(body: unknown) {
+export async function createSidebarMenuIconToken(body: unknown, owner = "admin:system") {
   const b = body as Record<string, unknown> | null;
   const fileName = cleanText(b?.fileName, "文件名", 255, true);
   const mimeType = cleanText(b?.mimeType, "图片类型", 80, true).toLowerCase();
@@ -639,7 +640,8 @@ export async function createSidebarMenuIconToken(body: unknown) {
     throw new Error("图标仅支持 JPG、PNG、WebP，扩展名与 MIME 必须一致");
   }
   const input = { fileName, fileSize, mimeType };
-  const token = createSidebarMenuIconUploadToken(input);
+  const key = "pisamusic/sidebar-menu-icons/" + randomUUID() + path.extname(fileName).toLowerCase();
+  const token = await preparePublicImageUpload(owner, "sidebar-menu-icon", key, fileSize, mimeType);
   await rememberSidebarMenuIconUpload(token.key, { ...input, bucket: token.bucket }, token.expiresAt);
   return token;
 }
@@ -647,14 +649,14 @@ export async function createSidebarMenuIconToken(body: unknown) {
 function iconDto(file: NonNullable<Awaited<ReturnType<typeof readFileRecordById>>>) {
   return {
     fileId: file.id,
-    url: buildUrl(file.objectKey, "public-image"),
+    url: publicStorageUrl(file),
     fileName: file.fileName,
     fileSize: file.fileSize,
     mimeType: file.mimeType,
   };
 }
 
-export async function completeSidebarMenuIcon(body: unknown) {
+export async function completeSidebarMenuIcon(body: unknown, owner = "admin:system") {
   const b = body as Record<string, unknown> | null;
   const key = cleanText(b?.key, "对象 Key", 500, true);
   const bucket = cleanText(b?.bucket, "空间", 255, true);
@@ -674,16 +676,11 @@ export async function completeSidebarMenuIcon(body: unknown) {
   }
   if (session.expires_at < Date.now()) throw new Error("上传会话已过期，请重新上传");
 
-  const stat = await statQiniuObjectInSpace("public-image", bucket, key);
+  const { object, stat } = await verifyPublicImageUpload({ owner, context: "sidebar-menu-icon", bucket, key, fileSize: input.fileSize });
   if (stat.fileSize !== input.fileSize || stat.mimeType !== input.mimeType) {
     throw new Error("图片实际大小或类型与声明不一致");
   }
-  const response = await fetch(`${buildUrl(key, "public-image")}?imageInfo`, {
-    signal: AbortSignal.timeout(10000),
-    redirect: "error",
-  });
-  if (!response.ok) throw new Error("七牛图片信息核验失败");
-  const info = (await response.json()) as { format?: string; width?: number; height?: number };
+  const info = await readPublicImageInfo(object, stat.fileSize);
   const format = String(info.format ?? "").toLowerCase();
   const width = Number(info.width);
   const height = Number(info.height);
@@ -716,7 +713,7 @@ export async function completeSidebarMenuIcon(body: unknown) {
     platform: "",
     version: "",
     assetType: "image",
-    provider: "qiniu",
+    provider: object.provider,
     bucket,
     objectKey: key,
     hash: stat.hash,

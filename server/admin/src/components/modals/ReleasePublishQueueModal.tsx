@@ -83,6 +83,7 @@ export default function ReleasePublishQueueModal() {
     queueModalOpen,
     closeQueueModal,
     retryTask,
+    cancelUpload,
     removeTask,
     clearCompletedTasks,
     stats,
@@ -177,6 +178,9 @@ export default function ReleasePublishQueueModal() {
                     </div>
 
                     <Space size={6}>
+                      {task.state === "running" && task.phase === "uploading" && (
+                        <Button size="small" type="link" onClick={() => cancelUpload(task.id)}>取消上传</Button>
+                      )}
                       {task.state === "failed" && (
                         <Button
                           size="small"

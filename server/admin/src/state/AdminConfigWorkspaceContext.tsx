@@ -13,15 +13,11 @@ import type {
   Announcement,
   AppConfigJson,
   AppConfigSectionsPayload,
-  DynamicConfigItem,
-  GatewaySignConfig,
 } from "../types/config";
 import { defaultAppConfig } from "../data/defaultAppConfig";
 import {
   fetchAnnouncements,
   fetchAppConfig,
-  fetchDynamicConfigs,
-  fetchEncryptionConfig,
   saveAppConfigSections,
 } from "../api/client";
 
@@ -32,24 +28,14 @@ export interface AdminConfigWorkspaceContextValue {
   setAppConfigServer: Dispatch<SetStateAction<AppConfigJson>>;
   announcements: Announcement[];
   setAnnouncements: Dispatch<SetStateAction<Announcement[]>>;
-  dynamicConfigs: DynamicConfigItem[];
-  setDynamicConfigs: Dispatch<SetStateAction<DynamicConfigItem[]>>;
-  encryptionPathsServer: string[];
-  setEncryptionPathsServer: Dispatch<SetStateAction<string[]>>;
-  encryptionPathsDraft: string[];
-  setEncryptionPathsDraft: Dispatch<SetStateAction<string[]>>;
   loadError: string | null;
   hydrated: boolean;
-  dynamicConfigLoading: boolean;
-  setDynamicConfigLoading: Dispatch<SetStateAction<boolean>>;
   refreshRemote: () => Promise<void>;
   updateSection: <K extends keyof AppConfigJson, F extends keyof AppConfigJson[K]>(
     section: K,
     field: F,
     value: AppConfigJson[K][F],
   ) => void;
-  updateEndpoint: (field: string, value: string) => void;
-  updateGatewaySign: (field: keyof GatewaySignConfig, value: string) => void;
   saveConfigSections: (
     payload: AppConfigSectionsPayload,
     setSaving: (value: boolean) => void,
@@ -66,34 +52,23 @@ export function AdminConfigWorkspaceProvider({ children }: { children: ReactNode
   const [appConfig, setAppConfig] = useState<AppConfigJson>(defaultAppConfig);
   const [appConfigServer, setAppConfigServer] = useState<AppConfigJson>(defaultAppConfig);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [dynamicConfigs, setDynamicConfigs] = useState<DynamicConfigItem[]>([]);
-  const [encryptionPathsServer, setEncryptionPathsServer] = useState<string[]>([]);
-  const [encryptionPathsDraft, setEncryptionPathsDraft] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [dynamicConfigLoading, setDynamicConfigLoading] = useState(false);
 
   const refreshRemote = useCallback(async () => {
     setLoadError(null);
-    setDynamicConfigLoading(true);
     try {
-      const [cfg, ann, enc, dyn] = await Promise.all([
+      const [cfg, ann] = await Promise.all([
         fetchAppConfig(),
         fetchAnnouncements(),
-        fetchEncryptionConfig(),
-        fetchDynamicConfigs(),
       ]);
       setAppConfig(cfg);
       setAppConfigServer(cfg);
       setAnnouncements(ann);
-      setEncryptionPathsServer(enc.plaintextPaths);
-      setEncryptionPathsDraft(enc.plaintextPaths);
-      setDynamicConfigs(dyn);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "加载失败";
       setLoadError(msg);
     } finally {
-      setDynamicConfigLoading(false);
       setHydrated(true);
     }
   }, []);
@@ -118,33 +93,6 @@ export function AdminConfigWorkspaceProvider({ children }: { children: ReactNode
     },
     [],
   );
-
-  const updateEndpoint = useCallback((field: string, value: string) => {
-    setAppConfig((prev) => ({
-      ...prev,
-      bootstrap: {
-        ...prev.bootstrap,
-        endpoints: {
-          ...prev.bootstrap.endpoints,
-          [field]: value,
-        },
-      },
-    }));
-  }, []);
-
-  const updateGatewaySign = useCallback((field: keyof GatewaySignConfig, value: string) => {
-    setAppConfig((prev) => ({
-      ...prev,
-      bootstrap: {
-        ...prev.bootstrap,
-        gatewaySign: {
-          secret: prev.bootstrap.gatewaySign?.secret ?? "",
-          as: prev.bootstrap.gatewaySign?.as ?? "",
-          [field]: value,
-        },
-      },
-    }));
-  }, []);
 
   const saveConfigSections = useCallback(
     async (
@@ -184,20 +132,10 @@ export function AdminConfigWorkspaceProvider({ children }: { children: ReactNode
         setAppConfigServer,
         announcements,
         setAnnouncements,
-        dynamicConfigs,
-        setDynamicConfigs,
-        encryptionPathsServer,
-        setEncryptionPathsServer,
-        encryptionPathsDraft,
-        setEncryptionPathsDraft,
         loadError,
         hydrated,
-        dynamicConfigLoading,
-        setDynamicConfigLoading,
         refreshRemote,
         updateSection,
-        updateEndpoint,
-        updateGatewaySign,
         saveConfigSections,
         exportPayload,
       }}

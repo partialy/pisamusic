@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type Key } from "react";
 import {
   Avatar,
   Button,
-  Card,
   Input,
   Popconfirm,
   Space,
@@ -23,7 +22,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import type { AdminUserFilter, AdminUserListItem } from "../../types/config";
-import type { DirectMessageComposeTarget } from "../modals/DirectMessageComposeModal";
+import type { DirectMessageTarget } from "../user/DirectMessageDrawer";
 import { formatTimestamp } from "../../utils/date";
 
 const { Text } = Typography;
@@ -36,14 +35,16 @@ type Props = {
   filter: AdminUserFilter;
   loading: boolean;
   deletingId: string | null;
+  selectedUsers: AdminUserListItem[];
   themeColor: string;
+  onSelectionChange: (users: AdminUserListItem[]) => void;
   onFilterChange: (filter: AdminUserFilter) => void;
   onPageChange: (offset: number) => void;
   onRefresh: () => void;
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
   onDelete: (user: AdminUserListItem) => void;
-  onMessage: (target: DirectMessageComposeTarget) => void;
+  onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
 };
 
@@ -55,6 +56,8 @@ export default function UserManagementTab({
   filter,
   loading,
   deletingId,
+  selectedUsers,
+  onSelectionChange,
   onFilterChange,
   onPageChange,
   onRefresh,
@@ -70,6 +73,23 @@ export default function UserManagementTab({
     setKeyword(filter.keyword ?? "");
   }, [filter.keyword]);
 
+  const selectedMap = useMemo(
+    () => new Map(selectedUsers.map((user) => [user.id, user])),
+    [selectedUsers],
+  );
+
+  const handleTableSelectionChange = (keys: Key[], pageRows: AdminUserListItem[]) => {
+    const keySet = new Set(keys.map(String));
+    const next = new Map(selectedMap);
+    for (const id of [...next.keys()]) {
+      if (!keySet.has(id)) next.delete(id);
+    }
+    for (const user of pageRows) {
+      if (user) next.set(user.id, user);
+    }
+    onSelectionChange([...next.values()]);
+  };
+
   const handleSearch = () => {
     onFilterChange({ keyword: keyword.trim() || undefined });
   };
@@ -83,33 +103,26 @@ export default function UserManagementTab({
     {
       title: "用户",
       key: "user",
-      width: 260,
+      width: 248,
       render: (_, record) => {
         const avatarSrc = record.avatarUrl || record.avatar;
-        const isVip = Boolean(record.vip || (record.vipEnabled && record.vipExpiresAt && record.vipExpiresAt > Date.now()));
         return (
-          <Space size={12} align="center" className="min-w-0">
+          <Space size={10} align="center" className="min-w-0">
             <Avatar
-              size={40}
+              size={34}
               src={avatarSrc}
               icon={!avatarSrc ? <UserOutlined /> : undefined}
-              className="shrink-0 border border-slate-200 shadow-sm"
+              className="shrink-0"
+              style={{ border: "1px solid var(--pisa-page-line)" }}
             >
-              {!avatarSrc ? record.username.slice(0, 1).toUpperCase() : undefined}
+              {!avatarSrc ? (record.username || "?").slice(0, 1).toUpperCase() : undefined}
             </Avatar>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Text strong ellipsis className="max-w-[140px] text-slate-800" title={record.username}>
-                  {record.username}
-                </Text>
-                {isVip && (
-                  <Tag color="gold" className="!mr-0 text-[10px] font-extrabold italic">
-                    VIP Lv{record.vipLevel ?? 1}
-                  </Tag>
-                )}
-              </div>
+              <Text strong ellipsis className="block max-w-[172px]" title={record.username}>
+                {record.username || "未命名用户"}
+              </Text>
               <Tooltip title={record.id}>
-                <Text type="secondary" className="block text-xs font-mono truncate max-w-[160px]">
+                <Text type="secondary" className="pisa-mono block truncate max-w-[172px]">
                   {record.id}
                 </Text>
               </Tooltip>
@@ -123,34 +136,72 @@ export default function UserManagementTab({
       dataIndex: "email",
       key: "email",
       width: 220,
-      render: (email: string) => (
-        <Text copyable={{ text: email }} className="text-slate-700 font-mono text-sm">
-          {email || "-"}
-        </Text>
-      ),
+      ellipsis: true,
+      render: (email: string) =>
+        email ? (
+          <Text copyable={{ text: email }} className="pisa-mono pisa-text-secondary">
+            {email}
+          </Text>
+        ) : (
+          <span className="pisa-text-tertiary">-</span>
+        ),
+    },
+    {
+      title: "VIP 状态",
+      key: "vip",
+      width: 176,
+      render: (_, record) => {
+        const isVip = Boolean(
+          record.vip ||
+            (record.vipEnabled && record.vipExpiresAt && record.vipExpiresAt > Date.now()),
+        );
+        if (!isVip) {
+          return <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>;
+        }
+        return (
+          <div className="min-w-0 space-y-0.5">
+            <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+              VIP Lv{record.vipLevel ?? 1}
+            </Tag>
+            {record.vipExpiresAt ? (
+              <div className="pisa-mono pisa-text-tertiary">
+                至 {formatTimestamp(record.vipExpiresAt)}
+              </div>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       title: "同步版本",
       dataIndex: "syncVersion",
       key: "syncVersion",
-      width: 100,
+      width: 96,
       align: "center",
       render: (version: number) => (
-        <Tag color="blue" className="font-mono">
+        <Tag color="blue" className="pisa-mono" style={{ marginInlineEnd: 0 }}>
           v{version}
         </Tag>
       ),
     },
     {
-      title: "数据统计",
+      title: "曲库统计",
       key: "stats",
-      width: 320,
+      width: 292,
       render: (_, record) => (
         <Space size={[4, 4]} wrap>
-          <Tag color="cyan">歌曲 {record.stats.favoriteSongs}</Tag>
-          <Tag color="geekblue">收藏歌单 {record.stats.favoritePlaylists}</Tag>
-          <Tag color="purple">自建歌单 {record.stats.userPlaylists}</Tag>
-          <Tag color="orange">听歌 {record.stats.listeningTracks ?? 0}</Tag>
+          <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+            歌曲 {record.stats.favoriteSongs}
+          </Tag>
+          <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+            收藏歌单 {record.stats.favoritePlaylists}
+          </Tag>
+          <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+            自建 {record.stats.userPlaylists}
+          </Tag>
+          <Tag color="orange" style={{ marginInlineEnd: 0 }}>
+            听歌 {record.stats.listeningTracks ?? 0}
+          </Tag>
         </Space>
       ),
     },
@@ -158,51 +209,57 @@ export default function UserManagementTab({
       title: "创建时间",
       dataIndex: "createdAt",
       key: "createdAt",
-      width: 120,
+      width: 156,
       render: (ts: number) => (
-        <Text type="secondary" className="text-xs">
-          {formatTimestamp(ts)}
-        </Text>
+        <span className="pisa-mono pisa-text-tertiary">{formatTimestamp(ts)}</span>
       ),
     },
     {
       title: "最后登录",
       dataIndex: "lastLoginAt",
       key: "lastLoginAt",
-      width: 120,
+      width: 156,
       render: (ts: number | null) => (
-        <Text type="secondary" className="text-xs">
-          {ts ? formatTimestamp(ts) : "-"}
-        </Text>
+        <span className="pisa-mono pisa-text-tertiary">{ts ? formatTimestamp(ts) : "-"}</span>
       ),
     },
     {
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 150,
+      width: 144,
+      align: "right",
       render: (_, record) => (
-        <Space size="small">
-          <Tooltip title="详情">
+        <Space size={4}>
+          <Tooltip title="资产与同步">
             <Button
               type="link"
               size="small"
+              aria-label="资产与同步"
               icon={<EyeOutlined />}
               onClick={() => onView(record)}
             />
           </Tooltip>
-          <Tooltip title="发送留言">
+          <Tooltip title="发送私信">
             <Button
               type="link"
               size="small"
+              aria-label="发送私信"
               icon={<MessageOutlined />}
-              onClick={() => onMessage({ kind: "user", id: record.id, label: record.username || record.id })}
+              onClick={() =>
+                onMessage({
+                  kind: "user",
+                  id: record.id,
+                  label: record.username || record.id,
+                })
+              }
             />
           </Tooltip>
           <Tooltip title="编辑资料">
             <Button
               type="link"
               size="small"
+              aria-label="编辑资料"
               icon={<EditOutlined />}
               onClick={() => onEdit(record)}
             />
@@ -220,6 +277,7 @@ export default function UserManagementTab({
                 type="link"
                 danger
                 size="small"
+                aria-label="删除用户"
                 icon={<DeleteOutlined />}
                 loading={deletingId === record.id}
               />
@@ -230,76 +288,97 @@ export default function UserManagementTab({
     },
   ];
 
+  const hasFilter = Boolean(filter.keyword);
+
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div>
-            <span className="text-lg font-bold text-slate-800">用户管理</span>
-            <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 位注册用户
-            </span>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">用户管理</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>账号治理</Tag>
           </div>
-        }
-        extra={
-          <Space>
-            <Button
-              type="primary"
-              ghost
-              icon={<CrownOutlined />}
-              onClick={onBatchVip}
-            >
-              批量赋予 VIP
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={onRefresh}
-              loading={loading}
-            >
-              刷新
-            </Button>
-          </Space>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Input
-            placeholder="搜索用户 ID、邮箱或用户名"
-            prefix={<SearchOutlined className="text-slate-400" />}
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onPressEnter={handleSearch}
-            allowClear
-            className="w-full sm:w-80"
-          />
-          <Button type="primary" onClick={handleSearch}>
-            查询
-          </Button>
-          <Button onClick={handleReset} disabled={!keyword && !filter.keyword}>
-            重置
-          </Button>
+          <p className="pisa-page-desc">
+            管理注册账号资料、VIP 权益与曲库同步概览；可直接勾选列表用户或在弹窗内搜索勾选后批量赋予 VIP
+          </p>
         </div>
 
-        <Table<AdminUserListItem>
-          rowKey="id"
-          columns={columns}
-          dataSource={users}
-          loading={loading}
-          size="middle"
-          scroll={{ x: 1600 }}
-          sticky={{ offsetHeader: 0 }}
-          bordered
-          pagination={{
-            current: Math.floor(offset / limit) + 1,
-            pageSize: limit,
-            total,
-            showTotal: (t) => `共 ${t} 条记录`,
-            showQuickJumper: true,
-            onChange: (page) => onPageChange((page - 1) * limit),
-          }}
-        />
-      </Card>
+        <div className="pisa-page-actions">
+          <Button type="primary" icon={<CrownOutlined />} onClick={onBatchVip}>
+            {selectedUsers.length > 0
+              ? `批量 VIP 操作 (${selectedUsers.length})`
+              : "批量 VIP 操作"}
+          </Button>
+          <Button icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
+            刷新
+          </Button>
+        </div>
+      </header>
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Input
+                placeholder="搜索用户 ID、邮箱或用户名"
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                onPressEnter={handleSearch}
+                allowClear
+                onClear={() => onFilterChange({})}
+                style={{ width: 280 }}
+              />
+              <Button type="primary" onClick={handleSearch}>
+                查询
+              </Button>
+              {hasFilter ? <Button onClick={handleReset}>重置</Button> : null}
+            </div>
+
+            <div className="pisa-toolbar-extra">
+              {selectedUsers.length > 0 ? (
+                <Space size={8}>
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    已选 {selectedUsers.length} 人
+                  </Tag>
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 0 }}
+                    onClick={() => onSelectionChange([])}
+                  >
+                    清空勾选
+                  </Button>
+                </Space>
+              ) : null}
+              <span className="text-xs pisa-text-tertiary">共 {total} 位用户</span>
+            </div>
+          </div>
+
+          <Table<AdminUserListItem>
+            rowKey="id"
+            columns={columns}
+            dataSource={users}
+            loading={loading}
+            size="middle"
+            scroll={{ x: 1520 }}
+            bordered
+            rowSelection={{
+              selectedRowKeys: selectedUsers.map((user) => user.id),
+              preserveSelectedRowKeys: true,
+              onChange: handleTableSelectionChange,
+            }}
+            pagination={{
+              current: Math.floor(offset / limit) + 1,
+              pageSize: limit,
+              total,
+              showTotal: (t) => `共 ${t} 条记录`,
+              showQuickJumper: true,
+              onChange: (page) => onPageChange((page - 1) * limit),
+            }}
+          />
+        </div>
+      </section>
     </div>
   );
 }

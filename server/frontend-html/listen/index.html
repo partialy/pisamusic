@@ -61,6 +61,7 @@
     <!-- 样式与 Tailwind -->
     <link rel="stylesheet" href="/css/style.css" />
     <script src="/tailwind.js"></script>
+    <script src="/js/api-base.js"></script>
     <script src="/js/config.js"></script>
     <style>
       @keyframes spin-slow {
@@ -551,7 +552,21 @@
 
     <!-- 业务逻辑脚本 -->
     <script>
+      const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+      const resolveServerAssetUrl = (value) => {
+        const raw = typeof value === "string" ? value.trim() : "";
+        if (!raw) return "";
+        if (/^\/(api|uploads|static)\//.test(raw)) return apiUrl(raw);
+        return raw;
+      };
       document.querySelectorAll('a[href^="/api/config/download/"]').forEach(link => {
+        const match = /\/api\/config\/download\/(android|desktop)\b/.exec(link.getAttribute("href") || "");
+        if (!match) return;
+        const platform = match[1];
+        if (typeof window.__pmBuildDownloadUrl === "function") {
+          link.href = window.__pmBuildDownloadUrl(platform);
+          return;
+        }
         const params = new URLSearchParams(location.search);
         if (!params.has("code")) return;
         const code = params.get("code") || "";
@@ -726,7 +741,7 @@
         }
 
         async function fetchWebMusic(path, rateLimitReason) {
-          const response = await fetch(path);
+          const response = await fetch(apiUrl(path));
           if (response.status === 429) {
             openModal(rateLimitReason);
             throw new Error("网页音乐请求次数已达上限");
@@ -776,7 +791,7 @@
           loadingIndicator.classList.add("flex");
           recommendGrid.innerHTML = "";
           try {
-            const res = await fetch(`/api/web/music/recommend?source=${currentSource}`).then((r) => r.json());
+            const res = await fetch(apiUrl(`/api/web/music/recommend?source=${currentSource}`)).then((r) => r.json());
             const songs = (res.data && res.data.songs) || [];
             playlist = songs;
             renderRecommendations(songs);
@@ -798,7 +813,7 @@
             const cover = document.createElement("img");
             cover.className = "h-full w-full object-cover group-hover:scale-105 transition-transform duration-300";
             cover.alt = "";
-            cover.src = song.cover || "/assets/app-icon.png";
+            cover.src = resolveServerAssetUrl(song.cover) || "/assets/app-icon.png";
             cover.addEventListener("error", () => { cover.src = "/assets/app-icon.png"; }, { once: true });
             coverBox.appendChild(cover);
             const playOverlay = document.createElement("div");
@@ -822,7 +837,7 @@
         async function loadSharedSong() {
           const shareUuid = new URLSearchParams(window.location.search).get("share") || "";
           if (!/^[0-9a-f-]{32,40}$/i.test(shareUuid)) return false;
-          const payload = await fetch(`/api/shares/public/${encodeURIComponent(shareUuid)}`).then((response) => response.json());
+          const payload = await fetch(apiUrl(`/api/shares/public/${encodeURIComponent(shareUuid)}`)).then((response) => response.json());
           const share = payload && payload.success ? payload.data : null;
           const raw = share && share.rawJson;
           const source = String(share && share.source || "").toLowerCase();
@@ -886,7 +901,7 @@
             const cover = document.createElement("img");
             cover.className = "h-full w-full object-cover";
             cover.alt = "";
-            cover.src = song.cover || "/assets/app-icon.png";
+            cover.src = resolveServerAssetUrl(song.cover) || "/assets/app-icon.png";
             cover.addEventListener("error", () => { cover.src = "/assets/app-icon.png"; }, { once: true });
             coverBox.appendChild(cover);
             content.appendChild(coverBox);
@@ -923,7 +938,7 @@
           playlist = list;
           currentIndex = idx;
           playerBar.classList.remove("hidden");
-          playerCover.src = song.cover || "/assets/app-icon.png";
+          playerCover.src = resolveServerAssetUrl(song.cover) || "/assets/app-icon.png";
           playerName.textContent = song.name;
           playerSinger.textContent = song.singer + (song.album ? " · " + song.album : "");
           playerLyricLine.textContent = "正在加载试听音频与歌词...";
@@ -942,7 +957,7 @@
               fetchWebMusic(`/api/web/music/lyric?source=${song.source}&id=${encodeURIComponent(song.id)}`, "search_rate_limited"),
             ]);
 
-            const audioUrl = urlRes.data?.url || "";
+            const audioUrl = resolveServerAssetUrl(urlRes.data?.url || "");
             const lrcText = lrcRes.data?.lrc || "";
             lyrics = parseLrc(lrcText);
 

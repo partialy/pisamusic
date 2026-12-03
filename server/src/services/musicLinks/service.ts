@@ -65,7 +65,7 @@ async function persistent<T>(event: string, action: () => Promise<T>): Promise<T
 }
 
 async function probeEntry(source: LinkSource, entry: MusicLinkEntry, enabled: boolean, trace: LinkOperationTrace): Promise<boolean> {
-  if (trustedMusicMediaUrl(entry.mediaUrl, source)) trace.add('media_url', { url: entry.mediaUrl });
+  if (trustedMusicMediaUrl(entry.mediaUrl, source)) trace.add('media_url', { url: loggedMediaUrl(source, entry.mediaUrl) });
   const start = Date.now();
   const status = await probeMusicMediaWithPolicy(entry.mediaUrl, source, enabled, [], data => {
     trace.add("media_probe", data);
@@ -141,6 +141,18 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
 }
 
+function loggedMediaUrl(source: LinkSource, value: string): string {
+  if (source !== "cloud") return value;
+  const url = new URL(value);
+  return url.origin + url.pathname;
+}
+
+function loggedLinkBody(source: LinkSource, body: unknown): unknown {
+  if (source !== "cloud" || body === null || typeof body !== "object") return body;
+  const { url, ...fields } = body as Record<string, unknown>;
+  return typeof url === "string" ? { ...fields, url: loggedMediaUrl(source, url) } : fields;
+}
+
 export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace): Promise<MusicLinkResponse & {
   probed?: boolean;
   assetVersion?: string;
@@ -157,7 +169,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   const signing = bootstrap.gatewaySign;
   if (target && !signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
   const key = createHash("sha256").update(JSON.stringify(audioFile
-    ? [source, request.id, audioFile.id, audioFile.hash, process.env.QINIU_DOMAIN, process.env.QINIU_DOMAIN_CDN]
+    ? [source, request.id, audioFile.id, audioFile.hash, audioFile.provider, audioFile.bucket, audioFile.objectKey,
+      audioFile.provider === "r2" ? process.env.R2_ENDPOINT || process.env.R2_ACCOUNT_ID : process.env.QINIU_DOMAIN_CDN || process.env.QINIU_DOMAIN]
     : [source, target?.url.href, signing?.as, signing?.secret, ...(target?.body ? [target.body] : [])])).digest("hex");
   const probeEnabled = policy.probeEnabled !== false;
   const op = new LinkOperationTrace();
@@ -200,7 +213,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   try {
     const result = await combineMusicLinkRequests(key, async () => {
       const cached = await lookup();
-      if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=cached.entry.mediaUrl; op.captureResponse(cached.entry.body, requestUrl); }
+      if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,cached.entry.mediaUrl); op.captureResponse(loggedLinkBody(source,cached.entry.body), requestUrl); }
       if (cached && await probeEntry(source, cached.entry, probeEnabled, op)) {
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
@@ -213,8 +226,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         op.add("refresh_lock",{durationMs:Date.now()-lockStart});
         const updated = await lookup();
         if (updated && updated.entry.version !== cached?.entry.version) {
-          op.cacheStatus=updated.tier; op.captureResponse(updated.entry.body, requestUrl);
-          if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=updated.entry.mediaUrl;
+          op.cacheStatus=updated.tier; op.captureResponse(loggedLinkBody(source,updated.entry.body), requestUrl);
+          if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,updated.entry.mediaUrl);
           if (await probeEntry(source, updated.entry, probeEnabled, op)) return { response: updated.entry, hit: false, probed: probeEnabled };
         }
         const stale = updated?.entry ?? cached?.entry;
@@ -224,8 +237,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         }
         op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
         const upstreamStart=Date.now();
-        const response: MusicLinkResponse = audioFile ? { status: 200, body: createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
-        op.captureResponse(response.body, audioFile ? "" : requestUrl);
+        const response: MusicLinkResponse = audioFile ? { status: 200, body: await createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
+        op.captureResponse(loggedLinkBody(source,response.body), audioFile ? "" : requestUrl);
         op.add("upstream",{status:response.status,durationMs:Date.now()-upstreamStart,credentialId:response.credentialId??null,host:target?.url.hostname??null});
         const mediaUrl = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
         if (!mediaUrl) {
@@ -237,8 +250,8 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
           op.errorCode = "INVALID_MEDIA_URL";
           throw new MusicLinkError(502, "音源返回无效的媒体地址");
         }
-        op.url=mediaUrl;
-        op.add('media_url',{url:mediaUrl});
+        op.url=loggedMediaUrl(source,mediaUrl);
+        op.add('media_url',{url:op.url});
         const entry = {
           ...response, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
         };
@@ -255,12 +268,13 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       });
     },op,(shared,joined)=>trace?.operation(shared,key,joined));
     const media = extractMediaUrl(source, result.response.body);
+    if (audioFile && media) await getPublicAudioFile(request.id);
     if (media && !trustedMusicMediaUrl(media, source)) {
       throw new MusicLinkError(502, "音源返回无效的媒体地址");
     }
     hit = result.hit;
     if(trace) trace.row.cache_hit=hit?1:0;
-    if (media && trace) { trace.row.media_url=media; trace.setStage("issuance"); }
+    if (media && trace) { trace.row.media_url=loggedMediaUrl(source,media); trace.setStage("issuance"); }
     return { ...result.response, probed: result.probed, assetVersion: audioFile ? `${audioFile.id}:${audioFile.hash}` : undefined };
   } finally {
     await recordMusicLinkStats(key, request, hit);

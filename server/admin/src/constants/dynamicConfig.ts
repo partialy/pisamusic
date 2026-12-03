@@ -1,6 +1,7 @@
 import type { DynamicConfigItem, DynamicConfigType } from "../types/config";
 
 export type DynamicConfigPreset = Pick<DynamicConfigItem, "id" | "type" | "content"> & { name: string };
+export const FEEDBACK_FORM_CONFIG_ID = "feedback_form";
 
 export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
   {name:"可信原生动作来源（安全配置）",id:"trusted_action_origins",type:"string_array",content:"[]"},

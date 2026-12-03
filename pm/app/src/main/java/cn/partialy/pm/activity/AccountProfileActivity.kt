@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
+import cn.partialy.pm.network.storage.storageUploadRequest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -502,23 +502,13 @@ class AccountProfileActivity : BaseActivity() {
             fileSize = picked.bytes.size.toLong(),
             mimeType = picked.mimeType,
         )
-        val body = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("token", uploadToken.uploadToken)
-            .addFormDataPart("key", uploadToken.key)
-            .addFormDataPart(
-                "file",
-                picked.fileName,
-                picked.bytes.toRequestBody(picked.mimeType.toMediaTypeOrNull()),
-            )
-            .build()
-        val request = Request.Builder()
-            .url(uploadToken.uploadUrl)
-            .post(body)
-            .build()
+        val request = storageUploadRequest(
+            uploadToken.uploadUrl, uploadToken.method, uploadToken.headers, uploadToken.uploadToken,
+            uploadToken.key, picked.fileName, picked.bytes.toRequestBody(picked.mimeType.toMediaTypeOrNull()),
+        )
         avatarHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("七牛上传失败：HTTP ${response.code}")
+            if (!response.isSuccessful && !(uploadToken.method == "PUT" && response.code == 412)) {
+                throw IllegalStateException("头像上传失败：HTTP ${response.code}")
             }
         }
         return configManager.updateAccountProfile(
@@ -527,6 +517,7 @@ class AccountProfileActivity : BaseActivity() {
             email = null,
             code = null,
             avatarKey = uploadToken.key,
+            avatarSessionId = uploadToken.sessionId,
         )
     }
 

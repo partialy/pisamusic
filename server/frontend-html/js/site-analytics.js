@@ -54,10 +54,12 @@
     void report(body);
   }
 
+  const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+
   async function report(body) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await fetch("/api/analytics/page-view", {
+        const response = await fetch(apiUrl("/api/analytics/page-view"), {
           method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
           keepalive: true, body,
         });

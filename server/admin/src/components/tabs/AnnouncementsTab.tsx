@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
   Button,
-  Card,
+  Alert,
+  Input,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tag,
@@ -14,16 +16,18 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
-  NotificationOutlined,
+  ReloadOutlined,
+  SearchOutlined,
   PlusOutlined,
   ReadOutlined,
 } from "@ant-design/icons";
-import type { Announcement } from "../../types/config";
+import type { Announcement, AnnouncementPlatform } from "../../types/config";
 import AnnouncementPreviewModal from "../modals/AnnouncementPreviewModal";
 import AnnouncementReadListModal from "../modals/AnnouncementReadListModal";
 
 import {
   announcementPlatformLabels,
+  announcementPlatformOptions,
   describeAnnouncementGoto,
   describeAnnouncementVersion,
 } from "../../utils/announcementPresentation";
@@ -44,43 +48,53 @@ function contentSummary(announcement: Announcement): string {
   return text || "（图片公告）";
 }
 
-type Props = {
-  announcements: Announcement[];
-  themeColor: string;
-  onAdd: () => void;
-  onEdit: (index: number) => void;
-  onDelete: (index: number) => void;
+export type AnnouncementListState = {
+  query: string;
+  platform: AnnouncementPlatform | "any";
+  status: "any" | "enabled" | "disabled";
+  page: number;
 };
 
+type Props = {
+  announcements: Announcement[];
+  list: AnnouncementListState;
+  ready: boolean;
+  loading: boolean;
+  busy: boolean;
+  deleting?: string;
+  error?: string;
+  onListChange: (list: AnnouncementListState) => void;
+  onRefresh: () => void;
+  onAdd: () => void;
+  onEdit: (announcement: Announcement) => void;
+  onDelete: (announcement: Announcement) => Promise<void>;
+};
+
+const PAGE_SIZE = 15;
+
 export default function AnnouncementsTab({
-  announcements,
-  onAdd,
-  onEdit,
-  onDelete,
+  announcements, list, ready, loading, busy, deleting, error, onListChange, onRefresh, onAdd, onEdit, onDelete,
 }: Props) {
   const [previewAnnouncement, setPreviewAnnouncement] = useState<Announcement | null>(null);
   const [readAnnouncement, setReadAnnouncement] = useState<Announcement | null>(null);
+  const disabled = busy || loading || !ready;
+  const keyword = list.query.trim().toLowerCase();
+  const filtered = announcements.filter((announcement) => (
+    (list.platform === "any" || (announcement.platform ?? "all") === list.platform)
+    && (list.status === "any" || (announcement.enabled !== false) === (list.status === "enabled"))
+    && (!keyword || [announcement.id, announcement.publisher, contentSummary(announcement)]
+      .some((value) => value?.toLowerCase().includes(keyword)))
+  ));
+  const page = Math.min(list.page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
 
-  const columns: ColumnsType<Announcement & { index: number }> = [
-    {
-      title: "序号",
-      dataIndex: "index",
-      key: "index",
-      width: 70,
-      align: "center",
-      render: (index: number) => (
-        <Tag color="indigo" className="!mr-0 font-bold">
-          #{index + 1}
-        </Tag>
-      ),
-    },
+  const columns: ColumnsType<Announcement> = [
     {
       title: "公告 ID",
       dataIndex: "id",
       key: "id",
       width: 180,
       render: (id: string) => (
-        <Text copyable={{ text: id }} strong className="font-mono text-xs text-slate-800">
+        <Text copyable={{ text: id }} strong className="pisa-mono text-xs">
           {id}
         </Text>
       ),
@@ -91,7 +105,7 @@ export default function AnnouncementsTab({
       key: "publisher",
       width: 130,
       render: (publisher: string) => (
-        <Text strong className="text-xs text-slate-700">
+        <Text strong className="text-xs">
           {publisher || "-"}
         </Text>
       ),
@@ -102,7 +116,7 @@ export default function AnnouncementsTab({
       key: "time",
       width: 160,
       render: (time: string) => (
-        <span className="font-mono text-xs text-slate-500">
+        <span className="pisa-mono pisa-text-secondary text-xs">
           {time || "-"}
         </span>
       ),
@@ -122,7 +136,7 @@ export default function AnnouncementsTab({
       width: 260,
       render: (_, record) => (
         <div className="min-w-0">
-          <Text ellipsis={{ tooltip: contentSummary(record) }} className="block max-w-[220px] text-xs text-slate-700">
+          <Text ellipsis={{ tooltip: contentSummary(record) }} className="block max-w-[220px] text-xs">
             {contentSummary(record)}
           </Text>
           <div className="mt-1 flex flex-wrap gap-1">
@@ -151,7 +165,7 @@ export default function AnnouncementsTab({
               {waitSeconds > 0 && <Tag color="warning">等待 {waitSeconds} 秒</Tag>}
               {goto && <Tooltip title={goto}><Tag color="success">含前往动作</Tag></Tooltip>}
             </div>
-            <Text ellipsis={{ tooltip: version }} className="block max-w-[215px] text-xs text-slate-500">{version}</Text>
+            <Text ellipsis={{ tooltip: version }} className="block max-w-[215px] text-xs pisa-text-secondary">{version}</Text>
           </div>
         );
       },
@@ -179,6 +193,7 @@ export default function AnnouncementsTab({
               type="link"
               size="small"
               icon={<EyeOutlined />}
+              aria-label="预览公告"
               onClick={() => setPreviewAnnouncement(record)}
             />
           </Tooltip>
@@ -187,7 +202,9 @@ export default function AnnouncementsTab({
               type="link"
               size="small"
               icon={<EditOutlined />}
-              onClick={() => onEdit(record.index)}
+              aria-label="编辑公告"
+              disabled={disabled}
+              onClick={() => onEdit(record)}
             />
           </Tooltip>
           <Tooltip title="查看已读列表">
@@ -195,6 +212,7 @@ export default function AnnouncementsTab({
               type="link"
               size="small"
               icon={<ReadOutlined />}
+              aria-label="查看已读列表"
               onClick={() => setReadAnnouncement(record)}
             />
           </Tooltip>
@@ -202,12 +220,13 @@ export default function AnnouncementsTab({
             <Popconfirm
               title="确认删除该条公告？"
               description="删除后客户端将不再弹窗展示此公告。"
-              onConfirm={() => onDelete(record.index)}
+              disabled={disabled}
+              onConfirm={() => onDelete(record)}
               okText="确认删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
             >
-              <Button type="link" danger size="small" icon={<DeleteOutlined />} />
+              <Button type="link" danger size="small" aria-label="删除公告" loading={deleting === record.id} disabled={disabled} icon={<DeleteOutlined />} />
             </Popconfirm>
           </Tooltip>
         </Space>
@@ -215,45 +234,53 @@ export default function AnnouncementsTab({
     },
   ];
 
-  const dataSource = announcements.map((item, index) => ({
-    ...item,
-    index,
-  }));
-
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div className="flex items-center gap-2">
-            <NotificationOutlined className="text-indigo-500 text-lg" />
-            <span className="text-lg font-bold text-slate-800">系统公告管理</span>
-            <span className="text-xs font-normal text-slate-500">
-              共 {announcements.length} 条公告
-            </span>
-          </div>
-        }
-        extra={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={onAdd}
-          >
-            发布新公告
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <h1 className="pisa-page-title">公告管理</h1>
+          <p className="pisa-page-desc">编辑客户端公告、设置投放条件和查看已读回执。</p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={loading} disabled={busy} onClick={onRefresh}>
+            {error && !ready ? "重试" : "刷新"}
           </Button>
-        }
-      >
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={dataSource}
-          size="middle"
-          scroll={{ x: 1000 }}
-          bordered
-          pagination={false}
-        />
-      </Card>
+          <Button type="primary" icon={<PlusOutlined />} disabled={disabled} onClick={onAdd}>发布新公告</Button>
+        </div>
+      </header>
+      {error && <Alert showIcon type="error" message={error} />}
+      <section className="pisa-panel">
+        <div className="pisa-panel-head"><h2 className="pisa-panel-title">公告列表</h2></div>
+        <div className="pisa-panel-body space-y-4">
+          <div className="flex flex-wrap gap-3">
+            <Input allowClear aria-label="搜索公告" placeholder="搜索 ID、发布人或正文" prefix={<SearchOutlined />}
+              className="w-full sm:w-72" value={list.query}
+              onChange={(event) => onListChange({ ...list, query: event.target.value, page: 1 })} />
+            <Select aria-label="按投放平台筛选" value={list.platform} className="w-36"
+              options={[{ value: "any", label: "不限投放平台" }, ...announcementPlatformOptions]}
+              onChange={(platform) => onListChange({ ...list, platform, page: 1 })} />
+            <Select aria-label="按启用状态筛选" className="w-32" value={list.status}
+              options={[{ value: "any", label: "不限状态" }, { value: "enabled", label: "已启用" }, { value: "disabled", label: "已停用" }]}
+              onChange={(status) => onListChange({ ...list, status, page: 1 })} />
+          </div>
+          <Table
+            rowKey="id"
+            columns={columns}
+            dataSource={filtered}
+            loading={loading || (!ready && !error)}
+            size="middle"
+            scroll={{ x: 1200 }}
+            bordered
+            pagination={{
+              current: page,
+              pageSize: PAGE_SIZE,
+              showSizeChanger: false,
+              showTotal: (total) => `共 ${total} 条公告`,
+              onChange: (page) => onListChange({ ...list, page }),
+            }}
+          />
+        </div>
+      </section>
       {previewAnnouncement && (
         <AnnouncementPreviewModal
           announcement={previewAnnouncement}

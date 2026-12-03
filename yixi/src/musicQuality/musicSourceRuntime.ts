@@ -193,55 +193,107 @@ export function getSourceDisplayName(
   return getSourceTagLabel(source, showKuwoMusicServiceLabel) || "未知";
 }
 
+const KG_WY_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
+  "playlistCategories", "playlistCategory",
+]);
+const KW_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
+  "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended",
+]);
+const QQ_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
+  "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended",
+  "playlistCategories", "playlistCategory", "accountLogin",
+]);
+const SODA_MIGU_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
+  "playlistSearch", "playlistTracks", "playlistParse",
+]);
+const BILIBILI_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "favorite", "playlist", "share",
+  "playlistSearch", "playlistTracks", "playlistParse",
+]);
+const QIANQIAN_JAMENDO_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "favorite", "playlist", "share",
+  "playlistTracks", "playlistParse",
+]);
+const FIVESING_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "playlistParse",
+]);
+const APPLE_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "favorite", "playlist", "share",
+  "playlistSearch", "playlistTracks", "playlistParse",
+]);
+const JOOX_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality", "download", "lyrics", "favorite", "playlist",
+]);
+const LOCAL_CAPABILITIES = new Set<MusicCapability>(["play", "favorite", "playlist"]);
+const CLOUD_CAPABILITIES = new Set<MusicCapability>(["play", "download", "favorite", "playlist", "lyrics"]);
+
+const BUILT_IN_SOURCE_CAPABILITIES: Record<AllSongSource, ReadonlySet<MusicCapability>> = {
+  kg: KG_WY_CAPABILITIES,
+  wy: KG_WY_CAPABILITIES,
+  kw: KW_CAPABILITIES,
+  cloud: CLOUD_CAPABILITIES,
+  local: LOCAL_CAPABILITIES,
+  qq: QQ_CAPABILITIES,
+  soda: SODA_MIGU_CAPABILITIES,
+  migu: SODA_MIGU_CAPABILITIES,
+  qianqian: QIANQIAN_JAMENDO_CAPABILITIES,
+  fivesing: FIVESING_CAPABILITIES,
+  bilibili: BILIBILI_CAPABILITIES,
+  apple: APPLE_CAPABILITIES,
+  jamendo: QIANQIAN_JAMENDO_CAPABILITIES,
+  joox: JOOX_CAPABILITIES,
+};
+
+const KW_REQUIRES_SERVICE_BASE_URL = new Set<MusicCapability>([
+  "play", "quality", "download", "lyrics",
+  "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended",
+]);
+
 export function canMusicSource(
   source: string | null | undefined,
   capability: MusicCapability,
   bootstrap?: BootstrapConfigLike | null,
   localMode = false,
 ): boolean {
-  if (!source) return false;
-  if (capability === "accountLogin") {
-    const cfg = bootstrap?.musicSources?.sources?.[source];
-    return source === "qq" && !localMode && cfg?.enabled === true && cfg.capabilities?.includes(capability) === true;
-  }
-  if (capability.startsWith("playlist") && capability !== "playlist") {
-    const cfg = bootstrap?.musicSources?.sources?.[source];
-    if (capability === "playlistCategories" || capability === "playlistCategory") {
-      if (!["kg", "wy", "qq"].includes(source) || localMode) return false;
-      if ((source === "kg" || source === "wy") && !bootstrap?.musicSources) return true;
-      return cfg?.enabled === true && Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
-    }
-    return !localMode && isMusicServiceSource(source) && cfg?.enabled === true &&
-      Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
-  }
+  if (!isAllSongSource(source)) return false;
   if (source === "local") {
-    return capability === "play" || capability === "favorite" || capability === "playlist";
+    return LOCAL_CAPABILITIES.has(capability);
   }
   if (capability === "download" && bootstrap?.userPermissions?.downloadEnabled === false) {
     return false;
   }
   if (source === "cloud") {
-    if (capability !== "play" && capability !== "download") return true;
+    if (capability !== "download") return true;
     const cfg = bootstrap?.musicSources?.sources?.cloud;
-    return !cfg || (Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability));
+    return !cfg || (Array.isArray(cfg.capabilities) && cfg.capabilities.includes("download"));
   }
   if (localMode && capability !== "favorite" && capability !== "playlist") {
     return false;
   }
+  if (!BUILT_IN_SOURCE_CAPABILITIES[source].has(capability)) {
+    return false;
+  }
   const matrix = bootstrap?.musicSources;
-  if (source === "kw" && (capability === "play" || capability === "quality" || capability === "download") &&
+  if (source === "kw" && KW_REQUIRES_SERVICE_BASE_URL.has(capability) &&
     !getMusicServiceBaseUrl("kw", bootstrap)) {
     return false;
   }
   if (matrix) {
     const cfg = matrix.sources?.[source];
-    if (!cfg) return false;
-    return Boolean(cfg.enabled) && Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+    if (!cfg?.enabled) return false;
+    if (capability === "download") {
+      return Array.isArray(cfg.capabilities) && cfg.capabilities.includes("download");
+    }
+    return true;
   }
   const legacyEnabled = bootstrap?.musicService?.enabledSources ?? [];
   switch (source) {
     case "kw":
-      return capability !== "lyrics";
+      return capability !== "lyrics" && !(capability.startsWith("playlist") && capability !== "playlist");
     case "qianqian":
     case "fivesing":
     case "bilibili":

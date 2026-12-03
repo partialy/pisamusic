@@ -306,4 +306,16 @@
     <color name="song_tag_joox_border_dark">#4ACDA3</color>
     <color name="song_tag_joox_fill_dark">#334ACDA3</color>
     <color name="song_tag_joox_text_dark">#91E9C8</color>
+
+    <!-- 歌词匹配 BottomSheet 卡片与磨砂按钮 -->
+    <color name="lyric_match_card_gradient_top">#FFEAF3FF</color>
+    <color name="lyric_match_card_gradient_mid">#FFF6FAFF</color>
+    <color name="lyric_match_card_gradient_bottom">#FFFFFFFF</color>
+    <color name="lyric_match_card_shadow">#FF000000</color>
+    <color name="lyric_match_frosted_btn_start">#FFDCEBFF</color>
+    <color name="lyric_match_frosted_btn_end">#FFEBF4FF</color>
+    <color name="lyric_match_frosted_btn_ripple">#240077FF</color>
+    <color name="lyric_match_frosted_btn_text">#FF0077FF</color>
+    <color name="lyric_match_lyric_line_text">#FF2C323B</color>
+    <color name="lyric_match_dot_inactive">#3D757E8A</color>
 </resources>

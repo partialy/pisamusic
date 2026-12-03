@@ -1,7 +1,10 @@
 import type { Request } from "express";
 import { isIP } from "node:net";
 
-/** 只读取入口保留的 Host，不信任 X-Forwarded-Host 或客户端 body。 */
+const DEFAULT_WEBSITE_CANONICAL_DOMAIN = "pisamusic.partialy.cn";
+const DEFAULT_WEBSITE_API_DOMAIN = "pm.hs.partialy.cn";
+
+/** 只读取入口保留的 Host，不信任 X-Forwarded-Host 或客户端 body；直连 API 域名时仅允许从白名单识别固定官网域名。 */
 export function normalizeWebsiteDomain(value: unknown): string {
   if (typeof value !== "string" || !value || /[\s/@?#\\,]/.test(value)) return "";
   let host = value.toLowerCase();
@@ -17,8 +20,32 @@ export function normalizeWebsiteDomain(value: unknown): string {
   return host;
 }
 
+function extractUrlHost(value: unknown): string {
+  if (typeof value !== "string" || !value) return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    return normalizeWebsiteDomain(url.hostname);
+  } catch {
+    return "";
+  }
+}
+
 export function getWebsiteDomain(req: Request): string {
-  return normalizeWebsiteDomain(req.headers.host);
+  const host = normalizeWebsiteDomain(req.headers.host);
+  if (!host) return "";
+
+  const apiDomain = normalizeWebsiteDomain(process.env.WEBSITE_API_DOMAIN ?? DEFAULT_WEBSITE_API_DOMAIN);
+  const canonicalDomain = normalizeWebsiteDomain(process.env.WEBSITE_CANONICAL_DOMAIN ?? DEFAULT_WEBSITE_CANONICAL_DOMAIN);
+
+  if (apiDomain && canonicalDomain && host === apiDomain) {
+    if (extractUrlHost(req.headers.origin) === canonicalDomain) return canonicalDomain;
+    if (extractUrlHost(req.headers.referer ?? req.headers.referrer) === canonicalDomain) return canonicalDomain;
+    const siteParam = req.query && typeof req.query === "object" ? (req.query as Record<string, unknown>).site : undefined;
+    if (normalizeWebsiteDomain(siteParam) === canonicalDomain) return canonicalDomain;
+  }
+
+  return host;
 }
 
 export function normalizeWebsitePath(value: string): string {

@@ -143,7 +143,7 @@
 | `items[].repliedAt` | `string` | 回复时间 ISO 字符串 |
 
 - 未登录、token 失效或账号解析失败时返回 `{ "total": 0, "limit": <clamp 后值>, "items": [] }`，字段始终存在。
-- `processed`（已关闭）的反馈不再下发；客户端点「查看」或进入记录页后调用 `POST /api/feedback/replies/mark-read` 标记已读。
+- `processed`（已关闭）的反馈不再下发；客户端在汇总弹窗弹出时即异步调用 `POST /api/feedback/replies/mark-read` 标记已读（后续不再弹窗，当前会话保留红点），进入记录页时再清红点并幂等兜底。
 
 ### 停服拦截响应
 

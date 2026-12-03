@@ -9,18 +9,20 @@
 
 ## 模块快速导航
 
+- [对象存储、直传及反馈附件](./storage/overview.md)
+
 - [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。
 - [音源凭据管理](./admin/musicCredentials.md)：KG/WY/QQ/咪咕/5sing/千千托管账号、Cookie 写入、删除及平台级配置。
 - [用户投稿三方账号凭据](./musicCredentials/contribute.md)：`POST /api/music-credentials/contribute`，用户投稿 Cookie 入池（默认不启用）。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
-- [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、七牛图标上传与删除保护。
+- [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、对象存储图标上传与删除保护。
 - [用户歌单封面资源](./playlistCovers/overview.md)：用户JWT上传凭证/完成/资源查询，同步事务引用、七天延迟回收与Schema v5。
 - [App 推广追踪](./appShare/tracking.md)：公开短码校验与访问上报、7天下载归因、管理员分享记录/详情/失效/CSV导出，Android/PC来源筛选与独立下载平台统计。
 - [业务页面与后台预览](./businessPages/overview.md)：H5 页面清单代理、统一业务域名配置、后台预览及域名批量替换。
 - [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
 - [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
-- [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及七牛图片生命周期。
+- [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及对象存储图片生命周期。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)

@@ -20,6 +20,6 @@
     <string name="player_actions_lyric_settings">歌词设置</string>
     <string name="player_actions_quality">音质切换</string>
     <string name="player_actions_effects">音效</string>
-    <string name="player_pitch_placeholder">变调</string>
+    <string name="player_pitch_placeholder">变速变调</string>
     <string name="player_pitch_unavailable">变调功能暂未开放</string>
 </resources>

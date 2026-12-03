@@ -1,7 +1,7 @@
 import {
   fetchWithAuth,
   parseJson,
-  uploadFileToQiniu,
+  uploadStorageFile,
   type UploadProgressHandler,
   type UploadTokenResponse,
 } from "./client";
@@ -41,7 +41,7 @@ export async function uploadSidebarMenuIcon(
       mimeType: file.type,
     }),
   });
-  await uploadFileToQiniu(file, token, onProgress);
+  await uploadStorageFile(file, token, onProgress);
   return request("/icon/complete", {
     method: "POST",
     body: JSON.stringify({ key: token.key, bucket: token.bucket }),

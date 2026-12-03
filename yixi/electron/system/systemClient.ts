@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { StorageUploadTicket } from "../../src/types/storageUpload";
+import { uploadStorageObject } from "./uploadStorageObject";
 import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -665,66 +667,30 @@ export function takeStartupUnreadFeedbackReplies(consume = false): UnreadFeedbac
 }
 
 export async function submitFeedback(payload: FeedbackPayload) {
-  // 提交前必须登录，凭证在 main 侧读取，renderer 不接触 token
-  const authorization = `Bearer ${requireFeedbackToken()}`;
+  const revision = identityRevision();
+  requireFeedbackToken();
   const config = await getFeedbackFormConfig().catch(() => null);
-  const form = new FormData();
-  form.set("feedback_type", payload.feedback_type);
-  form.set("description", payload.description);
-  if (payload.remark?.trim()) form.set("remark", payload.remark.trim());
-  form.set("device", JSON.stringify(payload.device ?? {}));
-  normalizeFeedbackImages(payload.images, config).forEach((image) => {
-    form.append("images", new Blob([image.data], { type: image.type }), image.name);
-  });
-  const url = new URL("/api/feedback/v2", getApiBaseUrl());
-
-  let recorded = false;
-  try {
-    const requestHeaders = mergeRequestHeaders(createEncryptionHeaders(), { authorization });
-    logDebugRequest({
-      scope: "system:feedback",
-      method: "POST",
-      url: url.toString(),
-      headers: requestHeaders,
-      body: payload,
+  const imageSessionIds: string[] = [];
+  for (const image of normalizeFeedbackImages(payload.images, config)) {
+    if (identityRevision() !== revision) throw new Error("账号操作已过期");
+    const response = await requestSystem<StorageUploadTicket>("/api/feedback/uploads", {
+      method: "POST", encrypted: false, token: requireFeedbackToken(),
+      body: { fileSize: image.data.byteLength, mimeType: image.type }, recordFailure: false,
     });
-    const response = await fetch(url, {
-      method: "POST",
-      headers: requestHeaders,
-      body: form,
-      redirect: "error",
-    });
-    const raw = await response.text();
-    const parsed = parseResponseRaw<{ id: string; createdAt: string }>(response, raw);
-    if (!response.ok || !isSystemEnvelopeSuccess(parsed)) {
-      recorded = true;
-      recordNetworkError({
-        requestScope: "system",
-        method: "POST",
-        requestUrl: url.toString(),
-        requestPath: url.pathname,
-        requestParams: payload,
-        httpStatus: response.status,
-        businessCode: parsed.code,
-        response: safeParseRaw(raw, parsed),
-        errorMessage: parsed.msg || response.statusText || "feedback request failed",
-      });
-    }
-    return unwrapResponse(parsed);
-  } catch (error) {
-    if (!recorded) {
-      recordNetworkError({
-        requestScope: "system",
-        method: "POST",
-        requestUrl: url.toString(),
-        requestPath: url.pathname,
-        requestParams: payload,
-        response: null,
-        errorMessage: toErrorMessage(error),
-      });
-    }
-    throw error;
+    const ticket = unwrapResponse(response);
+    if (!ticket.sessionId) throw new Error("反馈图片上传会话缺失");
+    await uploadStorageObject(ticket, image.data, image.name, image.type);
+    imageSessionIds.push(ticket.sessionId);
   }
+  if (identityRevision() !== revision) throw new Error("账号操作已过期");
+  const response = await requestSystem<{ id: string; createdAt: string }>("/api/feedback/v3", {
+    method: "POST", encrypted: false, token: requireFeedbackToken(), recordFailure: false,
+    body: {
+      feedback_type: payload.feedback_type, description: payload.description, remark: payload.remark,
+      device: JSON.stringify(payload.device ?? {}), imageSessionIds,
+    },
+  });
+  return unwrapResponse(response);
 }
 
 export async function submitDesktopFaultReport(body: FaultReportRequest) {
@@ -808,17 +774,7 @@ export type PublicShareRecord = {
 const ACCOUNT_SESSION_KEY = "account-session";
 const ACCOUNT_AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 
-type AccountAvatarUploadToken = {
-  provider: "qiniu";
-  uploadToken: string;
-  uploadUrl: string;
-  key: string;
-  bucket: string;
-  domain: string;
-  cdnDomain: string;
-  downloadUrl: string;
-  expiresAt: number;
-};
+type AccountAvatarUploadToken = StorageUploadTicket;
 
 export type AccountAvatarUploadResult = {
   canceled: boolean;
@@ -980,7 +936,7 @@ export async function sendProfileEmailCode(payload: { email: string }) {
   return unwrapVerificationSend(response);
 }
 
-export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string }) {
+export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string; avatarSessionId?: string }) {
   const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
@@ -1025,12 +981,14 @@ export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> 
       fileName,
       fileSize: fileStat.size,
       mimeType,
+      uploadProtocol: 2,
     },
   });
   const uploadToken = unwrapResponse(tokenResponse);
-  await uploadQiniuPublicFile(uploadToken, filePath, fileName, mimeType);
+  const buffer = await readFile(filePath);
+  await uploadStorageObject(uploadToken, new Uint8Array(buffer).buffer, fileName, mimeType);
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
-  const nextSession = await updateAccountProfile({ avatarKey: uploadToken.key });
+  const nextSession = await updateAccountProfile({ avatarKey: uploadToken.key, avatarSessionId: uploadToken.sessionId });
   return { canceled: false, session: nextSession };
 }
 
@@ -1077,23 +1035,6 @@ function inferImageMimeType(fileName: string) {
   if (ext === ".png") return "image/png";
   if (ext === ".webp") return "image/webp";
   return "image/jpeg";
-}
-
-async function uploadQiniuPublicFile(token: AccountAvatarUploadToken, filePath: string, fileName: string, mimeType: string) {
-  const buffer = await readFile(filePath);
-  const data = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-  const form = new FormData();
-  form.set("token", token.uploadToken);
-  form.set("key", token.key);
-  form.set("file", new Blob([data], { type: mimeType }), fileName);
-  const response = await fetch(token.uploadUrl, {
-    method: "POST",
-    body: form,
-  });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`七牛上传失败：HTTP ${response.status}${text ? ` ${text}` : ""}`);
-  }
 }
 
 export type SyncChange = {
@@ -1469,12 +1410,6 @@ async function requestSystemResponse<T>(
     }
     throw error;
   }
-}
-
-function createEncryptionHeaders() {
-  const headers: Record<string, string> = {};
-  applyEncryptionHeaders(headers);
-  return headers;
 }
 
 function applyEncryptionHeaders(headers: Record<string, string>) {

@@ -1,3 +1,4 @@
+import { getAdminAuth } from "../middleware/requireAdminJwt";
 import { Router } from "express";
 import { AnnouncementWriteConflict, readAnnouncements } from "../db/announcements/announcementStore";
 import { normalizeAnnouncementDraft } from "../services/announcementDraft";
@@ -67,7 +68,7 @@ adminAnnouncementsRouter.delete("/:id", async (req, res) => {
   }
 });
 
-adminAnnouncementsRouter.post("/images/upload-token", (req, res) => {
+adminAnnouncementsRouter.post("/images/upload-token", async (req, res) => {
   try {
     const body = req.body as Record<string, unknown>;
     const announcementId = String(body?.announcementId ?? "").trim();
@@ -77,7 +78,7 @@ adminAnnouncementsRouter.post("/images/upload-token", (req, res) => {
     if (!announcementId || !fileName || !Number.isFinite(fileSize)) {
       return res.status(400).json(fail("announcementId、fileName、fileSize 不能为空", 400));
     }
-    return res.json(ok(createAnnouncementImageToken({ announcementId, fileName, fileSize, mimeType }), "上传凭证已生成"));
+    return res.json(ok(await createAnnouncementImageToken({ announcementId, fileName, fileSize, mimeType }, "admin:" + getAdminAuth(req).username), "上传凭证已生成"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "生成公告图片上传凭证失败";
     return res.status(400).json(fail(message, 400));
@@ -105,7 +106,7 @@ adminAnnouncementsRouter.post("/images/complete", async (req, res) => {
       fileName,
       mimeType,
       fileSize,
-    });
+    }, "admin:" + getAdminAuth(req).username);
     return res.json(ok(record, "公告图片已登记"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "登记公告图片失败";

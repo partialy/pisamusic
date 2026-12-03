@@ -239,4 +239,16 @@
     <color name="song_tag_fivesing_border">#C5A5EB</color>
     <color name="song_tag_fivesing_fill">#392B4C</color>
     <color name="song_tag_fivesing_text">#E1CCFF</color>
+
+    <!-- 歌词匹配 BottomSheet 卡片与磨砂按钮 -->
+    <color name="lyric_match_card_gradient_top">#FF1E2D42</color>
+    <color name="lyric_match_card_gradient_mid">#FF252A34</color>
+    <color name="lyric_match_card_gradient_bottom">#FF2A2D34</color>
+    <color name="lyric_match_card_shadow">#FF000000</color>
+    <color name="lyric_match_frosted_btn_start">#FF38465A</color>
+    <color name="lyric_match_frosted_btn_end">#FF2E3644</color>
+    <color name="lyric_match_frosted_btn_ripple">#26FFFFFF</color>
+    <color name="lyric_match_frosted_btn_text">#FFFFFFFF</color>
+    <color name="lyric_match_lyric_line_text">#FFE5E9F0</color>
+    <color name="lyric_match_dot_inactive">#4DA0A8B4</color>
 </resources>

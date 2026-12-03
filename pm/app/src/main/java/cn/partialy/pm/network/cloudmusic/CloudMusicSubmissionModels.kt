@@ -10,6 +10,7 @@ data class CloudMusicUploadSessionRequest(
     val audio: CloudMusicSelectedFileDto,
     val cover: CloudMusicSelectedFileDto? = null,
     val lyrics: CloudMusicSelectedFileDto? = null,
+    val uploadProtocol: Int = 2,
 )
 
 data class CloudMusicAssetReserveRequest(
@@ -17,6 +18,7 @@ data class CloudMusicAssetReserveRequest(
     val fileSize: Long,
     val mimeType: String,
     val kind: String,
+    val uploadProtocol: Int = 2,
 )
 
 data class CloudMusicAssetUploadTicketDto(
@@ -26,6 +28,11 @@ data class CloudMusicAssetUploadTicketDto(
     val key: String,
     val uploadToken: String,
     val uploadUrl: String,
+    val method: String? = null,
+    val sessionId: String? = null,
+    val headers: Map<String, String>? = null,
+    val partSize: Long? = null,
+    val partCount: Int? = null,
 )
 
 data class CloudMusicUploadSessionDto(

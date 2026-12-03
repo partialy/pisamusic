@@ -48,6 +48,9 @@ export function describeAnnouncementVersion(rule?: AnnouncementVersionRule): str
 
 export function describeAnnouncementGoto(announcement: Announcement): string | undefined {
   if (!announcement.showGotoButton || !announcement.gotoAction) return;
-  const action=parseAction(announcement.gotoAction.default);
-  return describeAction(action);
+  try {
+    return describeAction(parseAction(announcement.gotoAction.default));
+  } catch {
+    return undefined;
+  }
 }

@@ -1,4 +1,5 @@
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
+import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
   const num = typeof val === "number" ? val : Number(val);
@@ -318,7 +319,19 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "number" && v >= 1 && v <= 10000 ? null : "必须在 1 到 10000 之间"),
   },
 
-  // 存储与七牛
+  // 对象存储
+  {
+    key: "storage.largeFileProvider", group: "storage", groupLabel: "对象存储",
+    label: "大文件存储", description: "新的安装包和云盘音频使用此供应商",
+    type: "string", defaultValue: "qiniu", options: ["qiniu", "r2"],
+    validate: value => validateStorageSelection(value, true),
+  },
+  {
+    key: "storage.smallFileProvider", group: "storage", groupLabel: "对象存储",
+    label: "小文件存储", description: "新的头像、图片、歌词和反馈附件使用此供应商",
+    type: "string", defaultValue: "qiniu", options: ["qiniu", "r2"],
+    validate: value => validateStorageSelection(value, false),
+  },
   {
     key: "storage.releaseDownloadUrlTtlSeconds",
     group: "storage",

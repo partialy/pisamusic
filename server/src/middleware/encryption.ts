@@ -128,8 +128,53 @@ export function getPlaintextPaths(): string[] {
 }
 
 /**
+ * 解密请求体中的 `{ isEnc, encData }` 信封并校验 ts / nonce 防重放。
+ * 校验失败时直接写入 401 响应并返回 false。
+ */
+function decryptEnvelopeBody(
+  req: Request,
+  res: Response,
+  fullKey: string,
+  nonceCache: TtlSet,
+): boolean {
+  let plain: string;
+  try {
+    plain = decrypt(fullKey, (req.body as { encData: string }).encData);
+  } catch {
+    res.status(401).json(fail("decrypt failed", 401));
+    return false;
+  }
+
+  let payload: RequestPayload;
+  try {
+    payload = JSON.parse(plain) as RequestPayload;
+  } catch {
+    res.status(401).json(fail("invalid plaintext", 401));
+    return false;
+  }
+
+  const ts = typeof payload.ts === "number" ? payload.ts : Number(payload.ts);
+  const nonce = typeof payload.nonce === "string" ? payload.nonce : "";
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > TS_WINDOW_MS) {
+    res.status(401).json(fail("ts expired", 401));
+    return false;
+  }
+  if (!nonce) {
+    res.status(401).json(fail("missing nonce", 401));
+    return false;
+  }
+  if (nonceCache.has(nonce)) {
+    res.status(401).json(fail("replay detected", 401));
+    return false;
+  }
+  nonceCache.add(nonce, NONCE_TTL_MS);
+  req.body = payload.p ?? {};
+  return true;
+}
+
+/**
  * 端到端加密中间件。挂在 express.json() 之后、业务路由之前。
- * - 命中白名单：直通，响应保持明文。
+ * - 命中白名单：若请求体携带 `isEnc: true` 信封，仍自动按 `x-pm-random` 解密后再放行；响应保持明文直通。
  * - 非白名单：要求 x-pm-random 头；请求 body 若为信封则解密 + 校验 ts/nonce；
  *   覆写 res.json 把响应整体按新随机密钥加密为 {isEnc, encData}。
  */
@@ -137,51 +182,30 @@ export function encryptionMiddleware() {
   const nonceCache = new TtlSet();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (currentMatcher.match(req.path)) {
+    const isPlaintextPath = currentMatcher.match(req.path);
+    const fullKeyHeader = req.header(HEADER_RANDOM);
+    const fullKey = typeof fullKeyHeader === "string" ? fullKeyHeader.trim() : "";
+    const hasEncBody = req.method !== "GET" && req.method !== "HEAD" && isEnvelope(req.body);
+
+    if (isPlaintextPath) {
+      if (hasEncBody) {
+        if (!fullKey || fullKey.length !== 128) {
+          res.status(401).json(fail("missing encryption header", 401));
+          return;
+        }
+        if (!decryptEnvelopeBody(req, res, fullKey, nonceCache)) return;
+      }
       next();
       return;
     }
 
-    const fullKeyHeader = req.header(HEADER_RANDOM);
-    const fullKey = typeof fullKeyHeader === "string" ? fullKeyHeader.trim() : "";
     if (!fullKey || fullKey.length !== 128) {
       res.status(401).json(fail("missing encryption header", 401));
       return;
     }
 
-    if (req.method !== "GET" && req.method !== "HEAD" && isEnvelope(req.body)) {
-      let plain: string;
-      try {
-        plain = decrypt(fullKey, req.body.encData);
-      } catch {
-        res.status(401).json(fail("decrypt failed", 401));
-        return;
-      }
-
-      let payload: RequestPayload;
-      try {
-        payload = JSON.parse(plain) as RequestPayload;
-      } catch {
-        res.status(401).json(fail("invalid plaintext", 401));
-        return;
-      }
-
-      const ts = typeof payload.ts === "number" ? payload.ts : Number(payload.ts);
-      const nonce = typeof payload.nonce === "string" ? payload.nonce : "";
-      if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > TS_WINDOW_MS) {
-        res.status(401).json(fail("ts expired", 401));
-        return;
-      }
-      if (!nonce) {
-        res.status(401).json(fail("missing nonce", 401));
-        return;
-      }
-      if (nonceCache.has(nonce)) {
-        res.status(401).json(fail("replay detected", 401));
-        return;
-      }
-      nonceCache.add(nonce, NONCE_TTL_MS);
-      req.body = payload.p ?? {};
+    if (hasEncBody) {
+      if (!decryptEnvelopeBody(req, res, fullKey, nonceCache)) return;
     } else if (req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined && req.body !== null) {
       // 非白名单路径下，若 POST 等请求未携带 isEnc 信封，按非法请求拒绝
       const hasBody =

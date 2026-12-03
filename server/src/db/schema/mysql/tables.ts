@@ -2,6 +2,7 @@ import { checkinTables } from './checkin';
 import { musicCredentialTables } from './musicCredentials';
 import { scheduledTaskTables } from './scheduledTasks';
 import { songPlaybackTables } from './songPlayback';
+import { cloudDeletionTable, storageUploadsTable } from './storageUploads';
 import { musicLinkLogsTable } from './musicLinkLogs';
 import { authGuardTables } from './authGuard';
 import { faqTables } from './faqItems';
@@ -21,4 +22,4 @@ import { tables4 } from './tables4';
 import { tables5 } from './tables5';
 import { SchemaTable } from '../types';
 /** 受控显式5.7建表定义；默认值保留SQLite原SQL字面量供迁移校验使用。 */
-export const MYSQL_TABLES: readonly SchemaTable[] = [...tables1, ...tables2, ...tables3, ...tables4, ...tables5, ...websiteAnalyticsTables, ...playlistCoverTables, ...songDownloadTables, ...sidebarMenuTables, ...userPermissionTables, ...checkinTables, musicLinkCacheTable, musicLinkCacheStatsTable, musicDownloadPlansTable, musicLinkCacheStatsHourlyTable, ...musicCredentialTables, ...scheduledTaskTables, ...songPlaybackTables, ...faqTables, ...authGuardTables, musicLinkLogsTable];
+export const MYSQL_TABLES: readonly SchemaTable[] = [...tables1, ...tables2, ...tables3, ...tables4, ...tables5, ...websiteAnalyticsTables, ...playlistCoverTables, ...songDownloadTables, ...sidebarMenuTables, ...userPermissionTables, ...checkinTables, musicLinkCacheTable, musicLinkCacheStatsTable, musicDownloadPlansTable, musicLinkCacheStatsHourlyTable, ...musicCredentialTables, ...scheduledTaskTables, ...songPlaybackTables, ...faqTables, ...authGuardTables, musicLinkLogsTable, storageUploadsTable, cloudDeletionTable];

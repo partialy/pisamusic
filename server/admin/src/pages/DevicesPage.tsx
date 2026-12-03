@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { message } from "antd";
 import type {
   AdminDirectMessagePage,
   DesktopDeviceInfo,
@@ -19,29 +20,52 @@ import {
 } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import DevicesTab from "../components/tabs/DevicesTab";
-import DirectMessageComposeModal from "../components/modals/DirectMessageComposeModal";
-import { useDirectMessageComposer } from "../hooks/useDirectMessageComposer";
+import DirectMessageDrawer, {
+  type DirectMessageTarget,
+} from "../components/user/DirectMessageDrawer";
+
+type DevicesTabState = {
+  deviceMode: "android" | "desktop";
+  deviceFilter: DeviceFilter;
+  deviceOffset: number;
+};
+
+const EMPTY_MESSAGES_PAGE: AdminDirectMessagePage = {
+  list: [],
+  total: 0,
+  offset: 0,
+  limit: 30,
+  hasMore: false,
+};
 
 export default function DevicesPage() {
-  const { themeColor } = useAdminLayout();
+  const { themeColor, registerPageActions, getTabState, setTabState } = useAdminLayout();
+  const savedState = getTabState<DevicesTabState>("devices");
 
-  const [deviceMode, setDeviceMode] = useState<"android" | "desktop">("android");
+  const [deviceMode, setDeviceMode] = useState<"android" | "desktop">(
+    () => savedState?.deviceMode ?? "android",
+  );
   const [devices, setDevices] = useState<Array<DeviceInfo | DesktopDeviceInfo>>([]);
   const [deviceTotal, setDeviceTotal] = useState(0);
-  const [deviceOffset, setDeviceOffset] = useState(0);
+  const [deviceOffset, setDeviceOffset] = useState<number>(() => savedState?.deviceOffset ?? 0);
   const [deviceLimit] = useState(20);
-  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>({});
+  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>(
+    () => savedState?.deviceFilter ?? {},
+  );
   const [deviceLoading, setDeviceLoading] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | DesktopDeviceInfo | null>(null);
-  const [deviceMessagesPage, setDeviceMessagesPage] = useState<AdminDirectMessagePage>({
-    list: [],
-    total: 0,
-    offset: 0,
-    limit: 30,
-    hasMore: false,
-  });
+  const [deviceMessagesPage, setDeviceMessagesPage] =
+    useState<AdminDirectMessagePage>(EMPTY_MESSAGES_PAGE);
   const [deviceMessagesLoading, setDeviceMessagesLoading] = useState(false);
-  const directMessageComposer = useDirectMessageComposer();
+  const [messageTarget, setMessageTarget] = useState<DirectMessageTarget | null>(null);
+
+  useEffect(() => {
+    setTabState<DevicesTabState>("devices", {
+      deviceMode,
+      deviceFilter,
+      deviceOffset,
+    });
+  }, [deviceFilter, deviceMode, deviceOffset, setTabState]);
 
   const loadDeviceMessages = useCallback(
     async (device: DeviceInfo | DesktopDeviceInfo, offset: number) => {
@@ -55,7 +79,7 @@ export default function DevicesPage() {
         });
         setDeviceMessagesPage(page);
       } catch (e) {
-        alert(e instanceof Error ? e.message : "加载设备留言失败");
+        void message.error(e instanceof Error ? e.message : "加载设备留言失败");
       } finally {
         setDeviceMessagesLoading(false);
       }
@@ -71,12 +95,16 @@ export default function DevicesPage() {
       setDevices(result.list);
       setDeviceTotal(result.total);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "加载设备列表失败";
-      alert(msg);
+      void message.error(e instanceof Error ? e.message : "加载设备列表失败");
     } finally {
       setDeviceLoading(false);
     }
   }, [deviceFilter, deviceOffset, deviceLimit, deviceMode]);
+
+  useEffect(() => {
+    registerPageActions({ refresh: loadDevices });
+    return () => registerPageActions(null);
+  }, [loadDevices, registerPageActions]);
 
   useEffect(() => {
     void loadDevices();
@@ -94,7 +122,7 @@ export default function DevicesPage() {
   const handleDeviceModeChange = (mode: "android" | "desktop") => {
     setDeviceMode(mode);
     setSelectedDevice(null);
-    setDeviceMessagesPage({ list: [], total: 0, offset: 0, limit: 30, hasMore: false });
+    setDeviceMessagesPage(EMPTY_MESSAGES_PAGE);
     setDeviceFilter({});
     setDeviceOffset(0);
   };
@@ -109,11 +137,11 @@ export default function DevicesPage() {
         setSelectedDevice(detail);
         void loadDeviceMessages(detail, 0);
       } catch (e) {
-        alert(e instanceof Error ? e.message : "加载设备详情失败");
+        void message.error(e instanceof Error ? e.message : "加载设备详情失败");
       }
     } else {
       setSelectedDevice(null);
-      setDeviceMessagesPage({ list: [], total: 0, offset: 0, limit: 30, hasMore: false });
+      setDeviceMessagesPage(EMPTY_MESSAGES_PAGE);
     }
   };
 
@@ -126,6 +154,7 @@ export default function DevicesPage() {
     if (!selectedDevice) return;
     try {
       await deleteDirectMessage(id);
+      void message.success("留言已删除");
       const currentOffset = deviceMessagesPage.offset;
       const currentPage = await fetchDirectMessages({
         targetKind: "hostname" in selectedDevice ? "desktop_device" : "android_device",
@@ -142,7 +171,7 @@ export default function DevicesPage() {
         setDeviceMessagesPage(currentPage);
       }
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除设备留言失败");
+      void message.error(e instanceof Error ? e.message : "删除设备留言失败");
     }
   };
 
@@ -156,8 +185,9 @@ export default function DevicesPage() {
       if (selectedDevice?.id === id) {
         setSelectedDevice(updated);
       }
+      void message.success(locked ? "设备已封禁" : "已解除设备封禁");
     } catch (e) {
-      alert(e instanceof Error ? e.message : "操作失败");
+      void message.error(e instanceof Error ? e.message : "操作失败");
     }
   };
 
@@ -166,46 +196,43 @@ export default function DevicesPage() {
       if (deviceMode === "desktop") await deleteDesktopDevice(id);
       else await deleteDevice(id);
       setSelectedDevice(null);
+      void message.success("设备记录已删除");
       await loadDevices();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除失败");
+      void message.error(e instanceof Error ? e.message : "删除失败");
     }
   };
 
   return (
     <>
       <DevicesTab
-      deviceMode={deviceMode}
-      devices={devices}
-      totalDevices={deviceTotal}
-      deviceOffset={deviceOffset}
-      deviceLimit={deviceLimit}
-      deviceFilter={deviceFilter}
-      deviceLoading={deviceLoading}
-      themeColor={themeColor}
-      selectedDevice={selectedDevice}
-      onModeChange={handleDeviceModeChange}
-      onFilterChange={handleFilterChange}
-      onPageChange={handleDevicePageChange}
-      onRefreshDevices={() => void loadDevices()}
-      onSelectDevice={handleSelectDevice}
-      onLockDevice={handleLockDevice}
-      onDeleteDevice={handleDeleteDevice}
-      onMessage={directMessageComposer.openComposer}
-      messagesPage={deviceMessagesPage}
-      messagesLoading={deviceMessagesLoading}
-      onMessagesPageChange={handleDeviceMessagesPageChange}
-      onDeleteMessage={(id) => void handleDeleteDeviceMessage(id)}
+        deviceMode={deviceMode}
+        devices={devices}
+        totalDevices={deviceTotal}
+        deviceOffset={deviceOffset}
+        deviceLimit={deviceLimit}
+        deviceFilter={deviceFilter}
+        deviceLoading={deviceLoading}
+        themeColor={themeColor}
+        selectedDevice={selectedDevice}
+        onModeChange={handleDeviceModeChange}
+        onFilterChange={handleFilterChange}
+        onPageChange={handleDevicePageChange}
+        onRefreshDevices={() => void loadDevices()}
+        onSelectDevice={handleSelectDevice}
+        onLockDevice={handleLockDevice}
+        onDeleteDevice={handleDeleteDevice}
+        onMessage={setMessageTarget}
+        messagesPage={deviceMessagesPage}
+        messagesLoading={deviceMessagesLoading}
+        onMessagesPageChange={handleDeviceMessagesPageChange}
+        onDeleteMessage={(id) => void handleDeleteDeviceMessage(id)}
       />
 
-      {directMessageComposer.target && (
-        <DirectMessageComposeModal
-          target={directMessageComposer.target}
-          sending={directMessageComposer.sending}
-          onCancel={directMessageComposer.closeComposer}
-          onSubmit={directMessageComposer.submit}
-        />
-      )}
+      <DirectMessageDrawer
+        target={messageTarget}
+        onClose={() => setMessageTarget(null)}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import jwt from "jsonwebtoken";
-import { getAdminJwtSecret } from "../middleware/requireAdminJwt";
+import { getAdminAuth, getAdminJwtSecret } from "../middleware/requireAdminJwt";
 import {
   cleanupTemp,
   confirmAdminAsset,
@@ -78,7 +78,7 @@ adminCloudMusicRouter.post("/upload-sessions", async (req, res) => {
       res.status(400).json(fail("缺少音频文件信息", 400));
       return;
     }
-    const session = (await createAdminUploadSession(body));
+    const session = (await createAdminUploadSession(body, "admin:" + getAdminAuth(req).username));
     res.json(ok(session));
   } catch (error) {
     const message = error instanceof Error ? error.message : "创建上传会话失败";
@@ -106,7 +106,8 @@ adminCloudMusicRouter.post("/:uuid/assets/:kind/reserve", async (req, res) => {
       fileSize,
       mimeType,
       kind,
-    }));
+      uploadProtocol: 2,
+    }, "admin:" + getAdminAuth(req).username));
     res.json(ok(ticket));
   } catch (error) {
     const message = error instanceof Error ? error.message : "预登记资产失败";

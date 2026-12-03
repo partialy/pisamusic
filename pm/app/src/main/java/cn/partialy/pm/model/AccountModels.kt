@@ -22,6 +22,7 @@ data class AccountAvatarUploadTokenRequest(
     val fileName: String,
     val fileSize: Long,
     val mimeType: String? = null,
+    val uploadProtocol: Int = 2,
 )
 
 data class AccountRegisterRequest(
@@ -67,6 +68,7 @@ data class AccountProfileUpdateRequest(
     val code: String? = null,
     val avatarKey: String? = null,
     val phone: String? = null,
+    val avatarSessionId: String? = null,
 )
 
 data class AccountAuthResponse(
@@ -103,6 +105,9 @@ data class AccountEmailCodeResult(
 )
 
 data class AccountAvatarUploadToken(
+    val method: String? = null,
+    val sessionId: String? = null,
+    val headers: Map<String, String>? = null,
     val provider: String,
     val uploadToken: String,
     val uploadUrl: String,

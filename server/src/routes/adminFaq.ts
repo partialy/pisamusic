@@ -1,11 +1,12 @@
+import { getAdminAuth } from "../middleware/requireAdminJwt";
 import { Router } from "express";
 import { faqResponse } from "./faqResponse";
 import { adminFaqList,getAdminFaq,saveFaq,setFaqVisible,removeFaq,createFaqBatch } from "../services/faqService";
 import { prepareFaqImage,completeFaqImage,discardFaqImageDraft } from "../services/faqImageService";
 export const adminFaqRouter=Router();
 adminFaqRouter.get("/",faqResponse(req=>adminFaqList(req.query)));
-adminFaqRouter.post("/images/upload-token",faqResponse(req=>prepareFaqImage(req.body)));
-adminFaqRouter.post("/images/complete",faqResponse(req=>completeFaqImage(req.body)));
+adminFaqRouter.post("/images/upload-token",faqResponse(req=>prepareFaqImage(req.body,"admin:"+getAdminAuth(req).username)));
+adminFaqRouter.post("/images/complete",faqResponse(req=>completeFaqImage(req.body,"admin:"+getAdminAuth(req).username)));
 adminFaqRouter.post("/images/discard",faqResponse(req=>discardFaqImageDraft(req.body),"图片回收已登记"));
 adminFaqRouter.post("/batch",faqResponse(req=>createFaqBatch(req.body),"批量处理完成"));
 adminFaqRouter.get("/:id",faqResponse(req=>getAdminFaq(req.params.id)));

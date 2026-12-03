@@ -62,6 +62,7 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.network.search.SongSearchRepository
+import cn.partialy.pm.ui.lyricmatch.LocalLyricMatchBottomSheet
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -161,9 +162,7 @@ class PlayerActivity : BaseDownloadActivity() {
     private var lyricLoading = true
     private var localHasManualMatch = false
     private var displayedLyricSongKey: String? = null
-    private val lyricMatchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) PmMessage.success(this, R.string.lyric_match_success)
-    }
+    private var lyricMatchSheet: LocalLyricMatchBottomSheet? = null
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
     private lateinit var playerBackgroundController: PlayerBackgroundController
     private var karaokeBasePaddingTop: Int = -1
@@ -393,7 +392,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun updateAudioEffectsButtonColor(enabled: Boolean) {
-        binding.audioEffectsButton.setTextColor(
+        binding.audioEffectsButton.imageTintList = ColorStateList.valueOf(
             if (enabled) LyricDisplayPrefs.readStyle(this).currentColorArgb else Color.WHITE,
         )
     }
@@ -501,12 +500,12 @@ class PlayerActivity : BaseDownloadActivity() {
             },
             PlayerActionGrid.Item(R.drawable.ic_listen_together_24, R.string.listen_together_title,
                 song.supportsListenTogether() && can(MusicCapability.PLAY)) { showListenTogetherSheet() },
-            PlayerActionGrid.Item(R.drawable.ic_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
+            PlayerActionGrid.Item(R.drawable.ic_add_to_playlist_24, R.string.song_more_add_to_playlist, can(MusicCapability.PLAYLIST)) {
                 SongMoreMenu.showAddToTargets(this, song, musicController, playlistCollectionManager)
             },
             PlayerActionGrid.Item(R.drawable.ic_alarm_24, R.string.sleep_timer_sheet_title) { SleepTimerBottomSheet.show(this, sleepTimerManager) },
             PlayerActionGrid.Item(R.drawable.ic_download_24, R.string.download, song.playable && can(MusicCapability.DOWNLOAD)) { onDownloadClick(song) },
-            PlayerActionGrid.Item(R.drawable.ic_tone_change_24, R.string.player_pitch_placeholder) {
+            PlayerActionGrid.Item(R.drawable.ic_play_speed_24, R.string.player_pitch_placeholder) {
                 PmMessage.info(this, R.string.player_pitch_unavailable)
             },
             PlayerActionGrid.Item(R.drawable.ic_equalizer_24, R.string.player_actions_effects) { AudioEffectsActivity.start(this) },
@@ -538,7 +537,16 @@ class PlayerActivity : BaseDownloadActivity() {
             PmMessage.warning(this, if (configManager.isLocalMode()) R.string.lyric_match_offline else R.string.lyric_match_no_sources)
             return
         }
-        lyricMatchLauncher.launch(Intent(this, LocalLyricMatchActivity::class.java).putExtra("targetKey", songIdentityKey(song)))
+        lyricMatchSheet?.dismiss()
+        lyricMatchSheet = LocalLyricMatchBottomSheet.show(
+            activity = this,
+            target = song,
+            songSearch = songSearch,
+            lyricRepository = lyricRepository,
+            localLyricMatches = localLyricMatches,
+            musicController = musicController,
+            configManager = configManager,
+        )
     }
     private fun removeLocalLyricMatch(song: SongInfo) {
         PmMinimalDialog.show(this, title = getString(R.string.lyric_match_remove),
@@ -1599,6 +1607,8 @@ class PlayerActivity : BaseDownloadActivity() {
     override fun onDestroy() {
         playerActionsDialog?.dismiss()
         playerActionsDialog = null
+        lyricMatchSheet?.dismiss()
+        lyricMatchSheet = null
         lyricLoadJob?.cancel()
         lyricLoadJob = null
         if (::playbackButtonStateRenderer.isInitialized) playbackButtonStateRenderer.release()

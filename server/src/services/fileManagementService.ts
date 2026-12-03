@@ -1,5 +1,6 @@
 import { deletePlaylistCoverFile } from "./playlistCoverCleanup";
 import { deleteFaqImageFile } from "./faqImageService";
+import { readUserById } from "../db/userStore";
 import { readAppShareConfig } from "../db/appShareStore";
 import { deletingAppShareIcons } from "./appShareIconLifecycle";
 import { deletingSidebarMenuIcons } from "./sidebarMenuService";
@@ -16,7 +17,7 @@ import {
   type UpdateHistoryDeletionPlan,
 } from "../db/configStore";
 import { deleteCloudMusic } from "./cloudMusicService";
-import { deleteQiniuObject } from "./qiniuReleaseFiles";
+import { deleteStorageObject } from "./storage/objectStorage";
 
 type DeleteObject = (bucket: string, key: string) => Promise<void>;
 
@@ -46,7 +47,7 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
     if (deletingAppShareIcons.has(id)) throw new Error("图标正在删除，请稍后重试");
     deletingAppShareIcons.add(id);
     try {
-      if (file.status !== "deleted") await deleteQiniuObject(file.bucket, file.objectKey);
+      if (file.status !== "deleted") await deleteStorageObject(file);
       return (await deleteFileRecordAndCleanupReferences(id));
     } finally { deletingAppShareIcons.delete(id); }
   }
@@ -55,12 +56,16 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
     if (deletingSidebarMenuIcons.has(id)) throw new Error("图标正在删除，请稍后重试");
     deletingSidebarMenuIcons.add(id);
     try {
-      if (file.status !== "deleted" && file.provider === "qiniu") await deleteQiniuObject(file.bucket, file.objectKey);
+      if (file.status !== "deleted") await deleteStorageObject(file);
       return await deleteFileRecordAndCleanupReferences(id);
     } finally {
       deletingSidebarMenuIcons.delete(id);
     }
   }
+  if (file.usageType === "account-avatar" && file.ownerUserId && (await readUserById(file.ownerUserId))?.avatarKey === file.objectKey) {
+    throw new Error("当前账号头像仍被引用，请先更换头像");
+  }
+  if (file.usageType === "feedback-image" && file.referencedBy.length > 0) throw new Error("图片仍被反馈引用，请从反馈管理删除");
   if (file.usageType === "announcement-image" && file.referencedBy.length > 0) {
     throw new Error("公告图片仍被公告内容引用，不能直接删除");
   }
@@ -75,8 +80,8 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
     }
   }
 
-  if (file.status !== "deleted" && file.provider === "qiniu") {
-    await deleteQiniuObject(file.bucket, file.objectKey);
+  if (file.status !== "deleted") {
+    await deleteStorageObject(file);
   }
 
   return (await deleteFileRecordAndCleanupReferences(id));
@@ -95,14 +100,13 @@ export async function deleteManagedReleaseFileForHistory(historyId: string): Pro
 
 export async function deleteManagedUpdateHistory(
   historyId: string,
-  deleteObject: DeleteObject = deleteQiniuObject,
+  deleteObject?: DeleteObject,
 ): Promise<DeletedUpdateHistory> {
   const plan = (await previewManagedUpdateHistoryDeletion(historyId));
 
   for (const file of plan.files) {
-    if (file.provider === "qiniu") {
-      await deleteObject(file.bucket, file.objectKey);
-    }
+    if (deleteObject) await deleteObject(file.bucket, file.objectKey);
+    else await deleteStorageObject(file);
   }
 
   return {

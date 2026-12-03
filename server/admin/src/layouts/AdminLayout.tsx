@@ -1,105 +1,66 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import {
-  Avatar,
-  Badge,
-  Button,
-  ConfigProvider,
-  Drawer,
-  Layout,
-  Menu,
-  type MenuProps,
-  Popover,
-  Space,
-  Tag,
-  Typography,
-} from "antd";
-import {
-  AlertOutlined,
-  ApiOutlined,
-  AppstoreOutlined,
-  BgColorsOutlined,
-  BugOutlined,
-  CalendarOutlined,
-  CloudUploadOutlined,
-  ControlOutlined,
-  CustomerServiceOutlined,
-  DashboardOutlined,
-  DatabaseOutlined,
-  DesktopOutlined,
-  DownloadOutlined,
-  ExportOutlined,
-  FileTextOutlined,
-  FolderOutlined,
-  FormOutlined,
-  GiftOutlined,
-  GlobalOutlined,
-  KeyOutlined,
-  LogoutOutlined,
-  MenuOutlined,
-  MessageOutlined,
-  MobileOutlined,
-  NotificationOutlined,
-  QuestionCircleOutlined,
-  ReloadOutlined,
-  RocketOutlined,
-  SafetyCertificateOutlined,
-  SafetyOutlined,
-  SettingOutlined,
-  ShareAltOutlined,
-  SlidersOutlined,
-  TeamOutlined,
-  TrophyOutlined,
-  UserOutlined,
-} from "@ant-design/icons";
+import { Badge, ConfigProvider, Drawer, Modal, theme } from "antd";
+import { CloudUploadOutlined } from "@ant-design/icons";
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
 import dayjs from "dayjs";
-import { colorPresets, getAdminThemeConfig } from "../constants/theme";
-import { loadTheme, saveTheme } from "../utils/themeStorage";
-import { usePrefersDark } from "../hooks/usePrefersDark";
+import { getAdminThemeConfig } from "../constants/theme";
+import { loadTheme, saveTheme, type AdminThemeMode } from "../utils/themeStorage";
 import { useAuth } from "../auth/AuthContext";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useCloudMusicUploadQueue } from "../state/CloudMusicUploadQueueContext";
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
+import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
+import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
+import type { AdminSearchResult } from "../router/adminSearch";
 import {
-  AdminLayoutContext,
-  type AdminPageActions,
-} from "./AdminLayoutContext";
-import {
-  ADMIN_GROUP_KEYS,
-  ADMIN_ROUTES,
-  ADMIN_SUBGROUP_KEYS,
-  GROUP_TITLE_MAP,
-  SUBGROUP_TITLE_MAP,
-  findAdminRouteByKey,
-  findAdminRouteByPath,
-  type AdminRouteKey,
-} from "../router/adminRoutes";
+  getNextActiveTabAfterClose,
+  readWorkspaceTabs,
+  upsertRouteTab,
+  writeWorkspaceTabs,
+  type WorkspaceTab,
+} from "../utils/workspaceTabs";
 import JsonExportModal from "../components/modals/JsonExportModal";
 import ChangePasswordModal from "../components/modals/ChangePasswordModal";
 import CloudMusicUploadModal from "../components/modals/CloudMusicUploadModal";
 import ReleasePublishQueueModal from "../components/modals/ReleasePublishQueueModal";
+import AdminShellHeader from "./AdminShellHeader";
+import AdminSidebar from "./AdminSidebar";
+import AdminTabBar from "./AdminTabBar";
+import AdminCommandPalette from "./AdminCommandPalette";
+import "./adminShell.css";
+import "./adminPage.css";
 
 dayjs.locale("zh-cn");
 
-const { Text } = Typography;
+const NARROW_SHELL = "(max-width: 720px)";
 
-function tabFallback() {
-  return (
-    <div className="flex items-center justify-center py-24 text-slate-500 font-semibold animate-fade-in-up">
-      加载中…
-    </div>
-  );
+function useNarrowShell() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_SHELL).matches);
+
+  useEffect(() => {
+    const media = window.matchMedia(NARROW_SHELL);
+    const sync = () => setNarrow(media.matches);
+    media.addEventListener("change", sync);
+    sync();
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  return narrow;
 }
 
-const initialTheme = loadTheme();
+type Props = {
+  isDark: boolean;
+  themeMode: AdminThemeMode;
+  onThemeModeChange: (mode: AdminThemeMode) => void;
+};
 
-export default function AdminLayout() {
-  const isDark = usePrefersDark();
+export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Props) {
   const { logout } = useAuth();
-  const location = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const [modal, modalContextHolder] = Modal.useModal();
   const { loadError, hydrated, refreshRemote, exportPayload } = useAdminConfigWorkspace();
   const { modalOpen: uploadModalOpen, stats: uploadStats, openQueueView } = useCloudMusicUploadQueue();
   const {
@@ -110,483 +71,315 @@ export default function AdminLayout() {
   } = useReleasePublishQueue();
   const activeReleaseTask = releaseTasks.find((item) => item.state === "running") ?? releaseTasks.find((item) => item.state === "queued");
 
-  const [themeColor, setThemeColor] = useState(initialTheme.themeColor);
+  const currentRoute = findAdminRouteByPath(pathname) ?? ADMIN_ROUTES[0];
+  const [themeColor, setThemeColor] = useState(() => loadTheme().themeColor);
+  const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showJsonModal, setShowJsonModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pageActions, setPageActions] = useState<AdminPageActions | null>(null);
-
-  const currentRoute = useMemo(
-    () => findAdminRouteByPath(location.pathname) ?? ADMIN_ROUTES[0],
-    [location.pathname],
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(() =>
+    upsertRouteTab(readWorkspaceTabs(), currentRoute, search),
   );
-  const currentTab = currentRoute.key;
+  const [dirtyTabs, setDirtyTabs] = useState<Set<AdminRouteKey>>(() => new Set());
+  const [refreshVersions, setRefreshVersions] = useState<Partial<Record<AdminRouteKey, number>>>({});
+  const tabStatesRef = useRef<Map<AdminRouteKey, unknown>>(new Map());
+  const narrow = useNarrowShell();
+  const workspace = useRef<HTMLElement>(null);
 
-  const [openKeys, setOpenKeys] = useState<string[]>(() => [
-    ...ADMIN_GROUP_KEYS,
-    ...ADMIN_SUBGROUP_KEYS,
-  ]);
+  const themeConfig = useMemo(() => getAdminThemeConfig(isDark, themeColor), [isDark, themeColor]);
+  const shellStyles = useMemo(() => {
+    const token = theme.getDesignToken(themeConfig);
+    return {
+      "--pisa-shell-accent": token.colorPrimary,
+      "--pisa-shell-accent-text": token.colorPrimaryText,
+      "--pisa-shell-accent-bg": token.colorPrimaryBg,
+      "--pisa-shell-warning": token.colorWarningText,
+    } as CSSProperties;
+  }, [themeConfig]);
 
   useEffect(() => {
-    const keys: string[] = [];
-    if (currentRoute.groupKey) keys.push(currentRoute.groupKey);
-    if (currentRoute.subGroupKey) keys.push(currentRoute.subGroupKey);
-    if (keys.length === 0) return;
-    setOpenKeys((prev) => {
-      const next = [...prev];
-      let changed = false;
-      for (const key of keys) {
-        if (!next.includes(key)) {
-          next.push(key);
-          changed = true;
-        }
+    if (!narrow) setMobileNavOpen(false);
+  }, [narrow]);
+
+  const openSearch = useCallback(() => {
+    setMobileNavOpen(false);
+    setSearchOpen(true);
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.isComposing && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (!event.repeat) openSearch();
       }
-      return changed ? next : prev;
-    });
-  }, [currentRoute.groupKey, currentRoute.subGroupKey]);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openSearch]);
 
   useEffect(() => {
-    saveTheme({ themeColor });
-  }, [themeColor]);
+    setTabs((previous) => upsertRouteTab(previous, currentRoute, search));
+  }, [currentRoute, search]);
+
+  useEffect(() => {
+    writeWorkspaceTabs(tabs);
+  }, [tabs]);
+
+  useLayoutEffect(() => {
+    workspace.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   const registerPageActions = useCallback((actions: AdminPageActions | null) => {
     setPageActions(actions);
   }, []);
 
-  const menuItems: MenuProps["items"] = useMemo(() => {
-    const leaf = (key: AdminRouteKey, icon: ReactNode) => {
-      const route = findAdminRouteByKey(key);
-      return { key, icon, label: route?.title ?? key };
-    };
-
-    return [
-      leaf("dashboard", <DashboardOutlined />),
-      leaf("apiDocs", <ApiOutlined />),
-      leaf("tasks", <CloudUploadOutlined />),
-      {
-        key: "account_group",
-        icon: <TeamOutlined />,
-        label: GROUP_TITLE_MAP.account_group,
-        children: [
-          {
-            key: "account_identity",
-            icon: <UserOutlined />,
-            label: SUBGROUP_TITLE_MAP.account_identity,
-            children: [
-              leaf("users", <UserOutlined />),
-              leaf("userAssets", <UserOutlined />),
-              leaf("vipOperations", <TrophyOutlined />),
-              leaf("verificationCodes", <KeyOutlined />),
-              leaf("listeningLevels", <TrophyOutlined />),
-            ],
-          },
-          {
-            key: "account_permission",
-            icon: <SafetyOutlined />,
-            label: SUBGROUP_TITLE_MAP.account_permission,
-            children: [
-              leaf("downloadPermissions", <SafetyOutlined />),
-              leaf("downloadQuota", <DownloadOutlined />),
-            ],
-          },
-          {
-            key: "account_device",
-            icon: <DesktopOutlined />,
-            label: SUBGROUP_TITLE_MAP.account_device,
-            children: [
-              leaf("devices", <DesktopOutlined />),
-              leaf("messages", <MessageOutlined />),
-            ],
-          },
-        ],
-      },
-      {
-        key: "content_group",
-        icon: <CustomerServiceOutlined />,
-        label: GROUP_TITLE_MAP.content_group,
-        children: [
-          {
-            key: "content_assets",
-            icon: <FolderOutlined />,
-            label: SUBGROUP_TITLE_MAP.content_assets,
-            children: [
-              leaf("musicSources", <CustomerServiceOutlined />),
-              leaf("musicCredentials", <KeyOutlined />),
-              leaf("musicCache", <DatabaseOutlined />),
-              leaf("musicLinkLogs", <DatabaseOutlined />),
-              leaf("cloudMusic", <CloudUploadOutlined />),
-              leaf("files", <FolderOutlined />),
-            ],
-          },
-          {
-            key: "content_interaction",
-            icon: <ShareAltOutlined />,
-            label: SUBGROUP_TITLE_MAP.content_interaction,
-            children: [
-              leaf("shares", <ShareAltOutlined />),
-              leaf("listenTogether", <TeamOutlined />),
-            ],
-          },
-        ],
-      },
-      {
-        key: "operation_group",
-        icon: <RocketOutlined />,
-        label: GROUP_TITLE_MAP.operation_group,
-        children: [
-          {
-            key: "operation_publish",
-            icon: <CloudUploadOutlined />,
-            label: SUBGROUP_TITLE_MAP.operation_publish,
-            children: [
-              leaf("update", <CloudUploadOutlined />),
-              leaf("announcements", <NotificationOutlined />),
-              leaf("faqs", <QuestionCircleOutlined />),
-              leaf("content", <FileTextOutlined />),
-              leaf("appShare", <ShareAltOutlined />),
-            ],
-          },
-          {
-            key: "operation_display",
-            icon: <BgColorsOutlined />,
-            label: SUBGROUP_TITLE_MAP.operation_display,
-            children: [
-              leaf("sidebarMenus", <MenuOutlined />),
-              leaf("businessPages", <MobileOutlined />),
-            ],
-          },
-          {
-            key: "operation_growth",
-            icon: <RocketOutlined />,
-            label: SUBGROUP_TITLE_MAP.operation_growth,
-            children: [
-              leaf("redemptionCodes", <GiftOutlined />),
-              leaf("checkin", <CalendarOutlined />),
-            ],
-          },
-        ],
-      },
-      {
-        key: "analytics_group",
-        icon: <AlertOutlined />,
-        label: GROUP_TITLE_MAP.analytics_group,
-        children: [
-          {
-            key: "analytics_traffic",
-            icon: <GlobalOutlined />,
-            label: SUBGROUP_TITLE_MAP.analytics_traffic,
-            children: [
-              leaf("websiteRecords", <GlobalOutlined />),
-              leaf("appShareRecords", <ShareAltOutlined />),
-            ],
-          },
-          {
-            key: "analytics_download",
-            icon: <DownloadOutlined />,
-            label: SUBGROUP_TITLE_MAP.analytics_download,
-            children: [leaf("songDownloads", <DownloadOutlined />)],
-          },
-          {
-            key: "analytics_feedback",
-            icon: <MessageOutlined />,
-            label: SUBGROUP_TITLE_MAP.analytics_feedback,
-            children: [
-              leaf("feedback", <MessageOutlined />),
-              leaf("faultReports", <BugOutlined />),
-            ],
-          },
-        ],
-      },
-      {
-        key: "system_group",
-        icon: <SettingOutlined />,
-        label: GROUP_TITLE_MAP.system_group,
-        children: [
-          {
-            key: "system_app",
-            icon: <AppstoreOutlined />,
-            label: SUBGROUP_TITLE_MAP.system_app,
-            children: [
-              leaf("systemAvailability", <SettingOutlined />),
-              leaf("systemEmail", <NotificationOutlined />),
-              leaf("systemBootstrap", <DesktopOutlined />),
-                leaf("h5ApiProxy", <ApiOutlined />),
-              leaf("systemFeedbackForm", <FormOutlined />),
-              leaf("systemDiscover", <GlobalOutlined />),
-            ],
-          },
-          {
-            key: "system_gateway",
-            icon: <ApiOutlined />,
-            label: SUBGROUP_TITLE_MAP.system_gateway,
-            children: [
-              leaf("systemGateway", <ApiOutlined />),
-              leaf("encryption", <SafetyCertificateOutlined />),
-              leaf("decryptTool", <KeyOutlined />),
-            ],
-          },
-          {
-            key: "system_runtime",
-            icon: <DatabaseOutlined />,
-            label: SUBGROUP_TITLE_MAP.system_runtime,
-            children: [
-              leaf("scheduledTasks", <ControlOutlined />),
-              leaf("dynamicConfig", <ControlOutlined />),
-              leaf("runtimeConfig", <SlidersOutlined />),
-              leaf("databaseMigration", <DatabaseOutlined />),
-            ],
-          },
-        ],
-      },
-    ];
+  const getTabState = useCallback(<T,>(key: AdminRouteKey): T | undefined => {
+    return tabStatesRef.current.get(key) as T | undefined;
   }, []);
 
-  const handleMenuClick: MenuProps["onClick"] = ({ key }) => {
-    const route = findAdminRouteByKey(key);
-    if (route) {
-      navigate(route.path);
-      setMobileNavOpen(false);
+  const setTabState = useCallback(<T,>(key: AdminRouteKey, value: T) => {
+    tabStatesRef.current.set(key, value);
+  }, []);
+
+  const clearTabState = useCallback((key: AdminRouteKey) => {
+    tabStatesRef.current.delete(key);
+  }, []);
+
+  const setTabDirty = useCallback((key: AdminRouteKey, dirty: boolean) => {
+    setDirtyTabs((previous) => {
+      const hasKey = previous.has(key);
+      if (hasKey === dirty) return previous;
+      const next = new Set(previous);
+      if (dirty) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const confirmIfDirty = useCallback(
+    (affectedKeys: AdminRouteKey[], actionLabel: string, onConfirm: () => void) => {
+      const dirtyAffected = affectedKeys.filter((key) => dirtyTabs.has(key));
+      if (dirtyAffected.length === 0) {
+        onConfirm();
+        return;
+      }
+      const names = dirtyAffected
+        .map((key) => tabs.find((tab) => tab.key === key)?.title ?? key)
+        .join("、");
+      modal.confirm({
+        title: "存在未保存修改",
+        content: `「${names}」有未保存的更改，确认${actionLabel}并放弃这些更改吗？`,
+        okText: "放弃修改",
+        okButtonProps: { danger: true },
+        cancelText: "继续编辑",
+        onOk: onConfirm,
+      });
+    },
+    [dirtyTabs, modal, tabs],
+  );
+
+  const cleanupTabs = useCallback((keys: AdminRouteKey[]) => {
+    for (const key of keys) {
+      tabStatesRef.current.delete(key);
     }
-  };
+    setDirtyTabs((previous) => {
+      let changed = false;
+      const next = new Set(previous);
+      for (const key of keys) {
+        if (next.delete(key)) changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, []);
 
-  const themePanel = (
-    <div className="w-64 p-2 space-y-4">
-      <div>
-        <Text strong className="text-xs text-slate-500 uppercase tracking-wider block mb-2">
-          主色调 (Theme Color)
-        </Text>
-        <div className="grid grid-cols-4 gap-2">
-          {colorPresets.map((color) => (
-            <button
-              key={color}
-              type="button"
-              onClick={() => {
-                setThemeColor(color);
-                saveTheme({ themeColor: color });
-              }}
-              className={`h-7 rounded-lg border-2 transition-all ${
-                themeColor === color ? "border-slate-800 scale-110 shadow-sm" : "border-transparent hover:scale-105"
-              }`}
-              style={{ backgroundColor: color }}
-            />
-          ))}
-          <div
-            className={`relative h-7 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
-              !colorPresets.includes(themeColor)
-                ? "border-slate-800 scale-110 shadow-sm"
-                : "border-slate-200 hover:border-slate-400"
-            }`}
-          >
-            <div className="absolute inset-0 bg-gradient-to-tr from-red-500 via-green-500 to-blue-500 pointer-events-none" />
-            <div className="absolute inset-0.5 bg-white rounded-md pointer-events-none flex items-center justify-center">
-              <div className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: themeColor }} />
-            </div>
-            <input
-              type="color"
-              value={colorPresets.includes(themeColor) ? "#ffffff" : themeColor}
-              onChange={(e) => {
-                setThemeColor(e.target.value);
-                saveTheme({ themeColor: e.target.value });
-              }}
-              className="absolute inset-[-10px] w-12 h-12 opacity-0 cursor-pointer"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+  const handleSelectTab = useCallback(
+    (tab: WorkspaceTab) => {
+      const target = `${tab.path}${tab.search}`;
+      const current = `${pathname}${search}`;
+      if (target !== current) {
+        navigate(target);
+      }
+    },
+    [navigate, pathname, search],
   );
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between">
-      <div className="flex flex-col min-h-0 flex-1">
-        {/* Top Branding */}
-        <div className="flex h-16 shrink-0 items-center justify-between px-5 border-b border-slate-200/80 bg-white/40">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Avatar
-              shape="square"
-              size={32}
-              src="/pisamusic_icon_1024.png"
-              className="rounded-lg shadow-2xs border border-slate-200/80 shrink-0 bg-white p-0.5"
-            />
-            <span className="font-extrabold text-base tracking-tight text-slate-800 truncate">
-              PisaAdmin
-            </span>
-          </div>
-
-          <Popover content={themePanel} trigger="click" placement="bottomRight">
-            <Button
-              type="text"
-              shape="circle"
-              size="small"
-              icon={<BgColorsOutlined />}
-              title="切换主题与配色"
-            />
-          </Popover>
-        </div>
-
-        {/* Ant Design Menu */}
-        <div className="flex-1 overflow-y-auto py-2">
-          <Menu
-            mode="inline"
-            selectedKeys={[currentTab]}
-            openKeys={openKeys}
-            onOpenChange={setOpenKeys}
-            onClick={handleMenuClick}
-            items={menuItems}
-            className="!border-r-0 !bg-transparent font-medium"
-          />
-        </div>
-      </div>
-
-      {/* Sider Footer */}
-      <div className="p-3 shrink-0 border-t border-slate-200/80 bg-white/40 space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <Badge
-            status="processing"
-            color="green"
-            text={<span className="text-[11px] text-slate-500 font-medium">运行状态</span>}
-          />
-          <Tag color="success" className="!mr-0 font-bold font-mono text-[10px]">
-            Production
-          </Tag>
-        </div>
-        <div className="flex gap-2 pt-0.5">
-          <Button
-            size="small"
-            icon={<KeyOutlined />}
-            className="flex-1 text-xs"
-            onClick={() => {
-              setShowChangePasswordModal(true);
-              setMobileNavOpen(false);
-            }}
-          >
-            修改密码
-          </Button>
-          <Button
-            size="small"
-            danger
-            icon={<LogoutOutlined />}
-            className="flex-1 text-xs"
-            onClick={logout}
-          >
-            退出
-          </Button>
-        </div>
-      </div>
-    </div>
+  const handleCloseTab = useCallback(
+    (key: AdminRouteKey) => {
+      const target = tabs.find((tab) => tab.key === key);
+      if (!target?.closable) return;
+      confirmIfDirty([key], "关闭标签", () => {
+        const nextActive = getNextActiveTabAfterClose(tabs, key, currentRoute.key);
+        setTabs((previous) => previous.filter((tab) => tab.key !== key));
+        cleanupTabs([key]);
+        if (nextActive) {
+          navigate(`${nextActive.path}${nextActive.search}`, { replace: true });
+        }
+      });
+    },
+    [cleanupTabs, confirmIfDirty, currentRoute.key, navigate, tabs],
   );
+
+  const handleCloseOthers = useCallback(() => {
+    const closingKeys = tabs
+      .filter((tab) => tab.closable && tab.key !== currentRoute.key)
+      .map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭其他标签", () => {
+      const closingSet = new Set(closingKeys);
+      setTabs((previous) => previous.filter((tab) => !closingSet.has(tab.key)));
+      cleanupTabs(closingKeys);
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, tabs]);
+
+  const handleCloseRight = useCallback(() => {
+    const activeIndex = tabs.findIndex((tab) => tab.key === currentRoute.key);
+    if (activeIndex < 0) return;
+    const closingKeys = tabs
+      .slice(activeIndex + 1)
+      .filter((tab) => tab.closable)
+      .map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭右侧标签", () => {
+      const closingSet = new Set(closingKeys);
+      setTabs((previous) => previous.filter((tab) => !closingSet.has(tab.key)));
+      cleanupTabs(closingKeys);
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, tabs]);
+
+  const handleCloseAll = useCallback(() => {
+    const closingKeys = tabs.filter((tab) => tab.closable).map((tab) => tab.key);
+    if (closingKeys.length === 0) return;
+    confirmIfDirty(closingKeys, "关闭全部标签", () => {
+      const dashboardTab = tabs.find((tab) => tab.key === "dashboard") ?? tabs[0];
+      setTabs(dashboardTab ? [dashboardTab] : []);
+      cleanupTabs(closingKeys);
+      if (currentRoute.key !== "dashboard") {
+        navigate(dashboardTab ? `${dashboardTab.path}${dashboardTab.search}` : "/dashboard", {
+          replace: true,
+        });
+      }
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.key, navigate, tabs]);
+
+  const handleRefreshCurrent = useCallback(() => {
+    confirmIfDirty([currentRoute.key], "刷新当前页", () => {
+      if (pageActions?.refresh) {
+        void pageActions.refresh();
+        return;
+      }
+      cleanupTabs([currentRoute.key]);
+      if (!currentRoute.hideGlobalActions) {
+        void refreshRemote();
+      }
+      setRefreshVersions((previous) => ({
+        ...previous,
+        [currentRoute.key]: (previous[currentRoute.key] ?? 0) + 1,
+      }));
+    });
+  }, [cleanupTabs, confirmIfDirty, currentRoute.hideGlobalActions, currentRoute.key, pageActions, refreshRemote]);
+
+  function changeThemeColor(color: string) {
+    setThemeColor(color);
+    saveTheme({ themeColor: color });
+  }
+
+  const layoutContextValue = useMemo(
+    () => ({
+      themeColor,
+      registerPageActions,
+      refreshCurrentPage: handleRefreshCurrent,
+      getTabState,
+      setTabState,
+      clearTabState,
+      setTabDirty,
+    }),
+    [themeColor, registerPageActions, handleRefreshCurrent, getTabState, setTabState, clearTabState, setTabDirty],
+  );
+
+  function selectSearchResult(result: AdminSearchResult) {
+    const tab = tabs.find((item) => item.key === result.routeKey);
+    setSearchOpen(false);
+    if (result.section) {
+      const params = new URLSearchParams(tab?.search);
+      params.set("section", result.section);
+      navigate({ pathname: result.path, search: params.toString() });
+    } else if (tab) {
+      handleSelectTab(tab);
+    } else {
+      navigate(result.path);
+    }
+  }
+
+  const sidebar = <AdminSidebar
+    currentRoute={currentRoute}
+    onNavigate={() => setMobileNavOpen(false)}
+    onOpenSearch={openSearch}
+    getRouteSearch={(key) => tabs.find((tab) => tab.key === key)?.search ?? ""}
+  />;
+  const currentRefreshVersion = refreshVersions[currentRoute.key] ?? 0;
 
   return (
-    <ConfigProvider
-      locale={zhCN}
-      componentSize="middle"
-      theme={getAdminThemeConfig(isDark, themeColor)}
-    >
-      <AdminLayoutContext.Provider value={{ themeColor, registerPageActions }}>
-        <div className="relative min-h-dvh w-full font-sans text-slate-800 dark:text-slate-100">
-          {/* 纯色背景：浅色纯白、深色纯深，无渐变光斑 */}
-          <div className="fixed inset-0 z-[-1] bg-white dark:bg-slate-950" />
-
-          <Layout className="min-h-dvh bg-transparent">
-            {/* Mobile Drawer Navigation */}
+    <ConfigProvider locale={zhCN} componentSize="middle" theme={themeConfig}>
+      {modalContextHolder}
+      <AdminLayoutContext.Provider value={layoutContextValue}>
+        <div className="pisa-admin-shell" style={shellStyles}>
+          {narrow ? (
             <Drawer
               open={mobileNavOpen}
               onClose={() => setMobileNavOpen(false)}
               placement="left"
-              width={240}
-              styles={{ body: { padding: 0 } }}
-              className="lg:hidden"
+              width="min(248px, 92vw)"
+              closable={false}
+              title="管理导航"
+              styles={{ header: { display: "none" }, body: { ...shellStyles, padding: 0 } }}
             >
-              {sidebarContent}
+              <div id="pisa-admin-sidebar" className="pisa-shell-mobile-sidebar">{sidebar}</div>
             </Drawer>
+          ) : (
+            <aside id="pisa-admin-sidebar" className="pisa-shell-desktop-sidebar" hidden={!desktopNavOpen}>
+              {sidebar}
+            </aside>
+          )}
+          <div className="pisa-shell-main">
+            <AdminShellHeader
+              route={currentRoute}
+              navOpen={narrow ? mobileNavOpen : desktopNavOpen}
+              onToggleNav={() => narrow ? setMobileNavOpen((open) => !open) : setDesktopNavOpen((open) => !open)}
+              onOpenSearch={openSearch}
+              themeMode={themeMode}
+              themeColor={themeColor}
+              onThemeModeChange={onThemeModeChange}
+              onThemeColorChange={changeThemeColor}
+              configLoadFailed={hydrated && Boolean(loadError)}
+              onRefresh={handleRefreshCurrent}
+              onExport={() => {
+                if (pageActions?.exportJson) void pageActions.exportJson();
+                else setShowJsonModal(true);
+              }}
+              onChangePassword={() => setShowChangePasswordModal(true)}
+              onLogout={logout}
+            />
+            <AdminTabBar
+              tabs={tabs}
+              activeKey={currentRoute.key}
+              dirtyKeys={dirtyTabs}
+              onSelectTab={handleSelectTab}
+              onCloseTab={handleCloseTab}
+              onRefreshCurrent={handleRefreshCurrent}
+              onCloseOthers={handleCloseOthers}
+              onCloseRight={handleCloseRight}
+              onCloseAll={handleCloseAll}
+            />
+            <main ref={workspace} className="pisa-shell-workspace" aria-label="工作区">
+              <Suspense fallback={<div className="flex justify-center py-24 text-slate-500">加载中…</div>}>
+                <Outlet key={`${currentRoute.key}:${currentRefreshVersion}`} />
+              </Suspense>
+            </main>
+          </div>
 
-            {/* Desktop Sider */}
-            <Layout.Sider
-              width={240}
-              theme={isDark ? "dark" : "light"}
-              className="!hidden lg:!flex !fixed !inset-y-0 !left-0 !z-20 !bg-white/70 dark:!bg-slate-900/75 !backdrop-blur-2xl !border-r !border-slate-200/80 dark:!border-slate-700/70 !shadow-sm flex-col"
-            >
-              {sidebarContent}
-            </Layout.Sider>
-
-            {/* Main Layout Area */}
-            <Layout className="min-w-0 flex-1 lg:ml-[240px] bg-transparent flex flex-col min-h-dvh">
-              <Layout.Header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 dark:border-slate-700/70 bg-white/70 dark:bg-slate-900/75 px-4 backdrop-blur-xl sm:px-8">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Button
-                    type="text"
-                    icon={<MenuOutlined />}
-                    className="lg:hidden shrink-0"
-                    onClick={() => setMobileNavOpen(true)}
-                  />
-                  <div className="min-w-0 flex items-center gap-2">
-                    {currentRoute.groupTitle && (
-                      <>
-                        <span className="text-slate-400 text-sm font-medium">
-                          {currentRoute.groupTitle}
-                        </span>
-                        <span className="text-slate-300 text-xs">/</span>
-                      </>
-                    )}
-                    {currentRoute.subGroupTitle && (
-                      <>
-                        <span className="text-slate-400 text-sm font-medium">
-                          {currentRoute.subGroupTitle}
-                        </span>
-                        <span className="text-slate-300 text-xs">/</span>
-                      </>
-                    )}
-                    <span className="truncate text-lg font-bold text-slate-800">
-                      {currentRoute.title}
-                    </span>
-                    {hydrated && loadError && !currentRoute.hideGlobalActions && (
-                      <Tag color="warning" className="!mr-0 text-xs">
-                        配置加载失败 (已使用本地默认)
-                      </Tag>
-                    )}
-                  </div>
-                </div>
-
-                {!currentRoute.hideGlobalActions && (
-                  <Space>
-                    <Button
-                      icon={<ReloadOutlined />}
-                      onClick={() => {
-                        if (pageActions?.refresh) {
-                          void pageActions.refresh();
-                        } else {
-                          void refreshRemote();
-                        }
-                      }}
-                    >
-                      重新拉取
-                    </Button>
-                    <Button
-                      type="primary"
-                      icon={<ExportOutlined />}
-                      onClick={() => {
-                        if (pageActions?.exportJson) {
-                          void pageActions.exportJson();
-                        } else {
-                          setShowJsonModal(true);
-                        }
-                      }}
-                    >
-                      导出 JSON 配置
-                    </Button>
-                  </Space>
-                )}
-              </Layout.Header>
-
-              <Layout.Content className="relative flex-1 min-w-0 p-4">
-                <div className="w-full pb-10">
-                  <Suspense fallback={tabFallback()}>
-                    <Outlet />
-                  </Suspense>
-                </div>
-              </Layout.Content>
-            </Layout>
-          </Layout>
+          <AdminCommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} onSelect={selectSearchResult} />
 
           {showJsonModal && (
             <JsonExportModal

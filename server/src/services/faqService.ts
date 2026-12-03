@@ -2,6 +2,7 @@ import { getAppDb } from "../db/appDb";
 import { listFaqs,mapFaq,readFaq,writeFaq,type FaqRow } from "../db/faqStore";
 import type { DbClient, DbTransaction } from "../db/core/types";
 import { readFaqImageForDisplay,reconcileFaqImages } from "../db/files/faqImageStore";
+import { readStorageProvider } from "./storage/types";
 import { faqImageUrl } from "./faqImageService";
 import { FaqError,expectedVersion,faqId,faqObject,imageIds,normalizeFaq,sizeOf,type FaqContent,type FaqInput } from "./faqContent";
 import { parseFaqQuery } from "./faqQuery";
@@ -14,7 +15,7 @@ function requireBudget(value:unknown,limit=1024*1024){if(sizeOf(ok(value))>limit
 async function hydrate(content:FaqContent|null,owner:string,db:DbTransaction):Promise<FaqContent|null>{
   if(!content)return null;
   const urls=new Map<string,string>();
-  for(const id of imageIds(content)){const row=await readFaqImageForDisplay(id,owner,db);urls.set(id,faqImageUrl(row.object_key));}
+  for(const id of imageIds(content)){const row=await readFaqImageForDisplay(id,owner,db);urls.set(id,faqImageUrl({provider:readStorageProvider(row.provider),bucket:row.bucket,objectKey:row.object_key}));}
   return {schemaVersion:1,blocks:content.blocks.map(block=>block.type==="image"?{type:"image",fileId:block.fileId,alt:block.alt,url:urls.get(block.fileId)!}:block)};
 }
 async function publicDetail(row:FaqRow,tx:DbTransaction){

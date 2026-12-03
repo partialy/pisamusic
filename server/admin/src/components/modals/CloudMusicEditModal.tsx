@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   Form,
   Image,
@@ -27,8 +26,11 @@ import {
   reserveCloudMusicAsset,
   saveCloudMusic,
 } from "../../api/cloudMusic";
-import { uploadFileToQiniu } from "../../api/client";
-import type { CloudMusicAdminSaveInput, CloudMusicTrack } from "../../types/cloudMusic";
+import { uploadStorageFile } from "../../api/client";
+import type {
+  CloudMusicAdminSaveInput,
+  CloudMusicTrack,
+} from "../../types/cloudMusic";
 import CloudMusicLyricsModal from "./CloudMusicLyricsModal";
 
 const { Text } = Typography;
@@ -60,7 +62,16 @@ function parseTimeToMs(str: string): number {
     const h = parseInt(parts[0], 10);
     const m = parseInt(parts[1], 10);
     const s = parseInt(parts[2], 10);
-    if (!isNaN(h) && !isNaN(m) && !isNaN(s) && h >= 0 && m >= 0 && m < 60 && s >= 0 && s < 60) {
+    if (
+      !isNaN(h) &&
+      !isNaN(m) &&
+      !isNaN(s) &&
+      h >= 0 &&
+      m >= 0 &&
+      m < 60 &&
+      s >= 0 &&
+      s < 60
+    ) {
       return (h * 3600 + m * 60 + s) * 1000;
     }
   }
@@ -79,9 +90,15 @@ export default function CloudMusicEditModal({
   const [title, setTitle] = useState(track.title || "");
   const [artist, setArtist] = useState(track.artist || "");
   const [album, setAlbum] = useState(track.album || "");
-  const [durationStr, setDurationStr] = useState(formatMsToTime(track.durationMs));
+  const [durationStr, setDurationStr] = useState(
+    formatMsToTime(track.durationMs),
+  );
   const [status, setStatus] = useState<"active" | "disabled" | "offline">(
-    track.status === "disabled" ? "disabled" : track.status === "offline" ? "offline" : "active"
+    track.status === "disabled"
+      ? "disabled"
+      : track.status === "offline"
+        ? "offline"
+        : "active",
   );
   const [statusReason, setStatusReason] = useState(track.statusReason || "");
   const [saving, setSaving] = useState(false);
@@ -101,7 +118,7 @@ export default function CloudMusicEditModal({
     }
     const durationMs = parseTimeToMs(durationStr);
     if (durationMs <= 0) {
-      setError("时长格式不正确 (例如 03:45)");
+      setError("时长格式不正确（例如 03:45）");
       return;
     }
 
@@ -142,20 +159,16 @@ export default function CloudMusicEditModal({
     setCoverUpdating(true);
     setError("");
     try {
-      const ticket = await reserveCloudMusicAsset(track.uuid, file, "cover-uploaded");
-
-      await uploadFileToQiniu(file, {
-        uploadToken: ticket.uploadToken,
-        uploadUrl: ticket.uploadUrl,
-        key: ticket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      });
-
-      const updated = await completeCloudMusicAsset(track.uuid, "cover-uploaded");
+      const ticket = await reserveCloudMusicAsset(
+        track.uuid,
+        file,
+        "cover-uploaded",
+      );
+      await uploadStorageFile(file, ticket);
+      const updated = await completeCloudMusicAsset(
+        track.uuid,
+        "cover-uploaded",
+      );
       setTrack(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : "上传封面失败");
@@ -170,18 +183,7 @@ export default function CloudMusicEditModal({
     setError("");
     try {
       const ticket = await reserveCloudMusicAsset(track.uuid, file, "lyrics");
-
-      await uploadFileToQiniu(file, {
-        uploadToken: ticket.uploadToken,
-        uploadUrl: ticket.uploadUrl,
-        key: ticket.key,
-        bucket: "",
-        domain: "",
-        cdnDomain: "",
-        downloadUrl: "",
-        expiresAt: 0,
-      });
-
+      await uploadStorageFile(file, ticket);
       const updated = await completeCloudMusicAsset(track.uuid, "lyrics");
       setTrack(updated);
     } catch (err) {
@@ -193,225 +195,276 @@ export default function CloudMusicEditModal({
 
   return (
     <>
-    <Modal
-      open
-      centered
-      title={
-        <ModalTitle
-          icon={<EditOutlined className="text-blue-500" />}
-          title="编辑网盘歌曲元数据"
-          idText={track.uuid}
-        />
-      }
-      width={MODAL_WIDTH.lg}
-      onCancel={onClose}
-      onOk={handleSave}
-      confirmLoading={saving}
-      okText="保存修改"
-      cancelText="取消"
-      destroyOnClose
-    >
-      <Form layout="vertical" component={false}>
-        <div className={MODAL_BODY_SCROLL_CLASS}>
-          {error && <Alert type="error" showIcon message={error} />}
-
-          {/* Basic Metadata */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Form.Item label="歌名 (Title)" required className="!mb-0">
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="例如: 晴天"
+      <Modal
+        open
+        centered
+        title={
+          <ModalTitle
+            icon={
+              <EditOutlined
+                style={{ color: "var(--pisa-shell-accent, #1677ff)" }}
               />
-            </Form.Item>
+            }
+            title="编辑网盘歌曲元数据"
+            idText={track.uuid}
+          />
+        }
+        width={MODAL_WIDTH.lg}
+        onCancel={onClose}
+        onOk={() => void handleSave()}
+        confirmLoading={saving}
+        okText="保存修改"
+        cancelText="取消"
+        destroyOnClose
+      >
+        <Form layout="vertical" component={false}>
+          <div className={MODAL_BODY_SCROLL_CLASS}>
+            {error ? <Alert type="error" showIcon message={error} /> : null}
 
-            <Form.Item label="歌手 (Artist)" required className="!mb-0">
-              <Input
-                value={artist}
-                onChange={(e) => setArtist(e.target.value)}
-                placeholder="例如: 周杰伦"
-              />
-            </Form.Item>
-
-            <Form.Item label="专辑 (Album)" className="!mb-0">
-              <Input
-                value={album}
-                onChange={(e) => setAlbum(e.target.value)}
-                placeholder="例如: 叶惠美"
-              />
-            </Form.Item>
-
-            <Form.Item label="时长 (Duration)" required className="!mb-0">
-              <Input
-                value={durationStr}
-                onChange={(e) => setDurationStr(e.target.value)}
-                placeholder="mm:ss，例如 04:29"
-                className="font-mono"
-              />
-            </Form.Item>
-          </div>
-
-          {/* Status & Reason */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-            <Form.Item label="业务可用状态" className="!mb-0">
-              <Radio.Group
-                value={status}
-                optionType="button"
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full flex"
-              >
-                <Radio.Button value="active" className="flex-1 text-center">
-                  <span className="text-emerald-700 font-bold">可用 (active)</span>
-                </Radio.Button>
-                <Radio.Button value="disabled" className="flex-1 text-center">
-                  <span className="text-amber-700 font-bold">禁用 (disabled)</span>
-                </Radio.Button>
-                <Radio.Button value="offline" className="flex-1 text-center">
-                  <span className="text-slate-600 font-bold">下架 (offline)</span>
-                </Radio.Button>
-              </Radio.Group>
-            </Form.Item>
-
-            <Form.Item label="状态调整原因说明 (可选)" className="!mb-0">
-              <Input
-                value={statusReason}
-                onChange={(e) => setStatusReason(e.target.value)}
-                placeholder="例如: 版权受限，暂时关闭播放"
-              />
-            </Form.Item>
-          </div>
-
-          {/* Cover Management */}
-          <Card size="small" className="bg-slate-50/80 border-slate-200 rounded-xl" title={<span className="text-xs font-bold">封面图片管理</span>}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Image
-                  width={56}
-                  height={56}
-                  src={track.cover?.url}
-                  className="rounded-lg object-cover bg-slate-200 shrink-0 border border-slate-300 shadow-2xs"
-                  alt={track.title}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Form.Item label="歌名" required className="!mb-0">
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="例如：晴天"
                 />
-                <div>
-                  <Tag color={track.cover?.source === "uploaded" ? "purple" : "cyan"}>
-                    {track.cover?.source === "uploaded" ? "手动上传封面" : "音频内嵌封面"}
-                  </Tag>
-                  <Text type="secondary" className="block text-xs mt-1">
-                    支持更换为自定义封面图片
-                  </Text>
-                </div>
-              </div>
+              </Form.Item>
 
-              <Space>
-                {track.cover?.source === "uploaded" && (
-                  <Button
-                    danger
-                    loading={coverUpdating}
-                    onClick={handleRemoveCover}
-                  >
-                    恢复内嵌封面
-                  </Button>
-                )}
-                <Button
-                  type="primary"
-                  icon={<PictureOutlined />}
-                  loading={coverUpdating}
-                  onClick={() => coverInputRef.current?.click()}
-                >
-                  上传新封面
-                </Button>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  disabled={coverUpdating}
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    if (file) {
-                      void handleUploadCover(file);
-                      e.currentTarget.value = "";
-                    }
-                  }}
+              <Form.Item label="歌手" required className="!mb-0">
+                <Input
+                  value={artist}
+                  onChange={(e) => setArtist(e.target.value)}
+                  placeholder="例如：周杰伦"
                 />
-              </Space>
+              </Form.Item>
+
+              <Form.Item label="专辑" className="!mb-0">
+                <Input
+                  value={album}
+                  onChange={(e) => setAlbum(e.target.value)}
+                  placeholder="例如：叶惠美"
+                />
+              </Form.Item>
+
+              <Form.Item label="时长" required className="!mb-0">
+                <Input
+                  value={durationStr}
+                  onChange={(e) => setDurationStr(e.target.value)}
+                  placeholder="mm:ss，例如 04:29"
+                  className="pisa-mono"
+                />
+              </Form.Item>
             </div>
-          </Card>
 
-          {/* Lyrics Management */}
-          <Card size="small" className="bg-slate-50/80 border-slate-200 rounded-xl" title={<span className="text-xs font-bold">歌词资产管理</span>}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <CustomerServiceOutlined className="text-emerald-500 text-2xl" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-800">
-                      {track.lyrics ? `已绑定 ${track.lyrics.format.toUpperCase()} 歌词` : "暂无歌词"}
-                    </span>
-                    {track.lyrics && <Tag color="success">就绪</Tag>}
+            <div
+              className="rounded-lg p-3.5 space-y-3"
+              style={{
+                border: "1px solid var(--pisa-page-line)",
+                background: "var(--pisa-page-subtle)",
+              }}
+            >
+              <Form.Item label="业务可用状态" className="!mb-0">
+                <Radio.Group
+                  value={status}
+                  optionType="button"
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full flex"
+                >
+                  <Radio.Button value="active" className="flex-1 text-center">
+                    可用
+                  </Radio.Button>
+                  <Radio.Button value="disabled" className="flex-1 text-center">
+                    禁用
+                  </Radio.Button>
+                  <Radio.Button value="offline" className="flex-1 text-center">
+                    下架
+                  </Radio.Button>
+                </Radio.Group>
+              </Form.Item>
+
+              <Form.Item label="状态调整原因说明（可选）" className="!mb-0">
+                <Input
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  placeholder="例如：版权受限，暂时关闭播放"
+                />
+              </Form.Item>
+            </div>
+
+            <section className="pisa-panel">
+              <div className="pisa-panel-head">
+                <h4 className="pisa-panel-title">封面图片管理</h4>
+              </div>
+              <div className="pisa-panel-body">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Image
+                      width={52}
+                      height={52}
+                      src={track.cover?.url}
+                      className="rounded-md object-cover shrink-0"
+                      style={{ border: "1px solid var(--pisa-page-line)" }}
+                      alt={track.title}
+                    />
+                    <div>
+                      <Tag
+                        color={
+                          track.cover?.source === "uploaded" ? "purple" : "cyan"
+                        }
+                        style={{ marginInlineEnd: 0 }}
+                      >
+                        {track.cover?.source === "uploaded"
+                          ? "手动上传封面"
+                          : "音频内嵌封面"}
+                      </Tag>
+                      <Text type="secondary" className="block text-xs mt-1">
+                        支持更换为自定义封面图片
+                      </Text>
+                    </div>
                   </div>
-                  <Text type="secondary" className="block text-xs mt-1">
-                    支持上传 .lrc 同步歌词或 .txt 纯文本歌词
-                  </Text>
+
+                  <Space>
+                    {track.cover?.source === "uploaded" ? (
+                      <Button
+                        danger
+                        loading={coverUpdating}
+                        onClick={() => void handleRemoveCover()}
+                      >
+                        恢复内嵌封面
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="primary"
+                      icon={<PictureOutlined />}
+                      loading={coverUpdating}
+                      onClick={() => coverInputRef.current?.click()}
+                    >
+                      上传新封面
+                    </Button>
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={coverUpdating}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.currentTarget.files?.[0];
+                        if (file) {
+                          void handleUploadCover(file);
+                          e.currentTarget.value = "";
+                        }
+                      }}
+                    />
+                  </Space>
                 </div>
               </div>
+            </section>
 
-              <Space wrap>
-                {track.lyrics && (
-                  <Button disabled={lyricsUpdating} onClick={() => setViewingLyrics(true)}>
-                    查看歌词原文
-                  </Button>
-                )}
-                <Button
-                  type="primary"
-                  icon={<FileTextOutlined />}
-                  loading={lyricsUpdating}
-                  onClick={() => lyricsInputRef.current?.click()}
+            <section className="pisa-panel">
+              <div className="pisa-panel-head">
+                <h4 className="pisa-panel-title">歌词资产管理</h4>
+              </div>
+              <div className="pisa-panel-body">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <CustomerServiceOutlined
+                      style={{
+                        color: "var(--pisa-page-success)",
+                        fontSize: 22,
+                      }}
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold pisa-text-primary">
+                          {track.lyrics
+                            ? `已绑定 ${track.lyrics.format.toUpperCase()} 歌词`
+                            : "暂无歌词"}
+                        </span>
+                        {track.lyrics ? (
+                          <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                            就绪
+                          </Tag>
+                        ) : null}
+                      </div>
+                      <Text type="secondary" className="block text-xs mt-1">
+                        支持上传 .lrc 同步歌词或 .txt 纯文本歌词
+                      </Text>
+                    </div>
+                  </div>
+
+                  <Space wrap>
+                    {track.lyrics ? (
+                      <Button
+                        disabled={lyricsUpdating}
+                        onClick={() => setViewingLyrics(true)}
+                      >
+                        查看歌词原文
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="primary"
+                      icon={<FileTextOutlined />}
+                      loading={lyricsUpdating}
+                      onClick={() => lyricsInputRef.current?.click()}
+                    >
+                      {track.lyrics ? "更换歌词" : "上传歌词"}
+                    </Button>
+                    <input
+                      ref={lyricsInputRef}
+                      type="file"
+                      accept=".lrc,.txt"
+                      disabled={lyricsUpdating}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.currentTarget.files?.[0];
+                        if (file) {
+                          void handleUploadLyrics(file);
+                          e.currentTarget.value = "";
+                        }
+                      }}
+                    />
+                  </Space>
+                </div>
+              </div>
+            </section>
+
+            <Descriptions bordered size="small" column={3}>
+              <Descriptions.Item label="格式">
+                <Tag
+                  color="geekblue"
+                  className="pisa-mono"
+                  style={{ marginInlineEnd: 0 }}
                 >
-                  {track.lyrics ? "更换歌词" : "上传歌词"}
-                </Button>
-                <input
-                  ref={lyricsInputRef}
-                  type="file"
-                  accept=".lrc,.txt"
-                  disabled={lyricsUpdating}
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    if (file) {
-                      void handleUploadLyrics(file);
-                      e.currentTarget.value = "";
-                    }
-                  }}
-                />
-              </Space>
-            </div>
-          </Card>
+                  {track.format?.toUpperCase() || "-"}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="比特率">
+                <span className="pisa-mono">
+                  {track.bitrate
+                    ? `${Math.round(track.bitrate / 1000)} kbps`
+                    : "-"}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="采样率">
+                <span className="pisa-mono">
+                  {track.sampleRate ? `${track.sampleRate} Hz` : "-"}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="所有者" span={3}>
+                {track.owner?.displayName}
+                {track.owner?.userId ? `（ID：${track.owner.userId}）` : ""}
+              </Descriptions.Item>
+            </Descriptions>
+          </div>
+        </Form>
+      </Modal>
 
-          {/* Technical Info */}
-          <Descriptions
-            bordered
-            size="small"
-            column={3}
-            className="bg-slate-50/50 rounded-xl overflow-hidden"
-          >
-            <Descriptions.Item label="格式">
-              <Tag color="geekblue">{track.format?.toUpperCase() || "-"}</Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="比特率">
-              {track.bitrate ? `${Math.round(track.bitrate / 1000)} kbps` : "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="采样率">
-              {track.sampleRate ? `${track.sampleRate} Hz` : "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label="所有者" span={3}>
-              {track.owner?.displayName} {track.owner?.userId ? `(ID: ${track.owner.userId})` : ""}
-            </Descriptions.Item>
-          </Descriptions>
-        </div>
-      </Form>
-    </Modal>
-    {viewingLyrics && <CloudMusicLyricsModal uuid={track.uuid} onClose={() => setViewingLyrics(false)} />}
+      {viewingLyrics ? (
+        <CloudMusicLyricsModal
+          uuid={track.uuid}
+          onClose={() => setViewingLyrics(false)}
+        />
+      ) : null}
     </>
   );
 }

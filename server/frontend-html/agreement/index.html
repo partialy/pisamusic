@@ -108,6 +108,7 @@
       }
     }
   </style>
+  <script src="/js/api-base.js"></script>
   <script src="/js/site-analytics.js"></script>
 </head>
 <body>
@@ -153,7 +154,9 @@
       pageTitle.innerText = fallbackTitle;
       document.title = `${fallbackTitle} - PisaMusic 官方文档`;
 
-      fetch(`/api/config/${kind}`)
+      const apiUrl = (path) => (typeof window.__pmApiUrl === "function" ? window.__pmApiUrl(path) : path);
+
+      fetch(apiUrl(`/api/config/${kind}`))
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.json();

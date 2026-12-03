@@ -161,7 +161,7 @@ class LocalPlaylistSongManagementActivity : BaseDownloadActivity() {
                 downloadSelected()
             },
             cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_playlist_24, getString(R.string.online_batch_add),
+                R.drawable.ic_add_to_playlist_24, getString(R.string.online_batch_add),
             ) { addSelected() },
         ))
     }

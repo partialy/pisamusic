@@ -1,11 +1,5 @@
 import { useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Input,
-  Space,
-} from "antd";
+import { Alert, Button, Input, Space } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
 
 type Props = {
@@ -33,7 +27,10 @@ function parseHostname(input: string): string {
   }
 }
 
-function replaceEndpointHostnames(endpoints: Record<string, string>, hostname: string): Record<string, string> {
+function replaceEndpointHostnames(
+  endpoints: Record<string, string>,
+  hostname: string,
+): Record<string, string> {
   return Object.fromEntries(
     Object.entries(endpoints).map(([key, value]) => {
       if (key === "msBaseUrl" && !value.trim()) return [key, value];
@@ -55,10 +52,16 @@ function replaceEndpointHostnames(endpoints: Record<string, string>, hostname: s
 }
 
 /** 批量替换 API 端点域名，只改 hostname，保留各地址的协议、端口和路径。 */
-export default function EndpointDomainReplaceForm({ endpoints, onReplace, saveLabel = "保存端点" }: Props) {
+export default function EndpointDomainReplaceForm({
+  endpoints,
+  onReplace,
+  saveLabel = "保存端点",
+}: Props) {
   const [domain, setDomain] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const endpointCount = Object.entries(endpoints).filter(([key, value]) => key !== "msBaseUrl" || value.trim()).length;
+  const endpointCount = Object.entries(endpoints).filter(
+    ([key, value]) => key !== "msBaseUrl" || value.trim(),
+  ).length;
 
   const handleReplace = () => {
     try {
@@ -79,22 +82,21 @@ export default function EndpointDomainReplaceForm({ endpoints, onReplace, saveLa
   };
 
   return (
-    <Card
-      size="small"
-      title={
-        <Space>
-          <SwapOutlined className="text-emerald-600" />
-          <span className="text-xs font-bold text-slate-700">一键替换所有端点域名</span>
+    <section className="pisa-panel">
+      <div className="pisa-panel-head">
+        <Space size={8}>
+          <SwapOutlined style={{ color: "var(--pisa-shell-accent, #1677ff)" }} />
+          <h2 className="pisa-panel-title">一键替换所有端点域名</h2>
         </Space>
-      }
-      className="rounded-xl border border-emerald-200 bg-emerald-50/50"
-    >
-      <div className="space-y-3">
-        <p className="text-xs text-slate-500 leading-relaxed">
-          支持输入域名或完整 URL；仅替换下方 {endpointCount} 个地址的 Hostname，协议、端口和路径保持不变。
+        <span className="text-xs pisa-text-tertiary">共 {endpointCount} 个已配置地址</span>
+      </div>
+
+      <div className="pisa-panel-body space-y-3">
+        <p className="text-xs pisa-text-secondary m-0">
+          支持输入域名或完整 URL；仅替换当前 {endpointCount} 个地址的 Hostname，协议、端口和路径保持不变。
         </p>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2" style={{ maxWidth: 560 }}>
           <Input
             value={domain}
             onChange={(event) => {
@@ -102,28 +104,23 @@ export default function EndpointDomainReplaceForm({ endpoints, onReplace, saveLa
               setFeedback(null);
             }}
             onPressEnter={handleReplace}
-            placeholder="例如: gateway.partialy.cn"
-            className="font-mono text-xs flex-1"
+            placeholder="例如：gateway.partialy.cn"
+            className="pisa-mono flex-1"
+            style={{ minWidth: 220 }}
           />
           <Button
             type="primary"
             disabled={!domain.trim() || endpointCount === 0}
             onClick={handleReplace}
-            className="!bg-emerald-600 hover:!bg-emerald-700"
           >
             一键替换
           </Button>
         </div>
 
-        {feedback && (
-          <Alert
-            type={feedback.type}
-            showIcon
-            message={feedback.message}
-            className="text-xs py-1.5"
-          />
-        )}
+        {feedback ? (
+          <Alert type={feedback.type} showIcon message={feedback.message} />
+        ) : null}
       </div>
-    </Card>
+    </section>
   );
 }

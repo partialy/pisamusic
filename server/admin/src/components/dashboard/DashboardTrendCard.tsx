@@ -1,38 +1,55 @@
 import type { ReactElement, ReactNode } from "react";
+import { Empty } from "antd";
 import { ResponsiveContainer } from "recharts";
+import "./dashboard.css";
 
 export interface DashboardTrendCardProps {
   title: string;
   description?: string;
   extra?: ReactNode;
-  children: ReactElement;
+  legend?: ReactNode;
+  children?: ReactElement | null;
   heightClass?: string;
+  empty?: boolean;
+  emptyText?: string;
 }
 
 export default function DashboardTrendCard({
   title,
   description,
   extra,
+  legend,
   children,
-  heightClass = "h-[260px] sm:h-[300px]",
+  heightClass = "h-[260px]",
+  empty = false,
+  emptyText = "暂无数据",
 }: DashboardTrendCardProps) {
   return (
-    <div className="min-w-0 rounded-2xl border border-white/60 bg-white/60 p-4 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col justify-between transition-all duration-300">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-base font-extrabold text-slate-800 sm:text-lg">{title}</h3>
-          {description ? (
-            <p className="mt-0.5 text-xs font-semibold text-slate-400">{description}</p>
-          ) : null}
+    <section className="pisa-dash-card">
+      <div className="pisa-dash-card-head">
+        <div className="pisa-dash-card-title-wrap">
+          <h3 className="pisa-dash-card-title">{title}</h3>
+          {description ? <p className="pisa-dash-card-desc">{description}</p> : null}
         </div>
-        {extra ? <div className="shrink-0">{extra}</div> : null}
+        {extra ? <div className="pisa-dash-card-extra">{extra}</div> : null}
       </div>
 
-      <div className={`w-full ${heightClass}`}>
-        <ResponsiveContainer width="100%" height="100%" debounce={120}>
-          {children}
-        </ResponsiveContainer>
+      <div className="pisa-dash-card-body">
+        {legend ? <div className="pisa-dash-legend">{legend}</div> : null}
+        <div className={`pisa-dash-chart-box ${heightClass}`}>
+          {empty || !children ? (
+            <div className="pisa-dash-empty-box">
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
+            </div>
+          ) : (
+            <div className="pisa-dash-chart-inner">
+              <ResponsiveContainer width="100%" height="100%" debounce={120}>
+                {children}
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
