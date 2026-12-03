@@ -89,7 +89,7 @@ export default function DecryptToolPage() {
   return <div className="pisa-page">
     {messageHolder}
     <header className="pisa-page-header">
-      <div><h1 className="pisa-page-title">加密解密工具</h1><p className="pisa-page-desc">在浏览器本地解密接口响应，不向服务端发送密钥、密文或明文。</p></div>
+      <div><h2 className="pisa-panel-title" id="admin-config-decrypt-tool">本地加解密</h2><p className="pisa-page-desc">在浏览器本地解密接口响应，不向服务端发送密钥、密文或明文。</p></div>
       <Space><Button icon={<DeleteOutlined />} disabled={!key && !cipher && result === undefined} onClick={clear}>清空</Button><Button type="primary" icon={<UnlockOutlined />} loading={Boolean(pending)} onClick={() => void handleDecrypt()}>执行解密</Button></Space>
     </header>
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

@@ -7,7 +7,7 @@ export default function SystemEmailPage() {
   const editor = useAppBasicsEditor("email");
 
   return (
-    <SystemSettingsPage title="邮件服务" description="管理验证码发信网关和默认邮件服务商。" editor={editor}>
+    <SystemSettingsPage embedded title="邮件服务" description="管理验证码发信网关和默认邮件服务商。" editor={editor}>
       {(email) => (
         <>
           <SystemConfigPanel title="验证码发信网关" section="email-gateway">

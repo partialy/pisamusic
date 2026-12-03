@@ -1,0 +1,51 @@
+import type { AdminRouteKey } from "./adminRoutes";
+
+type InnerTab = { key: AdminRouteKey; value: string; label: string; sections: readonly string[] };
+export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>> = {
+  feedback: [
+    { key: "feedback", value: "records", label: "反馈记录", sections: [] },
+    { key: "systemFeedbackForm", value: "config", label: "反馈表单配置", sections: ["feedback-types", "feedback-limits"] },
+  ],
+  systemBasics: [
+    { key: "systemAvailability", value: "availability", label: "应用可用性", sections: ["service-status"] },
+    { key: "systemEmail", value: "email", label: "邮件服务", sections: ["email-gateway", "email-providers"] },
+    { key: "systemBootstrap", value: "bootstrap", label: "启动与更新", sections: ["bootstrap-version", "desktop-updater"] },
+    { key: "systemDiscover", value: "discover", label: "发现页配置", sections: ["discover-source"] },
+  ],
+  systemGateway: [
+    { key: "systemGateway", value: "gateway", label: "网关与端点", sections: ["gateway-sign", "gateway-endpoints"] },
+    { key: "decryptTool", value: "decrypt", label: "加解密工具", sections: ["decrypt-tool"] },
+  ],
+};
+
+export function resolveAdminPageTab(route: AdminRouteKey, search: string | URLSearchParams) {
+  const tabs = ADMIN_PAGE_TABS[route];
+  if (!tabs?.length) return undefined;
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
+  const section = params.get("section");
+  return tabs.find(tab => section && tab.sections.includes(section))
+    ?? tabs.find(tab => tab.value === params.get("tab"))
+    ?? tabs[0];
+}
+
+export function getAdminPageStateKeys(route: AdminRouteKey): AdminRouteKey[] {
+  return [...new Set([route, ...(ADMIN_PAGE_TABS[route] ?? []).map(tab => tab.key)])];
+}
+
+export const LEGACY_ADMIN_PAGE_TABS = [
+  { key: "systemAvailability", path: "/system/availability", parent: "systemBasics", parentPath: "/system/basic", tab: "availability" },
+  { key: "systemEmail", path: "/system/email", parent: "systemBasics", parentPath: "/system/basic", tab: "email" },
+  { key: "systemBootstrap", path: "/system/bootstrap", parent: "systemBasics", parentPath: "/system/basic", tab: "bootstrap" },
+  { key: "systemDiscover", path: "/system/discover", parent: "systemBasics", parentPath: "/system/basic", tab: "discover" },
+  { key: "systemFeedbackForm", path: "/system/feedback-form", parent: "feedback", parentPath: "/feedback", tab: "config" },
+  { key: "decryptTool", path: "/decrypt-tool", parent: "systemGateway", parentPath: "/system/gateway", tab: "decrypt" },
+] as const;
+
+export function legacyAdminPageSearch(legacy: typeof LEGACY_ADMIN_PAGE_TABS[number], search: string) {
+  const params = new URLSearchParams(search);
+  params.set("tab", legacy.tab);
+  const section = params.get("section");
+  const valid = ADMIN_PAGE_TABS[legacy.parent]?.find(tab => tab.value === legacy.tab)?.sections;
+  if (section && !valid?.includes(section)) params.delete("section");
+  return "?" + params.toString();
+}

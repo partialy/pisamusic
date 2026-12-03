@@ -1,3 +1,5 @@
+import { LEGACY_ADMIN_PAGE_TABS } from "./adminPageTabs";
+
 export type AdminRouteKey =
   | "dashboard"
   | "apiDocs"
@@ -31,6 +33,7 @@ export type AdminRouteKey =
   | "songDownloads"
   | "feedback"
   | "faultReports"
+  | "systemBasics"
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
@@ -411,49 +414,9 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   },
 
   {
-    key: "systemAvailability",
-    path: "/system/availability",
-    title: "应用可用性",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
-    key: "systemEmail",
-    path: "/system/email",
-    title: "邮件服务",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
-    key: "systemBootstrap",
-    path: "/system/bootstrap",
-    title: "启动与更新",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
-    key: "systemFeedbackForm",
-    path: "/system/feedback-form",
-    title: "反馈表单配置",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
-    key: "systemDiscover",
-    path: "/system/discover",
-    title: "发现页配置",
+    key: "systemBasics",
+    path: "/system/basic",
+    title: "基础配置",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -484,16 +447,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "encryption",
     path: "/encryption",
     title: "加密白名单",
-    groupKey: "system_group",
-    subGroupKey: "system_gateway",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
-    hideGlobalActions: true,
-  },
-  {
-    key: "decryptTool",
-    path: "/decrypt-tool",
-    title: "加密解密工具",
     groupKey: "system_group",
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -552,7 +505,8 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
 
 export function findAdminRouteByPath(pathname: string): AdminRouteItem | undefined {
   const cleanPath = pathname.split("?")[0].replace(/\/$/, "");
-  return ADMIN_ROUTES.find((r) => r.path === cleanPath || (cleanPath === "" && r.path === "/dashboard"));
+  const legacy = LEGACY_ADMIN_PAGE_TABS.find(item => item.path === cleanPath);
+  return ADMIN_ROUTES.find((r) => r.path === cleanPath || r.key === legacy?.parent || (cleanPath === "" && r.path === "/dashboard"));
 }
 
 export function findAdminRouteByKey(key: string): AdminRouteItem | undefined {

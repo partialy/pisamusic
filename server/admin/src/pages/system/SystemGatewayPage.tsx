@@ -41,7 +41,7 @@ export default function SystemGatewayPage() {
   }
 
   return (
-    <SystemSettingsPage title="网关与端点" description="管理服务端请求上游网关时使用的签名。" editor={editor} onSave={save}>
+    <SystemSettingsPage embedded title="网关与端点" description="管理服务端请求上游网关时使用的签名。" editor={editor} onSave={save}>
       {(draft) => (
         <>
           <SystemConfigPanel section="gateway-sign" title="网关签名">

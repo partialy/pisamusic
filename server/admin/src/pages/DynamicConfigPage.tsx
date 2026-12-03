@@ -144,7 +144,7 @@ export default function DynamicConfigPage() {
       <DynamicConfigTab items={items ?? []} loading={loading} ready={items !== undefined} busy={busy}
         error={error} refresh={refreshCurrentPage} onCreate={startNew}
         onEdit={(item) => startEdit(item, false)} onDelete={remove}
-        links={<Link to="/system/feedback-form">反馈表单配置</Link>} />
+        links={<Link to="/feedback?tab=config">反馈表单配置</Link>} />
       {edit && (
         <DynamicConfigModal editing={edit.item} isNew={edit.isNew} saving={saving} error={editError}
           arrayValues={edit.arrayValues} onArrayValuesChange={(arrayValues) => setEdit({ ...edit, arrayValues })}

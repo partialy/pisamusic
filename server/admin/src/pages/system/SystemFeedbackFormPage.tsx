@@ -69,7 +69,7 @@ export default function SystemFeedbackFormPage() {
   }
 
   return (
-    <SystemSettingsPage title="反馈表单配置" description="设置 Android 与 PC 提交反馈时的类型、说明和附件限制。"
+    <SystemSettingsPage embedded title="反馈表单配置" description="设置 Android 与 PC 提交反馈时的类型、说明和附件限制。"
       editor={editor} onSave={handleSave}>
       {(config) => (
         <>

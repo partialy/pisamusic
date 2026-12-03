@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Button, Modal, message } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type {
@@ -34,7 +33,6 @@ export default function FeedbackManagementPage() {
   const { registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
   const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>("feedback", { filter: {}, offset: 0, replies: {}, listRevision: 0 });
   const { filter, offset, replies, listRevision, operation, uploadingId } = snapshot;
-  const navigate = useNavigate();
   const [messageApi, contextHolder] = message.useMessage();
   const [modal, modalHolder] = Modal.useModal();
   const [items, setItems] = useState<AdminFeedbackListItem[]>([]);
@@ -205,11 +203,10 @@ export default function FeedbackManagementPage() {
       {contextHolder}{modalHolder}
       <header className="pisa-page-header">
         <div>
-          <h1 className="pisa-page-title">反馈管理</h1>
+          <h2 className="pisa-panel-title">反馈记录</h2>
           <p className="pisa-page-desc">查看用户反馈与附件，发送回复或更新处理状态。</p>
         </div>
         <div className="pisa-page-actions">
-          <Button onClick={() => navigate("/system/feedback-form")}>反馈表单配置</Button>
           <Button icon={<ReloadOutlined />} loading={loading} disabled={!!operation || !!uploadingId} onClick={refreshCurrentPage}>刷新</Button>
         </div>
       </header>

@@ -14,6 +14,7 @@ import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
 import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
 import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
 import type { AdminSearchResult } from "../router/adminSearch";
+import { getAdminPageStateKeys, resolveAdminPageTab, LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch } from "../router/adminPageTabs";
 import {
   getNextActiveTabAfterClose,
   readWorkspaceTabs,
@@ -72,6 +73,9 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   const activeReleaseTask = releaseTasks.find((item) => item.state === "running") ?? releaseTasks.find((item) => item.state === "queued");
 
   const currentRoute = findAdminRouteByPath(pathname) ?? ADMIN_ROUTES[0];
+  const legacyRoute = LEGACY_ADMIN_PAGE_TABS.find(item => item.path === pathname.replace(/\/$/, ""));
+  const currentSearch = legacyRoute ? legacyAdminPageSearch(legacyRoute, search) : search;
+  const activeStateKey = resolveAdminPageTab(currentRoute.key, currentSearch)?.key ?? currentRoute.key;
   const [themeColor, setThemeColor] = useState(() => loadTheme().themeColor);
   const [desktopNavOpen, setDesktopNavOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -80,9 +84,10 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   const [searchOpen, setSearchOpen] = useState(false);
   const [pageActions, setPageActions] = useState<AdminPageActions | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() =>
-    upsertRouteTab(readWorkspaceTabs(), currentRoute, search),
+    upsertRouteTab(readWorkspaceTabs(), currentRoute, currentSearch),
   );
   const [dirtyTabs, setDirtyTabs] = useState<Set<AdminRouteKey>>(() => new Set());
+  const visibleDirtyTabs = useMemo(() => new Set(ADMIN_ROUTES.filter(route => getAdminPageStateKeys(route.key).some(key => dirtyTabs.has(key))).map(route => route.key)), [dirtyTabs]);
   const [refreshVersions, setRefreshVersions] = useState<Partial<Record<AdminRouteKey, number>>>({});
   const tabStatesRef = useRef<Map<AdminRouteKey, unknown>>(new Map());
   const narrow = useNarrowShell();
@@ -120,8 +125,8 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   }, [openSearch]);
 
   useEffect(() => {
-    setTabs((previous) => upsertRouteTab(previous, currentRoute, search));
-  }, [currentRoute, search]);
+    setTabs((previous) => upsertRouteTab(previous, currentRoute, currentSearch));
+  }, [currentRoute, currentSearch]);
 
   useEffect(() => {
     writeWorkspaceTabs(tabs);
@@ -160,7 +165,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
 
   const confirmIfDirty = useCallback(
     (affectedKeys: AdminRouteKey[], actionLabel: string, onConfirm: () => void) => {
-      const dirtyAffected = affectedKeys.filter((key) => dirtyTabs.has(key));
+      const dirtyAffected = affectedKeys.filter((key) => visibleDirtyTabs.has(key));
       if (dirtyAffected.length === 0) {
         onConfirm();
         return;
@@ -177,17 +182,18 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
         onOk: onConfirm,
       });
     },
-    [dirtyTabs, modal, tabs],
+    [visibleDirtyTabs, modal, tabs],
   );
 
   const cleanupTabs = useCallback((keys: AdminRouteKey[]) => {
-    for (const key of keys) {
+    const stateKeys = new Set(keys.flatMap(getAdminPageStateKeys));
+    for (const key of stateKeys) {
       tabStatesRef.current.delete(key);
     }
     setDirtyTabs((previous) => {
       let changed = false;
       const next = new Set(previous);
-      for (const key of keys) {
+      for (const key of stateKeys) {
         if (next.delete(key)) changed = true;
       }
       return changed ? next : previous;
@@ -264,7 +270,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   }, [cleanupTabs, confirmIfDirty, currentRoute.key, navigate, tabs]);
 
   const handleRefreshCurrent = useCallback(() => {
-    confirmIfDirty([currentRoute.key], "刷新当前页", () => {
+    const refresh = () => {
       if (pageActions?.refresh) {
         void pageActions.refresh();
         return;
@@ -277,8 +283,13 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
         ...previous,
         [currentRoute.key]: (previous[currentRoute.key] ?? 0) + 1,
       }));
-    });
-  }, [cleanupTabs, confirmIfDirty, currentRoute.hideGlobalActions, currentRoute.key, pageActions, refreshRemote]);
+    };
+    if (pageActions?.refresh && resolveAdminPageTab(currentRoute.key, currentSearch)) {
+      if (dirtyTabs.has(activeStateKey)) {
+        modal.confirm({ title: "存在未保存修改", content: "刷新当前子页面将放弃该子页面的未保存内容，其他子页面不受影响。", okText: "放弃修改", cancelText: "继续编辑", okButtonProps: { danger: true }, onOk: refresh });
+      } else refresh();
+    } else confirmIfDirty([currentRoute.key], "刷新当前页", refresh);
+  }, [activeStateKey, cleanupTabs, confirmIfDirty, currentRoute.hideGlobalActions, currentRoute.key, currentSearch, dirtyTabs, modal, pageActions, refreshRemote]);
 
   function changeThemeColor(color: string) {
     setThemeColor(color);
@@ -364,7 +375,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
             <AdminTabBar
               tabs={tabs}
               activeKey={currentRoute.key}
-              dirtyKeys={dirtyTabs}
+              dirtyKeys={visibleDirtyTabs}
               onSelectTab={handleSelectTab}
               onCloseTab={handleCloseTab}
               onRefreshCurrent={handleRefreshCurrent}

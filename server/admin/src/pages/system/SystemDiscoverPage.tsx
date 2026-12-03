@@ -9,7 +9,7 @@ export default function SystemDiscoverPage() {
   const updateUrl = (url: string) => editor.change((previous) => ({ ...previous, url }));
 
   return (
-    <SystemSettingsPage title="发现页配置" description="选择客户端发现页加载的本地模板或业务页面。" editor={editor}>
+    <SystemSettingsPage embedded title="发现页配置" description="选择客户端发现页加载的本地模板或业务页面。" editor={editor}>
       {(config) => (
         <SystemConfigPanel title="页面来源与更新时间" section="discover-source">
           <div className="space-y-2">

@@ -5,7 +5,7 @@ import SystemSettingsPage, { SystemConfigPanel } from "../../components/system/S
 export default function SystemAvailabilityPage() {
   const editor = useAppBasicsEditor("availability");
   return (
-    <SystemSettingsPage title="应用可用性" description="设置移动端与桌面端能否进入应用，以及停服期间显示的提示。"
+    <SystemSettingsPage embedded title="应用可用性" description="设置移动端与桌面端能否进入应用，以及停服期间显示的提示。"
       editor={editor}>
       {(config) => (
         <SystemConfigPanel title="服务开关与维护提示" section="service-status">
