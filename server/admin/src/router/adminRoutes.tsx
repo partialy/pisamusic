@@ -68,8 +68,7 @@ export type AdminSubGroupKey =
   | "analytics_download"
   | "analytics_feedback"
   | "system_app"
-  | "system_gateway"
-  | "system_runtime";
+  | "system_gateway";
 
 export type AdminRouteItem = {
   key: AdminRouteKey;
@@ -103,7 +102,6 @@ export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   analytics_feedback: "反馈与故障",
   system_app: "应用基础",
   system_gateway: "网关与安全",
-  system_runtime: "运行与数据",
 };
 
 export const ADMIN_GROUP_KEYS: AdminRouteGroupKey[] = [
@@ -127,13 +125,13 @@ export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
   "analytics_feedback",
   "system_app",
   "system_gateway",
-  "system_runtime",
 ];
 
 export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
+  { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
 
   {
@@ -394,6 +392,45 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "systemStorage",
+    path: "/system/storage",
+    title: "对象存储",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "runtimeConfig",
+    path: "/runtime-config",
+    title: "运行策略",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+  },
+  {
+    key: "databaseMigration",
+    path: "/database-migration",
+    title: "数据迁移",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "dynamicConfig",
+    path: "/dynamic-configs",
+    title: "动态配置",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
     key: "systemGateway",
     path: "/system/gateway",
     title: "网关与端点",
@@ -411,54 +448,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
-    hideGlobalActions: true,
-  },
-  {
-    key: "scheduledTasks",
-    path: "/scheduled-tasks",
-    title: "定时任务",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-  },
-  {
-    key: "dynamicConfig",
-    path: "/dynamic-configs",
-    title: "动态配置",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-    hideGlobalActions: true,
-  },
-  {
-    key: "runtimeConfig",
-    path: "/runtime-config",
-    title: "运行策略",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-  },
-  {
-    key: "systemStorage",
-    path: "/system/storage",
-    title: "对象存储",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-    hideGlobalActions: true,
-  },
-  {
-    key: "databaseMigration",
-    path: "/database-migration",
-    title: "数据迁移",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
     hideGlobalActions: true,
   },
 ];

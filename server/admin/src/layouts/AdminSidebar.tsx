@@ -7,7 +7,7 @@ import {
   CloudUploadOutlined,
   CustomerServiceOutlined,
   DashboardOutlined,
-  DatabaseOutlined,
+  ClockCircleOutlined,
   DownloadOutlined,
   FolderOutlined,
   GlobalOutlined,
@@ -46,6 +46,7 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
   dashboard: DashboardOutlined,
   apiDocs: ApiOutlined,
   tasks: CloudUploadOutlined,
+  scheduledTasks: ClockCircleOutlined,
   files: FolderOutlined,
 };
 const subgroupIcons = {
@@ -61,7 +62,6 @@ const subgroupIcons = {
   analytics_feedback: MessageOutlined,
   system_app: AppstoreOutlined,
   system_gateway: ApiOutlined,
-  system_runtime: DatabaseOutlined,
 };
 
 type Props = {
