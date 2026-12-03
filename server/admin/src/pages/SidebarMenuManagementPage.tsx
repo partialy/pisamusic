@@ -1,22 +1,18 @@
 import { describeAction, definition, parseAction } from "../shared/pmAction/protocol";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Button,
-  Card,
-  Col,
   Empty,
   Input,
   Popconfirm,
   Radio,
-  Row,
+  Segmented,
   Space,
-  Spin,
   Switch,
   Tabs,
   Tag,
   Typography,
-  message,
 } from "antd";
 import {
   ArrowDownOutlined,
@@ -25,14 +21,13 @@ import {
   EditOutlined,
   PlusOutlined,
   RedoOutlined,
-  ReloadOutlined,
-  SaveOutlined,
 } from "@ant-design/icons";
 import { fetchSidebarMenu, saveSidebarMenu } from "../api/sidebarMenu";
 import BuiltinItemEditModal from "../components/sidebarMenu/BuiltinItemEditModal";
 import SidebarMenuItemModal from "../components/sidebarMenu/SidebarMenuItemModal";
 import SidebarMenuPreview from "../components/sidebarMenu/SidebarMenuPreview";
-import { adminCardClasses } from "../constants/theme";
+import SystemSettingsPage from "../components/system/SystemSettingsPage";
+import { useSystemSettingsEditor, type SystemSettingsEditor } from "../hooks/useSystemSettingsEditor";
 import {
   DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BUILTIN_META,
@@ -56,12 +51,7 @@ function createDefaultBuiltinItems(): SidebarBuiltinItem[] {
   }));
 }
 
-const EMPTY_CONFIG: SidebarMenuConfig = {
-  builtinItems: createDefaultBuiltinItems(),
-  listSections: [],
-  gridSection: { enabled: false, position: "top", columns: 3, items: [] },
-  updatedAt: 0,
-};
+type MenuTab = "list" | "grid" | "builtin";
 
 function createSectionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -80,18 +70,41 @@ function normalizeItemBadgeRule(item: SidebarMenuItem): SidebarMenuItem {
   };
 }
 
-function withBadgeRuleDefaults(config: SidebarMenuConfig): SidebarMenuConfig {
+function normalizeConfig(config: SidebarMenuConfig): SidebarMenuConfig {
   return {
-    ...config,
+    builtinItems: config.builtinItems?.length ? config.builtinItems : createDefaultBuiltinItems(),
     listSections: (config.listSections ?? []).map((sec) => ({
       ...sec,
       items: (sec.items ?? []).map(normalizeItemBadgeRule),
     })),
     gridSection: {
-      ...config.gridSection,
+      enabled: config.gridSection?.enabled ?? false,
+      position: config.gridSection?.position ?? "top",
+      columns: config.gridSection?.columns === 4 ? 4 : 3,
       items: (config.gridSection?.items ?? []).map(normalizeItemBadgeRule),
     },
+    updatedAt: config.updatedAt ?? 0,
   };
+}
+
+async function loadConfig(): Promise<SidebarMenuConfig> {
+  return normalizeConfig(await fetchSidebarMenu());
+}
+
+async function persistConfig(config: SidebarMenuConfig): Promise<SidebarMenuConfig> {
+  const saved = await saveSidebarMenu({
+    builtinItems: config.builtinItems,
+    listSections: config.listSections.map((section, index) => ({
+      ...section,
+      sortOrder: index,
+      items: section.items.map((item, sortOrder) => ({ ...item, sortOrder })),
+    })),
+    gridSection: {
+      ...config.gridSection,
+      items: config.gridSection.items.map((item, sortOrder) => ({ ...item, sortOrder })),
+    },
+  });
+  return normalizeConfig(saved);
 }
 
 function badgeLabel(item: SidebarMenuItem) {
@@ -126,12 +139,35 @@ function builtinIconLabel(item: SidebarBuiltinItem) {
 }
 
 export default function SidebarMenuManagementPage() {
-  const [config, setConfig] = useState<SidebarMenuConfig>(EMPTY_CONFIG);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
-  const [dirty, setDirty] = useState(false);
+  const editor = useSystemSettingsEditor("sidebarMenus", "侧栏菜单配置", loadConfig, persistConfig);
+  return (
+    <SystemSettingsPage
+      title="侧栏菜单"
+      description="配置客户端的横栏、宫格及内置入口。保存并发布后生效。"
+      editor={editor}
+      saveLabel="保存并发布"
+    >
+      {(config) => <SidebarMenuEditor config={config} setConfig={editor.change} />}
+    </SystemSettingsPage>
+  );
+}
+
+function SidebarMenuEditor({ config, setConfig }: {
+  config: SidebarMenuConfig;
+  setConfig: SystemSettingsEditor<SidebarMenuConfig>["change"];
+}) {
+  const [activeTab, setActiveTab] = useState<MenuTab>("list");
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const section = params.get("section");
+
+  useEffect(() => {
+    if (section === "list" || section === "grid" || section === "builtin") {
+      setActiveTab(section);
+      setView("edit");
+    }
+  }, [key, section]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalSection, setModalSection] = useState<SidebarSectionKind>("list");
@@ -141,50 +177,7 @@ export default function SidebarMenuManagementPage() {
   const [builtinModalOpen, setBuiltinModalOpen] = useState(false);
   const [editingBuiltin, setEditingBuiltin] = useState<SidebarBuiltinItem | null>(null);
 
-  const mounted = useRef(true);
-  const [messageApi, contextHolder] = message.useMessage();
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    fetchSidebarMenu(controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setConfig(
-          withBadgeRuleDefaults({
-            builtinItems: data.builtinItems?.length ? data.builtinItems : createDefaultBuiltinItems(),
-            listSections: data.listSections ?? [],
-            gridSection: {
-              ...EMPTY_CONFIG.gridSection,
-              ...data.gridSection,
-              columns: data.gridSection?.columns === 4 ? 4 : 3,
-            },
-            updatedAt: data.updatedAt ?? 0,
-          }),
-        );
-        setDirty(false);
-      })
-      .catch((e: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(e instanceof Error ? e.message : "加载侧栏菜单配置失败");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [reloadTick]);
-
   const updateListSections = (updater: (prev: SidebarListSection[]) => SidebarListSection[]) => {
-    setDirty(true);
     setConfig((prev) => ({
       ...prev,
       listSections: updater(prev.listSections).map((sec, idx) => ({
@@ -205,7 +198,6 @@ export default function SidebarMenuManagementPage() {
   };
 
   const updateGridItems = (updater: (prev: SidebarMenuItem[]) => SidebarMenuItem[]) => {
-    setDirty(true);
     setConfig((prev) => ({
       ...prev,
       gridSection: {
@@ -242,34 +234,6 @@ export default function SidebarMenuManagementPage() {
     return copy;
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const saved = await saveSidebarMenu({
-        builtinItems: config.builtinItems,
-        listSections: config.listSections.map((sec, idx) => ({
-          ...sec,
-          sortOrder: idx,
-          items: sec.items.map((item, itemIdx) => ({ ...item, sortOrder: itemIdx })),
-        })),
-        gridSection: {
-          ...config.gridSection,
-          items: config.gridSection.items.map((item, idx) => ({ ...item, sortOrder: idx })),
-        },
-      });
-      if (!mounted.current) return;
-      setConfig(withBadgeRuleDefaults(saved));
-      setDirty(false);
-      void messageApi.success("侧栏菜单配置已保存并发布");
-    } catch (e) {
-      if (mounted.current) {
-        void messageApi.error(e instanceof Error ? e.message : "保存失败");
-      }
-    } finally {
-      if (mounted.current) setSaving(false);
-    }
-  };
-
   const renderItemList = (
     section: SidebarSectionKind,
     items: SidebarMenuItem[],
@@ -291,7 +255,7 @@ export default function SidebarMenuManagementPage() {
         {items.map((item, index) => (
           <div
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2.5"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] py-2.5 last:border-b-0"
           >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -302,7 +266,7 @@ export default function SidebarMenuManagementPage() {
                 {openTypeLabel(item)}
                 {badgeLabel(item)}
               </div>
-              <div className="truncate text-xs text-slate-500">
+              <div className="truncate text-xs pisa-text-secondary">
                 {describeAction(parseAction(item.action.default))}
               </div>
             </div>
@@ -310,6 +274,7 @@ export default function SidebarMenuManagementPage() {
             <Space size={4} wrap>
               <Switch
                 size="small"
+                aria-label={`启用${item.name}`}
                 checked={item.enabled}
                 onChange={(checked) =>
                   applyItemsUpdate((prev) =>
@@ -335,18 +300,21 @@ export default function SidebarMenuManagementPage() {
               )}
               <Button
                 size="small"
+                aria-label={`上移${item.name}`}
                 icon={<ArrowUpOutlined />}
                 disabled={index === 0}
                 onClick={() => applyItemsUpdate((prev) => moveItemInList(prev, index, -1))}
               />
               <Button
                 size="small"
+                aria-label={`下移${item.name}`}
                 icon={<ArrowDownOutlined />}
                 disabled={index === items.length - 1}
                 onClick={() => applyItemsUpdate((prev) => moveItemInList(prev, index, 1))}
               />
               <Button
                 size="small"
+                aria-label={`编辑${item.name}`}
                 icon={<EditOutlined />}
                 onClick={() => {
                   setModalSection(section);
@@ -361,7 +329,7 @@ export default function SidebarMenuManagementPage() {
                   applyItemsUpdate((prev) => prev.filter((p) => p.id !== item.id))
                 }
               >
-                <Button size="small" danger icon={<DeleteOutlined />} />
+                <Button size="small" danger aria-label={`删除${item.name}`} icon={<DeleteOutlined />} />
               </Popconfirm>
             </Space>
           </div>
@@ -373,64 +341,37 @@ export default function SidebarMenuManagementPage() {
   const totalListItemsCount = config.listSections.reduce((sum, s) => sum + s.items.length, 0);
 
   return (
-    <div className="space-y-4">
-      {contextHolder}
-      <Alert
-        type={dirty ? "warning" : "info"}
-        showIcon
-        message={
-          dirty
-            ? "当前有未保存的修改，请点击「保存并发布」后客户端才会生效。"
-            : "可管理内置固定项显隐与文案图标、动态横栏多区块及宫格入口，支持网页链接与 App 原生功能跳转。"
-        }
-        action={
-          <Space>
-            <Button
-              icon={<ReloadOutlined />}
-              disabled={loading || saving}
-              onClick={() => setReloadTick((v) => v + 1)}
-            >
-              重新拉取
-            </Button>
-            <Button
-              type="primary"
-              icon={<SaveOutlined />}
-              loading={saving}
-              disabled={loading}
-              onClick={() => void handleSave()}
-            >
-              保存并发布
-            </Button>
-          </Space>
-        }
-      />
-
-      {error && (
-        <Alert
-          type="error"
-          showIcon
-          message={error}
-          action={<Button size="small" onClick={() => setReloadTick((v) => v + 1)}>重试</Button>}
+    <>
+      <div className="xl:hidden">
+        <Segmented<"edit" | "preview">
+          aria-label="侧栏菜单视图"
+          value={view}
+          onChange={setView}
+          options={[
+            { label: "菜单配置", value: "edit" },
+            { label: "实时预览", value: "preview" },
+          ]}
         />
-      )}
-
-      <Spin spinning={loading}>
-        <Row gutter={[16, 16]}>
-          <Col xs={24} xl={15}>
-            <Card bordered={false} className={adminCardClasses}>
+      </div>
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,15fr)_minmax(0,9fr)]">
+        <section className={`pisa-panel ${view === "edit" ? "" : "hidden xl:flex"}`}>
+          <div className="pisa-panel-body">
               <Tabs
+                activeKey={activeTab}
+                onChange={(value) => {
+                  if (value === "list" || value === "grid" || value === "builtin") setActiveTab(value);
+                }}
                 items={[
                   {
                     key: "list",
                     label: `横栏区块 (${config.listSections.length} 块 / ${totalListItemsCount} 项)`,
                     children: (
                       <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50/80 p-3">
-                          <span className="text-xs text-slate-600">
-                            支持按区块发布多个横栏分区（如「其他」「活动」「更多」）；有标题展示标题，留空展示分割线。
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <span className="text-xs pisa-text-secondary">
+                            区块可分别命名和排序。标题留空时显示分割线。
                           </span>
                           <Button
-                            type="primary"
                             icon={<PlusOutlined />}
                             onClick={() => {
                               updateListSections((prev) => [
@@ -456,13 +397,14 @@ export default function SidebarMenuManagementPage() {
                             {config.listSections.map((sec, secIndex) => (
                               <div
                                 key={sec.id}
-                                className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-3"
+                                className="space-y-3 rounded-md border border-[var(--pisa-page-line)] p-3"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <Space wrap className="flex-1 min-w-[220px]">
+                                  <Space wrap className="min-w-0 flex-1">
                                     <Tag color="blue">区块 #{secIndex + 1}</Tag>
                                     <Switch
                                       size="small"
+                                      aria-label={`启用区块 ${secIndex + 1}`}
                                       checked={sec.enabled}
                                       checkedChildren="启用"
                                       unCheckedChildren="停用"
@@ -476,7 +418,8 @@ export default function SidebarMenuManagementPage() {
                                     />
                                     <Input
                                       size="small"
-                                      style={{ width: 200 }}
+                                      style={{ width: 180, maxWidth: "100%" }}
+                                      aria-label={`区块 ${secIndex + 1} 标题`}
                                       maxLength={20}
                                       placeholder="区块标题（留空显示分割线）"
                                       value={sec.title}
@@ -493,20 +436,20 @@ export default function SidebarMenuManagementPage() {
                                   <Space size={4} wrap>
                                     <Button
                                       size="small"
+                                      aria-label={`上移区块 ${secIndex + 1}`}
                                       icon={<ArrowUpOutlined />}
                                       disabled={secIndex === 0}
                                       onClick={() => moveListSection(secIndex, -1)}
                                     />
                                     <Button
                                       size="small"
+                                      aria-label={`下移区块 ${secIndex + 1}`}
                                       icon={<ArrowDownOutlined />}
                                       disabled={secIndex === config.listSections.length - 1}
                                       onClick={() => moveListSection(secIndex, 1)}
                                     />
                                     <Button
                                       size="small"
-                                      type="primary"
-                                      ghost
                                       icon={<PlusOutlined />}
                                       onClick={() => {
                                         setModalSection("list");
@@ -525,7 +468,7 @@ export default function SidebarMenuManagementPage() {
                                         )
                                       }
                                     >
-                                      <Button size="small" danger icon={<DeleteOutlined />} />
+                                      <Button size="small" danger aria-label={`删除区块 ${secIndex + 1}`} icon={<DeleteOutlined />} />
                                     </Popconfirm>
                                   </Space>
                                 </div>
@@ -543,14 +486,13 @@ export default function SidebarMenuManagementPage() {
                     label: `宫格入口 (${config.gridSection.items.length})`,
                     children: (
                       <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50/80 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <Space wrap>
                             <span className="text-sm font-medium">启用宫格</span>
                             <Switch
                               aria-label="启用宫格"
                               checked={config.gridSection.enabled}
                               onChange={(checked) => {
-                                setDirty(true);
                                 setConfig((prev) => ({
                                   ...prev,
                                   gridSection: { ...prev.gridSection, enabled: checked },
@@ -564,7 +506,6 @@ export default function SidebarMenuManagementPage() {
                               value={config.gridSection.columns}
                               onChange={(e) => {
                                 const columns = e.target.value === 4 ? 4 : 3;
-                                setDirty(true);
                                 setConfig((prev) => ({
                                   ...prev,
                                   gridSection: { ...prev.gridSection, columns },
@@ -579,7 +520,6 @@ export default function SidebarMenuManagementPage() {
                               optionType="button"
                               value={config.gridSection.position}
                               onChange={(e) => {
-                                setDirty(true);
                                 setConfig((prev) => ({
                                   ...prev,
                                   gridSection: {
@@ -594,7 +534,6 @@ export default function SidebarMenuManagementPage() {
                             </Radio.Group>
                           </Space>
                           <Button
-                            type="primary"
                             icon={<PlusOutlined />}
                             onClick={() => {
                               setModalSection("grid");
@@ -616,21 +555,20 @@ export default function SidebarMenuManagementPage() {
                     label: "内置入口控制 (4)",
                     children: (
                       <div className="space-y-3">
-                        <div className="rounded-xl bg-slate-50/80 p-3 text-xs text-slate-600">
-                          客户端固定顺序写死为「导入歌单 → 链接导入 → 定时关闭 → 主题外观」，支持独立控制显示/隐藏、覆盖显示名称及自定义图标；客户端离线或本地模式时默认全部显示。
+                        <div className="text-xs pisa-text-secondary">
+                          内置入口按固定顺序显示。客户端离线或处于本地模式时默认全部显示。
                         </div>
                         <div className="space-y-2">
-                          {config.builtinItems.map((item, idx) => {
+                          {config.builtinItems.map((item) => {
                             const meta = SIDEBAR_BUILTIN_META.find((m) => m.key === item.key);
                             const displayName = item.name.trim() || meta?.defaultName || item.key;
                             return (
                               <div
                                 key={item.key}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2.5"
+                                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] py-2.5 last:border-b-0"
                               >
                                 <div className="min-w-0 flex-1 space-y-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <Tag>{idx + 1}</Tag>
                                     <Typography.Text strong>{displayName}</Typography.Text>
                                     {item.name.trim() && (
                                       <Tag color="blue">已改名（原：{meta?.defaultName}）</Tag>
@@ -638,16 +576,16 @@ export default function SidebarMenuManagementPage() {
                                     {!item.enabled && <Tag color="default">已隐藏</Tag>}
                                     {builtinIconLabel(item)}
                                   </div>
-                                  <div className="text-xs text-slate-500">{meta?.description}</div>
+                                  <div className="text-xs pisa-text-secondary">{meta?.description}</div>
                                 </div>
                                 <Space size={4} wrap>
                                   <Switch
                                     size="small"
+                                    aria-label={`显示${displayName}`}
                                     checked={item.enabled}
                                     checkedChildren="显示"
                                     unCheckedChildren="隐藏"
                                     onChange={(checked) => {
-                                      setDirty(true);
                                       setConfig((prev) => ({
                                         ...prev,
                                         builtinItems: prev.builtinItems.map((b) =>
@@ -676,14 +614,12 @@ export default function SidebarMenuManagementPage() {
                   },
                 ]}
               />
-            </Card>
-          </Col>
-
-          <Col xs={24} xl={9}>
-            <SidebarMenuPreview config={config} />
-          </Col>
-        </Row>
-      </Spin>
+          </div>
+        </section>
+        <div className={`min-w-0 ${view === "preview" ? "" : "hidden xl:block"}`}>
+          <SidebarMenuPreview config={config} />
+        </div>
+      </div>
 
       <SidebarMenuItemModal
         open={modalOpen}
@@ -712,7 +648,6 @@ export default function SidebarMenuManagementPage() {
         item={editingBuiltin}
         onCancel={() => setBuiltinModalOpen(false)}
         onSubmit={(updated) => {
-          setDirty(true);
           setConfig((prev) => ({
             ...prev,
             builtinItems: prev.builtinItems.map((b) => (b.key === updated.key ? updated : b)),
@@ -720,6 +655,6 @@ export default function SidebarMenuManagementPage() {
           setBuiltinModalOpen(false);
         }}
       />
-    </div>
+    </>
   );
 }

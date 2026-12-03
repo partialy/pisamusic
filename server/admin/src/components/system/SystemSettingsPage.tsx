@@ -18,11 +18,12 @@ type Props<T> = {
   title: string;
   description: string;
   editor: SystemSettingsEditor<T>;
+  saveLabel?: string;
   onSave?: () => void;
   children: (draft: T) => ReactNode;
 };
 
-export default function SystemSettingsPage<T>({ title, description, editor, onSave, children }: Props<T>) {
+export default function SystemSettingsPage<T>({ title, description, editor, saveLabel = "保存配置", onSave, children }: Props<T>) {
   const { refreshCurrentPage } = useAdminLayout();
   const { draft, dirty, saving, loading, error, save } = editor;
   const ready = draft !== undefined;
@@ -43,7 +44,7 @@ export default function SystemSettingsPage<T>({ title, description, editor, onSa
           </Button>
           <Button type="primary" icon={<SaveOutlined />} loading={saving}
             disabled={!ready || !dirty || loading} onClick={onSave ?? (() => void save())}>
-            保存配置
+            {saveLabel}
           </Button>
         </div>
       </header>
