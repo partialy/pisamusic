@@ -22,7 +22,9 @@
 - 「运行策略 → 对象存储」分别设置大文件和小文件的七牛/R2 供应商。发布、云盘及后台图片复用 `utils/storageUpload.ts` 的直传逻辑。PC 同批更新文件一次申请凭证，所有文件配齐并校验 latest.yml 后再激活。文件管理可按实际供应商筛选，新旧对象混合展示。
 
 - 菜单采用「业务分组 → 可折叠子组 → 页面」，概览包含仪表盘、接口文档和任务中心。`src/layouts/AdminSidebar.tsx` 从 `src/router/adminRoutes.tsx` 生成菜单，星标常用保存在当前浏览器。新增页面同步路由元数据与 `src/App.tsx` 的路由挂载。
-- 主控制台采用 248 px 侧栏、48 px 顶栏和 40 px 当前页栏，主内容区独立滚动，720 px 及以下使用侧滑导航。`src/layouts/AdminShellHeader.tsx` 保留面包屑、外观、刷新、导出及账号动作，`AdminLayout.tsx` 维持单个路由内容区及既有上传、发布队列入口。
+- 主控制台采用 248 px 侧栏、48 px 顶栏和 40 px 工作标签栏，主内容区独立滚动，720 px 及以下使用侧滑导航。`src/layouts/AdminShellHeader.tsx` 保留面包屑、外观、刷新、导出及账号动作，`AdminLayout.tsx` 维持单个路由内容区及既有上传、发布队列入口。
+- 工作区以路由为标签身份，支持刷新、单个与批量关闭。`src/router/adminSearch.ts` 维护路由搜索别名和准确的配置分组定位，顶栏和侧栏共用 `Ctrl/Cmd+K` 搜索。运行策略通过 `section` 查询参数筛组选项。独立对象存储页启用前，七牛和 R2 定位到运行策略的对象存储分组。
+- 音源配置与缓存管理使用 `src/hooks/useMusicSourcesDraft.ts`，各标签的版本基线、草稿和未保存标记保留在当前工作区内存。刷新与关闭经未保存确认，保存沿用服务端 revision 校验。失败或版本冲突显示提示并保留草稿。
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
