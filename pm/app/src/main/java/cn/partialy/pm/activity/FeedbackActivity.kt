@@ -30,6 +30,8 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
@@ -269,6 +271,14 @@ class FeedbackActivity : BaseActivity() {
                     .build()
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 load(uri)
+                setOnClickListener {
+                    ImagePreviewDialog.show(
+                        context = this@FeedbackActivity,
+                        items = pickedImages.map { PreviewImageItem(it) },
+                        initialIndex = index,
+                        title = getString(R.string.feedback_image_preview_title),
+                    )
+                }
             }
             val deleteSize = (22 * density + 0.5f).toInt()
             val delete = ImageButton(this).apply {
