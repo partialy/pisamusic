@@ -1,20 +1,18 @@
 import { useState } from "react";
 import {
   Button,
-  Card,
   Input,
   Popconfirm,
   Select,
-  Space,
   Table,
   Tag,
   Tooltip,
   Typography,
+  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
-  MailOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
 import type { EmailConfig, EmailProviderConfig } from "../../types/config";
@@ -27,6 +25,7 @@ type Props = {
 };
 
 const PROVIDER_CODE_REGEX = /^[a-z][a-z0-9_-]*$/;
+const MAX_PROVIDERS = 20;
 
 export function EmailProviderEditor({ email, onChange }: Props) {
   const [draftCode, setDraftCode] = useState("");
@@ -42,15 +41,15 @@ export function EmailProviderEditor({ email, onChange }: Props) {
     const code = draftCode.trim();
     const name = draftName.trim();
     if (!PROVIDER_CODE_REGEX.test(code)) {
-      window.alert("服务商代码必须以小写字母开头，且只能包含小写字母、数字、_、-");
+      void message.warning("服务商代码必须以小写字母开头，只能包含小写字母、数字、下划线和连字符");
       return;
     }
     if (!name) {
-      window.alert("服务商显示名称不能为空");
+      void message.warning("服务商显示名称不能为空");
       return;
     }
     if (email.providers.some((item) => item.code === code)) {
-      window.alert("服务商代码已存在");
+      void message.warning("服务商代码已存在");
       return;
     }
     onChange({ ...email, providers: [...email.providers, { code, name }] });
@@ -87,6 +86,8 @@ export function EmailProviderEditor({ email, onChange }: Props) {
         <Input
           size="small"
           value={name}
+          maxLength={100}
+          aria-label={`服务商 ${record.code} 的显示名称`}
           onChange={(e) => updateProvider(record.index, { name: e.target.value })}
           placeholder="显示名称"
         />
@@ -115,6 +116,7 @@ export function EmailProviderEditor({ email, onChange }: Props) {
                 size="small"
                 disabled={isSelected}
                 icon={<DeleteOutlined />}
+                aria-label={`删除 ${record.name}`}
               />
             </Popconfirm>
           </Tooltip>
@@ -129,72 +131,67 @@ export function EmailProviderEditor({ email, onChange }: Props) {
   }));
 
   return (
-    <Card
-      size="small"
-      title={
-        <Space>
-          <MailOutlined className="text-blue-500" />
-          <span className="text-xs font-bold text-slate-700">邮件服务商配置</span>
-        </Space>
-      }
-      className="rounded-xl border border-slate-200 bg-slate-50/50"
-    >
-      <div className="space-y-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            当前默认邮件服务商
-          </label>
-          <Select
-            value={email.provider}
-            onChange={(val) => onChange({ ...email, provider: val })}
-            className="w-full"
-            options={email.providers.map((item) => ({
-              label: `${item.name} (${item.code})`,
-              value: item.code,
-            }))}
-          />
+    <div className="space-y-4">
+      <div className="max-w-sm space-y-2">
+        <label htmlFor="email-default-provider" className="font-medium pisa-text-primary">
+          当前默认邮件服务商
+        </label>
+        <Select
+          id="email-default-provider"
+          value={email.provider}
+          onChange={(val) => onChange({ ...email, provider: val })}
+          className="w-full"
+          options={email.providers.map((item) => ({
+            label: `${item.name} (${item.code})`,
+            value: item.code,
+          }))}
+        />
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <span className="font-medium pisa-text-primary">
+            服务商列表管理
+          </span>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-700">
-              服务商列表管理
-            </span>
-          </div>
+        <Table
+          rowKey="code"
+          columns={columns}
+          dataSource={dataSource}
+          size="small"
+          pagination={false}
+          bordered
+          scroll={{ x: 460 }}
+          className="mb-3"
+        />
 
-          <Table
-            rowKey="code"
-            columns={columns}
-            dataSource={dataSource}
-            size="small"
-            pagination={false}
-            bordered
-            className="mb-3"
+        <div className="flex flex-wrap gap-2">
+          <Input
+            value={draftCode}
+            onChange={(e) => setDraftCode(e.target.value.trim())}
+            placeholder="服务商代码"
+            aria-label="新增服务商代码"
+            maxLength={64}
+            className="pisa-mono w-36"
           />
-
-          <div className="flex gap-2">
-            <Input
-              value={draftCode}
-              onChange={(e) => setDraftCode(e.target.value.trim())}
-              placeholder="代码 (例如: resend)"
-              className="font-mono text-xs w-36"
-            />
-            <Input
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              placeholder="显示名称 (例如: Resend 邮件)"
-              className="text-xs flex-1"
-            />
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={addProvider}
-            >
-              添加
-            </Button>
-          </div>
+          <Input
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            placeholder="显示名称"
+            aria-label="新增服务商显示名称"
+            maxLength={100}
+            className="min-w-[140px] flex-1"
+          />
+          <Button
+            icon={<PlusOutlined />}
+            disabled={email.providers.length >= MAX_PROVIDERS}
+            onClick={addProvider}
+          >
+            添加
+          </Button>
         </div>
       </div>
-    </Card>
+    </div>
   );
 }

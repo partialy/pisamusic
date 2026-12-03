@@ -26,6 +26,14 @@ const configTargets = [
   { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 游客下载 单日配额 每日下载 每周下载 每月下载 注册赠送 VIP档位 quota registerGiftExtraCount vipBatchLimits" },
   { route: "musicSources", section: "source-domains", title: "音源域名替换", aliases: "yyymth 服务地址 端点 endpoint" },
   { route: "musicCache", section: "cache-policy", title: "取链缓存策略", aliases: "qlhc TTL DFID 探测 缓存有效期" },
+  { route: "systemAvailability", section: "service-status", title: "服务开关与维护提示", aliases: "wh tx 停服 维护 服务开关 appAvailable unavailableReason" },
+  { route: "systemEmail", section: "email-gateway", title: "验证码发信网关", aliases: "yzmfxwg 邮件验证码 发信地址 邮件网关 serviceUrl" },
+  { route: "systemEmail", section: "email-providers", title: "邮件服务商", aliases: "yjfws 邮件默认服务商 mail provider" },
+  { route: "systemBootstrap", section: "bootstrap-version", title: "启动配置版本", aliases: "qdpzbb 启动版本 启动更新时间 bootstrap" },
+  { route: "systemBootstrap", section: "desktop-updater", title: "桌面自动更新", aliases: "zmzdgx PC更新 PC自动更新 启动检查 Feed updater" },
+  { route: "systemDiscover", section: "discover-source", title: "发现页来源", aliases: "fxyly 发现页加载地址 发现页地址 本地模板 USE_LOCAL_FILE" },
+  { route: "systemFeedbackForm", section: "feedback-types", title: "反馈类型", aliases: "fklx 反馈分类 反馈类型提示" },
+  { route: "systemFeedbackForm", section: "feedback-limits", title: "反馈提交限制", aliases: "fktjxz 反馈字数 描述字数上限 反馈图片数量 单张图片大小" },
 ] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
 
 export type AdminSearchResult = {
