@@ -27,11 +27,11 @@
 - 音源配置、缓存管理和对象存储通过 `src/hooks/useAdminWorkspaceStore.ts` 在工作区内存保存基线与草稿。刷新与关闭经未保存确认，保存失败保留草稿。音源配置和缓存管理沿用服务端 revision 校验；对象存储沿用按变更字段 PATCH。
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（下载权限 `/download-permissions`、播放与下载 `/download-quota`）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
-- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、业务页面 `/business-pages`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
+- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`、App分享 `/app-share`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab））；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`）；下载与使用（歌曲下载 `/song-downloads`）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
-- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、发现页配置四个 Tab）、网关与安全（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；H5 请求代理、加密白名单 `/encryption`）和运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、对象存储 `/system/storage`、数据迁移 `/database-migration`）。
+- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、发现页配置四个 Tab）、网关与安全（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；加密白名单 `/encryption`）和运行与数据（动态配置 `/dynamic-configs`、运行策略 `/runtime-config`、对象存储 `/system/storage`、数据迁移 `/database-migration`）。
 - 基础配置的四个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新、发现页沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
-- 「网关与安全」包含网关与端点（含加解密工具 Tab）、H5 请求代理和加密白名单。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
+- 「网关与安全」包含网关与端点（含加解密工具 Tab）和加密白名单。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
 - 动态配置通过 `/api/admin/dynamic-configs` 独立读取和逐条编辑，弹窗关闭前确认放弃未保存的修改，数组表单草稿随标签恢复。`feedback_form` 在 Admin 由反馈表单配置页统一编辑。全局配置工作区负责应用配置和公告，动态配置、加密白名单各自处理读取失败。
 - 任务中心 `/tasks` 聚合网盘上传与版本发布队列，右下角悬浮状态条保留且共用同一 Context。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
 - 「内容与资源 → 资源与文件 → 缓存管理」（`/music-cache`，页面 `MusicCacheManagementPage.tsx` + `components/musicCache/`）集中管理取链缓存。顶部为缓存策略（含 KG 持久化开关、手动 DFID；已移除额外可信媒体主机）：默认热点 TTL 10 分钟、KG 持久化刷新 7 天，音源覆盖留空继承默认值，网盘可独立设置；配置仍随音源保存接口 `PUT /api/admin/music-sources` 提交，因此保存时会带上完整音源配置与 `revision`，版本冲突按 409 提示。中部为统计图表：命中率与取链趋势（24 小时按小时、7 天按 6 小时、30 天按天）、分音源命中率、累计 Top 10；统计口径只含进入缓存流程的取链请求，直链探测通过才计为命中，未命中即触发一次真实取链。底部为内存缓存明细：一次拉取当前进程全部条目（含尚未命中的新写入）后前端分页，支持搜索、单条失效、多选删除与全部清空，删除会同时清理进程内存、Redis 共享层与 `music_link_cache` 持久层；多实例部署时列表只反映当前实例，Redis 键数量为 SCAN 概览值（上限 5000，60 秒缓存）。
@@ -65,7 +65,7 @@
 - 「用户与账号 → 权限与配额」包含「下载权限」（`/download-permissions`）和「播放与下载」（`/download-quota`）。下载权限维护全局下载开关及按账号查询和批量设置三态（`inherit` / `allow` / `deny`）。播放与下载独立保存游客播放、音质和下载配额，三组分别沿用 `/api/admin/song-playback/policy`、`/api/admin/song-playback/quality-policy`、`/api/admin/song-downloads/tier-policies`。`src/constants/playbackDownloadSettings.ts` 的 16 个配置键在 Admin 由该页统一编辑。运行策略保留跳转入口及其他网络和安全限流配置。`useDownloadQuotaWorkspace` 保留跨标签草稿，对读取失败的分组提供单独重试。原 `/user-permissions` 路由已废弃。
 - 「数据与监测 → 下载与使用 → 歌曲下载」（`/song-downloads`，页面 `SongDownloadsPage.tsx`）提供下载概览与 Recharts 趋势、Top 排行、用户/设备下载流水及配额用量明细列表（四档配额与单次批量下载上限策略配置已迁移至「用户与账号 → 权限与配额 → 下载配额策略」，用量列表与单/批量覆盖弹窗仍保留在本页），Top 排行和下载流水均可按 QQ、汽水、咪咕、千千、5sing 和哔哩哔哩筛选。支持多选 Modal 与列表多选批量配置。「用户与账号 → 账号治理 → VIP 批量运营」（`/vip-operations`，页面 `VipOperationsPage.tsx` + `components/users/AdminUserPicker.tsx`）选人与策略平铺在同一页面、不再套弹窗：第一步在用户列表内搜索（用户名 / 邮箱 / 用户 ID）并勾选，服务端分页、跨页保留勾选，列表直接显示当前 VIP 状态；第二步叠加时间与升档，提交前用确认框汇总人数与策略，不再要求手工粘贴邮箱或 ID。用户编辑弹窗隐藏 VIP 档位选择；「运营与增长 → 增长活动 → 兑换码管理」（`/redemption-codes`，页面 `RedemptionCodesPage.tsx` + `components/redemption/RedemptionCodeTable.tsx`）支持按批次命名与聚合管理（左栏批次列表、右栏批次内码分页与搜码定位）及「全部兑换码」直查切换、批量停用与删除（已使用码禁止删除、已核销完锁定状态），以及核销流水查询。
 - 「运营与增长 → 客户端展示 → 侧栏菜单」（`/sidebar-menus`，页面 `SidebarMenuManagementPage.tsx`）维护手机端侧栏【内置入口控制】（`import_playlists`、`link_import`、`sleep_timer`、`theme` 的显隐、名称覆盖与图标）、【横栏区块】（有序多区块 `listSections`，支持标题或自动分割线）、【宫格入口】（默认三列、可选四列，手机侧栏可选顶部或底部位置，桌面从顶栏打开），支持七牛图片直传 `usageType='sidebar-menu-icon'` / HTTPS 图片 / SVG 源码 / 预置图标、文字/一次性红点/常驻红点及版本号重置，以及统一 ActionBinding 动作配置（支持 Android / PC 独立覆盖）；右侧 `SidebarMenuPreview.tsx` 对齐最新客户端样式（底部「设置/扫码/反馈」吸底栏、无阴影列表与当前宫格列数）实时预览。
-- 「运营与增长 → 客户端展示 → 业务页面」（`/business-pages`，页面 `BusinessPagesPage.tsx` + `BusinessDomainReplaceModal.tsx` + `BusinessPageLinkPicker.tsx`）集中配置 H5 业务域名（`businessPages.domain`）、拉取 `app-h5` 页面清单（优先远程 `{domain}/h5/pages-manifest.json`，不可达回落本地 `web-h5/pages-manifest.json`）、配置 H5 顶栏右上角导航总开关与按页面枚举显隐开关（`businessPages.nav`），通过后台 HMAC 签名令牌 `previewType=admin` 在右侧 iframe 内交互预览真实 H5 页面并切换视口/深浅色/原生顶栏与模拟身份（`guest`/`standard`/`vip`）以及实时联动右上角导航配置，同时支持先预览 Diff 再批量替换侧栏/九宫格、公告、动态配置（`url`）与发现页中的旧业务域名，并在公告、侧栏/九宫格、动态配置与系统发现页表单中提供业务页面快捷选取填入与推荐打开模式自动联动。
+- 「运营与增长 → 客户端展示 → H5配置 → 业务页面」（`/business-pages`，页面 `BusinessPagesPage.tsx` + `BusinessDomainReplaceModal.tsx` + `BusinessPageLinkPicker.tsx`）集中配置 H5 业务域名（`businessPages.domain`）、拉取 `app-h5` 页面清单（优先远程 `{domain}/h5/pages-manifest.json`，不可达回落本地 `web-h5/pages-manifest.json`）、配置 H5 顶栏右上角导航总开关与按页面枚举显隐开关（`businessPages.nav`），通过后台 HMAC 签名令牌 `previewType=admin` 在右侧 iframe 内交互预览真实 H5 页面并切换视口/深浅色/原生顶栏与模拟身份（`guest`/`standard`/`vip`）以及实时联动右上角导航配置，同时支持先预览 Diff 再批量替换侧栏/九宫格、公告、动态配置（`url`）与发现页中的旧业务域名，并在公告、侧栏/九宫格、动态配置与系统发现页表单中提供业务页面快捷选取填入与推荐打开模式自动联动。
 - 业务页面的域名、导航、清单和预览授权各自加载并显示错误。域名与导航分别保存，切换工作标签保留草稿、清单筛选和选中页，关闭及刷新有统一确认。H5 预览使用已保存域名和当前导航草稿，窄屏可切换目录与实时预览。配置搜索定位到「H5 业务域名」和「H5 业务导航」。
 - 「运营与增长 → 增长活动 → 签到管理」（`/checkin`，页面 `CheckinManagementPage.tsx` + `components/checkin/CheckinLogsTab.tsx` + `CheckinConfigTab.tsx`）提供今日/近7天/累计签到与奖励发放统计、多维流水筛选分页，以及总开关、同设备每日限签账号数、规则说明与第 1~7 天循环阶梯奖励（额外下载次数 / VIP 时长 / 两者兼得，联动 `song_download_vip_tiers`）配置。
 
@@ -73,7 +73,7 @@
 
 ## 契约维护与验证
 
-- 「系统与安全 → 应用基础 → 基础配置 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → 业务页面」保存。
+- 「系统与安全 → 应用基础 → 基础配置 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → H5配置 → 业务页面」保存。
 - 动态配置的「快速添加」在 `constants/dynamicConfig.ts` 维护现用配置的名称和预置值，仅列出后台尚未保存的条目。选择后预填新增弹窗，确认保存才发布。
 - 音源服务地址的批量替换统一从「音源管理」发起。系统与安全 → 网关与安全 → 网关与端点仍提供通用端点的单项编辑。
 
@@ -95,7 +95,7 @@
 
 - 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
 
-「系统与安全 → 应用基础 → H5 请求代理」维护全局开关、HTTPS 来源及精确接口权限（GET/POST、凭证模式和查询参数）；保存使用版本检查，新增规则无需客户端发版。优先通过 `/api/admin/system/h5-api-proxy/manifest` 获取可搜索、多选的接口清单，自动填入路径、方法、推荐凭证模式及描述（有查询参数限制时一并填入）；手动填写继续支持旧接口和特殊接口。Manifest 不自动授予权限，保存规则后才生效。「业务页面」每项提供「查看接口」弹窗，读取页面 apiCalls 与 Server 接口清单、当前白名单；支持单条/批量复制及针对已保存 HTTPS 业务域名一键放开。使用版本检查保存，仅添加、启用目标规则或合并同键固定查询值，不修改已有不同鉴权或移除查询限制，不开启代理总开关及已有域名开关；未知接口需手动确认。首次上线必须配置实际来源并启用策略。
+「运营与增长 → 客户端展示 → H5配置 → H5 请求代理」维护全局开关、HTTPS 来源及精确接口权限（GET/POST、凭证模式和查询参数）；保存使用版本检查，新增规则无需客户端发版。优先通过 `/api/admin/system/h5-api-proxy/manifest` 获取可搜索、多选的接口清单，自动填入路径、方法、推荐凭证模式及描述（有查询参数限制时一并填入）；手动填写继续支持旧接口和特殊接口。Manifest 不自动授予权限，保存规则后才生效。「业务页面」每项提供「查看接口」弹窗，读取页面 apiCalls 与 Server 接口清单、当前白名单；支持单条/批量复制及针对已保存 HTTPS 业务域名一键放开。使用版本检查保存，仅添加、启用目标规则或合并同键固定查询值，不修改已有不同鉴权或移除查询限制，不开启代理总开关及已有域名开关；未知接口需手动确认。首次上线必须配置实际来源并启用策略。
 
 - 「播放与下载」页面的「播放音质策略」支持设置非会员可用档位（`1~5` 档，其中 `5` 为不锁定）、全局最低档播放路由开关（`lowestQualityRouteEnabled`，全音源生效，`cloud`/`spotify` 除外，VIP 与下载不受影响）及网易云统一 `wyRealIp`（默认 `116.25.146.177`，可留空）。
 - 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。
@@ -123,7 +123,7 @@
 - 用户管理的用户详情提供「关联设备」「同设备账户」，设备详情提供关联账户与历史注册数量；仅直接共享设备关联，分页返回，不把历史注册次数等同当前关联账户数。注册上限位于「运行策略 → 认证与会话」，验证码记录不展示验证码明文。
 
 - 「内容与资源 → 资源与文件 → 取链日志」（`/music-link-logs`）使用服务端分页与筛选、详情时间线和完整媒体 URL 复制、保留策略、两种历史清理模式（预览后二次确认）；未指定日期默认北京时间今天。详情「上游响应（脱敏）」支持点击「下载原始 JSON」获取未脱敏原始响应文件（仅通过 `/api/admin/music-link-logs/:id/response` 按需拉取，详情页继续仅展示脱敏视图）。缓存管理页新增取链探测开关，保存后生效，默认开启。关闭可能发放失效链接，不改变下载扣次，不影响独立音源健康检测。
-- H5 请求代理页面根据 Server 返回的 allowHttpOrigin 提示开发模式可使用 HTTP/HTTPS 纯 Origin 与端口；正式运行仍仅 HTTPS，勿放宽路径或原生动作权限。
+- H5 请求代理根据 Server 返回的 allowHttpOrigin 允许开发模式 HTTP/HTTPS 纯 Origin 与端口；不再单独展示安全提示区域。正式运行仍仅 HTTPS，勿放宽路径或原生动作权限。
 
 - 音源配置的「歌曲分享」「一起听」是实际接入状态展示，不新增独立能力控制；旧 share 开关标记为「歌单分享（原配置）」以保留既有歌单逻辑，启用、试运行、下载及其他已接入控制不改。Spotify 尚未接入。
 
@@ -135,4 +135,6 @@
 - 独立解密工具只在浏览器本地解密，密钥默认遮盖；输入和结果仅存于工作区内存，关闭、清空及刷新遵循现有工作区规则。
 - 运行策略采用分组配置面板，普通配置仅提交变更字段，密钥继续独立写入；密钥操作不覆盖普通配置草稿，敏感值不从响应回显。跨标签草稿、关闭和刷新确认使用统一工作区机制，保留对象存储和播放与下载迁移入口。
 
-- 聚合页统一使用 `AdminTabbedPage.tsx` 与 `router/adminPageTabs.ts`；反馈管理、基础配置和网关与端点各占一个顶栏工作标签，子 Tab 独立保存内存状态，父标签聚合脏态，关闭时清理全部子状态，刷新仅针对当前子 Tab。搜索优先按 section 定位对应子 Tab，旧独立地址及会话标签自动归并。
+- 聚合页统一使用 `AdminTabbedPage.tsx` 与 `router/adminPageTabs.ts`；反馈管理、基础配置、网关与端点和 H5配置各占一个顶栏工作标签，子 Tab 独立保存内存状态，父标签聚合脏态，关闭时清理全部子状态，刷新仅针对当前子 Tab。搜索优先按 section 定位对应子 Tab，旧独立地址及会话标签自动归并。
+
+- 侧栏菜单的客户端实时预览复用站点主题变量（背景、文字、边框、强调色）和标准面板，不再维护独立深浅色状态。
