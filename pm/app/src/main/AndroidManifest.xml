@@ -258,7 +258,6 @@
             android:exported="false"
             android:theme="@style/Theme.Pm" />
 
-        <activity android:name=".activity.LocalLyricMatchActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".activity.PlayerActivity"
             android:exported="false"
