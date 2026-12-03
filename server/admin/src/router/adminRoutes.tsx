@@ -292,6 +292,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+    hideGlobalActions: true,
   },
   {
     key: "faqs", path: "/faqs", title: "常见问题", groupKey: "operation_group", subGroupKey: "operation_publish",
