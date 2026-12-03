@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, Segmented, Tag, Typography } from "antd";
+import { Tag, Typography } from "antd";
 import {
   AppstoreOutlined,
   BulbOutlined,
@@ -20,7 +20,6 @@ import {
   ShareAltOutlined,
   SoundOutlined,
 } from "@ant-design/icons";
-import { adminCardClasses } from "../../constants/theme";
 import {
   DEFAULT_SIDEBAR_BADGE_RULE,
   SIDEBAR_BUILTIN_META,
@@ -133,7 +132,6 @@ function PreviewIcon({
   alt,
   defaultKey,
   sizeClass,
-  dark,
 }: {
   iconType: SidebarBuiltinIconType;
   iconValue: string;
@@ -141,9 +139,8 @@ function PreviewIcon({
   alt: string;
   defaultKey?: string;
   sizeClass: string;
-  dark: boolean;
 }) {
-  const colorClass = dark ? "text-slate-100" : "text-slate-800";
+  const colorClass = "pisa-text-primary";
   if (iconType === "none") return null;
   if (iconType === "default") {
     return <PresetIcon iconKey={defaultKey ?? "link"} className={`${sizeClass} ${colorClass} shrink-0`} />;
@@ -171,18 +168,16 @@ function PreviewIcon({
 function GridPreviewCard({
   items,
   columns,
-  dark,
   topMargin,
   nowMs,
 }: {
   items: SidebarMenuItem[];
   columns: number;
-  dark: boolean;
   topMargin?: boolean;
   nowMs: number;
 }) {
   if (!items.length) return null;
-  const cardBg = dark ? "bg-[#1e2126] text-slate-100" : "bg-white text-slate-800";
+  const cardBg = "bg-[var(--pisa-page-surface)] pisa-text-primary";
   return (
     <div className={`mx-2 rounded-[14px] ${topMargin ? "mt-2" : ""} ${cardBg}`}>
       <div className={columns === 4 ? "grid grid-cols-4" : "grid grid-cols-3"}>
@@ -197,7 +192,6 @@ function GridPreviewCard({
                   iconUrl={item.iconUrl}
                   alt={item.name}
                   sizeClass="h-6 w-6 text-xl"
-                  dark={dark}
                 />
               </div>
               <div className="flex items-center justify-center gap-1 max-w-full">
@@ -214,14 +208,12 @@ function GridPreviewCard({
 
 function BuiltinRowPreview({
   item,
-  dark,
 }: {
   item: SidebarBuiltinItem;
-  dark: boolean;
 }) {
   const meta = SIDEBAR_BUILTIN_META.find((m) => m.key === item.key);
   const title = item.name.trim() || meta?.defaultName || item.key;
-  const subText = dark ? "text-slate-400" : "text-slate-500";
+  const subText = "pisa-text-secondary";
   return (
     <div className="flex items-center min-h-[44px] px-4 py-2 text-[13px]">
       {item.iconType !== "none" && (
@@ -233,7 +225,6 @@ function BuiltinRowPreview({
             alt={title}
             defaultKey={meta?.defaultIconKey}
             sizeClass="h-5 w-5 text-base"
-            dark={dark}
           />
         </span>
       )}
@@ -260,7 +251,6 @@ function BuiltinRowPreview({
 }
 
 export default function SidebarMenuPreview({ config }: { config: SidebarMenuConfig }) {
-  const [dark, setDark] = useState(false);
   // 每 60 秒触发一次重渲染，保证定时红点随当前时间变化。
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -287,132 +277,118 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
     ...activeGridItems,
   ].some((i) => isSidebarBadgeVisible(i, nowMs));
 
-  const shellBg = dark ? "bg-[#17191d] text-slate-100" : "bg-[#fefefe] text-slate-800";
-  const dividerBg = dark ? "bg-white/10" : "bg-slate-200/80";
-  const subText = dark ? "text-slate-400" : "text-slate-500";
+  const shellBg = "bg-[var(--pisa-page-subtle)] pisa-text-primary";
+  const dividerBg = "bg-[var(--pisa-page-line)]";
+  const subText = "pisa-text-secondary";
 
   return (
-    <Card
-      bordered={false}
-      title="客户端侧栏实时预览"
-      className={adminCardClasses}
-      extra={
-        <Segmented
-          value={dark ? "dark" : "light"}
-          onChange={(v) => setDark(v === "dark")}
-          options={[
-            { label: "浅色", value: "light" },
-            { label: "深色", value: "dark" },
-          ]}
-        />
-      }
-    >
-      <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
-        <span>外层「三条杠」按钮状态：</span>
-        {hasVisibleDot ? (
-          <Tag color="red">显示红点（存在命中规则的入口）</Tag>
-        ) : (
-          <Tag>无红点</Tag>
-        )}
-      </div>
+    <section className="pisa-panel">
+      <div className="pisa-panel-head"><h2 className="pisa-panel-title">客户端侧栏实时预览</h2></div>
+      <div className="pisa-panel-body">
+        <div className="mb-3 flex items-center justify-between text-xs pisa-text-secondary">
+          <span>外层「三条杠」按钮状态：</span>
+          {hasVisibleDot ? (
+            <Tag color="red">显示红点（存在命中规则的入口）</Tag>
+          ) : (
+            <Tag>无红点</Tag>
+          )}
+        </div>
 
-      <div
-        className={`mx-auto flex max-w-[300px] min-h-[460px] flex-col rounded-2xl border border-slate-200/70 overflow-hidden ${shellBg}`}
-      >
-        {/* 顶部账号头（对齐新版：无设置/扫码按钮） */}
-        <div className="flex items-center px-4 pt-3.5 pb-2.5">
-          <div className="h-9 w-9 rounded-full bg-blue-500/20 flex items-center justify-center text-xs font-semibold text-blue-500 shrink-0">
-            PM
+        <div
+          className={`mx-auto flex max-w-[300px] min-h-[460px] flex-col rounded-2xl border border-[var(--pisa-page-line)] overflow-hidden ${shellBg}`}
+        >
+          {/* 顶部账号头（对齐新版：无设置/扫码按钮） */}
+          <div className="flex items-center px-4 pt-3.5 pb-2.5">
+            <div className="h-9 w-9 rounded-full bg-[var(--pisa-shell-accent-bg)] flex items-center justify-center text-xs font-semibold text-[var(--pisa-shell-accent-text)] shrink-0">
+              PM
+            </div>
+            <span className="ml-2.5 text-sm font-medium truncate">PisaMusic 用户</span>
+            <RightOutlined className={`ml-1 text-[10px] ${subText}`} />
           </div>
-          <span className="ml-2.5 text-sm font-medium truncate">PisaMusic 用户</span>
-          <RightOutlined className={`ml-1 text-[10px] ${subText}`} />
+
+          {/* 中部滚动内容区 */}
+          <div className="flex-1 pb-2">
+            {config.gridSection.position === "top" && (
+              <GridPreviewCard
+                items={activeGridItems}
+                columns={config.gridSection.columns}
+                nowMs={nowMs}
+              />
+            )}
+
+            {/* 4 个固定顺序内置项 */}
+            {visibleBuiltinItems.map((item) => (
+              <BuiltinRowPreview key={item.key} item={item} />
+            ))}
+
+            {/* 多区块动态横栏：有标题显示标题，无标题显示分割线 */}
+            {activeListSections.map((sec) => (
+              <div key={sec.id}>
+                {sec.title.trim() ? (
+                  <div className={`px-4 py-1 text-[11px] ${subText}`}>{sec.title.trim()}</div>
+                ) : (
+                  <div className={`mx-4 my-1 h-px ${dividerBg}`} />
+                )}
+                {sec.items.map((item) => (
+                  <div key={item.id} className="flex items-center min-h-[44px] px-4 py-2 text-[13px]">
+                    {item.iconType !== "none" && (
+                      <span className="mr-3.5 flex h-5 w-5 items-center justify-center">
+                        <PreviewIcon
+                          iconType={item.iconType}
+                          iconValue={item.iconValue}
+                          iconUrl={item.iconUrl}
+                          alt={item.name}
+                          sizeClass="h-5 w-5 text-base"
+                        />
+                      </span>
+                    )}
+                    <span className="flex-1 truncate">{item.name}</span>
+                    {item.badgeType === "text" && item.subtitleText && (
+                      <span className={`mr-1.5 text-[11px] truncate max-w-[90px] ${subText}`}>
+                        {item.subtitleText}
+                      </span>
+                    )}
+                    {isSidebarBadgeVisible(item, nowMs) && (
+                      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
+                    )}
+                    <RightOutlined className={`text-[10px] ${subText}`} />
+                  </div>
+                ))}
+              </div>
+            ))}
+
+            {config.gridSection.position === "bottom" && (
+              <GridPreviewCard
+                items={activeGridItems}
+                columns={config.gridSection.columns}
+                topMargin
+                nowMs={nowMs}
+              />
+            )}
+          </div>
+
+          {/* 底部吸底栏：设置 / 扫码 / 反馈 */}
+          <div className="flex items-center px-2 pt-1.5 pb-2.5">
+            {[
+              { label: "设置", icon: <SettingOutlined /> },
+              { label: "扫码", icon: <ScanOutlined /> },
+              { label: "反馈", icon: <MessageOutlined /> },
+            ].map((btn) => (
+              <div
+                key={btn.label}
+                className="flex w-16 flex-col items-center justify-center py-1.5"
+              >
+                <span className="text-[17px] leading-none">{btn.icon}</span>
+                <span className="mt-1 text-[11px] leading-tight">{btn.label}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* 中部滚动内容区 */}
-        <div className="flex-1 pb-2">
-          {config.gridSection.position === "top" && (
-            <GridPreviewCard
-              items={activeGridItems}
-              columns={config.gridSection.columns}
-              dark={dark}
-              nowMs={nowMs}
-            />
-          )}
-
-          {/* 4 个固定顺序内置项 */}
-          {visibleBuiltinItems.map((item) => (
-            <BuiltinRowPreview key={item.key} item={item} dark={dark} />
-          ))}
-
-          {/* 多区块动态横栏：有标题显示标题，无标题显示分割线 */}
-          {activeListSections.map((sec) => (
-            <div key={sec.id}>
-              {sec.title.trim() ? (
-                <div className={`px-4 py-1 text-[11px] ${subText}`}>{sec.title.trim()}</div>
-              ) : (
-                <div className={`mx-4 my-1 h-px ${dividerBg}`} />
-              )}
-              {sec.items.map((item) => (
-                <div key={item.id} className="flex items-center min-h-[44px] px-4 py-2 text-[13px]">
-                  {item.iconType !== "none" && (
-                    <span className="mr-3.5 flex h-5 w-5 items-center justify-center">
-                      <PreviewIcon
-                        iconType={item.iconType}
-                        iconValue={item.iconValue}
-                        iconUrl={item.iconUrl}
-                        alt={item.name}
-                        sizeClass="h-5 w-5 text-base"
-                        dark={dark}
-                      />
-                    </span>
-                  )}
-                  <span className="flex-1 truncate">{item.name}</span>
-                  {item.badgeType === "text" && item.subtitleText && (
-                    <span className={`mr-1.5 text-[11px] truncate max-w-[90px] ${subText}`}>
-                      {item.subtitleText}
-                    </span>
-                  )}
-                  {isSidebarBadgeVisible(item, nowMs) && (
-                    <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
-                  )}
-                  <RightOutlined className={`text-[10px] ${subText}`} />
-                </div>
-              ))}
-            </div>
-          ))}
-
-          {config.gridSection.position === "bottom" && (
-            <GridPreviewCard
-              items={activeGridItems}
-              columns={config.gridSection.columns}
-              dark={dark}
-              topMargin
-              nowMs={nowMs}
-            />
-          )}
-        </div>
-
-        {/* 底部吸底栏：设置 / 扫码 / 反馈 */}
-        <div className="flex items-center px-2 pt-1.5 pb-2.5">
-          {[
-            { label: "设置", icon: <SettingOutlined /> },
-            { label: "扫码", icon: <ScanOutlined /> },
-            { label: "反馈", icon: <MessageOutlined /> },
-          ].map((btn) => (
-            <div
-              key={btn.label}
-              className="flex w-16 flex-col items-center justify-center py-1.5"
-            >
-              <span className="text-[17px] leading-none">{btn.icon}</span>
-              <span className="mt-1 text-[11px] leading-tight">{btn.label}</span>
-            </div>
-          ))}
-        </div>
+        <Typography.Paragraph type="secondary" className="!mt-3 !mb-0 text-xs">
+          预览已启用的内置项、区块与宫格入口。客户端处于本地模式时显示默认内置项。
+        </Typography.Paragraph>
       </div>
-
-      <Typography.Paragraph type="secondary" className="!mt-3 !mb-0 text-xs">
-        预览已启用的内置项、区块与宫格入口。客户端处于本地模式时显示默认内置项。
-      </Typography.Paragraph>
-    </Card>
+    </section>
   );
 }
