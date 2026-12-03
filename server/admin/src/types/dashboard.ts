@@ -38,6 +38,7 @@ export type AdminDashboardSummary = {
   validShares: number;
   shareAccesses: number;
   syncedLibraryItems: number;
+  pendingCloudMusic: number;
   uploadedFiles: number;
   uploadedFileBytes: number;
 };

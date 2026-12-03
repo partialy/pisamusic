@@ -8,10 +8,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
@@ -37,6 +34,10 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.CancellationException
@@ -83,7 +84,7 @@ class LocalLyricMatchBottomSheet private constructor(
     private val cache = mutableMapOf<Pair<String, SearchSource>, LyricMatchDeckState>()
     private var loadJob: Job? = null
     private var saveJob: Job? = null
-    private var sourcePopup: PopupWindow? = null
+    private var sourcePopup: PmAnchoredPopupHandle? = null
     private var confirmationDialog: Dialog? = null
     private val dotViews = mutableListOf<View>()
 
@@ -99,7 +100,7 @@ class LocalLyricMatchBottomSheet private constructor(
         isDismissed = true
         loadJob?.cancel()
         saveJob?.cancel()
-        sourcePopup?.dismiss()
+        sourcePopup?.dismissImmediate()
         sourcePopup = null
         confirmationDialog?.dismiss()
         confirmationDialog = null
@@ -147,7 +148,7 @@ class LocalLyricMatchBottomSheet private constructor(
                 isDismissed = true
                 loadJob?.cancel()
                 saveJob?.cancel()
-                sourcePopup?.dismiss()
+                sourcePopup?.dismissImmediate()
                 sourcePopup = null
                 confirmationDialog?.dismiss()
                 confirmationDialog = null
@@ -281,32 +282,37 @@ class LocalLyricMatchBottomSheet private constructor(
     }
 
     private fun showSourceDropdown() {
-        sourcePopup?.dismiss()
         val sources = songSearch.lyricSources().also { availableSources = it }
         if (sources.isEmpty()) {
             PmMessage.warning(activity, R.string.lyric_match_no_sources, dialog = dialog)
             return
         }
-        val content = LayoutInflater.from(activity).inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-
-        sources.forEach { source ->
-            val row = LayoutInflater.from(activity).inflate(R.layout.item_lyric_match_source_option, container, false)
-            val tagView = row.findViewById<TextView>(R.id.sourceOptionTag)
-            val nameView = row.findViewById<TextView>(R.id.sourceOptionName)
-            val checkView = row.findViewById<ImageView>(R.id.sourceOptionCheck)
-
-            SongSourceTagBinder.bind(
-                tagView,
-                source.songType,
-                showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
-            )
+        val options = sources.map { source ->
             val displayName = source.lyricMatchDisplayName(activity)
-            nameView.text = displayName
-            checkView.visibility = if (source == selectedSource) View.VISIBLE else View.INVISIBLE
-            row.contentDescription = activity.getString(R.string.search_source_option_cd, displayName)
-            row.setOnClickListener {
-                sourcePopup?.dismiss()
+            PmAnchoredSelectOption(
+                value = source,
+                label = null,
+                bindLeadingTag = { tagView ->
+                    SongSourceTagBinder.bind(
+                        tagView,
+                        source.songType,
+                        showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+                    )
+                },
+                contentDescription = activity.getString(R.string.search_source_option_cd, displayName),
+            )
+        }
+        val anchorWidthDp = (binding.sourceSelectButton.width / activity.resources.displayMetrics.density).toInt()
+        sourcePopup = PmAnchoredSelect.show(
+            anchor = binding.sourceSelectButton,
+            options = options,
+            selectedValue = selectedSource,
+            arrowView = binding.sourceSelectArrow,
+            minWidthDp = anchorWidthDp.coerceAtLeast(88),
+            maxWidthDp = 148,
+            horizontalAlign = PmAnchoredHorizontalAlign.END,
+            topOffsetDp = 40,
+            onSelected = { source ->
                 if (source != selectedSource) {
                     selectedSource = source
                     updateSelectedSourceUi()
@@ -314,22 +320,8 @@ class LocalLyricMatchBottomSheet private constructor(
                         loadCurrentSource()
                     }
                 }
-            }
-            container.addView(row)
-        }
-
-        val density = activity.resources.displayMetrics.density
-        val popupWidth = (156f * density).roundToInt()
-        sourcePopup = PopupWindow(
-            content,
-            popupWidth,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            true,
-        ).apply {
-            isOutsideTouchable = true
-            elevation = 8f * density
-            showAsDropDown(binding.sourceSelectButton, binding.sourceSelectButton.width - popupWidth, (6f * density).roundToInt())
-        }
+            },
+        )
     }
 
     private fun submitSearch() {

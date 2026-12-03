@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Alert,
   Button,
-  Card,
   Input,
   Popconfirm,
   Select,
@@ -15,10 +15,8 @@ import type { ColumnsType } from "antd/es/table";
 import {
   DeleteOutlined,
   EyeOutlined,
-  ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { fetchAdminFaultReports } from "../../api/client";
 import type {
   AdminFaultReportFilter,
   AdminFaultReportListItem,
@@ -33,13 +31,21 @@ import {
 
 const { Text } = Typography;
 
-const LIMIT = 20;
-
 type Props = {
-  themeColor: string;
+  items: AdminFaultReportListItem[];
+  filter: AdminFaultReportFilter;
+  offset: number;
+  limit: number;
+  total: number;
+  loading: boolean;
+  error?: string;
+  busy: boolean;
+  deletingId?: string;
+  onFilterChange: (filter: AdminFaultReportFilter) => void;
+  onPageChange: (offset: number) => void;
+  onRefresh: () => void;
   onView: (id: string) => void;
-  onDelete?: (id: string) => void;
-  refreshKey?: number;
+  onDelete: (id: string) => Promise<void>;
 };
 
 function formatEnvironment(item: AdminFaultReportListItem) {
@@ -50,60 +56,31 @@ function formatEnvironment(item: AdminFaultReportListItem) {
 }
 
 export default function FaultReportsManagementTab({
-  themeColor: _,
-  onView,
-  onDelete,
-  refreshKey,
+  items, filter, offset, limit, total, loading, error, busy, deletingId,
+  onFilterChange, onPageChange, onRefresh, onView, onDelete,
 }: Props) {
-  const [items, setItems] = useState<AdminFaultReportListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [filter, setFilter] = useState<AdminFaultReportFilter>({});
-  const [localStatus, setLocalStatus] = useState<string>("");
-  const [localScene, setLocalScene] = useState<string>("");
-  const [localKeyword, setLocalKeyword] = useState<string>("");
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async (currentOffset = offset, currentFilter = filter) => {
-    setLoading(true);
-    try {
-      const result = await fetchAdminFaultReports({
-        ...currentFilter,
-        offset: currentOffset,
-        limit: LIMIT,
-      });
-      setItems(result.list);
-      setTotal(result.total);
-      setOffset(result.offset);
-    } catch (reason) {
-      window.alert(reason instanceof Error ? reason.message : "故障上报读取失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [filter, offset]);
-
+  const [localStatus, setLocalStatus] = useState<FaultReportStatus | "">(filter.status ?? "");
+  const [localScene, setLocalScene] = useState<FaultReportScene | "">(filter.scene ?? "");
+  const [localKeyword, setLocalKeyword] = useState(filter.keyword ?? "");
   useEffect(() => {
-    void load(offset, filter);
-  }, [load, refreshKey]);
+    setLocalStatus(filter.status ?? "");
+    setLocalScene(filter.scene ?? "");
+    setLocalKeyword(filter.keyword ?? "");
+  }, [filter]);
 
   const handleApplyFilter = () => {
-    const nextFilter: AdminFaultReportFilter = {
-      status: (localStatus || undefined) as FaultReportStatus | undefined,
-      scene: (localScene || undefined) as FaultReportScene | undefined,
+    onFilterChange({
+      status: localStatus || undefined,
+      scene: localScene || undefined,
       keyword: localKeyword.trim() || undefined,
-    };
-    setFilter(nextFilter);
-    setOffset(0);
-    void load(0, nextFilter);
+    });
   };
 
   const handleReset = () => {
     setLocalStatus("");
     setLocalScene("");
     setLocalKeyword("");
-    setFilter({});
-    setOffset(0);
-    void load(0, {});
+    onFilterChange({});
   };
 
   const columns: ColumnsType<AdminFaultReportListItem> = [
@@ -123,7 +100,7 @@ export default function FaultReportsManagementTab({
               {FAULT_REPORT_SCENE_LABELS[record.scene] || record.scene}
             </Tag>
             <Tooltip title={record.id}>
-              <Text copyable={{ text: record.id }} className="block text-[11px] font-mono text-slate-400 truncate max-w-[200px] mt-1">
+              <Text copyable={{ text: record.id }} className="mt-1 block max-w-[200px] truncate pisa-mono text-[11px] pisa-text-secondary">
                 {record.id}
               </Text>
             </Tooltip>
@@ -138,11 +115,11 @@ export default function FaultReportsManagementTab({
       width: 140,
       render: (userId: string | null) =>
         userId ? (
-          <Text copyable={{ text: userId }} className="font-mono text-xs text-slate-700">
+          <Text copyable={{ text: userId }} className="pisa-mono text-xs">
             {userId}
           </Text>
         ) : (
-          <span className="text-xs text-slate-400">匿名用户</span>
+          <span className="text-xs pisa-text-secondary">匿名用户</span>
         ),
     },
     {
@@ -151,11 +128,11 @@ export default function FaultReportsManagementTab({
       width: 240,
       render: (_, record) => (
         <div className="min-w-0">
-          <Text strong className="font-mono text-xs text-slate-800">
+          <Text strong className="pisa-mono text-xs">
             {record.appVersion}
             {record.appVersionCode > 0 ? ` (${record.appVersionCode})` : ""}
           </Text>
-          <span className="block text-xs text-slate-500 truncate" title={formatEnvironment(record)}>
+          <span className="block truncate text-xs pisa-text-secondary" title={formatEnvironment(record)}>
             {formatEnvironment(record)}
           </span>
         </div>
@@ -207,15 +184,16 @@ export default function FaultReportsManagementTab({
             <Button
               type="link"
               size="small"
+              aria-label="查看故障详情"
               icon={<EyeOutlined />}
+              disabled={busy}
               onClick={() => onView(record.id)}
             />
           </Tooltip>
-          {onDelete && (
-            <Tooltip title="删除故障报告">
+          <Tooltip title="删除故障报告">
               <Popconfirm
                 title="确认删除该故障上报？"
-                description="删除后将永久清理该故障报告及其全部子日志！"
+                description="删除后将永久清理该故障报告及其全部子日志。"
                 onConfirm={() => onDelete(record.id)}
                 okText="确定删除"
                 cancelText="取消"
@@ -225,41 +203,24 @@ export default function FaultReportsManagementTab({
                   type="link"
                   danger
                   size="small"
+                  aria-label="删除故障报告"
+                  disabled={busy}
+                  loading={deletingId === record.id}
                   icon={<DeleteOutlined />}
                 />
               </Popconfirm>
-            </Tooltip>
-          )}
+          </Tooltip>
         </Space>
       ),
     },
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div>
-            <span className="text-lg font-bold text-slate-800">故障上报管理</span>
-            <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 条故障报告
-            </span>
-          </div>
-        }
-        extra={
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => void load()}
-            loading={loading}
-          >
-            刷新
-          </Button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Select
+    <section className="pisa-panel">
+      <div className="pisa-panel-body space-y-3">
+        <div className="pisa-toolbar-filters">
+          <Select<FaultReportStatus | "">
+            aria-label="故障处理状态"
             value={localStatus}
             onChange={(val) => setLocalStatus(val)}
             className="w-32"
@@ -270,7 +231,8 @@ export default function FaultReportsManagementTab({
             ]}
           />
 
-          <Select
+          <Select<FaultReportScene | "">
+            aria-label="故障场景"
             value={localScene}
             onChange={(val) => setLocalScene(val)}
             className="w-36"
@@ -283,8 +245,9 @@ export default function FaultReportsManagementTab({
           />
 
           <Input
+            aria-label="搜索故障"
             placeholder="报告 ID、用户 ID、版本、接口路径或错误信息"
-            prefix={<SearchOutlined className="text-slate-400" />}
+            prefix={<SearchOutlined />}
             value={localKeyword}
             onChange={(e) => setLocalKeyword(e.target.value)}
             onPressEnter={handleApplyFilter}
@@ -300,6 +263,7 @@ export default function FaultReportsManagementTab({
           </Button>
         </div>
 
+        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRefresh}>重试</Button>} />}
         <Table<AdminFaultReportListItem>
           rowKey="id"
           columns={columns}
@@ -307,22 +271,18 @@ export default function FaultReportsManagementTab({
           loading={loading}
           size="middle"
           scroll={{ x: 1100 }}
-          sticky={{ offsetHeader: 0 }}
           bordered
           pagination={{
-            current: Math.floor(offset / LIMIT) + 1,
-            pageSize: LIMIT,
+            current: Math.floor(offset / limit) + 1,
+            pageSize: limit,
             total,
+            showSizeChanger: false,
             showTotal: (t) => `共 ${t} 条报告`,
             showQuickJumper: true,
-            onChange: (page) => {
-              const newOffset = (page - 1) * LIMIT;
-              setOffset(newOffset);
-              void load(newOffset, filter);
-            },
+            onChange: (page) => onPageChange((page - 1) * limit),
           }}
         />
-      </Card>
-    </div>
+      </div>
+    </section>
   );
 }

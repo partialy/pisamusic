@@ -81,6 +81,8 @@ const lowPowerIpc = {
 
 const startupIpc = {
   notifyStartupReady: () => ipcRenderer.send("startup:renderer-ready"),
+  isStartupWindowRevealed: () => ipcRenderer.invoke("startup:is-window-revealed"),
+  onStartupWindowRevealed: (callback: () => void) => on("startup:window-revealed", callback),
 };
 
 const updaterIpc = {

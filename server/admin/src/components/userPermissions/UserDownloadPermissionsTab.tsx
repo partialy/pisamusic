@@ -327,7 +327,7 @@ export default function UserDownloadPermissionsTab() {
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">下载权限</h1>
+            <h2 className="pisa-panel-title">下载权限</h2>
             <Tag color={downloadDefaultEnabled ? "success" : "error"} style={{ marginInlineEnd: 0 }}>
               {downloadDefaultEnabled ? "全局允许" : "全局禁止"}
             </Tag>

@@ -31,6 +31,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWyWebPlaylistLoginBinding
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
 import cn.partialy.pm.network.cookie.QqWebLoginPolicy
+import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.cookie.WebMusicLoginPolicy
 import cn.partialy.pm.network.cookie.WebMusicLoginSource
 import cn.partialy.pm.network.cookie.WebMusicSessionStore
@@ -58,6 +59,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     private var webSource: WebMusicLoginSource? = null
     private var isolatedProfile: Profile? = null
+    private var isolatedProfileKey: String? = null
     private var qqAttempt: QqMusicSessionStore.Attempt? = null
     private var webAttempt: WebMusicSessionStore.Attempt? = null
     private var ownsProfile = false
@@ -74,23 +76,24 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         webSource = resolveWebSource(intent)
         val source = webSource
+        val profileKey = source?.profileName ?: WY_PROFILE_NAME
         binding = ActivityWyWebPlaylistLoginBinding.inflate(layoutInflater)
-        if (source != null &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-            profilesInUse.add(source.profileName)
-        ) {
+        val multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        if (multiProfileSupported && profilesInUse.add(profileKey)) {
             ownsProfile = true
+            isolatedProfileKey = profileKey
             isolatedProfile = runCatching {
-                WebViewCompat.setProfile(binding.wyWebView, source.profileName)
+                WebViewCompat.setProfile(binding.wyWebView, profileKey)
                 WebViewCompat.getProfile(binding.wyWebView)
             }.onFailure {
-                profilesInUse.remove(source.profileName)
+                profilesInUse.remove(profileKey)
                 ownsProfile = false
+                isolatedProfileKey = null
             }.getOrNull()
         }
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
-        if (source != null && isolatedProfile == null) {
+        if ((source != null || multiProfileSupported) && isolatedProfile == null) {
             PmMessage.warning(this, R.string.qq_web_login_unavailable)
             finish()
             return
@@ -145,7 +148,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
             },
         )
 
-        val cookieManager = if (source != null) requireNotNull(isolatedProfile).cookieManager else CookieManager.getInstance()
+        val cookieManager = isolatedProfile?.cookieManager ?: CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             cookieManager.setAcceptThirdPartyCookies(wv, true)
@@ -212,18 +215,16 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
         val loginUrl = source?.loginUrl ?: WY_LOGIN_URL
         errorOverlayController?.trackUrl(loginUrl)
-        if (source != null) {
-            isolatedProfile?.webStorage?.deleteAllData()
-            cookieManager.removeAllCookies {
-                if (isFinishing || isDestroyed) return@removeAllCookies
-                val active = when (source) {
-                    WebMusicLoginSource.QQ -> qqAttempt?.let(qqSessionStore::isCurrent) == true
-                    else -> webAttempt?.let(webSessionStore::isCurrent) == true
-                }
-                if (active) wv.loadUrl(loginUrl)
+        isolatedProfile?.webStorage?.deleteAllData()
+        cookieManager.removeAllCookies {
+            runCatching { cookieManager.flush() }
+            if (isFinishing || isDestroyed) return@removeAllCookies
+            val active = when (source) {
+                null -> true
+                WebMusicLoginSource.QQ -> qqAttempt?.let(qqSessionStore::isCurrent) == true
+                else -> webAttempt?.let(webSessionStore::isCurrent) == true
             }
-        } else {
-            wv.loadUrl(loginUrl)
+            if (active) wv.loadUrl(loginUrl)
         }
     }
 
@@ -263,18 +264,20 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
             importIsolatedWebSession(source)
             return
         }
-        val cm = CookieManager.getInstance()
+        val cm = isolatedProfile?.cookieManager ?: CookieManager.getInstance()
         val chunks = listOf(
             cm.getCookie("https://music.163.com"),
+            cm.getCookie("https://y.music.163.com"),
             cm.getCookie("https://interface.music.163.com"),
         ).mapNotNull { it?.trim()?.takeIf { s -> s.isNotEmpty() } }
-        if (chunks.isEmpty()) {
+        val sanitizedWyCookie = ThirdPartyCookiePolicy.buildSanitizedWyCookie(chunks.joinToString("; "))
+        if (sanitizedWyCookie == null) {
             PmMessage.warning(this, R.string.drawer_wy_web_cookie_empty)
             return
         }
         completingImport = true
         lifecycleScope.launch {
-            wyCookieRepository.saveLoginSession(chunks.joinToString("; "))
+            wyCookieRepository.saveLoginSession(sanitizedWyCookie)
                 .onSuccess {
                     cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(
                         this@WyWebPlaylistLoginActivity,
@@ -386,23 +389,30 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
 
     override fun onDestroy() {
         val source = webSource
-        if (::binding.isInitialized && source != null) binding.wyWebView.stopLoading()
+        val profileKey = isolatedProfileKey
+        if (::binding.isInitialized && (source != null || profileKey != null)) {
+            binding.wyWebView.stopLoading()
+        }
         qqAttempt?.let(qqSessionStore::cancel)
         qqAttempt = null
         webAttempt?.let(webSessionStore::cancel)
         webAttempt = null
-        if (ownsProfile && source != null) {
+        if (ownsProfile && profileKey != null) {
             val profile = isolatedProfile
             if (profile != null) {
                 runCatching {
                     profile.webStorage.deleteAllData()
-                    profile.cookieManager.removeAllCookies { profilesInUse.remove(source.profileName) }
-                }.onFailure { profilesInUse.remove(source.profileName) }
+                    profile.cookieManager.removeAllCookies {
+                        runCatching { profile.cookieManager.flush() }
+                        profilesInUse.remove(profileKey)
+                    }
+                }.onFailure { profilesInUse.remove(profileKey) }
             } else {
-                profilesInUse.remove(source.profileName)
+                profilesInUse.remove(profileKey)
             }
             ownsProfile = false
         }
+        isolatedProfileKey = null
         isolatedProfile = null
         errorOverlayController?.destroy()
         errorOverlayController = null
@@ -426,6 +436,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         private const val EXTRA_QQ = "qq_web_login"
         private const val EXTRA_WEB_SOURCE = "web_music_source"
         private val profilesInUse = ConcurrentHashMap.newKeySet<String>()
+        private const val WY_PROFILE_NAME = "pisa-wy-web-login"
         private const val WY_LOGIN_URL = "https://music.163.com/m/login"
 
         fun startQq(context: Context) {

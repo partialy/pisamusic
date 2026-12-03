@@ -34,6 +34,7 @@ data class SongComment(
     val likes: Long,
     val replyCount: Long,
     val specialId: String,
+    val replyTo: String? = null,
     val images: List<CommentImage>? = null,
     val audioUrl: String? = null,
     val durationMs: Long? = null,
@@ -127,6 +128,11 @@ class SongCommentRepository @Inject constructor(
         val voiceExt = row.obj("voiceExt").takeIf { resource != null }
         val duration = if (resource == null) null else row.string("voiceDurationMillSecond").toLongOrNull()?.takeIf { it > 0 }
             ?: resource.string("duration").toDoubleOrNull()?.let { it * 1000 }?.takeIf { it.isFinite() && it > 0 && it < Long.MAX_VALUE.toDouble() }?.toLong()
+        val replyTo = if (!isKg && !main) {
+            row.objects("beReplied").firstOrNull()?.obj("user")?.string("nickname")?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         return SongComment(
             id = id,
             author = if (isKg) row.string("user_name") else user?.string("nickname").orEmpty(),
@@ -136,6 +142,7 @@ class SongCommentRepository @Inject constructor(
             likes = if (isKg) row.obj("like")?.number("count") ?: 0 else row.number("likedCount"),
             replyCount = if (isKg) row.number("reply_num") else row.obj("showFloorComment")?.number("replyCount") ?: 0,
             specialId = row.string("special_child_id"),
+            replyTo = replyTo,
             images = images, audioUrl = audioUrl, durationMs = duration,
             transcript = voiceExt?.takeIf { it.string("asrFinished") == "true" }?.string("asrText")?.takeIf { it.isNotBlank() },
         )

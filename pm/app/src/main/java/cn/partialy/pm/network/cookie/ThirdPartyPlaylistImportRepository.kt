@@ -46,7 +46,10 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
 ) {
     fun loggedInSources(): List<String> =
         listOf(MusicCookieManager.SOURCE_KG, MusicCookieManager.SOURCE_WY)
-            .filter { musicCookieManager.getCookie(it).exist }
+            .filter { source ->
+                val state = musicCookieManager.getCookie(source)
+                state.exist && ThirdPartyCookiePolicy.hasValidSessionCredentials(source, state.cookie)
+            }
 
     fun hasAnyThirdPartyLogin(): Boolean = loggedInSources().isNotEmpty()
 
@@ -60,7 +63,10 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
         val sessions = targetSources.distinct()
             .filter { it == MusicCookieManager.SOURCE_KG || it == MusicCookieManager.SOURCE_WY }
             .associateWith(musicCookieManager::snapshot)
-            .filterValues { it.cookie.isNotBlank() }
+            .filterValues {
+                it.cookie.isNotBlank() &&
+                    ThirdPartyCookiePolicy.hasValidSessionCredentials(it.source, it.cookie)
+            }
         val sources = sessions.keys.toList()
         if (sources.isEmpty()) {
             return@withContext ThirdPartyPullOutcome.NoLogin(candidateStore.getAll())

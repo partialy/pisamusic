@@ -15,7 +15,7 @@ const emptyEndpoint = (): ProxyEndpoint => ({ method: "GET", path: "", auth: "no
 const errorText = (error: unknown) => error instanceof Error ? error.message : "操作失败";
 
 function EndpointEditor({ item, change, remove }: { item: ProxyEndpoint; change: (item: ProxyEndpoint) => void; remove: () => void }) {
-  return <div className="rounded border border-slate-200 p-3 space-y-2">
+  return <div className="rounded border border-[var(--pisa-page-line)] p-3 space-y-2">
     <Space wrap>
       <Switch aria-label="启用接口" checked={item.enabled} onChange={enabled => change({ ...item, enabled })} />
       <Select aria-label="请求方法" value={item.method} options={[{ value: "GET" }, { value: "POST" }]} onChange={method => change({ ...item, method })} />
@@ -55,9 +55,8 @@ export default function H5ApiProxyPage() {
     editor.change((policy) => ({ ...policy, rules: policy.rules.map((rule, i) => i === index ? value : rule) }));
   }
 
-  return <SystemSettingsPage title="H5 请求代理" description="按业务来源配置客户端可代理的接口和鉴权方式。" editor={editor}>
+  return <SystemSettingsPage embedded title="H5 请求代理" description="按业务来源配置客户端可代理的接口和鉴权方式。" editor={editor}>
     {(policy: ProxyPolicy) => <>
-      <Alert type="warning" showIcon message="安全提示" description={policy.allowHttpOrigin ? "开发模式：允许完全受控的 HTTP/HTTPS 业务域名（含端口），HTTP 仅用于开发客户端。路径精确匹配，不授予原生动作权限。" : "仅授权完全受控的 HTTPS 业务域名（可包含端口）。路径精确匹配，不授予原生动作权限。配置生效需要支持动态策略的客户端版本。"} />
       <SystemConfigPanel section="proxy-status" title="代理状态">
         <Space wrap>
           <Typography.Text>启用 H5 请求代理</Typography.Text>

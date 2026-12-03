@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.widget.PopupWindow
 import androidx.activity.addCallback
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -28,6 +27,7 @@ import cn.partialy.pm.ui.mine.ThirdPartyPlaylistImportAdapter
 import cn.partialy.pm.ui.mine.ThirdPartyPlaylistImportRules
 import cn.partialy.pm.ui.mine.PlaylistSourceFilterPopup
 import cn.partialy.pm.ui.mine.ThirdPartySourceFilter
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -64,7 +64,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     private var initialLoaded = false
     private var filterJob: Job? = null
     private var pullJob: Job? = null
-    private var sourcePopup: PopupWindow? = null
+    private var sourcePopup: PmAnchoredPopupHandle? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityThirdPartyPlaylistImportBinding.inflate(layoutInflater)
@@ -105,7 +105,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        sourcePopup?.dismiss()
+        sourcePopup?.dismissImmediate()
         sourcePopup = null
         super.onDestroy()
     }
@@ -365,11 +365,15 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     }
 
     private fun showSourceFilterPopup() {
-        sourcePopup?.dismiss()
         val counts = ThirdPartySourceFilter.values().associateWith { filter ->
             candidateItems.count { filter.sourceKey == null || it.source == filter.sourceKey }
         }
-        sourcePopup = PlaylistSourceFilterPopup.show(binding.sourceFilterCard, activeSourceFilter, counts) { filter ->
+        sourcePopup = PlaylistSourceFilterPopup.show(
+            anchor = binding.sourceFilterCard,
+            arrowView = binding.sourceFilterArrow,
+            selected = activeSourceFilter,
+            counts = counts,
+        ) { filter ->
             if (activeSourceFilter != filter) {
                 activeSourceFilter = filter
                 updateSourcePillLabel()

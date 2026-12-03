@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Button,
-  Card,
   Col,
   DatePicker,
   Form,
@@ -40,11 +40,32 @@ import {
 } from "../api/redemptionCodes";
 import { fetchTierPolicies } from "../api/songDownloads";
 import type { VipTierConfig } from "../types/songDownloads";
-import { adminCardClasses, MODAL_WIDTH } from "../constants/theme";
+import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../constants/theme";
+import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
+import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { ModalTitle } from "../components/ui/ModalTitle";
-import RedemptionCodeTable, { renderRedemptionRewardTag } from "../components/redemption/RedemptionCodeTable";
+import RedemptionCodeTable, {
+  DEFAULT_CODE_QUERY,
+  renderRedemptionRewardTag,
+  type RedemptionCodeQuery,
+} from "../components/redemption/RedemptionCodeTable";
 
 const { Text } = Typography;
+
+const DEFAULT_VIEW = {
+  activeTab: "codes",
+  mode: "batch" as "batch" | "all",
+  batchesPage: 1,
+  batchKeyword: "",
+  batchRewardType: "all",
+  selectedBatchId: "",
+  pendingBatchId: "",
+  logsPage: 1,
+  logKeyword: "",
+  logUserId: "",
+  allQuery: DEFAULT_CODE_QUERY,
+  batchQuery: undefined as { batchId: string; query: RedemptionCodeQuery } | undefined,
+};
 
 function formatTs(ts: number | null | undefined): string {
   if (!ts || ts <= 0) return "-";
@@ -52,19 +73,23 @@ function formatTs(ts: number | null | undefined): string {
 }
 
 export default function RedemptionCodesPage() {
-  const [activeTab, setActiveTab] = useState("codes");
-  const [viewMode, setViewMode] = useState<"batch" | "all">("batch");
+  const { registerPageActions, refreshCurrentPage } = useAdminLayout();
+  const { snapshot, read, update } = useAdminWorkspaceStore("redemptionCodes", DEFAULT_VIEW);
+  const {
+    activeTab, mode: viewMode, batchesPage, batchKeyword, batchRewardType, selectedBatchId,
+    logsPage, logKeyword, logUserId,
+  } = snapshot;
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [batchPane, setBatchPane] = useState<"batches" | "codes">("batches");
 
   // 左侧：批次聚合列表状态
   const [batches, setBatches] = useState<RedemptionBatchSummary[]>([]);
   const [batchesTotal, setBatchesTotal] = useState(0);
-  const [batchesPage, setBatchesPage] = useState(1);
   const [batchesLoading, setBatchesLoading] = useState(false);
-  const [batchKeyword, setBatchKeyword] = useState("");
-  const [batchRewardType, setBatchRewardType] = useState<string>("all");
-  const [selectedBatch, setSelectedBatch] = useState<RedemptionBatchSummary | null>(null);
-  const [pendingSelectBatchId, setPendingSelectBatchId] = useState<string | null>(null);
+  const [batchError, setBatchError] = useState<string>();
+  const selectedBatch = batches.find((batch) => batch.batchId === selectedBatchId);
+  const batchRequest = useRef(0);
+  const logRequest = useRef(0);
 
   // 批次重命名弹窗
   const [renamingBatch, setRenamingBatch] = useState<RedemptionBatchSummary | null>(null);
@@ -74,10 +99,12 @@ export default function RedemptionCodesPage() {
   // 兑换记录状态
   const [logs, setLogs] = useState<RedemptionLogItem[]>([]);
   const [logsTotal, setLogsTotal] = useState(0);
-  const [logsPage, setLogsPage] = useState(1);
   const [logsLoading, setLogsLoading] = useState(false);
-  const [logKeyword, setLogKeyword] = useState("");
-  const [logUserId, setLogUserId] = useState("");
+  const [logError, setLogError] = useState<string>();
+  const updateAllQuery = useCallback((allQuery: RedemptionCodeQuery) => { update({ allQuery }); }, [update]);
+  const updateBatchQuery = useCallback((query: RedemptionCodeQuery) => {
+    if (selectedBatchId) update({ batchQuery: { batchId: selectedBatchId, query } });
+  }, [selectedBatchId, update]);
 
   // 生成弹窗与结果
   const [createOpen, setCreateOpen] = useState(false);
@@ -109,7 +136,9 @@ export default function RedemptionCodesPage() {
   const watchRewardType = Form.useWatch("rewardType", form) ?? "extra_downloads";
 
   const loadBatches = useCallback(async () => {
+    const request = ++batchRequest.current;
     setBatchesLoading(true);
+    setBatchError(undefined);
     try {
       const data = await fetchRedemptionBatches({
         keyword: batchKeyword.trim() || undefined,
@@ -117,31 +146,29 @@ export default function RedemptionCodesPage() {
         offset: (batchesPage - 1) * 15,
         limit: 15,
       });
+      if (request !== batchRequest.current) return;
+      if (batchesPage > 1 && (batchesPage - 1) * 15 >= data.total) {
+        update({ batchesPage: Math.max(1, Math.ceil(data.total / 15)) });
+        return;
+      }
+      const current = read();
+      const next = data.list.find((batch) => batch.batchId === current.pendingBatchId)
+        ?? data.list.find((batch) => batch.batchId === current.selectedBatchId)
+        ?? data.list[0];
       setBatches(data.list);
       setBatchesTotal(data.total);
-      setSelectedBatch((prev) => {
-        if (pendingSelectBatchId) {
-          const hit = data.list.find((b) => b.batchId === pendingSelectBatchId);
-          if (hit) return hit;
-        }
-        if (prev) {
-          const refreshed = data.list.find((b) => b.batchId === prev.batchId);
-          if (refreshed) return refreshed;
-        }
-        return data.list[0] ?? null;
-      });
-      if (pendingSelectBatchId) {
-        setPendingSelectBatchId(null);
-      }
+      update({ selectedBatchId: next?.batchId ?? "", pendingBatchId: "" });
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载批次列表失败");
+      if (request === batchRequest.current) setBatchError(err instanceof Error ? err.message : "加载批次列表失败");
     } finally {
-      setBatchesLoading(false);
+      if (request === batchRequest.current) setBatchesLoading(false);
     }
-  }, [batchKeyword, batchRewardType, batchesPage, pendingSelectBatchId]);
+  }, [batchKeyword, batchRewardType, batchesPage, read, update]);
 
   const loadLogs = useCallback(async () => {
+    const request = ++logRequest.current;
     setLogsLoading(true);
+    setLogError(undefined);
     try {
       const data = await fetchRedemptionLogs({
         keyword: logKeyword.trim() || undefined,
@@ -149,26 +176,33 @@ export default function RedemptionCodesPage() {
         offset: (logsPage - 1) * 20,
         limit: 20,
       });
+      if (request !== logRequest.current) return;
       setLogs(data.list);
       setLogsTotal(data.total);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载兑换记录失败");
+      if (request === logRequest.current) setLogError(err instanceof Error ? err.message : "加载兑换记录失败");
     } finally {
-      setLogsLoading(false);
+      if (request === logRequest.current) setLogsLoading(false);
     }
   }, [logKeyword, logUserId, logsPage]);
 
   useEffect(() => {
-    if (viewMode === "batch") {
-      void loadBatches();
-    }
-  }, [loadBatches, viewMode, refreshSignal]);
+    if (activeTab === "codes" && viewMode === "batch") void loadBatches();
+    return () => { batchRequest.current++; };
+  }, [activeTab, loadBatches, viewMode, refreshSignal]);
 
   useEffect(() => {
-    if (activeTab === "logs") {
-      void loadLogs();
-    }
+    if (activeTab === "logs") void loadLogs();
+    return () => { logRequest.current++; };
   }, [activeTab, loadLogs]);
+
+  useEffect(() => {
+    registerPageActions({ refresh: () => {
+      if (read().activeTab === "logs") return loadLogs();
+      setRefreshSignal((value) => value + 1);
+    } });
+    return () => registerPageActions(null);
+  }, [loadLogs, read, registerPageActions]);
 
   const openCreateModal = () => {
     form.setFieldsValue({
@@ -193,7 +227,9 @@ export default function RedemptionCodesPage() {
   };
 
   const handleCreateSubmit = async () => {
-    const values = await form.validateFields();
+    if (creating) return;
+    const values = await form.validateFields().catch(() => undefined);
+    if (!values) return;
     setCreating(true);
     try {
       const res = await createRedemptionCodesBatch({
@@ -212,8 +248,7 @@ export default function RedemptionCodesPage() {
       message.success(`成功生成 ${res.items.length} 个兑换码`);
       setCreateOpen(false);
       setGeneratedResult(res);
-      setPendingSelectBatchId(res.batchId);
-      setBatchesPage(1);
+      update({ batchesPage: 1, pendingBatchId: res.batchId });
       setRefreshSignal((s) => s + 1);
     } catch (err) {
       message.error(err instanceof Error ? err.message : "生成兑换码失败");
@@ -223,7 +258,7 @@ export default function RedemptionCodesPage() {
   };
 
   const handleRenameSubmit = async () => {
-    if (!renamingBatch) return;
+    if (!renamingBatch || renamingSaving) return;
     const clean = renameInput.trim();
     if (!clean) {
       message.warning("请输入批次名称");
@@ -234,9 +269,7 @@ export default function RedemptionCodesPage() {
       const updated = await renameRedemptionBatch(renamingBatch.batchId, clean);
       message.success("批次名称已更新");
       setRenamingBatch(null);
-      setSelectedBatch((prev) =>
-        prev && prev.batchId === updated.batchId ? { ...prev, batchName: updated.batchName } : prev,
-      );
+      setBatches((prev) => prev.map((batch) => batch.batchId === updated.batchId ? { ...batch, batchName: updated.batchName } : batch));
       setRefreshSignal((s) => s + 1);
     } catch (err) {
       message.error(err instanceof Error ? err.message : "重命名失败");
@@ -255,10 +288,13 @@ export default function RedemptionCodesPage() {
   };
 
   const handleLocateBatch = (batchId: string) => {
-    setBatchKeyword(batchId);
-    setBatchesPage(1);
-    setPendingSelectBatchId(batchId);
-    setViewMode("batch");
+    update({ batchKeyword: batchId, batchesPage: 1, pendingBatchId: batchId, mode: "batch" });
+    setBatchPane("codes");
+  };
+
+  const selectBatch = (batchId: string) => {
+    update({ selectedBatchId: batchId });
+    setBatchPane("codes");
   };
 
   const batchColumns: ColumnsType<RedemptionBatchSummary> = [
@@ -267,12 +303,13 @@ export default function RedemptionCodesPage() {
       render: (_v, row) => (
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="font-semibold text-sm text-slate-800 truncate max-w-[180px]">
+            <span className="font-semibold text-sm pisa-text-primary truncate max-w-[180px]">
               {row.batchName || `未命名批次 (${row.batchId.slice(0, 6)})`}
             </span>
             <Button
               size="small"
               type="text"
+              aria-label="修改批次名称"
               icon={<EditOutlined />}
               onClick={(e) => {
                 e.stopPropagation();
@@ -287,7 +324,7 @@ export default function RedemptionCodesPage() {
               {row.isSharedMode ? "通用码" : `${row.totalCount} 码`}
             </Tag>
           </div>
-          <div className="text-[11px] text-slate-400">
+          <div className="text-[11px] pisa-text-secondary">
             核销 {row.totalUsedCount}/{row.totalMaxUses} 次 · 启用 {row.enabledCount}/{row.totalCount} ·{" "}
             {formatTs(row.createdAt)}
           </div>
@@ -330,53 +367,67 @@ export default function RedemptionCodesPage() {
     : "";
 
   return (
-    <div className="space-y-4">
-      <Card bordered={false} className={adminCardClasses}>
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <h1 className="pisa-page-title">兑换码管理</h1>
+          <p className="pisa-page-desc">生成和管理兑换码，查询兑换记录。</p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} onClick={refreshCurrentPage}>刷新</Button>
+          {activeTab === "codes" && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>生成兑换码</Button>
+          )}
+        </div>
+      </header>
         <Tabs
           activeKey={activeTab}
-          onChange={setActiveTab}
+          onChange={(activeTab) => update({ activeTab })}
           items={[
             {
               key: "codes",
-              label: "兑换码管理",
+              label: "兑换码",
               children: (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Segmented
+                    <Segmented<"batch" | "all">
+                      aria-label="兑换码查看方式"
                       value={viewMode}
-                      onChange={(val) => setViewMode(val as "batch" | "all")}
+                      onChange={(mode) => update({ mode })}
                       options={[
-                        { label: "按批次管理（推荐）", value: "batch" },
-                        { label: "全部兑换码（按码直查）", value: "all" },
+                        { label: "按批次管理", value: "batch" },
+                        { label: "全部兑换码", value: "all" },
                       ]}
                     />
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-                      生成兑换码
-                    </Button>
                   </div>
 
                   {viewMode === "batch" ? (
+                    <>
+                    <Segmented<"batches" | "codes">
+                      className="lg:!hidden"
+                      aria-label="批次管理视图"
+                      value={batchPane}
+                      onChange={setBatchPane}
+                      options={[{ label: "批次列表", value: "batches" }, { label: "批次兑换码", value: "codes" }]}
+                    />
                     <Row gutter={[16, 16]}>
-                      <Col xs={24} lg={9} xl={8}>
-                        <div className="space-y-3 rounded-xl border border-slate-100 bg-white/70 p-3">
+                      <Col xs={24} lg={9} xl={8} className={batchPane === "batches" ? "" : "!hidden lg:!block"}>
+                        <section className="pisa-panel">
+                          <div className="pisa-panel-head"><h2 className="pisa-panel-title">批次</h2></div>
+                          <div className="pisa-panel-body space-y-3">
                           <div className="flex flex-wrap items-center gap-2">
                             <Input
                               allowClear
                               placeholder="搜批次名 / 兑换码定位批次 / 备注"
                               prefix={<SearchOutlined />}
                               value={batchKeyword}
-                              onChange={(e) => {
-                                setBatchesPage(1);
-                                setBatchKeyword(e.target.value);
-                              }}
+                              onChange={(e) => update({ batchesPage: 1, batchKeyword: e.target.value })}
                               className="flex-1 min-w-[180px]"
                             />
                             <Select
                               value={batchRewardType}
-                              onChange={(v) => {
-                                setBatchesPage(1);
-                                setBatchRewardType(v);
-                              }}
+                              aria-label="批次奖励"
+                              onChange={(batchRewardType) => update({ batchesPage: 1, batchRewardType })}
                               className="w-28"
                               options={[
                                 { value: "all", label: "全部奖励" },
@@ -386,11 +437,13 @@ export default function RedemptionCodesPage() {
                             />
                             <Button
                               icon={<ReloadOutlined />}
+                              aria-label="刷新批次"
                               loading={batchesLoading}
                               onClick={() => void loadBatches()}
                             />
                           </div>
 
+                          {batchError && <Alert type="error" showIcon message={batchError} action={<Button size="small" onClick={() => void loadBatches()}>重试</Button>} />}
                           <Table
                             rowKey="batchId"
                             size="small"
@@ -400,29 +453,39 @@ export default function RedemptionCodesPage() {
                             columns={batchColumns}
                             dataSource={batches}
                             onRow={(record) => ({
-                              onClick: () => setSelectedBatch(record),
-                              className: `cursor-pointer ${
-                                selectedBatch?.batchId === record.batchId ? "bg-blue-50/90" : ""
-                              }`,
+                              tabIndex: 0,
+                              "aria-selected": selectedBatchId === record.batchId,
+                              onClick: () => selectBatch(record.batchId),
+                              onKeyDown: (event) => {
+                                if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
+                                  event.preventDefault();
+                                  selectBatch(record.batchId);
+                                }
+                              },
+                              className: selectedBatchId === record.batchId ? "cursor-pointer bg-[var(--pisa-shell-accent-bg)]" : "cursor-pointer",
                             })}
                             pagination={{
                               current: batchesPage,
                               pageSize: 15,
                               total: batchesTotal,
                               size: "small",
-                              onChange: setBatchesPage,
+                              onChange: (batchesPage) => update({ batchesPage }),
                               showSizeChanger: false,
                               showTotal: (t) => `${t} 批`,
                             }}
                           />
-                        </div>
+                          </div>
+                        </section>
                       </Col>
 
-                      <Col xs={24} lg={15} xl={16}>
+                      <Col xs={24} lg={15} xl={16} className={batchPane === "codes" ? "" : "!hidden lg:!block"}>
                         <RedemptionCodeTable
+                          key={selectedBatch?.batchId ?? "empty-batch"}
                           mode="batch"
                           batch={selectedBatch}
-                          externalSearchKeyword={looksLikeCodeQuery}
+                          externalSearchKeyword={selectedBatch && batchKeyword.trim() !== selectedBatch.batchId ? looksLikeCodeQuery : ""}
+                          query={snapshot.batchQuery?.batchId === selectedBatchId ? snapshot.batchQuery.query : DEFAULT_CODE_QUERY}
+                          onQueryChange={updateBatchQuery}
                           refreshSignal={refreshSignal}
                           onDataMutated={() => setRefreshSignal((s) => s + 1)}
                           onOpenRenameBatch={(b) => {
@@ -432,9 +495,12 @@ export default function RedemptionCodesPage() {
                         />
                       </Col>
                     </Row>
+                    </>
                   ) : (
                     <RedemptionCodeTable
                       mode="all"
+                      query={snapshot.allQuery}
+                      onQueryChange={updateAllQuery}
                       refreshSignal={refreshSignal}
                       onDataMutated={() => setRefreshSignal((s) => s + 1)}
                       onLocateBatch={handleLocateBatch}
@@ -447,33 +513,29 @@ export default function RedemptionCodesPage() {
               key: "logs",
               label: "兑换记录",
               children: (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
+                <section className="pisa-panel">
+                  <div className="pisa-panel-body space-y-3">
+                  <div className="pisa-toolbar-filters">
                     <Input
                       allowClear
                       placeholder="搜索兑换码 / 用户名 / 邮箱"
                       prefix={<SearchOutlined />}
                       value={logKeyword}
-                      onChange={(e) => {
-                        setLogsPage(1);
-                        setLogKeyword(e.target.value);
-                      }}
+                      onChange={(e) => update({ logsPage: 1, logKeyword: e.target.value })}
                       className="w-64"
                     />
                     <Input
                       allowClear
                       placeholder="按用户 ID 精确过滤"
                       value={logUserId}
-                      onChange={(e) => {
-                        setLogsPage(1);
-                        setLogUserId(e.target.value);
-                      }}
+                      onChange={(e) => update({ logsPage: 1, logUserId: e.target.value })}
                       className="w-52"
                     />
                     <Button icon={<ReloadOutlined />} loading={logsLoading} onClick={() => void loadLogs()}>
                       刷新
                     </Button>
                   </div>
+                  {logError && <Alert type="error" showIcon message={logError} action={<Button size="small" onClick={() => void loadLogs()}>重试</Button>} />}
                   <Table
                     rowKey="id"
                     size="middle"
@@ -486,16 +548,16 @@ export default function RedemptionCodesPage() {
                       current: logsPage,
                       pageSize: 20,
                       total: logsTotal,
-                      onChange: setLogsPage,
+                      onChange: (logsPage) => update({ logsPage }),
                       showTotal: (t) => `共 ${t} 条`,
                     }}
                   />
-                </div>
+                  </div>
+                </section>
               ),
             },
           ]}
         />
-      </Card>
 
       <Modal
         open={createOpen}
@@ -505,6 +567,11 @@ export default function RedemptionCodesPage() {
         onCancel={() => setCreateOpen(false)}
         onOk={() => void handleCreateSubmit()}
         confirmLoading={creating}
+        maskClosable={!creating}
+        closable={!creating}
+        keyboard={!creating}
+        cancelButtonProps={{ disabled: creating }}
+        classNames={{ body: MODAL_BODY_SCROLL_CLASS }}
         okText="立即生成"
         cancelText="取消"
         width={MODAL_WIDTH.md}

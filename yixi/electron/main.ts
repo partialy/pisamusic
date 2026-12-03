@@ -285,6 +285,7 @@ function setupPlayerStateBridge() {
 }
 
 function setupStartupBridge() {
+  ipcMain.handle("startup:is-window-revealed", () => startupCompleted);
   ipcMain.on("startup:renderer-ready", () => {
     rendererReady = true;
     inviteCoordinator.markRendererReady();
@@ -447,6 +448,7 @@ function revealMainWindowIfReady() {
   startupWindow.close();
   mainWindow.show();
   mainWindow.focus();
+  mainWindow.webContents.send("startup:window-revealed");
   desktopLyric?.restoreIfEnabled();
   startPostRevealServices();
 }

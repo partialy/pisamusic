@@ -178,6 +178,7 @@ export async function readAdminDashboard(
   const pendingFaultReportsRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM fault_reports WHERE status = 'pending'`, [])) as { total: number };
   const validSharesRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM share_records WHERE valid = 1`, [])) as { total: number };
   const shareAccessesRow = (await db.queryOne(`SELECT COALESCE(SUM(access_count), 0) AS total FROM share_records`, [])) as { total: number };
+  const pendingCloudMusicRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM cloud_music_tracks WHERE status = ? AND deleted_at IS NULL`, ["pending_review"])) as { total: number };
   const syncedLibraryItemsRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM user_sync_items WHERE deleted = 0`, [])) as { total: number };
   const uploadedFilesRow = (await db.queryOne(`SELECT COUNT(*) AS total, COALESCE(SUM(file_size), 0) AS total_bytes FROM file_records WHERE status = 'uploaded'`, [])) as { total: number; total_bytes: number };
 
@@ -231,6 +232,7 @@ export async function readAdminDashboard(
       validShares: Number(validSharesRow?.total ?? 0),
       shareAccesses: Number(shareAccessesRow?.total ?? 0),
       syncedLibraryItems: Number(syncedLibraryItemsRow?.total ?? 0),
+      pendingCloudMusic: Number(pendingCloudMusicRow?.total ?? 0),
       uploadedFiles: Number(uploadedFilesRow?.total ?? 0),
       uploadedFileBytes: Number(uploadedFilesRow?.total_bytes ?? 0),
     },

@@ -4,37 +4,46 @@
     android:id="@+id/dialogImagePreviewRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#D9000000"
+    android:background="#F2000000"
     android:clickable="true"
     android:focusable="true">
 
-    <com.google.android.material.imageview.ShapeableImageView
-        android:id="@+id/dialogPreviewImageView"
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/dialogPreviewPager"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_gravity="center"
-        android:layout_margin="32dp"
-        android:contentDescription="@string/cloud_music_submission_cover_preview"
-        android:scaleType="fitCenter"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Large" />
+        android:layout_height="match_parent" />
 
     <LinearLayout
+        android:id="@+id/dialogPreviewTopBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <TextView
             android:id="@+id/dialogPreviewTitleText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/cloud_music_submission_cover_preview"
             android:textColor="@android:color/white"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/dialogPreviewIndexText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:fontFeatureSettings="tnum"
+            android:textColor="#CCFFFFFF"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <ImageButton
             android:id="@+id/dialogPreviewCloseButton"

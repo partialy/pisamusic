@@ -1,18 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Button,
-  Card,
-  Col,
   DatePicker,
   Input,
-  Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
-  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
@@ -24,7 +20,6 @@ import {
   type AdminCheckinStats,
   type CheckinRewardType,
 } from "../../api/checkin";
-import { adminCardClasses } from "../../constants/theme";
 
 const { Text } = Typography;
 
@@ -38,45 +33,87 @@ function renderRewardTypeTag(type: CheckinRewardType) {
   return <Tag color="blue">下载次数</Tag>;
 }
 
-export default function CheckinLogsTab() {
+export type CheckinLogFilters = {
+  page: number;
+  pageSize: number;
+  keywordInput: string;
+  keyword: string;
+  day: string;
+  rewardType: string;
+};
+
+export const DEFAULT_CHECKIN_FILTERS: CheckinLogFilters = {
+  page: 1, pageSize: 20, keywordInput: "", keyword: "", day: "", rewardType: "all",
+};
+
+type Props = {
+  filters: CheckinLogFilters;
+  onFiltersChange: (filters: CheckinLogFilters) => void;
+  refreshVersion: number;
+};
+
+export default function CheckinLogsTab({ filters, onFiltersChange, refreshVersion }: Props) {
+  const { page, pageSize, keywordInput, keyword, day, rewardType } = filters;
   const [stats, setStats] = useState<AdminCheckinStats | null>(null);
   const [logs, setLogs] = useState<AdminCheckinLogItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
+  const [logError, setLogError] = useState<string>();
+  const [statsError, setStatsError] = useState<string>();
+  const statsRequest = useRef(0);
+  const logRequest = useRef(0);
 
-  const [keywordInput, setKeywordInput] = useState("");
-  const [keyword, setKeyword] = useState("");
-  const [day, setDay] = useState<string>("");
-  const [rewardType, setRewardType] = useState<string>("all");
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadStats = useCallback(async () => {
+    const request = ++statsRequest.current;
+    setStatsError(undefined);
     try {
-      const [statsRes, logsRes] = await Promise.all([
-        fetchAdminCheckinStats(),
-        fetchAdminCheckinLogs({
-          offset: (page - 1) * pageSize,
-          limit: pageSize,
-          keyword: keyword || undefined,
-          day: day || undefined,
-          rewardType,
-        }),
-      ]);
-      setStats(statsRes);
-      setLogs(logsRes.list);
-      setTotal(logsRes.total);
+      const stats = await fetchAdminCheckinStats();
+      if (request === statsRequest.current) setStats(stats);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "读取签到记录失败");
+      if (request === statsRequest.current) setStatsError(err instanceof Error ? err.message : "读取签到统计失败");
+    }
+  }, []);
+
+  const loadLogs = useCallback(async () => {
+    const request = ++logRequest.current;
+    setLoading(true);
+    setLogError(undefined);
+    try {
+      const data = await fetchAdminCheckinLogs({
+        offset: (page - 1) * pageSize,
+        limit: pageSize,
+        keyword: keyword || undefined,
+        day: day || undefined,
+        rewardType,
+      });
+      if (request !== logRequest.current) return;
+      setLogs(data.list);
+      setTotal(data.total);
+    } catch (err) {
+      if (request === logRequest.current) setLogError(err instanceof Error ? err.message : "读取签到记录失败");
     } finally {
-      setLoading(false);
+      if (request === logRequest.current) setLoading(false);
     }
   }, [page, pageSize, keyword, day, rewardType]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void loadStats();
+    return () => { statsRequest.current++; };
+  }, [loadStats, refreshVersion]);
+
+  useEffect(() => {
+    void loadLogs();
+    return () => { logRequest.current++; };
+  }, [loadLogs, refreshVersion]);
+
+  const submitSearch = () => onFiltersChange({ ...filters, page: 1, keyword: keywordInput.trim() });
+  const metrics = [
+    { label: "今日签到", value: stats?.todayCount, unit: "人" },
+    { label: "近 7 天签到", value: stats?.recent7DaysCount, unit: "人次" },
+    { label: "累计签到", value: stats?.totalCheckins, unit: "人次" },
+    { label: "累计发放下载次数", value: stats?.totalExtraQuotaGranted, unit: "次" },
+    { label: "累计发放 VIP", value: stats?.totalVipDaysGranted, unit: "天" },
+  ];
 
   const columns: ColumnsType<AdminCheckinLogItem> = [
     {
@@ -127,7 +164,7 @@ export default function CheckinLogsTab() {
       width: 180,
       render: (_val, row) => (
         <div className="min-w-0">
-          <Tag className="text-xs">{row.deviceKind || "unknown"}</Tag>
+          <Tag className="text-xs">{row.deviceKind || "未知"}</Tag>
           <Text type="secondary" className="font-mono text-xs">
             {row.deviceId ? row.deviceId.slice(0, 12) : "-"}
           </Text>
@@ -150,65 +187,44 @@ export default function CheckinLogsTab() {
 
   return (
     <div className="space-y-4">
-      <Row gutter={[12, 12]}>
-        <Col xs={12} sm={8} md={4}>
-          <Card bordered={false} className={adminCardClasses}>
-            <Statistic title="今日签到" value={stats?.todayCount ?? 0} suffix="人" />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={5}>
-          <Card bordered={false} className={adminCardClasses}>
-            <Statistic title="近 7 天签到" value={stats?.recent7DaysCount ?? 0} suffix="人次" />
-          </Card>
-        </Col>
-        <Col xs={12} sm={8} md={5}>
-          <Card bordered={false} className={adminCardClasses}>
-            <Statistic title="累计签到" value={stats?.totalCheckins ?? 0} suffix="人次" />
-          </Card>
-        </Col>
-        <Col xs={12} sm={12} md={5}>
-          <Card bordered={false} className={adminCardClasses}>
-            <Statistic title="累计发放下载次数" value={stats?.totalExtraQuotaGranted ?? 0} suffix="次" />
-          </Card>
-        </Col>
-        <Col xs={12} sm={12} md={5}>
-          <Card bordered={false} className={adminCardClasses}>
-            <Statistic title="累计发放 VIP" value={stats?.totalVipDaysGranted ?? 0} suffix="天" />
-          </Card>
-        </Col>
-      </Row>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {metrics.map(({ label, value, unit }) => (
+          <div className="pisa-kpi-card" key={label}>
+            <span className="pisa-kpi-label">{label}</span>
+            <span className="pisa-kpi-value">
+              {value === undefined ? "—" : value.toLocaleString("zh-CN")}
+              {value !== undefined && <small className="ml-1 text-xs pisa-text-secondary">{unit}</small>}
+            </span>
+          </div>
+        ))}
+      </div>
+      {statsError && <Alert type="error" showIcon message={statsError} action={<Button size="small" onClick={() => void loadStats()}>重试统计</Button>} />}
 
-      <Card bordered={false} className={adminCardClasses}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <section className="pisa-panel">
+        <div className="pisa-panel-head"><h2 className="pisa-panel-title">签到记录</h2></div>
+        <div className="pisa-panel-body space-y-3">
+        <div className="pisa-toolbar !mb-0">
           <Space wrap size="small">
             <Input
               allowClear
               style={{ width: 240 }}
               placeholder="搜用户名 / 邮箱 / 用户ID / 设备ID"
               value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              onPressEnter={() => {
-                setPage(1);
-                setKeyword(keywordInput.trim());
-              }}
+              onChange={(e) => onFiltersChange({ ...filters, keywordInput: e.target.value })}
+              onPressEnter={submitSearch}
               prefix={<SearchOutlined className="text-slate-400" />}
             />
             <DatePicker
               allowClear
               placeholder="按签到日期筛选"
               value={day ? dayjs(day) : null}
-              onChange={(d) => {
-                setPage(1);
-                setDay(d ? d.format("YYYY-MM-DD") : "");
-              }}
+              onChange={(d) => onFiltersChange({ ...filters, page: 1, day: d ? d.format("YYYY-MM-DD") : "" })}
             />
             <Select
               style={{ width: 135 }}
               value={rewardType}
-              onChange={(v) => {
-                setPage(1);
-                setRewardType(v);
-              }}
+              aria-label="按奖励类型筛选"
+              onChange={(rewardType) => onFiltersChange({ ...filters, page: 1, rewardType })}
               options={[
                 { label: "全部奖励", value: "all" },
                 { label: "下载次数", value: "extra_quota" },
@@ -218,20 +234,18 @@ export default function CheckinLogsTab() {
             />
             <Button
               type="primary"
-              onClick={() => {
-                setPage(1);
-                setKeyword(keywordInput.trim());
-              }}
+              onClick={submitSearch}
             >
               查询
             </Button>
           </Space>
 
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadData()}>
-            刷新
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadLogs()}>
+            刷新记录
           </Button>
         </div>
 
+        {logError && <Alert type="error" showIcon message={logError} action={<Button size="small" onClick={() => void loadLogs()}>重试记录</Button>} />}
         <Table
           rowKey="id"
           size="middle"
@@ -246,13 +260,11 @@ export default function CheckinLogsTab() {
             total,
             showSizeChanger: true,
             showTotal: (t) => `共 ${t} 条签到记录`,
-            onChange: (nextPage, nextSize) => {
-              setPage(nextPage);
-              setPageSize(nextSize);
-            },
+            onChange: (page, pageSize) => onFiltersChange({ ...filters, page, pageSize }),
           }}
         />
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

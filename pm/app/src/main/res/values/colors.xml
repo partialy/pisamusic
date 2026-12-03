@@ -318,4 +318,30 @@
     <color name="lyric_match_frosted_btn_text">#FF0077FF</color>
     <color name="lyric_match_lyric_line_text">#FF2C323B</color>
     <color name="lyric_match_dot_inactive">#3D757E8A</color>
+
+    <!-- 歌曲评论区（对齐 comment-refactor.html 浅色体系） -->
+    <color name="comment_page_bg">#FEFEFE</color>
+    <color name="comment_surface_card">#F6F7F9</color>
+    <color name="comment_surface_voice">#F2F4F7</color>
+    <color name="comment_surface_voice_active">#EAF3FF</color>
+    <color name="comment_surface_transcript">#F8F9FB</color>
+    <color name="comment_border_hairline">#EFF0F3</color>
+    <color name="comment_border_thread">#DFE3EA</color>
+    <color name="comment_text_primary">#16181C</color>
+    <color name="comment_text_body">#22262E</color>
+    <color name="comment_text_secondary">#7C828A</color>
+    <color name="comment_text_tertiary">#9AA0A8</color>
+    <color name="comment_accent">#0077FF</color>
+    <color name="comment_accent_soft">#1A0077FF</color>
+    <color name="comment_op_badge_bg">#1A0077FF</color>
+    <color name="comment_op_badge_text">#0077FF</color>
+    <color name="comment_sticker_badge_bg">#EEF2F7</color>
+    <color name="comment_sticker_badge_text">#5A6472</color>
+    <color name="comment_avatar_placeholder_bg">#ECEFF4</color>
+
+    <!-- 锚点微动画卡片菜单（浅色） -->
+    <color name="pm_anchored_menu_surface">#FFFFFF</color>
+    <color name="pm_anchored_menu_stroke">#14000000</color>
+    <color name="pm_anchored_menu_selected_bg">#1A2196F3</color>
+    <color name="pm_anchored_menu_dot_inactive">#33000000</color>
 </resources>

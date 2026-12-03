@@ -11,7 +11,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetFeedbackDetailBinding
-import cn.partialy.pm.databinding.DialogImagePreviewBinding
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
 import cn.partialy.pm.model.FeedbackFormTypeOptionDto
@@ -163,24 +164,15 @@ object FeedbackDetailBottomSheet {
                     crossfade(true)
                 }
                 setOnClickListener {
-                    showImagePreviewDialog(activity, url)
+                    ImagePreviewDialog.show(
+                        context = activity,
+                        items = imageUrls.map { PreviewImageItem(it) },
+                        initialIndex = index,
+                        title = activity.getString(R.string.feedback_image_preview_title),
+                    )
                 }
             }
             container.addView(imageView)
         }
-    }
-
-    private fun showImagePreviewDialog(activity: Activity, imageUrl: String) {
-        val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val previewBinding = DialogImagePreviewBinding.inflate(LayoutInflater.from(activity))
-        dialog.setContentView(previewBinding.root)
-        previewBinding.dialogPreviewTitleText.setText(R.string.feedback_image_preview_title)
-        previewBinding.dialogPreviewImageView.load(imageUrl) {
-            crossfade(true)
-        }
-        previewBinding.dialogPreviewCloseButton.setOnClickListener { dialog.dismiss() }
-        previewBinding.dialogImagePreviewRoot.setOnClickListener { dialog.dismiss() }
-        dialog.show()
-        PmMessage.register(dialog)
     }
 }

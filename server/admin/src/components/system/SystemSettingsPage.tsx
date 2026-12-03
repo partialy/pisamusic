@@ -18,11 +18,13 @@ type Props<T> = {
   title: string;
   description: string;
   editor: SystemSettingsEditor<T>;
+  embedded?: boolean;
+  saveLabel?: string;
   onSave?: () => void;
   children: (draft: T) => ReactNode;
 };
 
-export default function SystemSettingsPage<T>({ title, description, editor, onSave, children }: Props<T>) {
+export default function SystemSettingsPage<T>({ title, description, editor, embedded = false, saveLabel = "保存配置", onSave, children }: Props<T>) {
   const { refreshCurrentPage } = useAdminLayout();
   const { draft, dirty, saving, loading, error, save } = editor;
   const ready = draft !== undefined;
@@ -32,7 +34,7 @@ export default function SystemSettingsPage<T>({ title, description, editor, onSa
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">{title}</h1>
+            {embedded ? <h2 className="pisa-panel-title">{title}</h2> : <h1 className="pisa-page-title">{title}</h1>}
             {dirty && <Tag color="warning">有未保存修改</Tag>}
           </div>
           <p className="pisa-page-desc">{description}</p>
@@ -43,7 +45,7 @@ export default function SystemSettingsPage<T>({ title, description, editor, onSa
           </Button>
           <Button type="primary" icon={<SaveOutlined />} loading={saving}
             disabled={!ready || !dirty || loading} onClick={onSave ?? (() => void save())}>
-            保存配置
+            {saveLabel}
           </Button>
         </div>
       </header>

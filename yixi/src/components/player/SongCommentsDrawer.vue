@@ -1,21 +1,32 @@
 <template>
   <aside class="comments-drawer" aria-label="查看评论" @keydown.esc.stop.prevent="emit('close')">
-    <header class="drawer-header">
-      <h2>查看评论</h2>
+    <header class="drawer-header" :class="{ scrolled }">
+      <div class="header-title-wrap">
+        <h2 class="header-title">查看评论</h2>
+        <div class="header-mini-song">
+          <img v-if="cover && !coverFailed" :src="cover" alt="" @error="coverFailed = true" />
+          <span>{{ miniSongTitle }}</span>
+        </div>
+      </div>
       <button ref="closeButton" class="close-button" type="button" aria-label="关闭评论" @click="emit('close')">
         <X :size="20" aria-hidden="true" />
       </button>
     </header>
     <div ref="scrollArea" class="scroll-area" @scroll.passive="handleScroll">
       <div ref="songBanner" class="song-banner">
-        <img v-if="cover && !coverFailed" :src="cover" alt="" @error="coverFailed = true" />
-        <div>
-          <strong><SongTitle :name="song.name" :song="song" /></strong>
-          <span>{{ song.singer }}</span>
+        <div class="song-card">
+          <img v-if="cover && !coverFailed" :src="cover" alt="" @error="coverFailed = true" />
+          <div class="song-meta">
+            <strong><SongTitle :name="song.name" :song="song" /></strong>
+            <span>{{ song.singer }}</span>
+          </div>
         </div>
       </div>
       <div class="sticky-sort">
-        <strong>{{ total === null ? '评论' : '评论（' + total.toLocaleString() + '）' }}</strong>
+        <div class="count-title">
+          <strong>评论</strong>
+          <span v-if="total !== null" class="count-num">{{ totalLabel }}</span>
+        </div>
         <div v-if="source === 'wy'" class="sort-options" aria-label="评论排序">
           <button v-for="item in sorts" :key="item.id" type="button" :aria-pressed="sort === item.id" @click="selectSort(item.id)">
             {{ item.label }}
@@ -23,20 +34,53 @@
         </div>
       </div>
       <div class="comment-list">
-        <SongCommentItem v-for="comment in main.items" :key="comment.id" :comment="comment" :voice-state="voice.statusFor(comment)" @voice="voice.toggle(comment)">
+        <SongCommentItem
+          v-for="comment in main.items"
+          :key="comment.id"
+          :comment="comment"
+          :voice-state="voice.statusFor(comment)"
+          :voice-elapsed-sec="voice.elapsedFor(comment)"
+          @voice="voice.toggle(comment)"
+        >
           <template v-if="comment.replyCount && (source === 'wy' || comment.specialId)">
-            <button v-if="!expanded.has(comment.id)" class="text-button" type="button" @click="toggleReplies(comment)">
-              展开 {{ comment.replyCount }} 条回复
-            </button>
-            <div v-else class="replies">
-              <SongCommentItem v-for="reply in replyFeeds.get(comment.id)?.items" :key="reply.id" :comment="reply" />
-              <p v-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status">暂无回复</p>
-              <div class="reply-actions">
-                <button v-if="replyFeeds.get(comment.id)?.hasMore" class="text-button" type="button"
-                  :disabled="replyFeeds.get(comment.id)?.loading" @click="loadReplies(comment)">
-                  {{ replyFeeds.get(comment.id)?.loading ? '加载中…' : replyFeeds.get(comment.id)?.error || '加载更多回复' }}
-                </button>
-                <button class="text-button" type="button" @click="toggleReplies(comment)">收起回复</button>
+            <div class="replies-slot">
+              <button v-if="!expanded.has(comment.id)" class="expand-trigger" type="button" @click="toggleReplies(comment)">
+                <span class="expand-lead-line" />
+                <span>展开 {{ comment.replyCount }} 条回复</span>
+                <ChevronDown :size="14" aria-hidden="true" />
+              </button>
+              <div v-else class="replies-box">
+                <SongCommentItem
+                  v-for="reply in replyFeeds.get(comment.id)?.items"
+                  :key="reply.id"
+                  :comment="reply"
+                  :parent-author="comment.author"
+                  :is-reply="true"
+                />
+                <p v-if="replyFeeds.get(comment.id)?.loading" class="status compact">加载中…</p>
+                <p v-else-if="replyFeeds.get(comment.id)?.error" class="status compact error" @click="loadReplies(comment)">
+                  {{ replyFeeds.get(comment.id)?.error }}
+                </p>
+                <p v-else-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status compact">
+                  暂无回复
+                </p>
+                <div class="reply-actions">
+                  <button
+                    v-if="replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.error"
+                    class="reply-action-btn"
+                    type="button"
+                    :disabled="replyFeeds.get(comment.id)?.loading"
+                    @click="loadReplies(comment)"
+                  >
+                    <span>展开更多回复</span>
+                    <ChevronDown :size="13" aria-hidden="true" />
+                  </button>
+                  <span v-else class="reply-count-hint">共 {{ comment.replyCount }} 条回复</span>
+                  <button class="reply-action-btn muted" type="button" @click="toggleReplies(comment)">
+                    <span>收起</span>
+                    <ChevronUp :size="13" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
           </template>
@@ -54,13 +98,14 @@
 <script setup lang="ts">
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { X } from "lucide-vue-next";
+import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";
 import { getSongCoverUrl } from "@/utils/songCoverUrl";
 import type { Song } from "@/types/song";
 import type { CommentSort, CommentSource, SongComment } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
 import { useCommentVoice } from "@/composables/useCommentVoice";
+import { formatCommentLikes } from "@/utils/commentFormatter";
 
 interface Feed {
   items: SongComment[];
@@ -84,6 +129,7 @@ const coverFailed = ref(false);
 const closeButton = ref<HTMLButtonElement>();
 const scrollArea = ref<HTMLDivElement>();
 const songBanner = ref<HTMLDivElement>();
+const scrolled = ref(false);
 const sort = ref<CommentSort>("recommend");
 const main = ref<Feed>(createFeed());
 const replyFeeds = reactive(new Map<string, Feed>());
@@ -94,8 +140,11 @@ const idPattern = /^[1-9][0-9]{0,18}$/;
 let songId = source === "wy" ? props.song.id : props.song.kgMixSongId ?? "";
 let revision = 0;
 
+const miniSongTitle = computed(() => [props.song.name, props.song.singer].filter(Boolean).join(" · "));
+const totalLabel = computed(() => (total.value === null ? "" : formatCommentLikes(total.value)));
+
 async function load(feed: Feed, parent?: SongComment) {
-  if (feed.loading || !feed.hasMore || unavailable.value) return;
+  if (feed.loading || (!feed.hasMore && !feed.error) || unavailable.value) return;
   const requestRevision = revision;
   feed.loading = true;
   feed.error = "";
@@ -158,8 +207,10 @@ function toggleReplies(comment: SongComment) {
 function handleScroll() {
   const area = scrollArea.value;
   if (!area) return;
+  const bannerHeight = songBanner.value?.offsetHeight ?? 0;
+  scrolled.value = area.scrollTop > Math.max(36, bannerHeight - 12);
   // 吸顶后裁掉滚到透明排序栏下方的列表内容。
-  const clippedTop = Math.max(0, area.scrollTop - (songBanner.value?.offsetHeight ?? 0));
+  const clippedTop = Math.max(0, area.scrollTop - bannerHeight);
   area.style.setProperty("--comment-list-clip", clippedTop + "px");
   if (!main.value.error && area.scrollHeight - area.scrollTop - area.clientHeight < 100) {
     void load(main.value);
@@ -176,10 +227,10 @@ onBeforeUnmount(() => { revision++; voice.release(); });
 <style scoped>
 .comments-drawer {
   --comment-text: #fff;
-  --comment-muted: rgb(255 255 255 / 84%);
-  --comment-divider: rgb(255 255 255 / 20%);
-  --comment-subtle: rgb(0 0 0 / 26%);
-  --comment-text-shadow: 0 1px 2px rgb(0 0 0 / 92%), 0 0 5px rgb(0 0 0 / 72%);
+  --comment-muted: rgb(255 255 255 / 78%);
+  --comment-divider: rgb(255 255 255 / 16%);
+  --comment-subtle: rgb(255 255 255 / 8%);
+  --comment-text-shadow: 0 1px 2px rgb(0 0 0 / 88%), 0 0 5px rgb(0 0 0 / 65%);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -189,8 +240,9 @@ onBeforeUnmount(() => { revision++; voice.release(); });
   scrollbar-color: rgb(255 255 255 / 32%) transparent;
   -webkit-app-region: no-drag;
 }
-.comments-drawer :deep(svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 82%)); }
-.drawer-header, .sticky-sort, .song-banner {
+.comments-drawer :deep(svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 72%)); }
+
+.drawer-header, .sticky-sort {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -198,7 +250,35 @@ onBeforeUnmount(() => { revision++; voice.release(); });
   padding: 10px 14px;
 }
 .drawer-header { border-bottom: 1px solid var(--comment-divider); }
-.drawer-header h2 { margin: 0; font-size: 17px; }
+.header-title-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+.header-title {
+  margin: 0;
+  font-size: 16px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.header-mini-song {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.header-mini-song img { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex: none; }
+.header-mini-song span { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drawer-header.scrolled .header-title { opacity: 0; transform: translateY(-6px); }
+.drawer-header.scrolled .header-mini-song { opacity: 1; transform: translateY(0); }
+
 .close-button, .sort-options button, .text-button {
   border: 0;
   background: transparent;
@@ -207,34 +287,107 @@ onBeforeUnmount(() => { revision++; voice.release(); });
   font: inherit;
   text-shadow: inherit;
 }
-.close-button { width: 30px; height: 30px; display: grid; place-items: center; }
+.close-button { width: 30px; height: 30px; display: grid; place-items: center; flex: none; }
 .close-button:hover, .sort-options button:hover, .text-button:hover { color: var(--comment-text); }
 .scroll-area { overflow: auto; min-height: 0; overscroll-behavior: contain; }
-.song-banner { justify-content: flex-start; min-height: 62px; }
-.song-banner img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
-.song-banner div { min-width: 0; display: grid; gap: 2px; }
-.song-banner strong, .song-banner span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-.song-banner span { color: var(--comment-muted); }
+
+.song-banner { padding: 10px 14px 6px; }
+.song-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--comment-subtle);
+}
+.song-card img { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; flex: none; }
+.song-meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.song-meta strong, .song-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-meta strong { font-size: 13.5px; }
+.song-meta span { font-size: 12px; color: var(--comment-muted); }
+
 .sticky-sort {
   position: sticky;
   z-index: 1;
   top: 0;
-  border-block: 1px solid var(--comment-divider);
-  font-size: 13px;
+  border-bottom: 1px solid var(--comment-divider);
+  font-size: 13.5px;
 }
-.sort-options { display: flex; flex: none; }
-.sort-options button { padding: 4px; }
-.sort-options button[aria-pressed="true"] { color: var(--comment-text); font-weight: 700; }
+.count-title { display: flex; align-items: baseline; gap: 6px; }
+.count-num { font-size: 12px; color: var(--comment-muted); font-variant-numeric: tabular-nums; }
+.sort-options { display: flex; flex: none; gap: 4px; }
+.sort-options button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.sort-options button[aria-pressed="true"] {
+  color: #7dd3fc;
+  background: rgb(56 189 248 / 20%);
+  font-weight: 600;
+  text-shadow: none;
+}
+
 .comment-list {
   clip-path: inset(var(--comment-list-clip, 0px) 0 0);
-  padding: 0 14px 12px;
+  padding: 0 14px 14px;
 }
 .comment-list > .comment-item + .comment-item { border-top: 1px solid var(--comment-divider); }
-.text-button { padding: 8px 0; font-size: 12px; }
+
+.replies-slot { margin-top: 8px; }
+.expand-trigger {
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--comment-muted);
+  cursor: pointer;
+  text-shadow: inherit;
+}
+.expand-trigger:hover { color: #7dd3fc; }
+.expand-lead-line { width: 14px; height: 1.5px; border-radius: 999px; background: rgb(255 255 255 / 35%); }
+
+.replies-box {
+  border-radius: 12px;
+  background: rgb(255 255 255 / 7%);
+  padding: 8px 11px 5px;
+}
+.reply-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0 3px;
+  margin-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+.reply-action-btn {
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 2px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #7dd3fc;
+  cursor: pointer;
+  text-shadow: inherit;
+}
+.reply-action-btn.muted { color: var(--comment-muted); font-weight: 500; }
+.reply-action-btn:disabled { opacity: 0.65; cursor: default; }
+.reply-count-hint { font-size: 11px; color: var(--comment-muted); opacity: 0.8; }
+
+.text-button { padding: 10px 0; font-size: 12.5px; }
 .text-button:disabled { cursor: default; opacity: 0.7; }
-.replies { border-inline-start: 1px solid var(--comment-divider); margin-top: 6px; padding-inline-start: 8px; }
-.reply-actions { display: flex; flex-wrap: wrap; column-gap: 12px; }
-.replies :deep(.avatar) { width: 24px; height: 24px; }
 .load-more { width: 100%; }
 .status { color: var(--comment-muted); text-align: center; margin: 12px 0; font-size: 13px; }
+.status.compact { margin: 6px 0; font-size: 12px; }
+.status.error { color: #7dd3fc; cursor: pointer; }
 </style>

@@ -1,3 +1,5 @@
+import { LEGACY_ADMIN_PAGE_TABS, legacyRuntimeConfigTarget } from "./adminPageTabs";
+
 export type AdminRouteKey =
   | "dashboard"
   | "apiDocs"
@@ -31,6 +33,7 @@ export type AdminRouteKey =
   | "songDownloads"
   | "feedback"
   | "faultReports"
+  | "systemBasics"
   | "systemAvailability"
   | "systemEmail"
   | "systemBootstrap"
@@ -43,6 +46,9 @@ export type AdminRouteKey =
   | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
+  | "authConfig"
+  | "websiteRateLimit"
+  | "systemSync"
   | "systemStorage"
   | "databaseMigration";
 
@@ -65,8 +71,7 @@ export type AdminSubGroupKey =
   | "analytics_download"
   | "analytics_feedback"
   | "system_app"
-  | "system_gateway"
-  | "system_runtime";
+  | "system_gateway";
 
 export type AdminRouteItem = {
   key: AdminRouteKey;
@@ -99,8 +104,7 @@ export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   analytics_download: "下载与使用",
   analytics_feedback: "反馈与故障",
   system_app: "应用基础",
-  system_gateway: "网关与安全",
-  system_runtime: "运行与数据",
+  system_gateway: "安全配置",
 };
 
 export const ADMIN_GROUP_KEYS: AdminRouteGroupKey[] = [
@@ -124,13 +128,13 @@ export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
   "analytics_feedback",
   "system_app",
   "system_gateway",
-  "system_runtime",
 ];
 
 export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
+  { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
 
   {
@@ -181,16 +185,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
-    hideGlobalActions: true,
-  },
-  {
-    key: "downloadPermissions",
-    path: "/download-permissions",
-    title: "下载权限",
-    groupKey: "account_group",
-    subGroupKey: "account_permission",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_permission,
     hideGlobalActions: true,
   },
   {
@@ -306,15 +300,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
-  },
-  {
-    key: "appShare",
-    path: "/app-share",
-    title: "App分享",
-    groupKey: "operation_group",
-    subGroupKey: "operation_publish",
-    groupTitle: GROUP_TITLE_MAP.operation_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
     hideGlobalActions: true,
   },
   {
@@ -330,7 +315,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "businessPages",
     path: "/business-pages",
-    title: "业务页面",
+    title: "H5配置",
     groupKey: "operation_group",
     subGroupKey: "operation_display",
     groupTitle: GROUP_TITLE_MAP.operation_group,
@@ -379,16 +364,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "songDownloads",
-    path: "/song-downloads",
-    title: "歌曲下载",
-    groupKey: "analytics_group",
-    subGroupKey: "analytics_download",
-    groupTitle: GROUP_TITLE_MAP.analytics_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.analytics_download,
-    hideGlobalActions: true,
-  },
-  {
     key: "feedback",
     path: "/feedback",
     title: "反馈管理",
@@ -396,6 +371,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "analytics_feedback",
     groupTitle: GROUP_TITLE_MAP.analytics_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.analytics_feedback,
+    hideGlobalActions: true,
   },
   {
     key: "faultReports",
@@ -405,12 +381,13 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "analytics_feedback",
     groupTitle: GROUP_TITLE_MAP.analytics_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.analytics_feedback,
+    hideGlobalActions: true,
   },
 
   {
-    key: "systemAvailability",
-    path: "/system/availability",
-    title: "应用可用性",
+    key: "systemBasics",
+    path: "/system/basic",
+    title: "基础配置",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -418,9 +395,9 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "systemEmail",
-    path: "/system/email",
-    title: "邮件服务",
+    key: "systemStorage",
+    path: "/system/storage",
+    title: "对象存储",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -428,9 +405,9 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "systemBootstrap",
-    path: "/system/bootstrap",
-    title: "启动与更新",
+    key: "databaseMigration",
+    path: "/database-migration",
+    title: "数据迁移",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -438,19 +415,9 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "systemFeedbackForm",
-    path: "/system/feedback-form",
-    title: "反馈表单配置",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-    hideGlobalActions: true,
-  },
-  {
-    key: "systemDiscover",
-    path: "/system/discover",
-    title: "发现页配置",
+    key: "dynamicConfig",
+    path: "/dynamic-configs",
+    title: "动态配置",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -468,9 +435,19 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "h5ApiProxy",
-    path: "/system/h5-api-proxy",
-    title: "H5 请求代理",
+    key: "authConfig",
+    path: "/system/auth",
+    title: "认证配置",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
+    key: "websiteRateLimit",
+    path: "/system/website-rate-limit",
+    title: "官网限流",
     groupKey: "system_group",
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -487,69 +464,13 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
     hideGlobalActions: true,
   },
-  {
-    key: "decryptTool",
-    path: "/decrypt-tool",
-    title: "加密解密工具",
-    groupKey: "system_group",
-    subGroupKey: "system_gateway",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
-    hideGlobalActions: true,
-  },
-  {
-    key: "scheduledTasks",
-    path: "/scheduled-tasks",
-    title: "定时任务",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-  },
-  {
-    key: "dynamicConfig",
-    path: "/dynamic-configs",
-    title: "动态配置",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-    hideGlobalActions: true,
-  },
-  {
-    key: "runtimeConfig",
-    path: "/runtime-config",
-    title: "运行策略",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-  },
-  {
-    key: "systemStorage",
-    path: "/system/storage",
-    title: "对象存储",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-    hideGlobalActions: true,
-  },
-  {
-    key: "databaseMigration",
-    path: "/database-migration",
-    title: "数据迁移",
-    groupKey: "system_group",
-    subGroupKey: "system_runtime",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_runtime,
-    hideGlobalActions: true,
-  },
 ];
 
-export function findAdminRouteByPath(pathname: string): AdminRouteItem | undefined {
+export function findAdminRouteByPath(pathname: string, search = pathname.includes("?") ? pathname.slice(pathname.indexOf("?")) : ""): AdminRouteItem | undefined {
   const cleanPath = pathname.split("?")[0].replace(/\/$/, "");
-  return ADMIN_ROUTES.find((r) => r.path === cleanPath || (cleanPath === "" && r.path === "/dashboard"));
+  if (cleanPath === "/runtime-config") return findAdminRouteByKey(legacyRuntimeConfigTarget(search).key);
+  const legacy = LEGACY_ADMIN_PAGE_TABS.find(item => item.path === cleanPath);
+  return ADMIN_ROUTES.find((r) => r.path === cleanPath || r.key === legacy?.parent || (cleanPath === "" && r.path === "/dashboard"));
 }
 
 export function findAdminRouteByKey(key: string): AdminRouteItem | undefined {

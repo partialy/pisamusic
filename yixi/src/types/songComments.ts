@@ -14,6 +14,7 @@ export interface SongComment {
   likes: number;
   replyCount: number;
   specialId: string;
+  replyTo?: string | null;
   images?: CommentImage[] | null;
   audioUrl?: string | null;
   durationMs?: number | null;

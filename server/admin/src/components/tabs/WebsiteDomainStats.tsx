@@ -6,10 +6,10 @@ import type { WebsiteAnalyticsData } from "../../types/websiteAnalytics";
 import DashboardMetricCard from "../dashboard/DashboardMetricCard";
 import DashboardTrendCard from "../dashboard/DashboardTrendCard";
 
-type Props = { domain?: string; themeColor: string; refreshKey: number };
+type Days = WebsiteAnalyticsData["days"];
+type Props = { domain?: string; themeColor: string; refreshKey: number; days: Days; onDaysChange: (days: Days) => void };
 
-export default function WebsiteDomainStats({ domain, themeColor, refreshKey }: Props) {
-  const [days, setDays] = useState<7 | 30 | 90>(30);
+export default function WebsiteDomainStats({ domain, themeColor, refreshKey, days, onDaysChange }: Props) {
   const [data, setData] = useState<WebsiteAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,16 +33,25 @@ export default function WebsiteDomainStats({ domain, themeColor, refreshKey }: P
   const summary = data?.summary;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          aria-label="统计时间范围"
-          options={[{ label: "近 7 天", value: 7 }, { label: "近 30 天", value: 30 }, { label: "近 90 天", value: 90 }]}
-          value={days}
-          onChange={(value) => setDays(value as 7 | 30 | 90)}
-        />
-        <Typography.Text type="secondary">北京时间 · {data ? `${data.startDay} 至 ${data.endDay}` : "加载中"}</Typography.Text>
-      </div>
-      <Alert type="info" showIcon message="累计日 UV 按各域名每日访客数相加，同一人跨域或跨天可能重复计算；下载触发次数不代表安装成功。" />
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <div>
+            <h2 className="pisa-panel-title">流量概览</h2>
+            <p className="pisa-page-desc">累计日 UV 按域名逐日相加，跨域或跨天会重复计数。下载按安装包跳转计数。</p>
+          </div>
+          <Segmented<Days>
+            aria-label="统计时间范围"
+            options={[{ label: "近 7 天", value: 7 }, { label: "近 30 天", value: 30 }, { label: "近 90 天", value: 90 }]}
+            value={days}
+            onChange={onDaysChange}
+          />
+        </div>
+        {(data || loading) && <div className="pisa-panel-body">
+          <Typography.Text type="secondary">
+            {data ? `北京时间 ${data.startDay} 至 ${data.endDay}` : "正在加载域名统计…"}
+          </Typography.Text>
+        </div>}
+      </section>
       {error ? <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : null}
       {loading ? <div className="flex justify-center py-16"><Spin aria-label="正在加载域名统计" /></div> : null}
       {summary && data ? <>
@@ -65,8 +74,9 @@ export default function WebsiteDomainStats({ domain, themeColor, refreshKey }: P
             <Line name="下载触发" dataKey="downloads" stroke="#22c55e" dot={false} isAnimationActive={false} />
           </LineChart>
         </DashboardTrendCard> : <Empty description="暂无趋势数据" />}
-        <div>
-          <Typography.Title level={5}>域名排行与占比</Typography.Title>
+        <section className="pisa-panel">
+          <div className="pisa-panel-head"><h2 className="pisa-panel-title">域名排行与占比</h2></div>
+          <div className="pisa-panel-body">
           <Table rowKey="domain" size="small" bordered dataSource={data.domains} scroll={{ x: 850 }} pagination={{ size: "small", pageSize: 10, showSizeChanger: false, showTotal: t => `共 ${t} 个域名` }} columns={[
             { title: "域名", dataIndex: "domain", ellipsis: true, render: (value: string) => value || "未知域名" },
             { title: "累计日 UV", dataIndex: "uv", align: "right", sorter: (a, b) => a.uv - b.uv, defaultSortOrder: "descend" },
@@ -78,14 +88,17 @@ export default function WebsiteDomainStats({ domain, themeColor, refreshKey }: P
             { title: "下载触发", dataIndex: "downloads", align: "right" },
             { title: "下载占比", key: "downloadShare", align: "right", render: (_, row) => `${summary.downloads ? (row.downloads * 100 / summary.downloads).toFixed(1) : "0.0"}%` },
           ]} />
-        </div>
-        <div>
-          <Typography.Title level={5}>页面 PV 排行</Typography.Title>
+          </div>
+        </section>
+        <section className="pisa-panel">
+          <div className="pisa-panel-head"><h2 className="pisa-panel-title">页面 PV 排行</h2></div>
+          <div className="pisa-panel-body">
           <Table rowKey="path" size="small" bordered dataSource={data.topPages} pagination={{ size: "small", pageSize: 10, showSizeChanger: false, showTotal: t => `共 ${t} 个页面` }} columns={[
             { title: "页面路径", dataIndex: "path", ellipsis: true },
             { title: "PV", dataIndex: "pv", align: "right", width: 120 },
           ]} />
-        </div>
+          </div>
+        </section>
       </> : null}
     </div>
   );

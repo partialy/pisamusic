@@ -9,6 +9,8 @@ import {
   Modal,
   Radio,
   Spin,
+  Steps,
+  Descriptions,
   Switch,
   Tag,
   Typography,
@@ -43,11 +45,16 @@ const { TextArea } = Input;
 type Props = {
   draft: UpdateFormDraft;
   isNew: boolean;
-  themeColor: string;
-  stagedAndroidFile: File | null;
+  isCurrent: boolean;
+  step: 0 | 1;
+  stagedAndroidFile?: File | null;
   stagedDesktopFiles: DesktopStagedFiles;
   existingDesktopAssets: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
   loadingExistingAssets: boolean;
+  readingVersion: boolean;
+  assetsError?: string;
+  onRetryAssets: () => void;
+  onBack: () => void;
   onClose: () => void;
   onChange: (next: UpdateFormDraft) => void;
   onPlatformChange: (platform: "android" | "desktop") => void;
@@ -60,11 +67,16 @@ type Props = {
 export default function UpdateModal({
   draft,
   isNew,
-  themeColor: _,
+  isCurrent,
+  step,
   stagedAndroidFile,
   stagedDesktopFiles,
   existingDesktopAssets,
   loadingExistingAssets,
+  readingVersion,
+  assetsError,
+  onRetryAssets,
+  onBack,
   onClose,
   onChange,
   onPlatformChange,
@@ -101,11 +113,17 @@ export default function UpdateModal({
       }
       width={MODAL_WIDTH.lg}
       onCancel={onClose}
-      onOk={onSubmit}
-      okText={isNew ? "保存并后台发布" : "保存并后台更新"}
-      cancelText="取消"
+      footer={[
+        <Button key="cancel" onClick={onClose}>取消</Button>,
+        ...(step === 1 ? [<Button key="back" onClick={onBack}>上一步</Button>] : []),
+        <Button key="next" type="primary" disabled={loadingExistingAssets || readingVersion || Boolean(assetsError)} onClick={onSubmit}>
+          {step === 0 ? "下一步：确认发布" : isNew ? "加入发布队列" : "加入更新队列"}
+        </Button>,
+      ]}
       destroyOnClose
     >
+      <Steps size="small" current={step} items={[{ title: "填写版本与文件" }, { title: "核对并提交" }]} className="!mb-5" />
+      {step === 0 ? (
       <Form layout="vertical" component={false}>
         <div className={MODAL_BODY_SCROLL_CLASS}>
           <Form.Item label="发布平台" className="!mb-0">
@@ -134,8 +152,8 @@ export default function UpdateModal({
             <Form.Item
               label={
                 <span>
-                  版本号 (Version)
-                  <span className="ml-1.5 font-normal text-xs text-slate-400">
+                  版本号
+                  <span className="ml-1.5 font-normal text-xs pisa-text-secondary">
                     已自动递增，可手动矫正
                   </span>
                 </span>
@@ -151,7 +169,7 @@ export default function UpdateModal({
               />
             </Form.Item>
 
-            <Form.Item label="发布时间 (Time)" className="!mb-0">
+            <Form.Item label="发布时间" className="!mb-0">
               <DatePicker
                 showTime={{ format: "HH:mm" }}
                 format="YYYY-MM-DD HH:mm"
@@ -191,9 +209,9 @@ export default function UpdateModal({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex items-center justify-between rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
               <div>
-                <Text strong className="text-xs text-slate-800">
+                <Text strong className="text-xs pisa-text-primary">
                   强制更新
                 </Text>
                 <Text type="secondary" className="block text-[11px]">
@@ -206,9 +224,9 @@ export default function UpdateModal({
               />
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex items-center justify-between rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
               <div>
-                <Text strong className="text-xs text-slate-800">
+                <Text strong className="text-xs pisa-text-primary">
                   开放下载
                 </Text>
                 <Text type="secondary" className="block text-[11px]">
@@ -217,6 +235,7 @@ export default function UpdateModal({
               </div>
               <Switch
                 checked={draft.available}
+                disabled={!isDesktop}
                 onChange={(val) =>
                   onChange({
                     ...draft,
@@ -227,10 +246,10 @@ export default function UpdateModal({
             </div>
           </div>
 
-          <Card size="small" className="bg-slate-50/80 border-slate-200 rounded-xl">
+          <Card size="small" className="pisa-panel">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <Text strong className="text-sm text-slate-800">
+                <Text strong className="text-sm pisa-text-primary">
                   选择发布文件（支持多选，保存后后台上传）
                 </Text>
                 <Text type="secondary" className="block text-xs mt-0.5">
@@ -266,15 +285,15 @@ export default function UpdateModal({
             {!isDesktop && (
               <div className="mt-3">
                 {stagedAndroidFile ? (
-                  <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3 py-2 text-xs">
                     <div className="min-w-0 flex items-center gap-2">
                       <Tag color="blue" className="!mr-0">
                         待后台上传
                       </Tag>
-                      <span className="truncate font-medium text-slate-800">
+                      <span className="truncate font-medium pisa-text-primary">
                         {stagedAndroidFile.name}
                       </span>
-                      <span className="shrink-0 font-mono text-slate-500">
+                      <span className="shrink-0 font-mono pisa-text-secondary">
                         {formatReleaseFileSize(stagedAndroidFile.size)}
                       </span>
                     </div>
@@ -290,7 +309,7 @@ export default function UpdateModal({
                   </div>
                 ) : draft.releaseFileId ? (
                   <Tag color="success" className="mt-1">
-                    已关联当前七牛安装包资产（不重选将沿用原包）
+                    已关联安装包资产（不重选将沿用原包）
                   </Tag>
                 ) : (
                   <Text type="secondary" className="text-xs">
@@ -302,8 +321,10 @@ export default function UpdateModal({
 
             {isDesktop && (
               <div className="mt-3 space-y-2.5">
+                {assetsError && <Alert type="error" showIcon message={assetsError} action={<Button size="small" onClick={onRetryAssets}>重试</Button>} />}
+                {readingVersion && <div className="flex items-center gap-2"><Spin size="small" />正在读取 latest.yml 版本号</div>}
                 {loadingExistingAssets && (
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-2 text-xs pisa-text-secondary">
                     <Spin size="small" />
                     <span>正在读取该版本已上传的 PC 更新文件...</span>
                   </div>
@@ -319,15 +340,15 @@ export default function UpdateModal({
                         key={slot.type}
                         className={`flex flex-col justify-between rounded-lg border p-2.5 text-xs ${
                           staged
-                            ? "border-blue-300 bg-blue-50/60"
+                            ? "border-blue-500"
                             : hasExisting
-                            ? "border-emerald-300 bg-emerald-50/60"
-                            : "border-red-200 bg-red-50/40"
+                            ? "border-emerald-500"
+                            : "border-red-400"
                         }`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-1 mb-1">
-                            <Text strong className="text-xs text-slate-800">
+                            <Text strong className="text-xs pisa-text-primary">
                               {slot.label}
                             </Text>
                             {staged ? (
@@ -352,7 +373,7 @@ export default function UpdateModal({
                               </Tag>
                             )}
                           </div>
-                          <p className="truncate text-[11px] text-slate-600 mb-0">
+                          <p className="truncate text-[11px] pisa-text-secondary mb-0">
                             {staged
                               ? `${staged.name} (${formatReleaseFileSize(staged.size)})`
                               : hasExisting
@@ -378,7 +399,7 @@ export default function UpdateModal({
                   })}
                 </div>
 
-                {missingDesktopSlots.length > 0 && (
+                {!loadingExistingAssets && !assetsError && missingDesktopSlots.length > 0 && (
                   <Alert
                     type="warning"
                     showIcon
@@ -390,7 +411,7 @@ export default function UpdateModal({
             )}
           </Card>
 
-          <Form.Item label="直接下载地址 (Download URL)" className="!mb-0">
+          <Form.Item label="直接下载地址" className="!mb-0">
             <Input
               value={draft.downloadUrl}
               onChange={(e) =>
@@ -402,14 +423,14 @@ export default function UpdateModal({
               }
               placeholder={
                 isDesktop
-                  ? "选择安装包保存后由七牛自动生成，或手动输入直链"
+                  ? "上传后自动生成，或手动输入直链"
                   : "选择 APK 保存后自动生成，或手动输入 APK 直链地址"
               }
               className="font-mono text-xs"
             />
           </Form.Item>
 
-          <Form.Item label="官网引导地址 (Official URL)" required className="!mb-0">
+          <Form.Item label="官网引导地址" required className="!mb-0">
             <Input
               value={draft.officialUrl}
               onChange={(e) =>
@@ -419,7 +440,7 @@ export default function UpdateModal({
             />
           </Form.Item>
 
-          <Form.Item label="更新日志内容 (换行或分号分隔)" required className="!mb-0">
+          <Form.Item label="更新日志内容（换行或分号分隔）" required className="!mb-0">
             <TextArea
               rows={3}
               value={draft.updateContent}
@@ -432,6 +453,25 @@ export default function UpdateModal({
           </Form.Item>
         </div>
       </Form>
+      ) : (
+        <div className={MODAL_BODY_SCROLL_CLASS}>
+          <Alert showIcon type={isNew || isCurrent ? "warning" : "info"} message={isNew || isCurrent ? "发布完成后将影响当前客户端更新配置" : "将更新此历史版本"} description="确认后任务进入全局后台队列，切换页面不会中断。实际上传供应商由对象存储配置决定。" />
+          <Descriptions bordered size="small" column={1} className="mt-3" items={[
+            { key: "platform", label: "平台", children: draft.platformLabel },
+            { key: "version", label: "版本号", children: draft.version },
+            { key: "time", label: "发布时间", children: draft.updateTime },
+            { key: "mode", label: "更新模式", children: draft.forceUpdate ? "强制更新" : "普通更新" },
+            { key: "available", label: "开放下载", children: draft.available ? "是" : "否" },
+            { key: "size", label: "安装包大小", children: draft.fileSizeText || "未填写" },
+            { key: "files", label: "发布文件", children: isDesktop ? (
+              <div className="space-y-1">{DESKTOP_REQUIRED_SLOTS.map(slot => <div key={slot.type} className="break-all">{slot.label}：{stagedDesktopFiles[slot.type]?.name || existingDesktopAssets[slot.type]?.fileName || "未配置"}</div>)}</div>
+            ) : (stagedAndroidFile?.name || (draft.releaseFileId ? "沿用已关联安装包" : draft.downloadUrl || "未配置")) },
+            { key: "url", label: "直接下载地址", children: <span className="break-all">{draft.downloadUrl || "上传后自动生成"}</span> },
+            { key: "official", label: "官网地址", children: <span className="break-all">{draft.officialUrl}</span> },
+            { key: "content", label: "更新日志", children: <span className="whitespace-pre-wrap break-all">{draft.updateContent}</span> },
+          ]} />
+        </div>
+      )}
     </Modal>
   );
 }

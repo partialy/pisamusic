@@ -38,7 +38,7 @@ function formatPhaseText(task: ReleasePublishTaskItem): string {
     case "waiting":
       return "排队等待执行...";
     case "uploading":
-      return `正在直传安装包到七牛云 (${task.overallPercent}%)...`;
+      return `正在上传发布文件 (${task.overallPercent}%)...`;
     case "activating":
       return "正在校验并启用 PC 自动更新资产...";
     case "publishing":
@@ -123,16 +123,16 @@ export default function ReleasePublishQueueModal() {
           message="关闭此窗口或切换管理菜单不会中断版本上传，上传完成后将自动执行激活与发布（切勿刷新或关闭浏览器标签页）。"
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              总任务：<strong className="font-mono text-slate-800">{stats.total}</strong>
+              总任务：<strong className="font-mono pisa-text-primary">{stats.total}</strong>
             </span>
             <span>
               进行中：<strong className="font-mono text-blue-600">{stats.running}</strong>
             </span>
             <span>
-              排队中：<strong className="font-mono text-slate-600">{stats.queued}</strong>
+              排队中：<strong className="font-mono pisa-text-secondary">{stats.queued}</strong>
             </span>
             <span>
               已完成：<strong className="font-mono text-emerald-600">{stats.completed}</strong>
@@ -154,11 +154,11 @@ export default function ReleasePublishQueueModal() {
         {tasks.length === 0 ? (
           <Empty description="当前暂无后台发布任务" className="py-12" />
         ) : (
-          <div className="max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-200/70 bg-white">
+          <div className="max-h-[60vh] overflow-y-auto rounded-md border border-[var(--pisa-page-line)] divide-y divide-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)]">
             {tasks.map((task) => {
               const isDesktop = task.draft.platform === "desktop";
               return (
-                <div key={task.id} className="p-4 space-y-2.5 hover:bg-slate-50/60 transition-colors">
+                <div key={task.id} className="p-4 space-y-2.5 hover:bg-[var(--pisa-page-hover)] transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Tag
@@ -168,7 +168,7 @@ export default function ReleasePublishQueueModal() {
                       >
                         {isDesktop ? "PC 版" : "Android"}
                       </Tag>
-                      <Text strong className="font-mono text-sm text-slate-800">
+                      <Text strong className="font-mono text-sm pisa-text-primary">
                         {task.draft.version}
                       </Text>
                       <Tag className="!mr-0 text-[11px]">
@@ -213,12 +213,12 @@ export default function ReleasePublishQueueModal() {
                             ? "text-red-600 font-medium"
                             : task.state === "completed"
                             ? "text-emerald-600 font-medium"
-                            : "text-slate-600"
+                            : "pisa-text-secondary"
                         }
                       >
                         {formatPhaseText(task)}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] pisa-text-secondary">
                         {task.overallPercent}%
                       </span>
                     </div>
@@ -238,15 +238,15 @@ export default function ReleasePublishQueueModal() {
 
                   {/* 子文件进度明细 */}
                   {!isDesktop && task.androidFile && (
-                    <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2 text-[11px]">
+                    <div className="rounded-md bg-[var(--pisa-page-subtle)] border border-[var(--pisa-page-line)] px-3 py-2 text-[11px]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-slate-700">
+                        <span className="truncate pisa-text-primary">
                           安装包：{task.androidFile.name}（
                           {formatReleaseFileSize(task.androidFile.size)}）
                         </span>
-                        <span className="font-mono text-slate-500 shrink-0">
+                        <span className="font-mono pisa-text-secondary shrink-0">
                           {task.uploadedAndroidFile
-                            ? "已登记"
+                            ? `已登记（${task.uploadedAndroidFile.provider === "r2" ? "R2" : "七牛"}）`
                             : `${task.fileProgress.package ?? 0}%`}
                         </span>
                       </div>
@@ -263,21 +263,21 @@ export default function ReleasePublishQueueModal() {
                         return (
                           <div
                             key={slot.type}
-                            className="rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-2 text-[11px]"
+                            className="rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-2.5 py-2 text-[11px]"
                           >
-                            <div className="flex items-center justify-between gap-1 font-semibold text-slate-700">
+                            <div className="flex items-center justify-between gap-1 font-semibold pisa-text-primary">
                               <span>{slot.label}</span>
-                              <span className="font-mono text-slate-500">
+                              <span className="font-mono pisa-text-secondary">
                                 {file
                                   ? uploaded
-                                    ? "已完成"
+                                    ? `已完成（${uploaded.provider === "r2" ? "R2" : "七牛"}）`
                                     : `${pct}%`
                                   : existing
                                   ? "沿用原文件"
                                   : "-"}
                               </span>
                             </div>
-                            <div className="truncate text-slate-500 mt-0.5">
+                            <div className="truncate pisa-text-secondary mt-0.5">
                               {file ? file.name : existing?.fileName || "未变更"}
                             </div>
                             {file && (

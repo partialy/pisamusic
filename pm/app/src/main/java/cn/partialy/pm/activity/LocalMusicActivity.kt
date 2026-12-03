@@ -11,14 +11,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -42,6 +37,9 @@ import cn.partialy.pm.ui.local.LocalFragmentStateAdapter
 import cn.partialy.pm.ui.local.viewModels.DownloadedMusicViewModel
 import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.download.task.DownloadedMusicCatalog
 import cn.partialy.pm.utils.LocalSongProvider
 import com.google.android.material.color.MaterialColors
@@ -62,7 +60,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private val localSongs = mutableListOf<SongInfo>()
     private val downloadedSongs = mutableListOf<SongInfo>()
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
-    private var localMenuPopup: PopupWindow? = null
+    private var localMenuPopup: PmAnchoredPopupHandle? = null
     private val batchLongPressGuard = BatchLongPressGuard()
     private var musicLoadJob: Job? = null
 
@@ -240,75 +238,37 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun showLocalMenu() {
-        localMenuPopup?.dismiss()
-        val content = LayoutInflater.from(this).inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-        addLocalMenuRow(
-            container = container,
-            iconRes = R.drawable.ic_scan_radio_24,
-            text = getString(R.string.local_music_import_songs),
-        ) {
-            localMenuPopup?.dismiss()
-            importSongsLauncher.launch(arrayOf("audio/*"))
-        }
-        addLocalMenuRow(
-            container = container,
-            iconRes = R.drawable.ic_scan_qrcode_24,
-            text = getString(R.string.local_music_scan_songs),
-        ) {
-            localMenuPopup?.dismiss()
-            openScanLocalMusic()
-        }
-        addLocalMenuRow(
-            container = container,
-            iconRes = R.drawable.ic_edit_24,
-            text = getString(if (binding.viewPager.currentItem == TAB_LOCAL) R.string.local_music_edit_list else R.string.download_management_title),
-        ) {
-            localMenuPopup?.dismiss()
-            if (binding.viewPager.currentItem == TAB_LOCAL) openEditLocalMusic()
-            else DownloadManagementActivity.start(this)
-        }
-
-        val width = (resources.displayMetrics.density * 120).toInt()
-        localMenuPopup = PopupWindow(
-            content,
-            width,
-            RecyclerView.LayoutParams.WRAP_CONTENT,
-            true,
-        ).apply {
-            isOutsideTouchable = true
-            elevation = resources.displayMetrics.density * 8f
-        }
-        localMenuPopup?.showAsDropDown(
-            binding.localMoreButton,
-            0,
-            (resources.displayMetrics.density * 6).toInt(),
-            Gravity.END,
+        val items = listOf(
+            PmAnchoredMenuItem(
+                title = getString(R.string.local_music_import_songs),
+                iconRes = R.drawable.ic_scan_radio_24,
+            ) {
+                importSongsLauncher.launch(arrayOf("audio/*"))
+            },
+            PmAnchoredMenuItem(
+                title = getString(R.string.local_music_scan_songs),
+                iconRes = R.drawable.ic_scan_qrcode_24,
+            ) {
+                openScanLocalMusic()
+            },
+            PmAnchoredMenuItem(
+                title = getString(
+                    if (binding.viewPager.currentItem == TAB_LOCAL) {
+                        R.string.local_music_edit_list
+                    } else {
+                        R.string.download_management_title
+                    },
+                ),
+                iconRes = R.drawable.ic_edit_24,
+            ) {
+                if (binding.viewPager.currentItem == TAB_LOCAL) {
+                    openEditLocalMusic()
+                } else {
+                    DownloadManagementActivity.start(this)
+                }
+            },
         )
-    }
-
-    private fun addLocalMenuRow(
-        container: LinearLayout,
-        iconRes: Int,
-        text: CharSequence,
-        onClick: () -> Unit,
-    ) {
-        val row = LayoutInflater.from(this).inflate(R.layout.item_compact_action_menu_row, container, false)
-        val color = MaterialColors.getColor(
-            container,
-            com.google.android.material.R.attr.colorOnSurface,
-            ContextCompat.getColor(this, R.color.colorOnBgNormal),
-        )
-        row.findViewById<ImageView>(R.id.actionMenuItemIcon).apply {
-            setImageResource(iconRes)
-            setColorFilter(color)
-        }
-        row.findViewById<TextView>(R.id.actionMenuItemText).apply {
-            this.text = text
-            setTextColor(color)
-        }
-        row.setOnClickListener { onClick() }
-        container.addView(row)
+        localMenuPopup = PmAnchoredMenu.show(binding.localMoreButton, items)
     }
 
     fun openEditLocalMusic(initialSong: SongInfo? = null) {
@@ -392,7 +352,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
-        localMenuPopup?.dismiss()
+        localMenuPopup?.dismissImmediate()
         localMenuPopup = null
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null

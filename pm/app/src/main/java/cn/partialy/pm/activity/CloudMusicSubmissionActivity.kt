@@ -25,8 +25,8 @@ import coil.load
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityCloudMusicSubmissionBinding
-import cn.partialy.pm.databinding.DialogImagePreviewBinding
 import cn.partialy.pm.databinding.IncludeCloudMusicSubmissionEditorBinding
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.network.cloudmusic.CloudMusicSubmissionFile
 import cn.partialy.pm.network.cloudmusic.CloudMusicSubmissionFileKind
 import cn.partialy.pm.network.cloudmusic.CloudMusicSubmissionInput
@@ -564,30 +564,15 @@ class CloudMusicSubmissionActivity : BaseActivity() {
     }
 
     private fun showCoverPreviewDialog(coverUri: Uri? = null, coverUrl: String? = null) {
-        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val dialogBinding = DialogImagePreviewBinding.inflate(layoutInflater)
-        dialog.setContentView(dialogBinding.root)
-
-        if (coverUri != null) {
-            dialogBinding.dialogPreviewImageView.load(coverUri) {
-                crossfade(true)
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
-                fallback(R.drawable.default_music_cover)
-            }
-        } else if (!coverUrl.isNullOrBlank()) {
-            dialogBinding.dialogPreviewImageView.load(coverUrl) {
-                crossfade(true)
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
-                fallback(R.drawable.default_music_cover)
-            }
-        }
-
-        dialogBinding.dialogPreviewCloseButton.setOnClickListener { dialog.dismiss() }
-        dialogBinding.dialogImagePreviewRoot.setOnClickListener { dialog.dismiss() }
-        dialog.show()
-        PmMessage.register(dialog)
+        val target: Any = coverUri ?: coverUrl?.takeIf { it.isNotBlank() } ?: return
+        ImagePreviewDialog.showSingle(
+            context = this,
+            data = target,
+            title = getString(R.string.cloud_music_submission_cover_preview),
+            placeholderRes = R.drawable.default_music_cover,
+            errorRes = R.drawable.default_music_cover,
+            fallbackRes = R.drawable.default_music_cover,
+        )
     }
 
     private fun setupSystemBars() {

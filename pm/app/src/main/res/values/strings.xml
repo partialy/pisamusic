@@ -1058,6 +1058,8 @@
     <string name="settings_audio_coexistence">与其他应用同时播放</string>
     <string name="settings_dynamic_lyric_background">动态歌词背景</string>
     <string name="settings_dynamic_lyric_background_summary">根据歌曲封面生成缓慢流动的色彩背景</string>
+    <string name="settings_player_cover_linkage">封面联动</string>
+    <string name="settings_player_cover_linkage_summary">打开与关闭播放页时迷你播放器封面平滑缩放归位</string>
     <string name="settings_auto_switch_off">关闭（默认）</string>
     <string name="settings_auto_switch_local">本地歌曲</string>
     <string name="settings_auto_switch_cached">已缓存歌曲</string>

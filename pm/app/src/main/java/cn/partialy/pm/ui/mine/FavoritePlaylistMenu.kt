@@ -1,62 +1,44 @@
 package cn.partialy.pm.ui.mine
 
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupWindow
-import android.widget.TextView
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 
-/** 收藏歌单列表的紧凑菜单；先关闭弹层，再交由宿主导航。 */
+/** 收藏歌单列表的紧凑菜单；收起卸载弹层后交由宿主导航。 */
 internal class FavoritePlaylistMenu(
     private val anchor: View,
     private val onSearch: () -> Unit,
     private val onMultiSelect: () -> Unit,
     private val onImport: () -> Unit,
 ) {
-    private var popup: PopupWindow? = null
+    private var popup: PmAnchoredPopupHandle? = null
 
     fun show() {
-        dismiss()
-        val inflater = LayoutInflater.from(anchor.context)
-        val content = inflater.inflate(R.layout.layout_search_source_dropdown, null, false)
-        val container = content.findViewById<LinearLayout>(R.id.searchSourceOptionsContainer)
-        val window = PopupWindow(content, 0, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            elevation = dp(8).toFloat()
-        }
-        val actions = listOf(
-            Triple(R.drawable.ic_search_24, R.string.search, onSearch),
-            Triple(R.drawable.ic_list_check_24, R.string.favorite_playlists_multi_select, onMultiSelect),
-            Triple(R.drawable.ic_add_24, R.string.third_party_import_action, onImport),
+        val context = anchor.context
+        val items = listOf(
+            PmAnchoredMenuItem(
+                title = context.getString(R.string.search),
+                iconRes = R.drawable.ic_search_24,
+                onClick = onSearch,
+            ),
+            PmAnchoredMenuItem(
+                title = context.getString(R.string.favorite_playlists_multi_select),
+                iconRes = R.drawable.ic_list_check_24,
+                onClick = onMultiSelect,
+            ),
+            PmAnchoredMenuItem(
+                title = context.getString(R.string.third_party_import_action),
+                iconRes = R.drawable.ic_add_24,
+                onClick = onImport,
+            ),
         )
-        actions.forEach { (icon, title, action) ->
-            val row = inflater.inflate(R.layout.item_compact_action_menu_row, container, false)
-            row.findViewById<ImageView>(R.id.actionMenuItemIcon).setImageResource(icon)
-            row.findViewById<TextView>(R.id.actionMenuItemText).setText(title)
-            row.setOnClickListener {
-                window.dismiss()
-                action()
-            }
-            container.addView(row)
-        }
-        content.measure(
-            View.MeasureSpec.makeMeasureSpec(anchor.resources.displayMetrics.widthPixels - dp(32), View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
-        window.width = content.measuredWidth.coerceAtLeast(dp(160))
-        window.setOnDismissListener { if (popup === window) popup = null }
-        popup = window
-        window.showAsDropDown(anchor, 0, dp(6), Gravity.END)
+        popup = PmAnchoredMenu.show(anchor, items)
     }
 
     fun dismiss() {
-        popup?.dismiss()
+        popup?.dismissImmediate()
         popup = null
     }
-
-    private fun dp(value: Int): Int = (anchor.resources.displayMetrics.density * value).toInt()
 }

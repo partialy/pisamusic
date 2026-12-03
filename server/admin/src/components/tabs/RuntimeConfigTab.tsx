@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import {
   Alert,
-  Badge,
+
   Button,
-  Card,
+
   Col,
   Empty,
   Input,
@@ -20,21 +20,21 @@ import {
   message,
 } from "antd";
 import {
-  CloudServerOutlined,
   FilterOutlined,
   KeyOutlined,
   ReloadOutlined,
   RollbackOutlined,
   SaveOutlined,
   SearchOutlined,
-  SlidersOutlined,
+
   UndoOutlined,
 } from "@ant-design/icons";
 import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } from "../../api/client";
-import { adminCardClasses } from "../../constants/theme";
-import { isStorageSetting } from "../../constants/storageSettings";
-import { isPlaybackDownloadSetting } from "../../constants/playbackDownloadSettings";
-import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem } from "../../types/runtimeConfig";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
+import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
+import { isRuntimeConfigScopeItem, RUNTIME_CONFIG_SCOPES, type RuntimeConfigScope } from "../../constants/runtimeConfigScopes";
+import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem, RuntimeConfigResponse } from "../../types/runtimeConfig";
 
 function formatHumanReadableHint(value: any, unit?: string): string {
   if (typeof value !== "number") return "";
@@ -69,49 +69,59 @@ function areValuesEqual(a: any, b: any): boolean {
   return a === b;
 }
 
-const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] = [
-  { group: "download_security", label: "下载安全", icon: "🛡️" },
-  { group: "download_rate_limit", label: "下载限流", icon: "⚡" },
-  { group: "web_music_rate_limit", label: "网页音乐限流", icon: "🎵" },
-  { group: "bot_blocking", label: "爬虫拦截", icon: "🤖" },
-  { group: "auth", label: "认证与会话", icon: "🔐" },
-  { group: "verification", label: "验证码", icon: "🔑" },
-  { group: "storage", label: "对象存储", icon: "☁️" },
-  { group: "song_download", label: "下载相关策略", icon: "⬇️" },
-  { group: "analytics", label: "统计与留存", icon: "📊" },
-  { group: "sync", label: "数据同步", icon: "🔄" },
-  { group: "listening", label: "听歌上报", icon: "🎧" },
-  { group: "listen_together", label: "一起听", icon: "👥" },
-  { group: "fault_reports", label: "故障上报", icon: "🐛" },
-  { group: "feedback", label: "用户反馈", icon: "💬" },
-  { group: "shares", label: "分享数据", icon: "🔗" },
-  { group: "announcement", label: "公告管理", icon: "📢" },
-  { group: "http", label: "HTTP限制", icon: "🌐" },
-  { group: "encryption", label: "加密安全", icon: "🔒" },
+const GROUP_ORDER: { group: RuntimeConfigGroup; label: string }[] = [
+  { group: "verification", label: "验证码" },
+  { group: "auth", label: "认证与会话" },
+  { group: "download_rate_limit", label: "下载限流" },
+  { group: "web_music_rate_limit", label: "网页音乐限流" },
+  { group: "bot_blocking", label: "爬虫拦截" },
+  { group: "sync", label: "数据同步" },
 ];
+type Workspace = {
+  loaded: boolean; loading: boolean; saving: boolean; savingSecret: boolean;
+  items: RuntimeConfigItem[]; snapshot: Record<string, any>; draftValues: Record<string, any>;
+  keyword: string; lastSection?: string | null; secretModalItem: RuntimeConfigItem | null;
+  secretInputValue: string; loadError?: string; saveError?: string; secretError?: string;
+};
 
-const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key) && !isPlaybackDownloadSetting(key);
+function dirtyKeysFor(state: Workspace) {
+  return state.items.filter(item => !item.sensitive && item.adminEditable
+    && !areValuesEqual(state.draftValues[item.key], state.snapshot[item.key] ?? item.value)).map(item => item.key);
+}
+function normalizeResponse(scope: RuntimeConfigScope, res: RuntimeConfigResponse) {
+  const items = res.items.filter(item => isRuntimeConfigScopeItem(scope, item)).map(item => item.sensitive
+    ? { ...item, value: undefined, defaultValue: undefined } : item);
+  const snapshot: Record<string, any> = {};
+  for (const item of items) if (!item.sensitive) snapshot[item.key] = res.snapshot[item.key] ?? item.value;
+  return { items, snapshot, draftValues: { ...snapshot } };
+}
 
-export default function RuntimeConfigTab({ themeColor }: { themeColor: string }) {
-  const navigate = useNavigate();
+export default function RuntimeConfigTab({ scope, embedded = false }: { scope: RuntimeConfigScope; embedded?: boolean }) {
+  const config = RUNTIME_CONFIG_SCOPES[scope];
+  const groups = GROUP_ORDER.filter(({ group }) => (config.groups as readonly RuntimeConfigGroup[]).includes(group));
   const [searchParams, setSearchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const navigationType = useNavigationType();
   const section = searchParams.get("section");
-  const selectedGroup = GROUP_ORDER.find(({ group }) => group === section)?.group ?? "all";
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [items, setItems] = useState<RuntimeConfigItem[]>([]);
-  const [snapshot, setSnapshot] = useState<Record<string, any>>({});
-  const [draftValues, setDraftValues] = useState<Record<string, any>>({});
-  const [keyword, setKeyword] = useState<string>("");
-  const [secretModalItem, setSecretModalItem] = useState<RuntimeConfigItem | null>(null);
-  const [secretInputValue, setSecretInputValue] = useState<string>("");
-  const [savingSecret, setSavingSecret] = useState(false);
+  const selectedGroup = groups.find(({ group }) => group === section)?.group ?? "all";
+  const { registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
+  const [modal, modalHolder] = Modal.useModal();
+  const [messageApi, messageHolder] = message.useMessage();
+  const { snapshot: workspace, read, update } = useAdminWorkspaceStore<Workspace>(scope, {
+    loaded: false, loading: false, saving: false, savingSecret: false, items: [], snapshot: {}, draftValues: {},
+    keyword: "", secretModalItem: null, secretInputValue: "",
+  });
+  const { loaded, loading, saving, savingSecret, items, snapshot, draftValues, keyword,
+    secretModalItem, secretInputValue, loadError, saveError, secretError } = workspace;
+  const busy = loading || saving || savingSecret;
+  const patch = useCallback((changes: Partial<Workspace>) => {
+    if (update(changes)) setTabDirty(scope, dirtyKeysFor(read()).length > 0 || Boolean(read().secretInputValue));
+  }, [update, read, setTabDirty, scope]);
 
   useEffect(() => {
-    if (section && navigationType === "PUSH") setKeyword("");
-  }, [locationKey, navigationType, section]);
+    if (read().lastSection !== section) patch({ lastSection: section,
+      ...(section && navigationType === "PUSH" ? { keyword: "" } : {}) });
+  }, [locationKey, navigationType, section, patch, read]);
 
   function changeGroup(group: RuntimeConfigGroup | "all") {
     const next = new URLSearchParams(searchParams);
@@ -120,131 +130,93 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     setSearchParams(next, { replace: true });
   }
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = useCallback(async () => {
+    const current = read();
+    if (current.loading || current.saving || current.savingSecret) return;
+    patch({ loading: true, loadError: undefined });
     try {
       const res = await fetchRuntimeConfig();
-      const items = res.items.filter(isGeneralSetting);
-      setItems(items);
-      setSnapshot(res.snapshot);
-      // 初始化编辑草稿（敏感配置不进入普通 PATCH 草稿流，改由独立弹窗走 PUT /secrets）
-      const drafts: Record<string, any> = {};
-      for (const item of items) {
-        if (item.sensitive) continue;
-        drafts[item.key] = res.snapshot[item.key] ?? item.value;
-      }
-      setDraftValues(drafts);
+      patch({ ...normalizeResponse(scope, res), loaded: true, saveError: undefined, secretModalItem: null, secretInputValue: "", secretError: undefined });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "加载配置失败";
-      message.error(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+      patch({ loadError: err instanceof Error ? err.message : "加载配置失败" });
+    } finally { patch({ loading: false }); }
+  }, [patch, read, scope]);
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    if (!read().loaded && !read().loading && !read().loadError) void loadData();
+  }, [loadData, read]);
+  useEffect(() => {
+    registerPageActions({ refresh: loadData });
+    return () => registerPageActions(null);
+  }, [registerPageActions, loadData]);
 
-  // 计算脏检查数据（排除敏感密钥项）
-  const { dirtyKeys, dirtyCount } = useMemo(() => {
-    const list: string[] = [];
-    for (const item of items) {
-      if (item.sensitive) continue;
-      const current = draftValues[item.key];
-      const orig = snapshot[item.key] ?? item.value;
-      if (!areValuesEqual(current, orig)) {
-        list.push(item.key);
+  const dirtyKeys = useMemo(() => new Set(dirtyKeysFor(workspace)), [workspace]);
+  const dirtyCount = dirtyKeys.size;
+  function handleFieldChange(key: string, val: any) {
+    const current = read();
+    if (current.loading || current.saving || current.savingSecret) return;
+    patch({ draftValues: { ...current.draftValues, [key]: val }, saveError: undefined });
+  }
+  function handleResetFieldToDefault(item: RuntimeConfigItem) { handleFieldChange(item.key, item.defaultValue); }
+  function handleDiscardChanges() {
+    modal.confirm({
+      title: "确认放弃所有未保存修改？",
+      content: "当前共有 " + dirtyCount + " 项配置已被修改，放弃后将恢复为服务器当前值。",
+      okText: "放弃修改", okType: "danger", cancelText: "取消", autoFocusButton: "cancel",
+      onOk: () => patch({ draftValues: { ...read().snapshot }, saveError: undefined }),
+    });
+  }
+
+  async function handleSave() {
+    const current = read();
+    if (current.loading || current.saving || current.savingSecret) return;
+    const changes: RuntimeConfigChange[] = dirtyKeysFor(current).map(key => ({ key, value: current.draftValues[key] }));
+    if (!changes.length) { void messageApi.info("暂无任何修改"); return; }
+    for (const change of changes) {
+      const item = current.items.find(item => item.key === change.key);
+      if (item?.type === "number" && (typeof change.value !== "number" || !Number.isFinite(change.value)
+        || (item.min !== undefined && change.value < item.min) || (item.max !== undefined && change.value > item.max))) {
+        patch({ saveError: "请检查「" + item.label + "」的数值和允许范围。" }); return;
       }
     }
-    return { dirtyKeys: new Set(list), dirtyCount: list.length };
-  }, [items, draftValues, snapshot]);
-
-  const handleFieldChange = (key: string, val: any) => {
-    setDraftValues((prev) => ({ ...prev, [key]: val }));
-  };
-
-  const handleResetFieldToDefault = (item: RuntimeConfigItem) => {
-    setDraftValues((prev) => ({ ...prev, [item.key]: item.defaultValue }));
-  };
-
-  const handleDiscardChanges = () => {
-    Modal.confirm({
-      title: "确认放弃所有未保存修改？",
-      content: `当前共有 ${dirtyCount} 项配置已被修改，放弃后将恢复为服务器当前值。`,
-      okText: "放弃修改",
-      okType: "danger",
-      cancelText: "取消",
-      onOk: () => {
-        const drafts: Record<string, any> = {};
-        for (const item of items) {
-          if (item.sensitive) continue;
-          drafts[item.key] = snapshot[item.key] ?? item.value;
-        }
-        setDraftValues(drafts);
-      },
-    });
-  };
-
-  const handleSave = async () => {
-    if (dirtyCount === 0) {
-      message.info("暂无任何修改");
-      return;
-    }
-
-    const changes: RuntimeConfigChange[] = [];
-    for (const key of dirtyKeys) {
-      changes.push({ key, value: draftValues[key] });
-    }
-
-    setSaving(true);
+    patch({ saving: true, saveError: undefined });
     try {
       const res = await updateRuntimeConfig(changes);
-      const items = res.items.filter(isGeneralSetting);
-      setItems(items);
-      setSnapshot(res.snapshot);
-      const drafts: Record<string, any> = {};
-      for (const item of items) {
-        if (item.sensitive) continue;
-        drafts[item.key] = res.snapshot[item.key] ?? item.value;
-      }
-      setDraftValues(drafts);
-      message.success("运行时策略已更新并即时生效，无需重启服务！");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "保存配置失败";
-      message.error(msg);
-    } finally {
-      setSaving(false);
-    }
-  };
+      patch({ ...normalizeResponse(scope, res), loaded: true });
+      void messageApi.success(config.title + "已保存，请按各配置项的生效提示确认。");
+    } catch (err) { patch({ saveError: err instanceof Error ? err.message : "保存配置失败" }); }
+    finally { patch({ saving: false }); }
+  }
 
-  const handleOpenSecretModal = (item: RuntimeConfigItem) => {
-    setSecretModalItem(item);
-    setSecretInputValue("");
-  };
-
-  const handleSaveSecret = async () => {
-    if (!secretModalItem) return;
-    const trimmed = secretInputValue.trim();
-    if (!trimmed) {
-      message.warning("请输入新的密钥明文值");
-      return;
-    }
-    setSavingSecret(true);
+  function handleOpenSecretModal(item: RuntimeConfigItem) {
+    if (read().loading || read().saving || read().savingSecret) return;
+    patch({ secretModalItem: item, secretInputValue: "", secretError: undefined });
+  }
+  function closeSecret() {
+    if (read().savingSecret) return;
+    const clear = () => patch({ secretModalItem: null, secretInputValue: "", secretError: undefined });
+    if (!read().secretInputValue) clear();
+    else modal.confirm({ title: "放弃未保存的密钥？", content: "新输入的密钥将被清除。", okText: "放弃", cancelText: "继续编辑", autoFocusButton: "cancel", onOk: clear });
+  }
+  async function handleSaveSecret() {
+    const current = read();
+    const item = current.secretModalItem;
+    if (!item || current.loading || current.saving || current.savingSecret) return;
+    const value = current.secretInputValue.trim();
+    if (!value) { patch({ secretError: "请输入新的密钥明文值" }); return; }
+    patch({ savingSecret: true, secretError: undefined });
     try {
-      const res = await updateRuntimeConfigSecrets([{ key: secretModalItem.key, value: trimmed }]);
-      setItems(res.items.filter(isGeneralSetting));
-      setSnapshot(res.snapshot);
-      setSecretModalItem(null);
-      setSecretInputValue("");
-      message.success(`敏感配置「${secretModalItem.label}」已更新`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "更新敏感配置失败";
-      message.error(msg);
-    } finally {
-      setSavingSecret(false);
-    }
-  };
+      const res = await updateRuntimeConfigSecrets([{ key: item.key, value }]);
+      const normalized = normalizeResponse(scope, res);
+      const dirty = new Set(dirtyKeysFor(current));
+      for (const field of normalized.items) if (field.adminEditable && !field.sensitive && dirty.has(field.key)) {
+        normalized.draftValues[field.key] = current.draftValues[field.key];
+      }
+      patch({ ...normalized, secretModalItem: null, secretInputValue: "", secretError: undefined });
+      void messageApi.success("敏感配置「" + item.label + "」已更新");
+    } catch (err) { patch({ secretError: err instanceof Error ? err.message : "更新敏感配置失败" }); }
+    finally { patch({ savingSecret: false }); }
+  }
 
   // 过滤后的项目
   const filteredItems = useMemo(() => {
@@ -275,142 +247,72 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
     }));
   }, [filteredItems]);
 
-  const openStorage = () => navigate("/system/storage?section=provider");
-  const openDownloadQuota = () => navigate("/download-quota?section=download-tiers");
-  if (section === "storage" && !items.some(({ group }) => group === "storage")) {
-    return <Alert showIcon type="info" message="对象存储已迁移到独立页面"
-      action={<Button icon={<CloudServerOutlined />} onClick={openStorage}>打开对象存储</Button>} />;
-  }
-  if (section === "song_download" && !items.some(({ group }) => group === "song_download")) {
-    return <Alert showIcon type="info" message="下载配额已迁移到播放与下载"
-      action={<Button onClick={openDownloadQuota}>打开下载配额</Button>} />;
-  }
-
   return (
-    <div className="space-y-4">
-      {/* 顶部总览与操作栏 */}
-      <Card bordered={false} className={adminCardClasses}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm"
-              style={{ backgroundColor: themeColor }}
-            >
-              <SlidersOutlined className="text-xl" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold text-slate-800">运行时策略管理</span>
-                <Tag color="blue" className="!mr-0 font-medium">
-                  共 {items.length} 项
-                </Tag>
-                {dirtyCount > 0 && (
-                  <Badge count={`${dirtyCount} 项已修改待保存`} style={{ backgroundColor: "#faad14" }} />
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                策略参数保存后立即在服务端内存中热生效，并持久化到 SQLite 数据库，无需重启服务。
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button icon={<CloudServerOutlined />} onClick={openStorage}>对象存储</Button>
-            <Button onClick={openDownloadQuota}>播放与下载</Button>
-            <Button
-              icon={<ReloadOutlined spin={loading} />}
-              onClick={() => void loadData()}
-              disabled={loading || saving}
-            >
-              刷新
-            </Button>
-            {dirtyCount > 0 && (
-              <Button
-                icon={<RollbackOutlined />}
-                onClick={handleDiscardChanges}
-                disabled={saving}
-              >
-                放弃修改
-              </Button>
-            )}
-            <Button
-              type="primary"
-              icon={<SaveOutlined />}
-              onClick={handleSave}
-              loading={saving}
-              disabled={loading || dirtyCount === 0}
-              style={dirtyCount > 0 ? { backgroundColor: themeColor } : undefined}
-            >
-              保存全部修改 ({dirtyCount})
-            </Button>
-          </div>
+    <div className="pisa-page">
+      {modalHolder}{messageHolder}
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">{embedded ? <h2 className="pisa-panel-title">{config.title}</h2> : <h1 className="pisa-page-title">{config.title}</h1>}<Tag>共 {items.length} 项</Tag>{dirtyCount > 0 && <Tag color="warning">{dirtyCount} 项待保存</Tag>}</div>
+          <p className="pisa-page-desc">{config.description} 部分配置需重启后生效。</p>
         </div>
-
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined spin={loading} />} onClick={refreshCurrentPage} disabled={busy}>刷新</Button>
+          {dirtyCount > 0 && <Button icon={<RollbackOutlined />} onClick={handleDiscardChanges} disabled={busy}>放弃修改</Button>}
+          <Button type="primary" icon={<SaveOutlined />} onClick={() => void handleSave()} loading={saving} disabled={busy || dirtyCount === 0}>保存全部修改 ({dirtyCount})</Button>
+        </div>
+      </header>
+      {loadError && <Alert type="error" showIcon message={loadError} description={loaded ? "原有草稿已保留。" : undefined} action={<Button size="small" onClick={refreshCurrentPage}>重试</Button>} />}
+      {saveError && <Alert type="error" showIcon message={saveError} description="未保存的修改已保留。" />}
+      <section className="pisa-panel"><div className="pisa-panel-body">
         {/* 筛选与搜索工具条 */}
-        <div className="mt-4 pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-center gap-3">
-          <div className="w-full sm:w-64">
+        <div className="pisa-toolbar-filters">
+          {groups.length > 1 && <div className="w-full sm:w-64">
             <Select
               className="w-full"
               value={selectedGroup}
               onChange={changeGroup}
-              prefix={<FilterOutlined className="text-slate-400" />}
+              prefix={<FilterOutlined className="pisa-text-tertiary" />}
               options={[
                 { value: "all", label: `全部策略分组 (${items.length})` },
-                ...GROUP_ORDER
+                ...groups
                   .map((g) => ({
                     ...g,
                     count: items.filter((i) => i.group === g.group).length,
                   }))
-                  .filter((g) => g.count > 0)
+                  .filter((g) => g.count > 0 || g.group === selectedGroup)
                   .map((g) => ({
                     value: g.group,
-                    label: `${g.icon} ${g.label} (${g.count})`,
+                    label: `${g.label} (${g.count})`,
                   })),
               ]}
             />
-          </div>
+          </div>}
 
           <div className="w-full sm:flex-1">
             <Input
               placeholder="搜索配置名称、Key 或说明关键词..."
-              prefix={<SearchOutlined className="text-slate-400" />}
+              prefix={<SearchOutlined className="pisa-text-tertiary" />}
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
+              onChange={(e) => patch({ keyword: e.target.value })}
               allowClear
             />
           </div>
         </div>
-      </Card>
+      </div></section>
 
-      {/* 配置分组卡片渲染 */}
+      {/* 配置分组渲染 */}
       <Spin spinning={loading}>
         {groupedSections.length === 0 ? (
-          <Card bordered={false} className={adminCardClasses}>
-            <div className="py-8 text-center">
-              <Empty description="没有匹配的策略配置项" />
-            </div>
-          </Card>
+          <section className="pisa-panel"><div className="pisa-panel-body py-8 text-center"><Empty description={loading ? "正在加载配置" : "没有匹配的策略配置项"} /></div></section>
         ) : (
           <div className="space-y-4">
             {groupedSections.map((section) => (
-              <Card
-                key={section.group}
-                bordered={false}
-                title={
-                  <div className="flex items-center gap-2">
-                    <span>{section.icon}</span>
-                    <span className="font-bold text-slate-800">{section.label}</span>
-                    <Tag className="!mr-0 text-xs text-slate-500 bg-slate-100 border-slate-200 font-mono">
-                      {section.items.length} 项
-                    </Tag>
-                  </div>
-                }
-                className={`${adminCardClasses} overflow-hidden`}
-              >
-                <div className="divide-y divide-slate-100">
+              <section key={section.group} className="pisa-panel">
+                <div className="pisa-panel-head"><h2 className="pisa-panel-title">{section.label}</h2><Tag>{section.items.length} 项</Tag></div>
+                <div className="pisa-panel-body divide-y divide-[var(--pisa-page-line)]">
                   {section.items.map((item) => {
                     const isDirty = dirtyKeys.has(item.key);
-                    const val = draftValues[item.key] ?? item.value;
+                    const val = Object.prototype.hasOwnProperty.call(draftValues, item.key) ? draftValues[item.key] : item.value;
                     const orig = snapshot[item.key] ?? item.value;
                     const isDefault = areValuesEqual(val, item.defaultValue);
                     const hint = formatHumanReadableHint(val, item.unit);
@@ -419,7 +321,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                       <div
                         key={item.key}
                         className={`py-3.5 px-2 transition-colors duration-200 ${
-                          isDirty ? "bg-amber-50/50 rounded-xl" : ""
+                          isDirty ? "bg-[var(--pisa-page-hover)] rounded-md" : ""
                         }`}
                       >
                         <Row gutter={[16, 8]} align="middle">
@@ -427,7 +329,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                           <Col xs={24} md={10} lg={11}>
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-semibold text-sm text-slate-800">
+                                <span className="font-semibold text-sm pisa-text-primary">
                                   {item.label}
                                 </span>
                                 {isDirty && (
@@ -451,11 +353,11 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                   </Tag>
                                 )}
                               </div>
-                              <div className="font-mono text-xs text-slate-400 select-all">
+                              <div className="font-mono text-xs pisa-text-tertiary select-all">
                                 {item.key}
                               </div>
                               {item.description && (
-                                <p className="text-xs text-slate-500 leading-relaxed">
+                                <p className="text-xs pisa-text-secondary leading-relaxed">
                                   {item.description}
                                 </p>
                               )}
@@ -470,7 +372,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                   <Tag color={item.hasValue ? "success" : "default"} className="!mr-0">
                                     {item.hasValue ? "已设置" : "未设置"}
                                   </Tag>
-                                  <span className="text-xs text-slate-400">
+                                  <span className="text-xs pisa-text-tertiary">
                                     敏感密钥不明文回显，需通过独立弹窗更新
                                   </span>
                                 </div>
@@ -483,12 +385,12 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                         onChange={(n) => handleFieldChange(item.key, n)}
                                         min={item.min}
                                         max={item.max}
-                                        disabled={!item.adminEditable || saving}
-                                        className="w-48"
+                                        disabled={!item.adminEditable || busy}
+                                        className="w-full max-w-xs"
                                         addonAfter={item.unit}
                                       />
                                       {hint && (
-                                        <span className="text-xs text-slate-500 font-medium">
+                                        <span className="text-xs pisa-text-secondary font-medium">
                                           {hint}
                                         </span>
                                       )}
@@ -502,7 +404,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                       onChange={(arr) => handleFieldChange(item.key, arr)}
                                       placeholder="输入后回车添加项"
                                       className="w-full"
-                                      disabled={!item.adminEditable || saving}
+                                      disabled={!item.adminEditable || busy}
                                     />
                                   )}
 
@@ -510,7 +412,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     <Switch
                                       checked={Boolean(val)}
                                       onChange={(b) => handleFieldChange(item.key, b)}
-                                      disabled={!item.adminEditable || saving}
+                                      disabled={!item.adminEditable || busy}
                                       checkedChildren="开启"
                                       unCheckedChildren="关闭"
                                     />
@@ -520,7 +422,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     <Select
                                       value={String(val ?? "")}
                                       onChange={(next) => handleFieldChange(item.key, next)}
-                                      disabled={!item.adminEditable || saving}
+                                      disabled={!item.adminEditable || busy}
                                       className="w-full max-w-md"
                                       options={item.options?.map(value => ({ value, label: value === "qiniu" ? "七牛" : value === "r2" ? "Cloudflare R2" : value }))}
                                     />
@@ -530,13 +432,13 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     <Input
                                       value={String(val ?? "")}
                                       onChange={(e) => handleFieldChange(item.key, e.target.value)}
-                                      disabled={!item.adminEditable || saving}
+                                      disabled={!item.adminEditable || busy}
                                       className="w-full max-w-md"
                                     />
                                   )}
 
                                   {/* 默认值对比说明 */}
-                                  <div className="text-[11px] text-slate-400 flex items-center gap-2">
+                                  <div className="text-[11px] pisa-text-tertiary flex items-center gap-2">
                                     <span>
                                       默认值:{" "}
                                       <span className="font-mono font-medium">
@@ -564,7 +466,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                     size="small"
                                     icon={<KeyOutlined />}
                                     onClick={() => handleOpenSecretModal(item)}
-                                    disabled={saving || savingSecret}
+                                    disabled={busy}
                                   >
                                     修改密钥
                                   </Button>
@@ -578,8 +480,8 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                         type="text"
                                         icon={<UndoOutlined />}
                                         onClick={() => handleResetFieldToDefault(item)}
-                                        disabled={saving}
-                                        className="text-xs text-slate-500 hover:text-blue-500"
+                                        disabled={busy}
+                                        className="text-xs pisa-text-secondary hover:text-blue-500"
                                       >
                                         默认值
                                       </Button>
@@ -591,7 +493,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                                         size="small"
                                         type="text"
                                         onClick={() => handleFieldChange(item.key, orig)}
-                                        disabled={saving}
+                                        disabled={busy}
                                         className="text-xs text-amber-600"
                                       >
                                         撤销
@@ -607,7 +509,7 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
                     );
                   })}
                 </div>
-              </Card>
+              </section>
             ))}
           </div>
         )}
@@ -617,24 +519,27 @@ export default function RuntimeConfigTab({ themeColor }: { themeColor: string })
         title={secretModalItem ? `修改密钥：${secretModalItem.label}` : "修改敏感密钥"}
         open={Boolean(secretModalItem)}
         onOk={() => void handleSaveSecret()}
-        onCancel={() => {
-          if (savingSecret) return;
-          setSecretModalItem(null);
-          setSecretInputValue("");
-        }}
+        onCancel={closeSecret}
+        width={MODAL_WIDTH.sm}
+        maskClosable={!savingSecret}
+        keyboard={!savingSecret}
+        closable={!savingSecret}
+        cancelButtonProps={{ disabled: savingSecret }}
         confirmLoading={savingSecret}
         okText="确认更新"
         cancelText="取消"
         destroyOnClose
       >
         <div className="space-y-3 py-2">
-          <div className="font-mono text-xs text-slate-500">{secretModalItem?.key}</div>
+          {secretError && <Alert type="error" showIcon message={secretError} />}
+          <div className="font-mono text-xs pisa-text-secondary">{secretModalItem?.key}</div>
           {secretModalItem?.description && (
-            <p className="text-xs text-slate-500">{secretModalItem.description}</p>
+            <p className="text-xs pisa-text-secondary">{secretModalItem.description}</p>
           )}
           <Input.Password
             value={secretInputValue}
-            onChange={(e) => setSecretInputValue(e.target.value)}
+            onChange={(e) => patch({ secretInputValue: e.target.value, secretError: undefined })}
+            disabled={savingSecret}
             placeholder="请输入新的密钥明文值"
             autoComplete="new-password"
           />

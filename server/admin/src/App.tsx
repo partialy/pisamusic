@@ -1,5 +1,6 @@
 import { lazy, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch, legacyRuntimeConfigTarget } from "./router/adminPageTabs";
 import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { getAdminThemeConfig } from "./constants/theme";
@@ -21,26 +22,17 @@ const WebsiteRecordsTab = lazy(() => import("./components/tabs/WebsiteRecordsTab
 const CloudMusicManagementTab = lazy(() => import("./components/tabs/CloudMusicManagementTab"));
 const VerificationCodesTab = lazy(() => import("./components/tabs/VerificationCodesTab"));
 const ListeningLevelsTab = lazy(() => import("./components/tabs/ListeningLevelsTab"));
-const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab"));
+const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
+const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
-const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
-const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
-const SystemAvailabilityPage = lazy(() => import("./pages/system/SystemAvailabilityPage"));
-const SystemEmailPage = lazy(() => import("./pages/system/SystemEmailPage"));
-const SystemBootstrapPage = lazy(() => import("./pages/system/SystemBootstrapPage"));
-const H5ApiProxyPage = lazy(() => import("./pages/system/H5ApiProxyPage"));
-const SystemFeedbackFormPage = lazy(() => import("./pages/system/SystemFeedbackFormPage"));
-const SystemDiscoverPage = lazy(() => import("./pages/system/SystemDiscoverPage"));
-const SystemGatewayPage = lazy(() => import("./pages/system/SystemGatewayPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
-const DecryptToolPage = lazy(() => import("./pages/system/DecryptToolPage"));
-const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
-const AppSharePage = lazy(() => import("./pages/AppSharePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
-const FeedbackManagementPage = lazy(() => import("./pages/FeedbackManagementPage"));
+const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
+const SystemBasicsPage = lazy(() => import("./pages/system/SystemBasicsPage"));
+const SystemGatewayToolsPage = lazy(() => import("./pages/system/SystemGatewayToolsPage"));
 const FaultReportsPage = lazy(() => import("./pages/FaultReportsPage"));
 const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
@@ -48,13 +40,14 @@ const ScheduledTasksPage = lazy(() => import("./pages/ScheduledTasksPage"));
 const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
 const MusicLinkLogsPage = lazy(() => import("./pages/MusicLinkLogsPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
-const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
-const BusinessPagesPage = lazy(() => import("./pages/BusinessPagesPage"));
+const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
+const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
+const PlaybackDownloadPage = lazy(() => import("./pages/users/PlaybackDownloadPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
 const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
 const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
@@ -62,6 +55,17 @@ const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
 const DevicesPage = lazy(() => import("./pages/DevicesPage"));
 const ListenTogetherManagementPage = lazy(() => import("./pages/ListenTogetherManagementPage"));
+
+function LegacyAdminPageRedirect({ legacy }: { legacy: typeof LEGACY_ADMIN_PAGE_TABS[number] }) {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: legacy.parentPath, search: legacyAdminPageSearch(legacy, search) }} replace />;
+}
+
+function LegacyRuntimeConfigRedirect() {
+  const { search } = useLocation();
+  const target = legacyRuntimeConfigTarget(search);
+  return <Navigate to={{ pathname: target.path, search: target.search }} replace />;
+}
 
 function DashboardRoute() {
   const { themeColor } = useAdminLayout();
@@ -86,11 +90,6 @@ function VerificationCodesRoute() {
 function ListeningLevelsRoute() {
   const { themeColor } = useAdminLayout();
   return <ListeningLevelsTab themeColor={themeColor} />;
-}
-
-function RuntimeConfigRoute() {
-  const { themeColor } = useAdminLayout();
-  return <RuntimeConfigTab themeColor={themeColor} />;
 }
 
 export default function App() {
@@ -134,8 +133,7 @@ export default function App() {
               <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
-              <Route path="/download-permissions" element={<DownloadPermissionsPage />} />
-              <Route path="/download-quota" element={<DownloadQuotaPage />} />
+              <Route path="/download-quota" element={<PlaybackDownloadPage />} />
               <Route path="/devices" element={<DevicesPage />} />
               <Route path="/messages" element={<Navigate to="/users" replace />} />
 
@@ -153,30 +151,25 @@ export default function App() {
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
               <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
-              <Route path="/app-share" element={<AppSharePage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
-              <Route path="/business-pages" element={<BusinessPagesPage />} />
+              <Route path="/business-pages" element={<H5ConfigPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
 
               <Route path="/website-records" element={<WebsiteRecordsRoute />} />
-              <Route path="/app-share-records" element={<AppShareRecordsPage />} />
-              <Route path="/song-downloads" element={<SongDownloadsPage />} />
-              <Route path="/feedback" element={<FeedbackManagementPage />} />
+              <Route path="/app-share-records" element={<AppShareWorkspacePage />} />
+              <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/fault-reports" element={<FaultReportsPage />} />
 
-              <Route path="/system/availability" element={<SystemAvailabilityPage />} />
-              <Route path="/system/email" element={<SystemEmailPage />} />
-              <Route path="/system/bootstrap" element={<SystemBootstrapPage />} />
-              <Route path="/system/h5-api-proxy" element={<H5ApiProxyPage />} />
-              <Route path="/system/feedback-form" element={<SystemFeedbackFormPage />} />
-              <Route path="/system/discover" element={<SystemDiscoverPage />} />
-              <Route path="/system/gateway" element={<SystemGatewayPage />} />
+              <Route path="/system/basic" element={<SystemBasicsPage />} />
+              {LEGACY_ADMIN_PAGE_TABS.map(legacy => <Route key={legacy.path} path={legacy.path} element={<LegacyAdminPageRedirect legacy={legacy} />} />)}
+              <Route path="/system/gateway" element={<SystemGatewayToolsPage />} />
               <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
-              <Route path="/decrypt-tool" element={<DecryptToolPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />
-              <Route path="/runtime-config" element={<RuntimeConfigRoute />} />
+              <Route path="/runtime-config" element={<LegacyRuntimeConfigRedirect />} />
+              <Route path="/system/auth" element={<AuthConfigPage />} />
+              <Route path="/system/website-rate-limit" element={<WebsiteRateLimitPage />} />
               <Route path="/database-migration" element={<DatabaseMigrationPage />} />
             </Route>
           </Route>

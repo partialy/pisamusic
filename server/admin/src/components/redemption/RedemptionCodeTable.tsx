@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Button,
+  Empty,
   Input,
   Popconfirm,
   Select,
@@ -56,14 +58,34 @@ export function renderRedemptionRewardTag(
   return <Tag color="green">额外下载 +{rewardAmount} 次</Tag>;
 }
 
+export type RedemptionCodeQuery = {
+  page: number;
+  keyword: string;
+  rewardType: string;
+  enabledFilter: string;
+  usageStatus: string;
+  sourceKeyword: string;
+};
+
+export const DEFAULT_CODE_QUERY: RedemptionCodeQuery = {
+  page: 1,
+  keyword: "",
+  rewardType: "all",
+  enabledFilter: "all",
+  usageStatus: "all",
+  sourceKeyword: "",
+};
+
 type Props = {
   mode: "batch" | "all";
   batch?: RedemptionBatchSummary | null;
   externalSearchKeyword?: string;
   refreshSignal?: number;
-  onDataMutated?: () => void;
+  onDataMutated: () => void;
   onLocateBatch?: (batchId: string) => void;
   onOpenRenameBatch?: (batch: RedemptionBatchSummary) => void;
+  query: RedemptionCodeQuery;
+  onQueryChange: (query: RedemptionCodeQuery) => void;
 };
 
 export default function RedemptionCodeTable({
@@ -74,33 +96,30 @@ export default function RedemptionCodeTable({
   onDataMutated,
   onLocateBatch,
   onOpenRenameBatch,
+  query,
+  onQueryChange,
 }: Props) {
   const [rows, setRows] = useState<RedemptionCodeItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
-
-  const [keyword, setKeyword] = useState("");
-  const [rewardType, setRewardType] = useState<string>("all");
-  const [enabledFilter, setEnabledFilter] = useState<string>("all");
-  const [usageStatus, setUsageStatus] = useState<string>("all");
+  const [error, setError] = useState<string>();
+  const requestVersion = useRef(0);
 
   const [selectedMap, setSelectedMap] = useState<Map<string, RedemptionCodeItem>>(new Map());
   const [batchOperating, setBatchOperating] = useState(false);
 
   const batchId = mode === "batch" ? batch?.batchId : undefined;
+  const forwardedKeyword = mode === "batch" ? externalSearchKeyword ?? "" : "";
+  const { page, keyword, rewardType, enabledFilter, usageStatus } = query.sourceKeyword === forwardedKeyword
+    ? query
+    : { ...query, page: 1, keyword: forwardedKeyword };
 
   useEffect(() => {
-    setPage(1);
-    setSelectedMap(new Map());
-  }, [batchId, mode]);
-
-  useEffect(() => {
-    if (mode === "batch" && externalSearchKeyword !== undefined) {
-      setPage(1);
-      setKeyword(externalSearchKeyword);
+    if (mode === "batch" && !batchId) return;
+    if (query.sourceKeyword !== forwardedKeyword) {
+      onQueryChange({ ...query, page: 1, keyword: forwardedKeyword, sourceKeyword: forwardedKeyword });
     }
-  }, [externalSearchKeyword, mode]);
+  }, [batchId, forwardedKeyword, mode, onQueryChange, query]);
 
   const loadRows = useCallback(async () => {
     if (mode === "batch" && !batchId) {
@@ -108,7 +127,9 @@ export default function RedemptionCodeTable({
       setTotal(0);
       return;
     }
+    const request = ++requestVersion.current;
     setLoading(true);
+    setError(undefined);
     try {
       const data = await fetchRedemptionCodes({
         batchId,
@@ -119,17 +140,23 @@ export default function RedemptionCodeTable({
         offset: (page - 1) * 20,
         limit: 20,
       });
+      if (request !== requestVersion.current) return;
       setRows(data.list);
       setTotal(data.total);
+      if (page > 1 && (page - 1) * 20 >= data.total) {
+        const lastPage = Math.max(1, Math.ceil(data.total / 20));
+        onQueryChange({ page: lastPage, keyword, rewardType, enabledFilter, usageStatus, sourceKeyword: forwardedKeyword });
+      }
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载兑换码明细失败");
+      if (request === requestVersion.current) setError(err instanceof Error ? err.message : "加载兑换码明细失败");
     } finally {
-      setLoading(false);
+      if (request === requestVersion.current) setLoading(false);
     }
-  }, [batchId, enabledFilter, keyword, mode, page, rewardType, usageStatus]);
+  }, [batchId, enabledFilter, forwardedKeyword, keyword, mode, onQueryChange, page, rewardType, usageStatus]);
 
   useEffect(() => {
     void loadRows();
+    return () => { requestVersion.current++; };
   }, [loadRows, refreshSignal]);
 
   const selectedItems = useMemo(() => [...selectedMap.values()], [selectedMap]);
@@ -148,7 +175,7 @@ export default function RedemptionCodeTable({
       await toggleRedemptionCodeStatus(item.id, enabled);
       setRows((prev) => prev.map((r) => (r.id === item.id ? { ...r, enabled } : r)));
       message.success(enabled ? "已启用兑换码" : "已停用兑换码");
-      onDataMutated?.();
+      onDataMutated();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "更新状态失败");
     }
@@ -163,8 +190,7 @@ export default function RedemptionCodeTable({
         next.delete(item.id);
         return next;
       });
-      await loadRows();
-      onDataMutated?.();
+      onDataMutated();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "删除失败");
     }
@@ -182,8 +208,7 @@ export default function RedemptionCodeTable({
       const skipTip = res.skippedUsedCount > 0 ? `（跳过 ${res.skippedUsedCount} 条已使用记录）` : "";
       message.success(`已${enabled ? "启用" : "停用"} ${res.updatedCount} 条兑换码${skipTip}`);
       setSelectedMap(new Map());
-      await loadRows();
-      onDataMutated?.();
+      onDataMutated();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "批量操作失败");
     } finally {
@@ -202,8 +227,7 @@ export default function RedemptionCodeTable({
       const skipTip = res.skippedUsedCount > 0 ? `，保留 ${res.skippedUsedCount} 条已使用审计记录` : "";
       message.success(`已删除 ${res.deletedCount} 条未使用兑换码${skipTip}`);
       setSelectedMap(new Map());
-      await loadRows();
-      onDataMutated?.();
+      onDataMutated();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "批量删除失败");
     } finally {
@@ -231,8 +255,7 @@ export default function RedemptionCodeTable({
         message.success(`已清理本批次 ${res.deletedCount} 条未使用兑换码${skipTip}`);
       }
       setSelectedMap(new Map());
-      await loadRows();
-      onDataMutated?.();
+      onDataMutated();
     } catch (err) {
       message.error(err instanceof Error ? err.message : "整批操作失败");
     } finally {
@@ -268,7 +291,7 @@ export default function RedemptionCodeTable({
             width: 170,
             render: (_v: unknown, row: RedemptionCodeItem) => (
               <div>
-                <div className="text-xs font-medium text-slate-800 truncate max-w-[155px]">
+                <div className="text-xs font-medium pisa-text-primary truncate max-w-[155px]">
                   {row.batchName || `批次 ${row.batchId.slice(0, 6)}`}
                 </div>
                 {onLocateBatch ? (
@@ -320,6 +343,7 @@ export default function RedemptionCodeTable({
           <Tooltip title={locked ? "已核销完成，不可更改状态" : undefined}>
             <Switch
               size="small"
+              aria-label={row.enabled ? "停用兑换码" : "启用兑换码"}
               checked={row.enabled}
               disabled={locked}
               onChange={(checked) => void handleToggleSingle(row, checked)}
@@ -355,7 +379,7 @@ export default function RedemptionCodeTable({
         if (hasUsed) {
           return (
             <Tooltip title="已使用过的兑换码保留核销审计，不允许删除">
-              <Button size="small" type="link" danger icon={<DeleteOutlined />} disabled />
+              <Button size="small" type="link" danger aria-label="删除兑换码" icon={<DeleteOutlined />} disabled />
             </Tooltip>
           );
         }
@@ -368,7 +392,7 @@ export default function RedemptionCodeTable({
               okButtonProps={{ danger: true }}
               onConfirm={() => void handleDeleteSingle(row)}
             >
-              <Button size="small" type="link" danger icon={<DeleteOutlined />} />
+              <Button size="small" type="link" danger aria-label="删除兑换码" icon={<DeleteOutlined />} />
             </Popconfirm>
           </Tooltip>
         );
@@ -378,19 +402,21 @@ export default function RedemptionCodeTable({
 
   if (mode === "batch" && !batch) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">
-        请在左侧选择一个批次查看或管理兑换码
-      </div>
+      <section className="pisa-panel"><div className="pisa-panel-body">
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择批次查看兑换码" />
+      </div></section>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <section className="pisa-panel">
+      <div className="pisa-panel-head"><h2 className="pisa-panel-title">{mode === "batch" ? "批次兑换码" : "全部兑换码"}</h2></div>
+      <div className="pisa-panel-body space-y-3">
       {mode === "batch" && batch && (
-        <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--pisa-page-subtle)] p-3">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-sm text-slate-800">
+              <span className="font-semibold text-sm pisa-text-primary">
                 {batch.batchName || `未命名批次 (${batch.batchId.slice(0, 6)})`}
               </span>
               {renderRedemptionRewardTag(batch.rewardType, batch.rewardAmount, batch.vipLevel)}
@@ -409,7 +435,7 @@ export default function RedemptionCodeTable({
                 </Button>
               )}
             </div>
-            <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
+            <div className="text-xs pisa-text-secondary flex flex-wrap gap-x-3 gap-y-1">
               <span>批次 ID: <span className="font-mono">{batch.batchId}</span></span>
               <span>已核销: {batch.usedCodeCount}/{batch.totalCount} 码（{batch.totalUsedCount}/{batch.totalMaxUses} 次）</span>
               {batch.remark && <span>备注: {batch.remark}</span>}
@@ -466,19 +492,14 @@ export default function RedemptionCodeTable({
             placeholder={mode === "all" ? "搜兑换码 / 批次名 / 批次ID / 备注" : "搜当前批次内兑换码"}
             prefix={<SearchOutlined />}
             value={keyword}
-            onChange={(e) => {
-              setPage(1);
-              setKeyword(e.target.value);
-            }}
+            onChange={(e) => onQueryChange({ ...query, page: 1, keyword: e.target.value, sourceKeyword: forwardedKeyword })}
             className={mode === "all" ? "w-64" : "w-52"}
           />
           {mode === "all" && (
             <Select
               value={rewardType}
-              onChange={(v) => {
-                setPage(1);
-                setRewardType(v);
-              }}
+              aria-label="兑换码奖励"
+              onChange={(rewardType) => onQueryChange({ ...query, page: 1, rewardType })}
               className="w-32"
               options={[
                 { value: "all", label: "全部奖励" },
@@ -489,10 +510,8 @@ export default function RedemptionCodeTable({
           )}
           <Select
             value={enabledFilter}
-            onChange={(v) => {
-              setPage(1);
-              setEnabledFilter(v);
-            }}
+            aria-label="启用状态"
+            onChange={(enabledFilter) => onQueryChange({ ...query, page: 1, enabledFilter })}
             className="w-28"
             options={[
               { value: "all", label: "全部状态" },
@@ -502,10 +521,8 @@ export default function RedemptionCodeTable({
           />
           <Select
             value={usageStatus}
-            onChange={(v) => {
-              setPage(1);
-              setUsageStatus(v);
-            }}
+            aria-label="核销状态"
+            onChange={(usageStatus) => onQueryChange({ ...query, page: 1, usageStatus })}
             className="w-28"
             options={[
               { value: "all", label: "全部核销" },
@@ -523,8 +540,8 @@ export default function RedemptionCodeTable({
       </div>
 
       {selectedItems.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50/70 px-3 py-2 text-xs">
-          <span className="text-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--pisa-page-subtle)] px-3 py-2 text-xs">
+          <span className="pisa-text-primary">
             已选中 <strong>{selectedItems.length}</strong> 条（未使用{" "}
             <strong className="text-emerald-700">{selectedUnusedCount}</strong> 条）
             {selectedUnusedCount < selectedItems.length && (
@@ -584,6 +601,7 @@ export default function RedemptionCodeTable({
         </div>
       )}
 
+      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadRows()}>重试</Button>} />}
       <Table
         rowKey="id"
         size="small"
@@ -618,11 +636,12 @@ export default function RedemptionCodeTable({
           pageSize: 20,
           total,
           size: "small",
-          onChange: setPage,
+          onChange: (page) => onQueryChange({ ...query, page }),
           showSizeChanger: false,
           showTotal: (t) => `共 ${t} 条`,
         }}
       />
-    </div>
+      </div>
+    </section>
   );
 }

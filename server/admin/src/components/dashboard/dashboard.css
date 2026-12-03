@@ -214,7 +214,8 @@ html.dark .pisa-dash-tooltip {
 .pisa-dash-chart-box {
   position: relative;
   width: 100%;
-  flex: 1;
+  /* 绘图区为绝对定位，按卡片指定高度参与布局。 */
+  flex: 1 0 auto;
   min-width: 0;
 }
 

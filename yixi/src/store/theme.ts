@@ -92,6 +92,7 @@ export type AppThemeSetting = {
   followSongAccent: boolean;
   colorfulProgressBar?: boolean;
   colorfulProgressColors?: string[];
+  logoAnimation?: boolean;
   startupAnimation?: StartupAnimationStyle;
   pageTransition?: PageTransitionStyle;
   autoBackground: boolean;
@@ -121,6 +122,7 @@ const DEFAULT_THEME: AppThemeSetting = {
   followSongAccent: false,
   colorfulProgressBar: false,
   colorfulProgressColors: [...DEFAULT_COLORFUL_PROGRESS_COLORS],
+  logoAnimation: true,
   startupAnimation: DEFAULT_STARTUP_ANIMATION_STYLE,
   pageTransition: DEFAULT_PAGE_TRANSITION_STYLE,
   autoBackground: false,
@@ -139,6 +141,7 @@ export const useThemeStore = defineStore("theme", () => {
   const followSongAccent = ref(DEFAULT_THEME.followSongAccent);
   const colorfulProgressBar = ref(Boolean(DEFAULT_THEME.colorfulProgressBar));
   const colorfulProgressColors = ref<string[]>([...DEFAULT_COLORFUL_PROGRESS_COLORS]);
+  const logoAnimation = ref(Boolean(DEFAULT_THEME.logoAnimation));
   const startupAnimation = ref<StartupAnimationStyle>(DEFAULT_STARTUP_ANIMATION_STYLE);
   const pageTransition = ref<PageTransitionStyle>(DEFAULT_PAGE_TRANSITION_STYLE);
   const pageTransitionEnabled = computed(() => pageTransition.value !== "none");
@@ -263,6 +266,11 @@ export const useThemeStore = defineStore("theme", () => {
   async function resetColorfulProgressColors() {
     colorfulProgressColors.value = [...DEFAULT_COLORFUL_PROGRESS_COLORS];
     applyRuntimeTheme();
+    await persist();
+  }
+
+  async function setLogoAnimation(enabled: boolean) {
+    logoAnimation.value = enabled;
     await persist();
   }
 
@@ -391,6 +399,10 @@ export const useThemeStore = defineStore("theme", () => {
     colorfulProgressColors.value = normalizeColorfulProgressColors(
       theme?.colorfulProgressColors
     );
+    logoAnimation.value =
+      typeof theme?.logoAnimation === "boolean"
+        ? theme.logoAnimation
+        : Boolean(DEFAULT_THEME.logoAnimation);
     startupAnimation.value = normalizeStartupAnimationStyle(theme?.startupAnimation);
     pageTransition.value = normalizePageTransitionStyle(theme?.pageTransition);
     autoBackground.value =
@@ -455,6 +467,7 @@ export const useThemeStore = defineStore("theme", () => {
       colorfulProgressColors: normalizeColorfulProgressColors(
         colorfulProgressColors.value
       ),
+      logoAnimation: logoAnimation.value,
       startupAnimation: startupAnimation.value,
       pageTransition: pageTransition.value,
       autoBackground: autoBackground.value,
@@ -513,6 +526,7 @@ export const useThemeStore = defineStore("theme", () => {
     followSongAccent,
     colorfulProgressBar,
     colorfulProgressColors,
+    logoAnimation,
     startupAnimation,
     pageTransition,
     pageTransitionEnabled,
@@ -534,6 +548,7 @@ export const useThemeStore = defineStore("theme", () => {
     setColorfulProgressColor,
     setColorfulProgressColors,
     resetColorfulProgressColors,
+    setLogoAnimation,
     setStartupAnimation,
     setPageTransition,
     setAutoBackground,

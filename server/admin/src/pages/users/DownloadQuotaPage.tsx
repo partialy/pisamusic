@@ -24,7 +24,7 @@ export default function DownloadQuotaPage() {
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">播放与下载</h1>
+            <h2 className="pisa-panel-title">播放与下载配置</h2>
             <Tag style={{ marginInlineEnd: 0 }}>权限与配额</Tag>
             {(guest.dirty || quality.dirty || tiers.dirty) && <Tag color="warning">有未保存修改</Tag>}
           </div>

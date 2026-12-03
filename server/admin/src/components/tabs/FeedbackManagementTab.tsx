@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   Avatar,
+  Alert,
   Badge,
   Button,
-  Card,
   Image,
   Input,
   Popconfirm,
@@ -21,7 +21,6 @@ import {
   EyeOutlined,
   PictureOutlined,
   RedoOutlined,
-  ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import type {
@@ -48,16 +47,17 @@ type Props = {
   limit: number;
   filter: AdminFeedbackFilter;
   loading: boolean;
+  error?: string;
   updatingId: string | null;
   deletingId?: string | null;
-  themeColor: string;
+  busy: boolean;
   typeOptions?: FeedbackFormTypeOption[];
   onFilterChange: (filter: AdminFeedbackFilter) => void;
   onPageChange: (offset: number) => void;
   onRefresh: () => void;
   onView: (item: AdminFeedbackListItem) => void;
   onStatusChange: (item: AdminFeedbackListItem, status: FeedbackStatus) => void;
-  onDelete: (item: AdminFeedbackListItem) => void;
+  onDelete: (item: AdminFeedbackListItem) => Promise<void>;
 };
 
 export default function FeedbackManagementTab({
@@ -67,8 +67,10 @@ export default function FeedbackManagementTab({
   limit,
   filter,
   loading,
+  error,
   updatingId,
   deletingId,
+  busy,
   typeOptions = DEFAULT_FEEDBACK_TYPE_OPTIONS,
   onFilterChange,
   onPageChange,
@@ -117,16 +119,17 @@ export default function FeedbackManagementTab({
       render: (_, record) => {
         if (!record.firstImageUrl) {
           return (
-            <Avatar shape="square" size={44} icon={<PictureOutlined />} className="bg-slate-100 text-slate-400" />
+            <Avatar shape="square" size={44} icon={<PictureOutlined />} className="bg-[var(--pisa-page-subtle)] pisa-text-tertiary" />
           );
         }
         return (
           <Badge count={record.imageCount > 1 ? record.imageCount : 0} size="small">
             <Image
               src={record.firstImageUrl}
+              alt="反馈附件"
               width={44}
               height={44}
-              className="rounded-lg object-cover border border-slate-200"
+              className="rounded-md object-cover border border-[var(--pisa-page-line)]"
             />
           </Badge>
         );
@@ -145,11 +148,11 @@ export default function FeedbackManagementTab({
       ellipsis: true,
       render: (_, record) => (
         <div className="min-w-0">
-          <Text strong ellipsis className="text-slate-800 cursor-pointer block" onClick={() => onView(record)} title={record.description}>
+          <button type="button" disabled={busy} className="block max-w-full truncate text-left font-medium pisa-text-primary hover:underline" onClick={() => onView(record)} title={record.description}>
             {record.description}
-          </Text>
+          </button>
           <Tooltip title={record.id}>
-            <Text type="secondary" className="block text-[11px] font-mono text-slate-400">
+            <Text type="secondary" className="block text-[11px] pisa-mono">
               ID: {record.id}
             </Text>
           </Tooltip>
@@ -191,7 +194,7 @@ export default function FeedbackManagementTab({
             {feedbackStatusLabel(status)}
           </Tag>
           {record.hasReply && (
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] pisa-text-secondary">
               {record.replyRead ? "用户已读" : "用户未读"}
             </span>
           )}
@@ -215,6 +218,8 @@ export default function FeedbackManagementTab({
                 type="link"
                 size="small"
                 icon={<EyeOutlined />}
+                aria-label="查看反馈详情"
+                disabled={busy}
                 onClick={() => onView(record)}
               />
             </Tooltip>
@@ -224,8 +229,8 @@ export default function FeedbackManagementTab({
                 size="small"
                 icon={isProcessed ? <RedoOutlined /> : <CheckCircleOutlined />}
                 loading={updatingId === record.id}
-                disabled={isProcessed && !canRestore}
-                className={isProcessed ? "!text-amber-600" : "!text-emerald-600"}
+                aria-label={isProcessed ? "恢复为进行中" : "关闭反馈"}
+                disabled={busy || (isProcessed && !canRestore)}
                 onClick={() => onStatusChange(record, nextStatus)}
               />
             </Tooltip>
@@ -242,7 +247,9 @@ export default function FeedbackManagementTab({
                   type="link"
                   danger
                   size="small"
+                  aria-label="删除反馈"
                   icon={<DeleteOutlined />}
+                  disabled={busy}
                   loading={deletingId === record.id}
                 />
               </Popconfirm>
@@ -254,30 +261,11 @@ export default function FeedbackManagementTab({
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div>
-            <span className="text-lg font-bold text-slate-800">用户反馈管理</span>
-            <span className="ml-2 text-xs font-normal text-slate-500">
-              共 {total} 条反馈记录
-            </span>
-          </div>
-        }
-        extra={
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={onRefresh}
-            loading={loading}
-          >
-            刷新
-          </Button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
+    <section className="pisa-panel">
+      <div className="pisa-panel-body space-y-3">
+        <div className="pisa-toolbar-filters">
           <Select
+            aria-label="反馈状态"
             value={localStatus}
             onChange={(val) => setLocalStatus(val)}
             className="w-32"
@@ -290,6 +278,7 @@ export default function FeedbackManagementTab({
           />
 
           <Select
+            aria-label="反馈类型"
             value={localType}
             onChange={(val) => setLocalType(val)}
             className="w-36"
@@ -300,6 +289,7 @@ export default function FeedbackManagementTab({
           />
 
           <Select
+            aria-label="回复状态"
             value={localHasReply}
             onChange={(val) => setLocalHasReply(val)}
             className="w-32"
@@ -311,8 +301,9 @@ export default function FeedbackManagementTab({
           />
 
           <Input
+            aria-label="搜索反馈"
             placeholder="搜索反馈 ID、描述、备注或历史联系方式"
-            prefix={<SearchOutlined className="text-slate-400" />}
+            prefix={<SearchOutlined />}
             value={localKeyword}
             onChange={(e) => setLocalKeyword(e.target.value)}
             onPressEnter={handleApplyFilter}
@@ -328,6 +319,7 @@ export default function FeedbackManagementTab({
           </Button>
         </div>
 
+        {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRefresh}>重试</Button>} />}
         <Table<AdminFeedbackListItem>
           rowKey="id"
           columns={columns}
@@ -335,18 +327,18 @@ export default function FeedbackManagementTab({
           loading={loading}
           size="middle"
           scroll={{ x: 1100 }}
-          sticky={{ offsetHeader: 0 }}
           bordered
           pagination={{
             current: Math.floor(offset / limit) + 1,
             pageSize: limit,
             total,
+            showSizeChanger: false,
             showTotal: (t) => `共 ${t} 条反馈`,
             showQuickJumper: true,
             onChange: (page) => onPageChange((page - 1) * limit),
           }}
         />
-      </Card>
-    </div>
+      </div>
+    </section>
   );
 }

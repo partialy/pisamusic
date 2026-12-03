@@ -23,25 +23,27 @@ class KugouLoginSessionFinalizer {
         authPayload: KugouLoginAuthPayload,
         tokenData: JsonObject,
     ): KugouLoginSessionFinalized {
-        val step1Map = CookieRequest.parseCookieHeader(cookieHeaderAfterAuth)
         val vipType = tokenData.scalar("vip_type").ifBlank { "0" }
         val vipToken = tokenData.scalar("vip_token")
-        val uid = tokenData.scalar("userid").ifBlank { authPayload.userid }
-        val tok = tokenData.scalar("token").ifBlank { authPayload.token }
-        require(uid.isNotBlank() && tok.isNotBlank()) {
+        val returnedUid = tokenData.scalar("userid")
+        if (returnedUid.isNotBlank() && authPayload.userid.isNotBlank()) {
+            check(returnedUid == authPayload.userid.trim()) {
+                "酷狗账号信息不匹配，请重新登录"
+            }
+        }
+        val uid = returnedUid.ifBlank { authPayload.userid.trim() }
+        val tok = tokenData.scalar("token").ifBlank { authPayload.token.trim() }
+        require(uid.isNotBlank() && uid != "0" && tok.isNotBlank()) {
             "login/token 缺少 userid/token"
         }
 
-        val synthetic = buildSyntheticCookie(
+        val sanitizedCookie = ThirdPartyCookiePolicy.buildSanitizedKgCookie(
+            rawCookie = cookieHeaderAfterAuth,
             token = tok,
             userid = uid,
             vipType = vipType,
             vipToken = vipToken,
         )
-        val merged = LinkedHashMap(step1Map)
-        for ((k, v) in CookieRequest.parseCookieHeader(synthetic)) {
-            merged[k] = v
-        }
 
         val nickname = tokenData.firstScalar("nickname", "username", "user_name")
             .ifBlank { authPayload.nickname }
@@ -52,7 +54,7 @@ class KugouLoginSessionFinalizer {
             .ifBlank { authPayload.avatarUrl }
 
         return KugouLoginSessionFinalized(
-            cookie = merged.entries.joinToString("; ") { "${it.key}=${it.value}" },
+            cookie = sanitizedCookie,
             profile = MusicLoginProfile(
                 userId = uid,
                 username = username,

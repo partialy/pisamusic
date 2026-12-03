@@ -22,7 +22,7 @@ export default function SystemBootstrapPage() {
   }
 
   return (
-    <SystemSettingsPage title="启动与更新" description="管理启动配置的版本、更新时间和桌面自动更新策略。" editor={editor}>
+    <SystemSettingsPage embedded title="启动与更新" description="管理启动配置的版本、更新时间和桌面自动更新策略。" editor={editor}>
       {(config) => {
         const desktop = config.updater?.desktop ?? DEFAULT_DESKTOP_UPDATER;
         return (

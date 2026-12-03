@@ -65,7 +65,7 @@ const DEFAULT_QUICK_ROUTE_KEYS: readonly AdminRouteKey[] = [
   "update",
   "downloadQuota",
   "scheduledTasks",
-  "runtimeConfig",
+  "authConfig",
 ];
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -532,12 +532,17 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
 
                     <button
                       type="button"
-                      className="pisa-dash-ops-item"
-                      onClick={() => navigate("/user-assets")}
+                      className={`pisa-dash-ops-item ${data.summary.pendingCloudMusic > 0 ? "pisa-dash-ops-item--warning" : ""}`}
+                      onClick={() => navigate("/cloud-music?status=pending_review")}
                     >
-                      <span className="pisa-dash-ops-label">云端同步</span>
-                      <div className="pisa-dash-ops-val">{formatNum(data.summary.syncedLibraryItems)}</div>
-                      <span className="pisa-dash-ops-sub">收藏与歌单条目</span>
+                      <div className="pisa-dash-ops-top">
+                        <span className="pisa-dash-ops-label">云盘待审</span>
+                        {data.summary.pendingCloudMusic > 0 && <Tag color="warning" style={{ marginInlineEnd: 0 }}>待审核</Tag>}
+                      </div>
+                      <div className="pisa-dash-ops-val">{formatNum(data.summary.pendingCloudMusic)}</div>
+                      <span className="pisa-dash-ops-sub">
+                        {data.summary.pendingCloudMusic > 0 ? "前往审核歌曲" : "当前已清零"}
+                      </span>
                     </button>
 
                     <button

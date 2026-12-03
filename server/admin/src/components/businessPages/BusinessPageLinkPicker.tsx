@@ -123,7 +123,7 @@ export function BusinessPageLinkPicker({
         }
         onCancel={() => setOpen(false)}
         footer={[
-          <Button key="manage" type="link" onClick={() => { setOpen(false); navigate("/business-pages"); }}>
+          <Button key="manage" type="link" onClick={() => { setOpen(false); navigate("/business-pages?tab=pages"); }}>
             前往「业务页面」配置域名
           </Button>,
           <Button key="close" onClick={() => setOpen(false)}>

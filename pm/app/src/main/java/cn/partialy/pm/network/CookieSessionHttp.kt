@@ -2,6 +2,7 @@ package cn.partialy.pm.network
 
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.MusicSessionSnapshot
+import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.config.ConfigManager
 
 /**
@@ -20,9 +21,16 @@ class CookieSessionHttp(
         params: Map<String, String?> = emptyMap(),
         session: MusicSessionSnapshot? = null,
         extraCookies: Map<String, String> = emptyMap(),
+        extraHeaders: Map<String, String> = emptyMap(),
     ): CookieHttpResult {
         if (session != null) check(session.source == source && cookieManager.withCurrentSession(session) { true } == true) { "登录状态已变化" }
-        val stored = (session?.cookie ?: cookieManager.getCookie(source).cookie).trim()
+        val rawStored = (session?.cookie ?: cookieManager.getCookie(source).cookie).trim()
+        val hasValidStored = rawStored.isNotEmpty() &&
+            ThirdPartyCookiePolicy.hasValidSessionCredentials(source, rawStored)
+        if (session != null && !hasValidStored) {
+            error("第三方登录凭证无效，请重新登录")
+        }
+        val stored = if (hasValidStored) rawStored else ""
         val current = if (extraCookies.isEmpty()) stored.takeIf { it.isNotEmpty() } else {
             CookieRequest.parseCookieHeader(stored).apply { putAll(extraCookies) }
                 .entries.joinToString("; ") { (key, value) -> "$key=$value" }
@@ -31,6 +39,7 @@ class CookieSessionHttp(
             url = target.url,
             params = params,
             cookie = current,
+            extraHeaders = extraHeaders,
             mergeResponseSetCookie = false,
             runtimeState = target.state,
         )

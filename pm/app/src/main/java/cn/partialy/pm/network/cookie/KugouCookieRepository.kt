@@ -58,9 +58,13 @@ class KugouCookieRepository @Inject constructor(
     /** 读取当前持久化后的 `Cookie` 请求头字符串。 */
     fun getCookie(): String = cookieManager.getCookie(MusicCookieManager.SOURCE_KG).cookie
 
-    fun hasCookie(): Boolean = cookieManager.getCookie(MusicCookieManager.SOURCE_KG).exist
+    fun hasCookie(): Boolean = ThirdPartyCookiePolicy.extractValidKgCredentials(getCookie()) != null
 
     fun getProfile(): MusicLoginProfile? = cookieManager.getProfile(MusicCookieManager.SOURCE_KG)
+
+    private fun requireValidKgCookie(session: MusicSessionSnapshot? = null): Pair<String, String> =
+        ThirdPartyCookiePolicy.extractValidKgCredentials(session?.cookie ?: getCookie())
+            ?: error("酷狗账号未登录或凭证无效")
 
     /**
      * 获取用户歌单：`/user/playlist`
@@ -73,11 +77,19 @@ class KugouCookieRepository @Inject constructor(
         session: MusicSessionSnapshot? = null,
     ): Result<KgUserPlaylistResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val params = buildMap {
-                page?.let { put("page", it.toString()) }
-                pagesize?.let { put("pagesize", it.toString()) }
-            }
-            val result = http.getBlocking(configManager.kgApiTarget("user/playlist"), params, session)
+            requireValidKgCookie(session)
+            val params = ThirdPartyCookiePolicy.withTimestamp(
+                buildMap {
+                    page?.let { put("page", it.toString()) }
+                    pagesize?.let { put("pagesize", it.toString()) }
+                },
+            )
+            val result = http.getBlocking(
+                target = configManager.kgApiTarget("user/playlist"),
+                params = params,
+                session = session,
+                extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+            )
             result.parseOrThrow()
         }
     }
@@ -88,6 +100,7 @@ class KugouCookieRepository @Inject constructor(
     suspend fun fetchAllUserPlaylists(pageSize: Int = 30, session: MusicSessionSnapshot? = null): Result<List<KgUserPlaylistInfoItem>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                requireValidKgCookie(session)
                 val all = mutableListOf<KgUserPlaylistInfoItem>()
                 var page = 1
                 while (page <= 500) {
@@ -112,17 +125,25 @@ class KugouCookieRepository @Inject constructor(
         page: Int? = null,
         pagesize: Int? = null,
     ): CookieHttpResult = withContext(Dispatchers.IO) {
-        val params = buildMap {
-            page?.let { put("page", it.toString()) }
-            pagesize?.let { put("pagesize", it.toString()) }
-        }
-        http.getBlocking(configManager.kgApiTarget("user/playlist"), params)
+        requireValidKgCookie()
+        val params = ThirdPartyCookiePolicy.withTimestamp(
+            buildMap {
+                page?.let { put("page", it.toString()) }
+                pagesize?.let { put("pagesize", it.toString()) }
+            },
+        )
+        http.getBlocking(
+            target = configManager.kgApiTarget("user/playlist"),
+            params = params,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+        )
     }
 
     suspend fun getRecommendSongs(): Result<RecommendSongResponse> = requestBase(
         path = "everyday/recommend",
-        params = emptyMap(),
+        params = ThirdPartyCookiePolicy.withTimestamp(),
         dataClass = RecommendSongResponse::class.java,
+        extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
     )
 
     suspend fun getTopCard(cardId: Int): Result<TopCardApiResponse> = requestJson(
@@ -256,20 +277,27 @@ class KugouCookieRepository @Inject constructor(
     /** 开发者调试与登录态校验共用 `GET /user/vip/detail`。 */
     suspend fun getUserDetailRaw(params: Map<String, String?> = emptyMap(), session: MusicSessionSnapshot? = null): CookieHttpResult =
         withContext(Dispatchers.IO) {
-            http.getBlocking(configManager.kgApiTarget("user/vip/detail"), params, session)
+            requireValidKgCookie(session)
+            http.getBlocking(
+                target = configManager.kgApiTarget("user/vip/detail"),
+                params = ThirdPartyCookiePolicy.withTimestamp(params),
+                session = session,
+                extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+            )
         }
 
     /** 刷新仅返回新凭证，由调用方在会话快照仍匹配时统一落库。 */
     internal suspend fun refreshSession(session: MusicSessionSnapshot): KugouLoginSessionFinalized = withContext(Dispatchers.IO) {
-        val cookies = CookieRequest.parseCookieHeader(session.cookie)
-        val token = cookies["token"].orEmpty()
-        val uid = cookies["userid"].orEmpty()
-        require(token.isNotBlank() && uid.isNotBlank()) { "缺少酷狗登录凭证" }
+        val (token, uid) = requireValidKgCookie(session)
+        val cookies = ThirdPartyCookiePolicy.sanitizeCookiePairs(session.cookie)
         val target = configManager.kgApiTarget("login/token")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = mapOf("token" to token, "userid" to uid, "x-key" to "partialy", "res-dec" to "1"),
+            params = ThirdPartyCookiePolicy.withTimestamp(
+                mapOf("token" to token, "userid" to uid, "x-key" to "partialy", "res-dec" to "1"),
+            ),
             cookie = loginSessionFinalizer.buildSyntheticCookie(token, uid, cookies["vip_type"] ?: "0", cookies["vip_token"].orEmpty()),
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
             mergeResponseSetCookie = false,
             runtimeState = target.state,
         )
@@ -328,9 +356,10 @@ class KugouCookieRepository @Inject constructor(
             val tokenTarget = configManager.kgApiTarget("login/token")
             val tokenResp = CookieRequest.getBlocking(
                 tokenTarget.url,
-                mapOf("token" to token, "userid" to userid),
+                ThirdPartyCookiePolicy.withTimestamp(mapOf("token" to token, "userid" to userid)),
                 cookieForTokenRequest,
-                KG_LOGIN_BROWSER_HEADERS,
+                KG_LOGIN_BROWSER_HEADERS + ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+                mergeResponseSetCookie = false,
                 runtimeState = tokenTarget.state,
             )
             if (!tokenResp.isSuccessful) {
@@ -369,8 +398,9 @@ class KugouCookieRepository @Inject constructor(
         val target = configManager.kgApiTarget("user/playlist")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = mapOf("page" to "1", "pagesize" to "30"),
+            params = ThirdPartyCookiePolicy.withTimestamp(mapOf("page" to "1", "pagesize" to "30")),
             cookie = cookie,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
             mergeResponseSetCookie = false,
             runtimeState = target.state,
         )
@@ -397,10 +427,11 @@ class KugouCookieRepository @Inject constructor(
         path: String,
         params: Map<String, String?>,
         dataClass: Class<T>,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
             val type = TypeToken.getParameterized(BaseResponse::class.java, dataClass).type
-            val response = requestJsonEnvelope<BaseResponse<T>>(path, params, type)
+            val response = requestJsonEnvelope<BaseResponse<T>>(path, params, type, extraHeaders)
             if (response.code != 0) {
                 error(response.message.ifBlank { "error_code=${response.code}" })
             }
@@ -422,8 +453,9 @@ class KugouCookieRepository @Inject constructor(
         path: String,
         params: Map<String, String?>,
         type: Type,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): T {
-        val result = http.getBlocking(configManager.kgApiTarget(path), params)
+        val result = http.getBlocking(configManager.kgApiTarget(path), params, extraHeaders = extraHeaders)
         if (!result.isSuccessful) error("HTTP ${result.code}")
         return gson.fromJson<T>(result.body, type) ?: error("empty json")
     }

@@ -51,15 +51,15 @@ class WyCookieRepository @Inject constructor(
 
     fun getCookie(): String = cookieManager.getCookie(MusicCookieManager.SOURCE_WY).cookie
 
-    fun hasCookie(): Boolean = cookieManager.getCookie(MusicCookieManager.SOURCE_WY).exist
+    fun hasCookie(): Boolean = ThirdPartyCookiePolicy.extractValidWyMusicU(getCookie()) != null
 
     fun getProfile(): MusicLoginProfile? = cookieManager.getProfile(MusicCookieManager.SOURCE_WY)
 
     suspend fun saveLoginSession(rawCookie: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val cookie = rawCookie.trim()
-            if (cookie.isBlank()) error("empty cookie")
-            val profile = fetchProfileForCookie(cookie).getOrElse { MusicLoginProfile() }
+            val cookie = ThirdPartyCookiePolicy.buildSanitizedWyCookie(rawCookie)
+                ?: error("未检测到有效的网易云登录凭证，请先完成登录")
+            val profile = fetchProfileForCookie(cookie).getOrThrow()
             cookieManager.saveSession(
                 source = MusicCookieManager.SOURCE_WY,
                 cookie = cookie,
@@ -68,30 +68,54 @@ class WyCookieRepository @Inject constructor(
         }
     }
 
+    private fun requireValidWyCookie(session: MusicSessionSnapshot? = null) {
+        val raw = session?.cookie ?: getCookie()
+        check(ThirdPartyCookiePolicy.extractValidWyMusicU(raw) != null) {
+            "网易云账号未登录或凭证无效"
+        }
+    }
+
     /** 第一步：`/user/account` */
     suspend fun getAccount(session: MusicSessionSnapshot? = null): Result<WyAccountResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val result = http.getBlocking(configManager.wyApiTarget("user/account"), emptyMap(), session)
+            requireValidWyCookie(session)
+            val result = http.getBlocking(
+                target = configManager.wyApiTarget("user/account"),
+                params = ThirdPartyCookiePolicy.withTimestamp(),
+                session = session,
+                extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+            )
             result.parseAccountOrThrow()
         }
     }
 
     suspend fun getAccountRaw(session: MusicSessionSnapshot? = null): CookieHttpResult = withContext(Dispatchers.IO) {
-        http.getBlocking(configManager.wyApiTarget("user/account"), emptyMap(), session)
+        requireValidWyCookie(session)
+        http.getBlocking(
+            target = configManager.wyApiTarget("user/account"),
+            params = ThirdPartyCookiePolicy.withTimestamp(),
+            session = session,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+        )
     }
 
     /** 只接收响应正文中的 MUSIC_U，忽略响应头及 Cookie 属性。 */
     internal suspend fun refreshCookie(session: MusicSessionSnapshot): String = withContext(Dispatchers.IO) {
-        val result = http.getBlocking(configManager.wyApiTarget("login/refresh"),
-            mapOf("timestamp" to System.currentTimeMillis().toString()), session)
+        requireValidWyCookie(session)
+        val result = http.getBlocking(
+            target = configManager.wyApiTarget("login/refresh"),
+            params = ThirdPartyCookiePolicy.withTimestamp(),
+            session = session,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+        )
         check(result.isSuccessful) { "网易刷新请求失败" }
         val response = gson.fromJson(result.body, com.google.gson.JsonObject::class.java)
             ?: error("网易刷新响应为空")
         check(response.get("code")?.asInt == 200) { "网易刷新未成功" }
         val raw = response.get("cookie")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-        val musicU = CookieRequest.parseCookieHeader(raw)["MUSIC_U"].orEmpty()
-        check(musicU.isNotBlank() && musicU != "null" && musicU != "undefined") { "网易刷新缺少 MUSIC_U" }
-        CookieRequest.parseCookieHeader(session.cookie).apply { put("MUSIC_U", musicU) }
+        val musicU = ThirdPartyCookiePolicy.extractValidWyMusicU(raw)
+            ?: error("网易刷新缺少 MUSIC_U")
+        ThirdPartyCookiePolicy.sanitizeCookiePairs(session.cookie).apply { put("MUSIC_U", musicU) }
             .entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
@@ -106,12 +130,20 @@ class WyCookieRepository @Inject constructor(
         session: MusicSessionSnapshot? = null,
     ): Result<WyUserPlaylistResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val params = buildMap {
-                put("uid", uid.toString())
-                limit?.let { put("limit", it.toString()) }
-                offset?.let { put("offset", it.toString()) }
-            }
-            val result = http.getBlocking(configManager.wyApiTarget("user/playlist"), params, session)
+            requireValidWyCookie(session)
+            val params = ThirdPartyCookiePolicy.withTimestamp(
+                buildMap {
+                    put("uid", uid.toString())
+                    limit?.let { put("limit", it.toString()) }
+                    offset?.let { put("offset", it.toString()) }
+                },
+            )
+            val result = http.getBlocking(
+                target = configManager.wyApiTarget("user/playlist"),
+                params = params,
+                session = session,
+                extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+            )
             result.parsePlaylistOrThrow()
         }
     }
@@ -129,6 +161,7 @@ class WyCookieRepository @Inject constructor(
         session: MusicSessionSnapshot? = null,
     ): Result<List<WyPlaylistItem>> = withContext(Dispatchers.IO) {
         runCatching {
+            requireValidWyCookie(session)
             val all = mutableListOf<WyPlaylistItem>()
             var offset = 0
             var guard = 0
@@ -149,12 +182,19 @@ class WyCookieRepository @Inject constructor(
         limit: Int? = null,
         offset: Int? = null,
     ): CookieHttpResult = withContext(Dispatchers.IO) {
-        val params = buildMap {
-            put("uid", uid.toString())
-            limit?.let { put("limit", it.toString()) }
-            offset?.let { put("offset", it.toString()) }
-        }
-        http.getBlocking(configManager.wyApiTarget("user/playlist"), params)
+        requireValidWyCookie()
+        val params = ThirdPartyCookiePolicy.withTimestamp(
+            buildMap {
+                put("uid", uid.toString())
+                limit?.let { put("limit", it.toString()) }
+                offset?.let { put("offset", it.toString()) }
+            },
+        )
+        http.getBlocking(
+            target = configManager.wyApiTarget("user/playlist"),
+            params = params,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+        )
     }
 
     /** 新鲜成员身份快照，用于校验分页没有提前结束或漏页。 */
@@ -255,17 +295,21 @@ class WyCookieRepository @Inject constructor(
         val target = configManager.wyApiTarget("user/account")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = emptyMap(),
+            params = ThirdPartyCookiePolicy.withTimestamp(),
             cookie = cookie,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
             mergeResponseSetCookie = false,
             runtimeState = target.state,
         )
         if (!result.isSuccessful) error("HTTP ${result.code}")
         val account = result.parseAccountOrThrow()
+        check(account.code == 200) { "网易云登录校验失败（code=${account.code}）" }
+        val uid = resolveUid(account)?.takeIf { it > 0 }
+            ?: error("网易云账号未登录或凭证无效")
         val p = account.profile
         val a = account.account
         MusicLoginProfile(
-            userId = (p?.userId ?: a?.id)?.toString().orEmpty(),
+            userId = uid.toString(),
             username = a?.userName.orEmpty(),
             nickname = p?.nickname.orEmpty(),
             avatarUrl = p?.avatarUrl.orEmpty(),

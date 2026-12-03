@@ -143,7 +143,7 @@ export const MUSIC_SOURCE_TAG_META: Record<
   AllSongSource,
   { shortLabel: string; label: string; color: string }
 > = {
-  kg: { shortLabel: "K", label: "酷狗", color: "var(--color-primary)" },
+  kg: { shortLabel: "K", label: "酷狗", color: "#2897ff" },
   wy: { shortLabel: "Y", label: "网易云", color: "#F56C6C" },
   kw: { shortLabel: "W", label: "酷我", color: "#E6A23C" },
   cloud: { shortLabel: "C", label: "云盘", color: "var(--color-source-cloud)" },

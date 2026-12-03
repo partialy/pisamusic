@@ -86,6 +86,7 @@
 - 桌面端冷启动对齐移动端聚合架构：启动即根据本地 `startup-user-agreement` 打开 `StartupWindow` 并行预加载隐藏主窗口，同时发起单次加密请求 `POST /api/config/desktop-startup`（10s 总预算，3s 后在 loading 页显露“以本地模式进入”，超时自动降级读取 SQLite `desktop-bootstrap-cache` 与本地会话）；`-233` 停服维护或 `device.locked` 封禁在启动窗严格拦截且禁止本地模式跳过。若服务端返回 `agreement.acceptedUpToDate === false`，在显露主窗口前切换至 `agreement` 模式确认最新版本。
 - 启动快照复用与首屏解耦：`systemClient` 在单次启动窗口（5 分钟 TTL，并在显窗时延续消费窗口）内缓冲聚合下发的 `bootstrap`、`releases.desktop`、公告列表与一次性 `unreadMessages`，供 `runtimeConfig`、`userStore`、`updaterService`、`directMessageManager`、`getAnnouncements`（含并发合流回填）及首页公告卡片/自动弹窗共享消费（设置页等显式操作传 `forceRefresh` 直连最新接口）。`App.vue` 首屏仅同步必要主题配置、缓存端点、账号会话与播放器状态即通知显窗，`collector`/`mineLibrary`/`shortcutStore`、壁纸亮度异步采样、本地扫描、酷狗刷新、自动更新调度与云同步统一放在显窗后执行；生产环境冷启动不再主动外网拉取 KG/WY Cookie 资料。账号身份事件区分实质身份/VIP 变更与同账号 Token 静默续期（`token-refresh` 不再级联触发权限刷新与云同步），`refreshAccountSession` 采用全局 Single-flight 合并并发 401 刷新；听歌统计优先复用 `listeningManager` 进程内缓存与 batch 上传推送结果，不再在每次打开头像菜单时强制请求。
 - 本地模式仍允许手动检查自动更新，避免 API 故障时失去客户端恢复通道；自动启动检查仅在在线模式下于 `startupDelayMs` 后执行。
+- 首屏防白屏品牌联动过渡：主进程 `revealMainWindowIfReady()` 显窗后发送 `startup:window-revealed`（并提供 `startup:is-window-revealed` 跳过页面刷新重播）；`App.vue` 同步挂载 `StartupBrandSplash.vue`，遮罩覆盖底部 `PlayerBar` 上方主区域并居中展示 1.42x Logo + `PisaMusic`，待 `MainLayout.vue` 首个路由视图挂载并完成首帧绘制后，驻留 200ms 再通过 FLIP 动画（560ms）平滑飞向左上角真实 `.brand-anchor` 无痕交棒并淡出底板（支持 `prefers-reduced-motion` 与 2500ms 兜底超时）。左上角品牌文字统一采用 `AuroraBrandTitle.vue`（衬线斜体 + 白色镜面斜线扫光，3s 扫过 / 9s 间隔），受「设置 → 主题与外观 → logo动画」（`themeStore.logoAnimation`）开关控制。
 - 开发环境变量 `PISA_SERVER_URL` / `PM_SERVER_URL` 仍可覆盖本地服务地址。
 - API、realtime 与环境变量覆盖必须是纯 origin，不得包含路径、认证信息、query 或 hash；自动更新 feed 可包含路径，但必须是无认证信息、query、hash 的 HTTPS URL。
 - renderer 不持有或拼接服务端 baseURL；不再暴露 `system:get-base-url` 或 `getSystemBaseUrl` 兼容接口。
@@ -564,8 +565,8 @@
 
 ## 评论富媒体（2026-11-30）
 
-- `electron/music/songComments.ts` 负责主列表富媒体映射与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
-- `SongCommentItem.vue` / `CommentMediaImage.vue` 渲染图片、预览、语音药丸和转写；`commentMedia.ts` 严格校验 CDN、匿名 fetch、禁止重定向、限制响应大小，使用临时 Blob URL 并在释放时回收。
+- `electron/music/songComments.ts` 负责主列表富媒体映射、网易楼中楼 `replyTo`（`beReplied[0].user.nickname`）提取与 WY 版本 Cookie；只传临时 cookie 字符串、不传 store；评论 IPC 名称及参数保持不变，字段遵循[跨端契约](../agents/CROSS_MODULE.md)。
+- `SongCommentsDrawer.vue` / `SongCommentItem.vue` / `CommentMediaImage.vue` 统一走 `src/utils/commentFormatter.ts`：顶部歌曲卡片在滚动后使顶栏淡显迷你封面歌名；楼中楼采用柔和半透明圆角卡片、22px 头像与 `楼主` 徽章；回复链与 `replyTo` 过滤楼主后展示 `回复 xxxx：yyyy`；时间采用 4 档不带秒格式；中括号表情通过结构化 token 安全渲染为系统 Emoji + 淡底贴纸徽章（禁止 `v-html`）；`useCommentVoice.ts` 提供播放中整秒进度 `elapsedFor()`，配合 5 根动态声波条与 `00:05 / 00:16` 实时计时；图片沿用 `n-image-group` 原生多图左右切换与缩放，单图尺寸对齐 `152×114px`、`commentMedia.ts` 保持匿名 fetch 与 Blob URL 回收。
 - `useCommentVoice.ts` 持有独立 Howl，主播放器 `store/audio.ts` / `listenTogether/playbackCommands.ts` 使用接管令牌和主动播放意图失效；恢复原 Howl，不重建歌曲播放器。禁止一起听语音；窗口隐藏和 `window:minimized` 只读事件用于停止语音并条件恢复，退出不恢复，普通失焦不触发。未验证的桌面交互需手动验收。
 
 - 酷我 W 搜索由 main 的 musicService.ts 使用 requestSystem 请求 /api/music/v2/kw/song/search；不再初始化旧 KW Direct/Proxy API。KWConvertor 使用服务端 cover，时长固定秒转毫秒；WN 保留 music-service，重复页停止加载，统一取链不变。

@@ -47,7 +47,9 @@ class MusicCredentialAvailabilityChecker @Inject constructor(
 
     private suspend fun checkKg(): AvailabilityCheckResult {
         val snapshot = cookieManager.snapshot(MusicCookieManager.SOURCE_KG)
-        if (snapshot.cookie.isBlank()) return AvailabilityCheckResult.Invalid("当前账号未登录，请先登录")
+        if (ThirdPartyCookiePolicy.extractValidKgCredentials(snapshot.cookie) == null) {
+            return AvailabilityCheckResult.Invalid("当前账号未登录或凭证无效，请重新登录")
+        }
         return runCatching {
             val response = kugouCookieRepository.getUserDetailRaw(session = snapshot)
             when {
@@ -73,7 +75,9 @@ class MusicCredentialAvailabilityChecker @Inject constructor(
 
     private suspend fun checkWy(): AvailabilityCheckResult {
         val snapshot = cookieManager.snapshot(MusicCookieManager.SOURCE_WY)
-        if (snapshot.cookie.isBlank()) return AvailabilityCheckResult.Invalid("当前账号未登录，请先登录")
+        if (ThirdPartyCookiePolicy.extractValidWyMusicU(snapshot.cookie) == null) {
+            return AvailabilityCheckResult.Invalid("当前账号未登录或凭证无效，请重新登录")
+        }
         return runCatching {
             val response = wyCookieRepository.getAccountRaw(snapshot)
             if (!response.isSuccessful) {

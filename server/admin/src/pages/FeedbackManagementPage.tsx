@@ -1,166 +1,251 @@
 import { useCallback, useEffect, useState } from "react";
-import { message } from "antd";
+import { Button, Modal, message } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
 import type {
-  AdminFeedbackDetail,
-  AdminFeedbackFilter,
-  AdminFeedbackListItem,
-  FeedbackFormConfig,
-  FeedbackReplyPayload,
-  FeedbackStatus,
+  AdminFeedbackDetail, AdminFeedbackFilter, AdminFeedbackListItem, FeedbackFormConfig, FeedbackReplyPayload, FeedbackStatus,
 } from "../types/config";
 import {
-  deleteAdminFeedback,
-  fetchAdminFeedback,
-  fetchAdminFeedbackDetail,
-  fetchFeedbackFormConfig,
-  submitFeedbackReply,
-  updateAdminFeedbackStatus,
+  deleteAdminFeedback, fetchAdminFeedback, fetchAdminFeedbackDetail,
+  fetchFeedbackFormConfig, submitFeedbackReply, updateAdminFeedbackStatus,
 } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
+import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 import FeedbackManagementTab from "../components/tabs/FeedbackManagementTab";
-import FeedbackDetailModal from "../components/modals/FeedbackDetailModal";
+import FeedbackDetailDrawer, { type FeedbackReplyDraft } from "../components/modals/FeedbackDetailDrawer";
+
+const PAGE_SIZE = 20;
+const EMPTY_DRAFT: FeedbackReplyDraft = { content: "", images: [] };
+type Workspace = {
+  filter: AdminFeedbackFilter;
+  offset: number;
+  replies: Record<string, FeedbackReplyDraft>;
+  listRevision: number;
+  operation?: Operation;
+  uploadingId?: string;
+};
+type Operation = { id: string; type: "status" | "reply" | "delete" };
+
+function hasContent(draft?: FeedbackReplyDraft) {
+  return !!(draft?.content.length || draft?.images.length);
+}
 
 export default function FeedbackManagementPage() {
-  const { themeColor } = useAdminLayout();
+  const { registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
+  const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>("feedback", { filter: {}, offset: 0, replies: {}, listRevision: 0 });
+  const { filter, offset, replies, listRevision, operation, uploadingId } = snapshot;
   const [messageApi, contextHolder] = message.useMessage();
-
-  const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackListItem[]>([]);
-  const [feedbackTotal, setFeedbackTotal] = useState(0);
-  const [feedbackOffset, setFeedbackOffset] = useState(0);
-  const [feedbackLimit] = useState(20);
-  const [feedbackFilter, setFeedbackFilter] = useState<AdminFeedbackFilter>({});
-  const [feedbackLoading, setFeedbackLoading] = useState(false);
-  const [updatingFeedbackId, setUpdatingFeedbackId] = useState<string | null>(null);
-  const [deletingFeedbackId, setDeletingFeedbackId] = useState<string | null>(null);
-  const [replyingFeedbackId, setReplyingFeedbackId] = useState<string | null>(null);
-  const [selectedFeedback, setSelectedFeedback] = useState<AdminFeedbackDetail | null>(null);
-  const [feedbackForm, setFeedbackForm] = useState<FeedbackFormConfig | null>(null);
+  const [modal, modalHolder] = Modal.useModal();
+  const [items, setItems] = useState<AdminFeedbackListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string>();
+  const [feedbackForm, setFeedbackForm] = useState<FeedbackFormConfig>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [detail, setDetail] = useState<AdminFeedbackDetail>();
+  const [detailError, setDetailError] = useState<string>();
+  const [detailRevision, setDetailRevision] = useState(0);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        setFeedbackForm(await fetchFeedbackFormConfig());
-      } catch {
-        // 配置读取失败时使用内置兜底文案，不阻塞列表
-        setFeedbackForm(null);
-      }
-    })();
+    let active = true;
+    void fetchFeedbackFormConfig().then((form) => { if (active) setFeedbackForm(form); }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
-  const loadFeedback = useCallback(async () => {
-    setFeedbackLoading(true);
-    try {
-      const result = await fetchAdminFeedback({
-        ...feedbackFilter,
-        offset: feedbackOffset,
-        limit: feedbackLimit,
-      });
-      setFeedbackItems(result.list);
-      setFeedbackTotal(result.total);
-    } catch (e) {
-      void messageApi.error(e instanceof Error ? e.message : "加载反馈列表失败");
-    } finally {
-      setFeedbackLoading(false);
-    }
-  }, [feedbackFilter, feedbackOffset, feedbackLimit, messageApi]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setListError(undefined);
+    setItems([]);
+    void fetchAdminFeedback({ ...filter, offset, limit: PAGE_SIZE }).then((data) => {
+      if (!active) return;
+      if (offset > 0 && offset >= data.total) {
+        update({ offset: Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1) * PAGE_SIZE });
+        return;
+      }
+      setItems(data.list);
+      setTotal(data.total);
+    }).catch((error) => {
+      if (active) setListError(error instanceof Error ? error.message : "加载反馈列表失败");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filter, offset, listRevision, update]);
+
+  const setReplyDraft = useCallback((id: string, edit?: (draft: FeedbackReplyDraft) => FeedbackReplyDraft) => {
+    const next = { ...read().replies };
+    const draft = edit?.(next[id] ?? EMPTY_DRAFT);
+    if (hasContent(draft) && draft) next[id] = draft;
+    else delete next[id];
+    if (update({ replies: next })) setTabDirty("feedback", !!read().uploadingId || Object.keys(next).length > 0);
+  }, [read, setTabDirty, update]);
 
   useEffect(() => {
-    void loadFeedback();
-  }, [loadFeedback]);
+    if (!selectedId) return;
+    let active = true;
+    setDetailError(undefined);
+    void fetchAdminFeedbackDetail(selectedId).then((detail) => {
+      if (!active) return;
+      setDetail(detail);
+      if (detail.status !== "pending" || detail.hasReply) setReplyDraft(detail.id);
+    }).catch((error) => {
+      if (active) setDetailError(error instanceof Error ? error.message : "加载反馈详情失败");
+    });
+    return () => { active = false; };
+  }, [selectedId, detailRevision, setReplyDraft]);
 
-  const handleFeedbackFilterChange = (next: AdminFeedbackFilter) => {
-    setFeedbackFilter(next);
-    setFeedbackOffset(0);
-  };
+  const refreshList = useCallback(() => { update({ listRevision: read().listRevision + 1 }); }, [read, update]);
 
-  const handleViewFeedback = async (feedback: AdminFeedbackListItem) => {
-    try {
-      setSelectedFeedback(await fetchAdminFeedbackDetail(feedback.id));
-    } catch (e) {
-      void messageApi.error(e instanceof Error ? e.message : "加载反馈详情失败");
-    }
-  };
+  useEffect(() => {
+    registerPageActions({ refresh: () => {
+      if (read().operation || read().uploadingId) return;
+      if (update({ replies: {} })) setTabDirty("feedback", false);
+      refreshList();
+      if (selectedId) {
+        setDetail(undefined);
+        setDetailRevision((value) => value + 1);
+      }
+    } });
+    return () => registerPageActions(null);
+  }, [read, refreshList, registerPageActions, selectedId, setTabDirty, update]);
 
-  const handleFeedbackStatusChange = async (id: string, status: FeedbackStatus) => {
-    setUpdatingFeedbackId(id);
+  function beginOperation(id: string, type: Operation["type"]) {
+    if (read().operation || read().uploadingId) return false;
+    return update({ operation: { id, type } });
+  }
+
+  function endOperation() {
+    update({ operation: undefined });
+  }
+
+  function openFeedback(id: string) {
+    if (read().operation || read().uploadingId) return;
+    setDetail(undefined);
+    setDetailError(undefined);
+    setSelectedId(id);
+  }
+
+  function closeFeedback() {
+    if (read().operation || read().uploadingId) return;
+    setSelectedId(undefined);
+    setDetail(undefined);
+  }
+
+  async function changeStatus(id: string, status: FeedbackStatus) {
+    if (!beginOperation(id, "status")) return;
     try {
       const updated = await updateAdminFeedbackStatus(id, status);
-      if (selectedFeedback?.id === id) setSelectedFeedback(updated);
+      setDetail((current) => current?.id === id ? updated : current);
+      if (status === "processed") setReplyDraft(id);
+      refreshList();
       void messageApi.success(status === "processed" ? "反馈已关闭" : "反馈已恢复为进行中");
-      await loadFeedback();
-    } catch (e) {
-      void messageApi.error(e instanceof Error ? e.message : "更新反馈状态失败");
+    } catch (error) {
+      void messageApi.error(error instanceof Error ? error.message : "更新反馈状态失败");
     } finally {
-      setUpdatingFeedbackId(null);
+      endOperation();
     }
-  };
+  }
 
-  const handleReplyFeedback = async (id: string, payload: FeedbackReplyPayload): Promise<boolean> => {
-    setReplyingFeedbackId(id);
+  function requestStatusChange(item: Pick<AdminFeedbackListItem, "id" | "hasReply">, status: FeedbackStatus) {
+    const hasDraft = hasContent(read().replies[item.id]);
+    if (status === "processed" && (item.hasReply || hasDraft)) {
+      modal.confirm({
+        title: item.hasReply ? "关闭已回复的反馈？" : "关闭有未发送回复的反馈？",
+        content: item.hasReply
+          ? "关闭后用户不再收到回复提醒，仍可在反馈记录中查看回复。"
+          : "关闭后会丢弃这条反馈的未发送回复。",
+        okText: "确认关闭",
+        cancelText: "取消",
+        okButtonProps: { danger: true },
+        autoFocusButton: "cancel",
+        onOk: () => changeStatus(item.id, status),
+      });
+      return;
+    }
+    void changeStatus(item.id, status);
+  }
+
+  async function sendReply(id: string, payload: FeedbackReplyPayload): Promise<boolean> {
+    if (!beginOperation(id, "reply")) return false;
     try {
       const updated = await submitFeedbackReply(id, payload);
-      if (selectedFeedback?.id === id) setSelectedFeedback(updated);
+      setDetail((current) => current?.id === id ? updated : current);
+      setReplyDraft(id);
+      refreshList();
       void messageApi.success("回复已发送，用户下次启动会收到提醒");
-      await loadFeedback();
       return true;
-    } catch (e) {
-      void messageApi.error(e instanceof Error ? e.message : "回复反馈失败");
+    } catch (error) {
+      void messageApi.error(error instanceof Error ? error.message : "回复反馈失败");
       return false;
     } finally {
-      setReplyingFeedbackId(null);
+      endOperation();
     }
-  };
+  }
 
-  const handleDeleteFeedback = async (feedback: AdminFeedbackListItem) => {
-    setDeletingFeedbackId(feedback.id);
+  async function removeFeedback(id: string) {
+    if (!beginOperation(id, "delete")) return;
     try {
-      await deleteAdminFeedback(feedback.id);
-      if (selectedFeedback?.id === feedback.id) {
-        setSelectedFeedback(null);
+      await deleteAdminFeedback(id);
+      if (selectedId === id) {
+        setSelectedId(undefined);
+        setDetail(undefined);
       }
+      setReplyDraft(id);
+      refreshList();
       void messageApi.success("反馈已删除");
-      await loadFeedback();
-    } catch (e) {
-      void messageApi.error(e instanceof Error ? e.message : "删除反馈失败");
+    } catch (error) {
+      void messageApi.error(error instanceof Error ? error.message : "删除反馈失败");
     } finally {
-      setDeletingFeedbackId(null);
+      endOperation();
     }
-  };
+  }
 
   return (
-    <>
-      {contextHolder}
+    <div className="pisa-page">
+      {contextHolder}{modalHolder}
+      <header className="pisa-page-header">
+        <div>
+          <h2 className="pisa-panel-title">反馈记录</h2>
+          <p className="pisa-page-desc">查看用户反馈与附件，发送回复或更新处理状态。</p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={loading} disabled={!!operation || !!uploadingId} onClick={refreshCurrentPage}>刷新</Button>
+        </div>
+      </header>
       <FeedbackManagementTab
-        items={feedbackItems}
-        total={feedbackTotal}
-        offset={feedbackOffset}
-        limit={feedbackLimit}
-        filter={feedbackFilter}
-        loading={feedbackLoading}
-        updatingId={updatingFeedbackId}
-        deletingId={deletingFeedbackId}
-        themeColor={themeColor}
+        items={items} total={total} offset={offset} limit={PAGE_SIZE} filter={filter} loading={loading} error={listError}
+        updatingId={operation?.type === "status" ? operation.id : null}
+        deletingId={operation?.type === "delete" ? operation.id : null}
+        busy={!!operation || !!uploadingId}
         typeOptions={feedbackForm?.types}
-        onFilterChange={handleFeedbackFilterChange}
-        onPageChange={setFeedbackOffset}
-        onRefresh={() => void loadFeedback()}
-        onView={(feedback) => void handleViewFeedback(feedback)}
-        onStatusChange={(feedback, status) => void handleFeedbackStatusChange(feedback.id, status)}
-        onDelete={(feedback) => void handleDeleteFeedback(feedback)}
+        onFilterChange={(filter) => update({ filter, offset: 0 })}
+        onPageChange={(offset) => update({ offset })}
+        onRefresh={refreshList}
+        onView={(item) => openFeedback(item.id)}
+        onStatusChange={requestStatusChange}
+        onDelete={(item) => removeFeedback(item.id)}
       />
-
-      {selectedFeedback && (
-        <FeedbackDetailModal
-          feedback={selectedFeedback}
-          updating={updatingFeedbackId === selectedFeedback.id}
-          replying={replyingFeedbackId === selectedFeedback.id}
-          themeColor={themeColor}
+      {selectedId && (
+        <FeedbackDetailDrawer
+          key={selectedId}
+          id={selectedId}
+          feedback={detail}
+          error={detailError}
+          onRetry={() => setDetailRevision((value) => value + 1)}
+          updating={operation?.type === "status" && operation.id === selectedId}
+          replying={operation?.type === "reply" && operation.id === selectedId}
+          uploading={uploadingId === selectedId}
           typeOptions={feedbackForm?.types}
-          onStatusChange={(status) => void handleFeedbackStatusChange(selectedFeedback.id, status)}
-          onReply={(payload) => handleReplyFeedback(selectedFeedback.id, payload)}
-          onClose={() => setSelectedFeedback(null)}
+          draft={replies[selectedId] ?? EMPTY_DRAFT}
+          onDraftChange={(edit) => setReplyDraft(selectedId, edit)}
+          onUploadingChange={(uploading) => {
+            if (update({ uploadingId: uploading ? selectedId : undefined })) {
+              setTabDirty("feedback", uploading || Object.keys(read().replies).length > 0);
+            }
+          }}
+          onStatusChange={(status) => { if (detail) requestStatusChange(detail, status); }}
+          onReply={(payload) => sendReply(selectedId, payload)}
+          onClose={closeFeedback}
         />
       )}
-    </>
+    </div>
   );
 }
