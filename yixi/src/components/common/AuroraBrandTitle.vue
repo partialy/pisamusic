@@ -52,14 +52,14 @@ withDefaults(
 }
 
 .aurora-brand-stage.is-animated .aurora-brand-text {
-  animation: auroraBrandSweep 10s cubic-bezier(0.35, 0, 0.2, 1) infinite;
+  animation: auroraBrandSweep 12s cubic-bezier(0.35, 0, 0.25, 1) infinite;
 }
 
 @keyframes auroraBrandSweep {
   0% {
     background-position: 100% 0;
   }
-  20%,
+  25%,
   100% {
     background-position: 0% 0;
   }
