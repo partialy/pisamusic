@@ -1,4 +1,4 @@
-import { LEGACY_ADMIN_PAGE_TABS } from "./adminPageTabs";
+import { LEGACY_ADMIN_PAGE_TABS, legacyRuntimeConfigTarget } from "./adminPageTabs";
 
 export type AdminRouteKey =
   | "dashboard"
@@ -46,6 +46,9 @@ export type AdminRouteKey =
   | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
+  | "authConfig"
+  | "websiteRateLimit"
+  | "systemSync"
   | "systemStorage"
   | "databaseMigration";
 
@@ -101,7 +104,7 @@ export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   analytics_download: "下载与使用",
   analytics_feedback: "反馈与故障",
   system_app: "应用基础",
-  system_gateway: "网关与安全",
+  system_gateway: "安全配置",
 };
 
 export const ADMIN_GROUP_KEYS: AdminRouteGroupKey[] = [
@@ -402,15 +405,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "runtimeConfig",
-    path: "/runtime-config",
-    title: "运行策略",
-    groupKey: "system_group",
-    subGroupKey: "system_app",
-    groupTitle: GROUP_TITLE_MAP.system_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
-  },
-  {
     key: "databaseMigration",
     path: "/database-migration",
     title: "数据迁移",
@@ -441,6 +435,26 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "authConfig",
+    path: "/system/auth",
+    title: "认证配置",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
+    key: "websiteRateLimit",
+    path: "/system/website-rate-limit",
+    title: "官网限流",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
     key: "encryption",
     path: "/encryption",
     title: "加密白名单",
@@ -452,8 +466,9 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   },
 ];
 
-export function findAdminRouteByPath(pathname: string): AdminRouteItem | undefined {
+export function findAdminRouteByPath(pathname: string, search = pathname.includes("?") ? pathname.slice(pathname.indexOf("?")) : ""): AdminRouteItem | undefined {
   const cleanPath = pathname.split("?")[0].replace(/\/$/, "");
+  if (cleanPath === "/runtime-config") return findAdminRouteByKey(legacyRuntimeConfigTarget(search).key);
   const legacy = LEGACY_ADMIN_PAGE_TABS.find(item => item.path === cleanPath);
   return ADMIN_ROUTES.find((r) => r.path === cleanPath || r.key === legacy?.parent || (cleanPath === "" && r.path === "/dashboard"));
 }

@@ -65,7 +65,7 @@ const DEFAULT_QUICK_ROUTE_KEYS: readonly AdminRouteKey[] = [
   "update",
   "downloadQuota",
   "scheduledTasks",
-  "runtimeConfig",
+  "authConfig",
 ];
 
 const PLATFORM_COLORS: Record<string, string> = {

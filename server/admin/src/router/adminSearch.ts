@@ -14,10 +14,16 @@ const initials: Record<AdminRouteKey, string> = {
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
   decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
-  runtimeConfig: "yxcl", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
+  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
 };
 
 const configTargets = [
+  { route: "authConfig", section: "verification", title: "验证码", aliases: "yzm 验证码限流 发送频率" },
+  { route: "authConfig", section: "auth", title: "认证与会话", aliases: "rzyhh 设备注册上限 登录 会话 token auth" },
+  { route: "websiteRateLimit", section: "download_rate_limit", title: "下载限流", aliases: "xzxl 下载请求 IP 限流" },
+  { route: "websiteRateLimit", section: "web_music_rate_limit", title: "网页音乐限流", aliases: "wyyyxl 试听取链 搜索 歌词 限流" },
+  { route: "websiteRateLimit", section: "bot_blocking", title: "爬虫拦截", aliases: "pclj UA User-Agent bot" },
+  { route: "systemBasics", section: "sync", title: "数据同步", aliases: "sjtb 账号同步 同步日志 冲突保护" },
   { route: "appShareRecords", section: "app-share-config", title: "App分享", aliases: "appfx App 分享配置 二维码 分享文案 分享图标" },
   { route: "downloadQuota", section: "download-permissions", title: "下载权限", aliases: "xzqx 全局下载权限 用户下载权限 下载授权" },
   { route: "downloadQuota", section: "song-download-overview", title: "概览与排行", aliases: "gqxz 歌曲下载 下载统计 下载趋势 排行" },

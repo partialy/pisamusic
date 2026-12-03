@@ -4,7 +4,7 @@ import {
   type AdminRouteKey,
 } from "../router/adminRoutes";
 
-import { LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch } from "../router/adminPageTabs";
+import { LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch, legacyRuntimeConfigTarget } from "../router/adminPageTabs";
 
 export const WORKSPACE_TABS_STORAGE_KEY = "pisa-admin-workspace-tabs";
 
@@ -54,10 +54,11 @@ export function normalizeWorkspaceTabs(rawTabs: unknown): WorkspaceTab[] {
     const candidate = item as { key?: unknown; search?: unknown };
     if (typeof candidate.key !== "string") continue;
     const legacy = LEGACY_ADMIN_PAGE_TABS.find(item => item.key === candidate.key);
-    const route = findAdminRouteByKey(legacy?.parent ?? candidate.key);
-    if (!route) continue;
     const oldSearch = typeof candidate.search === "string" ? candidate.search : "";
-    const search = legacy ? legacyAdminPageSearch(legacy, oldSearch) : oldSearch;
+    const runtime = candidate.key === "runtimeConfig" ? legacyRuntimeConfigTarget(oldSearch) : undefined;
+    const route = findAdminRouteByKey(runtime?.key ?? legacy?.parent ?? candidate.key);
+    if (!route) continue;
+    const search = runtime ? runtime.search : legacy ? legacyAdminPageSearch(legacy, oldSearch) : oldSearch;
     if (route.key === "dashboard") {
       result[0] = createWorkspaceTab(route, search);
       continue;

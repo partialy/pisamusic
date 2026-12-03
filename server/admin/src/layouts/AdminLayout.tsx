@@ -14,7 +14,7 @@ import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
 import { AdminLayoutContext, type AdminPageActions } from "./AdminLayoutContext";
 import { ADMIN_ROUTES, findAdminRouteByPath, type AdminRouteKey } from "../router/adminRoutes";
 import type { AdminSearchResult } from "../router/adminSearch";
-import { getAdminPageStateKeys, resolveAdminPageTab, LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch } from "../router/adminPageTabs";
+import { getAdminPageStateKeys, resolveAdminPageTab, LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch, legacyRuntimeConfigTarget } from "../router/adminPageTabs";
 import {
   getNextActiveTabAfterClose,
   readWorkspaceTabs,
@@ -72,9 +72,10 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   } = useReleasePublishQueue();
   const activeReleaseTask = releaseTasks.find((item) => item.state === "running") ?? releaseTasks.find((item) => item.state === "queued");
 
-  const currentRoute = findAdminRouteByPath(pathname) ?? ADMIN_ROUTES[0];
+  const currentRoute = findAdminRouteByPath(pathname, search) ?? ADMIN_ROUTES[0];
   const legacyRoute = LEGACY_ADMIN_PAGE_TABS.find(item => item.path === pathname.replace(/\/$/, ""));
-  const currentSearch = legacyRoute ? legacyAdminPageSearch(legacyRoute, search) : search;
+  const currentSearch = pathname.replace(/\/$/, "") === "/runtime-config" ? legacyRuntimeConfigTarget(search).search
+    : legacyRoute ? legacyAdminPageSearch(legacyRoute, search) : search;
   const activeStateKey = resolveAdminPageTab(currentRoute.key, currentSearch)?.key ?? currentRoute.key;
   const [themeColor, setThemeColor] = useState(() => loadTheme().themeColor);
   const [desktopNavOpen, setDesktopNavOpen] = useState(true);

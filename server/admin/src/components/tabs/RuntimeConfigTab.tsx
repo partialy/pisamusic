@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import {
   Alert,
 
@@ -20,7 +20,6 @@ import {
   message,
 } from "antd";
 import {
-  CloudServerOutlined,
   FilterOutlined,
   KeyOutlined,
   ReloadOutlined,
@@ -34,8 +33,7 @@ import { fetchRuntimeConfig, updateRuntimeConfig, updateRuntimeConfigSecrets } f
 import { MODAL_WIDTH } from "../../constants/theme";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
-import { isStorageSetting } from "../../constants/storageSettings";
-import { isPlaybackDownloadSetting } from "../../constants/playbackDownloadSettings";
+import { isRuntimeConfigScopeItem, RUNTIME_CONFIG_SCOPES, type RuntimeConfigScope } from "../../constants/runtimeConfigScopes";
 import type { RuntimeConfigChange, RuntimeConfigGroup, RuntimeConfigItem, RuntimeConfigResponse } from "../../types/runtimeConfig";
 
 function formatHumanReadableHint(value: any, unit?: string): string {
@@ -71,30 +69,14 @@ function areValuesEqual(a: any, b: any): boolean {
   return a === b;
 }
 
-const GROUP_ORDER: { group: RuntimeConfigGroup; label: string; icon: string }[] = [
-  { group: "download_security", label: "下载安全", icon: "🛡️" },
-  { group: "download_rate_limit", label: "下载限流", icon: "⚡" },
-  { group: "web_music_rate_limit", label: "网页音乐限流", icon: "🎵" },
-  { group: "bot_blocking", label: "爬虫拦截", icon: "🤖" },
-  { group: "auth", label: "认证与会话", icon: "🔐" },
-  { group: "verification", label: "验证码", icon: "🔑" },
-  { group: "storage", label: "对象存储", icon: "☁️" },
-  { group: "song_download", label: "下载相关策略", icon: "⬇️" },
-  { group: "analytics", label: "统计与留存", icon: "📊" },
-  { group: "sync", label: "数据同步", icon: "🔄" },
-  { group: "listening", label: "听歌上报", icon: "🎧" },
-  { group: "listen_together", label: "一起听", icon: "👥" },
-  { group: "fault_reports", label: "故障上报", icon: "🐛" },
-  { group: "feedback", label: "用户反馈", icon: "💬" },
-  { group: "shares", label: "分享数据", icon: "🔗" },
-  { group: "announcement", label: "公告管理", icon: "📢" },
-  { group: "http", label: "HTTP限制", icon: "🌐" },
-  { group: "encryption", label: "加密安全", icon: "🔒" },
+const GROUP_ORDER: { group: RuntimeConfigGroup; label: string }[] = [
+  { group: "verification", label: "验证码" },
+  { group: "auth", label: "认证与会话" },
+  { group: "download_rate_limit", label: "下载限流" },
+  { group: "web_music_rate_limit", label: "网页音乐限流" },
+  { group: "bot_blocking", label: "爬虫拦截" },
+  { group: "sync", label: "数据同步" },
 ];
-
-const isGeneralSetting = ({ key }: RuntimeConfigItem) => !isStorageSetting(key) && !isPlaybackDownloadSetting(key);
-
-const ROUTE_KEY = "runtimeConfig";
 type Workspace = {
   loaded: boolean; loading: boolean; saving: boolean; savingSecret: boolean;
   items: RuntimeConfigItem[]; snapshot: Record<string, any>; draftValues: Record<string, any>;
@@ -106,25 +88,26 @@ function dirtyKeysFor(state: Workspace) {
   return state.items.filter(item => !item.sensitive && item.adminEditable
     && !areValuesEqual(state.draftValues[item.key], state.snapshot[item.key] ?? item.value)).map(item => item.key);
 }
-function normalizeResponse(res: RuntimeConfigResponse) {
-  const items = res.items.filter(isGeneralSetting).map(item => item.sensitive
+function normalizeResponse(scope: RuntimeConfigScope, res: RuntimeConfigResponse) {
+  const items = res.items.filter(item => isRuntimeConfigScopeItem(scope, item)).map(item => item.sensitive
     ? { ...item, value: undefined, defaultValue: undefined } : item);
   const snapshot: Record<string, any> = {};
   for (const item of items) if (!item.sensitive) snapshot[item.key] = res.snapshot[item.key] ?? item.value;
   return { items, snapshot, draftValues: { ...snapshot } };
 }
 
-export default function RuntimeConfigTab(_props: { themeColor: string }) {
-  const navigate = useNavigate();
+export default function RuntimeConfigTab({ scope, embedded = false }: { scope: RuntimeConfigScope; embedded?: boolean }) {
+  const config = RUNTIME_CONFIG_SCOPES[scope];
+  const groups = GROUP_ORDER.filter(({ group }) => (config.groups as readonly RuntimeConfigGroup[]).includes(group));
   const [searchParams, setSearchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const navigationType = useNavigationType();
   const section = searchParams.get("section");
-  const selectedGroup = GROUP_ORDER.find(({ group }) => group === section)?.group ?? "all";
+  const selectedGroup = groups.find(({ group }) => group === section)?.group ?? "all";
   const { registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
   const [modal, modalHolder] = Modal.useModal();
   const [messageApi, messageHolder] = message.useMessage();
-  const { snapshot: workspace, read, update } = useAdminWorkspaceStore<Workspace>(ROUTE_KEY, {
+  const { snapshot: workspace, read, update } = useAdminWorkspaceStore<Workspace>(scope, {
     loaded: false, loading: false, saving: false, savingSecret: false, items: [], snapshot: {}, draftValues: {},
     keyword: "", secretModalItem: null, secretInputValue: "",
   });
@@ -132,8 +115,8 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
     secretModalItem, secretInputValue, loadError, saveError, secretError } = workspace;
   const busy = loading || saving || savingSecret;
   const patch = useCallback((changes: Partial<Workspace>) => {
-    if (update(changes)) setTabDirty(ROUTE_KEY, dirtyKeysFor(read()).length > 0 || Boolean(read().secretInputValue));
-  }, [update, read, setTabDirty]);
+    if (update(changes)) setTabDirty(scope, dirtyKeysFor(read()).length > 0 || Boolean(read().secretInputValue));
+  }, [update, read, setTabDirty, scope]);
 
   useEffect(() => {
     if (read().lastSection !== section) patch({ lastSection: section,
@@ -153,11 +136,11 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
     patch({ loading: true, loadError: undefined });
     try {
       const res = await fetchRuntimeConfig();
-      patch({ ...normalizeResponse(res), loaded: true, saveError: undefined, secretModalItem: null, secretInputValue: "", secretError: undefined });
+      patch({ ...normalizeResponse(scope, res), loaded: true, saveError: undefined, secretModalItem: null, secretInputValue: "", secretError: undefined });
     } catch (err) {
       patch({ loadError: err instanceof Error ? err.message : "加载配置失败" });
     } finally { patch({ loading: false }); }
-  }, [patch, read]);
+  }, [patch, read, scope]);
 
   useEffect(() => {
     if (!read().loaded && !read().loading && !read().loadError) void loadData();
@@ -199,8 +182,8 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
     patch({ saving: true, saveError: undefined });
     try {
       const res = await updateRuntimeConfig(changes);
-      patch({ ...normalizeResponse(res), loaded: true });
-      void messageApi.success("运行策略已保存，请按各配置项的生效提示确认。");
+      patch({ ...normalizeResponse(scope, res), loaded: true });
+      void messageApi.success(config.title + "已保存，请按各配置项的生效提示确认。");
     } catch (err) { patch({ saveError: err instanceof Error ? err.message : "保存配置失败" }); }
     finally { patch({ saving: false }); }
   }
@@ -224,7 +207,7 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
     patch({ savingSecret: true, secretError: undefined });
     try {
       const res = await updateRuntimeConfigSecrets([{ key: item.key, value }]);
-      const normalized = normalizeResponse(res);
+      const normalized = normalizeResponse(scope, res);
       const dirty = new Set(dirtyKeysFor(current));
       for (const field of normalized.items) if (field.adminEditable && !field.sensitive && dirty.has(field.key)) {
         normalized.draftValues[field.key] = current.draftValues[field.key];
@@ -264,21 +247,15 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
     }));
   }, [filteredItems]);
 
-  const openStorage = () => navigate("/system/storage?section=provider");
-  const openDownloadQuota = () => navigate("/download-quota?section=download-tiers");
-  const migratedStorage = loaded && section === "storage" && !items.some(item => item.group === "storage");
-  const migratedDownloads = loaded && section === "song_download" && !items.some(item => item.group === "song_download");
   return (
     <div className="pisa-page">
       {modalHolder}{messageHolder}
       <header className="pisa-page-header">
         <div>
-          <div className="pisa-page-title-row"><h1 className="pisa-page-title">运行策略</h1><Tag>共 {items.length} 项</Tag>{dirtyCount > 0 && <Tag color="warning">{dirtyCount} 项待保存</Tag>}</div>
-          <p className="pisa-page-desc">管理服务端技术策略，保存到当前运行数据库，部分配置需重启后生效。</p>
+          <div className="pisa-page-title-row">{embedded ? <h2 className="pisa-panel-title">{config.title}</h2> : <h1 className="pisa-page-title">{config.title}</h1>}<Tag>共 {items.length} 项</Tag>{dirtyCount > 0 && <Tag color="warning">{dirtyCount} 项待保存</Tag>}</div>
+          <p className="pisa-page-desc">{config.description} 部分配置需重启后生效。</p>
         </div>
         <div className="pisa-page-actions">
-          <Button icon={<CloudServerOutlined />} onClick={openStorage}>对象存储</Button>
-          <Button onClick={openDownloadQuota}>播放与下载</Button>
           <Button icon={<ReloadOutlined spin={loading} />} onClick={refreshCurrentPage} disabled={busy}>刷新</Button>
           {dirtyCount > 0 && <Button icon={<RollbackOutlined />} onClick={handleDiscardChanges} disabled={busy}>放弃修改</Button>}
           <Button type="primary" icon={<SaveOutlined />} onClick={() => void handleSave()} loading={saving} disabled={busy || dirtyCount === 0}>保存全部修改 ({dirtyCount})</Button>
@@ -286,12 +263,10 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
       </header>
       {loadError && <Alert type="error" showIcon message={loadError} description={loaded ? "原有草稿已保留。" : undefined} action={<Button size="small" onClick={refreshCurrentPage}>重试</Button>} />}
       {saveError && <Alert type="error" showIcon message={saveError} description="未保存的修改已保留。" />}
-      {migratedStorage && <Alert showIcon type="info" message="对象存储已迁移到独立页面" action={<Button onClick={openStorage}>打开对象存储</Button>} />}
-      {migratedDownloads && <Alert showIcon type="info" message="下载配额已迁移到播放与下载" action={<Button onClick={openDownloadQuota}>打开播放与下载</Button>} />}
       <section className="pisa-panel"><div className="pisa-panel-body">
         {/* 筛选与搜索工具条 */}
         <div className="pisa-toolbar-filters">
-          <div className="w-full sm:w-64">
+          {groups.length > 1 && <div className="w-full sm:w-64">
             <Select
               className="w-full"
               value={selectedGroup}
@@ -299,7 +274,7 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
               prefix={<FilterOutlined className="pisa-text-tertiary" />}
               options={[
                 { value: "all", label: `全部策略分组 (${items.length})` },
-                ...GROUP_ORDER
+                ...groups
                   .map((g) => ({
                     ...g,
                     count: items.filter((i) => i.group === g.group).length,
@@ -311,7 +286,7 @@ export default function RuntimeConfigTab(_props: { themeColor: string }) {
                   })),
               ]}
             />
-          </div>
+          </div>}
 
           <div className="w-full sm:flex-1">
             <Input

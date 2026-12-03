@@ -1,6 +1,6 @@
 import { lazy, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch } from "./router/adminPageTabs";
+import { LEGACY_ADMIN_PAGE_TABS, legacyAdminPageSearch, legacyRuntimeConfigTarget } from "./router/adminPageTabs";
 import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { getAdminThemeConfig } from "./constants/theme";
@@ -22,7 +22,8 @@ const WebsiteRecordsTab = lazy(() => import("./components/tabs/WebsiteRecordsTab
 const CloudMusicManagementTab = lazy(() => import("./components/tabs/CloudMusicManagementTab"));
 const VerificationCodesTab = lazy(() => import("./components/tabs/VerificationCodesTab"));
 const ListeningLevelsTab = lazy(() => import("./components/tabs/ListeningLevelsTab"));
-const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab"));
+const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
+const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
@@ -60,6 +61,12 @@ function LegacyAdminPageRedirect({ legacy }: { legacy: typeof LEGACY_ADMIN_PAGE_
   return <Navigate to={{ pathname: legacy.parentPath, search: legacyAdminPageSearch(legacy, search) }} replace />;
 }
 
+function LegacyRuntimeConfigRedirect() {
+  const { search } = useLocation();
+  const target = legacyRuntimeConfigTarget(search);
+  return <Navigate to={{ pathname: target.path, search: target.search }} replace />;
+}
+
 function DashboardRoute() {
   const { themeColor } = useAdminLayout();
   return <DashboardTab themeColor={themeColor} />;
@@ -83,11 +90,6 @@ function VerificationCodesRoute() {
 function ListeningLevelsRoute() {
   const { themeColor } = useAdminLayout();
   return <ListeningLevelsTab themeColor={themeColor} />;
-}
-
-function RuntimeConfigRoute() {
-  const { themeColor } = useAdminLayout();
-  return <RuntimeConfigTab themeColor={themeColor} />;
 }
 
 export default function App() {
@@ -165,7 +167,9 @@ export default function App() {
               <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />
-              <Route path="/runtime-config" element={<RuntimeConfigRoute />} />
+              <Route path="/runtime-config" element={<LegacyRuntimeConfigRedirect />} />
+              <Route path="/system/auth" element={<AuthConfigPage />} />
+              <Route path="/system/website-rate-limit" element={<WebsiteRateLimitPage />} />
               <Route path="/database-migration" element={<DatabaseMigrationPage />} />
             </Route>
           </Route>

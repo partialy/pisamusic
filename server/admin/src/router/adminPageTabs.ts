@@ -26,6 +26,7 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "systemEmail", value: "email", label: "邮件服务", sections: ["email-gateway", "email-providers"] },
     { key: "systemBootstrap", value: "bootstrap", label: "启动与更新", sections: ["bootstrap-version", "desktop-updater"] },
     { key: "systemDiscover", value: "discover", label: "发现页配置", sections: ["discover-source"] },
+    { key: "systemSync", value: "sync", label: "数据同步", sections: ["sync"] },
   ],
   systemGateway: [
     { key: "systemGateway", value: "gateway", label: "网关与端点", sections: ["gateway-sign", "gateway-endpoints"] },
@@ -59,6 +60,19 @@ export const LEGACY_ADMIN_PAGE_TABS = [
   { key: "systemFeedbackForm", path: "/system/feedback-form", parent: "feedback", parentPath: "/feedback", tab: "config" },
   { key: "decryptTool", path: "/decrypt-tool", parent: "systemGateway", parentPath: "/system/gateway", tab: "decrypt" },
 ] as const;
+
+// 旧运行策略入口按原分组分流；未指定分组时默认打开认证配置。
+export function legacyRuntimeConfigTarget(search: string): { key: AdminRouteKey; path: string; search: string } {
+  const params = new URLSearchParams(search);
+  const section = params.get("section");
+  if (section === "sync") return { key: "systemBasics", path: "/system/basic", search: "?tab=sync&section=sync" };
+  if (section === "storage") return { key: "systemStorage", path: "/system/storage", search: "?section=provider" };
+  if (section === "song_download") return { key: "downloadQuota", path: "/download-quota", search: "?tab=policy&section=download-tiers" };
+  if (section === "download_rate_limit" || section === "web_music_rate_limit" || section === "bot_blocking") {
+    return { key: "websiteRateLimit", path: "/system/website-rate-limit", search: "?section=" + section };
+  }
+  return { key: "authConfig", path: "/system/auth", search: section === "auth" || section === "verification" ? "?section=" + section : "" };
+}
 
 export function legacyAdminPageSearch(legacy: typeof LEGACY_ADMIN_PAGE_TABS[number], search: string) {
   const params = new URLSearchParams(search);
