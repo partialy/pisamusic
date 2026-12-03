@@ -1,0 +1,589 @@
+package cn.partialy.pm.ui.player.controller
+
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSmoothScroller
+import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.R
+import cn.partialy.pm.databinding.ActivityPlayerBinding
+import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.lyric.LyricContent
+import cn.partialy.pm.lyric.LyricFormat
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.search.SongSearchRepository
+import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.lyricmatch.LocalLyricMatchBottomSheet
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.CompactLyricRules
+import cn.partialy.pm.ui.player.LyricRow
+import cn.partialy.pm.ui.player.LyricsAdapter
+import cn.partialy.pm.ui.player.PlayerPagesController
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
+import cn.partialy.pm.utils.LyricDisplayPrefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+
+internal fun formatPlayerTime(milliseconds: Int): String {
+    val safe = milliseconds.coerceAtLeast(0)
+    val seconds = safe / 1000
+    val minutes = seconds / 60
+    val remainingSeconds = seconds % 60
+    return String.format(Locale.ROOT, "%02d:%02d", minutes, remainingSeconds)
+}
+
+/**
+ * 播放页歌词控制器：负责歌词按需加载、三套渲染器切换、中线浏览 Seek、一起听顶部避让及本地手动歌词匹配。
+ */
+internal class PlayerLyricsController(
+    private val activity: ComponentActivity,
+    private val binding: ActivityPlayerBinding,
+    private val pages: PlayerPagesController,
+    private val musicController: MusicController,
+    private val listenTogetherManager: ListenTogetherManager,
+    private val lyricRepository: LyricRepository,
+    private val localLyricMatches: LocalLyricMatchRepository,
+    private val songSearch: SongSearchRepository,
+    private val configManager: ConfigManager,
+) {
+    private data class LyricLoadKey(
+        val songKey: String,
+        val available: Boolean,
+        val endpoint: String?,
+        val sourceEndpoint: String?,
+        val sourceFields: Map<String, String>?,
+    )
+
+    private lateinit var lyricsAdapter: LyricsAdapter
+    private var lyricRows: List<LyricRow> = emptyList()
+    private var lyricContent: LyricContent = LyricContent.noLyrics()
+    private var lyricStyleId = LyricEffectStyleId.DEFAULT
+    private var lyricCurrentIndex: Int = -1
+    private var lastUserLyricScrollAtMs: Long = 0L
+    private var lyricScrollState: Int = RecyclerView.SCROLL_STATE_IDLE
+    private var lyricCenterSeekIndex: Int = -1
+    private var lyricLoadJob: Job? = null
+    private var lyricRequestRevision = 0L
+    private var lyricLoading = true
+    private var localHasManualMatch = false
+    private var displayedLyricSongKey: String? = null
+    private var lyricLoadKey: LyricLoadKey? = null
+    private var lyricMatchSheet: LocalLyricMatchBottomSheet? = null
+    private var karaokeBasePaddingTop: Int = -1
+    private var karaokeBasePaddingBottom: Int = -1
+
+    /** 自动跟唱等代码触发的 [smoothScrollLyricsToCenter] 期间为 true，避免误显中线指示器。 */
+    private var lyricsProgrammaticScrollInProgress: Boolean = false
+    private val lyricSeekButtonHideRunnable = Runnable {
+        updateLyricCenterSeekUi()
+        if (SystemClock.elapsedRealtime() - lastUserLyricScrollAtMs >= 3_000 && lyricCurrentIndex >= 0) {
+            smoothScrollLyricsToCenter(lyricCurrentIndex)
+        }
+    }
+
+    fun setup() {
+        lyricsAdapter = LyricsAdapter()
+        lyricsAdapter.applyStyleFromPrefs(activity)
+        pages.lyrics.lyricCenterSeekOverlay.setOnClickListener {
+            val idx = lyricCenterSeekIndex
+            val rows = lyricRows
+            if (idx < 0 || idx >= rows.size) return@setOnClickListener
+            pages.lyrics.lyricsRecyclerView.removeCallbacks(lyricSeekButtonHideRunnable)
+            pages.lyrics.lyricCenterSeekOverlay.visibility = View.GONE
+            lastUserLyricScrollAtMs = SystemClock.elapsedRealtime()
+            activity.lifecycleScope.launch {
+                pages.lyrics.karaokeLyricsView.resumeAutoScroll()
+                listenTogetherManager.requestSeek(rows[idx].startTime)
+            }
+        }
+        pages.lyrics.karaokeLyricsView.onBrowseLineChanged = { idx ->
+            lyricCenterSeekIndex = idx
+            updateKaraokeCenterSeekUi()
+        }
+        pages.lyrics.karaokeLyricsView.onBrowseEnded = {
+            if (pages.lyrics.karaokeLyricsView.visibility == View.VISIBLE) {
+                pages.lyrics.lyricCenterSeekOverlay.visibility = View.GONE
+                lyricCenterSeekIndex = -1
+            }
+        }
+        pages.lyrics.secondaryLyricToggle.onSelectMode = { mode ->
+            LyricDisplayPrefs.setSecondaryLyricMode(activity, mode)
+            applyLyricDisplayMode()
+            updateCompactLyrics(currentPlaybackPositionMs())
+        }
+        pages.lyrics.lyricsRecyclerView.apply {
+            layoutManager = LinearLayoutManager(activity)
+            adapter = lyricsAdapter
+            itemAnimator = null
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    super.onScrollStateChanged(recyclerView, newState)
+                    lyricScrollState = newState
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        lastUserLyricScrollAtMs = SystemClock.elapsedRealtime()
+                        lyricsProgrammaticScrollInProgress = false
+                    }
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        lyricsProgrammaticScrollInProgress = false
+                    }
+                    updateLyricCenterSeekUi()
+                }
+
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    super.onScrolled(recyclerView, dx, dy)
+                    if (lyricsProgrammaticScrollInProgress) return
+                    updateLyricCenterSeekUi()
+                }
+            })
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                applyLyricsRecyclerVerticalPadding()
+            }
+        }
+
+        pages.lyrics.findLyricButton.setOnClickListener { openLocalLyricMatch() }
+        activity.lifecycleScope.launch {
+            combine(musicController.currentSong, localLyricMatches.versions) { song, _ ->
+                Triple(song, song?.let(::songIdentityKey), localLyricMatches.version(song))
+            }.distinctUntilChanged { old, new -> old.second == new.second && old.third == new.third }
+                .collect { (song, key, version) ->
+                    if (song?.type == SongType.LOCAL && key == displayedLyricSongKey && version != 0L) {
+                        reloadLyrics(song, false)
+                    }
+                }
+        }
+    }
+
+    fun onStart() {
+        if (::lyricsAdapter.isInitialized) {
+            updateTime(currentPlaybackPositionMs())
+        }
+    }
+
+    fun refreshIfNeeded(song: SongInfo?, runtime: ConfigManager.RuntimeBootstrapState) {
+        val key = song?.let { buildLyricLoadKey(it, runtime) }
+        if (key == lyricLoadKey && (key != null || lyricRequestRevision != 0L)) return
+        val songChanged = key?.songKey != lyricLoadKey?.songKey
+        lyricLoadKey = key
+        if (song == null) {
+            reloadLyrics(null, false)
+            return
+        }
+        reloadLyrics(song, showLoading = songChanged || !lyricContent.hasLyrics)
+    }
+
+    fun onLyricSettingsChanged() {
+        if (::lyricsAdapter.isInitialized) {
+            lyricsAdapter.applyStyleFromPrefs(activity)
+        }
+        applyLyricDisplayMode()
+        updateCompactLyrics(currentPlaybackPositionMs())
+    }
+
+    fun applyListenTogetherSpacing() {
+        pages.lyrics.lyricsRecyclerView.post { applyLyricsRecyclerVerticalPadding() }
+        applyKaraokeListenTogetherPadding()
+        pages.lyrics.accompanistLyrics.updatePadding(top = dp(12) + listenTogetherLyricTopOffsetPx())
+    }
+
+    fun hasManualLocalMatch(song: SongInfo): Boolean =
+        localHasManualMatch && displayedLyricSongKey == songIdentityKey(song)
+
+    fun openLocalLyricMatch(song: SongInfo? = musicController.currentSong.value) {
+        if (song == null || song.type != SongType.LOCAL || !song.availableForPlayback ||
+            musicController.currentSong.value?.let(::songIdentityKey) != songIdentityKey(song)
+        ) {
+            return
+        }
+        if (configManager.isLocalMode() || songSearch.lyricSources().isEmpty()) {
+            PmMessage.warning(
+                activity,
+                if (configManager.isLocalMode()) R.string.lyric_match_offline else R.string.lyric_match_no_sources,
+            )
+            return
+        }
+        lyricMatchSheet?.dismiss()
+        lyricMatchSheet = LocalLyricMatchBottomSheet.show(
+            activity = activity,
+            target = song,
+            songSearch = songSearch,
+            lyricRepository = lyricRepository,
+            localLyricMatches = localLyricMatches,
+            musicController = musicController,
+            configManager = configManager,
+        )
+    }
+
+    fun removeLocalLyricMatch(song: SongInfo) {
+        PmMinimalDialog.show(
+            activity,
+            title = activity.getString(R.string.lyric_match_remove),
+            message = activity.getString(R.string.lyric_match_remove_message),
+            cancelText = activity.getString(R.string.lyric_match_cancel),
+            confirmText = activity.getString(R.string.lyric_match_remove),
+            onConfirm = {
+                if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) {
+                    activity.lifecycleScope.launch {
+                        try {
+                            localLyricMatches.remove(song)
+                            PmMessage.success(activity, R.string.lyric_match_removed)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            PmMessage.error(activity, R.string.lyric_match_save_failed)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    fun updateTime(currentTime: Long) {
+        updateCompactLyrics(currentTime)
+        if (pages.lyrics.accompanistLyrics.visibility == View.VISIBLE) {
+            if (!musicController.isPlaying.value) pages.accompanistLyrics.updatePosition(currentTime)
+            return
+        }
+        val rows = lyricRows
+        if (rows.isEmpty()) return
+        val current = LyricParser.findCurrentLine(rows, currentTime) ?: return
+        updateKaraokeLyricsView(currentTime, current.index)
+        val idx = current.index
+        if (idx == lyricCurrentIndex) return
+        lyricCurrentIndex = idx
+        lyricsAdapter.setCurrentIndex(idx)
+        val sinceUser = SystemClock.elapsedRealtime() - lastUserLyricScrollAtMs
+        if (sinceUser >= 3_000 && pages.lyrics.karaokeLyricsView.visibility != View.VISIBLE) {
+            smoothScrollLyricsToCenter(idx)
+        }
+    }
+
+    fun dismissDialogs() {
+        lyricMatchSheet?.dismiss()
+        lyricMatchSheet = null
+    }
+
+    fun release() {
+        pages.lyrics.lyricsRecyclerView.removeCallbacks(lyricSeekButtonHideRunnable)
+        dismissDialogs()
+        lyricLoadJob?.cancel()
+        lyricLoadJob = null
+    }
+
+    private fun buildLyricLoadKey(song: SongInfo, runtime: ConfigManager.RuntimeBootstrapState): LyricLoadKey {
+        val available = song.type == SongType.LOCAL ||
+            MusicSourceRuntime.can(song.type, MusicCapability.LYRICS, runtime, configManager.isLocalMode())
+        val endpoint = when (song.type) {
+            SongType.LOCAL -> null
+            SongType.KG -> runtime.endpoints.kgBaseUrl
+            SongType.WY -> runtime.endpoints.wyBaseUrl
+            SongType.CLOUD -> runtime.endpoints.proxyBaseUrl
+            else -> runtime.endpoints.msBaseUrl
+        }
+        val sourceEndpoint = if (song.type == SongType.LOCAL) {
+            null
+        } else {
+            runtime.musicSources?.sources?.get(song.type.toCanonicalSource())?.serviceBaseUrl
+        }
+        return LyricLoadKey(
+            songKey = songIdentityKey(song),
+            available = available,
+            endpoint = endpoint,
+            sourceEndpoint = sourceEndpoint,
+            sourceFields = song.musicServiceExtra,
+        )
+    }
+
+    private fun reloadLyrics(song: SongInfo?, showLoading: Boolean) {
+        lyricLoadJob?.cancel()
+        lyricLoadJob = null
+        val revision = ++lyricRequestRevision
+        if (song == null) {
+            lyricLoading = false
+            localHasManualMatch = false
+            displayedLyricSongKey = null
+            submitLyrics(LyricContent.noLyrics())
+            return
+        }
+        val key = songIdentityKey(song)
+        if (showLoading) {
+            lyricLoading = true
+            localHasManualMatch = false
+            displayedLyricSongKey = key
+            submitLyrics(LyricContent.message(activity.getString(R.string.player_lyric_loading)))
+        }
+        lyricLoadJob = activity.lifecycleScope.launch {
+            val loaded = lyricRepository.loadLyrics(song)
+            val hasMatch = song.type == SongType.LOCAL && localLyricMatches.get(song) != null
+            ensureActive()
+            if (revision == lyricRequestRevision && musicController.currentSong.value?.let(::songIdentityKey) == key) {
+                lyricLoading = false
+                localHasManualMatch = hasMatch
+                displayedLyricSongKey = key
+                submitLyrics(loaded)
+            }
+        }
+    }
+
+    private fun submitLyrics(content: LyricContent) {
+        val current = musicController.currentSong.value
+        pages.lyrics.findLyricButton.visibility =
+            if (!lyricLoading && !content.hasLyrics && current?.type == SongType.LOCAL && current.availableForPlayback) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        if (lyricRows.isNotEmpty() && lyricContent == content) return
+        pages.lyrics.karaokeLyricsView.resetContent()
+        lyricContent = content
+        lyricRows = content.displayLines
+        lyricCurrentIndex = if (lyricRows.isEmpty()) -1 else 0
+        applyLyricDisplayMode()
+        updateCompactLyrics(currentPlaybackPositionMs())
+        lyricsAdapter.submitList(lyricRows) {
+            lyricsAdapter.setCurrentIndex(lyricCurrentIndex)
+            if (lyricCurrentIndex >= 0) {
+                pages.lyrics.lyricsRecyclerView.post { smoothScrollLyricsToCenter(lyricCurrentIndex) }
+            }
+            pages.lyrics.lyricsRecyclerView.post { updateLyricCenterSeekUi() }
+        }
+    }
+
+    /** 与 [smoothScrollLyricsToCenter] 使用同一竖直中线，取距中线最近的一行。 */
+    private fun findLyricIndexAtCenter(): Int {
+        val rv = pages.lyrics.lyricsRecyclerView
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return -1
+        if (rv.height <= 0) return -1
+        val parentCenter = rv.paddingTop + (rv.height - rv.paddingTop - rv.paddingBottom) / 2
+        var bestPos = -1
+        var bestDist = Int.MAX_VALUE
+        val first = lm.findFirstVisibleItemPosition()
+        val last = lm.findLastVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION) return -1
+        for (i in first..last) {
+            val child = lm.findViewByPosition(i) ?: continue
+            val childCenter = (child.top + child.bottom) / 2
+            val dist = abs(childCenter - parentCenter)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestPos = i
+            }
+        }
+        return bestPos
+    }
+
+    private fun updateLyricCenterSeekUi() {
+        val rv = pages.lyrics.lyricsRecyclerView
+        rv.removeCallbacks(lyricSeekButtonHideRunnable)
+        val overlay = pages.lyrics.lyricCenterSeekOverlay
+        if (lyricStyleId == LyricEffectStyleId.ACCOMPANIST) {
+            overlay.visibility = View.GONE
+            return
+        }
+        if (pages.lyrics.karaokeLyricsView.visibility == View.VISIBLE) {
+            updateKaraokeCenterSeekUi()
+            return
+        }
+        if (lyricsProgrammaticScrollInProgress) {
+            overlay.visibility = View.GONE
+            return
+        }
+        lyricCenterSeekIndex = findLyricIndexAtCenter()
+        val rows = lyricRows
+        if (rows.isEmpty()) {
+            overlay.visibility = View.GONE
+            return
+        }
+        val since = SystemClock.elapsedRealtime() - lastUserLyricScrollAtMs
+        val inBrowseWindow = since < 3_000
+        val show =
+            lyricScrollState == RecyclerView.SCROLL_STATE_DRAGGING ||
+                lyricScrollState == RecyclerView.SCROLL_STATE_SETTLING ||
+                (lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow)
+        val visible = show && lyricCenterSeekIndex >= 0
+        overlay.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible && lyricCenterSeekIndex < rows.size) {
+            pages.lyrics.lyricCenterSeekTimeText.text =
+                formatPlayerTime(rows[lyricCenterSeekIndex].startTime.toInt())
+        }
+        if (show && lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow) {
+            val delay = (3_000 - since).coerceAtLeast(0L)
+            rv.postDelayed(lyricSeekButtonHideRunnable, delay)
+        }
+    }
+
+    private fun updateKaraokeCenterSeekUi() {
+        val overlay = pages.lyrics.lyricCenterSeekOverlay
+        val rows = lyricRows
+        val idx = pages.lyrics.karaokeLyricsView.browsedLineIndex
+        lyricCenterSeekIndex = idx
+        if (lyricStyleId == LyricEffectStyleId.ACCOMPANIST ||
+            pages.lyrics.karaokeLyricsView.visibility != View.VISIBLE || idx !in rows.indices
+        ) {
+            overlay.visibility = View.GONE
+            return
+        }
+        pages.lyrics.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime.toInt())
+        overlay.visibility = View.VISIBLE
+    }
+
+    private fun applyLyricsRecyclerVerticalPadding() {
+        val rv = pages.lyrics.lyricsRecyclerView
+        val h = rv.height
+        if (h <= 0) return
+        val bottomPad = h / 2
+        val topPad = bottomPad + listenTogetherLyricTopOffsetPx()
+        if (rv.paddingTop == topPad && rv.paddingBottom == bottomPad) return
+        rv.updatePadding(top = topPad, bottom = bottomPad)
+        if (lyricCurrentIndex >= 0) {
+            rv.post {
+                smoothScrollLyricsToCenter(lyricCurrentIndex)
+                updateLyricCenterSeekUi()
+            }
+        }
+    }
+
+    private fun applyKaraokeListenTogetherPadding() {
+        val view = pages.lyrics.karaokeLyricsView
+        if (karaokeBasePaddingTop < 0) {
+            karaokeBasePaddingTop = view.paddingTop
+            karaokeBasePaddingBottom = view.paddingBottom
+        }
+        view.updatePadding(
+            top = karaokeBasePaddingTop + listenTogetherLyricTopOffsetPx(),
+            bottom = karaokeBasePaddingBottom,
+        )
+    }
+
+    private fun listenTogetherLyricTopOffsetPx(): Int {
+        if (listenTogetherManager.state.value.room == null) return 0
+        val measuredChipHeight = binding.listenTogetherChip.height
+        return measuredChipHeight.takeIf { it > 0 } ?: dp(48)
+    }
+
+    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
+
+    private fun smoothScrollLyricsToCenter(position: Int) {
+        val lm = pages.lyrics.lyricsRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        if (pages.lyrics.lyricsRecyclerView.height <= 0) return
+        val scroller = object : LinearSmoothScroller(activity) {
+            override fun getVerticalSnapPreference(): Int = SNAP_TO_ANY
+
+            override fun calculateSpeedPerPixel(displayMetrics: DisplayMetrics): Float =
+                40f / displayMetrics.densityDpi
+
+            override fun calculateTimeForScrolling(dx: Int): Int =
+                super.calculateTimeForScrolling(dx).coerceAtLeast(240)
+
+            override fun calculateDyToMakeVisible(view: View, snapPreference: Int): Int {
+                val parentCenter =
+                    (pages.lyrics.lyricsRecyclerView.paddingTop +
+                        (pages.lyrics.lyricsRecyclerView.height -
+                            pages.lyrics.lyricsRecyclerView.paddingTop -
+                            pages.lyrics.lyricsRecyclerView.paddingBottom) / 2)
+                val childCenter = (view.top + view.bottom) / 2
+                return parentCenter - childCenter
+            }
+        }
+        scroller.targetPosition = position
+        lyricsProgrammaticScrollInProgress = true
+        lm.startSmoothScroll(scroller)
+    }
+
+    private fun applyLyricDisplayMode() {
+        val effectConfig = LyricEffectConfigRepository.read(activity)
+        lyricStyleId = effectConfig.styleId
+        val secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity)
+        val effectiveSecondaryMode = lyricContent.resolveEffectiveSecondaryMode(secondaryMode)
+        pages.lyrics.secondaryLyricToggle.bind(
+            hasTranslation = lyricContent.hasTranslation,
+            hasRomanization = lyricContent.hasRomanization,
+            effectiveMode = effectiveSecondaryMode,
+        )
+        lyricsAdapter.setSecondaryMode(secondaryMode)
+
+        val position = currentPlaybackPositionMs()
+        val timedLyrics = lyricContent.lines.takeIf {
+            lyricStyleId == LyricEffectStyleId.ACCOMPANIST &&
+                lyricContent.hasLyrics && lyricContent.format != LyricFormat.NONE
+        }
+        pages.accompanistLyrics.updatePosition(position)
+        val usingAccompanist = pages.accompanistLyrics.bind(
+            timedLyrics,
+            useWordTiming = timedLyrics != null && LyricDisplayPrefs.isUseWordLyricEnabled(activity),
+            config = effectConfig.accompanist,
+            secondaryMode = secondaryMode,
+        )
+        pages.lyrics.karaokeLyricsView.visibility = if (usingAccompanist) View.GONE else View.VISIBLE
+        pages.lyrics.lyricsRecyclerView.visibility = View.GONE
+        applyListenTogetherSpacing()
+        pages.lyrics.lyricCenterSeekOverlay.visibility = View.GONE
+        if (!usingAccompanist) updateKaraokeLyricsView(position)
+    }
+
+    private fun updateCompactLyrics(positionMs: Long) {
+        pages.cover.compactLyrics.bind(
+            lines = lyricRows,
+            currentIndex = CompactLyricRules.currentIndex(lyricRows, positionMs),
+            positionMs = positionMs,
+            isPlaying = musicController.isPlaying.value,
+            style = LyricDisplayPrefs.readStyle(activity),
+            useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
+        )
+    }
+
+    private fun updateKaraokeLyricsView(positionMs: Long, index: Int? = null) {
+        if (pages.lyrics.karaokeLyricsView.visibility != View.VISIBLE) return
+        val current = if (index != null) {
+            LyricParser.findCurrentLine(lyricRows, positionMs)?.takeIf { it.index == index }
+        } else {
+            LyricParser.findCurrentLine(lyricRows, positionMs)
+        } ?: return
+        if (current.index != lyricCurrentIndex) {
+            lyricCurrentIndex = current.index
+            lyricsAdapter.setCurrentIndex(current.index)
+        }
+        val selectedEffect = LyricEffectConfigRepository.read(activity)
+        val effectConfig = if (selectedEffect.styleId == LyricEffectStyleId.ACCOMPANIST) {
+            selectedEffect.withStyle(LyricEffectStyleId.DEFAULT)
+        } else {
+            selectedEffect
+        }
+        val useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity) && lyricContent.hasWordTiming
+        pages.lyrics.karaokeLyricsView.bind(
+            lines = lyricRows,
+            currentIndex = current.index,
+            positionMs = positionMs,
+            style = LyricDisplayPrefs.readStyle(activity),
+            isPlaying = musicController.isPlaying.value,
+            effectConfig = effectConfig,
+            useWordTiming = useWordTiming,
+            secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
+            interludeFormat = lyricContent.format,
+        )
+    }
+
+    private fun currentPlaybackPositionMs(): Long =
+        musicController.currentSmoothPositionMs()
+}
