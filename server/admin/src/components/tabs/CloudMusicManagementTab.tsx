@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Alert,
   Avatar,
@@ -152,6 +153,8 @@ function statusTag(status: CloudMusicStatus) {
 export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
   const { registerPageActions, getTabState, setTabState } = useAdminLayout();
   const savedState = getTabState<CloudMusicTabState>("cloudMusic");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pendingReviewShortcut = searchParams.get("status") === "pending_review";
 
   const {
     stats: uploadStats,
@@ -162,7 +165,7 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
 
   const [tracks, setTracks] = useState<CloudMusicTrack[]>([]);
   const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState<number>(() => savedState?.offset ?? 0);
+  const [offset, setOffset] = useState<number>(() => pendingReviewShortcut ? 0 : savedState?.offset ?? 0);
   const [limit, setLimit] = useState<number>(() => savedState?.limit ?? 20);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -170,17 +173,17 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
 
   // Filters
   const [keyword, setKeyword] = useState<string>(
-    () => savedState?.keyword ?? "",
+    () => pendingReviewShortcut ? "" : savedState?.keyword ?? "",
   );
   const [appliedKeyword, setAppliedKeyword] = useState<string>(
-    () => savedState?.appliedKeyword ?? "",
+    () => pendingReviewShortcut ? "" : savedState?.appliedKeyword ?? "",
   );
   const [statusFilter, setStatusFilter] = useState<CloudMusicStatus | "all">(
-    () => savedState?.statusFilter ?? "all",
+    () => pendingReviewShortcut ? "pending_review" : savedState?.statusFilter ?? "all",
   );
   const [uploadStateFilter, setUploadStateFilter] = useState<
     CloudMusicUploadState | "all"
-  >(() => savedState?.uploadStateFilter ?? "all");
+  >(() => pendingReviewShortcut ? "all" : savedState?.uploadStateFilter ?? "all");
 
   // Modals state
   const [editingTrack, setEditingTrack] = useState<CloudMusicTrack | null>(null);
@@ -205,6 +208,18 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
   );
 
   const requestIdRef = useRef(0);
+  // 仪表盘快捷入口覆盖旧筛选，消费参数后继续沿用工作区筛选、分页状态。
+  useEffect(() => {
+    if (!pendingReviewShortcut) return;
+    setKeyword("");
+    setAppliedKeyword("");
+    setStatusFilter("pending_review");
+    setUploadStateFilter("all");
+    setOffset(0);
+    const next = new URLSearchParams(searchParams);
+    next.delete("status");
+    setSearchParams(next, { replace: true });
+  }, [pendingReviewShortcut, searchParams, setSearchParams]);
 
   useEffect(() => {
     setTabState<CloudMusicTabState>("cloudMusic", {
