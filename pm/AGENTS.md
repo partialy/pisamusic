@@ -511,16 +511,15 @@
 
 - QQ 歌词独立请求 Music Service /api/v1/lib/song/lyric/qq，由 QQLyricParser 将分轨 QRC 转为现有 YRC/LRC 与副歌词，QQ 缓存以 network_music_service_qq_v2 标识；旧合并歌词仅保守保留主轨，404/501 时回退旧接口，非 QQ 的取数与缓存保持原逻辑。下载逐字用 YRC，逐行及内嵌用标准 LRC。
 
-## 本地歌曲手动歌词匹配（2026-12-01）
+## 本地歌曲手动歌词匹配（2026-12-03 更新）
 
-- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。`LocalLyricMatchActivity` 按已启用且具备搜索与取词实现的音源分组，每源首页最多三首，固定三列预览；点击有效候选经确认后保存。
-- `SongSearchRepository` 复用普通搜索单页路由，匹配预览不翻页、不补封面、不取播放地址；`LocalLyricMatchViewModel` 搜索/取词并发分别为 3/6，各项超时 15 秒，使用任务代次隔离重搜、重试与切歌。
+- 本地歌曲无有效歌词时，完整歌词页提供查找入口；播放页更多操作支持重新匹配、解除匹配。已移除旧全屏 `LocalLyricMatchActivity`，改为在 `PlayerActivity` 直接弹出 `LocalLyricMatchBottomSheet`：顶栏左侧「匹配歌词」、右侧复用 `layout_search_source_dropdown.xml` 的音源下拉选择器（默认 `KG`，列出 `SongSearchRepository.lyricSources()` 全部支持源）、直接铺在 Sheet 上的关键词搜索框与搜索按钮。
+- 每次只按当前选中音源懒加载前 3 条候选并并发拉取歌词（15 秒超时），同一关键词按音源做内存缓存；仅展示成功解析出有效歌词的候选（1~3 张），通过 `LyricMatchCardDeckView` 实现 iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动切换（浅色/深色主蓝淡渐变实心卡片、3 卡默认第 1 候选居中、2 卡隐藏左侧、滑出/未入卡线性 30% 透明过渡、封面+歌名+缩放按钮+歌手+时长/模式、5 行歌词预览、底部无边框磨砂「使用此歌词」按钮及胶囊指示点），点击右上角 `ic_scale_max_24` 按钮后卡片以线性动画扩展覆盖搜索框至指示点区域（按钮切换为主蓝色 `ic_scale_min_24`），禁用左右滑动并支持滚动查看带开始时间（`mm:ss`）的全部歌词，点击经 `PmMinimalDialog` 确认后保存。搜索无结果、网络异常或全部候选解析失败时展示居中单卡（`img_lyric_match_empty.webp` +「内容走丢了，看看其他源吧~」）。
 - `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
 - `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
-- 验证：合并前 Kotlin 编译通过，独立 JUnit 歌词匹配及解析回归 21/21 通过；真实网络并发、SQLite 迁移、真机 UI 尚待验收。
 
 ## 多音源歌曲分享与一起听（2026-12-01）
 
 - `MusicSourceRuntime.canShareSong()` 以已实现在线音源、有效 ID、整体启用及在线模式判断单曲分享，不再依赖 SHARE 或试运行标记；歌单分享继续沿用原规则。`ShareRepository` 同样校验源，空歌名/歌手采用中文占位。Spotify 尚无取链实现，不纳入。
 - `ListenTogetherModels` 支持 13 个已实现在线源（含 cloud），严格恢复 canonical source，拒绝 LOCAL/未知源；普通本地可播状态和已有取链权限不变。咪咕仅保留白名单 `musicServiceExtra`，不发送本地路径或实际播放地址；房间和队列各设备独立取链。与 Server/Yixi 同步升级。
-- 音质仅下载标签仅次级色文字居中；歌词匹配页去掉目标歌曲展示，搜索区底部间距 8dp、白字按钮，内部目标身份校验不变。
+- 音质仅下载标签仅次级色文字居中。
