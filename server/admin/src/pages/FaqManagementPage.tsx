@@ -1,48 +1,736 @@
-import {useCallback,useEffect,useRef,useState} from "react";
-import {Alert,Button,Card,Input,Modal,Select,Space,Switch,Table,Tag,Tooltip,Typography,message} from "antd";
-import {DeleteOutlined,EditOutlined,EyeOutlined,PlusOutlined,ReloadOutlined,UnorderedListOutlined,FileTextOutlined} from "@ant-design/icons";
-import type {ColumnsType} from "antd/es/table";
-import {getFaq,listFaqs,removeFaq,setFaqVisible} from "../api/faqs";
-import type {FaqDetail,FaqFilters,FaqSummary,FaqBatchDraft} from "../types/faq";
-import {FaqEditModal} from "../components/faqs/FaqEditModal";
-import {FaqBatchEditModal} from "../components/faqs/FaqBatchEditModal";
-import {FaqMarkdownImportModal} from "../components/faqs/FaqMarkdownImportModal";
-import {clearFaqBatchSession,readFaqBatchSession,type FaqBatchSession} from "../utils/faqBatch";
-import {FaqContentPreview} from "../components/faqs/FaqContentPreview";
-import {adminCardClasses,MODAL_BODY_SCROLL_CLASS,MODAL_WIDTH} from "../constants/theme";
-import {ModalTitle} from "../components/ui/ModalTitle";
-const INITIAL:FaqFilters={offset:0,limit:20,keyword:"",type:"all",visible:"all"};
-export default function FaqManagementPage(){
-  const [filters,setFilters]=useState(INITIAL),[keyword,setKeyword]=useState(""),[items,setItems]=useState<FaqSummary[]>([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(""),[editing,setEditing]=useState<{item?:FaqDetail}|null>(null),[preview,setPreview]=useState<FaqDetail|null>(null),[busy,setBusy]=useState("");
-  const [batch,setBatch]=useState<{mode:"manual"|"import";restored?:FaqBatchSession;initialDrafts?:FaqBatchDraft[]}|null>(null),[recoverable,setRecoverable]=useState(()=>readFaqBatchSession()),[importing,setImporting]=useState(false);
-  function openBatch(){if(recoverable){setBatch({mode:recoverable.mode,restored:recoverable});}else setBatch({mode:"manual"});}
-  const generation=useRef(0);
-  const load=useCallback(async()=>{const id=++generation.current;setLoading(true);setError("");try{const page=await listFaqs(filters);if(id===generation.current){setItems(page.list);setTotal(page.total);if(!page.list.length&&filters.offset>0&&page.total<=filters.offset)setFilters(prev=>({...prev,offset:Math.max(0,Math.floor(Math.max(0,page.total-1)/prev.limit)*prev.limit)}));}}catch(e){if(id===generation.current)setError(e instanceof Error?e.message:"加载失败");}finally{if(id===generation.current)setLoading(false);}},[filters]);
-  useEffect(()=>{void load();return()=>{generation.current++;};},[load]);
-  function search(){setFilters(prev=>({...prev,keyword:keyword.trim(),offset:0}));}
-  async function open(item:FaqSummary,mode:"edit"|"preview"){setBusy(item.id);try{const detail=await getFaq(item.id);if(mode==="edit")setEditing({item:detail});else setPreview(detail);}catch(e){void message.error(e instanceof Error?e.message:"读取详情失败");}finally{setBusy("");}}
-  async function toggle(item:FaqSummary,visible:boolean){setBusy(item.id);try{await setFaqVisible(item.id,visible,item.updatedAt);void message.success("显示状态已保存");}catch(e){void message.error(e instanceof Error?e.message:"保存失败");}finally{setBusy("");void load();}}
-  function del(item:FaqSummary){Modal.confirm({title:"删除常见问题？",content:"问题及关联图片引用将被删除，无法恢复。",okText:"删除",okButtonProps:{danger:true},cancelText:"取消",onOk:async()=>{try{await removeFaq(item.id,item.updatedAt);void message.success("问题已删除");void load();}catch(e){void message.error(e instanceof Error?e.message:"删除失败");void load();throw e;}}});}
-  const columns:ColumnsType<FaqSummary>=[
-    {title:"排序",dataIndex:"sortOrder",width:74},
-    {title:"问题",render:(_,r)=><div><Typography.Text strong>{r.title}</Typography.Text><div className="text-xs text-slate-500 line-clamp-2 mt-1">{r.summary||"暂无文字摘要"}</div></div>},
-    {title:"类型",width:88,render:(_,r)=><Tag color={r.type==="article"?"blue":"default"}>{r.type==="article"?"图文":"文字"}</Tag>},
-    {title:"显示",width:86,render:(_,r)=><Switch size="small" checked={r.visible} loading={busy===r.id} disabled={!!busy} onChange={v=>void toggle(r,v)}/>},
-    {title:"更新时间",width:175,render:(_,r)=>new Date(r.updatedAt).toLocaleString("zh-CN",{hour12:false})},
-    {title:"操作",width:125,render:(_,r)=><Space size={0}><Tooltip title="预览"><Button type="link" size="small" icon={<EyeOutlined/>} disabled={!!busy} onClick={()=>void open(r,"preview")}/></Tooltip><Tooltip title="编辑"><Button type="link" size="small" icon={<EditOutlined/>} disabled={!!busy} onClick={()=>void open(r,"edit")}/></Tooltip><Tooltip title="删除"><Button type="link" size="small" danger icon={<DeleteOutlined/>} disabled={!!busy} onClick={()=>del(r)}/></Tooltip></Space>},
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  FileTextOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  UnorderedListOutlined,
+} from "@ant-design/icons";
+import type { ColumnsType } from "antd/es/table";
+import { discardFaqImages, getFaq, listFaqs, removeFaq, saveFaq, setFaqVisible, uploadFaqImage } from "../api/faqs";
+import type { FaqBatchDraft, FaqBlock, FaqDetail, FaqDraft, FaqFilters, FaqSummary } from "../types/faq";
+import { FaqEditModal } from "../components/faqs/FaqEditModal";
+import { FaqBatchEditModal } from "../components/faqs/FaqBatchEditModal";
+import { FaqMarkdownImportModal } from "../components/faqs/FaqMarkdownImportModal";
+import { clearFaqBatchSession, readFaqBatchSession, type FaqBatchSession } from "../utils/faqBatch";
+import { FaqContentPreview } from "../components/faqs/FaqContentPreview";
+import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../constants/theme";
+import { ModalTitle } from "../components/ui/ModalTitle";
+import { useAdminLayout } from "../layouts/AdminLayoutContext";
+import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
+
+type FaqSingleDraft = {
+  initial: FaqDraft;
+  value: FaqDraft;
+  isNew: boolean;
+  reservedFileIds: string[];
+};
+
+type FaqWorkspace = {
+  filters: FaqFilters;
+  keywordInput: string;
+  items?: FaqSummary[];
+  total: number;
+  loading: boolean;
+  error?: string;
+  busyId?: string;
+  deletingId?: string;
+  editing?: FaqSingleDraft;
+  saving: boolean;
+  uploading: boolean;
+  uploadProgress: number;
+  saveError?: string;
+};
+
+const ROUTE_KEY = "faqs" as const;
+const INITIAL_FILTERS: FaqFilters = { offset: 0, limit: 20, keyword: "", type: "all", visible: "all" };
+
+function createDraft(item?: FaqDetail): FaqDraft {
+  return item
+    ? {
+        id: item.id,
+        title: item.title,
+        type: item.type,
+        answerHtml: item.answerHtml,
+        content: item.content,
+        visible: item.visible,
+        sortOrder: item.sortOrder,
+        expectedUpdatedAt: item.updatedAt,
+      }
+    : {
+        id: crypto.randomUUID(),
+        title: "",
+        type: "text",
+        answerHtml: "",
+        content: null,
+        visible: true,
+        sortOrder: 0,
+      };
+}
+
+function isEditingDirty(editing?: FaqSingleDraft): boolean {
+  if (!editing) return false;
+  return editing.reservedFileIds.length > 0 || JSON.stringify(editing.initial) !== JSON.stringify(editing.value);
+}
+
+export default function FaqManagementPage() {
+  const [modal, modalHolder] = Modal.useModal();
+  const { registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
+  const { snapshot, read, update } = useAdminWorkspaceStore<FaqWorkspace>(ROUTE_KEY, {
+    filters: INITIAL_FILTERS,
+    keywordInput: "",
+    total: 0,
+    loading: false,
+    saving: false,
+    uploading: false,
+    uploadProgress: 0,
+  });
+
+  const {
+    filters,
+    keywordInput,
+    items,
+    total,
+    loading,
+    error,
+    busyId,
+    deletingId,
+    editing,
+    saving,
+    uploading,
+    uploadProgress,
+    saveError,
+  } = snapshot;
+
+  const [preview, setPreview] = useState<FaqDetail | null>(null);
+  const [batch, setBatch] = useState<{ mode: "manual" | "import"; restored?: FaqBatchSession; initialDrafts?: FaqBatchDraft[] } | null>(null);
+  const [recoverable, setRecoverable] = useState<FaqBatchSession | null>(() => readFaqBatchSession());
+  const [importing, setImporting] = useState(false);
+
+  const generation = useRef(0);
+  const uploadLock = useRef(false);
+  const saveLock = useRef(false);
+
+  const syncDirty = useCallback(() => {
+    const current = read();
+    setTabDirty(ROUTE_KEY, Boolean(current.uploading) || isEditingDirty(current.editing));
+  }, [read, setTabDirty]);
+
+  const load = useCallback(async (overrideFilters?: FaqFilters) => {
+    const targetFilters = overrideFilters ?? read().filters;
+    const id = ++generation.current;
+    update({ loading: true, error: undefined });
+    try {
+      const page = await listFaqs(targetFilters);
+      if (id !== generation.current) return;
+      if (!page.list.length && targetFilters.offset > 0 && page.total <= targetFilters.offset) {
+        const nextOffset = Math.max(0, Math.floor(Math.max(0, page.total - 1) / targetFilters.limit) * targetFilters.limit);
+        const adjusted = { ...targetFilters, offset: nextOffset };
+        update({ filters: adjusted, items: page.list, total: page.total });
+        return;
+      }
+      update({ items: page.list, total: page.total });
+    } catch (e) {
+      if (id === generation.current) {
+        update({ error: e instanceof Error ? e.message : "加载常见问题失败" });
+      }
+    } finally {
+      if (id === generation.current) {
+        update({ loading: false });
+      }
+    }
+  }, [read, update]);
+
+  useEffect(() => {
+    void load(filters);
+    return () => {
+      generation.current++;
+    };
+  }, [filters, load]);
+
+  const refreshPage = useCallback(async () => {
+    const current = read();
+    if (current.uploading || current.saving) return;
+    if (current.editing) {
+      const target = current.editing;
+      if (target.reservedFileIds.length) {
+        await discardFaqImages(target.value.id, target.reservedFileIds).catch(() => undefined);
+      }
+      update({ editing: undefined, saveError: undefined });
+      setTabDirty(ROUTE_KEY, false);
+    }
+    await load();
+  }, [load, read, setTabDirty, update]);
+
+  useEffect(() => {
+    registerPageActions({ refresh: refreshPage });
+    return () => registerPageActions(null);
+  }, [refreshPage, registerPageActions]);
+
+  function applyFilters(patch: Partial<FaqFilters>) {
+    update({ filters: { ...read().filters, ...patch } });
+  }
+
+  function handleSearch(value?: string) {
+    const nextKeyword = (value ?? read().keywordInput).trim();
+    update({
+      keywordInput: nextKeyword,
+      filters: { ...read().filters, keyword: nextKeyword, offset: 0 },
+    });
+  }
+
+  function handleResetFilters() {
+    update({ keywordInput: "", filters: INITIAL_FILTERS });
+  }
+
+  function openBatch() {
+    if (recoverable) {
+      setBatch({ mode: recoverable.mode, restored: recoverable });
+    } else {
+      setBatch({ mode: "manual" });
+    }
+  }
+
+  function openCreate() {
+    const current = read();
+    if (current.editing || current.saving || current.uploading) return;
+    const draft = createDraft();
+    update({ editing: { initial: draft, value: draft, isNew: true, reservedFileIds: [] }, saveError: undefined });
+    syncDirty();
+  }
+
+  async function openDetail(item: FaqSummary, mode: "edit" | "preview") {
+    const current = read();
+    if (current.busyId || current.deletingId) return;
+    if (mode === "edit" && (current.editing || current.saving || current.uploading)) return;
+    update({ busyId: item.id });
+    try {
+      const detail = await getFaq(item.id);
+      if (mode === "edit") {
+        const draft = createDraft(detail);
+        update({ editing: { initial: draft, value: draft, isNew: false, reservedFileIds: [] }, saveError: undefined });
+        syncDirty();
+      } else {
+        setPreview(detail);
+      }
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : "读取问题详情失败");
+    } finally {
+      update({ busyId: undefined });
+    }
+  }
+
+  async function handleToggleVisible(item: FaqSummary, visible: boolean) {
+    const current = read();
+    if (current.busyId || current.deletingId) return;
+    update({ busyId: item.id });
+    try {
+      await setFaqVisible(item.id, visible, item.updatedAt);
+      void message.success("显示状态已保存");
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : "保存显示状态失败");
+    } finally {
+      update({ busyId: undefined });
+      void load();
+    }
+  }
+
+  async function handleDelete(item: FaqSummary) {
+    const current = read();
+    if (current.busyId || current.deletingId) return;
+    update({ deletingId: item.id });
+    try {
+      await removeFaq(item.id, item.updatedAt);
+      void message.success("问题已删除");
+      await load();
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : "删除问题失败");
+      await load();
+    } finally {
+      update({ deletingId: undefined });
+    }
+  }
+
+  async function discardReserved(faqId: string, ids: string[]) {
+    if (!ids.length) return;
+    try {
+      await discardFaqImages(faqId, ids);
+      const current = read().editing;
+      if (current && current.value.id === faqId) {
+        const dropSet = new Set(ids);
+        update({
+          editing: {
+            ...current,
+            reservedFileIds: current.reservedFileIds.filter((id) => !dropSet.has(id)),
+          },
+        });
+        syncDirty();
+      }
+    } catch {
+      void message.warning("未使用图片已保留回收记录，稍后自动清理");
+    }
+  }
+
+  function handleDraftChange(nextValue: FaqDraft) {
+    const current = read();
+    if (!current.editing || current.saving || current.uploading) return;
+    update({ editing: { ...current.editing, value: nextValue }, saveError: undefined });
+    syncDirty();
+  }
+
+  function handleBlocksChange(nextBlocks: FaqBlock[]) {
+    const current = read();
+    if (!current.editing || current.saving || current.uploading) return;
+    const prevBlocks = current.editing.value.content?.blocks ?? [];
+    const retained = new Set(nextBlocks.flatMap((block) => (block.type === "image" ? [block.fileId] : [])));
+    const reservedSet = new Set(current.editing.reservedFileIds);
+    const removed = prevBlocks.flatMap((block) =>
+      block.type === "image" && reservedSet.has(block.fileId) && !retained.has(block.fileId) ? [block.fileId] : [],
+    );
+    update({
+      editing: {
+        ...current.editing,
+        value: { ...current.editing.value, content: { schemaVersion: 1, blocks: nextBlocks } },
+      },
+      saveError: undefined,
+    });
+    syncDirty();
+    if (removed.length) void discardReserved(current.editing.value.id, removed);
+  }
+
+  async function handleUploadImage(file: File) {
+    const current = read();
+    const activeEditing = current.editing;
+    if (!activeEditing || uploadLock.current || saveLock.current) return;
+    const blocks = activeEditing.value.content?.blocks ?? [];
+    if (blocks.length >= 50) return;
+
+    uploadLock.current = true;
+    update({ uploading: true, uploadProgress: 0, saveError: undefined });
+    syncDirty();
+    let fileId = "";
+    try {
+      const result = await uploadFaqImage(
+        activeEditing.value.id,
+        file,
+        (id) => {
+          fileId = id;
+          const latest = read().editing;
+          if (latest && latest.value.id === activeEditing.value.id) {
+            update({
+              editing: {
+                ...latest,
+                reservedFileIds: latest.reservedFileIds.includes(id)
+                  ? latest.reservedFileIds
+                  : [...latest.reservedFileIds, id],
+              },
+            });
+            syncDirty();
+          }
+        },
+        (progress) => update({ uploadProgress: progress }),
+      );
+      const latest = read().editing;
+      if (latest && latest.value.id === activeEditing.value.id) {
+        update({
+          editing: {
+            ...latest,
+            value: {
+              ...latest.value,
+              content: {
+                schemaVersion: 1,
+                blocks: [...(latest.value.content?.blocks ?? []), { type: "image", fileId: result.fileId, alt: "", url: result.url }],
+              },
+            },
+          },
+        });
+      }
+    } catch (e) {
+      update({ saveError: e instanceof Error ? e.message : "图片上传失败" });
+      if (fileId) await discardReserved(activeEditing.value.id, [fileId]);
+    } finally {
+      uploadLock.current = false;
+      update({ uploading: false, uploadProgress: 0 });
+      syncDirty();
+    }
+  }
+
+  function closeEditor() {
+    const current = read();
+    if (!current.editing || uploadLock.current || saveLock.current || current.uploading || current.saving) return;
+    const target = current.editing;
+    if (!isEditingDirty(target)) {
+      update({ editing: undefined, saveError: undefined });
+      syncDirty();
+      return;
+    }
+    modal.confirm({
+      title: "放弃本次编辑？",
+      content: "未保存的内容不会生效，本次未使用的图片将登记回收。",
+      okText: "放弃编辑",
+      okButtonProps: { danger: true },
+      cancelText: "继续编辑",
+      onOk: async () => {
+        if (target.reservedFileIds.length) {
+          await discardReserved(target.value.id, target.reservedFileIds);
+        }
+        update({ editing: undefined, saveError: undefined });
+        syncDirty();
+      },
+    });
+  }
+
+  async function handleSave() {
+    const current = read();
+    const activeEditing = current.editing;
+    if (!activeEditing || uploadLock.current || saveLock.current || current.uploading || current.saving) return;
+    saveLock.current = true;
+    update({ saving: true, saveError: undefined });
+    try {
+      const draft = activeEditing.value;
+      const payload: FaqDraft = {
+        ...draft,
+        title: draft.title.trim(),
+        answerHtml: draft.type === "text" ? draft.answerHtml : "",
+        content: draft.type === "article" ? draft.content : null,
+      };
+      await saveFaq(payload);
+      const used = new Set(payload.content?.blocks.flatMap((block) => (block.type === "image" ? [block.fileId] : [])) ?? []);
+      const unused = activeEditing.reservedFileIds.filter((id) => !used.has(id));
+      if (unused.length) {
+        await discardReserved(payload.id, unused);
+      }
+      update({ editing: undefined, saveError: undefined });
+      syncDirty();
+      void message.success("常见问题已保存");
+      void load();
+    } catch (e) {
+      update({ saveError: e instanceof Error ? e.message : "保存失败" });
+    } finally {
+      saveLock.current = false;
+      update({ saving: false });
+    }
+  }
+
+  const ready = items !== undefined;
+  const rowBusy = Boolean(busyId || deletingId);
+  const hasCustomFilter = Boolean(filters.keyword || filters.type !== "all" || filters.visible !== "all");
+
+  const columns: ColumnsType<FaqSummary> = [
+    {
+      title: "排序",
+      dataIndex: "sortOrder",
+      width: 74,
+      align: "center",
+      render: (value: number) => <span className="pisa-mono pisa-text-secondary">{value}</span>,
+    },
+    {
+      title: "问题",
+      render: (_, record) => (
+        <div className="min-w-0">
+          <Typography.Text strong className="block break-words">{record.title}</Typography.Text>
+          <div className="mt-1 line-clamp-2 text-xs pisa-text-secondary">
+            {record.summary || "暂无文字摘要"}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: "类型",
+      width: 88,
+      align: "center",
+      render: (_, record) => (
+        <Tag color={record.type === "article" ? "blue" : "default"} style={{ marginInlineEnd: 0 }}>
+          {record.type === "article" ? "图文" : "文字"}
+        </Tag>
+      ),
+    },
+    {
+      title: "显示",
+      width: 86,
+      align: "center",
+      render: (_, record) => (
+        <Switch
+          size="small"
+          aria-label={`切换 ${record.title} 显示状态`}
+          checked={record.visible}
+          loading={busyId === record.id}
+          disabled={rowBusy}
+          onChange={(visible) => void handleToggleVisible(record, visible)}
+        />
+      ),
+    },
+    {
+      title: "更新时间",
+      width: 176,
+      render: (_, record) => (
+        <span className="pisa-mono pisa-text-tertiary">
+          {new Date(record.updatedAt).toLocaleString("zh-CN", { hour12: false })}
+        </span>
+      ),
+    },
+    {
+      title: "操作",
+      key: "actions",
+      fixed: "right",
+      width: 126,
+      align: "right",
+      render: (_, record) => (
+        <Space size={4}>
+          <Tooltip title="预览问题">
+            <Button
+              type="link"
+              size="small"
+              aria-label="预览问题"
+              icon={<EyeOutlined />}
+              disabled={rowBusy}
+              onClick={() => void openDetail(record, "preview")}
+            />
+          </Tooltip>
+          <Tooltip title="编辑问题">
+            <Button
+              type="link"
+              size="small"
+              aria-label="编辑问题"
+              icon={<EditOutlined />}
+              disabled={rowBusy}
+              onClick={() => void openDetail(record, "edit")}
+            />
+          </Tooltip>
+          <Tooltip title="删除问题">
+            <Popconfirm
+              title="确认删除该常见问题？"
+              description="问题及关联图片引用将被删除，无法恢复。"
+              disabled={rowBusy}
+              onConfirm={() => handleDelete(record)}
+              okText="确认删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+            >
+              <Button
+                type="link"
+                size="small"
+                danger
+                aria-label="删除问题"
+                icon={<DeleteOutlined />}
+                loading={deletingId === record.id}
+                disabled={rowBusy}
+              />
+            </Popconfirm>
+          </Tooltip>
+        </Space>
+      ),
+    },
   ];
-  return <div className="space-y-4"><Card className={adminCardClasses} size="small"><div className="flex flex-wrap items-center justify-between gap-2">
-    <Space wrap><Input.Search allowClear value={keyword} maxLength={100} onChange={e=>{setKeyword(e.target.value);if(!e.target.value)setFilters(prev=>({...prev,keyword:"",offset:0}));}} onSearch={search} placeholder="搜索标题或正文" style={{width:260}}/>
-    <Select value={filters.type} onChange={type=>setFilters(p=>({...p,type,offset:0}))} options={[{label:"全部类型",value:"all"},{label:"文字",value:"text"},{label:"图文",value:"article"}]} style={{width:120}}/>
-    <Select value={filters.visible} onChange={visible=>setFilters(p=>({...p,visible,offset:0}))} options={[{label:"全部状态",value:"all"},{label:"显示中",value:"true"},{label:"已隐藏",value:"false"}]} style={{width:120}}/></Space>
-    <Space wrap><Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>void load()}>刷新</Button><Button icon={<UnorderedListOutlined/>} onClick={openBatch}>批量添加</Button><Button icon={<FileTextOutlined/>} onClick={()=>{if(recoverable){openBatch();void message.info("请先处理已暂存的批量草稿");}else setImporting(true);}}>文件导入</Button><Button type="primary" icon={<PlusOutlined/>} onClick={()=>setEditing({})}>新增问题</Button></Space>
-    </div></Card>
-    {recoverable&&!batch&&<Alert type="info" showIcon message="本标签页有未完成的批量编辑" action={<Space><Button size="small" onClick={openBatch}>恢复草稿</Button><Button size="small" onClick={()=>Modal.confirm({title:"放弃暂存草稿？",content:"已经保存的问题不会回滚。",onOk:()=>{clearFaqBatchSession();setRecoverable(null);}})}>放弃</Button></Space>}/>}
-    {error&&<Alert type="error" showIcon message={error}/>}
-    <Card className={adminCardClasses} size="small"><Table rowKey="id" size="middle" bordered loading={loading} columns={columns} dataSource={items} scroll={{x:760}} locale={{emptyText:"暂无常见问题"}} pagination={{total,current:Math.floor(filters.offset/filters.limit)+1,pageSize:filters.limit,showSizeChanger:true,showTotal:n=>"共 "+n+" 条",onChange:(page,limit)=>setFilters(prev=>({...prev,offset:(page-1)*limit,limit}))}}/></Card>
-    {importing&&<FaqMarkdownImportModal onClose={()=>setImporting(false)} onParsed={drafts=>{setImporting(false);setBatch({mode:"import",initialDrafts:drafts});}}/>}
-    {batch&&<FaqBatchEditModal mode={batch.mode} restored={batch.restored} initialDrafts={batch.initialDrafts} onClose={()=>{setBatch(null);setRecoverable(readFaqBatchSession());}} onSaved={()=>void load()}/>}
-    {editing&&<FaqEditModal item={editing.item} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);void load();}}/>}
-    {preview&&<Modal open title={<ModalTitle title={preview.title} icon={<EyeOutlined/>}/>} width={MODAL_WIDTH.lg} onCancel={()=>setPreview(null)} footer={<Button onClick={()=>setPreview(null)}>关闭</Button>}><div className={MODAL_BODY_SCROLL_CLASS}><FaqContentPreview type={preview.type} answerHtml={preview.answerHtml} blocks={preview.content?.blocks??[]}/></div></Modal>}
-  </div>;
+
+  return (
+    <div className="pisa-page">
+      {modalHolder}
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">常见问题</h1>
+            {isEditingDirty(editing) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>编辑中</Tag>}
+          </div>
+          <p className="pisa-page-desc">
+            维护客户端与 H5 展示的文字及图文常见问题，支持批量录入与 Markdown 导入。
+          </p>
+        </div>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={loading} disabled={rowBusy} onClick={refreshCurrentPage}>
+            {error && !ready ? "重试" : "刷新"}
+          </Button>
+          <Button icon={<UnorderedListOutlined />} onClick={openBatch}>批量添加</Button>
+          <Button
+            icon={<FileTextOutlined />}
+            onClick={() => {
+              if (recoverable) {
+                openBatch();
+                void message.info("请先处理已暂存的批量草稿");
+              } else {
+                setImporting(true);
+              }
+            }}
+          >
+            文件导入
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新增问题</Button>
+        </div>
+      </header>
+
+      {recoverable && !batch && (
+        <Alert
+          type="info"
+          showIcon
+          message="本标签页有未完成的批量编辑"
+          action={(
+            <Space>
+              <Button size="small" onClick={openBatch}>恢复草稿</Button>
+              <Button
+                size="small"
+                onClick={() => {
+                  modal.confirm({
+                    title: "放弃暂存草稿？",
+                    content: "已经保存的问题不会回滚。",
+                    okText: "放弃草稿",
+                    okButtonProps: { danger: true },
+                    cancelText: "取消",
+                    onOk: () => {
+                      clearFaqBatchSession();
+                      setRecoverable(null);
+                    },
+                  });
+                }}
+              >
+                放弃
+              </Button>
+            </Space>
+          )}
+        />
+      )}
+
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message={error}
+          action={<Button size="small" onClick={() => void load()}>重试</Button>}
+        />
+      )}
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">问题列表</h2>
+          <span className="text-xs pisa-text-tertiary">共 {total} 条问题</span>
+        </div>
+        <div className="pisa-panel-body">
+          <div className="pisa-toolbar">
+            <div className="pisa-toolbar-filters">
+              <Input
+                allowClear
+                aria-label="搜索问题标题或正文"
+                prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                value={keywordInput}
+                maxLength={100}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  update({ keywordInput: next });
+                  if (!next) applyFilters({ keyword: "", offset: 0 });
+                }}
+                onPressEnter={() => handleSearch()}
+                onClear={() => handleSearch("")}
+                placeholder="搜索标题或正文"
+                style={{ width: 260 }}
+              />
+              <Select
+                aria-label="按问题类型筛选"
+                value={filters.type}
+                onChange={(type) => applyFilters({ type, offset: 0 })}
+                options={[
+                  { label: "全部类型", value: "all" },
+                  { label: "文字", value: "text" },
+                  { label: "图文", value: "article" },
+                ]}
+                style={{ width: 120 }}
+              />
+              <Select
+                aria-label="按显示状态筛选"
+                value={filters.visible}
+                onChange={(visible) => applyFilters({ visible, offset: 0 })}
+                options={[
+                  { label: "全部状态", value: "all" },
+                  { label: "显示中", value: "true" },
+                  { label: "已隐藏", value: "false" },
+                ]}
+                style={{ width: 120 }}
+              />
+              <Button type="primary" onClick={() => handleSearch()}>查询</Button>
+              {hasCustomFilter && <Button onClick={handleResetFilters}>重置</Button>}
+            </div>
+          </div>
+
+          <Table<FaqSummary>
+            rowKey="id"
+            size="middle"
+            bordered
+            loading={loading}
+            columns={columns}
+            dataSource={items ?? []}
+            scroll={{ x: 820 }}
+            locale={{ emptyText: "暂无常见问题" }}
+            pagination={{
+              total,
+              current: Math.floor(filters.offset / filters.limit) + 1,
+              pageSize: filters.limit,
+              showSizeChanger: true,
+              showTotal: (count) => `共 ${count} 条`,
+              onChange: (page, limit) => applyFilters({ offset: (page - 1) * limit, limit }),
+            }}
+          />
+        </div>
+      </section>
+
+      {importing && (
+        <FaqMarkdownImportModal
+          onClose={() => setImporting(false)}
+          onParsed={(drafts) => {
+            setImporting(false);
+            setBatch({ mode: "import", initialDrafts: drafts });
+          }}
+        />
+      )}
+
+      {batch && (
+        <FaqBatchEditModal
+          mode={batch.mode}
+          restored={batch.restored}
+          initialDrafts={batch.initialDrafts}
+          onClose={() => {
+            setBatch(null);
+            setRecoverable(readFaqBatchSession());
+          }}
+          onSaved={() => void load()}
+        />
+      )}
+
+      {editing && (
+        <FaqEditModal
+          draft={editing.value}
+          isNew={editing.isNew}
+          saving={saving}
+          uploading={uploading}
+          uploadProgress={uploadProgress}
+          error={saveError}
+          onChange={handleDraftChange}
+          onBlocksChange={handleBlocksChange}
+          onUploadImage={handleUploadImage}
+          onClose={closeEditor}
+          onSave={() => void handleSave()}
+        />
+      )}
+
+      {preview && (
+        <Modal
+          open
+          centered
+          title={<ModalTitle title={preview.title} icon={<EyeOutlined />} idText={preview.id} />}
+          width={MODAL_WIDTH.lg}
+          onCancel={() => setPreview(null)}
+          footer={<Button onClick={() => setPreview(null)}>关闭</Button>}
+        >
+          <div className={MODAL_BODY_SCROLL_CLASS}>
+            <FaqContentPreview
+              type={preview.type}
+              answerHtml={preview.answerHtml}
+              blocks={preview.content?.blocks ?? []}
+            />
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
 }
