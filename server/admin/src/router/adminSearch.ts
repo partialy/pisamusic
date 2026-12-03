@@ -40,6 +40,9 @@ const configTargets = [
   { route: "h5ApiProxy", section: "proxy-rules", title: "业务来源与接口规则", aliases: "ywlyjk H5 鉴权 业务域名 允许来源 接口白名单 proxy origin" },
   { route: "encryption", section: "plaintext-paths", title: "明文路径", aliases: "mwlj 明文白名单 明文接口 通配路径 plaintextPaths x-pm-random" },
   { route: "dynamicConfig", section: "dynamic-entries", title: "动态配置列表", aliases: "dtpzlb 配置ID 键值 可信原生动作来源 trusted_action_origins gain_method" },
+  { route: "content", section: "agreement", title: "服务协议", aliases: "fwxy 用户协议 条款 agreement" },
+  { route: "content", section: "privacy", title: "隐私政策", aliases: "yszc 隐私条款 推广隐私 privacy" },
+  { route: "content", section: "about", title: "关于我们", aliases: "gywm 版权 官网 应用简介 about" },
 ] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
 
 export type AdminSearchResult = {

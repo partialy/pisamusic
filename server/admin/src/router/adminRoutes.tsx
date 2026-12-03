@@ -306,6 +306,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "operation_publish",
     groupTitle: GROUP_TITLE_MAP.operation_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_publish,
+    hideGlobalActions: true,
   },
   {
     key: "appShare",
