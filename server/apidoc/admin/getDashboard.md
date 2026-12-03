@@ -23,6 +23,8 @@
 
 ### 成功响应
 
+待办汇总新增 `data.summary.pendingCloudMusic`（number）：未删除且状态为 `pending_review` 的云盘歌曲总数，不受 days 时间跨度影响。旧 `syncedLibraryItems` 字段保留兼容。
+
 ```json
 {
   "code": 0,
