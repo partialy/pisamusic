@@ -326,6 +326,10 @@ function renderMenuIcon(icon: Component) {
 .app-sider {
   padding: 1rem;
   background: transparent;
+
+  :deep(.n-layout-sider-scroll-container) {
+    overflow-x: hidden;
+  }
 }
 
 .app-main-layout {
@@ -359,9 +363,10 @@ function renderMenuIcon(icon: Component) {
   display: flex;
   justify-content: flex-start;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 72px;
-  padding: 0 20px;
+  padding: 0 12px;
+  overflow: hidden;
   -webkit-app-region: drag;
 
   &.collapsed {
@@ -372,7 +377,7 @@ function renderMenuIcon(icon: Component) {
   .brand-anchor {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 
     &.is-startup-hidden {
       visibility: hidden;

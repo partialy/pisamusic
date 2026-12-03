@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   transform-origin: 0 0;
   will-change: transform;
   user-select: none;

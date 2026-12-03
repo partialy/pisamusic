@@ -1,6 +1,5 @@
 <template>
   <span class="aurora-brand-stage" :class="{ 'is-animated': animated }">
-    <span v-if="animated" class="aurora-brand-glow" aria-hidden="true">{{ text }}</span>
     <span class="aurora-brand-text">{{ text }}</span>
   </span>
 </template>
@@ -22,79 +21,51 @@ withDefaults(
 .aurora-brand-stage {
   position: relative;
   display: inline-block;
-  padding-right: 4px;
+  padding-right: 3px;
   user-select: none;
 }
 
-.aurora-brand-glow,
 .aurora-brand-text {
   display: inline-block;
   font-family: Georgia, "Times New Roman", "STSong", serif;
-  font-size: 22px;
+  font-size: 21px;
   font-style: italic;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   line-height: 1.08;
   white-space: nowrap;
-  background-size: 260% 100%;
-  background-position: 115% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-.aurora-brand-glow {
-  position: absolute;
-  inset: 0;
-  color: transparent;
+  background-size: 300% 100%;
+  background-position: 100% 0;
   background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(32, 180, 107, 0.55) 36%,
-    rgba(56, 189, 248, 0.95) 50%,
-    rgba(255, 255, 255, 0.95) 56%,
-    rgba(32, 180, 107, 0.5) 66%,
-    transparent 100%
-  );
-  filter: blur(6px);
-  opacity: 0.82;
-  pointer-events: none;
-}
-
-.aurora-brand-text {
-  position: relative;
-  background-image: linear-gradient(
-    100deg,
+    115deg,
     var(--text-primary) 0%,
-    var(--text-primary) 34%,
-    #10b981 44%,
-    #38bdf8 50%,
-    #ffffff 53%,
-    #20b46b 60%,
-    var(--text-primary) 70%,
+    var(--text-primary) 45.5%,
+    color-mix(in srgb, var(--color-primary) 32%, #ffffff) 48.2%,
+    #ffffff 50%,
+    color-mix(in srgb, var(--color-primary) 32%, #ffffff) 51.8%,
+    var(--text-primary) 54.5%,
     var(--text-primary) 100%
   );
+  -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-.aurora-brand-stage.is-animated .aurora-brand-glow,
 .aurora-brand-stage.is-animated .aurora-brand-text {
-  animation: auroraBrandSweep 10s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+  animation: auroraBrandSweep 10s cubic-bezier(0.35, 0, 0.2, 1) infinite;
 }
 
 @keyframes auroraBrandSweep {
   0% {
-    background-position: 115% 0;
+    background-position: 100% 0;
   }
-  20% {
-    background-position: -115% 0;
-  }
+  20%,
   100% {
-    background-position: -115% 0;
+    background-position: 0% 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora-brand-stage.is-animated .aurora-brand-glow,
   .aurora-brand-stage.is-animated .aurora-brand-text {
     animation: none;
   }
