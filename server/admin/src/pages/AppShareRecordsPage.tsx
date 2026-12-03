@@ -207,7 +207,7 @@ export default function AppShareRecordsPage() {
       {messageHolder}{modalHolder}
       <header className="pisa-page-header">
         <div>
-          <h1 className="pisa-page-title">分享记录</h1>
+          <h2 className="pisa-panel-title">分享记录</h2>
           <p className="pisa-page-desc">查看 App 推广链接的访问、安装包下载触发与每日趋势。</p>
         </div>
         <div className="pisa-page-actions">

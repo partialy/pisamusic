@@ -241,7 +241,7 @@ export default function AppSharePage() {
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">App 分享</h1>
+            <h2 className="pisa-panel-title">App 分享</h2>
             {dirty && <Tag color="warning" style={{ marginInlineEnd: 0 }}>有未保存修改</Tag>}
           </div>
           <p className="pisa-page-desc">

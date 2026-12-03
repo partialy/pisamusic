@@ -2,6 +2,17 @@ import type { AdminRouteKey } from "./adminRoutes";
 
 type InnerTab = { key: AdminRouteKey; value: string; label: string; sections: readonly string[] };
 export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>> = {
+  appShareRecords: [
+    { key: "appShareRecords", value: "records", label: "分享记录", sections: [] },
+    { key: "appShare", value: "config", label: "App分享", sections: ["app-share-config"] },
+  ],
+  downloadQuota: [
+    { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "download-tiers"] },
+    { key: "downloadPermissions", value: "permissions", label: "下载权限", sections: ["download-permissions"] },
+    { key: "songDownloads", value: "overview", label: "概览与排行", sections: ["song-download-overview"] },
+    { key: "songDownloads", value: "records", label: "下载流水", sections: ["song-download-records"] },
+    { key: "songDownloads", value: "quota", label: "配额用量明细", sections: ["song-download-quota"] },
+  ],
   businessPages: [
     { key: "businessPages", value: "pages", label: "业务页面", sections: ["business-domain", "business-nav"] },
     { key: "h5ApiProxy", value: "proxy", label: "H5 请求代理", sections: ["proxy-status", "proxy-rules"] },
@@ -37,6 +48,9 @@ export function getAdminPageStateKeys(route: AdminRouteKey): AdminRouteKey[] {
 }
 
 export const LEGACY_ADMIN_PAGE_TABS = [
+  { key: "appShare", path: "/app-share", parent: "appShareRecords", parentPath: "/app-share-records", tab: "config" },
+  { key: "downloadPermissions", path: "/download-permissions", parent: "downloadQuota", parentPath: "/download-quota", tab: "permissions" },
+  { key: "songDownloads", path: "/song-downloads", parent: "downloadQuota", parentPath: "/download-quota", tab: "overview" },
   { key: "h5ApiProxy", path: "/system/h5-api-proxy", parent: "businessPages", parentPath: "/business-pages", tab: "proxy" },
   { key: "systemAvailability", path: "/system/availability", parent: "systemBasics", parentPath: "/system/basic", tab: "availability" },
   { key: "systemEmail", path: "/system/email", parent: "systemBasics", parentPath: "/system/basic", tab: "email" },

@@ -18,6 +18,11 @@ const initials: Record<AdminRouteKey, string> = {
 };
 
 const configTargets = [
+  { route: "appShareRecords", section: "app-share-config", title: "App分享", aliases: "appfx App 分享配置 二维码 分享文案 分享图标" },
+  { route: "downloadQuota", section: "download-permissions", title: "下载权限", aliases: "xzqx 全局下载权限 用户下载权限 下载授权" },
+  { route: "downloadQuota", section: "song-download-overview", title: "概览与排行", aliases: "gqxz 歌曲下载 下载统计 下载趋势 排行" },
+  { route: "downloadQuota", section: "song-download-records", title: "下载流水", aliases: "xzls 歌曲下载 下载记录" },
+  { route: "downloadQuota", section: "song-download-quota", title: "配额用量明细", aliases: "peylmx 下载用量 用户配额 设备配额" },
   { route: "systemStorage", section: "provider", title: "存储供应商", aliases: "R2 七牛 qiniu ccgys 大文件 小文件 公开桶 私有桶" },
   { route: "systemStorage", section: "links", title: "签名链接有效期", aliases: "qmljyxq ttl 时效 私有链接 安装包下载 音频签名" },
   { route: "systemStorage", section: "limits", title: "上传大小限制", aliases: "scdxxz 上传上限 头像 封面 单曲音频 字节" },

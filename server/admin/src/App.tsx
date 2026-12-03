@@ -26,11 +26,7 @@ const RuntimeConfigTab = lazy(() => import("./components/tabs/RuntimeConfigTab")
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
 const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
-const DownloadPermissionsPage = lazy(() => import("./pages/users/DownloadPermissionsPage"));
-const DownloadQuotaPage = lazy(() => import("./pages/users/DownloadQuotaPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
-const AppShareRecordsPage = lazy(() => import("./pages/AppShareRecordsPage"));
-const AppSharePage = lazy(() => import("./pages/AppSharePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
@@ -43,13 +39,14 @@ const ScheduledTasksPage = lazy(() => import("./pages/ScheduledTasksPage"));
 const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
 const MusicLinkLogsPage = lazy(() => import("./pages/MusicLinkLogsPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
-const SongDownloadsPage = lazy(() => import("./pages/SongDownloadsPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
+const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
+const PlaybackDownloadPage = lazy(() => import("./pages/users/PlaybackDownloadPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
 const CheckinManagementPage = lazy(() => import("./pages/CheckinManagementPage"));
 const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
@@ -134,8 +131,7 @@ export default function App() {
               <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
-              <Route path="/download-permissions" element={<DownloadPermissionsPage />} />
-              <Route path="/download-quota" element={<DownloadQuotaPage />} />
+              <Route path="/download-quota" element={<PlaybackDownloadPage />} />
               <Route path="/devices" element={<DevicesPage />} />
               <Route path="/messages" element={<Navigate to="/users" replace />} />
 
@@ -153,15 +149,13 @@ export default function App() {
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
               <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
-              <Route path="/app-share" element={<AppSharePage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
               <Route path="/business-pages" element={<H5ConfigPage />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
 
               <Route path="/website-records" element={<WebsiteRecordsRoute />} />
-              <Route path="/app-share-records" element={<AppShareRecordsPage />} />
-              <Route path="/song-downloads" element={<SongDownloadsPage />} />
+              <Route path="/app-share-records" element={<AppShareWorkspacePage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/fault-reports" element={<FaultReportsPage />} />
 
