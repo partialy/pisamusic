@@ -1,127 +1,98 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Card,
-  DatePicker,
-  Input,
-  Segmented,
-  Select,
-  Spin,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
+import { Alert, Button, DatePicker, Input, Segmented, Select, Skeleton, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { EyeOutlined, ReloadOutlined } from "@ant-design/icons";
-import {
-  fetchAdminWebsiteDownloadDetail,
-  fetchAdminWebsiteDownloadRecords,
-  fetchAdminWebsiteVisitDetail,
-  fetchAdminWebsiteVisitRecords,
-} from "../../api/client";
-import type {
-  AdminWebsiteDownloadDetail,
-  AdminWebsiteDownloadListItem,
-  AdminWebsiteVisitDetail,
-  AdminWebsiteVisitListItem,
-  WebsiteRecordType,
-} from "../../types/config";
+import dayjs from "dayjs";
+import { fetchAdminWebsiteDownloadRecords, fetchAdminWebsiteVisitRecords } from "../../api/client";
+import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
+import { useAdminLayout } from "../../layouts/AdminLayoutContext";
+import type { AdminWebsiteDownloadListItem, AdminWebsiteVisitListItem, WebsiteRecordType } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
-import WebsiteRecordDetailModal from "../modals/WebsiteRecordDetailModal";
-import type { Dayjs } from "dayjs";
-import type { WebsiteRecordFilter } from "../../types/websiteAnalytics";
+import WebsiteRecordDetailDrawer from "../modals/WebsiteRecordDetailDrawer";
 
 const WebsiteDomainStats = lazy(() => import("./WebsiteDomainStats"));
-
 const { Text } = Typography;
+const PAGE_LIMIT = 20;
+const DAY_FORMAT = "YYYY-MM-DD";
+const FIRST_PAGE = { visit: 0, download: 0 };
 
-type Props = {
-  themeColor: string;
+type View = WebsiteRecordType | "stats";
+type DomainMode = "all" | "unknown" | "custom";
+type Workspace = {
+  view: View;
+  domainMode: DomainMode;
+  domainInput: string;
+  domain?: string;
+  dates: [string, string] | null;
+  offsets: Record<WebsiteRecordType, number>;
+  days: 7 | 30 | 90;
 };
 
-type RecordOffsets = Record<WebsiteRecordType, number>;
+function normalizeDomain(value: string) {
+  return value.trim().toLowerCase().replace(/\.$/, "") || undefined;
+}
 
-const PAGE_LIMIT = 20;
-
-export default function WebsiteRecordsTab({ themeColor }: Props) {
-  const [activeTab, setActiveTab] = useState<WebsiteRecordType | "stats">("visit");
-  const [recordType, setRecordType] = useState<WebsiteRecordType>("visit");
-  const [domainMode, setDomainMode] = useState<"all" | "unknown" | "custom">("all");
-  const [domainInput, setDomainInput] = useState("");
-  const [domain, setDomain] = useState<string | undefined>();
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [offsets, setOffsets] = useState<RecordOffsets>({ visit: 0, download: 0 });
+export default function WebsiteRecordsTab({ themeColor }: { themeColor: string }) {
+  const { registerPageActions, refreshCurrentPage } = useAdminLayout();
+  const { snapshot, update } = useAdminWorkspaceStore<Workspace>("websiteRecords", {
+    view: "visit", domainMode: "all", domainInput: "", dates: null, offsets: FIRST_PAGE, days: 30,
+  });
+  const { view, domain, domainMode, domainInput, dates, offsets, days } = snapshot;
   const [visitItems, setVisitItems] = useState<AdminWebsiteVisitListItem[]>([]);
   const [downloadItems, setDownloadItems] = useState<AdminWebsiteDownloadListItem[]>([]);
-  const [totals, setTotals] = useState<RecordOffsets>({ visit: 0, download: 0 });
+  const [totals, setTotals] = useState(FIRST_PAGE);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
-  const [visitDetail, setVisitDetail] = useState<AdminWebsiteVisitDetail | null>(null);
-  const [downloadDetail, setDownloadDetail] = useState<AdminWebsiteDownloadDetail | null>(null);
+  const [error, setError] = useState<string>();
+  const [detail, setDetail] = useState<{ type: WebsiteRecordType; id: string }>();
   const requestIdRef = useRef(0);
-
-  const offset = offsets[recordType];
-  const total = totals[recordType];
+  const offset = view === "stats" ? 0 : offsets[view];
+  const startDay = dates?.[0];
+  const endDay = dates?.[1];
 
   const loadRecords = useCallback(async () => {
-    if (activeTab === "stats") return;
+    if (view === "stats") return;
     const requestId = ++requestIdRef.current;
     setLoading(true);
-    const filter: WebsiteRecordFilter = {
-      domain,
-      startDay: dateRange?.[0].format("YYYY-MM-DD"),
-      endDay: dateRange?.[1].format("YYYY-MM-DD"),
-    };
+    setError(undefined);
+    const filter = { domain, startDay, endDay };
     try {
-      if (recordType === "visit") {
-        const data = await fetchAdminWebsiteVisitRecords(offsets.visit, PAGE_LIMIT, filter);
+      if (view === "visit") {
+        const data = await fetchAdminWebsiteVisitRecords(offset, PAGE_LIMIT, filter);
         if (requestId !== requestIdRef.current) return;
         setVisitItems(data.list);
         setTotals((current) => ({ ...current, visit: data.total }));
       } else {
-        const data = await fetchAdminWebsiteDownloadRecords(offsets.download, PAGE_LIMIT, filter);
+        const data = await fetchAdminWebsiteDownloadRecords(offset, PAGE_LIMIT, filter);
         if (requestId !== requestIdRef.current) return;
         setDownloadItems(data.list);
         setTotals((current) => ({ ...current, download: data.total }));
       }
     } catch (reason) {
-      if (requestId !== requestIdRef.current) return;
-      window.alert(reason instanceof Error ? reason.message : "官网记录加载失败");
+      if (requestId === requestIdRef.current) setError(reason instanceof Error ? reason.message : "官网记录加载失败");
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [offsets.download, offsets.visit, recordType, domain, dateRange, activeTab]);
+  }, [view, offset, domain, startDay, endDay]);
 
   useEffect(() => {
     void loadRecords();
-    return () => { requestIdRef.current += 1; };
-  }, [loadRecords]);
+    return () => { requestIdRef.current++; };
+  }, [loadRecords, refreshKey]);
 
-  const changeDomain = (nextDomain: string | undefined) => {
-    setDomain(nextDomain);
-    setOffsets({ visit: 0, download: 0 });
-  };
+  useEffect(() => {
+    registerPageActions({ refresh: () => setRefreshKey((key) => key + 1) });
+    return () => registerPageActions(null);
+  }, [registerPageActions]);
 
-  const handlePageChange = (page: number) => {
-    const nextOffset = (page - 1) * PAGE_LIMIT;
-    setOffsets((current) => ({ ...current, [recordType]: nextOffset }));
-  };
-
-  const openDetail = async (id: string) => {
-    setDetailLoadingId(id);
-    try {
-      if (recordType === "visit") {
-        setVisitDetail(await fetchAdminWebsiteVisitDetail(id));
-      } else {
-        setDownloadDetail(await fetchAdminWebsiteDownloadDetail(id));
-      }
-    } catch (reason) {
-      window.alert(reason instanceof Error ? reason.message : "记录详情加载失败");
-    } finally {
-      setDetailLoadingId(null);
-    }
+  const pagination = view === "stats" ? false as const : {
+    current: Math.floor(offset / PAGE_LIMIT) + 1,
+    pageSize: PAGE_LIMIT,
+    total: totals[view],
+    showSizeChanger: false,
+    showQuickJumper: true,
+    showTotal: (total: number) => "共 " + total + " 条" + (view === "visit" ? "访问" : "下载") + "记录",
+    onChange: (page: number) => update({ offsets: { ...offsets, [view]: (page - 1) * PAGE_LIMIT } }),
   };
 
   const visitColumns: ColumnsType<AdminWebsiteVisitListItem> = [
@@ -131,7 +102,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       dataIndex: "visitDay",
       key: "visitDay",
       width: 120,
-      render: (day: string) => <Text strong className="text-slate-800">{day}</Text>,
+      render: (day: string) => <Text strong className="pisa-text-primary">{day}</Text>,
     },
     {
       title: "访问路径",
@@ -140,18 +111,18 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       ellipsis: true,
       render: (path: string) => (
         <Tooltip title={path}>
-          <Text className="font-mono text-xs text-slate-700">{path || "/"}</Text>
+          <Text className="font-mono text-xs pisa-text-primary">{path || "/"}</Text>
         </Tooltip>
       ),
     },
     {
-      title: "来源页面 (Referrer)",
+      title: "来源页面",
       dataIndex: "referrer",
       key: "referrer",
       ellipsis: true,
       render: (ref: string) => (
         <Tooltip title={ref}>
-          <span className="text-slate-500 text-xs truncate">{ref || "-"}</span>
+          <span className="pisa-text-secondary text-xs truncate">{ref || "-"}</span>
         </Tooltip>
       ),
     },
@@ -161,7 +132,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       key: "ipAddress",
       width: 150,
       render: (ip: string) => (
-        <Text copyable={{ text: ip }} className="font-mono text-xs text-slate-600">
+        <Text copyable={ip ? { text: ip } : undefined} className="font-mono text-xs pisa-text-secondary">
           {ip || "-"}
         </Text>
       ),
@@ -171,7 +142,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       key: "langRes",
       width: 180,
       render: (_, record) => (
-        <span className="text-xs text-slate-500">
+        <span className="text-xs pisa-text-secondary">
           {record.language || "-"} · {record.screenWidth}×{record.screenHeight}
         </span>
       ),
@@ -198,8 +169,8 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
             type="link"
             size="small"
             icon={<EyeOutlined />}
-            loading={detailLoadingId === record.id}
-            onClick={() => void openDetail(record.id)}
+            aria-label="查看访问详情"
+            onClick={() => setDetail({ type: "visit", id: record.id })}
           />
         </Tooltip>
       ),
@@ -213,7 +184,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       dataIndex: "downloadDay",
       key: "downloadDay",
       width: 120,
-      render: (day: string) => <Text strong className="text-slate-800">{day}</Text>,
+      render: (day: string) => <Text strong className="pisa-text-primary">{day}</Text>,
     },
     {
       title: "平台",
@@ -233,7 +204,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       key: "version",
       width: 120,
       render: (ver: string) => (
-        <Text strong className="font-mono text-xs text-slate-800">
+        <Text strong className="font-mono text-xs pisa-text-primary">
           {ver || "-"}
         </Text>
       ),
@@ -245,7 +216,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       ellipsis: true,
       render: (id: string | null) => (
         <Tooltip title={id}>
-          <Text copyable={id ? { text: id } : undefined} className="font-mono text-xs text-slate-500">
+          <Text copyable={id ? { text: id } : undefined} className="font-mono text-xs pisa-text-secondary">
             {id || "-"}
           </Text>
         </Tooltip>
@@ -257,7 +228,7 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
       key: "ipAddress",
       width: 150,
       render: (ip: string) => (
-        <Text copyable={{ text: ip }} className="font-mono text-xs text-slate-600">
+        <Text copyable={ip ? { text: ip } : undefined} className="font-mono text-xs pisa-text-secondary">
           {ip || "-"}
         </Text>
       ),
@@ -284,8 +255,8 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
             type="link"
             size="small"
             icon={<EyeOutlined />}
-            loading={detailLoadingId === record.id}
-            onClick={() => void openDetail(record.id)}
+            aria-label="查看下载详情"
+            onClick={() => setDetail({ type: "download", id: record.id })}
           />
         </Tooltip>
       ),
@@ -293,133 +264,92 @@ export default function WebsiteRecordsTab({ themeColor }: Props) {
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div className="flex flex-wrap items-center gap-3 py-2">
-            <span className="text-lg font-bold text-slate-800">官网记录</span>
-            <Segmented
-              options={[
-                { label: "访问记录", value: "visit" },
-                { label: "下载记录", value: "download" },
-                { label: "域名统计", value: "stats" },
-              ]}
-              value={activeTab}
-              onChange={(val) => {
-                setActiveTab(val as WebsiteRecordType | "stats");
-                if (val !== "stats") setRecordType(val as WebsiteRecordType);
-              }}
-            />
-            {activeTab !== "stats" ? <span className="text-xs font-normal text-slate-500">
-              共 {total} 条{recordType === "visit" ? "访问" : "下载"}记录
-            </span> : null}
-          </div>
-        }
-        extra={
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => {
-              if (activeTab === "stats") setRefreshKey((value) => value + 1);
-              else void loadRecords();
-            }}
-            loading={activeTab !== "stats" && loading}
-          >
-            刷新
-          </Button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Select
-            aria-label="访问域名筛选"
-            value={domainMode}
-            style={{ width: 150 }}
-            options={[{ label: "全部域名", value: "all" }, { label: "未知域名", value: "unknown" }, { label: "指定域名", value: "custom" }]}
-            onChange={(value) => {
-              setDomainMode(value);
-              changeDomain(value === "unknown" ? "" : value === "custom" && domainInput.trim() ? domainInput.trim().toLowerCase().replace(/\.$/, "") : undefined);
-            }}
-          />
-          {domainMode === "custom" ? <Input.Search
-            aria-label="指定访问域名"
-            placeholder="输入域名，如 music.example.com"
-            value={domainInput}
-            onChange={(event) => setDomainInput(event.target.value)}
-            onSearch={(value) => changeDomain(value.trim() ? value.trim().toLowerCase().replace(/\.$/, "") : undefined)}
-            enterButton="筛选"
-            style={{ width: 330, maxWidth: "100%" }}
-          /> : null}
-          {activeTab !== "stats" ? <DatePicker.RangePicker
-            aria-label="记录日期范围（北京时间）"
-            value={dateRange}
-            onChange={(value) => {
-              setDateRange(value?.[0] && value[1] ? [value[0], value[1]] : null);
-              setOffsets({ visit: 0, download: 0 });
-            }}
-          /> : null}
-          {activeTab !== "stats" ? <Text type="secondary">日期按北京时间；访问记录为每日域名 UV</Text> : null}
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <h1 className="pisa-page-title">官网记录</h1>
+          <p className="pisa-page-desc">查询官网访问、安装包下载和各域名的流量趋势。</p>
         </div>
-        {activeTab === "stats" ? (
-          <Suspense fallback={<div className="py-16 text-center"><Spin /></div>}>
-            <WebsiteDomainStats domain={domain} themeColor={themeColor} refreshKey={refreshKey} />
-          </Suspense>
-        ) : recordType === "visit" ? (
-          <Table<AdminWebsiteVisitListItem>
-            rowKey="id"
-            columns={visitColumns}
-            dataSource={visitItems}
-            loading={loading}
-            size="middle"
-            scroll={{ x: 1200 }}
-            sticky={{ offsetHeader: 0 }}
-            bordered
-            pagination={{
-              current: Math.floor(offset / PAGE_LIMIT) + 1,
-              pageSize: PAGE_LIMIT,
-              total,
-              showTotal: (t) => `共 ${t} 条访问记录`,
-              showQuickJumper: true,
-              onChange: handlePageChange,
-            }}
-          />
-        ) : (
-          <Table<AdminWebsiteDownloadListItem>
-            rowKey="id"
-            columns={downloadColumns}
-            dataSource={downloadItems}
-            loading={loading}
-            size="middle"
-            scroll={{ x: 1100 }}
-            sticky={{ offsetHeader: 0 }}
-            bordered
-            pagination={{
-              current: Math.floor(offset / PAGE_LIMIT) + 1,
-              pageSize: PAGE_LIMIT,
-              total,
-              showTotal: (t) => `共 ${t} 条下载记录`,
-              showQuickJumper: true,
-              onChange: handlePageChange,
-            }}
-          />
-        )}
-      </Card>
+        <div className="pisa-page-actions">
+          <Button icon={<ReloadOutlined />} loading={view !== "stats" && loading} onClick={refreshCurrentPage}>刷新</Button>
+        </div>
+      </header>
 
-      {visitDetail && (
-        <WebsiteRecordDetailModal
-          recordType="visit"
-          record={visitDetail}
-          onClose={() => setVisitDetail(null)}
-        />
-      )}
+      <Segmented<View>
+        aria-label="官网记录视图"
+        className="self-start"
+        options={[
+          { label: "访问记录", value: "visit" },
+          { label: "下载记录", value: "download" },
+          { label: "域名统计", value: "stats" },
+        ]}
+        value={view}
+        onChange={(view) => update({ view })}
+      />
 
-      {downloadDetail && (
-        <WebsiteRecordDetailModal
-          recordType="download"
-          record={downloadDetail}
-          onClose={() => setDownloadDetail(null)}
-        />
+      <section className="pisa-panel">
+        <div className="pisa-panel-body space-y-3">
+          <div className="pisa-toolbar-filters">
+            <Select<DomainMode>
+              aria-label="访问域名筛选"
+              value={domainMode}
+              style={{ width: 130 }}
+              options={[{ label: "全部域名", value: "all" }, { label: "未知域名", value: "unknown" }, { label: "指定域名", value: "custom" }]}
+              onChange={(domainMode) => update({
+                domainMode,
+                domain: domainMode === "unknown" ? "" : domainMode === "custom" ? normalizeDomain(domainInput) : undefined,
+                offsets: FIRST_PAGE,
+              })}
+            />
+            {domainMode === "custom" && (
+              <Input.Search
+                aria-label="指定访问域名"
+                placeholder="输入域名，如 music.example.com"
+                value={domainInput}
+                onChange={(event) => update({ domainInput: event.target.value })}
+                onSearch={(value) => update({ domain: normalizeDomain(value), offsets: FIRST_PAGE })}
+                enterButton="筛选"
+                allowClear
+                style={{ width: 310, maxWidth: "100%" }}
+              />
+            )}
+            {view !== "stats" && (
+              <DatePicker.RangePicker
+                aria-label="记录日期范围（北京时间）"
+                placeholder={["开始日期", "结束日期"]}
+                value={dates ? [dayjs(dates[0]), dayjs(dates[1])] : null}
+                onChange={(range) => update({
+                  dates: range?.[0] && range[1] ? [range[0].format(DAY_FORMAT), range[1].format(DAY_FORMAT)] : null,
+                  offsets: FIRST_PAGE,
+                })}
+                className="max-w-full"
+              />
+            )}
+          </div>
+          {view !== "stats" && (
+            <>
+              <p className="m-0 text-xs pisa-text-secondary">
+                {view === "visit" ? "访问记录按北京时间的每日域名 UV 去重。" : "下载记录按北京时间统计安装包跳转次数。"}
+              </p>
+              {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadRecords()}>重试</Button>} />}
+              {view === "visit" ? (
+                <Table<AdminWebsiteVisitListItem> rowKey="id" columns={visitColumns} dataSource={visitItems}
+                  loading={loading} size="middle" scroll={{ x: 1200 }} bordered pagination={pagination} />
+              ) : (
+                <Table<AdminWebsiteDownloadListItem> rowKey="id" columns={downloadColumns} dataSource={downloadItems}
+                  loading={loading} size="middle" scroll={{ x: 1100 }} bordered pagination={pagination} />
+              )}
+            </>
+          )}
+        </div>
+      </section>
+
+      {view === "stats" && (
+        <Suspense fallback={<section className="pisa-panel"><div className="pisa-panel-body"><Skeleton active /></div></section>}>
+          <WebsiteDomainStats domain={domain} themeColor={themeColor} refreshKey={refreshKey} days={days} onDaysChange={(days) => update({ days })} />
+        </Suspense>
       )}
+      {detail && <WebsiteRecordDetailDrawer key={detail.type + detail.id} recordType={detail.type} id={detail.id} onClose={() => setDetail(undefined)} />}
     </div>
   );
 }
