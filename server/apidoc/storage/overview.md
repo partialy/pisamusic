@@ -2,7 +2,7 @@
 
 ## 路由策略
 
-Admin 的运行策略由现有 /api/admin/runtime-config 接口读写。storage.largeFileProvider 和 storage.smallFileProvider 均接受 qiniu 或 r2，默认为 qiniu。文件按如下用途选择供应商和访问权限。
+Admin 在「系统与安全 → 运行与数据 → 对象存储」编辑供应商、签名时效和上传限制，通过现有 `/api/admin/runtime-config` 接口读写。`storage.largeFileProvider` 和 `storage.smallFileProvider` 均接受 `qiniu` 或 `r2`，默认为 `qiniu`。文件按如下用途选择供应商和访问权限。
 
 | 策略 | 公开对象 | 私有对象 |
 | --- | --- | --- |
