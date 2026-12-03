@@ -2,7 +2,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Dropdown,
   Popconfirm,
   Progress,
@@ -40,7 +39,8 @@ type Props = {
   loading: boolean;
   platformFilter: UpdateHistoryPlatformFilter;
   exporting: boolean;
-  themeColor: string;
+  error?: string;
+  onRetry: () => void;
   publishTasks: ReleasePublishTaskItem[];
   publishQueueStats: {
     total: number;
@@ -61,7 +61,7 @@ type Props = {
 };
 
 function getFileSourceText(item: UpdateHistoryItem): string {
-  if (item.releaseFile?.status === "uploaded") return "七牛上传";
+  if (item.releaseFile?.status === "uploaded") return item.releaseFile.provider === "r2" ? "R2 上传" : "七牛上传";
   if (item.releaseFile?.status === "deleted") return "安装包已删除";
   if (item.downloadUrl) return "直链地址";
   return "未配置安装包";
@@ -80,6 +80,8 @@ export default function UpdateTab({
   page,
   pageSize,
   loading,
+  error,
+  onRetry,
   platformFilter,
   exporting,
   publishTasks,
@@ -127,7 +129,7 @@ export default function UpdateTab({
       key: "version",
       width: 120,
       render: (ver: string) => (
-        <Text strong className="font-mono text-sm text-slate-800">
+        <Text strong className="font-mono text-sm pisa-text-primary">
           {ver}
         </Text>
       ),
@@ -162,7 +164,7 @@ export default function UpdateTab({
       ellipsis: true,
       render: (content: string) => (
         <Tooltip title={content} placement="topLeft">
-          <span className="text-slate-600 text-xs truncate">{content || "-"}</span>
+          <span className="pisa-text-secondary text-xs truncate">{content || "-"}</span>
         </Tooltip>
       ),
     },
@@ -200,7 +202,7 @@ export default function UpdateTab({
               <Tooltip title="删除安装包（仅物理删除安装包对象，保留版本记录）">
                 <Popconfirm
                   title="确认删除安装包？"
-                  description="将从七牛云物理删除该版本安装包对象，保留发布记录。"
+                  description="将从实际对象存储删除安装包，清理发布引用和当前下载状态，保留发布记录。"
                   onConfirm={() => onDeletePackage(record)}
                   okText="确定删除"
                   cancelText="取消"
@@ -247,79 +249,31 @@ export default function UpdateTab({
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in-up">
-      <Card
-        bordered={false}
-        className="shadow-sm rounded-2xl"
-        title={
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
-              <span className="text-lg font-bold text-slate-800">
-                版本发布与更新历史
-              </span>
-              <span className="ml-2 text-xs font-normal text-slate-500">
-                共 {total} 个版本
-              </span>
-            </div>
-            <Segmented
-              value={platformFilter}
-              onChange={(val) => onPlatformFilterChange(val as UpdateHistoryPlatformFilter)}
-              options={[
-                { label: "全部平台", value: "all" },
-                { label: "Android", value: "android" },
-                { label: "PC 版", value: "desktop" },
-              ]}
-            />
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <h1 className="pisa-page-title">版本发布</h1>
+          <p className="pisa-page-desc">管理 Android 和 PC 发布记录、安装包及后台发布队列。</p>
+        </div>
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={onRefresh}>刷新</Button>
+          <Dropdown menu={{ items: [{ key: "json", label: "导出全部 JSON" }, { key: "csv", label: "导出全部 CSV" }], onClick: ({ key }) => onExport(key as "json" | "csv") }} disabled={exporting}>
+            <Button icon={<DownloadOutlined />} loading={exporting}>导出记录 <DownOutlined /></Button>
+          </Dropdown>
+          <Badge count={publishQueueStats.active || publishQueueStats.failed} size="small">
+            <Button icon={<UnorderedListOutlined />} onClick={onOpenQueueModal}>发布队列</Button>
+          </Badge>
+          <Button type="primary" icon={<PlusOutlined />} onClick={onPublishNew}>发布新版本</Button>
+        </Space>
+      </header>
+      <section className="pisa-panel">
+        <div className="pisa-panel-body space-y-3">
+          <div className="pisa-toolbar-filters">
+            <Segmented value={platformFilter} onChange={(val) => onPlatformFilterChange(val as UpdateHistoryPlatformFilter)}
+              options={[{ label: "全部平台", value: "all" }, { label: "Android", value: "android" }, { label: "PC 版", value: "desktop" }]} />
+            <Text type="secondary">共 {total} 个版本</Text>
           </div>
-        }
-        extra={
-          <Space size={8} wrap>
-            <Button
-              icon={<ReloadOutlined />}
-              loading={loading}
-              onClick={onRefresh}
-            >
-              刷新
-            </Button>
-            <Dropdown
-              menu={{
-                items: [
-                  { key: "json", label: "导出全部 JSON" },
-                  { key: "csv", label: "导出全部 CSV" },
-                ],
-                onClick: ({ key }) => onExport(key as "json" | "csv"),
-              }}
-              disabled={exporting}
-            >
-              <Button icon={<DownloadOutlined />} loading={exporting}>
-                导出记录 <DownOutlined />
-              </Button>
-            </Dropdown>
-            {publishQueueStats.total > 0 && (
-              <Badge
-                count={
-                  publishQueueStats.active > 0
-                    ? publishQueueStats.active
-                    : publishQueueStats.failed
-                }
-                status={
-                  publishQueueStats.failed > 0 && publishQueueStats.active === 0
-                    ? "error"
-                    : "processing"
-                }
-                size="small"
-              >
-                <Button icon={<UnorderedListOutlined />} onClick={onOpenQueueModal}>
-                  发布任务进度
-                </Button>
-              </Badge>
-            )}
-            <Button type="primary" icon={<PlusOutlined />} onClick={onPublishNew}>
-              发布新版本
-            </Button>
-          </Space>
-        }
-      >
+          {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRetry}>重试</Button>} />}
         {(runningTask || latestFailedTask) && (
           <Alert
             className="!mb-4"
@@ -330,7 +284,7 @@ export default function UpdateTab({
               runningTask ? (
                 <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-slate-800">
+                    <div className="text-xs font-semibold pisa-text-primary">
                       正在后台{runningTask.mode === "create" ? "发布" : "更新"}{" "}
                       {runningTask.draft.platform === "desktop" ? "PC 版" : "Android"}{" "}
                       <span className="font-mono">{runningTask.draft.version}</span>（
@@ -386,7 +340,8 @@ export default function UpdateTab({
             onChange: onPageChange,
           }}
         />
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

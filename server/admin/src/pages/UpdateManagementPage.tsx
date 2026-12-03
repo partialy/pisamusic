@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { message } from "antd";
+import { Modal, message } from "antd";
 import type {
   DesktopUpdateAssetInfo,
   DesktopUpdateAssetType,
@@ -32,6 +32,7 @@ import {
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useReleasePublishQueue } from "../state/ReleasePublishQueueContext";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
+import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 import UpdateTab, { type UpdateHistoryPlatformFilter } from "../components/tabs/UpdateTab";
 import UpdateModal from "../components/modals/UpdateModal";
 import UpdateHistoryDeletePreviewModal from "../components/modals/UpdateHistoryDeletePreviewModal";
@@ -49,73 +50,97 @@ function mapAssetsByType(
   return result;
 }
 
+const ROUTE_KEY = "update";
+
+type Editor = {
+  id: symbol;
+  draft: UpdateFormDraft;
+  initial: UpdateFormDraft;
+  step: 0 | 1;
+  historyId?: string;
+  isCurrent?: boolean;
+  versionEdited?: boolean;
+  androidFile?: File;
+  desktopFiles: DesktopStagedFiles;
+  existingAssets: Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>;
+  loadingAssets?: boolean;
+  assetsError?: string;
+  readingVersion?: boolean;
+};
+
+type Workspace = {
+  view: { offset: number; limit: number; platform: UpdateHistoryPlatformFilter };
+  editor?: Editor;
+};
+
+function hasChanges(editor?: Editor) {
+  return Boolean(editor && (
+    editor.androidFile || Object.values(editor.desktopFiles).some(Boolean)
+    || JSON.stringify(editor.draft) !== JSON.stringify(editor.initial)
+  ));
+}
+
 export default function UpdateManagementPage() {
-  const { themeColor } = useAdminLayout();
+  const [modal, modalHolder] = Modal.useModal();
+  const { themeColor, registerPageActions, refreshCurrentPage, setTabDirty } = useAdminLayout();
   const { appConfigServer, refreshRemote } = useAdminConfigWorkspace();
-  const {
-    tasks: publishTasks,
-    stats: publishQueueStats,
-    completedRevision,
-    openQueueModal,
-    enqueuePublish,
-  } = useReleasePublishQueue();
+  const { tasks, stats, completedRevision, openQueueModal, enqueuePublish } = useReleasePublishQueue();
+  const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>(ROUTE_KEY, {
+    view: { offset: 0, limit: 15, platform: "all" },
+  });
+  const { editor, view } = snapshot;
+  const { offset, limit, platform } = view;
 
   const [historyItems, setHistoryItems] = useState<UpdateHistoryItem[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
-  const [historyOffset, setHistoryOffset] = useState(0);
-  const [historyLimit, setHistoryLimit] = useState(15);
-  const [platformFilter, setPlatformFilter] = useState<UpdateHistoryPlatformFilter>("all");
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string>();
   const [exporting, setExporting] = useState(false);
-
-  const [editingUpdateDraft, setEditingUpdateDraft] = useState<UpdateFormDraft | null>(null);
-  const [editingUpdateIsNew, setEditingUpdateIsNew] = useState(true);
-  const [editingUpdateHistoryId, setEditingUpdateHistoryId] = useState<string | null>(null);
-  const [editingUpdateIsCurrent, setEditingUpdateIsCurrent] = useState(false);
-
-  const [stagedAndroidFile, setStagedAndroidFile] = useState<File | null>(null);
-  const [stagedDesktopFiles, setStagedDesktopFiles] = useState<DesktopStagedFiles>({});
-  const [existingDesktopAssets, setExistingDesktopAssets] = useState<
-    Partial<Record<DesktopUpdateAssetType, DesktopUpdateAssetInfo>>
-  >({});
-  const [loadingExistingAssets, setLoadingExistingAssets] = useState(false);
-
   const [deletingPackageHistoryId, setDeletingPackageHistoryId] = useState<string | null>(null);
   const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
   const [updateHistoryDeletePreview, setUpdateHistoryDeletePreview] =
     useState<UpdateHistoryDeletionPreview | null>(null);
+  const historyRequest = useRef(0);
 
-  const versionManuallyEditedRef = useRef(false);
+  const setEditor = useCallback((next?: Editor) => {
+    if (update({ editor: next })) setTabDirty(ROUTE_KEY, hasChanges(next));
+  }, [update, setTabDirty]);
 
-  const loadHistoryPage = useCallback(
-    async (
-      targetOffset = historyOffset,
-      targetLimit = historyLimit,
-      targetPlatform = platformFilter,
-    ) => {
-      setHistoryLoading(true);
-      try {
-        const res = await fetchUpdateHistoryPage({
-          platform: targetPlatform,
-          offset: targetOffset,
-          limit: targetLimit,
-        });
-        setHistoryItems(res.list);
-        setHistoryTotal(res.total);
-        setHistoryOffset(res.offset);
-        setHistoryLimit(res.limit);
-      } catch (e) {
-        void message.error(e instanceof Error ? e.message : "加载版本发布历史失败");
-      } finally {
-        setHistoryLoading(false);
+  const loadHistoryPage = useCallback(async () => {
+    const target = read().view;
+    const request = ++historyRequest.current;
+    setHistoryLoading(true);
+    setHistoryError(undefined);
+    try {
+      const res = await fetchUpdateHistoryPage(target);
+      if (request !== historyRequest.current || read().view !== target) return;
+      setHistoryItems(res.list);
+      setHistoryTotal(res.total);
+    } catch (error) {
+      if (request === historyRequest.current && read().view === target) {
+        setHistoryItems([]);
+        setHistoryTotal(0);
+        setHistoryError(error instanceof Error ? error.message : "加载版本发布历史失败");
       }
-    },
-    [historyOffset, historyLimit, platformFilter],
-  );
+    } finally {
+      if (request === historyRequest.current) setHistoryLoading(false);
+    }
+  }, [read]);
+
+  const refresh = useCallback(async () => {
+    setEditor();
+    await Promise.all([refreshRemote(), loadHistoryPage()]);
+  }, [loadHistoryPage, refreshRemote, setEditor]);
 
   useEffect(() => {
-    void loadHistoryPage(historyOffset, historyLimit, platformFilter);
-  }, [historyOffset, historyLimit, platformFilter, completedRevision, loadHistoryPage]);
+    void loadHistoryPage();
+    return () => { historyRequest.current += 1; };
+  }, [view, completedRevision, loadHistoryPage]);
+
+  useEffect(() => {
+    registerPageActions({ refresh });
+    return () => registerPageActions(null);
+  }, [refresh, registerPageActions]);
 
   const isCurrentReleaseHistory = useCallback(
     (item: UpdateHistoryItem) => {
@@ -133,32 +158,27 @@ export default function UpdateManagementPage() {
     [appConfigServer.releases],
   );
 
-  const resetModalTransientState = () => {
-    setStagedAndroidFile(null);
-    setStagedDesktopFiles({});
-    setExistingDesktopAssets({});
-    setLoadingExistingAssets(false);
-    versionManuallyEditedRef.current = false;
-  };
+  function closeEditor() {
+    if (!hasChanges(read().editor)) {
+      setEditor();
+      return;
+    }
+    modal.confirm({
+      title: "放弃版本发布草稿？",
+      content: "表单修改和已选择的文件将被清除。",
+      okText: "放弃草稿",
+      cancelText: "继续编辑",
+      autoFocusButton: "cancel",
+      onOk: () => setEditor(),
+    });
+  }
 
-  const closeModal = () => {
-    setEditingUpdateDraft(null);
-    setEditingUpdateHistoryId(null);
-    setEditingUpdateIsCurrent(false);
-    resetModalTransientState();
-  };
-
-  const openNewUpdate = () => {
-    const plus8Time = getCurrentPlus8Time();
-    const initialPlatform: ReleasePlatform = "android";
-    resetModalTransientState();
-    setEditingUpdateIsNew(true);
-    setEditingUpdateHistoryId(null);
-    setEditingUpdateIsCurrent(false);
-    setEditingUpdateDraft({
-      platform: initialPlatform,
-      version: suggestNextVersion(initialPlatform, appConfigServer, historyItems),
-      updateTime: plus8Time,
+  function openEditor(item?: UpdateHistoryItem) {
+    if (read().editor) return;
+    const draft: UpdateFormDraft = item ? historyItemToDraft(item) : {
+      platform: "android",
+      version: suggestNextVersion("android", appConfigServer, historyItems),
+      updateTime: getCurrentPlus8Time(),
       forceUpdate: false,
       downloadUrl: "",
       officialUrl: "https://pisamusic.partialy.cn",
@@ -166,213 +186,175 @@ export default function UpdateManagementPage() {
       platformLabel: "Android",
       fileSizeText: "",
       available: true,
-      releaseFileId: undefined,
-    });
-  };
+    };
+    if (item?.releaseFile?.fileSize) draft.fileSizeText = formatReleaseFileSize(item.releaseFile.fileSize);
+    const next: Editor = {
+      id: Symbol(),
+      initial: draft,
+      draft,
+      step: 0,
+      historyId: item?.id,
+      isCurrent: item && isCurrentReleaseHistory(item),
+      desktopFiles: {},
+      existingAssets: {},
+    };
+    setEditor(next);
+    if (item?.platform === "desktop" && item.version) void loadAssets();
+  }
 
-  const openEditUpdate = (item: UpdateHistoryItem) => {
-    resetModalTransientState();
-    const draft = historyItemToDraft(item);
-    if (!draft.fileSizeText && item.releaseFile?.fileSize) {
-      draft.fileSizeText = formatReleaseFileSize(item.releaseFile.fileSize);
+  async function loadAssets() {
+    const current = read().editor;
+    if (!current?.historyId || current.loadingAssets || !current.initial.version) return;
+    setEditor({ ...current, loadingAssets: true, assetsError: undefined });
+    try {
+      const assets = await fetchDesktopUpdateAssets(current.initial.version);
+      const latest = read().editor;
+      if (latest?.id === current.id) {
+        setEditor({ ...latest, existingAssets: mapAssetsByType(assets), loadingAssets: false });
+      }
+    } catch {
+      const latest = read().editor;
+      if (latest?.id === current.id) {
+        setEditor({ ...latest, loadingAssets: false, assetsError: "无法读取原有 PC 文件" });
+      }
     }
-    setEditingUpdateIsNew(false);
-    setEditingUpdateHistoryId(item.id);
-    setEditingUpdateIsCurrent(isCurrentReleaseHistory(item));
-    setEditingUpdateDraft(draft);
+  }
 
-    if (item.platform === "desktop" && item.version) {
-      setLoadingExistingAssets(true);
-      void fetchDesktopUpdateAssets(item.version)
-        .then((assets) => {
-          setExistingDesktopAssets(mapAssetsByType(assets));
-        })
-        .catch(() => {
-          // 读取历史更新资产失败时不阻断打开编辑弹窗
-        })
-        .finally(() => {
-          setLoadingExistingAssets(false);
-        });
-    }
-  };
+  function handleDraftChange(draft: UpdateFormDraft) {
+    const current = read().editor;
+    if (!current) return;
+    setEditor({ ...current, draft, versionEdited: current.versionEdited || draft.version !== current.draft.version });
+  }
 
-  const handleDraftChange = (next: UpdateFormDraft) => {
-    if (editingUpdateDraft && next.version !== editingUpdateDraft.version) {
-      versionManuallyEditedRef.current = true;
-    }
-    setEditingUpdateDraft(next);
-  };
-
-  const handlePlatformChange = (nextPlatform: ReleasePlatform) => {
-    if (!editingUpdateDraft || editingUpdateDraft.platform === nextPlatform) return;
-    setStagedAndroidFile(null);
-    setStagedDesktopFiles({});
-    setExistingDesktopAssets({});
-    setEditingUpdateDraft((prev) => {
-      if (!prev) return prev;
-      const nextVersion = versionManuallyEditedRef.current
-        ? prev.version
-        : suggestNextVersion(nextPlatform, appConfigServer, historyItems);
-      return {
-        ...prev,
+  function handlePlatformChange(nextPlatform: ReleasePlatform) {
+    const current = read().editor;
+    if (!current || current.historyId || current.draft.platform === nextPlatform) return;
+    setEditor({
+      ...current,
+      androidFile: undefined,
+      desktopFiles: {},
+      readingVersion: false,
+      draft: {
+        ...current.draft,
         platform: nextPlatform,
-        version: nextVersion,
+        version: current.versionEdited ? current.draft.version : suggestNextVersion(nextPlatform, appConfigServer, historyItems),
         platformLabel: nextPlatform === "desktop" ? "PC 版" : "Android",
-        available: nextPlatform === "android" ? true : prev.available,
+        available: nextPlatform === "android" ? true : current.draft.available,
         downloadUrl: "",
         fileSizeText: "",
         releaseFileId: undefined,
-      };
+      },
     });
-  };
+  }
 
-  const handleSelectFiles = async (files: File[]) => {
-    if (!editingUpdateDraft || files.length === 0) return;
-
-    if (editingUpdateDraft.platform === "android") {
+  async function handleSelectFiles(files: File[]) {
+    const current = read().editor;
+    if (!current || !files.length) return;
+    if (current.draft.platform === "android") {
       const { file, ignoredCount } = matchAndroidReleaseFiles(files);
       if (!file) {
-        void message.error("未找到 .apk 或 .aab 安装包文件，请重新选择");
+        void message.error("未找到 .apk 或 .aab 安装包");
         return;
       }
-      setStagedAndroidFile(file);
-      setEditingUpdateDraft((prev) =>
-        prev
-          ? {
-              ...prev,
-              fileSizeText: formatReleaseFileSize(file.size) || prev.fileSizeText,
-              available: true,
-            }
-          : prev,
-      );
-      if (ignoredCount > 0) {
-        void message.success(`已匹配安装包：${file.name}（已忽略其余 ${ignoredCount} 个文件）`);
-      } else {
-        void message.success(`已匹配安装包：${file.name}`);
-      }
+      setEditor({
+        ...current,
+        androidFile: file,
+        draft: { ...current.draft, fileSizeText: formatReleaseFileSize(file.size), available: true },
+      });
+      if (ignoredCount) void message.info(`已选中 ${file.name}，忽略其余 ${ignoredCount} 个文件`);
       return;
     }
 
-    const { matched, ignoredCount, invalidYamlNames } = matchDesktopReleaseFiles(files);
-    if (invalidYamlNames.length > 0) {
-      void message.warning(
-        `YAML 更新文件必须命名为 latest.yml（已忽略：${invalidYamlNames.join("、")}）`,
-      );
-    }
-
-    const matchedKeys = Object.keys(matched) as DesktopUpdateAssetType[];
-    if (matchedKeys.length === 0) {
+    const { matched, invalidYamlNames } = matchDesktopReleaseFiles(files);
+    if (invalidYamlNames.length) void message.warning(`YAML 更新文件必须命名为 latest.yml，已忽略 ${invalidYamlNames.join("、")}`);
+    if (!Object.keys(matched).length) {
       void message.error("未匹配到 latest.yml、.exe 或 .blockmap 文件");
       return;
     }
+    const yaml = matched["latest-yml"];
+    setEditor({
+      ...current,
+      desktopFiles: { ...current.desktopFiles, ...matched },
+      readingVersion: Boolean(yaml) || current.readingVersion,
+      draft: matched.installer
+        ? { ...current.draft, fileSizeText: formatReleaseFileSize(matched.installer.size), available: true }
+        : current.draft,
+    });
+    if (!yaml) return;
 
-    const nextStaged: DesktopStagedFiles = {
-      ...stagedDesktopFiles,
-      ...matched,
-    };
-    setStagedDesktopFiles(nextStaged);
-
-    if (matched.installer) {
-      const installerSize = formatReleaseFileSize(matched.installer.size);
-      setEditingUpdateDraft((prev) =>
-        prev
-          ? {
-              ...prev,
-              fileSizeText: installerSize || prev.fileSizeText,
-              available: true,
-            }
-          : prev,
-      );
+    let version: string | undefined;
+    try {
+      version = parseLatestYmlVersion(await yaml.text()) ?? undefined;
+    } catch {
+      // 保留当前表单中的版本号。
     }
+    const latest = read().editor;
+    if (latest?.id !== current.id || latest.desktopFiles["latest-yml"] !== yaml) return;
+    const changed = Boolean(version && stripVersionPrefix(latest.draft.version) !== stripVersionPrefix(version));
+    if (changed) void message.warning("已按 latest.yml 填入版本号，请核对");
+    setEditor({
+      ...latest,
+      readingVersion: false,
+      versionEdited: latest.versionEdited || changed,
+      draft: changed && version ? { ...latest.draft, version: normalizeReleaseVersionWithV(version) } : latest.draft,
+    });
+  }
 
-    if (matched["latest-yml"]) {
-      try {
-        const ymlText = await matched["latest-yml"].text();
-        const ymlVersion = parseLatestYmlVersion(ymlText);
-        if (ymlVersion) {
-          setEditingUpdateDraft((prev) => {
-            if (!prev) return prev;
-            if (stripVersionPrefix(prev.version) !== stripVersionPrefix(ymlVersion)) {
-              void message.warning("检测到版本不一致，请检查");
-              versionManuallyEditedRef.current = true;
-              return { ...prev, version: normalizeReleaseVersionWithV(ymlVersion) };
-            }
-            return prev;
-          });
-        }
-      } catch {
-        // 读取本地 latest.yml 失败时保留原版本号
-      }
-    }
+  function clearFile(slot?: DesktopUpdateAssetType) {
+    const current = read().editor;
+    if (!current) return;
+    const desktopFiles = { ...current.desktopFiles };
+    const file = slot ? desktopFiles[slot] : current.androidFile;
+    if (slot) delete desktopFiles[slot];
+    const resetSize = file && (!slot || slot === "installer")
+      && current.draft.fileSizeText === formatReleaseFileSize(file.size);
+    setEditor({
+      ...current,
+      androidFile: slot ? current.androidFile : undefined,
+      desktopFiles,
+      readingVersion: slot === "latest-yml" ? false : current.readingVersion,
+      draft: resetSize ? { ...current.draft, fileSizeText: current.initial.fileSizeText } : current.draft,
+    });
+  }
 
-    const missingLabels = getMissingDesktopSlotLabels(nextStaged, existingDesktopAssets);
-    if (missingLabels.length > 0) {
-      void message.warning(
-        `缺少必选文件：${missingLabels.join("、")}（已匹配文件已暂存，请补选）`,
-      );
-    } else if (ignoredCount > 0) {
-      void message.success(`已匹配全部 PC 必需文件（已忽略其余 ${ignoredCount} 个无关文件）`);
-    } else {
-      void message.success("已匹配全部 PC 必需文件（latest.yml、EXE、blockmap）");
-    }
-  };
-
-  const handleSubmitPublish = () => {
-    if (!editingUpdateDraft) return;
-    if (!editingUpdateIsNew && !editingUpdateHistoryId) return;
-
-    const payload = draftToPayload(editingUpdateDraft);
-    const hasValidVersion = Boolean(payload.latestVersion) && !/^[vV]$/.test(payload.latestVersion);
-    if (
-      !hasValidVersion ||
-      !payload.updateTime ||
-      !payload.officialUrl ||
-      !payload.updateContent ||
-      !payload.platformLabel
-    ) {
-      void message.error("请填写完整：版本号、发布时间、官网地址、平台显示名和更新日志");
+  function handleContinue() {
+    const current = read().editor;
+    if (!current || current.readingVersion || current.loadingAssets || current.assetsError) return;
+    const payload = draftToPayload(current.draft);
+    if (!payload.latestVersion || /^[vV]$/.test(payload.latestVersion) || !payload.updateTime
+      || !payload.officialUrl || !payload.updateContent || !payload.platformLabel) {
+      void message.error("请填写版本号、发布时间、官网地址、平台显示名和更新日志");
       return;
     }
-
     if (payload.platform === "android") {
-      if (!stagedAndroidFile && !payload.downloadUrl) {
-        void message.error("请选择 Android 安装包（.apk/.aab）或填写直接下载地址");
+      if (!current.androidFile && !payload.downloadUrl) {
+        void message.error("请选择 Android 安装包或填写直接下载地址");
         return;
       }
-    } else {
-      const hasStagedDesktopFiles = Object.values(stagedDesktopFiles).some(Boolean);
-      const requireDesktopTriplet =
-        editingUpdateIsNew || payload.available || hasStagedDesktopFiles;
-      if (requireDesktopTriplet) {
-        const missingLabels = getMissingDesktopSlotLabels(
-          stagedDesktopFiles,
-          existingDesktopAssets,
-        );
-        if (missingLabels.length > 0) {
-          void message.error(`缺少 PC 必选文件：${missingLabels.join("、")}`);
-          return;
-        }
+    } else if (!current.historyId || payload.available || Object.values(current.desktopFiles).some(Boolean)) {
+      const missing = getMissingDesktopSlotLabels(current.desktopFiles, current.existingAssets);
+      if (missing.length) {
+        void message.error(`缺少 PC 必选文件：${missing.join("、")}`);
+        return;
       }
     }
 
+    if (current.step === 0) {
+      setEditor({ ...current, step: 1 });
+      return;
+    }
     enqueuePublish({
-      mode: editingUpdateIsNew ? "create" : "edit",
-      historyId: editingUpdateHistoryId ?? undefined,
-      isCurrent: editingUpdateIsCurrent,
-      draft: {
-        ...editingUpdateDraft,
-        version: payload.latestVersion,
-      },
-      androidFile: stagedAndroidFile,
-      desktopFiles:
-        editingUpdateDraft.platform === "desktop" ? { ...stagedDesktopFiles } : undefined,
-      existingDesktopAssets:
-        editingUpdateDraft.platform === "desktop" ? { ...existingDesktopAssets } : undefined,
+      mode: current.historyId ? "edit" : "create",
+      historyId: current.historyId,
+      isCurrent: current.isCurrent ?? false,
+      draft: { ...current.draft, version: payload.latestVersion },
+      androidFile: current.androidFile,
+      desktopFiles: current.desktopFiles,
+      existingDesktopAssets: current.existingAssets,
     });
-
-    closeModal();
-    void message.info("已提交至后台队列，正在上传并发布，可在右下角查看进度");
-  };
+    setEditor();
+    void message.info("已加入发布队列，可在发布队列和任务中心查看进度");
+  }
 
   const handleExport = async (format: "json" | "csv") => {
     setExporting(true);
@@ -388,13 +370,6 @@ export default function UpdateManagementPage() {
 
   const handleDeleteReleasePackage = async (item: UpdateHistoryItem) => {
     if (!item.releaseFile || item.releaseFile.status !== "uploaded") return;
-    if (
-      !window.confirm(
-        `确定要删除 ${item.version} 关联的七牛安装包吗？删除后会清理发布引用和当前下载状态。`,
-      )
-    ) {
-      return;
-    }
     setDeletingPackageHistoryId(item.id);
     try {
       await deleteReleasePackage(item.id);
@@ -425,15 +400,13 @@ export default function UpdateManagementPage() {
     try {
       await deleteUpdateHistory(historyId);
       setUpdateHistoryDeletePreview(null);
-      const nextOffset =
-        historyItems.length === 1 && historyOffset > 0
-          ? Math.max(0, historyOffset - historyLimit)
-          : historyOffset;
-      setHistoryOffset(nextOffset);
-      await Promise.all([
-        refreshRemote(),
-        loadHistoryPage(nextOffset, historyLimit, platformFilter),
-      ]);
+      const current = read().view;
+      if (current === view && historyItems.length === 1 && current.offset > 0) {
+        update({ view: { ...current, offset: Math.max(0, current.offset - current.limit) } });
+        await refreshRemote();
+      } else {
+        await Promise.all([refreshRemote(), loadHistoryPage()]);
+      }
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "删除版本及相关文件失败");
     } finally {
@@ -443,58 +416,56 @@ export default function UpdateManagementPage() {
 
   return (
     <>
+      {modalHolder}
       <UpdateTab
         items={historyItems}
         total={historyTotal}
-        page={Math.floor(historyOffset / Math.max(1, historyLimit)) + 1}
-        pageSize={historyLimit}
+        page={Math.floor(offset / limit) + 1}
+        pageSize={limit}
         loading={historyLoading}
-        platformFilter={platformFilter}
+        error={historyError}
+        platformFilter={platform}
         exporting={exporting}
-        themeColor={themeColor}
-        publishTasks={publishTasks}
-        publishQueueStats={publishQueueStats}
-        onPlatformFilterChange={(platform) => {
-          setPlatformFilter(platform);
-          setHistoryOffset(0);
-        }}
-        onPageChange={(nextPage, nextPageSize) => {
-          setHistoryOffset((Math.max(1, nextPage) - 1) * nextPageSize);
-          setHistoryLimit(nextPageSize);
-        }}
-        onRefresh={() => void loadHistoryPage()}
+        publishTasks={tasks}
+        publishQueueStats={stats}
+        onPlatformFilterChange={(platform) => update({ view: { ...read().view, platform, offset: 0 } })}
+        onPageChange={(page, limit) => update({ view: { ...read().view, limit, offset: (page - 1) * limit } })}
+        onRefresh={refreshCurrentPage}
+        onRetry={() => void loadHistoryPage()}
         onExport={(format) => void handleExport(format)}
         onOpenQueueModal={openQueueModal}
-        onPublishNew={openNewUpdate}
-        onEdit={openEditUpdate}
-        onDeletePackage={(item) => void handleDeleteReleasePackage(item)}
+        onPublishNew={() => openEditor()}
+        onEdit={openEditor}
+        onDeletePackage={handleDeleteReleasePackage}
         deletingPackageHistoryId={deletingPackageHistoryId}
         onDeleteHistory={(item) => void handleOpenUpdateHistoryDeletePreview(item)}
         deletingHistoryId={deletingHistoryId}
       />
 
-      {editingUpdateDraft && (
+      {editor && (
         <UpdateModal
-          draft={editingUpdateDraft}
-          isNew={editingUpdateIsNew}
-          themeColor={themeColor}
-          stagedAndroidFile={stagedAndroidFile}
-          stagedDesktopFiles={stagedDesktopFiles}
-          existingDesktopAssets={existingDesktopAssets}
-          loadingExistingAssets={loadingExistingAssets}
-          onClose={closeModal}
+          draft={editor.draft}
+          isNew={!editor.historyId}
+          isCurrent={Boolean(editor.isCurrent)}
+          step={editor.step}
+          stagedAndroidFile={editor.androidFile}
+          stagedDesktopFiles={editor.desktopFiles}
+          existingDesktopAssets={editor.existingAssets}
+          loadingExistingAssets={Boolean(editor.loadingAssets)}
+          readingVersion={Boolean(editor.readingVersion)}
+          assetsError={editor.assetsError}
+          onRetryAssets={() => void loadAssets()}
+          onClose={closeEditor}
           onChange={handleDraftChange}
           onPlatformChange={handlePlatformChange}
           onSelectFiles={(files) => void handleSelectFiles(files)}
-          onClearAndroidFile={() => setStagedAndroidFile(null)}
-          onClearDesktopSlot={(slot) =>
-            setStagedDesktopFiles((prev) => {
-              const next = { ...prev };
-              delete next[slot];
-              return next;
-            })
-          }
-          onSubmit={handleSubmitPublish}
+          onClearAndroidFile={() => clearFile()}
+          onClearDesktopSlot={clearFile}
+          onBack={() => {
+            const current = read().editor;
+            if (current) setEditor({ ...current, step: 0 });
+          }}
+          onSubmit={handleContinue}
         />
       )}
 

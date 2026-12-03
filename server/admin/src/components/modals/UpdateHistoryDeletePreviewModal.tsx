@@ -101,7 +101,7 @@ export default function UpdateHistoryDeletePreviewModal({
           message="发布历史记录将被逻辑删除"
           description={
             files.length > 0
-              ? "下列关联的七牛对象将被物理删除，本地文件记录将标记为 deleted 并同步清理关联引用。"
+              ? "下列关联的对象存储文件将被物理删除，本地文件记录将标记为已删除并同步清理关联引用。"
               : "该版本无关联已上传文件，仅清理版本历史记录。"
           }
         />
@@ -109,8 +109,8 @@ export default function UpdateHistoryDeletePreviewModal({
         <Descriptions
           bordered
           size="small"
-          column={3}
-          className="bg-slate-50/50 rounded-xl overflow-hidden"
+          column={{ xs: 1, sm: 3 }}
+          className="rounded-md overflow-hidden"
         >
           <Descriptions.Item label="平台">
             <Tag color={history.platform === "desktop" ? "blue" : "green"}>
@@ -128,8 +128,8 @@ export default function UpdateHistoryDeletePreviewModal({
         </Descriptions>
 
         <div>
-          <h4 className="mb-2 text-xs font-bold text-slate-700">
-            将物理删除的七牛文件对象：
+          <h4 className="mb-2 text-xs font-bold pisa-text-primary">
+            将物理删除的文件对象：
           </h4>
 
           {files.length > 0 ? (
@@ -137,25 +137,25 @@ export default function UpdateHistoryDeletePreviewModal({
               {files.map((file) => (
                 <div
                   key={file.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                  className="rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Tag color="geekblue">{assetTypeText(file)}</Tag>
-                      <Text strong className="font-mono text-xs text-slate-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Tag color="geekblue">{assetTypeText(file)}</Tag><Tag>{file.provider === "r2" ? "R2" : "七牛"}</Tag>
+                      <Text strong className="font-mono text-xs pisa-text-primary break-all">
                         {file.fileName || file.id}
                       </Text>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs pisa-text-tertiary">
                         ({formatFileSize(file.fileSize)})
                       </span>
                     </div>
                     <Tag color="error">将物理删除</Tag>
                   </div>
 
-                  <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-slate-500 sm:grid-cols-2">
+                  <div className="mt-2 grid grid-cols-1 gap-2 text-xs pisa-text-secondary sm:grid-cols-2">
                     <div>
                       <span className="font-semibold">对象 Key：</span>
-                      <Text copyable={{ text: file.objectKey }} className="font-mono text-[11px] text-slate-700">
+                      <Text copyable={{ text: file.objectKey }} className="font-mono text-[11px] pisa-text-primary">
                         {file.objectKey}
                       </Text>
                     </div>
@@ -172,8 +172,8 @@ export default function UpdateHistoryDeletePreviewModal({
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-400">
-              无关联七牛文件需要物理删除
+            <div className="rounded-md border border-dashed border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-6 text-center text-xs pisa-text-tertiary">
+              无关联文件需要物理删除
             </div>
           )}
         </div>
