@@ -5,8 +5,10 @@
         <n-layout-sider class="app-sider" bordered collapse-mode="width" :collapsed-width="88" :width="232"
           :collapsed="collapsed" show-trigger @collapse="collapsed = true" @expand="collapsed = false">
           <div class="brand-container" :class="{ collapsed }">
-            <n-image :src="logo" preview-disabled class="brand-logo" />
-            <span v-if="!collapsed" class="brand-title">PisaMusic</span>
+            <div ref="brandAnchorRef" class="brand-anchor" :class="{ 'is-startup-hidden': hideRealBrand }">
+              <n-image :src="logo" preview-disabled class="brand-logo" />
+              <AuroraBrandTitle v-if="!collapsed" :animated="themeStore.logoAnimation" />
+            </div>
           </div>
           <n-menu v-model:value="activeTab" :collapsed="collapsed" :collapsed-width="80" :collapsed-icon-size="20"
             :options="menuOptions" @update:value="handleChangeMenu" />
@@ -19,7 +21,7 @@
               <router-view v-slot="{ Component }">
                 <Transition :name="pageTransitionName" mode="out-in" @enter="handlePageEnter">
                   <KeepAlive :max="8" :exclude="NON_CACHED_VIEWS">
-                    <component :is="Component" :key="getPageComponentKey()" />
+                    <component :is="Component" :key="getPageComponentKey()" @vue:mounted="handleInitialRouteViewMounted" />
                   </KeepAlive>
                 </Transition>
               </router-view>
@@ -50,11 +52,13 @@ import {
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
+import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
+import { useStartupBrandTransition } from "@/composables/useStartupBrandTransition";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
 import { useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
@@ -70,7 +74,20 @@ const pageTransitionName = computed(
   () => getPageTransitionMeta(themeStore.pageTransition).transitionName || undefined,
 );
 const collapsed = ref(false);
+const brandAnchorRef = ref<HTMLElement | null>(null);
 const contentContainerRef = ref<HTMLElement | null>(null);
+const { hideRealBrand, registerBrandAnchor, markInitialRouteMounted } = useStartupBrandTransition();
+let initialRouteMountedReported = false;
+
+function handleInitialRouteViewMounted() {
+  if (initialRouteMountedReported) return;
+  initialRouteMountedReported = true;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      markInitialRouteMounted();
+    });
+  });
+}
 const refreshVersionMap = reactive<Record<string, number>>({});
 const contentScrollMap = new Map<string, number>();
 const NON_CACHED_VIEWS = [
@@ -149,6 +166,7 @@ watch(
 let stopOpenInApp: (() => void) | null = null;
 
 onMounted(() => {
+  registerBrandAnchor(brandAnchorRef.value);
   stopOpenInApp = electronAPI.onWebHostOpenInApp?.((payload) => {
     const url = payload?.url?.trim();
     if (!url) return;
@@ -163,6 +181,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  registerBrandAnchor(null);
   stopOpenInApp?.();
 });
 
@@ -350,21 +369,22 @@ function renderMenuIcon(icon: Component) {
     padding: 0;
   }
 
+  .brand-anchor {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+
+    &.is-startup-hidden {
+      visibility: hidden;
+    }
+  }
+
   .brand-logo {
     width: 38px;
     height: 38px;
     flex: 0 0 auto;
     border-radius: var(--radius-control);
     transition: all 0.3s ease-in-out;
-  }
-
-  .brand-title {
-    color: var(--color-primary);
-    font-size: 24px;
-    font-weight: 800;
-    line-height: 1;
-    white-space: nowrap;
-    letter-spacing: 0;
   }
 }
 

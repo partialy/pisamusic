@@ -832,6 +832,8 @@ type ElectronIpcApi = {
   onWebHostSetTitle: (callback: (title: string) => void) => () => void;
   onWebHostOpenInApp: (callback: (payload: import("./sidebarMenu").WebHostOpenRoutePayload) => void) => () => void;
   notifyStartupReady: () => void;
+  isStartupWindowRevealed?: () => Promise<boolean>;
+  onStartupWindowRevealed?: (callback: () => void) => () => void;
   getUpdaterState: () => Promise<UpdaterState>;
   checkForUpdates: (options?: { manual?: boolean }) => Promise<UpdaterState>;
   simulateCheckForUpdates: () => Promise<UpdaterState>;

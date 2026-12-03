@@ -21,6 +21,7 @@
               <router-view v-show="!showPlayer" v-slot="{ Component }">
                 <component :is="Component" />
               </router-view>
+              <StartupBrandSplash />
               <PlayerBar class="player-bar"></PlayerBar>
               <Transition name="player-slide">
                 <MainPlayer v-if="showPlayer" class="player" />
@@ -103,7 +104,9 @@ import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
 import { setupDesktopLyricBridge } from "./desktopLyric/desktopLyricBridge";
 import { setupLyricPlaybackBridge } from "./desktopLyric/lyricPlaybackBridge";
 import AppDialogHost from "./components/common/AppDialogHost.vue";
+import StartupBrandSplash from "./components/common/StartupBrandSplash.vue";
 import { useFeedbackHistoryDialog } from "./composables/useFeedbackHistoryDialog";
+import { useStartupBrandTransition } from "./composables/useStartupBrandTransition";
 const player = useAudioStore();
 const commonStore = useCommonStore();
 const collector = useCollectStore();
@@ -429,10 +432,13 @@ async function bootstrapApp() {
   }
 }
 
+const { initStartupWindowRevealWatch, disposeStartupWindowRevealWatch } = useStartupBrandTransition();
+initStartupWindowRevealWatch();
 void bootstrapApp();
 
 // 离开页面保存数据
 onBeforeUnmount(() => {
+  disposeStartupWindowRevealWatch();
   disposeDesktopLyricBridge?.();
   disposeLyricPlaybackBridge?.();
   stopWebHostActionListener?.();
