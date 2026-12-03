@@ -46,6 +46,8 @@ const configTargets = [
   { route: "sidebarMenus", section: "list", title: "侧栏横栏区块", aliases: "clhl 横栏入口 横栏排序 侧栏红点" },
   { route: "sidebarMenus", section: "grid", title: "侧栏宫格入口", aliases: "clgg 三宫格 四宫格 宫格布局" },
   { route: "sidebarMenus", section: "builtin", title: "侧栏内置入口", aliases: "clnz 导入歌单 链接导入 定时关闭 主题外观" },
+  { route: "businessPages", section: "business-domain", title: "H5 业务域名", aliases: "ywym 业务页面域名 批量替换 origin" },
+  { route: "businessPages", section: "business-nav", title: "H5 业务导航", aliases: "ywdh 右上角导航 页面显隐 H5 导航" },
 ] satisfies { route: AdminRouteKey; section: string; title: string; aliases: string }[];
 
 export type AdminSearchResult = {
