@@ -1,20 +1,22 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Modal, Spin, Table, Tabs, Typography } from "antd";
-import { ShareAltOutlined } from "@ant-design/icons";
-import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
-import { ModalTitle } from "../ui/ModalTitle";
+import { Alert, Button, Descriptions, Drawer, Spin, Table, Tabs, Typography } from "antd";
 import { fetchShareDetail } from "../../api/appShareRecords";
 import type { ShareDetail } from "../../types/appShareRecords";
 import ShareTrendTable from "./ShareTrendTable";
 
+const shareTimeFormat = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false,
+});
+
 export function shareTime(value: number | null): string {
-  return value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false }).format(value) : "—";
+  return value ? shareTimeFormat.format(value) : "—";
 }
 export default function ShareRecordDetail({ id, revision, onClose }: { id: string; revision: number; onClose: () => void }) {
   const [offsets, setOffsets] = useState({ visit: 0, download: 0 });
   const [data, setData] = useState<ShareDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -23,19 +25,16 @@ export default function ShareRecordDetail({ id, revision, onClose }: { id: strin
     }).catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "加载详情失败"); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [id, offsets, revision]);
+  }, [id, offsets, revision, retry]);
   const record = data?.record;
-  return <Modal
+  return <Drawer
     open
-    centered
-    destroyOnClose
-    title={<ModalTitle icon={<ShareAltOutlined className="text-blue-500" />} title="App 推广分享详情" />}
-    onCancel={onClose}
-    footer={[<Button key="close" type="primary" onClick={onClose}>关闭</Button>]}
-    width={MODAL_WIDTH.xl}
+    title="App 推广分享详情"
+    onClose={onClose}
+    width="min(100vw, 900px)"
   >
-    <div className={MODAL_BODY_SCROLL_CLASS}>
-      {error && <Alert type="error" showIcon message={error} />}
+    <div className="space-y-4">
+      {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
       <Spin spinning={loading}><div className="space-y-4 min-h-40">
         {record && <>
           <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
@@ -67,5 +66,5 @@ export default function ShareRecordDetail({ id, revision, onClose }: { id: strin
         </>}
       </div></Spin>
     </div>
-  </Modal>;
+  </Drawer>;
 }
