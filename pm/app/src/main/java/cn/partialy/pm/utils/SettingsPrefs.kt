@@ -25,6 +25,9 @@ object SettingsPrefs {
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
+    private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
+    private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
+    private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
     private const val KEY_PLAYBACK_QUALITY_WY = "playback_quality_wy"
     private const val KEY_PLAYBACK_QUALITY_KW = "playback_quality_kw"
@@ -35,6 +38,11 @@ object SettingsPrefs {
     private const val DEFAULT_AUDIO_CACHE_MAX_MB = 2048L
     private const val MIN_AUDIO_CACHE_MAX_MB = 100L
     private const val MAX_AUDIO_CACHE_MAX_MB = 20_480L
+
+    const val MIN_HEADER_FEATHER_DP = 10
+    const val MAX_HEADER_FEATHER_DP = 40
+    const val DEFAULT_HEADER_FEATHER_DP = 16
+    val HEADER_FEATHER_DP_RANGE: IntRange = MIN_HEADER_FEATHER_DP..MAX_HEADER_FEATHER_DP
 
     enum class FileNamingRule(val prefValue: Int) {
         TitleDashArtist(0),
@@ -252,6 +260,34 @@ object SettingsPrefs {
 
     fun setPlayerCoverLinkageEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PLAYER_COVER_LINKAGE, enabled).apply()
+    }
+
+    fun clampHeaderFeatherHeightDp(valueDp: Int): Int =
+        valueDp.coerceIn(MIN_HEADER_FEATHER_DP, MAX_HEADER_FEATHER_DP)
+
+    fun isHeaderFrostedGlassEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HEADER_FROSTED_GLASS, true)
+
+    fun setHeaderFrostedGlassEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HEADER_FROSTED_GLASS, enabled).apply()
+    }
+
+    fun isHeaderEdgeFeatherEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HEADER_EDGE_FEATHER, true)
+
+    fun setHeaderEdgeFeatherEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HEADER_EDGE_FEATHER, enabled).apply()
+    }
+
+    fun getHeaderFeatherHeightDp(context: Context): Int =
+        clampHeaderFeatherHeightDp(
+            prefs(context).getInt(KEY_HEADER_FEATHER_HEIGHT_DP, DEFAULT_HEADER_FEATHER_DP),
+        )
+
+    fun setHeaderFeatherHeightDp(context: Context, valueDp: Int) {
+        prefs(context).edit()
+            .putInt(KEY_HEADER_FEATHER_HEIGHT_DP, clampHeaderFeatherHeightDp(valueDp))
+            .apply()
     }
 
     internal fun getPlayerFlowBackgroundConfig(context: Context): PlayerFlowBackgroundConfig = runCatching {

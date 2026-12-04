@@ -1077,6 +1077,15 @@
     <string name="settings_switch_failure_list">在线歌曲播放失败时将自动播放对应歌曲列表。</string>
     <string name="settings_more">更多设置</string>
     <string name="settings_appearance_theme">外观主题</string>
+    <string name="settings_appearance_title">外观设置</string>
+    <string name="settings_appearance_frosted_glass_title">磨砂玻璃</string>
+    <string name="settings_appearance_frosted_glass_summary">开启顶栏磨砂玻璃效果</string>
+    <string name="settings_appearance_edge_feather_title">边缘羽化</string>
+    <string name="settings_appearance_edge_feather_summary">衔接处羽化效果</string>
+    <string name="settings_appearance_feather_height_title">羽化程度</string>
+    <string name="settings_appearance_feather_height_summary">范围 10-40 dp</string>
+    <string name="settings_appearance_feather_height_unit">dp</string>
+    <string name="settings_appearance_feather_height_input_description">羽化程度，单位 dp，范围 10 至 40</string>
     <string name="settings_theme_dark">深色</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_system">跟随系统</string>

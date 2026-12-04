@@ -149,6 +149,18 @@ class SettingsActivity : BaseActivity() {
             }
         }
 
+        binding.appearanceSettings.apply {
+            bindNavRow(
+                root,
+                R.drawable.settings_ic_theme,
+                getString(R.string.settings_appearance_title),
+                null,
+            )
+            root.setOnClickListener {
+                AppearanceSettingsActivity.start(this@SettingsActivity)
+            }
+        }
+
         binding.dataManagement.apply {
             bindNavRow(
                 root,

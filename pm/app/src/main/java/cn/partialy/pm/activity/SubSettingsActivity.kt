@@ -20,6 +20,8 @@ abstract class SubSettingsActivity : BaseActivity() {
 
     protected open fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) = Unit
 
+    protected open fun onSettingsStepperChanged(item: SubSettingsItem.Stepper, value: Int) = Unit
+
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivitySubSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -34,6 +36,7 @@ abstract class SubSettingsActivity : BaseActivity() {
         settingsAdapter = SubSettingsAdapter(
             onItemClick = ::onSettingsItemClick,
             onSwitchChanged = ::onSettingsSwitchChanged,
+            onStepperChanged = ::onSettingsStepperChanged,
         )
         binding.settingsList.apply {
             layoutManager = LinearLayoutManager(this@SubSettingsActivity)
@@ -46,6 +49,21 @@ abstract class SubSettingsActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         if (::settingsAdapter.isInitialized) refreshSettings()
+    }
+
+    override fun onPause() {
+        if (::settingsAdapter.isInitialized) {
+            settingsAdapter.commitAllSteppers()
+            settingsAdapter.stopAllSteppers()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::settingsAdapter.isInitialized) {
+            settingsAdapter.stopAllSteppers()
+        }
+        super.onDestroy()
     }
 
     protected fun refreshSettings() {
