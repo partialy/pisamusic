@@ -45,8 +45,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
-internal fun formatPlayerTime(milliseconds: Int): String {
-    val safe = milliseconds.coerceAtLeast(0)
+internal fun formatPlayerTime(milliseconds: Long): String {
+    val safe = milliseconds.coerceAtLeast(0L)
     val seconds = safe / 1000
     val minutes = seconds / 60
     val remainingSeconds = seconds % 60
@@ -424,7 +424,7 @@ internal class PlayerLyricsController(
         overlay.visibility = if (visible) View.VISIBLE else View.GONE
         if (visible && lyricCenterSeekIndex < rows.size) {
             pages.lyrics.lyricCenterSeekTimeText.text =
-                formatPlayerTime(rows[lyricCenterSeekIndex].startTime.toInt())
+                formatPlayerTime(rows[lyricCenterSeekIndex].startTime)
         }
         if (show && lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow) {
             val delay = (3_000 - since).coerceAtLeast(0L)
@@ -443,7 +443,7 @@ internal class PlayerLyricsController(
             overlay.visibility = View.GONE
             return
         }
-        pages.lyrics.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime.toInt())
+        pages.lyrics.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime)
         overlay.visibility = View.VISIBLE
     }
 

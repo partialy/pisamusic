@@ -973,6 +973,7 @@
     <string name="download_quality_unavailable_reselect">当前音质不可用，请重新选择</string>
     <string name="download_link_failed">获取下载链接失败</string>
     <string name="download_in_progress">正在下载</string>
+    <string name="player_seek_progress">播放进度</string>
     <string name="download_background">后台下载</string>
     <string name="download_complete">下载完成</string>
     <string name="download_complete_lyrics_not_found">歌曲已下载，未获取到歌词</string>

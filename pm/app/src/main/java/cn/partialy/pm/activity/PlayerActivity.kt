@@ -11,7 +11,9 @@ import android.widget.ImageView
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
@@ -212,6 +214,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
         if (::lyricsController.isInitialized) lyricsController.onStart()
+        if (::controlsController.isInitialized) controlsController.setProgressActive(true)
     }
 
     override fun onPause() {
@@ -227,6 +230,7 @@ class PlayerActivity : BaseDownloadActivity() {
     private fun pauseActiveRendering() {
         if (::playerBackgroundController.isInitialized) playerBackgroundController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
+        if (::controlsController.isInitialized) controlsController.setProgressActive(false)
     }
 
     private fun observePlaybackState() {
@@ -268,23 +272,17 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
-            musicController.progress.collect { progress ->
-                controlsController.updateProgress(progress.toInt())
-            }
-        }
-
-        lifecycleScope.launch {
-            musicController.currentPosition.collect { position ->
-                controlsController.updateCurrentTime(position.toInt())
-                if (!musicController.isPlaying.value || !ValueAnimator.areAnimatorsEnabled()) {
-                    lyricsController.updateTime(currentPlaybackPositionMs())
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastPlaying: Boolean? = null
+                musicController.playbackClockSnapshot.collect { snapshot ->
+                    controlsController.renderProgress()
+                    if (!snapshot.isPlaying || lastPlaying != snapshot.isPlaying ||
+                        !ValueAnimator.areAnimatorsEnabled()
+                    ) {
+                        lyricsController.updateTime(snapshot.positionAt())
+                    }
+                    lastPlaying = snapshot.isPlaying
                 }
-            }
-        }
-
-        lifecycleScope.launch {
-            musicController.duration.collect { duration ->
-                controlsController.updateDuration(duration.toInt())
             }
         }
     }
