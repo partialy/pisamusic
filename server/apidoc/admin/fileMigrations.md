@@ -1,9 +1,10 @@
-# 文件迁移
+# 文件迁移及图片预览
 
 入口为 Admin「文件管理 → 迁移所选 / 迁移记录」。「任务中心 → 文件迁移」可分页查看记录和状态，点击单项直接打开迁移详情。所有接口复用 Admin JWT 和管理请求加解密。
 
 | 方法 | 路径 | 请求与结果 |
 | --- | --- | --- |
+| GET | `/api/admin/files/:id/preview` | 仅已上传的受支持图片，返回 `{ url }`，私有对象签名有效期 60 秒。 |
 | POST | `/api/admin/files/migrations/preflight` | `{ ids, targetProvider }`。返回逐文件的路径归属、大小、是否依赖旧直链及合计字节数。 |
 | POST | `/api/admin/files/migrations` | 同预检请求。再次检查源位置并创建后台任务，返回 202 和任务明细。 |
 | GET | `/api/admin/files/migrations` | 用 `offset`、`limit` 分页查询任务及文件状态。 |

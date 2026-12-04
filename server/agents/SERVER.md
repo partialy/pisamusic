@@ -28,7 +28,7 @@
 - Schema v25 新增 `storage_upload_sessions` 和 `cloud_music_deletions`，按所有者与业务用途保存供应商、key 和分片账本。确认实际上传大小后再登记引用。过期回收走维护门禁，保留物理删除失败项。客户端兼容与部署见[对象存储接口](../apidoc/storage/overview.md)。
 
 - 七牛和 R2 对象统一登记到 `file_records` 表，后台管理接口为 `GET /api/admin/files` 和 `DELETE /api/admin/files/:id`。
-- Schema v26 持久化文件迁移任务及文件状态。七牛和 R2 双向复制校验通过后自动切换，沿用原文件 ID 和访问属性，PC 资产按版本整组切换。旧对象默认保留，Admin 验证后可整批回滚或按单个、批量入队删原仓。删源只认领已切换且原仓仍保留的文件。Worker 接入数据库维护停启。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
+- Schema v26 持久化文件迁移任务及文件状态。七牛和 R2 双向复制校验通过后自动切换，沿用原文件 ID 和访问属性，PC 资产按版本整组切换。旧对象默认保留，Admin 验证后可整批回滚或按单个、批量入队删原仓。删源只认领已切换且原仓仍保留的文件。Worker 接入数据库维护停启。Admin 图片预览按文件 ID 解析实际仓。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
 - Schema v27 在启动时补齐早期 v26 文件迁移明细缺失的删源时间和操作人字段，保留存量任务，并为缺少审计字段的旧备份提供默认值。
 - 旧 `release_files` / `desktop_update_assets` 表已废弃，启动时会删除；发布安装包、PC 自动更新 `latest.yml` / EXE / blockmap 都直接读写 `file_records`，不要恢复旧表或旧表迁移逻辑。
 - 文件管理允许删除被历史、当前 Android / PC 发布版本或 active PC 自动更新引用的七牛对象；删除时必须按记录的供应商删除对象，把本地记录标记为 `deleted`，同步清理 `update_history.release_file_id`、`file_records.referenced_by`、当前发布下载地址和 active 自动更新引用，不要物理删除数据库记录。
