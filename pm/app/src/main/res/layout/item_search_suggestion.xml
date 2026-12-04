@@ -1,25 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:layout_marginHorizontal="10dp"
+    android:background="@drawable/bg_search_row_ripple"
+    android:gravity="center_vertical"
+    android:minHeight="46dp"
     android:orientation="horizontal"
-    android:paddingStart="@dimen/pm_page_content_start"
-    android:paddingTop="16dp"
-    android:paddingEnd="@dimen/pm_page_content_start"
-    android:paddingBottom="16dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="4dp">
 
     <ImageView
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:importantForAccessibility="no"
         android:src="@drawable/ic_search_24"
-        android:alpha="0.6"
-        android:layout_marginEnd="16dp"/>
+        app:tint="@color/search_text_tertiary" />
 
     <TextView
         android:id="@+id/suggestionTextView"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:textAppearance="@style/TextAppearance.Material3.BodyLarge"/>
+        android:layout_marginStart="11dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingVertical="11dp"
+        android:textColor="@color/search_text_primary"
+        android:textSize="14sp"
+        tools:text="梁博 出现又离开" />
+
+    <ImageButton
+        android:id="@+id/fillSuggestionButton"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_search_action_pill_ripple"
+        android:contentDescription="@string/search_fill_suggestion_cd"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_left_top_24"
+        app:tint="@color/search_text_tertiary" />
 
 </LinearLayout>
