@@ -19,6 +19,9 @@ import cn.partialy.pm.ui.player.lyricstyle.KaraokeBrowseController
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterludeDots
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeLyricLayoutEngine
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroDisintegrationEngine
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroRules
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroSpec
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeVisualRow
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeVisualTimeline
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
@@ -56,12 +59,15 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private val renderers = LyricEffectRendererRegistry(layoutEngine)
     private val frameLimiter = LyricFrameRateLimiter()
     private val interludeDots = KaraokeInterludeDots()
+    private val outroEngine = KaraokeOutroDisintegrationEngine(layoutEngine)
 
     private val choreographer: Choreographer = Choreographer.getInstance()
     private var frameScheduled = false
     private lateinit var frameCallback: Choreographer.FrameCallback
 
+    private var baseLines: List<LyricLine> = emptyList()
     private var lines: List<LyricLine> = emptyList()
+    private var outroSpec: KaraokeOutroSpec? = null
     private var currentIndex: Int = -1
     private var style: LyricDisplayStyle = LyricDisplayStyle.DEFAULT
     private var effectConfig: LyricEffectConfig = LyricEffectConfig.DEFAULT
@@ -130,7 +136,12 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 positionMs = positionProvider?.invoke()
                     ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
                 var lineAdvanced = false
-                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                val activeOutro = outroSpec
+                val resolvedIndex = if (activeOutro != null && positionMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
+                    lines.lastIndex
+                } else {
+                    LyricParser.findCurrentLine(baseLines, positionMs)?.index ?: currentIndex
+                }
                 if (resolvedIndex in lines.indices && resolvedIndex != currentIndex) {
                     currentIndex = resolvedIndex
                     lineAdvanced = true
@@ -201,7 +212,12 @@ class KaraokeLyricsView @JvmOverloads constructor(
         frameLimiter.reset()
         positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
             positionMs = provider.invoke()
-            val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+            val activeOutro = outroSpec
+            val resolvedIndex = if (activeOutro != null && positionMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
+                lines.lastIndex
+            } else {
+                LyricParser.findCurrentLine(baseLines, positionMs)?.index ?: currentIndex
+            }
             if (resolvedIndex in lines.indices) {
                 currentIndex = resolvedIndex
             }
@@ -225,7 +241,10 @@ class KaraokeLyricsView @JvmOverloads constructor(
         layoutEngine.clearCache()
         SecondaryLyricCanvasDrawer.clearCache()
         renderers.releaseAll()
+        outroEngine.release()
+        baseLines = emptyList()
         lines = emptyList()
+        outroSpec = null
         currentIndex = -1
         interludes = emptyList()
         visualTimeline = KaraokeVisualTimeline.EMPTY
@@ -252,24 +271,28 @@ class KaraokeLyricsView @JvmOverloads constructor(
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = this.secondaryMode,
         interludeFormat: LyricFormat = LyricFormat.NONE,
+        outroSpec: KaraokeOutroSpec? = null,
     ) {
         val normalizedEffect = effectConfig.normalized()
-        val linesChanged = this.lines !== lines
+        val linesChanged = this.baseLines !== lines || this.outroSpec != outroSpec
         val styleChanged = this.style != style
         val effectChanged = this.effectConfig != normalizedEffect
         val wordModeChanged = this.useWordTiming != useWordTiming
         val secondaryChanged = this.secondaryMode != secondaryMode
-        val interludeDataChanged = linesChanged || this.interludeFormat != interludeFormat
+        val interludeDataChanged = (this.baseLines !== lines) || this.interludeFormat != interludeFormat
         val oldSize = this.style.textSizeSp
 
         if (linesChanged || styleChanged || effectChanged || secondaryChanged) {
             layoutEngine.clearCache()
+            outroEngine.clear()
         }
         if (effectChanged) {
             frameLimiter.setTargetFps(normalizedEffect.fps)
         }
 
-        this.lines = lines
+        this.baseLines = lines
+        this.outroSpec = outroSpec
+        this.lines = if (outroSpec != null) lines + KaraokeOutroRules.toLyricLine(outroSpec) else lines
         this.style = style
         this.effectConfig = normalizedEffect
         this.useWordTiming = useWordTiming
@@ -278,15 +301,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
         if (interludeDataChanged) {
             this.interludeFormat = interludeFormat
             interludes = KaraokeInterlude.build(lines, interludeFormat)
-            visualTimeline = KaraokeVisualTimeline.build(lines, interludes)
+            visualTimeline = KaraokeVisualTimeline.build(this.lines, interludes)
+        } else if (linesChanged) {
+            visualTimeline = KaraokeVisualTimeline.build(this.lines, interludes)
         }
 
-        if (linesChanged) {
+        if (this.baseLines !== lines) {
             resetScroll(-1)
         }
 
-        val lineChanged = currentIndex != this.currentIndex
-        this.currentIndex = currentIndex
+        val resolvedCurrent = if (outroSpec != null && positionMs >= outroSpec.startTimeMs && this.lines.isNotEmpty()) {
+            this.lines.lastIndex
+        } else {
+            currentIndex
+        }
+        val lineChanged = resolvedCurrent != this.currentIndex
+        this.currentIndex = resolvedCurrent
 
         val wasPlaying = this.isPlaying
         this.isPlaying = isPlaying
@@ -642,7 +672,30 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 }
                 canvas.save()
                 canvas.translate(0f, mainCenterBaseline)
-                renderer.drawCurrentLine(canvas, frame)
+                val activeOutro = outroSpec
+                if (activeOutro != null && index == lines.lastIndex) {
+                    paint.textSize = currentTextSize
+                    paint.isFakeBoldText = style.currentLineBold
+                    outroEngine.draw(
+                        canvas = canvas,
+                        basePaint = paint,
+                        line = line,
+                        spec = activeOutro,
+                        positionMs = positionMs,
+                        centerBaseline = 0f,
+                        wrappedGapPx = wrappedGap,
+                        maxTextWidth = maxTextWidth,
+                        viewWidth = width,
+                        paddingLeft = paddingLeft,
+                        paddingRight = paddingRight,
+                        alignment = style.alignment,
+                        colorArgb = KaraokeOutroRules.resolveHighlightColor(style, effectConfig),
+                        density = density,
+                        animate = animateInterludes,
+                    )
+                } else {
+                    renderer.drawCurrentLine(canvas, frame)
+                }
                 canvas.restore()
                 drawSelectedSecondary(
                     canvas = canvas,

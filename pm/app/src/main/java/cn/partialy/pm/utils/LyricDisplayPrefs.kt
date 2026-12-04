@@ -16,6 +16,7 @@ object LyricDisplayPrefs {
     private const val KEY_CURRENT_ENLARGED_DX = "current_enlarged_dx"
     private const val KEY_WORD_SCALE_ENABLED = "word_scale_enabled"
     private const val KEY_COVER_LYRIC_PARTICLE_ENABLED = "cover_lyric_particle_enabled"
+    private const val KEY_OUTRO_EFFECT_ENABLED = "lyric_outro_effect_enabled"
     private const val KEY_INACTIVE_OPACITY_PERCENT = "inactive_opacity_percent"
     private const val KEY_ALIGNMENT = "alignment"
     private const val KEY_USE_WORD_LYRIC = "use_word_lyric"
@@ -93,6 +94,13 @@ object LyricDisplayPrefs {
 
     fun setCoverLyricParticleEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_COVER_LYRIC_PARTICLE_ENABLED, enabled).apply()
+    }
+
+    fun isOutroEffectEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_OUTRO_EFFECT_ENABLED, true)
+
+    fun setOutroEffectEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OUTRO_EFFECT_ENABLED, enabled).apply()
     }
 
     fun getSecondaryLyricMode(context: Context): SecondaryLyricMode =

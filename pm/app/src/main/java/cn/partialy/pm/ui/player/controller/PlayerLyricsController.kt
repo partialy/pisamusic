@@ -33,6 +33,7 @@ import cn.partialy.pm.ui.player.CompactLyricRules
 import cn.partialy.pm.ui.player.LyricRow
 import cn.partialy.pm.ui.player.LyricsAdapter
 import cn.partialy.pm.ui.player.PlayerPagesController
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroRules
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.utils.LyricDisplayPrefs
@@ -572,6 +573,17 @@ internal class PlayerLyricsController(
             selectedEffect
         }
         val useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity) && lyricContent.hasWordTiming
+        val song = musicController.currentSong.value
+        val durationMs = musicController.duration.value.takeIf { it > 0L }
+            ?: ((song?.duration ?: 0) * 1_000L)
+        val outroSpec = KaraokeOutroRules.build(
+            lines = lyricRows,
+            format = lyricContent.format,
+            songDurationMs = durationMs,
+            songName = song?.name,
+            songArtist = song?.artist,
+            enabled = LyricDisplayPrefs.isOutroEffectEnabled(activity),
+        )
         pages.lyrics.karaokeLyricsView.bind(
             lines = lyricRows,
             currentIndex = current.index,
@@ -582,6 +594,7 @@ internal class PlayerLyricsController(
             useWordTiming = useWordTiming,
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
             interludeFormat = lyricContent.format,
+            outroSpec = outroSpec,
         )
     }
 

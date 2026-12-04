@@ -518,6 +518,16 @@
                     android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
                     android:textSize="15sp"
                     android:textColor="?attr/colorOnSurface" />
+                <cn.partialy.pm.ui.widget.PmSwitch
+                    android:id="@+id/lyricSettingsOutroEffectSwitch"
+                    style="@style/Widget.Pm.SettingsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/lyric_settings_outro_effect"
+                    android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                    android:textSize="15sp"
+                    android:textColor="?attr/colorOnSurface" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

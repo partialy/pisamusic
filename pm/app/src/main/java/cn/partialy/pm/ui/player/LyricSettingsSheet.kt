@@ -220,6 +220,8 @@ object LyricSettingsSheet {
             binding.lyricSettingsWordScaleSwitch.isChecked = style.wordScaleEnabled
             binding.lyricSettingsCoverParticleSwitch.isChecked =
                 LyricDisplayPrefs.isCoverLyricParticleEnabled(activity)
+            binding.lyricSettingsOutroEffectSwitch.isChecked =
+                LyricDisplayPrefs.isOutroEffectEnabled(activity)
             binding.lyricSettingsUseWordLyricSwitch.isChecked =
                 LyricDisplayPrefs.isUseWordLyricEnabled(activity)
             binding.lyricSettingsSecondaryValue.text =
@@ -401,6 +403,12 @@ object LyricSettingsSheet {
         binding.lyricSettingsCoverParticleSwitch.setOnCheckedChangeListener { _, isChecked ->
             if (syncing) return@setOnCheckedChangeListener
             LyricDisplayPrefs.setCoverLyricParticleEnabled(activity, isChecked)
+            notifyChanged()
+        }
+
+        binding.lyricSettingsOutroEffectSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (syncing) return@setOnCheckedChangeListener
+            LyricDisplayPrefs.setOutroEffectEnabled(activity, isChecked)
             notifyChanged()
         }
 
