@@ -1,5 +1,9 @@
 import type { FileRecordInfo } from "../types/config";
 
+export function fileProviderName(provider: FileRecordInfo["provider"]): string {
+  return provider === "qiniu" ? "七牛" : "Cloudflare R2";
+}
+
 export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "account-avatar") return "用户头像";
   if (file.usageType === "feedback-image") return "用户反馈图片";

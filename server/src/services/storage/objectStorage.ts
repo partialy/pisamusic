@@ -1,4 +1,6 @@
 import { configManager } from "../../config/configManager";
+import { getAppDb } from "../../db/appDb";
+import { protectStorageDelete } from "../../db/files/fileMigrationStore";
 import { r2Bucket, storageEnv } from "../../config/storageEnvironment";
 import {
   buildUrl, createFixedQiniuUploadToken, createPrivateQiniuDownloadUrlForBucket, deleteQiniuObject,
@@ -63,6 +65,13 @@ export function statStorageObject(object: StorageObject) {
 }
 
 export async function deleteStorageObject(object: StorageObject): Promise<void> {
+  await getAppDb().transaction(async (tx) => {
+    await protectStorageDelete(tx, object);
+    await deleteStorageObjectAtLocation(object);
+  });
+}
+
+export async function deleteStorageObjectAtLocation(object: StorageObject): Promise<void> {
   if (object.provider === "r2") return deleteR2Object(object);
   qiniuSpace(object);
   await deleteQiniuObject(object.bucket, object.objectKey);

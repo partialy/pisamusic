@@ -1,4 +1,8 @@
 import { CLOUD_DELETION_TABLE, STORAGE_UPLOAD_TABLE } from "./storageUploadSchema";
+import {
+  auditedFileMigrationTablesV26, fileMigrationTableNames, fileMigrationTablesV26,
+  upgradeMysqlFileMigrationAudit, upgradeMysqlFileMigrations, upgradeSqliteFileMigrationAudit,
+} from "./fileMigrations";
 import { upgradeMysqlStorageUploads } from "./storageUploadMigration";
 import { upgradeMysqlAnnouncements, upgradeSqliteAnnouncements } from "./announcementMigration";
 import { upgradeMysqlCheckin } from "./checkinMigration";
@@ -35,9 +39,15 @@ import { MYSQL_TABLES } from "./mysql/tables";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 27;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
-const tablesV24 = MYSQL_TABLES.filter(table => table.name !== STORAGE_UPLOAD_TABLE && table.name !== CLOUD_DELETION_TABLE);
+const tablesV25 = MYSQL_TABLES.filter(table => !fileMigrationTableNames.includes(table.name));
+const schemaFingerprintV25 = createHash("sha256").update(JSON.stringify({ tables: tablesV25, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const schemaFingerprintV26 = createHash("sha256")
+  .update(JSON.stringify({ tables: [...tablesV25, ...fileMigrationTablesV26], archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const schemaFingerprintAuditedV26 = createHash("sha256")
+  .update(JSON.stringify({ tables: [...tablesV25, ...auditedFileMigrationTablesV26], archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV24 = tablesV25.filter(table => table.name !== STORAGE_UPLOAD_TABLE && table.name !== CLOUD_DELETION_TABLE);
 const schemaFingerprintV24 = createHash("sha256").update(JSON.stringify({ tables: tablesV24, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const tablesV23 = tablesV24.map(table => {
   if (table.name !== "music_source_credentials") return table;
@@ -94,6 +104,9 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   if (!row || Number(row.version) !== SCHEMA_VERSION || row.status !== "applied") {
     throw new DatabaseError("DB_SCHEMA_NOT_READY", "MySQL Schema 未完成初始化或版本不匹配");
   }
+  for (const table of MYSQL_TABLES.filter(table => fileMigrationTableNames.includes(table.name))) {
+    await validateRecoveryTable(client, table.name, table.createSql);
+  }
   for (const table of MYSQL_TABLES.filter(table => table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
@@ -146,6 +159,7 @@ export async function initializeSqliteSchemaMetadata(client: DbClient): Promise<
     if (latest && ((Number(latest.version) < 1 || Number(latest.version) > SCHEMA_VERSION) || latest.status !== "applied")) {
       throw new DatabaseError("DB_SCHEMA_NOT_READY", "SQLite Schema 账本版本不匹配");
     }
+    await upgradeSqliteFileMigrationAudit(tx);
     if (!latest || Number(latest.version) < SCHEMA_VERSION) await tx.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at,completed_at) VALUES(?,?,?,?,?)", [SCHEMA_VERSION, schemaFingerprint, "applied", Date.now(), Date.now()]);
   });
 }
@@ -379,7 +393,23 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     if (row && ((Number(row.version) === 24 && row.status === "applied") || (Number(row.version) === 25 && row.status !== "applied"))) {
       if (Number(row.version) === 24 && row.fingerprint !== schemaFingerprintV24) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v24 Schema 指纹不匹配，禁止升级对象存储会话");
-      await upgradeMysqlStorageUploads(client, schemaFingerprint, validateRecoveryTable);
+      await upgradeMysqlStorageUploads(client, schemaFingerprintV25, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 25 && row.status === "applied") || (Number(row.version) === 26 && row.status !== "applied"))) {
+      if (Number(row.version) === 25 && row.fingerprint !== schemaFingerprintV25) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v25 Schema 指纹不匹配，禁止升级文件迁移");
+      if (Number(row.version) === 26 && row.fingerprint === schemaFingerprintAuditedV26) {
+        await upgradeMysqlFileMigrations(client, schemaFingerprintAuditedV26, validateRecoveryTable, auditedFileMigrationTablesV26);
+      } else {
+        await upgradeMysqlFileMigrations(client, schemaFingerprintV26, validateRecoveryTable);
+      }
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 26 && row.status === "applied") || (Number(row.version) === 27 && row.status !== "applied"))) {
+      if (Number(row.version) === 26 && ![schemaFingerprintV26, schemaFingerprintAuditedV26].includes(row.fingerprint)) {
+        throw new DatabaseError("DB_SCHEMA_NOT_READY", "v26 Schema 指纹不匹配，禁止升级文件迁移审计");
+      }
+      await upgradeMysqlFileMigrationAudit(client, schemaFingerprint, validateRecoveryTable);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

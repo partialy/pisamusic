@@ -2,9 +2,11 @@ import { Router } from "express";
 import { listFileRecords } from "../../db/configStore";
 import type { FileRecordUsageType } from "../../db/files/fileRecordStore";
 import { deleteManagedFileRecord } from "../../services/fileManagementService";
+import { adminFileMigrationsRouter } from "./adminFileMigrationsRouter";
 import { fail, ok } from "../../types/response";
 
 export const adminFilesRouter = Router();
+adminFilesRouter.use("/migrations", adminFileMigrationsRouter);
 
 const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "release-package",

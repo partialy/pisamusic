@@ -45,6 +45,8 @@ type Props = {
   onRefresh: () => void;
   onView: (file: FileRecordInfo) => void;
   onDelete: (file: FileRecordInfo) => void;
+  onMigrate: (files: FileRecordInfo[]) => void;
+  onMigrationHistory: () => void;
 };
 
 export function formatFileSize(size: number): string {
@@ -100,12 +102,20 @@ export default function FileManagementTab({
   onRefresh,
   onView,
   onDelete,
+  onMigrate,
+  onMigrationHistory,
 }: Props) {
   const navigate = useNavigate();
   const [localStatus, setLocalStatus] = useState(filters.status);
   const [localUsage, setLocalUsage] = useState(filters.usageType);
   const [localProvider, setLocalProvider] = useState(filters.provider);
   const [localKeyword, setLocalKeyword] = useState(filters.keyword);
+  const [selectedIds, setSelectedIds] = useState<React.Key[]>([]);
+  const selected = files.filter(file => file.status === "uploaded" && selectedIds.includes(file.id));
+  const sourceProvider = selected[0]?.provider;
+  const canMigrate = selected.length > 0 && selected.every(file => file.provider === sourceProvider);
+
+  useEffect(() => { setSelectedIds([]); }, [files]);
 
   useEffect(() => {
     setLocalStatus(filters.status);
@@ -310,6 +320,7 @@ export default function FileManagementTab({
           </p>
         </div>
         <div className="pisa-page-actions">
+          <Button onClick={onMigrationHistory}>迁移记录</Button>
           <Button
             icon={<CloudServerOutlined />}
             onClick={() => navigate("/system/storage?section=provider")}
@@ -403,12 +414,20 @@ export default function FileManagementTab({
             </div>
 
             <div className="pisa-toolbar-extra">
+              <Button type="primary" disabled={!canMigrate} onClick={() => onMigrate(selected)}>
+                迁移所选{selected.length > 0 ? `（${selected.length}）` : ""}
+              </Button>
               <span className="text-xs pisa-text-tertiary">共 {total} 条记录</span>
             </div>
           </div>
 
           <Table<FileRecordInfo>
             rowKey="id"
+            rowSelection={{
+              selectedRowKeys: selectedIds,
+              onChange: setSelectedIds,
+              getCheckboxProps: file => ({ disabled: file.status !== "uploaded" || Boolean(sourceProvider && file.provider !== sourceProvider) }),
+            }}
             columns={columns}
             dataSource={files}
             loading={loading}
