@@ -201,7 +201,8 @@ class MineFragment : Fragment() {
     }
 
     private fun applyStatusBarIconStyle(headerAlpha: Float) {
-        if ((activity as? MainActivity)?.isMineContentActive() != true) return
+        val host = activity as? MainActivity ?: return
+        if (!host.isMineContentActive() || host.isMainDrawerActive()) return
         val isDarkMode =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES

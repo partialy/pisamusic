@@ -12,19 +12,26 @@
     android:paddingHorizontal="4dp"
     android:paddingVertical="10dp">
 
-    <androidx.appcompat.widget.AppCompatImageView
-        android:id="@+id/gridIcon"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:contentDescription="@null"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        tools:src="@drawable/ic_settings_24" />
+    <FrameLayout
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_drawer_action_circle">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/gridIcon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            tools:src="@drawable/ic_settings_24" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 

@@ -307,7 +307,9 @@
     <string name="notification_channel_name">音乐播放</string>
     <string name="notification_channel_description">音乐播放控制</string>
     <string name="open_menu">打开菜单</string>
-    <string name="drawer_scan">扫码</string>
+    <string name="close_menu">收起侧栏</string>
+    <string name="drawer_accessibility_title">侧栏菜单</string>
+    <string name="drawer_scan">扫一扫</string>
     <string name="drawer_scan_prompt">请将二维码放入取景框</string>
     <string name="drawer_scan_result">扫码结果：%1$s</string>
     <string name="drawer_scan_cancelled">已取消扫码</string>

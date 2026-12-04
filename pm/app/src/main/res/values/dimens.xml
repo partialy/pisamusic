@@ -25,6 +25,8 @@
     <dimen name="home_daily_song_row_height">72dp</dimen>
     <dimen name="home_daily_songs_rv_height">420dp</dimen>
     <dimen name="home_recommend_bottom_padding">50dp</dimen>
-    <dimen name="main_drawer_width">280dp</dimen>
+    <dimen name="main_drawer_content_inset">56dp</dimen>
+    <dimen name="main_drawer_header_actions_width">96dp</dimen>
+    <dimen name="main_drawer_footer_action_width">64dp</dimen>
 
 </resources>

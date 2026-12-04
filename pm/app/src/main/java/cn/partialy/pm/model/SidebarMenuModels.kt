@@ -34,11 +34,13 @@ data class SidebarListSectionDto(
     val items: List<SidebarMenuItemDto> = emptyList(),
 )
 
+internal const val SIDEBAR_GRID_COLUMNS = 4
+
 data class SidebarGridSectionDto(
     val enabled: Boolean = false,
     val position: String = "top",
     val items: List<SidebarMenuItemDto> = emptyList(),
-    val columns: Int = 3,
+    val columns: Int = SIDEBAR_GRID_COLUMNS,
 )
 
 data class SidebarMenuItemDto(

@@ -8,8 +8,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
-import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
 import android.widget.PopupMenu
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -21,6 +19,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -36,7 +35,6 @@ import cn.partialy.pm.databinding.MainDrawerContentBinding
 import cn.partialy.pm.ui.drawer.DrawerDynamicMenusController
 import cn.partialy.pm.ui.drawer.DrawerQuickActions
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
-import cn.partialy.pm.ui.home.MainDrawerOverlayLayout
 import cn.partialy.pm.ui.home.MainStartupCoordinator
 import cn.partialy.pm.ui.home.FeedbackReplyCoordinator
 import cn.partialy.pm.feedback.FeedbackUnreadStore
@@ -138,12 +136,6 @@ class MainActivity : BaseDownloadActivity() {
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var startupCoordinator: MainStartupCoordinator? = null
 
-    private var mainDrawerOpen = false
-    private var drawerDragStartTranslationX = 0f
-    private val mainDrawerWidthPx: Int
-        get() = resources.getDimensionPixelSize(R.dimen.main_drawer_width)
-    private val drawerFlingVelocityThresholdPx: Float
-        get() = ViewConfiguration.get(this).scaledMinimumFlingVelocity * 4f
     private lateinit var drawerBackCallback: OnBackPressedCallback
 
     private var drawerContentBinding: MainDrawerContentBinding? = null
@@ -187,7 +179,7 @@ class MainActivity : BaseDownloadActivity() {
 
         drawerBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                closeMainDrawer()
+                binding.root.close()
             }
         }
         onBackPressedDispatcher.addCallback(this, drawerBackCallback)
@@ -263,9 +255,30 @@ class MainActivity : BaseDownloadActivity() {
     private fun isLocalMode(): Boolean = configManager.isLocalMode() || !localModeReason.isNullOrBlank()
 
     private fun updateDrawerReconnectButton() {
-        drawerContentBinding?.drawerReconnectButton?.apply {
-            isVisible = isLocalMode()
-            isEnabled = !reconnectInProgress
+        val drawer = drawerContentBinding ?: return
+        val showReconnect = isLocalMode()
+        val wasVisible = drawer.drawerReconnectButton.isVisible
+        drawer.drawerReconnectButton.isVisible = showReconnect
+        drawer.drawerReconnectButton.isEnabled = !reconnectInProgress
+        if (showReconnect != wasVisible) updateDrawerFooterWidths(drawer)
+    }
+
+    private fun updateDrawerFooterWidths(drawer: MainDrawerContentBinding) {
+        val bar = drawer.drawerBottomBar
+        val available = bar.width - bar.paddingLeft - bar.paddingRight
+        if (available <= 0) return
+        val actions = listOf(
+            drawer.drawerSettingsButton,
+            drawer.drawerScanButton,
+            drawer.drawerFeedbackButton,
+            drawer.drawerReconnectButton,
+        )
+        val preferredWidth = resources.getDimensionPixelSize(R.dimen.main_drawer_footer_action_width)
+        val actionWidth = preferredWidth.coerceAtMost(available / actions.count { it.isVisible })
+        actions.forEach { action ->
+            if (action.layoutParams.width != actionWidth) {
+                action.updateLayoutParams<LinearLayout.LayoutParams> { width = actionWidth }
+            }
         }
     }
 
@@ -461,32 +474,17 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     private fun setupMainDrawer() {
-        binding.mainDrawerScrim.setOnClickListener { closeMainDrawer() }
-        binding.mainDrawerOverlay.dragListener = object : MainDrawerOverlayLayout.DragListener {
-            override fun canDragDrawer(): Boolean =
-                mainDrawerOpen && binding.mainDrawerOverlay.visibility == View.VISIBLE
-
-            override fun onDrawerDragStart() {
-                drawerDragStartTranslationX = binding.mainDrawerPanel.translationX
-                cancelMainDrawerAnimations()
-            }
-
-            override fun onDrawerDragProgress(deltaX: Float) {
-                val w = mainDrawerWidthPx.toFloat().coerceAtLeast(1f)
-                val tx = (drawerDragStartTranslationX + deltaX).coerceIn(-w, 0f)
-                binding.mainDrawerPanel.translationX = tx
-                binding.mainDrawerScrimFull.alpha = MAIN_DRAWER_SCRIM_MAX_ALPHA * (1f + tx / w)
-            }
-
-            override fun onDrawerDragEnd(deltaX: Float, velocityX: Float) {
-                val w = mainDrawerWidthPx.toFloat().coerceAtLeast(1f)
-                val tx = (drawerDragStartTranslationX + deltaX).coerceIn(-w, 0f)
-                val shouldClose = velocityX <= -drawerFlingVelocityThresholdPx || tx <= -w * 0.35f
-                if (shouldClose) {
-                    animateMainDrawerClose(currentTranslationX = tx)
-                } else {
-                    animateMainDrawerRestore(currentTranslationX = tx)
-                }
+        binding.root.canSwipeOpen = {
+            currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive()
+        }
+        binding.root.onDrawerActiveChanged = { active ->
+            drawerBackCallback.isEnabled = active
+            if (active) {
+                applyHomeTabSystemBarAppearance()
+                maybeRefreshDrawerProfilesAfterOpen()
+            } else if (isMineContentActive()) {
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
+                mine?.restoreSystemBarStyleForCurrentHeader()
             }
         }
         ensureDrawerContentInflated()
@@ -496,44 +494,46 @@ class MainActivity : BaseDownloadActivity() {
         drawerContentBinding?.let { return it }
         val inflated = MainDrawerContentBinding.inflate(layoutInflater, binding.mainDrawerPanel, true)
         inflated.drawerAccountRow.setOnClickListener {
-            if (AccountSessionStore.read(this).loggedIn) {
-                AccountProfileActivity.start(this)
-            } else {
-                LoginActivity.start(this)
+            runDrawerAction {
+                if (AccountSessionStore.read(this).loggedIn) {
+                    AccountProfileActivity.start(this)
+                } else {
+                    LoginActivity.start(this)
+                }
             }
-            closeMainDrawer()
         }
         inflated.drawerSettingsButton.setOnClickListener {
-            SettingsActivity.start(this)
-            closeMainDrawer()
+            runDrawerAction { SettingsActivity.start(this) }
         }
+        inflated.drawerHeaderScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerScanButton.setOnClickListener { startDrawerQrScan() }
         inflated.drawerFeedbackButton.setOnClickListener {
-            FeedbackActivity.start(this)
-            closeMainDrawer()
+            runDrawerAction { FeedbackActivity.start(this) }
         }
-        inflated.drawerReconnectButton.setOnClickListener { reconnectFromLocalMode() }
+        inflated.drawerReconnectButton.setOnClickListener { runDrawerAction(::reconnectFromLocalMode) }
+        inflated.drawerBottomBar.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) updateDrawerFooterWidths(inflated)
+        }
         bindFeedbackUnreadDot(inflated)
         inflated.drawerImportPlaylistsRow.setOnClickListener {
-            closeMainDrawer()
-            ThirdPartyAccountsActivity.start(this)
+            runDrawerAction { ThirdPartyAccountsActivity.start(this) }
         }
         inflated.drawerLinkImportRow.setOnClickListener {
-            closeMainDrawer()
-            PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
+            runDrawerAction {
+                PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
+            }
         }
         inflated.drawerSleepTimerRow.setOnClickListener {
-            closeMainDrawer()
-            SleepTimerBottomSheet.show(this, sleepTimerManager)
+            runDrawerAction { SleepTimerBottomSheet.show(this, sleepTimerManager) }
         }
-        drawerQuickActions = DrawerQuickActions(this, ::closeMainDrawer).apply {
+        drawerQuickActions = DrawerQuickActions(this, binding.root::closeImmediately).apply {
             bind(inflated)
         }
         drawerDynamicMenusController = DrawerDynamicMenusController(
             activity = this,
             binding = inflated,
             repository = sidebarMenuRepository,
-            closeDrawer = ::closeMainDrawer,
+            closeDrawerImmediately = binding.root::closeImmediately,
             openScan = ::startDrawerQrScan,
             openDiscover = ::showDiscoverContent,
         ).apply {
@@ -563,16 +563,17 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     internal fun startDrawerQrScan() {
-        closeMainDrawer()
-        val options = ScanOptions().apply {
-            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt(getString(R.string.drawer_scan_prompt))
-            setBeepEnabled(false)
-            setOrientationLocked(true)
-            setCaptureActivity(PortraitCaptureActivity::class.java)
+        runDrawerAction {
+            val options = ScanOptions().apply {
+                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                setPrompt(getString(R.string.drawer_scan_prompt))
+                setBeepEnabled(false)
+                setOrientationLocked(true)
+                setCaptureActivity(PortraitCaptureActivity::class.java)
+            }
+            drawerScanLauncher.launch(options)
+            AppActivityTransitions.applyForward(this)
         }
-        drawerScanLauncher.launch(options)
-        AppActivityTransitions.applyForward(this)
     }
 
     private fun handlePendingScanLink(intent: Intent?) {
@@ -694,88 +695,26 @@ class MainActivity : BaseDownloadActivity() {
         applyWyProfileBackgroundFromLogin()
     }
 
-    /** 打开左侧抽屉（首页菜单、我的页左上角等可调用）。 */
-    fun openMainDrawer() {
-        if (mainDrawerOpen) return
-        mainDrawerOpen = true
-        drawerBackCallback.isEnabled = true
-        cancelMainDrawerAnimations()
-        ensureDrawerContentInflated()
-        maybeRefreshDrawerProfilesAfterOpen()
-        binding.mainDrawerOverlay.visibility = View.VISIBLE
-        binding.mainDrawerScrimFull.alpha = 0f
-        val w = mainDrawerWidthPx.toFloat()
-        binding.mainDrawerPanel.translationX = -w
-        binding.mainDrawerPanel.animate()
-            .translationX(0f)
-            .setDuration(260)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-        binding.mainDrawerScrimFull.animate()
-            .alpha(MAIN_DRAWER_SCRIM_MAX_ALPHA)
-            .setDuration(240)
-            .start()
-    }
+    fun openMainDrawer() = binding.root.open()
 
-    /** 关闭抽屉（点遮罩、返回键或手势左滑）。 */
-    fun closeMainDrawer() {
-        if (!mainDrawerOpen) return
-        animateMainDrawerClose(currentTranslationX = binding.mainDrawerPanel.translationX)
-    }
+    internal fun isMainDrawerActive(): Boolean = binding.root.isDrawerActive
 
-    private fun animateMainDrawerClose(currentTranslationX: Float) {
-        mainDrawerOpen = false
-        drawerBackCallback.isEnabled = false
-        cancelMainDrawerAnimations()
-        val w = mainDrawerWidthPx.toFloat().coerceAtLeast(1f)
-        val remainingRatio = ((w + currentTranslationX) / w).coerceIn(0f, 1f)
-        val panelDuration = (220f * remainingRatio).toLong().coerceIn(80L, 220L)
-        val scrimDuration = (200f * remainingRatio).toLong().coerceIn(80L, 200L)
-        binding.mainDrawerPanel.animate()
-            .translationX(-w)
-            .setDuration(panelDuration)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                binding.mainDrawerOverlay.visibility = View.GONE
-            }
-            .start()
-        binding.mainDrawerScrimFull.animate()
-            .alpha(0f)
-            .setDuration(scrimDuration)
-            .start()
-    }
-
-    private fun animateMainDrawerRestore(currentTranslationX: Float) {
-        cancelMainDrawerAnimations()
-        val w = mainDrawerWidthPx.toFloat().coerceAtLeast(1f)
-        val draggedRatio = (-currentTranslationX / w).coerceIn(0f, 1f)
-        val duration = (220f * draggedRatio).toLong().coerceIn(80L, 220L)
-        binding.mainDrawerPanel.animate()
-            .translationX(0f)
-            .setDuration(duration)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
-        binding.mainDrawerScrimFull.animate()
-            .alpha(MAIN_DRAWER_SCRIM_MAX_ALPHA)
-            .setDuration(duration)
-            .start()
-    }
-
-    private fun cancelMainDrawerAnimations() {
-        binding.mainDrawerPanel.clearAnimation()
-        binding.mainDrawerScrimFull.clearAnimation()
-        binding.mainDrawerPanel.animate().cancel()
-        binding.mainDrawerScrimFull.animate().cancel()
+    private fun runDrawerAction(action: () -> Unit) {
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        binding.root.closeImmediately()
+        action()
     }
 
     private fun applyInsets() {
-        binding.mainRoot.applySystemBarsInsets { insets ->
+        binding.root.applySystemBarsInsets { insets ->
+            binding.root.statusBarInsetTop = insets.top
             binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
                 height = insets.top
             }
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
             binding.mainDrawerPanel.updatePadding(
                 top = insets.top,
+                right = insets.right,
                 bottom = insets.bottom,
             )
         }
@@ -965,7 +904,6 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     companion object {
-        private const val MAIN_DRAWER_SCRIM_MAX_ALPHA = 0.45f
         private const val STATE_TOP_LEVEL_DESTINATION = "main.top_level_destination"
         const val EXTRA_SETTINGS_ACTION = "cn.partialy.pm.extra.SETTINGS_ACTION"
         private const val EXTRA_LOCAL_MODE_REASON = "cn.partialy.pm.extra.LOCAL_MODE_REASON"
