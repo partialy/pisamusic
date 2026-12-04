@@ -91,7 +91,7 @@
     "gridSection": {
       "enabled": true,
       "position": "top",
-      "columns": 3,
+      "columns": 4,
       "items": [
         {
           "id": "grid-1",
@@ -132,4 +132,4 @@
   - 点击消除键：客户端本地记录 `${id}:${badgeVersion}:${period}:${周期起点时间戳}`（周期起点为 UTC+8 当前周期整点 / 0 点 / 周一 0 点 / 1 号 0 点对应的 epoch 毫秒）。跨周期后键自然失效，红点自动重现；写入时清理同一 item 的旧周期键，集合不增长。该键只表达红点自身的消除状态，不请求业务接口、不区分账号。
 - `action`：ActionBinding，`default` 必填；`overrides.android` 和 `overrides.desktop` 可选，优先使用当前平台覆盖，否则默认动作。动作 URI 使用 `pm://action/...`，无旧动作字段。
 - `gridSection.position` 控制手机侧栏位置。`top` 为内置列表上方，`bottom` 为列表最下方。桌面端从顶栏打开。
-- `gridSection.columns` 为每行列数，可选 `3` 或 `4`。字段缺省时使用三列。
+- `gridSection.columns` 固定下发 `4`，表示每行最多四个入口。新版 Android 读取旧服务端配置时也按四列显示。

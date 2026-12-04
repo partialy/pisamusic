@@ -13,7 +13,7 @@
 | 获取图标上传凭证 | `POST` | `/api/admin/sidebar-menu/icon/upload-token` | 传入 `{ fileName, fileSize, mimeType }`，返回七牛直传凭证 |
 | 核验并登记图标 | `POST` | `/api/admin/sidebar-menu/icon/complete` | 传入 `{ key, bucket }`，核验后登记 `file_records(usage_type='sidebar-menu-icon')` |
 
-`gridSection.columns` 接收数字 `3` 或 `4`，默认 `3`。保存后同时作用于 PM 侧栏和 yixi 顶栏。
+`gridSection.columns` 固定保存并下发数字 `4`，同时作用于 PM 侧栏和 yixi 顶栏。旧管理端提交的 `3` 归一为 `4`，缺省时也使用四列。
 
 横栏与宫格入口可分别按 item 配置 `badgeRule` 定时红点规则（`mode` / `period` / `startMinute` / `endMinute`），保存时会做全量校验；`scheduled` 表示周期起点显示、本周期点击后隐藏、下个周期自动重现，`always` 常显不消除。字段含义见 [GET /api/config/sidebar-menu](../config/getSidebarMenu.md)。
 

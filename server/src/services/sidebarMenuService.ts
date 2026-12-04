@@ -8,6 +8,7 @@ import {
   SIDEBAR_BADGE_MODES,
   SIDEBAR_BADGE_PERIODS,
   SIDEBAR_BUILTIN_KEYS,
+  SIDEBAR_GRID_COLUMNS,
   completeSidebarMenuIconUpload,
   readSidebarMenuConfig,
   readSidebarMenuIconUpload,
@@ -382,8 +383,9 @@ export async function normalizeSidebarMenuConfig(body: unknown): Promise<Omit<Si
   }
 
   const gridRaw = requireObject(root.gridSection ?? {}, "宫格入口配置");
-  if (gridRaw.columns !== undefined && gridRaw.columns !== 3 && gridRaw.columns !== 4) {
-    throw new Error("宫格列数必须为 3 或 4");
+  // 旧管理端提交三列时按四列保存。
+  if (gridRaw.columns !== undefined && gridRaw.columns !== 3 && gridRaw.columns !== SIDEBAR_GRID_COLUMNS) {
+    throw new Error("宫格固定为四列");
   }
   const gridItemsRaw = Array.isArray(gridRaw.items) ? gridRaw.items : [];
   if (gridItemsRaw.length > 50) {
@@ -434,7 +436,7 @@ export async function normalizeSidebarMenuConfig(body: unknown): Promise<Omit<Si
     gridSection: {
       enabled: Boolean(gridRaw.enabled),
       position: gridRaw.position === "bottom" ? "bottom" : "top",
-      columns: gridRaw.columns === 4 ? 4 : 3,
+      columns: SIDEBAR_GRID_COLUMNS,
       items: gridItems,
     },
   };
@@ -527,7 +529,7 @@ export async function readPublicSidebarMenu(
       gridSection: {
         enabled: false,
         position: "top",
-        columns: 3,
+        columns: SIDEBAR_GRID_COLUMNS,
         items: [],
       },
       updatedAt: 0,
