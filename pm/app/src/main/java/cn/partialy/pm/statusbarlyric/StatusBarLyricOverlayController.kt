@@ -15,6 +15,7 @@ import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ class StatusBarLyricOverlayController @Inject constructor(
     private var config = StatusBarLyricPrefs.read(context)
     private var overlayView: StatusBarLyricView? = null
     private var latestLines: List<LyricLine> = emptyList()
+    private var latestInterludes: List<KaraokeInterlude> = emptyList()
     private var latestPositionMs: Long = 0L
     private var latestPlaying = false
     private var latestSongKey: String? = null
@@ -111,6 +113,7 @@ class StatusBarLyricOverlayController @Inject constructor(
                     if (latestSongKey != songKey(song)) {
                         latestSongKey = songKey(song)
                         latestLines = emptyList()
+                        latestInterludes = emptyList()
                         removeOverlay()
                     }
                     loadJob?.cancel()
@@ -137,6 +140,7 @@ class StatusBarLyricOverlayController @Inject constructor(
             ensureActive()
             if (key != latestSongKey) return@launch
             latestLines = if (content.hasLyrics) content.lines else emptyList()
+            latestInterludes = if (content.hasLyrics) KaraokeInterlude.build(content.lines, content.format) else emptyList()
             render()
         }
     }
@@ -151,6 +155,17 @@ class StatusBarLyricOverlayController @Inject constructor(
             musicController.currentSmoothPositionMs()
         } else {
             latestPositionMs
+        }
+        val activeInterlude = latestInterludes.firstOrNull { it.contains(effectivePositionMs) }
+        if ((config.enabled || settingsPreviewActive) && latestPlaying && activeInterlude != null) {
+            val view = ensureOverlayView()
+            updateOverlayLayout()
+            view.bindInterlude(
+                config = config,
+                interlude = activeInterlude,
+                positionMs = effectivePositionMs,
+            )
+            return
         }
         val current = LyricParser.findCurrentLine(latestLines, effectivePositionMs)
         val shouldShowLiveLyric = (config.enabled || settingsPreviewActive) &&

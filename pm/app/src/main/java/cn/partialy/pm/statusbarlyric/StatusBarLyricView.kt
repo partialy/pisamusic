@@ -10,6 +10,9 @@ import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.View
 import cn.partialy.pm.lyric.LyricLine
+import cn.partialy.pm.ui.player.LyricAlignment
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterludeDots
 import kotlin.math.roundToInt
 
 class StatusBarLyricView @JvmOverloads constructor(
@@ -41,6 +44,11 @@ class StatusBarLyricView @JvmOverloads constructor(
     private var animationStopAtMs = 0L
     private var animationRunning = false
     private var boundsVisibleUntilMs = 0L
+    private val interludeDots = KaraokeInterludeDots()
+    private var activeInterlude: KaraokeInterlude? = null
+    private var interludeAnchorPosMs = 0L
+    private var interludeAnchorWallMs = 0L
+    private var interludeRunning = false
 
     fun bind(
         config: StatusBarLyricConfig,
@@ -53,6 +61,8 @@ class StatusBarLyricView @JvmOverloads constructor(
         durationMs: Long,
     ) {
         val previousFontSize = fontSizeSp
+        activeInterlude = null
+        interludeRunning = false
         lyricText = line.lineText
         lyricLine = line
         this.positionMs = positionMs
@@ -71,8 +81,36 @@ class StatusBarLyricView @JvmOverloads constructor(
         )
     }
 
+    internal fun bindInterlude(
+        config: StatusBarLyricConfig,
+        interlude: KaraokeInterlude,
+        positionMs: Long,
+    ) {
+        val previousFontSize = fontSizeSp
+        activeInterlude = interlude
+        lyricText = ""
+        lyricLine = null
+        useWordProgress = false
+        animationRunning = false
+        sungColor = config.sungColorArgb
+        unsungColor = config.unsungColorArgb
+        fontSizeSp = StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel)
+        paint.textSize = sp(fontSizeSp)
+        interludeAnchorPosMs = positionMs
+        interludeAnchorWallMs = SystemClock.uptimeMillis()
+        interludeRunning = interlude.contains(positionMs)
+        if (previousFontSize != fontSizeSp) requestLayout()
+        if (interludeRunning) {
+            postInvalidateOnAnimation()
+        } else {
+            invalidate()
+        }
+    }
+
     fun bindStaticPreview(config: StatusBarLyricConfig, text: String, progress: Float) {
         val previousFontSize = fontSizeSp
+        activeInterlude = null
+        interludeRunning = false
         lyricText = text
         lyricLine = null
         useWordProgress = false
@@ -103,6 +141,11 @@ class StatusBarLyricView @JvmOverloads constructor(
         super.onDraw(canvas)
         updateAnimatedProgress()
         drawBoundsIfNeeded(canvas)
+        val interlude = activeInterlude
+        if (interlude != null) {
+            drawInterludeDots(canvas, interlude)
+            return
+        }
         val maxTextWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         if (maxTextWidth <= 0 || lyricText.isBlank()) return
 
@@ -143,6 +186,8 @@ class StatusBarLyricView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         animationRunning = false
+        activeInterlude = null
+        interludeRunning = false
         super.onDetachedFromWindow()
     }
 
@@ -193,6 +238,42 @@ class StatusBarLyricView @JvmOverloads constructor(
     }
 
     private fun isBoundsVisible(): Boolean = SystemClock.uptimeMillis() < boundsVisibleUntilMs
+
+    private fun drawInterludeDots(canvas: Canvas, interlude: KaraokeInterlude) {
+        val maxTextWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        if (maxTextWidth <= 0 || height <= 0) return
+
+        val elapsedWallMs = (SystemClock.uptimeMillis() - interludeAnchorWallMs).coerceAtLeast(0L)
+        val livePosMs = (interludeAnchorPosMs + elapsedWallMs).coerceAtMost(interlude.endMs)
+        val visibility = interlude.visibility(livePosMs, animate = true)
+        if (visibility > 0.01f) {
+            paint.textSize = sp(fontSizeSp)
+            val dotRadius = (paint.textSize * 0.24f).coerceIn(dp(2.8f), dp(5.5f))
+            val dotStride = dotRadius * 3.6f
+            val centerX = paddingLeft + maxTextWidth / 2f
+            val centerY = height / 2f
+            interludeDots.draw(
+                canvas = canvas,
+                interlude = interlude,
+                positionMs = livePosMs,
+                visibility = visibility,
+                animate = true,
+                alignment = LyricAlignment.CENTER,
+                anchorX = centerX,
+                centerY = centerY,
+                density = resources.displayMetrics.density,
+                radiusPx = dotRadius,
+                stridePx = dotStride,
+                colorArgb = unsungColor,
+            )
+        }
+        if (livePosMs >= interlude.endMs) {
+            interludeRunning = false
+        }
+        if (interludeRunning || isBoundsVisible()) {
+            postInvalidateOnAnimation()
+        }
+    }
 
     private fun calculateTextScrollX(textWidth: Float, maxTextWidth: Int): Float {
         if (textWidth <= maxTextWidth) return 0f
