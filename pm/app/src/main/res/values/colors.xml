@@ -319,9 +319,15 @@
     <color name="lyric_match_lyric_line_text">#FF2C323B</color>
     <color name="lyric_match_dot_inactive">#3D757E8A</color>
 
-    <!-- 歌曲评论区（对齐 comment-refactor.html 浅色体系） -->
-    <color name="comment_page_bg">#FEFEFE</color>
-    <color name="comment_surface_card">#F6F7F9</color>
+    <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
+    <color name="pm_glass_surface">#BFFFFFFF</color>
+    <color name="pm_glass_fallback_surface">#FBFBFD</color>
+
+    <!-- 歌曲评论区（对齐 UI_DESIGN_SPEC.md 浅色中性画布与淡蓝白顶底） -->
+    <color name="comment_page_bg">#FBFBFD</color>
+    <color name="comment_song_card_bg">#DBFFFFFF</color>
+    <color name="comment_song_card_stroke">#120F172A</color>
+    <color name="comment_surface_card">#CCF6F7F9</color>
     <color name="comment_surface_voice">#F2F4F7</color>
     <color name="comment_surface_voice_active">#EAF3FF</color>
     <color name="comment_surface_transcript">#F8F9FB</color>

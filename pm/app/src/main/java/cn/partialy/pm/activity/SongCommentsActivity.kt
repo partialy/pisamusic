@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -13,6 +14,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -28,20 +30,22 @@ import cn.partialy.pm.network.comment.SongComment
 import cn.partialy.pm.network.comment.SongCommentRepository
 import cn.partialy.pm.player.CommentVoicePlayer
 import cn.partialy.pm.player.CommentVoiceSnapshot
+import cn.partialy.pm.ui.comment.CommentHeaderScrollPolicy
 import cn.partialy.pm.ui.comment.CommentRow
 import cn.partialy.pm.ui.comment.CommentTextFormatter
 import cn.partialy.pm.ui.comment.SongCommentAdapter
+import cn.partialy.pm.ui.comment.SongCommentHeaderAdapter
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
-import com.google.android.material.appbar.AppBarLayout
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 @UnstableApi
 @AndroidEntryPoint
@@ -63,7 +67,9 @@ class SongCommentsActivity : BaseActivity() {
     private lateinit var binding: ActivitySongCommentsBinding
     private lateinit var song: CommentSong
     private lateinit var layoutManager: LinearLayoutManager
+    private lateinit var headerAdapter: SongCommentHeaderAdapter
     private lateinit var adapter: SongCommentAdapter
+    private lateinit var concatAdapter: ConcatAdapter
 
     private var main = Feed()
     private val replies = mutableMapOf<String, Feed>()
@@ -73,6 +79,12 @@ class SongCommentsActivity : BaseActivity() {
     private var sort = CommentSort.RECOMMEND
     private var pendingScrollToTop = false
     private var pendingAnchorCommentId: String? = null
+
+    private var statusBarTopPx: Int = 0
+    private var navBarBottomPx: Int = 0
+    private var topChromeHeightPx: Int = 0
+    private var stickyBarHeightPx: Int = 0
+    private var songCardHeightPx: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +106,15 @@ class SongCommentsActivity : BaseActivity() {
         binding = ActivitySongCommentsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val density = resources.displayMetrics.density
+        topChromeHeightPx = (TOP_BAR_HEIGHT_DP * density).roundToInt()
+        stickyBarHeightPx = (STICKY_BAR_HEIGHT_DP * density).roundToInt()
+        songCardHeightPx = (DEFAULT_SONG_CARD_HEIGHT_DP * density).roundToInt()
+
+        headerAdapter = SongCommentHeaderAdapter(song) { measuredHeight ->
+            songCardHeightPx = measuredHeight
+            syncHeaderChrome(notifyBackdrop = true)
+        }
         adapter = SongCommentAdapter(
             onVoice = { voice?.toggle(it) },
             onToggleReplies = { toggleReplies(it) },
@@ -104,6 +125,7 @@ class SongCommentsActivity : BaseActivity() {
                 }
             },
         )
+        concatAdapter = ConcatAdapter(headerAdapter, adapter)
 
         voice = CommentVoicePlayer(
             context = this,
@@ -126,12 +148,22 @@ class SongCommentsActivity : BaseActivity() {
         super.finish()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) {
+            applyHeaderAppearanceSettings()
+        }
+    }
+
     override fun onStop() {
         if (!isChangingConfigurations) voice?.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        if (::binding.isInitialized) {
+            binding.headerGlassView.bindBackdropSource(null)
+        }
         voice?.release()
         voice = null
         super.onDestroy()
@@ -145,63 +177,57 @@ class SongCommentsActivity : BaseActivity() {
     private fun bindPage() {
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
+
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            statusBarTopPx = bars.top
+            navBarBottomPx = bars.bottom
             binding.statusSpacer.updateLayoutParams { height = bars.top }
-            binding.commentList.updatePadding(bottom = bars.bottom)
+            val topBarH = binding.commentTopBar.height.takeIf { it > 0 }
+                ?: (TOP_BAR_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+            updateChromeMetrics(topBarH + bars.top, stickyBarHeightPx)
             insets
         }
         ViewCompat.requestApplyInsets(binding.root)
 
+        binding.commentTopChrome.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != topChromeHeightPx) {
+                updateChromeMetrics(h, stickyBarHeightPx)
+            }
+        }
+        binding.stickySortBar.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != stickyBarHeightPx) {
+                updateChromeMetrics(topChromeHeightPx, h)
+            }
+        }
+        updateChromeMetrics(topChromeHeightPx, stickyBarHeightPx)
+
         binding.backButton.setOnClickListener { finish() }
 
         val coverData = SongCoverUrl.getSongCover(song.source, song.cover).ifBlank { null }
-        binding.songCover.load(coverData) {
-            placeholder(R.drawable.default_music_cover)
-            fallback(R.drawable.default_music_cover)
-            error(R.drawable.default_music_cover)
-        }
         binding.miniSongCover.load(coverData) {
             placeholder(R.drawable.default_music_cover)
             fallback(R.drawable.default_music_cover)
             error(R.drawable.default_music_cover)
         }
-
-        binding.songName.text = song.title.ifBlank { getString(R.string.view_song_comments) }
-        binding.songArtist.text = song.artist
-        binding.songArtist.isVisible = song.artist.isNotBlank()
         binding.miniSongTitle.text = listOf(song.title, song.artist).filter(String::isNotBlank).joinToString(" · ")
-
-        if (song.source == SongType.KG) {
-            binding.songSourceTag.setText(R.string.song_comment_source_kg)
-            binding.songSourceTag.setBackgroundResource(R.drawable.bg_comment_source_kg)
-            binding.songSourceTag.setTextColor(ContextCompat.getColor(this, R.color.song_tag_kg_text))
-        } else {
-            binding.songSourceTag.setText(R.string.song_comment_source_wy)
-            binding.songSourceTag.setBackgroundResource(R.drawable.bg_comment_source_wy)
-            binding.songSourceTag.setTextColor(ContextCompat.getColor(this, R.color.song_tag_wy_text))
-        }
-
-        val density = resources.displayMetrics.density
-        binding.commentAppBar.addOnOffsetChangedListener(AppBarLayout.OnOffsetChangedListener { appBar, verticalOffset ->
-            val totalRange = appBar.totalScrollRange.coerceAtLeast(1)
-            val ratio = (abs(verticalOffset).toFloat() / totalRange.toFloat()).coerceIn(0f, 1f)
-            val t = ((ratio - 0.5f) / 0.4f).coerceIn(0f, 1f)
-            binding.headerTitleText.alpha = 1f - t
-            binding.headerTitleText.translationY = -6f * density * t
-            binding.headerMiniSongContainer.alpha = t
-            binding.headerMiniSongContainer.translationY = 6f * density * (1f - t)
-        })
 
         layoutManager = LinearLayoutManager(this)
         binding.commentList.layoutManager = layoutManager
-        binding.commentList.adapter = adapter
+        binding.commentList.adapter = concatAdapter
         binding.commentList.itemAnimator = null
         adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         binding.commentList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                syncHeaderChrome(notifyBackdrop = true)
+                val totalItems = concatAdapter.itemCount
                 if (dy > 0 && main.error == null && main.hasMore && !main.loading &&
-                    adapter.itemCount > 0 && layoutManager.findLastVisibleItemPosition() >= adapter.itemCount - 3) {
+                    adapter.itemCount > 0 && layoutManager.findLastVisibleItemPosition() >= totalItems - 3) {
                     load(main)
                 }
             }
@@ -210,6 +236,76 @@ class SongCommentsActivity : BaseActivity() {
         binding.sortTabsContainer.isVisible = song.source == SongType.WY
         if (song.source == SongType.WY) {
             bindSortTabs()
+        }
+        syncHeaderChrome(notifyBackdrop = false)
+    }
+
+    private fun applyHeaderAppearanceSettings() {
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        updateChromeMetrics(topChromeHeightPx, stickyBarHeightPx)
+    }
+
+    private fun updateChromeMetrics(newTopChromeH: Int, newStickyBarH: Int) {
+        topChromeHeightPx = newTopChromeH.coerceAtLeast(0)
+        stickyBarHeightPx = newStickyBarH.coerceAtLeast(0)
+
+        if (binding.commentList.paddingTop != topChromeHeightPx ||
+            binding.commentList.paddingBottom != navBarBottomPx
+        ) {
+            binding.commentList.updatePadding(top = topChromeHeightPx, bottom = navBarBottomPx)
+        }
+
+        binding.stickySortBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            if (topMargin != topChromeHeightPx) {
+                topMargin = topChromeHeightPx
+            }
+        }
+
+        val maxGlassHeight = topChromeHeightPx + stickyBarHeightPx +
+            ceil(binding.headerGlassView.effectiveFeatherHeightPx).toInt()
+        if (binding.headerGlassView.layoutParams.height != maxGlassHeight) {
+            binding.headerGlassView.updateLayoutParams { height = maxGlassHeight }
+        }
+
+        syncHeaderChrome(notifyBackdrop = true)
+    }
+
+    private fun resolveCurrentScrollY(): Float {
+        if (!::layoutManager.isInitialized) return 0f
+        val headerView = layoutManager.findViewByPosition(0)
+        if (headerView != null) {
+            return (binding.commentList.paddingTop - headerView.top).coerceAtLeast(0).toFloat()
+        }
+        val firstVisible = layoutManager.findFirstVisibleItemPosition()
+        return if (firstVisible > 0) {
+            (songCardHeightPx + stickyBarHeightPx).toFloat()
+        } else {
+            0f
+        }
+    }
+
+    private fun syncHeaderChrome(notifyBackdrop: Boolean) {
+        val density = resources.displayMetrics.density
+        val state = CommentHeaderScrollPolicy.resolve(
+            scrollYPx = resolveCurrentScrollY(),
+            topChromeHeightPx = topChromeHeightPx.toFloat(),
+            songCardHeightPx = songCardHeightPx.toFloat(),
+            stickyBarHeightPx = stickyBarHeightPx.toFloat(),
+            density = density,
+        )
+
+        binding.stickySortBar.translationY = state.stickyBarTranslationYPx
+
+        val t = state.titleTransitionProgress
+        binding.headerTitleText.alpha = 1f - t
+        binding.headerTitleText.translationY = -6f * density * t
+        binding.headerMiniSongContainer.alpha = t
+        binding.headerMiniSongContainer.translationY = 6f * density * (1f - t)
+
+        binding.headerGlassView.activeSolidHeightPx = state.glassSolidHeightPx
+        binding.headerGlassView.glassProgress = state.glassProgress
+        if (notifyBackdrop && state.glassProgress > 0.001f) {
+            binding.headerGlassView.notifyBackdropChanged()
         }
     }
 
@@ -249,6 +345,7 @@ class SongCommentsActivity : BaseActivity() {
                 expanded.clear()
                 pendingScrollToTop = true
                 binding.commentList.scrollToPosition(0)
+                binding.commentList.post { syncHeaderChrome(notifyBackdrop = true) }
                 load(main)
             }
         }
@@ -287,11 +384,13 @@ class SongCommentsActivity : BaseActivity() {
     private fun toggleReplies(parent: SongComment) {
         if (!expanded.add(parent.id)) {
             expanded.remove(parent.id)
-            // 若该主评已滚出视口上方，收起后将其平滑锚定回视口顶部，防止长楼中楼收起后视口跳闪
+            // 若该主评已滚入顶栏/吸顶排序栏背后，收起后将其精准锚定回吸顶排序栏正下方
             val pos = adapter.currentList.indexOfFirst { it is CommentRow.Thread && it.comment.id == parent.id }
             if (pos >= 0) {
-                val itemView = layoutManager.findViewByPosition(pos)
-                if (itemView == null || itemView.top < 0) {
+                val adapterPos = HEADER_ITEM_COUNT + pos
+                val itemView = layoutManager.findViewByPosition(adapterPos)
+                val visibleTopBoundary = binding.commentList.paddingTop + stickyBarHeightPx
+                if (itemView == null || itemView.top < visibleTopBoundary) {
                     pendingAnchorCommentId = parent.id
                 }
             }
@@ -338,9 +437,10 @@ class SongCommentsActivity : BaseActivity() {
             } else if (anchorId != null) {
                 val anchorPos = adapter.currentList.indexOfFirst { it is CommentRow.Thread && it.comment.id == anchorId }
                 if (anchorPos >= 0) {
-                    layoutManager.scrollToPositionWithOffset(anchorPos, 0)
+                    layoutManager.scrollToPositionWithOffset(HEADER_ITEM_COUNT + anchorPos, stickyBarHeightPx)
                 }
             }
+            binding.commentList.post { syncHeaderChrome(notifyBackdrop = true) }
         }
     }
 
@@ -357,6 +457,11 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     companion object {
+        private const val HEADER_ITEM_COUNT = 1
+        private const val TOP_BAR_HEIGHT_DP = 52f
+        private const val STICKY_BAR_HEIGHT_DP = 46f
+        private const val DEFAULT_SONG_CARD_HEIGHT_DP = 80f
+
         fun supports(song: SongInfo?) = song?.type == SongType.KG || song?.type == SongType.WY
 
         fun start(activity: BaseActivity, song: SongInfo) {
