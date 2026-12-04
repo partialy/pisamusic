@@ -18,6 +18,7 @@ export class MusicLinkError extends Error {
 
 export type MusicLinkResponse = { status: number; body: unknown; credentialId?: string };
 export type MusicLinkEntry = MusicLinkResponse & {
+  source?: LinkSource;
   mediaUrl: string;
   fetchedAt: number;
   version: string;

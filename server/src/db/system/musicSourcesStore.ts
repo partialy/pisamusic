@@ -39,14 +39,13 @@ export async function migrateMusicLinkEnvironment(db: DbTransaction, fallback: M
   const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key` = ?", [KEY]);
   const raw = row ? JSON.parse(row.value_json) as MusicSourcesConfig : undefined;
   const oldPolicy = raw?.linkCache;
-  if (raw && oldPolicy?.kgPersistence !== undefined && oldPolicy.kgDfid !== undefined) return;
+  if (raw && oldPolicy?.kgRefreshMinutes !== undefined && oldPolicy.kgDfid !== undefined) return;
   const config = restoreMusicSourceDefaults(raw ?? fallback);
   const dfid = process.env.MUSIC_LINK_KG_DFID?.trim() ?? "";
   const validDfid = !dfid || /^[a-zA-Z0-9_-]{1,64}$/.test(dfid);
   if (!validDfid) console.warn("[music-link] 忽略无效旧取链配置");
   config.linkCache = {
     ...config.linkCache!,
-    kgPersistence: oldPolicy?.kgPersistence ?? (process.env.MUSIC_LINK_KG_PERSISTENCE !== "0"),
     kgDfid: oldPolicy?.kgDfid ?? (validDfid ? dfid : ""),
   };
   await writeMusicSources(db, config);

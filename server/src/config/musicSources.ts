@@ -65,17 +65,30 @@ export type MusicSourcesConfig = {
   kuwo: KuwoConfig;
 };
 
+const MINUTES_PER_DAY = 24 * 60;
+export const MUSIC_LINK_CACHE_MAX_MINUTES = 7 * MINUTES_PER_DAY;
+export const PERSISTENT_MUSIC_LINK_DEFAULT_MINUTES = 12 * 60;
+
 export type MusicLinkCachePolicy = {
   defaultMinutes: number;
-  kgRefreshDays: number;
-  sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
-  kgPersistence: boolean;
+  kgRefreshMinutes: number;
+  sourceMinutes: Partial<Record<MusicSourceId, number>>;
   probeEnabled: boolean;
   kgDfid: string;
 };
 
 export function defaultMusicLinkCache(): MusicLinkCachePolicy {
-  return { defaultMinutes: 10, kgRefreshDays: 7, sourceMinutes: { wy: 15 }, kgPersistence: true, probeEnabled: true, kgDfid: "" };
+  return {
+    defaultMinutes: 10,
+    kgRefreshMinutes: PERSISTENT_MUSIC_LINK_DEFAULT_MINUTES,
+    sourceMinutes: { wy: 15 },
+    probeEnabled: true,
+    kgDfid: "",
+  };
+}
+
+function convertLegacyKgRefreshDays(days: number): number {
+  return Math.min(days * MINUTES_PER_DAY, MUSIC_LINK_CACHE_MAX_MINUTES);
 }
 
 export type PublicMusicSources = {
@@ -124,9 +137,17 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
       ? config.sources[id].disabledCapabilities.filter(cap => cap === "download")
       : [];
   }
-  const rawLinkCache = { ...defaultMusicLinkCache(), ...config.linkCache } as MusicLinkCachePolicy & { mediaHosts?: unknown };
-  delete rawLinkCache.mediaHosts;
-  config.linkCache = rawLinkCache;
+  const storedPolicy = config.linkCache as (Partial<MusicLinkCachePolicy> & { kgRefreshDays?: number }) | undefined;
+  const defaults = defaultMusicLinkCache();
+  config.linkCache = {
+    defaultMinutes: storedPolicy?.defaultMinutes ?? defaults.defaultMinutes,
+    kgRefreshMinutes: storedPolicy?.kgRefreshMinutes ?? (storedPolicy?.kgRefreshDays === undefined
+      ? defaults.kgRefreshMinutes
+      : convertLegacyKgRefreshDays(storedPolicy.kgRefreshDays)),
+    sourceMinutes: storedPolicy?.sourceMinutes ?? defaults.sourceMinutes,
+    probeEnabled: storedPolicy?.probeEnabled ?? defaults.probeEnabled,
+    kgDfid: storedPolicy?.kgDfid ?? defaults.kgDfid,
+  };
   // 旧版只启用 W 时，由试运行开关隐式关闭了 WN。
   if (config.kuwo.playbackRoute === "legacy" && config.kuwo.legacySearch) {
     config.kuwo.musicServiceSearch = true;
@@ -367,18 +388,21 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
   const sourceMinutes: MusicLinkCachePolicy["sourceMinutes"] = {};
   for (const [id, minutes] of Object.entries(sources)) {
     if ((id !== "cloud" && !isMusicSourceId(id)) || id === "kg") throw new MusicSourcesValidationError("取链缓存含无效音源");
-    sourceMinutes[id] = boundedInteger(minutes, 1440, `${id} 缓存分钟数`);
+    sourceMinutes[id] = boundedInteger(minutes, MUSIC_LINK_CACHE_MAX_MINUTES, `${id} 缓存分钟数`);
   }
   const probeEnabled = policy.probeEnabled === undefined ? previous.probeEnabled ?? true : policy.probeEnabled;
   if (typeof probeEnabled !== 'boolean') throw new MusicSourcesValidationError('取链探测必须为布尔值');
-  const kgPersistence = policy.kgPersistence === undefined ? previous.kgPersistence : policy.kgPersistence;
   const kgDfid = policy.kgDfid === undefined ? previous.kgDfid : policy.kgDfid;
-  if (typeof kgPersistence !== "boolean") throw new MusicSourcesValidationError("酷狗持久化缓存必须为布尔值");
   if (typeof kgDfid !== "string" || (kgDfid.trim() && !/^[a-zA-Z0-9_-]{1,64}$/.test(kgDfid.trim()))) throw new MusicSourcesValidationError("酷狗 DFID 格式无效");
+  const kgRefreshMinutes = policy.kgRefreshMinutes !== undefined
+    ? boundedInteger(policy.kgRefreshMinutes, MUSIC_LINK_CACHE_MAX_MINUTES, "酷狗缓存分钟数")
+    : policy.kgRefreshDays !== undefined
+      ? convertLegacyKgRefreshDays(boundedInteger(policy.kgRefreshDays, 90, "旧版酷狗刷新天数"))
+      : previous.kgRefreshMinutes;
   return {
-    kgPersistence, probeEnabled, kgDfid: kgDfid.trim(),
-    defaultMinutes: boundedInteger(policy.defaultMinutes, 1440, "默认缓存分钟数"),
-    kgRefreshDays: boundedInteger(policy.kgRefreshDays, 90, "酷狗刷新天数"),
+    probeEnabled, kgDfid: kgDfid.trim(),
+    defaultMinutes: boundedInteger(policy.defaultMinutes, MUSIC_LINK_CACHE_MAX_MINUTES, "默认缓存分钟数"),
+    kgRefreshMinutes,
     sourceMinutes,
   };
 }

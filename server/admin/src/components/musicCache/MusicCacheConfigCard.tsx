@@ -8,7 +8,9 @@ import {
 } from "../../types/musicSources";
 
 const DEFAULT_MINUTES = 10;
-const DEFAULT_KG_REFRESH_DAYS = 7;
+const MAX_MINUTES = 7 * 24 * 60;
+const DEFAULT_PERSISTENT_MINUTES = 12 * 60;
+const persistentSourceIds: readonly MusicSourceId[] = ["soda", "migu", "fivesing", "kg"];
 const cacheSourceIds: (MusicSourceId | "cloud")[] = [
   "cloud",
   ...musicSourceIds.filter((id) => id !== "kg" && id !== "cloud"),
@@ -28,7 +30,7 @@ type MusicCacheConfigCardProps = {
 
 /**
  * 取链缓存策略配置，从音源配置页抽离。
- * 音源覆盖留空即继承默认分钟，酷狗各缓存层刷新按天独立设置。
+ * 酷狗各缓存层统一使用分钟时长，其他音源可独立覆盖默认值。
  */
 export default function MusicCacheConfigCard({
   policy,
@@ -39,9 +41,8 @@ export default function MusicCacheConfigCard({
 }: MusicCacheConfigCardProps) {
   const current: MusicLinkCachePolicy = policy ?? {
     defaultMinutes: DEFAULT_MINUTES,
-    kgRefreshDays: DEFAULT_KG_REFRESH_DAYS,
+    kgRefreshMinutes: DEFAULT_PERSISTENT_MINUTES,
     sourceMinutes: {},
-    kgPersistence: true,
     probeEnabled: true,
     kgDfid: "",
   };
@@ -81,7 +82,8 @@ export default function MusicCacheConfigCard({
             </div>
             <InputNumber
               min={1}
-              max={1440}
+              max={MAX_MINUTES}
+              aria-label="默认缓存有效期（分钟）"
               precision={0}
               addonAfter="分钟"
               style={{ width: "100%" }}
@@ -95,18 +97,19 @@ export default function MusicCacheConfigCard({
 
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">
-              酷狗缓存有效期（天）
+              酷狗缓存有效期（分钟）
             </div>
             <InputNumber
               min={1}
-              max={90}
+              max={MAX_MINUTES}
+              aria-label="酷狗缓存有效期（分钟）"
               precision={0}
-              addonAfter="天"
+              addonAfter="分钟"
               style={{ width: "100%" }}
-              value={current.kgRefreshDays}
+              value={current.kgRefreshMinutes}
               onChange={(value) =>
                 value !== null &&
-                onChange({ ...current, kgRefreshDays: value })
+                onChange({ ...current, kgRefreshMinutes: value })
               }
             />
           </div>
@@ -161,18 +164,12 @@ export default function MusicCacheConfigCard({
           >
             <div className="min-w-0">
               <div className="text-sm font-medium pisa-text-primary">
-                酷狗持久化缓存
+                持久化缓存
               </div>
               <div className="text-xs pisa-text-tertiary mt-0.5">
-                关闭后仅使用内存和 Redis，仍按配置天数缓存，不删除数据库记录。
+                {persistentSourceIds.map(sourceLabel).join("、")}的取链缓存保存到数据库，服务重启后仍可使用有效记录。
               </div>
             </div>
-            <Switch
-              checked={current.kgPersistence}
-              onChange={(kgPersistence) =>
-                onChange({ ...current, kgPersistence })
-              }
-            />
           </div>
         </div>
 
@@ -182,7 +179,7 @@ export default function MusicCacheConfigCard({
               音源独立覆盖
             </span>
             <Typography.Text type="secondary" className="text-xs">
-              留空继承默认 {current.defaultMinutes} 分钟；酷狗所有缓存层统一按上方天数设置
+              汽水、咪咕和 5sing 留空使用 {DEFAULT_PERSISTENT_MINUTES} 分钟，其余留空继承默认 {current.defaultMinutes} 分钟。
             </Typography.Text>
           </Space>
 
@@ -202,10 +199,11 @@ export default function MusicCacheConfigCard({
                 <InputNumber
                   size="small"
                   min={1}
-                  max={1440}
+                  max={MAX_MINUTES}
+                  aria-label={`${sourceLabel(id)}缓存有效期（分钟）`}
                   precision={0}
                   style={{ width: 96 }}
-                  placeholder={String(current.defaultMinutes)}
+                  placeholder={String(persistentSourceIds.includes(id) ? DEFAULT_PERSISTENT_MINUTES : current.defaultMinutes)}
                   value={current.sourceMinutes[id] ?? null}
                   onChange={(value) => updateSourceMinutes(id, value)}
                 />
@@ -215,7 +213,7 @@ export default function MusicCacheConfigCard({
         </div>
 
         <Typography.Text type="secondary" className="block text-xs">
-          缓存键由音源、取链地址与请求体计算，命中前会先探测直链可用性；上游更早过期时以其为准，回填不会延长原有效期。
+          各项有效期最多填写 {MAX_MINUTES} 分钟（7 天）。上游更早过期时以其为准，回填沿用原有效期。
         </Typography.Text>
       </div>
     </section>
