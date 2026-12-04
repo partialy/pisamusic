@@ -400,9 +400,24 @@ export class DesktopLyricManager {
     } else {
       const raw = payload as Record<string, unknown>;
       if (Array.isArray(raw.lines)) {
+        const rawOutro = raw.outro && typeof raw.outro === "object"
+          ? (raw.outro as Record<string, unknown>)
+          : null;
+        const outro = rawOutro &&
+          typeof rawOutro.text === "string" &&
+          rawOutro.text.trim().length > 0 &&
+          typeof rawOutro.startTimeMs === "number" &&
+          typeof rawOutro.endTimeMs === "number"
+          ? {
+              text: rawOutro.text.trim(),
+              startTimeMs: rawOutro.startTimeMs,
+              endTimeMs: rawOutro.endTimeMs,
+            }
+          : null;
         this.currentLyric = {
           kind: raw.kind === "word" ? "word" : "line",
           lines: raw.lines as DesktopLyricLine[],
+          ...(outro ? { outro } : {}),
         };
       } else if (raw.type && typeof raw.data === "string") {
         // Legacy payload { type: "krc" | "lrc", data: string }

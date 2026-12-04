@@ -1,9 +1,11 @@
 import { watch } from "vue";
 import type {
   DesktopLyricLine,
+  DesktopLyricOutro,
   DesktopLyricPayload,
   DesktopLyricWord,
 } from "@/types/desktopLyric";
+import { buildLyricOutroLine } from "@/lyricStyles/lyricOutroEffect";
 import { useAudioStore } from "@/store/audio";
 import { useLyricStore } from "@/store/lyricStore";
 import { useDesktopLyricStore } from "@/store/desktopLyric";
@@ -33,8 +35,9 @@ function extractSecondaryFields(line: any): Pick<DesktopLyricLine, "translatedTe
 export function buildDesktopLyricPayload(options: {
   useWordTiming: boolean;
   lines: any[];
+  outro?: DesktopLyricOutro | null;
 }): DesktopLyricPayload {
-  const { useWordTiming, lines } = options;
+  const { useWordTiming, lines, outro } = options;
   if (!Array.isArray(lines) || lines.length === 0) {
     return {
       kind: "line",
@@ -69,6 +72,7 @@ export function buildDesktopLyricPayload(options: {
       return {
         kind: "word",
         lines: wordLines,
+        ...(outro ? { outro } : {}),
       };
     }
   }
@@ -94,6 +98,7 @@ export function buildDesktopLyricPayload(options: {
   return {
     kind: "line",
     lines: lineResult,
+    ...(outro ? { outro } : {}),
   };
 }
 
@@ -105,11 +110,30 @@ export function setupDesktopLyricBridge(): () => void {
   void desktopLyricStore.initialize();
 
   const unwatchLyric = watch(
-    [() => lyricStore.preferredLyrics, () => lyricStore.isKaraokeLyricEnabled],
-    ([lines, useWordTiming]) => {
+    [
+      () => lyricStore.preferredLyrics,
+      () => lyricStore.isKaraokeLyricEnabled,
+      () => lyricStore.setting.outroEffect,
+      () => audioStore.duration,
+      () => audioStore.currentSong,
+    ],
+    ([lines, useWordTiming, outroEffect, durationSec, song]) => {
+      const basePayload = buildDesktopLyricPayload({
+        useWordTiming: Boolean(useWordTiming),
+        lines,
+      });
+      const outro = buildLyricOutroLine({
+        enabled: outroEffect !== false,
+        hasTimedEnds: basePayload.kind === "word",
+        songDurationMs: secondsToMilliseconds(Number(durationSec || 0)),
+        songName: song?.name,
+        songArtist: song?.singer,
+        lines: basePayload.lines,
+      });
       const payload = buildDesktopLyricPayload({
         useWordTiming: Boolean(useWordTiming),
         lines,
+        outro,
       });
       window.electronAPI?.setDesktopLyricPayload?.(payload);
     },

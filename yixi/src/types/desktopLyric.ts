@@ -150,9 +150,16 @@ export type DesktopLyricSettingPatch = Omit<
   styles?: DesktopLyricStylePatchMap;
 };
 
+export interface DesktopLyricOutro {
+  text: string;
+  startTimeMs: number;
+  endTimeMs: number;
+}
+
 export interface DesktopLyricPayload {
   kind: DesktopLyricKind;
   lines: DesktopLyricLine[];
+  outro?: DesktopLyricOutro | null;
 }
 
 export interface DesktopLyricClockSync {

@@ -26,6 +26,13 @@ import {
   wordScale,
 } from "./lyricAnimation";
 import { computeStaticIdleWakeDelayMs, FrameRateLimiter } from "./frameScheduler";
+import { DesktopOutroCanvasHelper } from "../../src/lyricStyles/lyricOutroEffect";
+import {
+  buildDesktopLyricInterludes,
+  drawDesktopInterludeDots,
+  findActiveDesktopInterlude,
+  type DesktopLyricInterlude,
+} from "./interludeDots";
 import {
   computeAlignedLineProgress,
   computeDualLineVerticalMetrics,
@@ -57,6 +64,8 @@ export class LyricCanvasRenderer {
   private lyric: DesktopLyricPayload;
 
   private cachedLayouts = new Map<number, LineLayout>();
+  private interludes: DesktopLyricInterlude[] = [];
+  private outroHelper = new DesktopOutroCanvasHelper();
   private cssWidth = 800;
   private cssHeight = 120;
   private dpr = 1;
@@ -100,7 +109,9 @@ export class LyricCanvasRenderer {
 
   setLyric(payload: DesktopLyricPayload): void {
     this.lyric = payload ?? { kind: "line", lines: [] };
+    this.interludes = buildDesktopLyricInterludes(this.lyric);
     this.cachedLayouts.clear();
+    this.outroHelper.reset();
     this.currentLineIndex = -1;
     this.previousLineIndex = -1;
     this.transitionStartTime = -1;
@@ -119,6 +130,7 @@ export class LyricCanvasRenderer {
       prev.fontWeight !== this.setting.fontWeight
     ) {
       this.cachedLayouts.clear();
+      this.outroHelper.reset();
     }
 
     this.frameLimiter.setTargetFps(this.setting.fps);
@@ -162,6 +174,7 @@ export class LyricCanvasRenderer {
     }
 
     this.cachedLayouts.clear();
+    this.outroHelper.reset();
     this.frameLimiter.reset();
     this.ensureActiveRender();
   }
@@ -174,6 +187,7 @@ export class LyricCanvasRenderer {
       this.renderRafId = null;
     }
     this.cachedLayouts.clear();
+    this.outroHelper.dispose();
   }
 
   private ensureActiveRender(): void {
@@ -305,7 +319,46 @@ export class LyricCanvasRenderer {
     }
 
     const currentPosMs = this.clock.now(frameNow);
-    const targetIndex = findLineIndex(lines, currentPosMs, this.currentLineIndex);
+    const activeOutro =
+      this.lyric.outro && currentPosMs >= this.lyric.outro.startTimeMs
+        ? this.lyric.outro
+        : null;
+    if (activeOutro) {
+      this.updateLiveRegion(activeOutro.text);
+      this.outroHelper.draw(
+        this.ctx,
+        activeOutro,
+        currentPosMs,
+        {
+          fontSize: this.setting.fontSize,
+          fontFamily: this.setting.fontFamily,
+          fontWeight: this.setting.fontWeight,
+          shadowEnabled: true,
+          autoOutline: this.setting.autoOutline,
+        },
+        this.setting.highlightColor,
+        this.cssWidth,
+        this.cssHeight,
+        this.dpr,
+        !this.setting.animationEnabled,
+      );
+      return computeStaticIdleWakeDelayMs({
+        isPlaying: this.isPlaying,
+        hasLines: true,
+        inLineTransition: false,
+        cameraSettled: true,
+        hasActiveOutro: true,
+        currentPosMs,
+        activeStartMs: activeOutro.startTimeMs,
+        activeEndMs: activeOutro.endTimeMs,
+        nextLineStartMs: null,
+      });
+    }
+
+    const activeInterlude = findActiveDesktopInterlude(this.interludes, currentPosMs);
+    const targetIndex = activeInterlude
+      ? activeInterlude.nextLineIndex
+      : findLineIndex(lines, currentPosMs, this.currentLineIndex);
 
     if (targetIndex !== this.currentLineIndex) {
       if (this.currentLineIndex >= 0) {
@@ -335,7 +388,7 @@ export class LyricCanvasRenderer {
     const transition = computeLineTransition(transitionProgress);
     const currentLayout = this.getLineLayout(this.currentLineIndex);
 
-    const activeCenterX = this.computeActiveCenterX(currentLayout, currentPosMs);
+    const activeCenterX = activeInterlude ? 0 : this.computeActiveCenterX(currentLayout, currentPosMs);
     const targetCameraX = computeCameraTargetX(
       currentLayout.totalWidth,
       this.cssWidth,
@@ -409,6 +462,19 @@ export class LyricCanvasRenderer {
       newLineScale,
     );
 
+    if (activeInterlude) {
+      drawDesktopInterludeDots(this.ctx, {
+        interlude: activeInterlude,
+        posMs: currentPosMs,
+        anchorLeftX: this.cameraX,
+        mainBaselineY: newLineY,
+        fontSize: this.setting.fontSize,
+        cssWidth: this.cssWidth,
+        autoOutline: this.setting.autoOutline,
+        reducedMotion: !this.setting.animationEnabled,
+      });
+    }
+
     if (currentSecondaryText) {
       const subY = inLineTransition
         ? metrics.subBaselineY + transition.newLine.y
@@ -452,6 +518,7 @@ export class LyricCanvasRenderer {
       hasLines: true,
       inLineTransition,
       cameraSettled,
+      hasActiveInterlude: Boolean(activeInterlude),
       currentPosMs,
       activeStartMs,
       activeEndMs,
