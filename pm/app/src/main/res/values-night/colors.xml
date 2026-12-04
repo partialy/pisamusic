@@ -5,6 +5,8 @@
     <color name="colorOnBgNormal">#dedede</color>
     <color name="colorOnBgSecond">#999</color>
 
+    <color name="pm_play_action_gradient_start">#263C53</color>
+    <color name="pm_play_action_gradient_end">#1F2A38</color>
     <color name="home_page_bg">#17191D</color>
     <color name="home_header_bg">#17191D</color>
     <color name="white_black_bg">#2A2D34</color>
@@ -283,4 +285,43 @@
     <color name="pm_anchored_menu_stroke">#FF3D424C</color>
     <color name="pm_anchored_menu_selected_bg">#2E2196F3</color>
     <color name="pm_anchored_menu_dot_inactive">#4DFFFFFF</color>
+
+    <!-- 搜索页面（对齐 UI_DESIGN_SPEC.md 淡蓝白顶底与单层多彩体系 · 深色） -->
+    <color name="search_page_bg">#111318</color>
+    <color name="search_surface_muted">#1E222B</color>
+    <color name="search_hairline">#14FFFFFF</color>
+    <color name="search_text_primary">#F4F6FB</color>
+    <color name="search_text_secondary">#9AA3B2</color>
+    <color name="search_text_tertiary">#6A7282</color>
+    <color name="search_brand">#38BDF8</color>
+    <color name="search_brand_soft">#2938BDF8</color>
+    <color name="search_field_bg">#E01E222B</color>
+    <color name="search_field_stroke">#17FFFFFF</color>
+    <color name="search_field_bg_scrolled">#17FFFFFF</color>
+    <color name="search_field_stroke_scrolled">#24FFFFFF</color>
+    <color name="search_card_ripple">#1AFFFFFF</color>
+    <color name="search_rank_top1">#FB7185</color>
+    <color name="search_rank_top2">#FBBF24</color>
+    <color name="search_rank_top3">#38BDF8</color>
+    <!-- 猜你喜欢 4 色 + 2 灰单层左柔和右近画布渐变（深色） -->
+    <color name="search_guess_rose_start">#301C25</color>
+    <color name="search_guess_rose_center">#221B21</color>
+    <color name="search_guess_rose_end">#181B22</color>
+    <color name="search_guess_rose_stroke">#3DFB7185</color>
+    <color name="search_guess_sky_start">#162B3E</color>
+    <color name="search_guess_sky_center">#17212D</color>
+    <color name="search_guess_sky_end">#181B22</color>
+    <color name="search_guess_sky_stroke">#3838BDF8</color>
+    <color name="search_guess_violet_start">#27203D</color>
+    <color name="search_guess_violet_center">#1E1B2C</color>
+    <color name="search_guess_violet_end">#181B22</color>
+    <color name="search_guess_violet_stroke">#3DA78BFA</color>
+    <color name="search_guess_emerald_start">#152E28</color>
+    <color name="search_guess_emerald_center">#172323</color>
+    <color name="search_guess_emerald_end">#181B22</color>
+    <color name="search_guess_emerald_stroke">#3834D399</color>
+    <color name="search_guess_neutral_start">#252A35</color>
+    <color name="search_guess_neutral_center">#1F232C</color>
+    <color name="search_guess_neutral_end">#181B22</color>
+    <color name="search_guess_neutral_stroke">#14FFFFFF</color>
 </resources>
