@@ -57,6 +57,14 @@ class SearchViewModel @Inject constructor(
     private val _hotSearchKeywords = MutableLiveData<List<HotSearchInfo>>()
     val hotSearchKeywords: LiveData<List<HotSearchInfo>> = _hotSearchKeywords
 
+    private val _guessKeywords = MutableLiveData<List<SearchHotItem>>(emptyList())
+    val guessKeywords: LiveData<List<SearchHotItem>> = _guessKeywords
+
+    private val _hotRankKeywords = MutableLiveData<List<SearchHotItem>>(emptyList())
+    val hotRankKeywords: LiveData<List<SearchHotItem>> = _hotRankKeywords
+
+    private var hotSearchPool: List<SearchHotItem> = emptyList()
+
     private val _isLoading = MutableLiveData(false)
     val isLoading: LiveData<Boolean> = _isLoading
 
@@ -124,6 +132,9 @@ class SearchViewModel @Inject constructor(
                         suggestionJob?.cancel()
                         _suggestions.value = emptyList()
                         _hotSearchKeywords.value = emptyList()
+                        hotSearchPool = emptyList()
+                        _guessKeywords.value = emptyList()
+                        _hotRankKeywords.value = emptyList()
                     }
                     val selected = _searchSource.value
                     refreshSearchSources()
@@ -180,6 +191,11 @@ class SearchViewModel @Inject constructor(
                 val result = kgRepository.getHotSongs()
                 result.onSuccess { response ->
                     _hotSearchKeywords.value = response.list
+                    val pool = SearchDiscoverySampler.flattenPool(response.list)
+                    hotSearchPool = pool
+                    val sample = SearchDiscoverySampler.sampleInitial(pool)
+                    _guessKeywords.value = sample.guessItems
+                    _hotRankKeywords.value = sample.hotRankItems
                 }
                 result.onFailure { e ->
                     println("获取hot失败：$e")
@@ -188,6 +204,20 @@ class SearchViewModel @Inject constructor(
                 e.printStackTrace()
             }
         }
+    }
+
+    /** 仅重新随机抽取「猜你喜欢」6 条，保持「大家都在搜」15 条不变。 */
+    fun refreshGuessKeywords() {
+        val pool = hotSearchPool
+        if (pool.isEmpty()) {
+            loadHotSearchKeywords()
+            return
+        }
+        _guessKeywords.value = SearchDiscoverySampler.refreshGuess(
+            pool = pool,
+            currentGuess = _guessKeywords.value.orEmpty(),
+            hotRankItems = _hotRankKeywords.value.orEmpty(),
+        )
     }
 
     fun getSuggestions(keyword: String) {
