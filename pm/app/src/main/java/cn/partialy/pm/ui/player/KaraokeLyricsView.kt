@@ -27,6 +27,7 @@ import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRenderFrame
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRendererRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
+import cn.partialy.pm.ui.player.lyricstyle.LyricV2ScrollController
 import cn.partialy.pm.ui.player.lyricstyle.RowDualLayout
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
 import kotlin.math.abs
@@ -95,6 +96,9 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private var positionMs: Long = 0L
 
     private val cascadeScroll = LyricCascadeScrollController()
+    private val v2Scroll = LyricV2ScrollController()
+    private val useV2ScrollChain: Boolean
+        get() = effectConfig.styleId == LyricEffectStyleId.DEFAULT
     private var lastFrameTimeNanos: Long = 0L
     private var wasBrowsing: Boolean = false
 
@@ -155,16 +159,16 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     needNextFrame = true
                 }
                 if (!browseController.isBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                    snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
                     stateFinishedThisFrame = true
                 }
             } else {
                 if (wasBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                    snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
                     stateFinishedThisFrame = true
                 }
-                val wasCascadeActive = cascadeScroll.hasActiveAnimation
-                if (cascadeScroll.step(dtMs)) {
+                val wasCascadeActive = hasActiveScrollAnimation()
+                if (stepScroll(dtMs)) {
                     needNextFrame = true
                 } else if (wasCascadeActive) {
                     stateFinishedThisFrame = true
@@ -207,11 +211,11 @@ class KaraokeLyricsView @JvmOverloads constructor(
             }
             refreshInterlude()
             if (!browseController.isBrowsing) {
-                cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
             }
             invalidate()
         }
-        if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
+        if (isPlaying || hasActiveScrollAnimation() || browseController.hasActiveAnimation) {
             ensureFrameScheduled()
         }
     }
@@ -230,13 +234,13 @@ class KaraokeLyricsView @JvmOverloads constructor(
         visualTimeline = KaraokeVisualTimeline.EMPTY
         activeInterlude = null
         effectiveSecondaryMode = SecondaryLyricMode.OFF
-        cascadeScroll.reset(-1)
+        resetScroll(-1)
         invalidate()
     }
 
     fun resumeAutoScroll() {
         browseController.finishBrowsing(notify = true)
-        cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+        snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
         invalidate()
     }
 
@@ -260,6 +264,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val secondaryChanged = this.secondaryMode != secondaryMode
         val interludeDataChanged = linesChanged || this.interludeFormat != interludeFormat
         val oldSize = this.style.textSizeSp
+        val wasUsingV2Scroll = useV2ScrollChain
 
         if (linesChanged || styleChanged || effectChanged || secondaryChanged) {
             layoutEngine.clearCache()
@@ -281,7 +286,10 @@ class KaraokeLyricsView @JvmOverloads constructor(
         }
 
         if (linesChanged) {
-            cascadeScroll.reset(-1)
+            resetScroll(-1)
+        } else if (wasUsingV2Scroll != useV2ScrollChain) {
+            if (wasUsingV2Scroll) v2Scroll.reset(-1) else cascadeScroll.reset(-1)
+            snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
         }
 
         val lineChanged = currentIndex != this.currentIndex
@@ -315,7 +323,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         val shouldAnimate = renderingActive && (
             isPlaying ||
-                cascadeScroll.hasActiveAnimation ||
+                hasActiveScrollAnimation() ||
                 browseController.hasActiveAnimation
             )
 
@@ -350,23 +358,37 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val focus = playbackFocusVisualIndex
         val visualRows = visualTimeline.rows
         if (focus !in visualRows.indices) {
-            cascadeScroll.reset(-1)
+            resetScroll(-1)
             return
         }
         val radius = estimatedVisibleRadius()
-        cascadeScroll.updateTarget(
-            nextCurrentIndex = focus,
-            nextSelectedIndex = playbackSelectedVisualIndex,
-            animate = animate && !browseController.isBrowsing,
-            visibleStart = (focus - radius).coerceAtLeast(0),
-            visibleEnd = (focus + radius).coerceAtMost(visualRows.lastIndex),
-        )
+        val visibleStart = (focus - radius).coerceAtLeast(0)
+        val visibleEnd = (focus + radius).coerceAtMost(visualRows.lastIndex)
+        if (useV2ScrollChain) {
+            val v2Radius = radius + 4
+            v2Scroll.updateTarget(
+                nextCurrentIndex = focus,
+                nextSelectedIndex = playbackSelectedVisualIndex,
+                animate = animate && !browseController.isBrowsing,
+                totalRows = visualRows.size,
+                visibleStart = (focus - v2Radius).coerceAtLeast(0),
+                visibleEnd = (focus + v2Radius).coerceAtMost(visualRows.lastIndex),
+            )
+        } else {
+            cascadeScroll.updateTarget(
+                nextCurrentIndex = focus,
+                nextSelectedIndex = playbackSelectedVisualIndex,
+                animate = animate && !browseController.isBrowsing,
+                visibleStart = visibleStart,
+                visibleEnd = visibleEnd,
+            )
+        }
     }
 
     /** 供独立预览暂停或静态展示使用，不触发浏览返回动画。 */
     fun stopAnimations() {
         isPlaying = false
-        cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+        snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
         browseController.stopAll()
         cancelFrame()
         invalidate()
@@ -455,6 +477,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         val windowAnchorVisual = if (isBrowsingMode) {
             visualTimeline.lyricToVisualIndex[browseCenterPos.roundToInt().coerceIn(0, lines.lastIndex)]
+        } else if (useV2ScrollChain) {
+            v2Scroll.anchorIndex(playbackFocusVisualIndex).coerceIn(0, visualRows.lastIndex)
         } else {
             playbackFocusVisualIndex.coerceIn(0, visualRows.lastIndex)
         }
@@ -527,14 +551,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val centerY = if (isBrowsingMode) {
                 browseCenterY
             } else {
-                val lineCenterPos = cascadeScroll.scrollPositionForLine(vIdx, fallbackFocusVisual)
-                    .coerceIn(first.toFloat(), last.toFloat())
-                val lower = floor(lineCenterPos).toInt().coerceIn(first, last)
-                val upper = (lower + 1).coerceAtMost(last)
-                val frac = (lineCenterPos - lower).coerceIn(0f, 1f)
-                val lowerY = prefixYBuf[lower - first]
-                val upperY = prefixYBuf[upper - first]
-                lowerY + (upperY - lowerY) * frac
+                val lineCenterPos = scrollPositionForLine(vIdx, fallbackFocusVisual)
+                interpolatePrefixY(lineCenterPos, first, last, count, rowStride)
             }
             val baseline = centerBaseline + (prefixYBuf[i] - centerY)
             if (baseline < -rowStride * 2f || baseline > height + rowStride * 2f) continue
@@ -564,7 +582,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val emphasis = if (isBrowsingMode) {
                 if (isSelected) 1f else 0f
             } else {
-                cascadeScroll.emphasisForLine(vIdx, selectedVisualIndex)
+                emphasisForLine(vIdx, selectedVisualIndex)
             }
 
             paint.textSize = if (isSelected) currentTextSize else normalTextSize
@@ -669,6 +687,69 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    private fun hasActiveScrollAnimation(): Boolean =
+        if (useV2ScrollChain) v2Scroll.hasActiveAnimation else cascadeScroll.hasActiveAnimation
+
+    private fun resetScroll(index: Int) {
+        cascadeScroll.reset(index)
+        v2Scroll.reset(index)
+    }
+
+    private fun snapScroll(focus: Int, selected: Int) {
+        if (useV2ScrollChain) {
+            val total = visualTimeline.rows.size
+            val radius = estimatedVisibleRadius() + 4
+            v2Scroll.snapTo(
+                currentIndex = focus,
+                selectedIndex = selected,
+                totalRows = total,
+                visibleStart = (focus - radius).coerceAtLeast(0),
+                visibleEnd = (focus + radius).coerceAtMost((total - 1).coerceAtLeast(0)),
+            )
+        } else {
+            cascadeScroll.snapTo(focus, selected)
+        }
+    }
+
+    private fun stepScroll(dtMs: Float): Boolean =
+        if (useV2ScrollChain) v2Scroll.step(dtMs) else cascadeScroll.step(dtMs)
+
+    private fun scrollPositionForLine(vIdx: Int, fallback: Int): Float =
+        if (useV2ScrollChain) {
+            v2Scroll.scrollPositionForLine(vIdx, fallback)
+        } else {
+            cascadeScroll.scrollPositionForLine(vIdx, fallback)
+        }
+
+    private fun emphasisForLine(vIdx: Int, selected: Int): Float =
+        if (useV2ScrollChain) {
+            v2Scroll.emphasisForLine(vIdx, selected)
+        } else {
+            cascadeScroll.emphasisForLine(vIdx, selected)
+        }
+
+    private fun interpolatePrefixY(
+        lineCenterPos: Float,
+        first: Int,
+        last: Int,
+        count: Int,
+        rowStride: Float,
+    ): Float {
+        if (count <= 0) return 0f
+        if (lineCenterPos <= first) {
+            return prefixYBuf[0] + (lineCenterPos - first) * rowStride
+        }
+        if (lineCenterPos >= last) {
+            return prefixYBuf[count - 1] + (lineCenterPos - last) * rowStride
+        }
+        val lower = floor(lineCenterPos).toInt().coerceIn(first, last)
+        val upper = (lower + 1).coerceAtMost(last)
+        val frac = (lineCenterPos - lower).coerceIn(0f, 1f)
+        val lowerY = prefixYBuf[lower - first]
+        val upperY = prefixYBuf[upper - first]
+        return lowerY + (upperY - lowerY) * frac
     }
 
     private fun ensureLayoutBuffers(size: Int) {
