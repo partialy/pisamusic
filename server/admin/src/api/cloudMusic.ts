@@ -52,8 +52,8 @@ export async function fetchCloudMusicLyricsText(uuid: string): Promise<CloudMusi
   return body.data;
 }
 
-export async function fetchCloudMusicPreviewUrl(uuid: string): Promise<CloudMusicResourceUrls> {
-  const res = await fetchWithAuth(`/api/admin/cloud-music/${encodeURIComponent(uuid)}/preview-url`);
+export async function fetchCloudMusicPreviewUrl(uuid: string, signal?: AbortSignal): Promise<CloudMusicResourceUrls> {
+  const res = await fetchWithAuth(`/api/admin/cloud-music/${encodeURIComponent(uuid)}/preview-url`, { signal });
   const body = await parseJson<CloudMusicResourceUrls>(res);
   if (!res.ok || !body.success || body.data == null) {
     throw new Error(body.msg || `HTTP ${res.status}`);

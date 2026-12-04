@@ -14,6 +14,7 @@ import { AdminConfigWorkspaceProvider } from "./state/AdminConfigWorkspaceContex
 import { CloudMusicUploadQueueProvider } from "./state/CloudMusicUploadQueueContext";
 import { ReleasePublishQueueProvider } from "./state/ReleasePublishQueueContext";
 import InstallationGuard from "./auth/InstallationGuard";
+import { CloudMusicPlayerProvider } from "./state/CloudMusicPlayerContext";
 import LoginPage from "./components/LoginPage";
 
 const DashboardTab = lazy(() => import("./components/tabs/DashboardTab"));
@@ -117,7 +118,9 @@ export default function App() {
                 <AdminConfigWorkspaceProvider>
                   <CloudMusicUploadQueueProvider>
                     <ReleasePublishQueueProvider>
-                      <AdminLayout isDark={isDark} themeMode={themeMode} onThemeModeChange={changeThemeMode} />
+                      <CloudMusicPlayerProvider>
+                        <AdminLayout isDark={isDark} themeMode={themeMode} onThemeModeChange={changeThemeMode} />
+                      </CloudMusicPlayerProvider>
                     </ReleasePublishQueueProvider>
                   </CloudMusicUploadQueueProvider>
                 </AdminConfigWorkspaceProvider>

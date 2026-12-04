@@ -31,7 +31,7 @@ export default function CloudMusicLyricsModal({ uuid, onClose }: { uuid: string;
     <Modal
       open
       centered
-      destroyOnClose
+      destroyOnHidden
       title={<ModalTitle icon={<FileTextOutlined className="text-emerald-500" />} title="歌词原文" idText={uuid} />}
       width={MODAL_WIDTH.lg}
       onCancel={onClose}
