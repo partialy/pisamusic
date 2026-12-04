@@ -34,4 +34,24 @@ class CompactLyricRulesTest {
         assertEquals(vertical, PlayerSwipeDirectionPolicy.resolve(10f, -30f, 8f))
         assertEquals(horizontal, PlayerSwipeDirectionPolicy.resolve(0f, 100f, 8f, horizontal))
     }
+
+    @Test fun particleMathDisperseTextAlphaAndWaveProgress() {
+        assertEquals(1f, CompactLyricParticleMath.disperseTextAlpha(0f), 0.001f)
+        assertEquals(0.5f, CompactLyricParticleMath.disperseTextAlpha(0.14f), 0.001f)
+        assertEquals(0f, CompactLyricParticleMath.disperseTextAlpha(0.28f), 0.001f)
+        assertEquals(0f, CompactLyricParticleMath.disperseTextAlpha(1f), 0.001f)
+
+        assertEquals(0f, CompactLyricParticleMath.particleLocalProgress(0.1f, 0.25f), 0.001f)
+        val mid = CompactLyricParticleMath.particleLocalProgress(0.5f, 0.20f)
+        assertTrue(mid > 0f && mid < 1f)
+        assertEquals(1f, CompactLyricParticleMath.particleLocalProgress(1f, 0.30f), 0.001f)
+
+        val primary = 0xFF2897FF.toInt()
+        assertEquals(primary, CompactLyricParticleMath.resolveParticleColor(0.1f, primary))
+        assertEquals(0xFFFFFFFF.toInt(), CompactLyricParticleMath.resolveParticleColor(0.8f, primary))
+        val mixed = CompactLyricParticleMath.resolveParticleColor(0.5f, primary)
+        val mixedRed = (mixed ushr 16) and 0xFF
+        val primaryRed = (primary ushr 16) and 0xFF
+        assertTrue(mixedRed > primaryRed && mixedRed < 255)
+    }
 }

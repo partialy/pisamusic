@@ -218,6 +218,8 @@ object LyricSettingsSheet {
             binding.lyricSettingsBoldSwitch.isChecked = style.currentLineBold
             binding.lyricSettingsCurrentEnlargedSwitch.isChecked = style.currentLineEnlarged
             binding.lyricSettingsWordScaleSwitch.isChecked = style.wordScaleEnabled
+            binding.lyricSettingsCoverParticleSwitch.isChecked =
+                LyricDisplayPrefs.isCoverLyricParticleEnabled(activity)
             binding.lyricSettingsUseWordLyricSwitch.isChecked =
                 LyricDisplayPrefs.isUseWordLyricEnabled(activity)
             binding.lyricSettingsSecondaryValue.text =
@@ -393,6 +395,12 @@ object LyricSettingsSheet {
             if (syncing) return@setOnCheckedChangeListener
             val s = LyricDisplayPrefs.readStyle(activity).copy(wordScaleEnabled = isChecked)
             LyricDisplayPrefs.writeStyle(activity, s)
+            notifyChanged()
+        }
+
+        binding.lyricSettingsCoverParticleSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (syncing) return@setOnCheckedChangeListener
+            LyricDisplayPrefs.setCoverLyricParticleEnabled(activity, isChecked)
             notifyChanged()
         }
 

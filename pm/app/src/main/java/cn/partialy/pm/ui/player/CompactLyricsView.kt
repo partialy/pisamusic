@@ -20,20 +20,24 @@ import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.SecondaryLyricMode
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
-import cn.partialy.pm.ui.player.lyricstyle.SpringState
+import cn.partialy.pm.ui.player.lyricstyle.easeOutCubic
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 封面三行歌词：媒体位置由 Activity 校准，Choreographer 在可见时逐帧驱动弹簧插值。
- * 不自行读取播放器；离开封面页或宿主停止立即取消帧回调。
+ * 封面双行歌词：
+ * - 有翻译/音译时：第 1 行当前正文 + 第 2 行翻译/音译（更小字号）；
+ * - 无翻译时：第 1 行当前行 + 第 2 行下一句（更小字号）；
+ * - 顺播切句时旧第 1 行支持 yixi 同款星尘粒子退场消散，第 2 行平滑上移接棒；
+ * - 媒体位置由 Activity 校准，离开封面页或宿主停止立即取消帧回调。
  */
 class CompactLyricsView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0,
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
     var positionProvider: (() -> Long)? = null
 
@@ -41,7 +45,9 @@ class CompactLyricsView @JvmOverloads constructor(
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
+    private val particleEngine = CompactLyricParticleEngine()
     private val choreographer = Choreographer.getInstance()
+
     private var framePosted = false
     private var renderingActive = false
     private var playing = false
@@ -56,18 +62,32 @@ class CompactLyricsView @JvmOverloads constructor(
     private var useWordTiming = true
     private var secondaryMode = SecondaryLyricMode.OFF
     private var effectiveSecondaryMode = SecondaryLyricMode.OFF
-    private val visualIndexSpring = SpringState(initialValue = 0f)
+    private var particleDisperseEnabled = true
+
     private var fadeShader: Shader? = null
     private var fadeLeft = Float.NaN
     private var fadeRight = Float.NaN
 
+    // 切句过渡状态
+    private var transitionActive = false
+    private var transitionElapsedMs = 0f
+    private var transitionFromIndex = -1
+    private var outgoingLine: LyricLine? = null
+    private var outgoingSecondary: String? = null
+    private var outgoingMainX = 0f
+    private var outgoingSubX = 0f
+    private var outgoingHadSecondary = false
+    private var outgoingUseParticles = false
+
     private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
         framePosted = false
-        if (!canRenderFrames() || !playing) return@FrameCallback
-        val dtSec = if (lastFrameTimeNanos > 0L) {
-            ((frameTimeNanos - lastFrameTimeNanos) / 1_000_000f).coerceIn(1f, 32f) / 1000f
+        if (!canRenderFrames() || (!playing && !transitionActive && !particleEngine.isActive)) {
+            return@FrameCallback
+        }
+        val dtMs = if (lastFrameTimeNanos > 0L) {
+            ((frameTimeNanos - lastFrameTimeNanos) / 1_000_000f).coerceIn(1f, 32f)
         } else {
-            0.016f
+            16f
         }
         lastFrameTimeNanos = frameTimeNanos
 
@@ -79,9 +99,16 @@ class CompactLyricsView @JvmOverloads constructor(
                 allowTransition = true,
             )
         }
-        if (currentIndex >= 0) {
-            visualIndexSpring.step(dtSec, SPRING_OMEGA, SPRING_ZETA)
+        if (transitionActive) {
+            transitionElapsedMs += dtMs
+            if (transitionElapsedMs >= TRANSITION_DURATION_MS) {
+                transitionActive = false
+                outgoingLine = null
+                outgoingSecondary = null
+            }
         }
+        particleEngine.step(dtMs)
+
         postInvalidateOnAnimation()
         scheduleFrame()
     }
@@ -94,10 +121,17 @@ class CompactLyricsView @JvmOverloads constructor(
         animateTransitions: Boolean = true,
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
+        particleDisperseEnabled: Boolean = this.particleDisperseEnabled,
     ) = bind(
         content.displayLines,
         CompactLyricRules.currentIndex(content.displayLines, positionMs),
-        positionMs, isPlaying, style, animateTransitions, useWordTiming, secondaryMode,
+        positionMs,
+        isPlaying,
+        style,
+        animateTransitions,
+        useWordTiming,
+        secondaryMode,
+        particleDisperseEnabled,
     )
 
     fun bind(
@@ -109,24 +143,33 @@ class CompactLyricsView @JvmOverloads constructor(
         animateTransitions: Boolean = true,
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = SecondaryLyricMode.OFF,
+        particleDisperseEnabled: Boolean = this.particleDisperseEnabled,
     ) {
         val nowMs = SystemClock.uptimeMillis()
         val contentChanged = this.lines !== lines
         val wasPlaying = playing
         val predictedPosition = if (wasPlaying) {
             anchorPositionMs + (nowMs - anchorUptimeMs).coerceAtLeast(0L)
-        } else this.positionMs
+        } else {
+            this.positionMs
+        }
         val jumped = abs(predictedPosition - positionMs) > POSITION_RESYNC_THRESHOLD_MS
         val sizeChanged = this.style.textSizeSp != style.textSizeSp ||
             this.style.currentLineEnlargedDxSp != style.currentLineEnlargedDxSp ||
             this.style.currentLineEnlarged != style.currentLineEnlarged
+
         this.lines = lines
         this.style = style
         this.animate = animateTransitions
         this.useWordTiming = useWordTiming
         this.secondaryMode = secondaryMode
         this.effectiveSecondaryMode = LyricParser.resolveEffectiveSecondaryMode(lines, secondaryMode)
+        this.particleDisperseEnabled = particleDisperseEnabled
         this.playing = isPlaying
+
+        if (!particleDisperseEnabled || !animateTransitions || jumped || contentChanged) {
+            clearTransitionAndParticles()
+        }
         if (positionProvider != null || contentChanged || !wasPlaying || !isPlaying || jumped) {
             anchorPositionMs = positionMs
             anchorUptimeMs = nowMs
@@ -134,7 +177,6 @@ class CompactLyricsView @JvmOverloads constructor(
         }
         if (contentChanged) {
             this.currentIndex = currentIndex
-            visualIndexSpring.snapTo(currentIndex.coerceAtLeast(0).toFloat())
         } else {
             updateCurrentIndex(
                 nextIndex = currentIndex,
@@ -158,6 +200,7 @@ class CompactLyricsView @JvmOverloads constructor(
                 positionMs = positionProvider?.invoke()
                     ?: (anchorPositionMs + (SystemClock.uptimeMillis() - anchorUptimeMs).coerceAtLeast(0L))
             }
+            clearTransitionAndParticles()
             removeFrame()
         } else {
             val nowMs = SystemClock.uptimeMillis()
@@ -183,6 +226,8 @@ class CompactLyricsView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeFrame()
+        clearTransitionAndParticles()
+        particleEngine.release()
         super.onDetachedFromWindow()
     }
 
@@ -200,6 +245,7 @@ class CompactLyricsView @JvmOverloads constructor(
             }
             scheduleFrame()
         } else {
+            clearTransitionAndParticles()
             removeFrame()
         }
     }
@@ -218,6 +264,7 @@ class CompactLyricsView @JvmOverloads constructor(
             }
             scheduleFrame()
         } else {
+            clearTransitionAndParticles()
             removeFrame()
         }
     }
@@ -227,7 +274,7 @@ class CompactLyricsView @JvmOverloads constructor(
             animate && ValueAnimator.areAnimatorsEnabled() && lines.isNotEmpty()
 
     private fun scheduleFrame() {
-        if (!framePosted && canRenderFrames() && playing) {
+        if (!framePosted && canRenderFrames() && (playing || transitionActive || particleEngine.isActive)) {
             framePosted = true
             choreographer.postFrameCallback(frameCallback)
         }
@@ -240,211 +287,400 @@ class CompactLyricsView @JvmOverloads constructor(
         }
     }
 
+    private fun clearTransitionAndParticles() {
+        transitionActive = false
+        transitionElapsedMs = 0f
+        transitionFromIndex = -1
+        outgoingLine = null
+        outgoingSecondary = null
+        outgoingUseParticles = false
+        particleEngine.clear()
+    }
+
     private fun updateCurrentIndex(nextIndex: Int, allowTransition: Boolean) {
         if (nextIndex == currentIndex) return
-        val difference = abs(nextIndex - currentIndex)
-        val smooth = allowTransition && currentIndex >= 0 && nextIndex >= 0 &&
-            difference in 1..6 && ValueAnimator.areAnimatorsEnabled()
-        currentIndex = nextIndex
-        if (smooth) {
-            visualIndexSpring.target = nextIndex.toFloat()
+        val prevIndex = currentIndex
+        val difference = nextIndex - prevIndex
+        val smoothForward = allowTransition &&
+            prevIndex >= 0 &&
+            nextIndex >= 0 &&
+            difference in 1..MAX_TRANSITION_DELTA &&
+            ValueAnimator.areAnimatorsEnabled() &&
+            width > 0 &&
+            height > 0
+
+        if (smoothForward) {
+            startTransitionFrom(prevIndex)
         } else {
-            visualIndexSpring.snapTo(nextIndex.coerceAtLeast(0).toFloat())
+            clearTransitionAndParticles()
         }
+        currentIndex = nextIndex
         contentDescription = lines.getOrNull(nextIndex)?.lineText.orEmpty()
     }
 
+    private fun startTransitionFrom(prevIndex: Int) {
+        val prevLine = lines.getOrNull(prevIndex) ?: return
+        val available = (width - paddingLeft - paddingRight).toFloat()
+        if (available <= 0f) return
+
+        val primarySize = currentSize()
+        val secondarySize = secondaryLineSize(primarySize)
+        val metrics = computeRowMetrics(primarySize, secondarySize)
+
+        paint.textSize = primarySize
+        paint.isFakeBoldText = style.currentLineBold
+        val mainText = prevLine.lineText
+        val mainW = paint.measureText(mainText)
+        val mainOverflow = (mainW - available).coerceAtLeast(0f)
+        val mainOrigin = if (mainOverflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - mainW) / 2f
+        val prevEnd = lines.getOrNull(prevIndex + 1)?.startTime
+            ?.takeIf { it > prevLine.startTime } ?: prevLine.endTime
+        val mainOffset = if (mainOverflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
+            CompactLyricRules.horizontalOffset(
+                mainOverflow,
+                resources.displayMetrics.density,
+                positionMs - prevLine.startTime,
+                prevEnd - prevLine.startTime,
+            )
+        } else {
+            0f
+        }
+        val drawX = mainOrigin - mainOffset
+        val mainBaseline = metrics.row1CenterY - (paint.ascent() + paint.descent()) / 2f
+
+        val prevSecondary = prevLine.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        var subX = 0f
+        if (prevSecondary != null) {
+            paint.textSize = secondarySize
+            paint.isFakeBoldText = style.currentLineBold
+            val subW = paint.measureText(prevSecondary)
+            val subOverflow = (subW - available).coerceAtLeast(0f)
+            val progress = SecondaryLyricCanvasDrawer.computeMainLineProgress(
+                line = prevLine,
+                lineEndMs = prevEnd,
+                positionMs = positionMs,
+                wordMode = useWordTiming && prevLine.hasWordTiming,
+            )
+            subX = if (subOverflow <= 0f) {
+                paddingLeft + (available - subW) / 2f
+            } else {
+                paddingLeft - subOverflow * progress
+            }
+        }
+
+        outgoingLine = prevLine
+        outgoingSecondary = prevSecondary
+        outgoingMainX = drawX
+        outgoingSubX = subX
+        outgoingHadSecondary = prevSecondary != null
+        transitionFromIndex = prevIndex
+        transitionElapsedMs = 0f
+        transitionActive = true
+
+        if (particleDisperseEnabled) {
+            paint.textSize = primarySize
+            paint.isFakeBoldText = style.currentLineBold
+            particleEngine.triggerDisperse(
+                text = mainText,
+                paint = paint,
+                drawX = drawX,
+                baselineY = mainBaseline,
+                clipLeft = paddingLeft.toFloat(),
+                clipRight = (width - paddingRight).toFloat(),
+                primaryColorArgb = style.currentColorArgb,
+                density = resources.displayMetrics.density,
+            )
+            outgoingUseParticles = particleEngine.isActive
+        } else {
+            particleEngine.clear()
+            outgoingUseParticles = false
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        paint.textSize = currentSize()
-        val row = paint.fontMetrics.run { descent - ascent } + dp(10f)
+        val primarySize = currentSize()
+        val secondarySize = secondaryLineSize(primarySize)
+        paint.textSize = primarySize
+        paint.isFakeBoldText = style.currentLineBold
+        val primaryH = paint.fontMetrics.run { descent - ascent }
+
+        paint.textSize = secondarySize
+        paint.isFakeBoldText = false
+        val secondaryH = paint.fontMetrics.run { descent - ascent }
+
+        val topHeadroom = dp(14f)
+        val rowGap = max(dp(8f), primarySize * 0.30f)
+        val bottomPad = dp(6f)
+        val desiredH = (topHeadroom + primaryH + rowGap + secondaryH + bottomPad + paddingTop + paddingBottom)
+            .roundToInt()
+
         setMeasuredDimension(
             resolveSize(suggestedMinimumWidth, widthMeasureSpec),
-            resolveSize((row * 3 + paddingTop + paddingBottom).toInt(), heightMeasureSpec),
+            resolveSize(desiredH, heightMeasureSpec),
         )
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val available = (width - paddingLeft - paddingRight).toFloat()
-        if (available <= 0 || currentIndex !in lines.indices) return
-        if (effectiveSecondaryMode != SecondaryLyricMode.OFF) {
-            drawDualLineCurrent(canvas, available)
-            return
-        }
-        val row = (height - paddingTop - paddingBottom) / 3f
-        val visualIndex = if (animate && ValueAnimator.areAnimatorsEnabled()) {
-            visualIndexSpring.value
-        } else {
-            currentIndex.toFloat()
-        }
-        val first = (floor(visualIndex).toInt() - 2).coerceAtLeast(0)
-        val last = (floor(visualIndex).toInt() + 3).coerceAtMost(lines.lastIndex)
-        val normalColor = style.resolvedNormalColor()
+        if (available <= 0f || currentIndex !in lines.indices) return
 
-        for (index in first..last) {
-            val distance = index - visualIndex
-            val absDistance = abs(distance)
-            if (absDistance >= 1.7f) continue
-            val rowAlpha = if (absDistance <= 1f) 1f
-                else ((1.7f - absDistance) / 0.7f).coerceIn(0f, 1f)
-            val emphasis = (1f - absDistance).coerceIn(0f, 1f)
-            val line = lines[index]
-            val selected = index == currentIndex
-            paint.textSize = sp(style.textSizeSp +
-                if (style.currentLineEnlarged) style.currentLineEnlargedDxSp * emphasis else 0f)
-            paint.isFakeBoldText = style.currentLineBold && emphasis >= .5f
-            val text = if (selected) line.lineText else
-                TextUtils.ellipsize(line.lineText, paint, available, TextUtils.TruncateAt.END).toString()
-            val centerY = paddingTop + (distance + 1.5f) * row
-            val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
-            val textWidth = paint.measureText(text)
-            val overflow = (textWidth - available).coerceAtLeast(0f)
-            val origin = if (overflow > 0f) paddingLeft.toFloat()
-                else if (selected) paddingLeft + (available - textWidth) / 2f
-                else when (style.alignment) {
-                    LyricAlignment.START -> paddingLeft.toFloat()
-                    LyricAlignment.CENTER -> paddingLeft + (available - textWidth) / 2f
-                    LyricAlignment.END -> width - paddingRight - textWidth
-                }
-            val offset = if (selected && overflow > 0f && animate &&
-                ValueAnimator.areAnimatorsEnabled()) {
-                val end = lines.getOrNull(index + 1)?.startTime
-                    ?.takeIf { it > line.startTime } ?: line.endTime
-                CompactLyricRules.horizontalOffset(
-                    overflow, resources.displayMetrics.density,
-                    positionMs - line.startTime, end - line.startTime,
+        val primarySize = currentSize()
+        val secondarySize = secondaryLineSize(primarySize)
+        val metrics = computeRowMetrics(primarySize, secondarySize)
+        val transitionProgress = if (transitionActive) {
+            (transitionElapsedMs / TRANSITION_DURATION_MS).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        val ease = easeOutCubic(transitionProgress)
+
+        // 1) 退场旧行（先画退场旧文字，避免遮盖即将接棒的新行）
+        if (transitionActive && outgoingLine != null) {
+            drawOutgoingLayer(canvas, available, primarySize, secondarySize, metrics, transitionProgress, ease)
+        }
+
+        // 2) 当前双行展示
+        val line = lines[currentIndex]
+        val endTimeMs = lines.getOrNull(currentIndex + 1)?.startTime
+            ?.takeIf { it > line.startTime } ?: line.endTime
+        val secondaryText = line.secondaryText(effectiveSecondaryMode)?.takeIf { it.isNotBlank() }
+        val hasSecondary = secondaryText != null
+
+        val normalColor = style.resolvedNormalColor()
+        val isSeamlessStepUp = transitionActive &&
+            !hasSecondary &&
+            !outgoingHadSecondary &&
+            currentIndex == transitionFromIndex + 1
+
+        val row1Size: Float
+        val row1CenterY: Float
+        val row1Alpha: Float
+        val row1Emphasis: Float
+        if (isSeamlessStepUp) {
+            row1Size = secondarySize + (primarySize - secondarySize) * ease
+            row1CenterY = metrics.row2CenterY + (metrics.row1CenterY - metrics.row2CenterY) * ease
+            row1Alpha = 1f
+            row1Emphasis = ease
+        } else {
+            row1Size = primarySize
+            row1CenterY = metrics.row1CenterY + if (transitionActive) dp(10f) * (1f - ease) else 0f
+            row1Alpha = if (transitionActive) ease else 1f
+            row1Emphasis = 1f
+        }
+
+        drawPrimaryCurrentLine(
+            canvas = canvas,
+            line = line,
+            endTimeMs = endTimeMs,
+            available = available,
+            textSize = row1Size,
+            centerY = row1CenterY,
+            alphaFactor = row1Alpha,
+            emphasis = row1Emphasis,
+            normalColor = normalColor,
+        )
+
+        if (hasSecondary) {
+            val subCenterY = metrics.row2CenterY + if (transitionActive) dp(12f) * (1f - ease) else 0f
+            val subAlpha = if (transitionActive) ease else 1f
+            drawCurrentSecondaryLine(
+                canvas = canvas,
+                line = line,
+                endTimeMs = endTimeMs,
+                secondaryText = secondaryText!!,
+                available = available,
+                textSize = secondarySize,
+                centerY = subCenterY,
+                alphaFactor = subAlpha,
+            )
+        } else {
+            val nextLine = lines.getOrNull(currentIndex + 1)
+            if (nextLine != null) {
+                val nextCenterY = metrics.row2CenterY + if (transitionActive) dp(10f) * (1f - ease) else 0f
+                val nextAlpha = if (transitionActive) ease else 1f
+                drawNextPreviewLine(
+                    canvas = canvas,
+                    nextLine = nextLine,
+                    available = available,
+                    textSize = secondarySize,
+                    centerY = nextCenterY,
+                    color = withAlpha(normalColor, nextAlpha),
                 )
-            } else 0f
-            val x = origin - offset
-            val layer = if (selected && overflow > 0f) {
-                canvas.saveLayer(
-                    paddingLeft.toFloat(), 0f,
-                    (width - paddingRight).toFloat(), height.toFloat(), null,
-                )
-            } else canvas.save()
-            canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
-            val baseColor = if (useWordTiming && line.hasWordTiming)
-                style.normalColorArgb else style.currentColorArgb
-            paint.color = withAlpha(blendColor(normalColor, baseColor, emphasis), rowAlpha)
-            drawLine(canvas, line, text, x, baseline, selected)
-            if (selected && useWordTiming && line.hasWordTiming) {
-                val sung = line.words.sumOf {
-                    (paint.measureText(it.word) * CompactLyricRules.wordProgress(it, positionMs)).toDouble()
-                }.toFloat()
-                canvas.save()
-                canvas.clipRect(x, 0f, x + sung, height.toFloat())
-                paint.color = withAlpha(style.currentColorArgb, rowAlpha)
-                drawLine(canvas, line, text, x, baseline, true)
-                canvas.restore()
             }
-            if (selected && overflow > 0f) {
+        }
+
+        // 3) 星尘粒子层（叠加最上层，允许在顶部呼吸区随风飘散）
+        if (particleEngine.isActive) {
+            particleEngine.draw(canvas, resources.displayMetrics.density)
+        }
+    }
+
+    private fun drawOutgoingLayer(
+        canvas: Canvas,
+        available: Float,
+        primarySize: Float,
+        secondarySize: Float,
+        metrics: RowMetrics,
+        transitionProgress: Float,
+        ease: Float,
+    ) {
+        val oldLine = outgoingLine ?: return
+        val density = resources.displayMetrics.density
+
+        val oldMainAlpha: Float
+        val oldMainShiftY: Float
+        if (outgoingUseParticles) {
+            oldMainAlpha = CompactLyricParticleMath.disperseTextAlpha(particleEngine.rawProgress)
+            oldMainShiftY = -2f * density * particleEngine.rawProgress
+        } else {
+            oldMainAlpha = (1f - transitionProgress / 0.55f).coerceIn(0f, 1f)
+            oldMainShiftY = -14f * density * ease
+        }
+
+        if (oldMainAlpha > 0.01f) {
+            paint.textSize = primarySize
+            paint.isFakeBoldText = style.currentLineBold
+            val baseline = metrics.row1CenterY + oldMainShiftY - (paint.ascent() + paint.descent()) / 2f
+            val layer = canvas.saveLayer(
+                paddingLeft.toFloat(),
+                0f,
+                (width - paddingRight).toFloat(),
+                height.toFloat(),
+                null,
+            )
+            canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+            paint.color = withAlpha(style.currentColorArgb, oldMainAlpha)
+            canvas.drawText(oldLine.lineText, outgoingMainX, baseline, paint)
+            val mainW = paint.measureText(oldLine.lineText)
+            if (mainW > available) {
                 ensureFadeShader(available)
                 maskPaint.shader = fadeShader
                 canvas.drawRect(
-                    paddingLeft.toFloat(), 0f,
-                    (width - paddingRight).toFloat(), height.toFloat(), maskPaint,
+                    paddingLeft.toFloat(),
+                    0f,
+                    (width - paddingRight).toFloat(),
+                    height.toFloat(),
+                    maskPaint,
                 )
             }
             canvas.restoreToCount(layer)
         }
+
+        val oldSub = outgoingSecondary
+        if (oldSub != null) {
+            val subFadeDuration = if (outgoingUseParticles) 220f else 260f
+            val subAlpha = (1f - transitionElapsedMs / subFadeDuration).coerceIn(0f, 1f)
+            if (subAlpha > 0.01f) {
+                paint.textSize = secondarySize
+                paint.isFakeBoldText = style.currentLineBold
+                val subShiftY = -4f * density * (1f - subAlpha)
+                val subBaseline = metrics.row2CenterY + subShiftY - (paint.ascent() + paint.descent()) / 2f
+                canvas.save()
+                canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+                paint.color = withAlpha(style.currentColorArgb, subAlpha)
+                canvas.drawText(oldSub, outgoingSubX, subBaseline, paint)
+                canvas.restore()
+            }
+        }
     }
 
-    /** 开启副歌词时封面下方展示单组「主词 + 副词」（类桌面歌词样式），副歌词跟随主词进度染色。 */
-    private fun drawDualLineCurrent(canvas: Canvas, available: Float) {
-        val line = lines[currentIndex]
-        val endTimeMs = lines.getOrNull(currentIndex + 1)?.startTime
-            ?.takeIf { it > line.startTime } ?: line.endTime
-        val secondaryText = line.secondaryText(effectiveSecondaryMode).orEmpty()
-        val hasSecondary = secondaryText.isNotBlank()
-
-        val mainSize = currentSize()
-        paint.textSize = mainSize
-        paint.isFakeBoldText = style.currentLineBold
-        val mainMetrics = paint.fontMetrics
-        val mainHeight = mainMetrics.descent - mainMetrics.ascent
-
-        val usableHeight = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(mainHeight)
-        var subSize = if (hasSecondary) (mainSize - sp(1f)).coerceAtLeast(sp(11f)) else 0f
-        var gap = if (hasSecondary) max(dp(8f), mainSize * 0.34f) else 0f
-        var subAscent = 0f
-        var subHeight = 0f
-
-        if (hasSecondary) {
-            paint.textSize = subSize
-            var subMetrics = paint.fontMetrics
-            subHeight = subMetrics.descent - subMetrics.ascent
-            if (mainHeight + gap + subHeight > usableHeight) {
-                gap = max(dp(4f), (usableHeight - mainHeight - subHeight).coerceAtMost(gap))
-                if (mainHeight + gap + subHeight > usableHeight) {
-                    subSize = (usableHeight - mainHeight - gap).coerceAtLeast(sp(10f))
-                    paint.textSize = subSize
-                    subMetrics = paint.fontMetrics
-                    subHeight = subMetrics.descent - subMetrics.ascent
-                }
-            }
-            subAscent = subMetrics.ascent
-        }
-
-        val totalH = if (hasSecondary) mainHeight + gap + subHeight else mainHeight
-        val topY = paddingTop + ((height - paddingTop - paddingBottom) - totalH) / 2f
-        val mainBaseline = topY - mainMetrics.ascent
-        val subBaseline = if (hasSecondary) topY + mainHeight + gap - subAscent else 0f
-
-        // 1) 主词行（中心对齐 + 超长随播放缓动平移 + 逐字染色）
-        paint.textSize = mainSize
-        val mainText = line.lineText
-        val mainWidth = paint.measureText(mainText)
-        val mainOverflow = (mainWidth - available).coerceAtLeast(0f)
-        val mainOrigin = if (mainOverflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - mainWidth) / 2f
-        val mainOffset = if (mainOverflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
+    private fun drawPrimaryCurrentLine(
+        canvas: Canvas,
+        line: LyricLine,
+        endTimeMs: Long,
+        available: Float,
+        textSize: Float,
+        centerY: Float,
+        alphaFactor: Float,
+        emphasis: Float,
+        normalColor: Int,
+    ) {
+        if (alphaFactor <= 0.01f) return
+        paint.textSize = textSize
+        paint.isFakeBoldText = style.currentLineBold && emphasis >= 0.5f
+        val text = line.lineText
+        val textWidth = paint.measureText(text)
+        val overflow = (textWidth - available).coerceAtLeast(0f)
+        val origin = if (overflow > 0f) paddingLeft.toFloat() else paddingLeft + (available - textWidth) / 2f
+        val offset = if (overflow > 0f && animate && ValueAnimator.areAnimatorsEnabled()) {
             CompactLyricRules.horizontalOffset(
-                mainOverflow,
+                overflow,
                 resources.displayMetrics.density,
                 positionMs - line.startTime,
                 endTimeMs - line.startTime,
             )
-        } else 0f
-        val mainX = mainOrigin - mainOffset
+        } else {
+            0f
+        }
+        val x = origin - offset
+        val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
 
-        val mainLayer = if (mainOverflow > 0f) {
+        val layer = if (overflow > 0f) {
             canvas.saveLayer(
-                paddingLeft.toFloat(), 0f,
-                (width - paddingRight).toFloat(), height.toFloat(), null,
+                paddingLeft.toFloat(),
+                0f,
+                (width - paddingRight).toFloat(),
+                height.toFloat(),
+                null,
             )
-        } else canvas.save()
+        } else {
+            canvas.save()
+        }
         canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
-        paint.color = if (useWordTiming && line.hasWordTiming) style.normalColorArgb else style.currentColorArgb
-        drawLine(canvas, line, mainText, mainX, mainBaseline, true)
+        val baseUnlit = if (useWordTiming && line.hasWordTiming) {
+            blendColor(normalColor, style.normalColorArgb, emphasis)
+        } else {
+            blendColor(normalColor, style.currentColorArgb, emphasis)
+        }
+        paint.color = withAlpha(baseUnlit, alphaFactor)
+        drawLine(canvas, line, text, x, baseline, selected = true)
+
         if (useWordTiming && line.hasWordTiming) {
             val sung = line.words.sumOf {
                 (paint.measureText(it.word) * CompactLyricRules.wordProgress(it, positionMs)).toDouble()
             }.toFloat()
-            canvas.save()
-            canvas.clipRect(mainX, 0f, mainX + sung, height.toFloat())
-            paint.color = style.currentColorArgb
-            drawLine(canvas, line, mainText, mainX, mainBaseline, true)
-            canvas.restore()
+            if (sung > 0.5f) {
+                canvas.save()
+                canvas.clipRect(x, 0f, x + sung, height.toFloat())
+                paint.color = withAlpha(style.currentColorArgb, alphaFactor)
+                drawLine(canvas, line, text, x, baseline, selected = true)
+                canvas.restore()
+            }
         }
-        if (mainOverflow > 0f) {
+        if (overflow > 0f) {
             ensureFadeShader(available)
             maskPaint.shader = fadeShader
             canvas.drawRect(
-                paddingLeft.toFloat(), 0f,
-                (width - paddingRight).toFloat(), height.toFloat(), maskPaint,
+                paddingLeft.toFloat(),
+                0f,
+                (width - paddingRight).toFloat(),
+                height.toFloat(),
+                maskPaint,
             )
         }
-        canvas.restoreToCount(mainLayer)
+        canvas.restoreToCount(layer)
+    }
 
-        if (!hasSecondary) return
-
-        // 2) 副词行（按主词进度染色 + 超长同步平移）
+    private fun drawCurrentSecondaryLine(
+        canvas: Canvas,
+        line: LyricLine,
+        endTimeMs: Long,
+        secondaryText: String,
+        available: Float,
+        textSize: Float,
+        centerY: Float,
+        alphaFactor: Float,
+    ) {
+        if (alphaFactor <= 0.01f) return
         val progress = SecondaryLyricCanvasDrawer.computeMainLineProgress(
             line = line,
             lineEndMs = endTimeMs,
             positionMs = positionMs,
             wordMode = useWordTiming && line.hasWordTiming,
         )
-        paint.textSize = subSize
+        paint.textSize = textSize
+        paint.isFakeBoldText = style.currentLineBold
         val subWidth = paint.measureText(secondaryText)
         val subOverflow = (subWidth - available).coerceAtLeast(0f)
         val subX = if (subOverflow <= 0f) {
@@ -452,40 +688,81 @@ class CompactLyricsView @JvmOverloads constructor(
         } else {
             paddingLeft - subOverflow * progress
         }
+        val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
 
-        val subLayer = if (subOverflow > 0f) {
+        val layer = if (subOverflow > 0f) {
             canvas.saveLayer(
-                paddingLeft.toFloat(), 0f,
-                (width - paddingRight).toFloat(), height.toFloat(), null,
+                paddingLeft.toFloat(),
+                0f,
+                (width - paddingRight).toFloat(),
+                height.toFloat(),
+                null,
             )
-        } else canvas.save()
+        } else {
+            canvas.save()
+        }
         canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
-        paint.color = style.normalColorArgb
-        canvas.drawText(secondaryText, subX, subBaseline, paint)
+        paint.color = withAlpha(style.normalColorArgb, alphaFactor)
+        canvas.drawText(secondaryText, subX, baseline, paint)
+
         if (progress > 0f && subWidth > 0f) {
             canvas.save()
-            canvas.clipRect(subX, topY + mainHeight, subX + subWidth * progress, height.toFloat())
-            paint.color = style.currentColorArgb
-            canvas.drawText(secondaryText, subX, subBaseline, paint)
+            canvas.clipRect(subX, 0f, subX + subWidth * progress, height.toFloat())
+            paint.color = withAlpha(style.currentColorArgb, alphaFactor)
+            canvas.drawText(secondaryText, subX, baseline, paint)
             canvas.restore()
         }
         if (subOverflow > 0f) {
             ensureFadeShader(available)
             maskPaint.shader = fadeShader
             canvas.drawRect(
-                paddingLeft.toFloat(), 0f,
-                (width - paddingRight).toFloat(), height.toFloat(), maskPaint,
+                paddingLeft.toFloat(),
+                0f,
+                (width - paddingRight).toFloat(),
+                height.toFloat(),
+                maskPaint,
             )
         }
-        canvas.restoreToCount(subLayer)
+        canvas.restoreToCount(layer)
+    }
+
+    private fun drawNextPreviewLine(
+        canvas: Canvas,
+        nextLine: LyricLine,
+        available: Float,
+        textSize: Float,
+        centerY: Float,
+        color: Int,
+    ) {
+        paint.textSize = textSize
+        paint.isFakeBoldText = false
+        val ellipsized = TextUtils.ellipsize(
+            nextLine.lineText,
+            paint,
+            available,
+            TextUtils.TruncateAt.END,
+        ).toString()
+        val textW = paint.measureText(ellipsized)
+        val x = paddingLeft + (available - textW) / 2f
+        val baseline = centerY - (paint.ascent() + paint.descent()) / 2f
+        canvas.save()
+        canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+        paint.color = color
+        canvas.drawText(ellipsized, x, baseline, paint)
+        canvas.restore()
     }
 
     private fun drawLine(
-        canvas: Canvas, line: LyricLine, text: String,
-        x: Float, baseline: Float, selected: Boolean,
+        canvas: Canvas,
+        line: LyricLine,
+        text: String,
+        x: Float,
+        baseline: Float,
+        selected: Boolean,
     ) {
         if (!selected || !useWordTiming || !style.wordScaleEnabled ||
-            !line.hasWordTiming || !animate || !ValueAnimator.areAnimatorsEnabled()) {
+            !line.hasWordTiming || !animate || !ValueAnimator.areAnimatorsEnabled()
+        ) {
             canvas.drawText(text, x, baseline, paint)
             return
         }
@@ -512,13 +789,37 @@ class CompactLyricsView @JvmOverloads constructor(
         if (fadeShader != null && fadeLeft == left && fadeRight == right) return
         val fade = dp(16f).coerceAtMost(available / 2f)
         fadeShader = LinearGradient(
-            left, 0f, right, 0f,
+            left,
+            0f,
+            right,
+            0f,
             intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
             floatArrayOf(0f, fade / available, 1f - fade / available, 1f),
             Shader.TileMode.CLAMP,
         )
         fadeLeft = left
         fadeRight = right
+    }
+
+    private data class RowMetrics(val row1CenterY: Float, val row2CenterY: Float)
+
+    private fun computeRowMetrics(primarySize: Float, secondarySize: Float): RowMetrics {
+        paint.textSize = primarySize
+        paint.isFakeBoldText = style.currentLineBold
+        val primaryH = paint.fontMetrics.run { descent - ascent }
+
+        paint.textSize = secondarySize
+        paint.isFakeBoldText = false
+        val secondaryH = paint.fontMetrics.run { descent - ascent }
+
+        val topHeadroom = dp(14f)
+        val rowGap = max(dp(8f), primarySize * 0.30f)
+        val totalContent = topHeadroom + primaryH + rowGap + secondaryH
+        val usable = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(totalContent)
+        val startTop = paddingTop + (usable - totalContent) * 0.5f + topHeadroom
+        val row1Center = startTop + primaryH * 0.5f
+        val row2Center = startTop + primaryH + rowGap + secondaryH * 0.5f
+        return RowMetrics(row1Center, row2Center)
     }
 
     private fun blendColor(from: Int, to: Int, fraction: Float): Int {
@@ -532,18 +833,28 @@ class CompactLyricsView @JvmOverloads constructor(
         )
     }
 
-    private fun withAlpha(color: Int, factor: Float): Int =
-        Color.argb((Color.alpha(color) * factor).roundToInt().coerceIn(0, 255),
-            Color.red(color), Color.green(color), Color.blue(color))
+    private fun withAlpha(color: Int, factor: Float): Int = Color.argb(
+        (Color.alpha(color) * factor).roundToInt().coerceIn(0, 255),
+        Color.red(color),
+        Color.green(color),
+        Color.blue(color),
+    )
 
-    private fun currentSize() = sp(style.textSizeSp +
-        if (style.currentLineEnlarged) style.currentLineEnlargedDxSp else 0)
+    private fun currentSize() = sp(
+        style.textSizeSp + if (style.currentLineEnlarged) style.currentLineEnlargedDxSp else 0,
+    )
+
+    private fun secondaryLineSize(primarySize: Float): Float =
+        (primarySize * 0.82f)
+            .coerceAtLeast(sp(12f))
+            .coerceAtMost((primarySize - sp(2f)).coerceAtLeast(sp(11f)))
+
     private fun dp(value: Float) = value * resources.displayMetrics.density
     private fun sp(value: Float) = value * resources.displayMetrics.scaledDensity
 
     private companion object {
         private const val POSITION_RESYNC_THRESHOLD_MS = 120L
-        private const val SPRING_OMEGA = 14.5f
-        private const val SPRING_ZETA = 0.88f
+        private const val TRANSITION_DURATION_MS = 420f
+        private const val MAX_TRANSITION_DELTA = 3
     }
 }

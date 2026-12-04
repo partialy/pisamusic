@@ -550,6 +550,7 @@ internal class PlayerLyricsController(
             style = LyricDisplayPrefs.readStyle(activity),
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
+            particleDisperseEnabled = LyricDisplayPrefs.isCoverLyricParticleEnabled(activity),
         )
     }
 
