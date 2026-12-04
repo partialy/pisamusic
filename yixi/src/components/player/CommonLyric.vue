@@ -29,8 +29,20 @@
                 @click="playbackCommands.seekSeconds(item.line.startTime / 1000)"
                 @keydown.enter.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)"
                 @keydown.space.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)">
+                <PlayerOutroLyricLine
+                  v-if="item.outroSpec"
+                  class="lyric-text effect-text"
+                  :spec="item.outroSpec"
+                  :active="currentIndex === item.index"
+                  :color="outroTextColor"
+                  :font="effectFont"
+                  :centered="lyricStore.setting.pureLyricMode"
+                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
+                  :layout-revision="layoutRevision"
+                  :reduced-motion="reducedMotion"
+                  @layout="realignCurrentLine()" />
                 <PlayerEffectLyricLine
-                  v-if="effectStyle"
+                  v-else-if="effectStyle"
                   class="lyric-text effect-text"
                   :line="item.line"
                   :end-time-ms="item.endTime"
@@ -105,9 +117,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import PlayerDefaultLyricLine from "./PlayerDefaultLyricLine.vue";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
+import PlayerOutroLyricLine from "./PlayerOutroLyricLine.vue";
 import PlayerSecondaryLyricLine from "./PlayerSecondaryLyricLine.vue";
 import PlayerLyricInterludeDots from "./PlayerLyricInterludeDots.vue";
 import { buildPlayerLyricInterludes } from "@/lyricStyles/playerLyricInterludes";
+import { buildLyricOutroLine, type LyricOutroSpec } from "@/lyricStyles/lyricOutroEffect";
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
 import { LyricScrollCascade } from "@/lyricStyles/lyricScrollSpring";
@@ -158,9 +172,51 @@ let anchorTimeMs = currentTimeMs.value;
 let anchorRafTimeMs = 0;
 let rafId: number | null = null;
 
+const outroTextColor = computed(() => {
+  const styleId = lyricStore.setting.style;
+  const styles = lyricStore.setting.styles;
+  switch (styleId) {
+    case "typewriter":
+      return styles.typewriter.textColor;
+    case "ink":
+      return styles.ink.highlightStartColor;
+    case "bounce":
+      return styles.bounce.sungColor;
+    case "spotlight":
+      return styles.spotlight.sungColor;
+    case "neon":
+      return styles.neon.colorMid;
+    case "ocean":
+      return styles.ocean.sungColor;
+    default:
+      return styles.default.highlightColor;
+  }
+});
+const outroSpec = computed<LyricOutroSpec | null>(() => {
+  const song = playerStore.currentSong;
+  const rawDuration = playerStore.duration || playerStore.player?.duration() || 0;
+  return buildLyricOutroLine({
+    enabled: lyricStore.setting.outroEffect !== false,
+    hasTimedEnds: lyricStore.preferredLyricSource === "word",
+    songDurationMs: secondsToMs(rawDuration),
+    songName: song?.name,
+    songArtist: song?.singer,
+    lines: lyricStore.preferredLyrics.map((line) => ({
+      startTimeMs: line.startTime,
+      endTimeMs: line.endTime,
+      text: getLyricLineText(line),
+      words: line.words.map((w) => ({
+        text: w.word,
+        startTimeMs: w.startTime,
+        endTimeMs: w.endTime,
+      })),
+    })),
+  });
+});
+
 const displayLyrics = computed(() => {
   const mode = lyricStore.effectiveSecondaryLyricMode;
-  return lyricStore.preferredLyrics.map((line, index) => {
+  const rows = lyricStore.preferredLyrics.map((line, index) => {
     const secondaryText =
       mode === "translation"
         ? line.translatedLyric?.trim() || ""
@@ -174,8 +230,26 @@ const displayLyrics = computed(() => {
       secondaryText,
       time: line.startTime / 1000,
       endTime: getLyricLineEndTime(lyricStore.preferredLyrics, index),
+      outroSpec: null as LyricOutroSpec | null,
     };
   });
+  if (outroSpec.value) {
+    const spec = outroSpec.value;
+    rows.push({
+      index: rows.length,
+      line: {
+        startTime: spec.startTimeMs,
+        endTime: spec.endTimeMs,
+        words: [{ startTime: spec.startTimeMs, endTime: spec.endTimeMs, word: spec.text }],
+      },
+      text: spec.text,
+      secondaryText: "",
+      time: spec.startTimeMs / 1000,
+      endTime: spec.endTimeMs,
+      outroSpec: spec,
+    });
+  }
+  return rows;
 });
 
 const interludes = computed(() => buildPlayerLyricInterludes(
@@ -185,10 +259,13 @@ const interludes = computed(() => buildPlayerLyricInterludes(
 const activeInterlude = computed(() => interludes.value.find(
   ({ startMs, endMs }) => currentTimeMs.value >= startMs && currentTimeMs.value < endMs,
 ));
-const currentIndex = computed(() => activeInterlude.value
-  ? -1
-  : findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value)
-);
+const currentIndex = computed(() => {
+  if (activeInterlude.value) return -1;
+  if (outroSpec.value && currentTimeMs.value >= outroSpec.value.startTimeMs) {
+    return lyricStore.preferredLyrics.length;
+  }
+  return findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value);
+});
 
 const frameLimiter = new FrameRateLimiter(lyricStore.setting.fps);
 const scrollCascade = new LyricScrollCascade();
