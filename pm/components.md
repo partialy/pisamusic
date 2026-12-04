@@ -269,3 +269,10 @@
 - `LyricMatchCardDeckView.kt` / `item_lyric_match_deck_card.xml` / `item_lyric_match_full_line.xml` / `item_lyric_match_status_card.xml`：iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动舞台（`bg_lyric_match_card.xml` 日夜实心主蓝淡渐变、封面+歌名+`ic_scale_max_24`/`ic_scale_min_24` 线性展开按钮+歌手+5 行歌词预览+`bg_lyric_match_frosted_button.xml` 无边框磨砂「使用此歌词」按钮，展开后禁用横滑并滚动查看带 `mm:ss` 时间戳的全部歌词）与底部指示点；加载/无结果/解析失败时展示居中单卡（`img_lyric_match_empty.webp` +「内容走丢了，看看其他源吧~」）。
 
 - 音质选择 `OptionPickerRows.kt` 的「仅下载」标签使用纯次级色文字，去锁图标；原禁用反馈不变。
+
+## 范式一清透羽化磨砂顶栏与淡蓝白氛围背景（2026-12-04）
+
+- `ui/widget/PmFeatheredGlassView.kt`：对齐 `UI_DESIGN_SPEC.md` §3.1 / §5.2 的通用范式一清透磨砂 + 底部边缘羽化渐隐组件，通过 `applyAppearanceFromPrefs()` 联动 `SettingsPrefs` 的「外观设置」4 态切换：磨砂开时 API 31+ `RenderNode` + `RenderEffect` 12dp 实时模糊采样兄弟 Backdrop 容器 + 75% `pm_glass_surface` 盖色（API 29–30 降级为 90%→86% 渐变）；磨砂关时释放 `RenderNode` 并改用纯色画布底；边缘羽化开时底部延伸 10–40dp（默认 16dp）平滑羽化至透明，关闭时底缘平整收口。通过 `glassProgress` 与 `activeSolidHeightPx` 支持跟手渐变及中途吸顶栏零接缝一体化扩张，全区域透传触摸事件，销毁时自动解绑监听并释放 `RenderNode`。
+- `ui/widget/PmTopAmbientBackdropView.kt`：对齐 `UI_DESIGN_SPEC.md` §2.2 的顶部淡蓝白氛围弥散渐变（270–300dp 高度，底层线性渐变 + 双椭圆径向柔光，自动适配日夜画布 `#FBFBFD` / `#111318`，尺寸变化时预构建 Shader 零帧分配）。
+- `activity/AppearanceSettingsActivity.kt`、`res/layout/item_sub_settings_stepper.xml`、`ui/settings/SubSettingsModels.kt`（新增 `SubSettingsItem.Stepper` 复用 `LyricSettingsStepper`）：设置首页「外观主题」下方新增「外观设置」（复用 `settings_ic_theme`），提供「磨砂玻璃」开关、「边缘羽化」开关与 10–40dp「羽化程度」数字步进输入器（边缘羽化关闭时禁用）。
+- 首个落地标杆：`activity_song_comments.xml`、`SongCommentsActivity.kt`、`SongCommentHeaderAdapter.kt`、`CommentHeaderScrollPolicy.kt`（底层 `backdropContainer` 叠 `PmTopAmbientBackdropView` + `RecyclerView`，中层 `PmFeatheredGlassView`，顶层透明 `commentTopChrome` + 无底线 `stickySortBar`，4dp–20dp 跟手磨砂淡入、吸顶无缝融合并将边缘羽化延续至排序栏底缘，返回页面 `onResume` 即时热生效外观设置）。
