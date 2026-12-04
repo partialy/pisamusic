@@ -5,7 +5,6 @@ import cn.partialy.pm.ui.message.PmMessage
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -168,7 +167,6 @@ class LocalMusicActivity : BaseDownloadActivity() {
                     }
                 }
             }
-            btnPlayAll.imageTintList = ColorStateList.valueOf(getColor(R.color.primary))
 
             search.setOnClickListener { toggleSearchBar() }
             localSearchCancelText.setOnClickListener { hideSearchBar() }
