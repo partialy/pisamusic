@@ -3,10 +3,10 @@ package cn.partialy.pm.ui.local.adapters
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import androidx.core.view.updateLayoutParams
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.local.LocalCoverLoader
@@ -17,6 +17,7 @@ import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.SongListPlaybackState
 import cn.partialy.pm.ui.widget.SongListPlaybackStateDelegate
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
+import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
 import cn.partialy.pm.utils.LocalLibraryTrack
 import kotlinx.coroutines.Job
 
@@ -25,7 +26,7 @@ internal data class LocalSongRow(val track: LocalLibraryTrack, val badges: Local
 internal class LocalMusicAdapter(
     private val covers: LocalCoverLoader,
     private val onSongClick: (SongInfo) -> Unit,
-    private val onMoreClick: (SongInfo) -> Unit,
+    private val onMoreClick: (View, SongInfo) -> Unit,
     private val onSongLongClick: (SongInfo) -> Unit,
 ) : ListAdapter<LocalSongRow, LocalMusicAdapter.ViewHolder>(Diff), SongListPlaybackStateTarget {
     private val playback = SongListPlaybackStateDelegate(
@@ -37,6 +38,10 @@ internal class LocalMusicAdapter(
         val binding = ItemSongListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val density = parent.resources.displayMetrics.density
         binding.root.updateLayoutParams { height = (60 * density + 0.5f).toInt() }
+        // 本地页面统一去系统水波纹，仅影响本 Adapter 承载的行，不影响其他复用 item_song_list 的页面。
+        binding.root.foreground = null
+        binding.root.background = null
+        binding.btnMore.background = null
         val coverSize = (46 * density + 0.5f).toInt()
         (binding.coverImageView.parent as View).updateLayoutParams {
             width = coverSize
@@ -56,15 +61,32 @@ internal class LocalMusicAdapter(
     inner class ViewHolder(private val binding: ItemSongListBinding) : RecyclerView.ViewHolder(binding.root) {
         private val binder = SongListItemBinder(binding)
         private var cover: Job? = null
+        private var rowBaseAlpha = 1f
+
+        init {
+            AnchoredPressHelper.attach(binding.root, pressedScale = 0.985f, pressedAlpha = 0.86f) { rowBaseAlpha }
+            AnchoredPressHelper.attach(binding.btnMore, pressedScale = 0.90f, pressedAlpha = 0.78f) {
+                if (binding.btnMore.isEnabled) 1f else 0.4f
+            }
+        }
 
         fun bind(row: LocalSongRow) {
             binder.bind(
                 song = row.track.song,
-                options = SongListItemOptions(showLove = false, showDownload = false,
-                    localPresentation = true, localBadges = row.badges),
+                options = SongListItemOptions(
+                    showLove = false,
+                    showDownload = false,
+                    localPresentation = true,
+                    localBadges = row.badges,
+                ),
                 playbackState = playback.state,
-                actions = SongListItemActions(onClick = onSongClick, onMoreClick = onMoreClick, onLongClick = onSongLongClick),
+                actions = SongListItemActions(
+                    onClick = onSongClick,
+                    onMoreAnchorClick = onMoreClick,
+                    onLongClick = onSongLongClick,
+                ),
             )
+            rowBaseAlpha = binding.root.alpha
             cover?.cancel()
             cover = covers.bind(binding.coverImageView, row.track.reference)
         }

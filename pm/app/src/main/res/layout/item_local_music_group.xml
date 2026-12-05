@@ -1,26 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:minHeight="60dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="10dp"
-    android:paddingVertical="5dp" android:background="?attr/selectableItemBackground">
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:paddingVertical="5dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="10dp">
 
     <com.google.android.material.imageview.ShapeableImageView
-        android:id="@+id/groupImage" android:layout_width="46dp" android:layout_height="46dp"
-        android:src="@drawable/default_music_cover" android:scaleType="centerCrop" android:importantForAccessibility="no"
+        android:id="@+id/groupImage"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/default_music_cover"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-        android:layout_marginHorizontal="10dp" android:orientation="vertical">
-        <TextView android:id="@+id/groupTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="15sp" android:textStyle="bold" android:textColor="?attr/colorOnSurface"
-            android:maxLines="1" android:ellipsize="end" />
-        <TextView android:id="@+id/groupSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:textSize="12sp" android:textColor="@color/text_secondary"
-            android:maxLines="1" android:ellipsize="middle" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/groupTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/groupSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="middle"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
-    <TextView android:id="@+id/groupTrackCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:textSize="12sp" android:textColor="@color/text_secondary" />
-    <ImageButton android:id="@+id/groupMore" android:layout_width="48dp" android:layout_height="48dp"
-        android:contentDescription="@string/local_music_folder_menu" android:src="@drawable/ic_more_vert_24"
-        android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/colorOnSurface" />
+
+    <TextView
+        android:id="@+id/groupTrackCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <ImageButton
+        android:id="@+id/groupMore"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/local_music_folder_menu"
+        android:src="@drawable/ic_more_vert_24"
+        app:tint="?attr/colorOnSurface" />
 </LinearLayout>

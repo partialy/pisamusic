@@ -6,132 +6,548 @@
     android:layout_height="match_parent"
     android:background="@color/pm_local_music_canvas">
 
-    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
-        android:layout_width="match_parent" android:layout_height="300dp" />
+    <!-- 主层：本地 / 云盘 Tab + 二级 Tab + Pager -->
+    <FrameLayout
+        android:id="@+id/mainLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_local_music_canvas">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical" android:focusableInTouchMode="true">
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="300dp" />
 
-        <View android:id="@+id/localMusicStatusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusableInTouchMode="true"
+            android:orientation="vertical">
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-            android:gravity="center_vertical" android:paddingHorizontal="8dp">
-            <ImageButton android:id="@+id/localBackButton" android:layout_width="48dp" android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/local_music_back"
-                android:src="@drawable/ic_back_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-            <LinearLayout android:id="@+id/primaryTabs" android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="1" android:gravity="center_vertical" />
-            <TextView android:id="@+id/detailTitle" android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textSize="19sp"
-                android:textStyle="bold" android:textColor="?attr/colorOnSurface" android:visibility="gone" />
-            <ImageButton android:id="@+id/localMoreButton" android:layout_width="48dp" android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/more"
-                android:src="@drawable/ic_more_vert_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-        </LinearLayout>
+            <View
+                android:id="@+id/localMusicStatusBarSpacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" />
 
-        <HorizontalScrollView android:id="@+id/subTabsScroll" android:layout_width="match_parent" android:layout_height="44dp"
-            android:fillViewport="false" android:scrollbars="none" android:overScrollMode="never">
-            <LinearLayout android:id="@+id/subTabs" android:layout_width="wrap_content" android:layout_height="match_parent"
-                android:gravity="center_vertical" android:paddingHorizontal="12dp" />
-        </HorizontalScrollView>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="8dp">
 
-        <LinearLayout android:id="@+id/groupInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="62dp" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingVertical="8dp"
-            android:visibility="gone">
-            <com.google.android.material.imageview.ShapeableImageView android:id="@+id/groupCover"
-                android:layout_width="46dp" android:layout_height="46dp" android:scaleType="centerCrop"
-                android:src="@drawable/default_music_cover" app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginStart="12dp" android:orientation="vertical">
-                <TextView android:id="@+id/groupPath" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:ellipsize="middle" android:maxLines="1" android:textSize="13sp" android:textColor="@color/text_secondary" />
-                <TextView android:id="@+id/groupCount" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp" android:textSize="12sp" android:textColor="@color/text_secondary" />
+                <ImageButton
+                    android:id="@+id/localBackButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_back"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_back_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <LinearLayout
+                    android:id="@+id/primaryTabs"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical" />
+
+                <ImageButton
+                    android:id="@+id/localMoreButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/more"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_more_vert_24"
+                    app:tint="?attr/colorOnSurface" />
             </LinearLayout>
-            <ImageButton android:id="@+id/groupRefresh" android:layout_width="48dp" android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/local_music_folder_refresh"
-                android:src="@drawable/ic_refresh_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-        </LinearLayout>
 
-        <LinearLayout android:id="@+id/cloudStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="70dp" android:gravity="center_vertical" android:paddingHorizontal="18dp" android:paddingVertical="8dp"
-            android:visibility="gone">
-            <TextView android:layout_width="52dp" android:layout_height="52dp" android:background="@drawable/bg_local_cloud_ring"
-                android:gravity="center" android:text="@string/local_music_cloud_percent_unknown" android:textSize="11sp"
-                android:importantForAccessibility="no" android:textStyle="bold" android:textColor="?attr/colorOnSurface" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginStart="13dp" android:orientation="vertical">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/local_music_cloud_count_unknown"
-                    android:textStyle="bold" android:textSize="15sp" android:textColor="?attr/colorOnSurface" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
-                    android:text="@string/local_music_cloud_quota_unknown" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            </LinearLayout>
-            <Button android:id="@+id/cloudUpload" android:layout_width="wrap_content" android:layout_height="36dp"
-                android:background="@drawable/bg_pm_local_music_gradient_pill" app:backgroundTint="@null"
-                android:enabled="false" android:alpha="0.52" android:minWidth="70dp" android:text="@string/local_music_cloud_upload"
-                android:textColor="@android:color/white" android:textSize="13sp" android:textAllCaps="false" />
-        </LinearLayout>
+            <HorizontalScrollView
+                android:id="@+id/subTabsScroll"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:fillViewport="false"
+                android:overScrollMode="never"
+                android:scrollbars="none">
 
-        <LinearLayout android:id="@+id/localTools" android:layout_width="match_parent" android:layout_height="50dp"
-            android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="10dp">
+                <LinearLayout
+                    android:id="@+id/subTabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp" />
+            </HorizontalScrollView>
 
-            <LinearLayout android:id="@+id/playAllArea" android:layout_width="wrap_content" android:layout_height="match_parent"
-                android:background="?attr/selectableItemBackground" android:gravity="center_vertical"
-                android:focusable="true" android:clickable="true" android:contentDescription="@string/play_all">
-                <ImageButton style="@style/Widget.Pm.GradientPlayAction" android:importantForAccessibility="no"
-                    android:clickable="false" android:focusable="false" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
-                    android:text="@string/play_all" android:textColor="?attr/colorOnSurface" android:textSize="15sp" android:textStyle="bold" />
-            </LinearLayout>
-            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-            <ImageButton android:id="@+id/search" android:layout_width="46dp" android:layout_height="46dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/search"
-                android:src="@drawable/ic_search_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-            <ImageButton android:id="@+id/localSort" android:layout_width="46dp" android:layout_height="46dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/local_music_sort"
-                android:src="@drawable/ic_sort_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-            <ImageButton android:id="@+id/localBatch" android:layout_width="46dp" android:layout_height="46dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/local_music_batch"
-                android:src="@drawable/ic_list_check_24" android:scaleType="centerInside" android:padding="10dp" app:tint="?attr/colorOnSurface"  />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/localSearchBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingBottom="8dp" android:visibility="gone">
-            <EditText android:id="@+id/localSearchInput" android:layout_width="0dp" android:layout_height="40dp"
-                android:layout_weight="1" android:background="@drawable/bg_listen_together_create_card"
-                android:hint="@string/local_music_search_hint" android:inputType="text" android:imeOptions="actionDone"
-                android:paddingHorizontal="12dp" android:singleLine="true" android:saveEnabled="false" android:textSize="14sp"
-                android:textColor="?attr/colorOnSurface" android:textColorHint="@color/account_login_text_hint" />
-            <TextView android:id="@+id/localSearchCancelText" android:layout_width="wrap_content" android:layout_height="48dp"
-                android:layout_marginStart="8dp" android:background="?attr/selectableItemBackground" android:gravity="center"
-                android:paddingHorizontal="8dp" android:text="@string/cancel" android:textSize="14sp" android:textColor="@color/blue_selected" />
-        </LinearLayout>
-
-        <FrameLayout android:id="@+id/localContent" android:layout_width="match_parent"
-            android:layout_height="0dp" android:layout_weight="1">
-            <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView android:id="@+id/localSongs"
-                android:layout_width="match_parent" android:layout_height="match_parent"
-                android:clipToPadding="false" android:paddingBottom="12dp" android:overScrollMode="never" />
-
-            <LinearLayout android:id="@+id/localEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_gravity="center" android:paddingHorizontal="24dp" android:orientation="vertical" android:gravity="center"
+            <LinearLayout
+                android:id="@+id/cloudStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="70dp"
+                android:paddingHorizontal="18dp"
+                android:paddingVertical="8dp"
                 android:visibility="gone">
-                <cn.partialy.pm.ui.widget.PmStateIllustrationView
-                    android:id="@+id/emptyIllustration"
-                    android:layout_width="@dimen/pm_state_illustration_size"
-                    android:layout_height="@dimen/pm_state_illustration_size"
-                    app:pmStateKind="listEmpty" />
-                <TextView android:id="@+id/emptyTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp" android:gravity="center" android:textColor="?attr/colorOnSurface"
-                    android:textSize="16sp" android:textStyle="bold" />
-                <TextView android:id="@+id/emptyHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:layout_marginTop="4dp" android:text="@string/local_music_empty_hint"
-                    android:textColor="@color/text_secondary" android:textSize="13sp" android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_local_cloud_ring"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:text="@string/local_music_cloud_percent_unknown"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="13dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/local_music_cloud_count_unknown"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/local_music_cloud_quota_unknown"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/cloudUpload"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:alpha="0.52"
+                    android:background="@drawable/bg_pm_local_music_gradient_pill"
+                    android:enabled="false"
+                    android:minWidth="70dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/local_music_cloud_upload"
+                    android:textAllCaps="false"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    app:backgroundTint="@null" />
             </LinearLayout>
-            <ProgressBar android:id="@+id/libraryLoading" android:layout_width="32dp" android:layout_height="32dp"
-                android:layout_gravity="center" android:visibility="gone" />
-        </FrameLayout>
-    </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/localTools"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp">
+
+                <LinearLayout
+                    android:id="@+id/playAllArea"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:contentDescription="@string/play_all"
+                    android:focusable="true"
+                    android:gravity="center_vertical">
+
+                    <ImageButton
+                        style="@style/Widget.Pm.GradientPlayAction"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:foreground="@null"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/play_all"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/search"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/search"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <ImageButton
+                    android:id="@+id/localSort"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_sort"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_sort_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <ImageButton
+                    android:id="@+id/localBatch"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_batch"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_list_check_24"
+                    app:tint="?attr/colorOnSurface" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/localSearchBarLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/localSearchInput"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_listen_together_create_card"
+                    android:hint="@string/local_music_search_hint"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:paddingHorizontal="12dp"
+                    android:saveEnabled="false"
+                    android:singleLine="true"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="@color/account_login_text_hint"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/localSearchCancelText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/cancel"
+                    android:textColor="@color/blue_selected"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/localContent"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 二级子页层：歌手 / 专辑 / 文件夹详情（同 Activity 右推入 / 右滑出，MiniPlayer 保持固定） -->
+    <FrameLayout
+        android:id="@+id/detailLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_local_music_canvas"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="300dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusableInTouchMode="true"
+            android:orientation="vertical">
+
+            <View
+                android:id="@+id/detailStatusBarSpacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="8dp">
+
+                <ImageButton
+                    android:id="@+id/detailBackButton"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_back"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_back_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <TextView
+                    android:id="@+id/detailTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingEnd="12dp"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/groupInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="62dp"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp"
+                android:visibility="gone">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/groupCover"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/default_music_cover"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/groupPath"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="middle"
+                        android:maxLines="1"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/groupCount"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/groupRefresh"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_folder_refresh"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_refresh_24"
+                    app:tint="?attr/colorOnSurface" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detailTools"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp">
+
+                <LinearLayout
+                    android:id="@+id/detailPlayAllArea"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:contentDescription="@string/play_all"
+                    android:focusable="true"
+                    android:gravity="center_vertical">
+
+                    <ImageButton
+                        style="@style/Widget.Pm.GradientPlayAction"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:foreground="@null"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/play_all"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/detailSearch"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/search"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <ImageButton
+                    android:id="@+id/detailSort"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_sort"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_sort_24"
+                    app:tint="?attr/colorOnSurface" />
+
+                <ImageButton
+                    android:id="@+id/detailBatch"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/local_music_batch"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_list_check_24"
+                    app:tint="?attr/colorOnSurface" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detailSearchBarLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/detailSearchInput"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_listen_together_create_card"
+                    android:hint="@string/local_music_search_hint"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:paddingHorizontal="12dp"
+                    android:saveEnabled="false"
+                    android:singleLine="true"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="@color/account_login_text_hint"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/detailSearchCancelText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/cancel"
+                    android:textColor="@color/blue_selected"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/detailContent"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
+                    android:id="@+id/localSongs"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:paddingBottom="12dp" />
+
+                <LinearLayout
+                    android:id="@+id/localEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="24dp"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                        android:id="@+id/emptyIllustration"
+                        android:layout_width="@dimen/pm_state_illustration_size"
+                        android:layout_height="@dimen/pm_state_illustration_size"
+                        app:pmStateKind="listEmpty" />
+
+                    <TextView
+                        android:id="@+id/emptyTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/emptyHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:text="@string/local_music_empty_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/libraryLoading"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
 
     <FrameLayout
         android:id="@+id/miniPlayerHost"

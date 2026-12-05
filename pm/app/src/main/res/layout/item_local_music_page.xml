@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent"
+            android:layout_height="match_parent">
+            <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView android:id="@+id/localSongs"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:clipToPadding="false" android:paddingBottom="12dp" android:overScrollMode="never" />
+
+            <LinearLayout android:id="@+id/localEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:paddingHorizontal="24dp" android:orientation="vertical" android:gravity="center"
+                android:visibility="gone">
+                <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                    android:id="@+id/emptyIllustration"
+                    android:layout_width="@dimen/pm_state_illustration_size"
+                    android:layout_height="@dimen/pm_state_illustration_size"
+                    app:pmStateKind="listEmpty" />
+                <TextView android:id="@+id/emptyTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" android:gravity="center" android:textColor="?attr/colorOnSurface"
+                    android:textSize="16sp" android:textStyle="bold" />
+                <TextView android:id="@+id/emptyHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:layout_marginTop="4dp" android:text="@string/local_music_empty_hint"
+                    android:textColor="@color/text_secondary" android:textSize="13sp" android:visibility="gone" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/libraryLoading" android:layout_width="32dp" android:layout_height="32dp"
+                android:layout_gravity="center" android:visibility="gone" />
+        </FrameLayout>

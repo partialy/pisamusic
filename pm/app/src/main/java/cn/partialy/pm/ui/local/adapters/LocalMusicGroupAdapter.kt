@@ -11,6 +11,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemLocalMusicGroupBinding
 import cn.partialy.pm.ui.local.LocalCoverLoader
 import cn.partialy.pm.ui.local.viewModels.LocalMusicGroup
+import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
 import kotlinx.coroutines.Job
 
 internal data class LocalGroupRow(
@@ -35,6 +36,13 @@ internal class LocalMusicGroupAdapter(
     inner class Holder(private val binding: ItemLocalMusicGroupBinding) : RecyclerView.ViewHolder(binding.root) {
         private var cover: Job? = null
 
+        init {
+            AnchoredPressHelper.attach(binding.root, pressedScale = 0.985f, pressedAlpha = 0.86f)
+            AnchoredPressHelper.attach(binding.groupMore, pressedScale = 0.90f, pressedAlpha = 0.78f) {
+                if (binding.groupMore.isEnabled) 1f else 0.4f
+            }
+        }
+
         fun bind(row: LocalGroupRow) = with(binding) {
             val group = row.group
             groupTitle.text = row.displayTitle
@@ -44,6 +52,7 @@ internal class LocalMusicGroupAdapter(
                 else root.context.getString(R.string.local_music_group_count, group.tracks.size)
             groupMore.isVisible = row.folder && group.folders.isNotEmpty()
             groupMore.isEnabled = !row.refreshing
+            groupMore.alpha = if (groupMore.isEnabled) 1f else 0.4f
             groupMore.setOnClickListener { onMenu(it, group) }
             root.setOnClickListener { onOpen(group) }
             cover?.cancel()

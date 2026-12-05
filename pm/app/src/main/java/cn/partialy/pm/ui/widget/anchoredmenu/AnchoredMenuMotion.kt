@@ -132,6 +132,8 @@ internal class Spring1D(
  */
 internal class AnchoredPressHelper private constructor(
     private val targetView: View,
+    private val pressedScale: Float,
+    private val pressedAlpha: Float,
     private val baseAlphaProvider: () -> Float,
 ) {
     private val reduceMotion = AnchoredMenuMotion.isReduceMotionEnabled(targetView.context)
@@ -144,11 +146,11 @@ internal class AnchoredPressHelper private constructor(
         threshold = 0.001f,
         onUpdate = { p ->
             // p = 0 表示正常态，p = 1 表示完全按下态
-            val scale = 1f - 0.03f * p
+            val scale = 1f - (1f - pressedScale) * p
             targetView.scaleX = scale
             targetView.scaleY = scale
             val baseAlpha = baseAlphaProvider()
-            targetView.alpha = baseAlpha * (1f - 0.15f * p)
+            targetView.alpha = baseAlpha * (1f - (1f - pressedAlpha) * p)
         },
     )
 
@@ -192,7 +194,7 @@ internal class AnchoredPressHelper private constructor(
             spring.stop()
             targetView.scaleX = 1f
             targetView.scaleY = 1f
-            targetView.alpha = baseAlphaProvider() * (if (down) 0.85f else 1f)
+            targetView.alpha = baseAlphaProvider() * (if (down) pressedAlpha else 1f)
             return
         }
         if (down) {
@@ -205,8 +207,10 @@ internal class AnchoredPressHelper private constructor(
     companion object {
         fun attach(
             view: View,
+            pressedScale: Float = 0.97f,
+            pressedAlpha: Float = 0.85f,
             baseAlphaProvider: () -> Float = { 1f },
-        ): AnchoredPressHelper = AnchoredPressHelper(view, baseAlphaProvider)
+        ): AnchoredPressHelper = AnchoredPressHelper(view, pressedScale, pressedAlpha, baseAlphaProvider)
     }
 }
 
