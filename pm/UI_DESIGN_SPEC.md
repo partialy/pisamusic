@@ -238,11 +238,12 @@
    - **API 31+（Android 12+）**：后向实时采样层（`RenderNode` + `RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)`，`blurRadius ≈ 12dp`）叠加中性 `75%` 半透明底色（浅色 `#BFFFFFFF` / 深色 `#BF111318`），**向下多延伸当前配置的羽化高度（默认 `16dp`，支持 `10–40dp`）并通过 `LinearGradient` Alpha 遮罩（`#FF → #00`）羽化收尾**，不画硬底边与颗粒噪点；中途吸顶融合时由顶栏与吸顶块共享同一模糊区域，羽化仅落在最底缘。
    - **API 26–30 降级**：使用垂直渐变遮罩（顶部 `90%` 画布同色 → 顶栏下缘 `86%` → 向下延伸羽化高度渐隐至 `0%`），同样实现无硬边柔和过渡。
    - **禁止使用 `elevation` 强生硬黑线**分隔顶栏与二级栏。
-3. **外观设置三项强制联动（所有后续适配页面必接）**：
-   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 3 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
-     1. **磨砂玻璃**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
-     2. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘与范式二滚动列表顶部衔接处；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、底缘/顶缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
-     3. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
+3. **外观设置四项强制联动（所有后续适配页面必接）**：
+   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 4 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
+     1. **布局模式**（`SettingsPrefs.getLayoutMode` / `SettingsPrefs.LayoutMode`，枚举：`Classic` 经典、`Refreshed` 焕新，默认 `Refreshed` 焕新）：所有既有页面的焕新改造均**必须保留原经典实现**、**新建独立焕新实现**（禁止在单一布局或类内用大量条件分支混写两套 UI），由宿主入口按当前 `LayoutMode` 动态路由并在 `onResume()` 检测变更后即时热切换（免重启）。经典版保持原有视觉与交互零回归，焕新版严格按本规范落地。
+     2. **磨砂玻璃**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
+     3. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘与范式二滚动列表顶部衔接处；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、底缘/顶缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
+     4. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
 4. **单层 16dp 渐变入口**：
    - 直接使用 `LinearLayout` / `ConstraintLayout` + XML `<shape>`（`gradient angle="315"` + `corners radius="16dp"` + `stroke width="1dp"`），**禁止外包 `CardView` 叠白底**，减少 GPU Overdraw。
 5. **高刷 Canvas 动画限帧**（播放页星球进度条、歌词动效等）：
@@ -295,7 +296,7 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 - [ ] **淡蓝白顶底**：顶部铺设通透淡蓝白氛围渐变，与画布自然融合无硬边。
 - [ ] **顶栏范式选型正确**：纯单行顶栏/中途吸顶页走范式一（悬浮清透磨砂 + 底部羽化渐隐）；含常驻筛选/分类/锚点/预览条页走范式二（顶部整体固定不磨砂 + 下方列表独立滚动）。
 - [ ] **滚动边界无硬线**：范式一顶部磨砂向下延伸羽化（默认 `16dp`，中途吸顶融合时中间零缝隙，羽化延续至最底缘）；范式二顶部不加底部分割线，列表滚离顶部（`> 4dp`）仅呈现顶部羽化渐隐。
-- [ ] **外观设置三项联动（Android 原生必接）**：已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
+- [ ] **外观设置四项联动（Android 原生必接）**：既有页面改造已保留经典版并独立新建焕新版、按 `SettingsPrefs.getLayoutMode` 路由支持热切换；且已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
 - [ ] **16px 单层入口**：功能入口统一 `16dp` 圆角与对应语义渐变，2/3 列横排卡内部采用「左图标 + 右上下文字（上粗下细次要色）」。
 - [ ] **顶栏布局对称**：主 Tab 页左标题/Tab + 右搜索与三条杠；二级页左返回与标题 + 右单操作。
 - [ ] **搜索按需动画**：页内搜索区默认折叠，点击放大镜平滑下拉展开与收回，不常驻占高。
