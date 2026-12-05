@@ -174,11 +174,12 @@ class LocalSongStore @Inject constructor(
     ): List<LocalSongScanCandidate> {
         val coroutine = currentCoroutineContext()
         val existing = buildIdentityIndex()
-        return queryMediaStoreRows(checkpoint = { coroutine.ensureActive() }) { count ->
-            onProgress(LocalMusicScanProgress(null, count))
-        }
+        return queryMediaStoreRows(
+            checkpoint = { coroutine.ensureActive() },
+            filterShortSongs = filterShortSongs,
+            onProgress = onProgress,
+        )
             .asSequence()
-            .filter { row -> shouldKeepByDuration(row.duration, filterShortSongs) }
             .map { row ->
                 coroutine.ensureActive()
                 val candidate = row.toScanCandidate()
@@ -473,6 +474,10 @@ class LocalSongStore @Inject constructor(
             .distinctBy { it.playIdentity() }
             .map { it.toSongInfo() }
 
+    /** 轻量统计本地已入库且未删除的唯一曲目数，不触发磁盘标签读取。 */
+    fun countActiveSongs(): Int =
+        queryRows(includeDeleted = false, refreshTags = false).size
+
     fun queryRows(includeDeleted: Boolean = false, refreshTags: Boolean = true): List<LocalMusicMediaRow> {
         val where = if (includeDeleted) null else "is_deleted = 0"
         val db = helper.readableDatabase
@@ -569,7 +574,8 @@ class LocalSongStore @Inject constructor(
 
     private fun queryMediaStoreRows(
         checkpoint: () -> Unit = {},
-        onProgress: (Int) -> Unit = {},
+        filterShortSongs: Boolean = false,
+        onProgress: (LocalMusicScanProgress) -> Unit = {},
     ): List<MediaStoreRow> {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -583,6 +589,9 @@ class LocalSongStore @Inject constructor(
             MediaStore.Audio.Media.DISPLAY_NAME,
         )
         val rows = mutableListOf<MediaStoreRow>()
+        var found = 0
+        var matchedLyrics = 0
+        var filteredShort = 0
         checkNotNull(context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
@@ -608,12 +617,16 @@ class LocalSongStore @Inject constructor(
                 val path = cursor.getString(dataCol).orEmpty()
                 val mimeType = cursor.getString(mimeCol).orEmpty()
                 val metadata = readMetadata(contentUri, path, displayName)
+                val duration = cursor.getNullableLong(durationCol) ?: metadata.durationMs
+                val filtered = filterShortSongs && !shouldKeepByDuration(duration, true)
                 val probeRef = contentUri.ifBlank { path }
-                val audioGrade = if (probeRef.isNotBlank()) {
+                val audioGrade = if (!filtered && probeRef.isNotBlank()) {
                     LocalTrackMetadata.probeGrade(context, probeRef, mimeType).grade?.name.orEmpty()
                 } else ""
-                val foundLyric = metadata.hasEmbeddedLyrics ||
-                    hasMediaStoreSiblingLyrics(contentUri, path, displayName, fileDirCache)
+                val foundLyric = !filtered && (
+                    metadata.hasEmbeddedLyrics ||
+                        hasMediaStoreSiblingLyrics(contentUri, path, displayName, fileDirCache)
+                    )
                 rows.add(
                     MediaStoreRow(
                         mediaId = mediaId,
@@ -624,15 +637,23 @@ class LocalSongStore @Inject constructor(
                         },
                         artist = metadata.artist ?: cursor.getString(artistCol).orEmpty(),
                         album = metadata.album ?: cursor.getString(albumCol),
-                        duration = cursor.getNullableLong(durationCol) ?: metadata.durationMs,
+                        duration = duration,
                         size = cursor.getNullableLong(sizeCol),
                         mimeType = mimeType,
                         displayName = displayName,
                         audioGrade = audioGrade,
-                        hasLyrics = if (foundLyric) 1 else 0,
+                        hasLyrics = if (filtered) -1 else if (foundLyric) 1 else 0,
+                        filteredOut = filtered,
                     ),
                 )
-                onProgress(rows.size)
+                if (filtered) {
+                    filteredShort++
+                } else {
+                    found++
+                    if (foundLyric) matchedLyrics++
+                }
+                val parentPath = path.takeIf(String::isNotBlank)?.let { File(it).parent }
+                onProgress(LocalMusicScanProgress(parentPath, found, matchedLyrics, filteredShort))
             }
         }
         return rows
@@ -892,6 +913,7 @@ class LocalSongStore @Inject constructor(
             album = album,
             physicalKey = DownloadReadAccess.physicalKey(context, contentUri)
                 ?: filePath.takeIf(String::isNotBlank)?.let { DownloadReadAccess.physicalKey(context, it) },
+            filteredOut = filteredOut,
             audioGrade = audioGrade,
             hasLyrics = hasLyrics,
         )
@@ -928,6 +950,7 @@ class LocalSongStore @Inject constructor(
         val displayName: String,
         val audioGrade: String = "",
         val hasLyrics: Int = -1,
+        val filteredOut: Boolean = false,
     )
 
     private data class ImportedSongMetadata(

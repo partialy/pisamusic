@@ -39,7 +39,12 @@ internal object LocalMusicTreeAccess {
 
 internal class LocalMusicTreeLimitException : IllegalStateException()
 
-data class LocalMusicScanProgress(val folder: String?, val found: Int)
+data class LocalMusicScanProgress(
+    val folder: String?,
+    val found: Int,
+    val matchedLyrics: Int = 0,
+    val filteredShort: Int = 0,
+)
 
 internal class LocalMusicTreeScanner(private val context: Context) {
     private val resolver get() = context.contentResolver
@@ -59,6 +64,8 @@ internal class LocalMusicTreeScanner(private val context: Context) {
         val candidates = mutableListOf<LocalSongScanCandidate>()
         var files = 0
         var found = 0
+        var matchedLyrics = 0
+        var filteredShort = 0
         while (pending.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val parent = pending.removeFirst()
@@ -127,7 +134,13 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                     isExisting = false, album = audio.album, folder = parent, physicalKey = inode,
                     filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics,
                 ))
-                if (!filtered) onProgress(LocalMusicScanProgress(parent.path, ++found))
+                if (filtered) {
+                    filteredShort++
+                } else {
+                    found++
+                    if (hasLyrics == 1) matchedLyrics++
+                }
+                onProgress(LocalMusicScanProgress(parent.path, found, matchedLyrics, filteredShort))
             }
         }
         currentCoroutineContext().ensureActive()
