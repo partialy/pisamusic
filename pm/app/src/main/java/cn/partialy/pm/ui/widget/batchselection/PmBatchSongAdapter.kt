@@ -84,7 +84,7 @@ internal class PmBatchSongAdapter(
         fun bindSelectionOnly(item: PmBatchSongItem) = with(binding) {
             val disabled = !item.enabled
             val checked = item.selected && !disabled
-            val showDisabledCheck = disabled && !item.trailingBadgeText.isNullOrBlank()
+            val showDisabledCheck = disabled && (item.selected || !item.trailingBadgeText.isNullOrBlank())
             PmBatchSelectionController.bindCheckboxVisual(
                 box = checkboxBox,
                 tick = checkboxTick,

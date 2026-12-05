@@ -1,40 +1,42 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.addCallback
-import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityThirdPartyPlaylistImportBinding
+import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.ThirdPartyCandidateSnapshot
 import cn.partialy.pm.network.cookie.ThirdPartyPlaylistCandidate
 import cn.partialy.pm.network.cookie.ThirdPartyPlaylistImportRepository
 import cn.partialy.pm.network.cookie.ThirdPartyPullOutcome
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
-import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.mine.ThirdPartyPlaylistImportAdapter
-import cn.partialy.pm.ui.mine.ThirdPartyPlaylistImportRules
+import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import cn.partialy.pm.ui.mine.PlaylistSourceFilterPopup
+import cn.partialy.pm.ui.mine.ThirdPartyPlaylistImportRules
 import cn.partialy.pm.ui.mine.ThirdPartySourceFilter
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.batchselection.PmBatchDirectActionStyle
+import cn.partialy.pm.ui.widget.batchselection.PmBatchPlaylistAdapter
+import cn.partialy.pm.ui.widget.batchselection.PmBatchPlaylistItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionConfig
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionController
+import cn.partialy.pm.ui.widget.batchselection.PmBatchStatusStripState
+import cn.partialy.pm.ui.widget.batchselection.PmBatchThirdActionMode
+import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -51,8 +53,9 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
-    private lateinit var binding: ActivityThirdPartyPlaylistImportBinding
-    private lateinit var adapter: ThirdPartyPlaylistImportAdapter
+    private lateinit var binding: LayoutPmBatchSelectionBinding
+    private lateinit var batchController: PmBatchSelectionController
+    private lateinit var adapter: PmBatchPlaylistAdapter
 
     private var candidateItems: List<ThirdPartyPlaylistCandidate> = emptyList()
     private var filteredItems: List<ThirdPartyPlaylistCandidate> = emptyList()
@@ -68,15 +71,29 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     private var sourcePopup: PmAnchoredPopupHandle? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityThirdPartyPlaylistImportBinding.inflate(layoutInflater)
+        binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
-        val isNight =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        applyInsets()
+        batchController = PmBatchSelectionController(
+            binding = binding,
+            config = PmBatchSelectionConfig(
+                title = getString(R.string.third_party_import_title),
+                searchHint = getString(R.string.third_party_import_search_hint),
+                showHeaderRefresh = true,
+                showSourceFilter = true,
+                thirdActionMode = PmBatchThirdActionMode.DirectAction(
+                    iconRes = R.drawable.ic_download_24,
+                    baseLabel = getString(R.string.pm_batch_action_import),
+                    countLabelFormatRes = R.string.pm_batch_action_import_count,
+                    style = PmBatchDirectActionStyle.PRIMARY,
+                ),
+            ),
+        )
+        binding.headerActionButton.contentDescription = getString(R.string.third_party_import_refresh_cd)
+        batchController.attachSystemBars(this)
+        batchController.setBackListener { finish() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
 
         if (savedInstanceState != null) {
             savedInstanceState.getString(STATE_SOURCE_FILTER)?.let { name ->
@@ -87,112 +104,93 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
                 selectedKeys.addAll(restored)
             }
         }
+        batchController.setSearchTextSilently(savedInstanceState?.getString(STATE_QUERY).orEmpty())
 
-        setupHeader()
-        setupFilterBar(savedInstanceState?.getString(STATE_QUERY).orEmpty())
         setupList()
-        setupActions()
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        setupInteractions()
+        render()
 
         observeCollectedPlaylists()
         loadInitialSnapshot()
     }
 
+    override fun onResume() {
+        super.onResume()
+        batchController.onResume()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SOURCE_FILTER, activeSourceFilter.name)
-        outState.putString(STATE_QUERY, binding.searchInput.text?.toString().orEmpty())
+        outState.putString(STATE_QUERY, batchController.currentQuery())
         outState.putStringArrayList(STATE_SELECTED_KEYS, ArrayList(selectedKeys))
     }
 
     override fun onDestroy() {
+        filterJob?.cancel()
+        pullJob?.cancel()
         sourcePopup?.dismissImmediate()
         sourcePopup = null
+        batchController.dispose()
         super.onDestroy()
     }
 
-    private fun applyInsets() {
-        binding.root.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
-                height = insets.top
-            }
-            binding.actionSurface.setPadding(0, 0, 0, insets.bottom)
-        }
-    }
-
-    private fun setupHeader() {
-        binding.backButton.setOnClickListener { finishAnimated() }
-        binding.refreshButton.setOnClickListener {
-            if (!busy()) {
-                triggerRefresh(targetSources = importRepository.loggedInSources(), autoTriggered = false)
-            }
-        }
-        binding.statusRow.setOnClickListener {
-            if (!busy()) {
-                triggerRefresh(targetSources = importRepository.loggedInSources(), autoTriggered = false)
-            }
-        }
-    }
-
-    private fun setupFilterBar(initialQuery: String) {
-        if (initialQuery.isNotEmpty()) {
-            binding.searchInput.setText(initialQuery)
-        }
-        binding.clearSearchButton.isVisible = !binding.searchInput.text.isNullOrEmpty()
-        binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
-        binding.searchInput.doAfterTextChanged { editable ->
-            binding.clearSearchButton.isVisible = !editable.isNullOrEmpty()
-            scheduleFilter()
-        }
-        updateSourcePillLabel()
-        binding.sourceFilterCard.setOnClickListener {
-            if (!busy()) showSourceFilterPopup()
-        }
-    }
-
     private fun setupList() {
-        adapter = ThirdPartyPlaylistImportAdapter { candidate ->
-            if (busy()) return@ThirdPartyPlaylistImportAdapter
-            val key = candidate.key()
-            if (key in importedKeys) return@ThirdPartyPlaylistImportAdapter
+        adapter = PmBatchPlaylistAdapter { item ->
+            if (busy()) return@PmBatchPlaylistAdapter
+            val key = item.stableKey
+            if (key in importedKeys) return@PmBatchPlaylistAdapter
             if (!selectedKeys.add(key)) {
                 selectedKeys.remove(key)
             }
             render()
         }
-        binding.playlistRecyclerView.apply {
+        binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@ThirdPartyPlaylistImportActivity)
             adapter = this@ThirdPartyPlaylistImportActivity.adapter
             itemAnimator = null
         }
     }
 
-    private fun setupActions() {
-        binding.allAction.setOnClickListener {
-            if (busy()) return@setOnClickListener
-            val next = ThirdPartyPlaylistImportRules.selectAllImportable(
-                filtered = filteredItems,
-                importedKeys = importedKeys,
-                currentSelected = selectedKeys,
-            )
-            selectedKeys.clear()
-            selectedKeys.addAll(next)
-            render()
+    private fun setupInteractions() {
+        val triggerManualRefresh = {
+            if (!busy()) {
+                triggerRefresh(targetSources = importRepository.loggedInSources(), autoTriggered = false)
+            }
         }
-        binding.invertAction.setOnClickListener {
-            if (busy()) return@setOnClickListener
-            val next = ThirdPartyPlaylistImportRules.invertImportable(
-                filtered = filteredItems,
-                importedKeys = importedKeys,
-                currentSelected = selectedKeys,
-            )
-            selectedKeys.clear()
-            selectedKeys.addAll(next)
-            render()
+        batchController.setHeaderActionListener(triggerManualRefresh)
+        batchController.setStatusStripClickListener(triggerManualRefresh)
+        batchController.setSourceFilterListener {
+            if (!busy()) showSourceFilterPopup()
         }
-        binding.importAction.setOnClickListener {
-            importSelectedCandidates()
+        batchController.bindSearch(scope = lifecycleScope, debounceMs = FILTER_DEBOUNCE_MS) {
+            runFilter()
         }
+        batchController.setBottomActionListeners(
+            onSelectAll = {
+                if (busy()) return@setBottomActionListeners
+                val next = ThirdPartyPlaylistImportRules.selectAllImportable(
+                    filtered = filteredItems,
+                    importedKeys = importedKeys,
+                    currentSelected = selectedKeys,
+                )
+                selectedKeys.clear()
+                selectedKeys.addAll(next)
+                render()
+            },
+            onInvert = {
+                if (busy()) return@setBottomActionListeners
+                val next = ThirdPartyPlaylistImportRules.invertImportable(
+                    filtered = filteredItems,
+                    importedKeys = importedKeys,
+                    currentSelected = selectedKeys,
+                )
+                selectedKeys.clear()
+                selectedKeys.addAll(next)
+                render()
+            },
+            onThirdAction = { importSelectedCandidates() },
+        )
     }
 
     private fun observeCollectedPlaylists() {
@@ -251,7 +249,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
         filteredItems = ThirdPartyPlaylistImportRules.filterCandidates(
             items = candidateItems,
             sourceFilter = activeSourceFilter,
-            query = binding.searchInput.text?.toString().orEmpty(),
+            query = batchController.currentQuery(),
         )
         render()
     }
@@ -351,13 +349,12 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
         }
     }
 
-    private fun scheduleFilter() {
+    private fun runFilter() {
         filterJob?.cancel()
         val snapshot = candidateItems
         val sourceFilter = activeSourceFilter
-        val query = binding.searchInput.text?.toString().orEmpty()
+        val query = batchController.currentQuery()
         filterJob = lifecycleScope.launch {
-            delay(FILTER_DEBOUNCE_MS)
             filteredItems = withContext(Dispatchers.Default) {
                 ThirdPartyPlaylistImportRules.filterCandidates(snapshot, sourceFilter, query)
             }
@@ -370,98 +367,118 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
             candidateItems.count { filter.sourceKey == null || it.source == filter.sourceKey }
         }
         sourcePopup = PlaylistSourceFilterPopup.show(
-            anchor = binding.sourceFilterCard,
+            anchor = binding.sourceFilterPill,
             arrowView = binding.sourceFilterArrow,
             selected = activeSourceFilter,
             counts = counts,
         ) { filter ->
             if (activeSourceFilter != filter) {
                 activeSourceFilter = filter
-                updateSourcePillLabel()
-                scheduleFilter()
+                runFilter()
             }
         }
     }
 
-    private fun updateSourcePillLabel() {
-        binding.sourceFilterLabel.setText(PlaylistSourceFilterPopup.labelRes(activeSourceFilter))
-    }
-
     private fun render() {
+        val isBusy = busy()
         val rows = ThirdPartyPlaylistImportRules.buildRows(
             filtered = filteredItems,
             importedKeys = importedKeys,
             selectedKeys = selectedKeys,
         )
-        adapter.submitList(rows)
+        val fallbackCover = MinePlaylistCoverResolver.fallbackCoverRes
+        val importedBadge = getString(R.string.third_party_import_badge_imported)
+        val items = rows.map { row ->
+            val candidate = row.candidate
+            val songType = when (candidate.source.lowercase()) {
+                MusicCookieManager.SOURCE_KG -> SongType.KG
+                MusicCookieManager.SOURCE_WY -> SongType.WY
+                else -> null
+            }
+            val countText = getString(R.string.mine_playlist_track_count, candidate.songCount.coerceAtLeast(0))
+            val intro = candidate.intro.trim()
+            PmBatchPlaylistItem(
+                stableKey = candidate.key(),
+                title = candidate.name,
+                metaText = if (intro.isNotEmpty()) "$countText · $intro" else countText,
+                sourceType = songType,
+                coverUrl = SongCoverUrl.getRemoteCover(candidate.source, candidate.cover, SongCoverUrl.SIZE_MEDIUM),
+                fallbackCoverRes = fallbackCover,
+                selected = row.selected,
+                enabled = !row.imported && !isBusy,
+                trailingBadgeText = if (row.imported) importedBadge else null,
+            )
+        }
+        adapter.submitList(items)
 
         val totalImportable = candidateItems.count { it.key() !in importedKeys }
         val filteredImportable = filteredItems.count { it.key() !in importedKeys }
         val selectedCount = selectedKeys.size
 
-        binding.selectionCounterTextView.text = getString(
-            R.string.local_playlist_management_selection_count,
-            selectedCount,
-            totalImportable,
+        batchController.renderHeaderAction(enabled = !isBusy)
+        batchController.setSearchEnabled(!isBusy)
+        batchController.renderSourceFilter(
+            label = getString(PlaylistSourceFilterPopup.labelRes(activeSourceFilter)),
+            filtered = activeSourceFilter != ThirdPartySourceFilter.ALL,
+            enabled = !isBusy,
         )
 
-        val isBusy = busy()
-        binding.refreshButton.isEnabled = !isBusy
-        binding.refreshButton.alpha = if (isBusy) DISABLED_ALPHA else 1f
-        binding.statusRow.isEnabled = !isBusy
-        binding.statusProgressBar.isVisible = isBusy
-        binding.statusTextView.text = when {
-            pulling -> getString(R.string.third_party_import_status_pulling)
-            importing -> getString(R.string.third_party_import_status_importing)
-            candidateItems.isNotEmpty() -> getString(
-                R.string.third_party_import_status_cached,
-                candidateItems.size,
-                totalImportable,
+        val statusStripState = when {
+            pulling -> PmBatchStatusStripState(
+                text = getString(R.string.third_party_import_status_pulling),
+                loading = true,
+                clickable = false,
             )
-            else -> getString(R.string.third_party_import_status_empty)
+            importing -> PmBatchStatusStripState(
+                text = getString(R.string.third_party_import_status_importing),
+                loading = true,
+                clickable = false,
+            )
+            candidateItems.isNotEmpty() -> PmBatchStatusStripState(
+                text = getString(R.string.third_party_import_status_cached, candidateItems.size, totalImportable),
+                actionText = getString(R.string.refresh),
+                iconRes = R.drawable.ic_info_24,
+                clickable = true,
+            )
+            else -> PmBatchStatusStripState(
+                text = getString(R.string.third_party_import_status_empty),
+                actionText = getString(R.string.refresh),
+                iconRes = R.drawable.ic_info_24,
+                clickable = true,
+            )
         }
+        batchController.renderStatusStrip(statusStripState)
 
-        val hasRows = rows.isNotEmpty()
-        binding.playlistRecyclerView.isVisible = hasRows
-        binding.emptyContainer.isVisible = !hasRows && initialLoaded
-        binding.emptyLoadingBar.isVisible = !hasRows && pulling
+        val hasRows = items.isNotEmpty()
         val needsLogin = !importRepository.hasAnyThirdPartyLogin() && candidateItems.isEmpty()
-        val filtering = !binding.searchInput.text.isNullOrBlank() || activeSourceFilter != ThirdPartySourceFilter.ALL
-        binding.emptyIllustration.isVisible = !hasRows && !pulling && !needsLogin
-        binding.emptyIllustration.stateKind = if (filtering) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
-        binding.emptyTextView.text = when {
+        val filtering = batchController.currentQuery().isNotBlank() || activeSourceFilter != ThirdPartySourceFilter.ALL
+        val emptyMessage = when {
             pulling -> getString(R.string.third_party_import_status_pulling)
             needsLogin -> getString(R.string.third_party_import_empty_login)
             filtering -> getString(R.string.third_party_import_empty_search)
             else -> getString(R.string.third_party_import_empty)
         }
+        batchController.renderEmpty(
+            visible = !hasRows && initialLoaded,
+            kind = if (filtering) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY,
+            message = emptyMessage,
+            loading = !hasRows && pulling,
+            showIllustration = !pulling && !needsLogin,
+        )
 
-        val canBatchSelect = !isBusy && filteredImportable > 0
-        binding.allAction.isEnabled = canBatchSelect
-        binding.allAction.alpha = if (canBatchSelect) 1f else DISABLED_ALPHA
-        binding.invertAction.isEnabled = canBatchSelect
-        binding.invertAction.alpha = if (canBatchSelect) 1f else DISABLED_ALPHA
-
-        val canImport = !isBusy && selectedCount > 0
-        binding.importAction.isEnabled = canImport
-        binding.importAction.alpha = if (canImport) 1f else DISABLED_ALPHA
-        binding.importActionText.text = if (selectedCount > 0) {
-            getString(R.string.third_party_import_action_count, selectedCount)
-        } else {
-            getString(R.string.third_party_import_action)
-        }
+        batchController.renderSelection(
+            selectedCount = selectedCount,
+            totalSelectable = totalImportable,
+            unitText = getString(R.string.pm_batch_unit_playlist),
+            hasVisibleSelectable = filteredImportable > 0,
+            busy = isBusy,
+        )
     }
 
     private fun busy(): Boolean = pulling || importing
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     companion object {
         private const val FILTER_DEBOUNCE_MS = 150L
-        private const val DISABLED_ALPHA = 0.4f
         private const val STATE_SOURCE_FILTER = "third_party_source_filter"
         private const val STATE_QUERY = "third_party_query"
         private const val STATE_SELECTED_KEYS = "third_party_selected_keys"

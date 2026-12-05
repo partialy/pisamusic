@@ -169,6 +169,11 @@ class PmBatchSelectionController(
         binding.headerActionButton.alpha = if (enabled) 1f else DISABLED_ALPHA
     }
 
+    fun setSearchEnabled(enabled: Boolean) {
+        binding.searchInput.isEnabled = enabled
+        binding.clearSearchButton.isEnabled = enabled
+    }
+
     fun renderStatusStrip(state: PmBatchStatusStripState?) = with(binding) {
         statusStripWrap.isVisible = state != null
         if (state == null) return@with
@@ -247,12 +252,13 @@ class PmBatchSelectionController(
         kind: PmStateKind = PmStateKind.LIST_EMPTY,
         message: CharSequence = "",
         loading: Boolean = false,
+        showIllustration: Boolean = !loading,
     ) = with(binding) {
         batchRecyclerView.isVisible = !visible
         emptyContainer.isVisible = visible
         if (visible) {
             emptyLoadingBar.isVisible = loading
-            emptyStateView.showIllustration = !loading
+            emptyStateView.showIllustration = showIllustration
             emptyStateView.stateKind = kind
             emptyStateView.text = message
         }
