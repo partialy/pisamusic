@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -59,6 +60,7 @@ import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
 import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
+import cn.partialy.pm.ui.widget.SongListPaging
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -103,10 +105,9 @@ class LocalMusicActivity : BaseActivity() {
     private var primaryMotion: PmAnimatedTextTabs? = null
     private var subMotion: PmAnimatedTextTabs? = null
     private var primarySelection: Int? = null
-    private var subSignature: List<Any>? = null
+    private var subSignature: List<Any?>? = null
     private var syncingPager = false
-    private var allPageInputs: List<Any>? = null
-    private var allPageCount = 0
+    private var lastAllRows: List<LocalSongRow>? = null
     private var lastGroupLibrary: cn.partialy.pm.ui.local.viewModels.LocalMusicLibrary? = null
     private var lastRefreshing: Set<String> = emptySet()
     private var navigationBarBottom = 0
@@ -221,7 +222,6 @@ class LocalMusicActivity : BaseActivity() {
         }
         installControls()
         onBackPressedDispatcher.addCallback(this) { goBack() }
-        if (model.library.value.tracks.isEmpty()) reload()
         renderPage()
         if (isDetailActive) {
             transitionDetailLayer(show = true, animate = false)
@@ -230,7 +230,7 @@ class LocalMusicActivity : BaseActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     model.library.collect {
-                        if (model.groupKey != null && currentGroup() == null && !model.loading.value && !closingDetail) {
+                        if (model.groupKey != null && model.groupsReady && currentGroup() == null && !closingDetail) {
                             model.groupKey = null
                             transitionDetailLayer(show = false, animate = false)
                         }
@@ -238,6 +238,8 @@ class LocalMusicActivity : BaseActivity() {
                     }
                 }
                 launch { model.badges.collect { showList() } }
+                launch { model.allPage.collect { showList() } }
+                launch { model.total.collect { renderTabs(); updateEmptyAndLoading() } }
                 launch { model.loading.collect { updateEmptyAndLoading() } }
                 launch {
                     model.loadFailed.collect {
@@ -269,7 +271,16 @@ class LocalMusicActivity : BaseActivity() {
         }
         localPages = LocalMusicTab.entries.map { page() }
         cloudPages = List(2) { page() }
-        localPages[0].localSongs.adapter = allSongs
+        localPages[0].localSongs.apply {
+            adapter = allSongs
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy <= 0 || model.cloud || model.localTab != LocalMusicTab.ALL || isDetailActive) return
+                    val last = (layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+                    if (SongListPaging.shouldLoadMore(last, allSongs.itemCount)) model.loadMore()
+                }
+            })
+        }
         groupAdapters = LocalMusicTab.entries.drop(1).associateWith { tab ->
             LocalMusicGroupAdapter(covers, { group ->
                 if (!model.cloud && model.localTab == tab) openGroup(group)
@@ -373,7 +384,6 @@ class LocalMusicActivity : BaseActivity() {
         localTools.isVisible = model.cloud || model.localTab == LocalMusicTab.ALL
         search.isEnabled = !model.cloud
         localSort.isEnabled = !model.cloud
-        localBatch.isEnabled = !model.cloud && model.library.value.tracks.isNotEmpty()
         listOf(search, localSort, localBatch).forEach { it.alpha = if (it.isEnabled) 1f else 0.42f }
 
         val mainSearchOpen = !model.cloud && !detail && localTools.isVisible && model.searchOpen
@@ -450,9 +460,10 @@ class LocalMusicActivity : BaseActivity() {
         }
         primarySelection = primary
         val counts = LocalMusicTab.entries.map { tab ->
-            if (tab == LocalMusicTab.ALL) model.library.value.tracks.size else model.library.value.groups(tab).size
+            if (tab == LocalMusicTab.ALL) model.total.value
+            else model.library.value.groups(tab).size.takeIf { model.groupsReady }
         }
-        val signature: List<Any> = if (model.cloud) listOf(true) else listOf(false) + counts
+        val signature: List<Any?> = if (model.cloud) listOf(true) else listOf(false) + counts
         val selected = if (model.cloud) model.cloudPlatform else model.localTab.ordinal
         if (signature != subSignature) {
             subMotion?.dispose()
@@ -549,18 +560,15 @@ class LocalMusicActivity : BaseActivity() {
     }
 
     private fun showList() = with(binding) {
+        model.ensureAllPage()
+        model.ensureGroups()
         val group = if (model.cloud) null else currentGroup()
-        val detail = group != null || (model.cloud && model.cloudEditing)
+        val detail = isDetailActive
         val library = model.library.value
-        if (!detail) {
-            val badges = model.badges.value
-            val inputs = listOf(library, badges, model.search, model.sort)
-            if (allPageInputs != inputs) {
-                allPageInputs = inputs
-                val rows = model.visibleTracks().map { LocalSongRow(it, badges[it.song.id]) }
-                allPageCount = rows.size
-                allSongs.submitList(rows)
-            }
+        val allRows = model.allPage.value.rows
+        if (lastAllRows !== allRows) {
+            lastAllRows = allRows
+            allSongs.submitList(allRows)
         }
         if (lastGroupLibrary !== library || lastRefreshing != refreshing) {
             lastGroupLibrary = library
@@ -587,7 +595,7 @@ class LocalMusicActivity : BaseActivity() {
             }
         } else if (!detail) {
             displayedCount = if (model.cloud) 0 else if (model.localTab == LocalMusicTab.ALL) {
-                allPageCount
+                model.allPage.value.rows.size
             } else {
                 model.library.value.groups(model.localTab).size
             }
@@ -597,9 +605,9 @@ class LocalMusicActivity : BaseActivity() {
     }
 
     private fun updateEmptyAndLoading() = with(binding) {
-        val group = if (model.cloud) null else currentGroup()
-        val detail = group != null || (model.cloud && model.cloudEditing)
-        val loading = !model.cloud && model.loading.value && model.library.value.tracks.isEmpty()
+        val detail = isDetailActive
+        val loading = !model.cloud && model.loading.value && !model.groupsReady
+        localBatch.isEnabled = !model.cloud && model.allLibraryAvailable
 
         if (detail && !closingDetail) {
             val count = if (model.cloud && model.cloudEditing) 0 else displayedCount
@@ -619,8 +627,9 @@ class LocalMusicActivity : BaseActivity() {
 
         localPages.forEachIndexed { index, page ->
             val tab = LocalMusicTab.entries[index]
-            val n = if (tab == LocalMusicTab.ALL) allPageCount else model.library.value.groups(tab).size
-            val pageLoading = model.loading.value && model.library.value.tracks.isEmpty()
+            val all = tab == LocalMusicTab.ALL
+            val n = if (all) model.allPage.value.rows.size else model.library.value.groups(tab).size
+            val pageLoading = if (all) model.allPage.value.loading else loading
             page.localSongs.isVisible = n > 0
             page.libraryLoading.isVisible = pageLoading
             page.localEmpty.isVisible = n == 0 && !pageLoading
@@ -629,7 +638,7 @@ class LocalMusicActivity : BaseActivity() {
             } else {
                 getString(R.string.local_music_empty)
             }
-            page.emptyHint.isVisible = model.library.value.tracks.isEmpty()
+            page.emptyHint.isVisible = model.total.value == 0
         }
         cloudPages.forEachIndexed { index, page ->
             page.localSongs.isVisible = false
@@ -641,7 +650,7 @@ class LocalMusicActivity : BaseActivity() {
             )
             page.emptyHint.isVisible = false
         }
-        val mainPlayableCount = if (model.cloud) 0 else if (model.localTab == LocalMusicTab.ALL) allPageCount else 0
+        val mainPlayableCount = if (model.cloud) 0 else if (model.localTab == LocalMusicTab.ALL) model.allPage.value.rows.size else 0
         playAllArea.isEnabled = !model.cloud && mainPlayableCount > 0
         playAllArea.alpha = if (playAllArea.isEnabled) 1f else 0.45f
     }
@@ -1017,15 +1026,21 @@ class LocalMusicActivity : BaseActivity() {
 
     private fun playSong(song: SongInfo?) {
         val page = pageKey()
-        val tracks = model.visibleTracks(currentGroup())
-        val badgeState = model.badges.value
+        val group = currentGroup()
         val requested = song?.id
         checkingPlayback?.cancel()
         checkingPlayback = lifecycleScope.launch {
+            val tracks = try {
+                model.playbackTracks(group)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PmMessage.warning(this@LocalMusicActivity, R.string.local_music_library_failed)
+                return@launch
+            }
             val index = withContext(Dispatchers.IO) {
                 tracks.indexOfFirst { track ->
                     (requested == null || requested == track.song.id) &&
-                        (requested != null || badgeState[track.song.id]?.readable != false) &&
                         runCatching { DownloadReadAccess.openInput(this@LocalMusicActivity, track.reference).close() }.isSuccess
                 }
             }
@@ -1035,10 +1050,12 @@ class LocalMusicActivity : BaseActivity() {
                 return@launch
             }
             val selected = tracks[index]
-            val queue = tracks.filter { it === selected || badgeState[it.song.id]?.readable != false }.map { track ->
-                if (track === selected) track.song.copy(embeddedCoverArt = covers.cover(track.reference)) else track.song
+            val art = covers.cover(selected.reference)
+            val queue = withContext(Dispatchers.Default) {
+                tracks.map { if (it === selected) it.song.copy(embeddedCoverArt = art) else it.song }
             }
-            musicController.setPlayListLazy(queue, startIndex = queue.indexOfFirst { it.id == selected.song.id }, sourceId = "local_music")
+            if (page != pageKey()) return@launch
+            musicController.setPlayListLazy(queue, startIndex = index, sourceId = "local_music")
         }
     }
 

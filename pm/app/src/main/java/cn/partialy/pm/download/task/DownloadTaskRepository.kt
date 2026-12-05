@@ -23,9 +23,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,7 +40,7 @@ import org.json.JSONObject
 class DownloadTaskRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val helper = DownloadTaskDbOpenHelper(context)
+    private val helper = DownloadTaskDbOpenHelper(context).apply { setWriteAheadLoggingEnabled(true) }
     internal val saveJournal = SqliteDownloadSaveJournal(helper)
     internal val repairJournal = UriRepairJournal(helper)
     internal fun uncommittedDownloadArtifacts() = saveJournal.uncommittedEntries()
@@ -53,8 +58,52 @@ class DownloadTaskRepository @Inject constructor(
             else -> -1
         }
     }
-    private val _tasks = MutableStateFlow(loadInitialTasks())
-    val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
+    private val taskSnapshot = MutableStateFlow<List<DownloadTask>>(emptyList())
+    private val publishedTasks = taskSnapshot.asStateFlow()
+    @Volatile internal var hasTaskSnapshot = false
+        private set
+    private val initialization = scope.async {
+        taskSnapshot.value = loadInitialTasks()
+        hasTaskSnapshot = true
+    }
+    private val _tasks: MutableStateFlow<List<DownloadTask>>
+        get() {
+            ensureTaskSnapshot()
+            return taskSnapshot
+        }
+    val tasks: StateFlow<List<DownloadTask>>
+        get() {
+            ensureTaskSnapshot()
+            return publishedTasks
+        }
+
+    private fun ensureTaskSnapshot() {
+        // Synchronous queue callers must not mutate a partially restored task list.
+        if (!hasTaskSnapshot) runBlocking { awaitTaskSnapshot() }
+    }
+
+    internal suspend fun awaitTaskSnapshot() = initialization.await()
+
+    internal fun observeTaskSnapshot() = flow {
+        awaitTaskSnapshot()
+        emitAll(publishedTasks)
+    }
+
+    internal suspend fun readCompletedPreview(limit: Int, after: DownloadTask?): List<DownloadTask> =
+        withContext(Dispatchers.IO) {
+            if (after == null && hasTaskSnapshot) {
+                return@withContext taskSnapshot.value.asSequence().filter { it.status.isTerminal }.take(limit).toList()
+            }
+            val time = after?.let { (it.completedAt ?: it.updatedAt).toString() }
+            val condition = if (after == null) DOWNLOAD_HISTORY_WHERE else
+                "$DOWNLOAD_HISTORY_WHERE AND ($DOWNLOAD_HISTORY_TIME, id) < (CAST(? AS INTEGER), ?)"
+            val args = if (after == null) null else arrayOf(requireNotNull(time), after.id)
+            helper.readableDatabase.query(
+                "download_tasks", null, condition, args, null, null, DOWNLOAD_HISTORY_ORDER, limit.toString(),
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toDownloadTask()) }
+            }
+        }
 
     internal var stopExecution: (String) -> Unit = {}
     internal var awaitExecution: suspend (String) -> Unit = {}

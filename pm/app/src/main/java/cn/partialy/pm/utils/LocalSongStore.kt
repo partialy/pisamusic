@@ -12,6 +12,7 @@ import cn.partialy.pm.lyric.LocalLyricFileAccess
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.local.LocalTrackMetadata
+import cn.partialy.pm.utils.localdata.readLocalSongPage
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
 import cn.partialy.pm.utils.localdata.LocalFolderStore
 import cn.partialy.pm.utils.localdata.LocalMusicFolder
@@ -293,20 +294,64 @@ class LocalSongStore @Inject constructor(
 
     fun queryLibrary(): List<LocalLibraryTrack> {
         val parents = folders.foldersByTrack()
-        return queryRows(refreshTags = false).map { row ->
-            LocalLibraryTrack(
-                song = row.toSongInfo(loadCover = false),
-                reference = resolvePlaybackId(row.contentUri, row.filePath, row.recordId),
-                folders = parents[row.recordId].orEmpty(),
-                parentPath = row.filePath.takeIf { File(it).isAbsolute }?.let { File(it).parent },
-                mimeType = row.mimeType,
-                displayName = row.displayName,
-                recordId = row.recordId,
-                audioGrade = row.audioGrade,
-                hasLyrics = row.hasLyrics,
-            )
+        return queryRows(refreshTags = false).map { it.toLibraryTrack(parents[it.recordId].orEmpty()) }
+    }
+
+    internal fun queryTrackList(): List<LocalLibraryTrack> =
+        queryRows(refreshTags = false).map { it.toLibraryTrack() }
+
+    internal fun queryTrackPage(
+        limit: Int,
+        offset: Int,
+        identities: Set<String>,
+    ) = readLocalSongPage(limit, offset, identities) { start, count ->
+        helper.readableDatabase.query(
+            TABLE, LOCAL_SONG_COLUMNS, "is_deleted = 0", null, null, null,
+            LIBRARY_ORDER, "$count OFFSET $start",
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val row = cursor.toLocalRow()
+                    add(row.playIdentity() to row.toLibraryTrack())
+                }
+            }
         }
     }
+
+    internal fun queryTrackCount(): Int = helper.readableDatabase.query(
+        TABLE,
+        arrayOf("content_uri", "file_path", "display_name", "size", "duration"),
+        "is_deleted = 0", null, null, null, null,
+    ).use { cursor ->
+        val identities = HashSet<String>()
+        while (cursor.moveToNext()) {
+            identities.add(cursor.getString(0).orEmpty().ifBlank {
+                cursor.getString(1).orEmpty().ifBlank {
+                    "${cursor.getString(2).orEmpty()}:${cursor.getNullableLong(3)}:${cursor.getNullableLong(4)}"
+                }
+            })
+        }
+        identities.size
+    }
+
+    private fun LocalMusicMediaRow.toLibraryTrack(parents: List<LocalMusicFolder> = emptyList()) =
+        LocalLibraryTrack(
+            song = toSongInfo(loadCover = false),
+            reference = resolvePlaybackId(contentUri, filePath, recordId),
+            folders = parents,
+            parentPath = filePath.takeIf { File(it).isAbsolute }?.let { File(it).parent },
+            mimeType = mimeType,
+            displayName = displayName,
+            recordId = recordId,
+            audioGrade = audioGrade,
+            hasLyrics = hasLyrics,
+        )
+
+    internal fun withFolders(tracks: List<LocalLibraryTrack>): List<LocalLibraryTrack> =
+        tracks.chunked(400).flatMap { chunk ->
+            val parents = folders.foldersByTrack(chunk.map { it.recordId })
+            chunk.map { it.copy(folders = parents[it.recordId].orEmpty()) }
+        }
 
     fun updateBadgeSnapshots(updates: Map<String, LocalTrackMetadata.BackfillResult>) {
         if (updates.isEmpty()) return
@@ -439,7 +484,7 @@ class LocalSongStore @Inject constructor(
             null,
             null,
             null,
-            "title COLLATE NOCASE ASC, display_name COLLATE NOCASE ASC",
+            LIBRARY_ORDER,
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows.add(cursor.toLocalRow())
@@ -909,6 +954,7 @@ class LocalSongStore @Inject constructor(
         const val ORIGIN_FOLDER = "folder"
         private const val MIN_SCAN_DURATION_MS = 60_000L
         private const val TABLE = "local_songs"
+        private const val LIBRARY_ORDER = "title COLLATE NOCASE ASC, display_name COLLATE NOCASE ASC, rowid ASC"
 
         internal fun resolvePlaybackId(
             contentUri: String,

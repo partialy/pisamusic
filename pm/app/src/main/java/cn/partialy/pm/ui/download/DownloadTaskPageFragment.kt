@@ -14,9 +14,12 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.DownloadManagementActivity
 import cn.partialy.pm.databinding.FragmentDownloadTaskPageBinding
+import cn.partialy.pm.download.task.DownloadTask
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.widget.PmStateKind
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) {
@@ -25,7 +28,22 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
     private var taskAdapter: DownloadTaskAdapter? = null
     private val page get() = requireArguments().getInt("page")
 
+    private data class PageRows(
+        val tasks: List<DownloadTask>,
+        val selected: Set<String>,
+        val editing: Boolean,
+        val active: Boolean,
+        val loading: Boolean,
+        val query: String,
+    )
+
     private val scrollDismissListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dy <= 0 || page != 1 || !isResumed) return
+            val last = (recyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+            model.loadMore(last)
+        }
+
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
             if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                 (activity as? DownloadManagementActivity)?.dismissAnchoredMenus()
@@ -55,6 +73,7 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
         views.taskRecyclerView.applyAppearanceFromPrefs()
         adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
 
+        var submitted: List<DownloadTask>? = null
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -64,22 +83,34 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
                 }
                 launch {
                     combine(
-                        model.state,
+                        model.state.map { state ->
+                            PageRows(
+                                state.displayedTasks(page),
+                                state.selections[page],
+                                state.editing && state.page == page,
+                                state.page == page,
+                                state.loadingPage(page),
+                                state.query.takeIf { page == 1 }.orEmpty(),
+                            )
+                        }.distinctUntilChanged(),
                         host.musicController.currentSong,
                         host.musicController.isPlaying,
                     ) { state, song, playing -> Triple(state, song, playing) }
                         .collect { (state, song, playing) ->
-                            val tasks = state.visibleTasks(page)
-                            adapter.submitTasks(tasks)
+                            if (submitted !== state.tasks) {
+                                submitted = state.tasks
+                                adapter.submitTasks(state.tasks)
+                            }
                             adapter.renderState(
-                                editing = state.editing && state.page == page,
-                                selected = state.selections[page],
+                                editing = state.editing,
+                                selected = state.selected,
                                 currentLocalPath = song?.takeIf { it.type == SongType.LOCAL }?.id,
                                 playing = playing,
                             )
-                            adapter.setPageActive(isResumed && state.page == page)
-                            views.emptyView.isVisible = tasks.isEmpty()
-                            val isSearchEmpty = page == 1 && state.query.isNotBlank()
+                            adapter.setPageActive(isResumed && state.active)
+                            views.pageLoading.isVisible = state.loading && state.tasks.isEmpty()
+                            views.emptyView.isVisible = !state.loading && state.tasks.isEmpty()
+                            val isSearchEmpty = state.query.isNotBlank()
                             views.emptyView.stateKind = if (isSearchEmpty) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
                             views.emptyView.setText(
                                 when {

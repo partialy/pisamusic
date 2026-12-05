@@ -21,7 +21,7 @@ enum class DownloadTaskStatus {
 
     val isActive: Boolean
         get() = !isTerminal
-    val isTerminal get() = this in setOf(COMPLETED, FAILED, CANCELLED)
+    val isTerminal get() = this == COMPLETED || this == FAILED || this == CANCELLED
     val canPause get() = this in setOf(QUEUED, PREPARING, DOWNLOADING)
     val canResume get() = this == PAUSED
     val ownsWorker get() = this in setOf(PREPARING, DOWNLOADING, PAUSING, PROCESSING, SAVING)

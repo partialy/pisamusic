@@ -107,6 +107,7 @@ class DownloadManagementActivity : BaseActivity() {
 
     private var actionJob: Job? = null
     private var playAllJob: Job? = null
+    private var initialTaskAction: Job? = null
     private var actionDialog: Dialog? = null
     private var popup: PmAnchoredPopupHandle? = null
     private var operationsMenuOpen = false
@@ -174,7 +175,7 @@ class DownloadManagementActivity : BaseActivity() {
             override fun getItemCount() = 2
             override fun createFragment(position: Int): Fragment = DownloadTaskPageFragment.create(position)
         }
-        binding.taskPager.setCurrentItem(model.state.value.page, false)
+        binding.taskPager.setCurrentItem(model.selectedPage, false)
         binding.taskPager.registerOnPageChangeCallback(pageCallback)
 
         installControls()
@@ -338,7 +339,8 @@ class DownloadManagementActivity : BaseActivity() {
     }
 
     private fun render(state: DownloadManagementState) = with(binding) {
-        updateTabCounts(state.activeCount, state.completedCount)
+        if (state.page != model.selectedPage) return@with
+        if (state.sections != null) updateTabCounts(state.activeCount, state.completedCount)
         if (taskPager.currentItem != state.page) {
             taskPager.setCurrentItem(state.page, false)
         }
@@ -631,12 +633,13 @@ class DownloadManagementActivity : BaseActivity() {
             PmMessage.warning(this, R.string.listen_together_local_unsupported)
             return
         }
-        val candidates = model.state.value.visibleTasks(1).filter { it.status == DownloadTaskStatus.COMPLETED }
+        val candidates = model.state.value.visibleTasks(1)
         if (candidates.isEmpty()) return
         playAllJob?.cancel()
         playAllJob = lifecycleScope.launch {
             val queue = withContext(Dispatchers.IO) {
                 val playableTasks = candidates.filter { task ->
+                    if (task.status != DownloadTaskStatus.COMPLETED) return@filter false
                     val ref = task.finalReference
                     !ref.isNullOrBlank() &&
                         DownloadTaskAvailability.stat(applicationContext, task).availability ==
@@ -678,7 +681,24 @@ class DownloadManagementActivity : BaseActivity() {
         }
     }
 
+    private fun waitForTaskSnapshot(anchor: View, action: () -> Unit): Boolean {
+        if (repository.hasTaskSnapshot) return false
+        initialTaskAction?.cancel()
+        initialTaskAction = lifecycleScope.launch {
+            try {
+                repository.awaitTaskSnapshot()
+                if (anchor.isAttachedToWindow && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PmMessage.warning(this@DownloadManagementActivity, R.string.download_ui_file_unplayable)
+            }
+        }
+        return true
+    }
+
     fun onDownloadTaskClick(anchor: View, id: String) {
+        if (waitForTaskSnapshot(anchor) { onDownloadTaskClick(anchor, id) }) return
         val task = repository.find(id) ?: return
         when {
             task.status.canPause -> coordinator.pause(id)
@@ -703,6 +723,7 @@ class DownloadManagementActivity : BaseActivity() {
     }
 
     fun onDownloadTaskTrailingClick(anchor: View, id: String) {
+        if (waitForTaskSnapshot(anchor) { onDownloadTaskTrailingClick(anchor, id) }) return
         val task = repository.find(id) ?: return
         if (task.status.isTerminal) {
             showTaskMenu(anchor, id)

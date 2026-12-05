@@ -14,12 +14,20 @@
         android:paddingTop="2dp"
         android:paddingBottom="16dp" />
 
+    <ProgressBar
+        android:id="@+id/pageLoading"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
     <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:paddingHorizontal="28dp"
+        android:visibility="gone"
         app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size"
         app:pmStateKind="listEmpty" />
 </FrameLayout>

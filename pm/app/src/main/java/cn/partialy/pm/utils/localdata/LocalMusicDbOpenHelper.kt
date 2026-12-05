@@ -69,6 +69,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 19) createThirdPartyPlaylistCandidateTables(db)
         if (oldVersion < 20) LocalFolderStore.createSchema(db)
         if (oldVersion < 21) migrateLocalSongBadgesAndDropAudioProfiles(db)
+        if (oldVersion < 22) createLocalSongOrderIndex(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -385,6 +386,11 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_songs_content_uri ON local_songs(content_uri)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_songs_media_store_id ON local_songs(media_store_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_songs_fallback ON local_songs(display_name, size, duration)")
+        createLocalSongOrderIndex(db)
+    }
+
+    private fun createLocalSongOrderIndex(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_songs_library_order ON local_songs(is_deleted, title COLLATE NOCASE, display_name COLLATE NOCASE)")
     }
 
     private fun createListeningTables(db: SQLiteDatabase) {
@@ -454,7 +460,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 21
+        private const val DB_VERSION = 22
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */
