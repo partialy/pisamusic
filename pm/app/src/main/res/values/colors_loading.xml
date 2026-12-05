@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pm_loading_surface">#FFFFFF</color>
+    <color name="pm_loading_on_surface">#1B2233</color>
+</resources>

@@ -1,10 +1,12 @@
 package cn.partialy.pm.ui.dialog
 
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.view.animation.Animation
@@ -12,6 +14,7 @@ import android.view.animation.LinearInterpolator
 import android.view.animation.RotateAnimation
 import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -35,6 +38,7 @@ object PmLoadingDialog {
         activity: ComponentActivity,
         message: CharSequence = activity.getText(R.string.pm_loading_message),
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        useBrandAnimation: Boolean = false,
     ): Handle {
         require(timeoutMs > 0) { "timeoutMs must be positive" }
         check(!activity.isFinishing && !activity.isDestroyed) { "Loading requires an active activity" }
@@ -42,6 +46,12 @@ object PmLoadingDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val binding = DialogPmLoadingBinding.inflate(dialog.layoutInflater)
         binding.loadingMessage.text = message
+        if (useBrandAnimation) {
+            binding.loadingIcon.visibility = View.GONE
+            binding.loadingAnimation.visibility = View.VISIBLE
+            binding.loadingCard.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.pm_loading_surface))
+            binding.loadingMessage.setTextColor(ContextCompat.getColor(activity, R.color.pm_loading_on_surface))
+        }
         dialog.setContentView(binding.root)
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
@@ -64,11 +74,13 @@ object PmLoadingDialog {
         }
         val observer = object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                if (dialog.isShowing) binding.loadingIcon.startAnimation(rotation)
+                if (!dialog.isShowing) return
+                if (useBrandAnimation) binding.loadingAnimation.start() else binding.loadingIcon.startAnimation(rotation)
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 binding.loadingIcon.clearAnimation()
+                binding.loadingAnimation.pauseAnimation()
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
@@ -78,6 +90,7 @@ object PmLoadingDialog {
         dialog.setOnDismissListener {
             handler.removeCallbacks(timeout)
             binding.loadingIcon.clearAnimation()
+            binding.loadingAnimation.cancelAnimation()
             activity.lifecycle.removeObserver(observer)
         }
         dialog.window?.apply {

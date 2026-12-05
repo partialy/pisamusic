@@ -750,7 +750,7 @@
     <string name="playlist_import_wy_login_fail">登录失败</string>
     <string name="playlist_import_wy_cookie_missing">未返回 Cookie，请重试</string>
     <string name="settings_dev_debug_title">开发者调试</string>
-    <string name="settings_dev_debug_summary">查看 Cookie 等开发用途</string>
+    <string name="settings_dev_debug_summary">加载提示预览、Cookie 与接口调试</string>
     <string name="settings_lyric_color_presets_title">歌词颜色预设</string>
     <string name="lyric_color_presets_style_title">%1$s · 歌词颜色预设</string>
     <string name="settings_lyric_color_presets_summary">常规 %1$d，当前 %2$d</string>

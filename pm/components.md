@@ -27,7 +27,7 @@
 
 ## 弹窗与底部面板
 
-- 通用阻塞加载层使用 `PmLoadingDialog.show(activity, message, timeoutMs)`，返回句柄调用 `dismiss()` 主动关闭，`isShowing` 查询显示状态；参数均可省略，默认文案“正在加载中...”、超时 15 秒（自定义必须大于 0）。全屏半透明黑色遮罩、居中深色卡片，上方 `ic_modal_loading_24` 白色旋转图标、下方提示文案；禁止遮罩和返回关闭。超时关闭后复用 `PmMessage.error` 提示“加载超时”；主动关闭、宿主销毁不报超时，退出前台暂停旋转，关闭时清理动画和计时器。组件只管理 UI，超时不代表业务任务已取消，调用方仍须处理任务取消与过期结果；暂未接入业务。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`、`res/drawable/bg_pm_loading_card.xml`。
+- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回可主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标；`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。开发者调试页提供预览。退出前台暂停动画，关闭时清理动画和计时器。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
 - 启动流程使用的升级、网络异常等 `SplashActionBottomSheet` 必须禁止遮罩点击、返回及下滑关闭，通过面板按钮继续、重试或退出；启动错误和协议弹窗同样不可取消，生命周期仍可主动释放。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
@@ -143,7 +143,8 @@
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
-| PmMessage / 全局消息 | 原生四态轻提示、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | Activity/Fragment 入口；Dialog show 后 register；居中、三行、点击透传、优先级与 800ms 去重；成功关闭/导航使用 Flow 等待 800ms。 |
+| PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 使用深浅主题胶囊与 32dp 品牌动画，关闭由调用方控制，操作结果可替换它。 |
+| 品牌加载动画 | 轻加载胶囊与全屏遮罩 | `ui/widget/PmLoadingAnimationView.kt` | `raw/pisamusic_loading.json`、`raw-night/pisamusic_loading.json` | 跟随当前 Activity 的昼夜主题，系统动效关闭或解析失败时回退静态图标。Debug 包「设置 → 开发者调试」可预览两种样式。 |
 | 骨架屏 / 占位加载 | 列表加载占位 | 待补充 | `bg_skeleton_rounded.xml` | 需要确认真实使用位置。 |
 | 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_search.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |
 | 图片裁剪 / 头像选择 | 图片选择、头像裁剪 | 待补充 | 待补充 | 需要确认当前推荐实现。 |

@@ -163,6 +163,7 @@ dependencies {
 
     // 主题
     implementation(libs.material.v1120)
+    implementation(libs.lottie)
 
     // 测试
     testImplementation(libs.junit)

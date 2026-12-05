@@ -10,14 +10,18 @@ import cn.partialy.pm.network.CookieHttpResult
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.WyCookieRepository
+import cn.partialy.pm.ui.dialog.PmLoadingDialog
+import cn.partialy.pm.ui.message.PmMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
- * 设置页底部的开发专用入口：查看 SQLite Cookie、带 Cookie 仓库的接口调试。
+ * 设置页底部的开发专用入口，支持加载提示预览、SQLite Cookie 和接口调试。
  */
 @AndroidEntryPoint
 class DevDebugActivity : BaseActivity() {
@@ -32,6 +36,7 @@ class DevDebugActivity : BaseActivity() {
     lateinit var musicCookieManager: MusicCookieManager
 
     private lateinit var binding: ActivityDevDebugBinding
+    private var loadingPreviewJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityDevDebugBinding.inflate(layoutInflater)
@@ -41,6 +46,9 @@ class DevDebugActivity : BaseActivity() {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.setNavigationOnClickListener { finish() }
+
+        binding.btnPreviewLightLoading.setOnClickListener { previewLoading(fullscreen = false) }
+        binding.btnPreviewFullscreenLoading.setOnClickListener { previewLoading(fullscreen = true) }
 
         binding.btnShowKgStoreCookie.setOnClickListener {
             showCookieState(
@@ -60,6 +68,31 @@ class DevDebugActivity : BaseActivity() {
         }
         binding.btnTestWyAccount.setOnClickListener {
             runCookieApiTest { wyCookieRepository.getAccountRaw() }
+        }
+    }
+
+    override fun onStop() {
+        loadingPreviewJob?.cancel()
+        super.onStop()
+    }
+
+    private fun previewLoading(fullscreen: Boolean) {
+        if (isFinishing || isDestroyed || loadingPreviewJob?.isActive == true) return
+        loadingPreviewJob = lifecycleScope.launch {
+            binding.btnPreviewLightLoading.isEnabled = false
+            binding.btnPreviewFullscreenLoading.isEnabled = false
+            val dismiss = if (fullscreen) {
+                PmLoadingDialog.show(this@DevDebugActivity, useBrandAnimation = true)::dismiss
+            } else {
+                PmMessage.loading(this@DevDebugActivity)::dismiss
+            }
+            try {
+                delay(3_000L)
+            } finally {
+                dismiss()
+                binding.btnPreviewLightLoading.isEnabled = true
+                binding.btnPreviewFullscreenLoading.isEnabled = true
+            }
         }
     }
 
