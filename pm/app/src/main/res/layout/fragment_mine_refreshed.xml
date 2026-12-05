@@ -1,0 +1,834 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mineRefreshedRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mine_refreshed_canvas_bg">
+
+    <!-- 底层：CoordinatorLayout 作为 PmFeatheredGlassView 的兄弟采样容器 -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/backdropContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/mine_refreshed_canvas_bg">
+
+        <!-- 无头图模式下的顶部淡蓝白通透氛围渐变 -->
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:id="@+id/mineAmbientBackdrop"
+            android:layout_width="match_parent"
+            android:layout_height="300dp"
+            android:visibility="gone" />
+
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/mineAppBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            app:elevation="0dp">
+
+            <com.google.android.material.appbar.CollapsingToolbarLayout
+                android:id="@+id/mineCollapsingHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@android:color/transparent"
+                app:layout_scrollFlags="scroll|exitUntilCollapsed">
+
+                <!-- 顶部个人背景头图 + 居中大头像（随推拉门 parallax 折叠） -->
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/profileHeroStage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:contentDescription="@string/mine_background_change"
+                    android:focusable="true"
+                    app:layout_collapseMode="parallax"
+                    app:layout_collapseParallaxMultiplier="0.35">
+
+                    <ImageView
+                        android:id="@+id/profileBgImageView"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/bg_mine_header"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <View
+                        android:id="@+id/profileBgScrim"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:background="@drawable/bg_mine_refreshed_photo_scrim"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <LinearLayout
+                        android:id="@+id/profileIdentityContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="24dp"
+                        android:paddingTop="88dp"
+                        android:paddingBottom="44dp"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent">
+
+                        <FrameLayout
+                            android:id="@+id/avatarRingView"
+                            android:layout_width="82dp"
+                            android:layout_height="82dp"
+                            android:background="@drawable/bg_mine_refreshed_avatar_ring_photo"
+                            android:padding="3dp">
+
+                            <com.google.android.material.imageview.ShapeableImageView
+                                android:id="@+id/avatarImageView"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@string/mine_avatar_cd_change"
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/ic_pm_icon"
+                                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/nicknameTextView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            tools:text="i_忆昔" />
+
+                        <TextView
+                            android:id="@+id/subtitleTextView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#DBFFFFFF"
+                            android:textSize="12sp"
+                            tools:text="Lv 7 · 累计听歌 254 小时" />
+
+                        <TextView
+                            android:id="@+id/vipExpiryTextView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_mine_refreshed_vip_photo"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="9dp"
+                            android:paddingVertical="3dp"
+                            android:textColor="#FFFFE07D"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            tools:text="2026-8-27 10:50:25"
+                            tools:visibility="visible" />
+                    </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <!-- 主体画布衔接壳：有头图时带 22dp 顶部圆角上压盖住头图底缘；无头图时透明平接 -->
+                <LinearLayout
+                    android:id="@+id/mineSheetBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="288dp"
+                    android:background="@drawable/bg_mine_refreshed_sheet_top"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="6dp">
+
+                    <!-- Hero 宽幅卡：我的收藏（Rose 珊瑚红 · 单层零嵌套） -->
+                    <FrameLayout
+                        android:id="@+id/cardFavoriteSongs"
+                        android:layout_width="match_parent"
+                        android:layout_height="88dp"
+                        android:background="@drawable/bg_mine_card_rose"
+                        android:clickable="true"
+                        android:clipChildren="true"
+                        android:clipToPadding="false"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:layout_width="80dp"
+                            android:layout_height="80dp"
+                            android:layout_gravity="bottom|end"
+                            android:layout_marginEnd="46dp"
+                            android:layout_marginBottom="-16dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_mine_card_heart_24"
+                            app:tint="@color/mine_card_rose_watermark" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="15dp">
+
+                            <FrameLayout
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_mine_icon_rose">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_mine_card_heart_24" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginHorizontal="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="bottom"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:includeFontPadding="false"
+                                        android:text="@string/my_favorites"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="16sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/favSongsCountText"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="7dp"
+                                        android:includeFontPadding="false"
+                                        android:textColor="@color/mine_card_rose_accent"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold"
+                                        tools:text="328 首" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/favSongsSubText"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="@string/mine_refreshed_fav_empty_sub"
+                                    android:textColor="@color/mine_refreshed_text_secondary"
+                                    android:textSize="12sp"
+                                    tools:text="最近喜欢 · 出现又离开 - 梁博" />
+                            </LinearLayout>
+
+                            <ImageButton
+                                android:id="@+id/favQuickPlayButton"
+                                android:layout_width="38dp"
+                                android:layout_height="38dp"
+                                android:background="@drawable/bg_mine_quick_play_rose"
+                                android:contentDescription="@string/mine_refreshed_fav_play_cd"
+                                android:paddingStart="11dp"
+                                android:paddingTop="10dp"
+                                android:paddingEnd="9dp"
+                                android:paddingBottom="10dp"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_mine_card_play_24" />
+                        </LinearLayout>
+                    </FrameLayout>
+
+                    <!-- 3 列等宽副磁贴：歌单收藏（Amber）/ 我的音乐（Sky）/ 下载管理（Emerald） -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="62dp"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <!-- 歌单收藏 -->
+                        <FrameLayout
+                            android:id="@+id/cardFavoritePlaylists"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_mine_card_amber"
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-8dp"
+                                android:layout_marginBottom="-10dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_mine_watermark_star_24"
+                                app:tint="@color/mine_card_amber_watermark" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="6dp">
+
+                                <FrameLayout
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_mine_icon_amber">
+
+                                    <ImageView
+                                        android:layout_width="15dp"
+                                        android:layout_height="15dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_mine_card_playlist_star_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/my_favorite_playlists"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="12.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/favPlaylistsCountText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp"
+                                        tools:text="14 个" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </FrameLayout>
+
+                        <!-- 我的音乐 -->
+                        <FrameLayout
+                            android:id="@+id/cardLocalMusic"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginHorizontal="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_mine_card_sky"
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-8dp"
+                                android:layout_marginBottom="-10dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_mine_card_music_24"
+                                app:tint="@color/mine_card_sky_watermark" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="6dp">
+
+                                <FrameLayout
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_mine_icon_sky">
+
+                                    <ImageView
+                                        android:layout_width="15dp"
+                                        android:layout_height="15dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_mine_card_music_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/title_my_music"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="12.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/localMusicCountText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp"
+                                        tools:text="86 首" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </FrameLayout>
+
+                        <!-- 下载管理 -->
+                        <FrameLayout
+                            android:id="@+id/cardDownloads"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_mine_card_emerald"
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-8dp"
+                                android:layout_marginBottom="-10dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_mine_card_download_24"
+                                app:tint="@color/mine_card_emerald_watermark" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="6dp">
+
+                                <FrameLayout
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_mine_icon_emerald">
+
+                                    <ImageView
+                                        android:layout_width="15dp"
+                                        android:layout_height="15dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_mine_card_download_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/download_management_title"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="12.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/downloadsCountText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp"
+                                        tools:text="42 首" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.appbar.CollapsingToolbarLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <!-- 全高 ViewPager2：本地歌单 / 收藏歌单，各自独立 RecyclerView 滚动 -->
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/mineTabViewPager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- 中层：范式一清透磨砂 + 底部边缘羽化渐隐（顶栏与吸顶歌单栏共享同一连续玻璃，零接缝） -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <!-- 顶层 A：吸顶歌单工具条（跟随 AppBar 底部平移并在 topChrome 下缘锁止） -->
+    <LinearLayout
+        android:id="@+id/stickyPlaylistShell"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp">
+
+            <LinearLayout
+                android:id="@+id/playlistTabStrip"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="6dp">
+
+                <LinearLayout
+                    android:id="@+id/tabLocalContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tabLocalLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="@string/mine_refreshed_tab_local"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tabLocalCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:alpha="0.72"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/mine_refreshed_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="8" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/tabCollectedContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="18dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tabCollectedLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="@string/mine_refreshed_tab_collected"
+                        android:textColor="@color/mine_refreshed_text_tertiary"
+                        android:textSize="17sp" />
+
+                    <TextView
+                        android:id="@+id/tabCollectedCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:alpha="0.72"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/mine_refreshed_text_tertiary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="8" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/plSearchToggleButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mine_refreshed_search_toggle_cd"
+                android:padding="8dp"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/mine_refreshed_text_secondary" />
+
+            <ImageButton
+                android:id="@+id/plManageButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/local_playlist_management_title"
+                android:padding="7.5dp"
+                android:src="@drawable/ic_list_check_24"
+                app:tint="@color/mine_refreshed_text_secondary" />
+
+            <ImageButton
+                android:id="@+id/plPrimaryActionButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mine_new_local_playlist_entry"
+                android:padding="7dp"
+                android:src="@drawable/ic_add_24"
+                app:tint="@color/mine_refreshed_brand" />
+        </LinearLayout>
+
+        <!-- 动画下拉/收回搜索栏 -->
+        <FrameLayout
+            android:id="@+id/playlistSearchWrap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/playlistSearchBox"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_mine_refreshed_search_box"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="6dp">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@color/mine_refreshed_text_tertiary" />
+
+                <EditText
+                    android:id="@+id/playlistSearchInput"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/mine_refreshed_search_local_hint"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/mine_refreshed_text_primary"
+                    android:textColorHint="@color/mine_refreshed_text_tertiary"
+                    android:textSize="13.5sp" />
+
+                <ImageButton
+                    android:id="@+id/playlistSearchClearButton"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/loved_songs_search_clear_cd"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_close_24dp"
+                    android:visibility="gone"
+                    app:tint="@color/mine_refreshed_text_tertiary" />
+
+                <TextView
+                    android:id="@+id/playlistSearchCancelButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/mine_refreshed_search_collapse"
+                    android:textColor="@color/mine_refreshed_brand"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- 收藏歌单动态音源筛选胶囊行（>=2 种音源时显示） -->
+        <HorizontalScrollView
+            android:id="@+id/sourceFilterScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="8dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/sourceFilterRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- 顶层 B：透明悬浮顶栏（未滚动左上角留白，滚过名片平滑浮出迷你头像 + 昵称） -->
+    <LinearLayout
+        android:id="@+id/topChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <FrameLayout
+            android:id="@+id/headerBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height">
+
+            <LinearLayout
+                android:id="@+id/mineHeaderAccountEntry"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="@dimen/main_drawer_header_actions_width"
+                android:alpha="0"
+                android:background="@drawable/bg_mine_refreshed_row_ripple"
+                android:clickable="false"
+                android:focusable="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="10dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/mineHeaderAccountAvatar"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_pm_icon"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
+
+                <TextView
+                    android:id="@+id/mineHeaderAccountName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1"
+                    android:text="@string/app_name"
+                    android:textColor="@color/mine_refreshed_text_primary"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="end|center_vertical"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingEnd="8dp">
+
+                <ImageButton
+                    android:id="@+id/mineSearchButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@android:color/white" />
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp">
+
+                    <ImageButton
+                        android:id="@+id/mineMenuButton"
+                        style="@style/Widget.Pm.PageLeadingAction"
+                        android:contentDescription="@string/open_menu"
+                        android:src="@drawable/ic_menu_24"
+                        app:tint="@android:color/white" />
+
+                    <View
+                        android:id="@+id/mineMenuRedDot"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="11dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/bg_sidebar_red_dot"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+</FrameLayout>

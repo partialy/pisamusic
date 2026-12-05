@@ -1,0 +1,847 @@
+package cn.partialy.pm.ui.mine
+
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.viewpager2.widget.ViewPager2
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.AccountProfileActivity
+import cn.partialy.pm.activity.DownloadManagementActivity
+import cn.partialy.pm.activity.FavoritePlaylistsActivity
+import cn.partialy.pm.activity.LocalMusicActivity
+import cn.partialy.pm.activity.LocalPlaylistManagementActivity
+import cn.partialy.pm.activity.LoginActivity
+import cn.partialy.pm.activity.LovedSongsPlaylistActivity
+import cn.partialy.pm.activity.MainActivity
+import cn.partialy.pm.activity.PlaylistManagementActivity
+import cn.partialy.pm.activity.SearchActivity
+import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
+import cn.partialy.pm.databinding.FragmentMineRefreshedBinding
+import cn.partialy.pm.databinding.ItemMineRefreshedSourcePillBinding
+import cn.partialy.pm.download.task.DownloadTaskRepository
+import cn.partialy.pm.download.task.DownloadTaskStatus
+import cn.partialy.pm.listening.ListeningManager
+import cn.partialy.pm.listening.formatListeningDuration
+import cn.partialy.pm.listening.orEmpty
+import cn.partialy.pm.model.AccountUser
+import cn.partialy.pm.model.CollectedPlaylistType
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
+import cn.partialy.pm.network.cookie.WyCookieRepository
+import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
+import cn.partialy.pm.ui.dialog.LocalPlaylistCreateDialog
+import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
+import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.utils.LocalSongStore
+import cn.partialy.pm.utils.loveUtil.LoveManager
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import coil.load
+import coil.transform.CircleCropTransformation
+import com.google.android.material.appbar.AppBarLayout
+import dagger.hilt.android.AndroidEntryPoint
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@AndroidEntryPoint
+class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFilterHost {
+
+    @Inject lateinit var configManager: ConfigManager
+    @Inject lateinit var listeningManager: ListeningManager
+    @Inject lateinit var sidebarMenuRepository: SidebarMenuRepository
+    @Inject lateinit var thirdPartyAccountsRepository: ThirdPartyAccountsRepository
+    @Inject lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var loveManager: LoveManager
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
+    @Inject lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var downloadTaskRepository: DownloadTaskRepository
+    @Inject lateinit var musicController: MusicController
+
+    private var _binding: FragmentMineRefreshedBinding? = null
+    private val binding get() = _binding!!
+
+    private var backgroundController: MineHeaderBackgroundController? = null
+    private var appBarOffsetListener: AppBarLayout.OnOffsetChangedListener? = null
+    private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
+    private var animatedTabs: PmAnimatedTextTabs? = null
+    private var searchExpandController: PmSearchExpandController? = null
+
+    private var statusBarTopPx = 0
+    private var topChromeHeightPx = 0
+    private var stickyBarHeightPx = 0
+    private var currentVerticalOffset = 0
+    private var currentTabIndex = 0
+    private var hasPhotoBackground = true
+    private var usePhotoWhiteIcons = true
+    private var miniTitleShown = false
+    private var stickyMerged = false
+    private var searchOpen = false
+    private var dynamicSources: List<String> = emptyList()
+
+    private val _searchQueryFlow = MutableStateFlow("")
+    override val searchQueryFlow: StateFlow<String> = _searchQueryFlow.asStateFlow()
+
+    private val _collectedSourceFlow = MutableStateFlow(MineRefreshedPlaylistRules.SOURCE_ALL)
+    override val collectedSourceFlow: StateFlow<String> = _collectedSourceFlow.asStateFlow()
+
+    private val _stickyTopPaddingFlow = MutableStateFlow(0)
+    override val stickyTopPaddingFlow: StateFlow<Int> = _stickyTopPaddingFlow.asStateFlow()
+
+    private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { backgroundController?.importImage(it) }
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        _binding = FragmentMineRefreshedBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        savedInstanceState?.let {
+            currentTabIndex = it.getInt(STATE_TAB_INDEX, 0).coerceIn(0, 1)
+            searchOpen = it.getBoolean(STATE_SEARCH_OPEN, false)
+            _searchQueryFlow.value = it.getString(STATE_SEARCH_QUERY).orEmpty()
+            _collectedSourceFlow.value = it.getString(STATE_SELECTED_SOURCE)
+                ?: MineRefreshedPlaylistRules.SOURCE_ALL
+        }
+
+        topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+
+        setupInsets(view)
+        setupHeaderActions()
+        setupBackgroundController()
+        setupAssetCards()
+        setupStickyPlaylistBar()
+        setupAppBarAndPager()
+        observeDataStreams()
+
+        refreshAccountHeader()
+        refreshLocalMusicCount()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyHeaderAppearanceSettings()
+        refreshProfileBackground()
+        refreshAccountHeader()
+        refreshLocalMusicCount()
+        if ((activity as? MainActivity)?.isMineContentActive() == true) {
+            restoreSystemBarStyleForCurrentHeader()
+        }
+    }
+
+    override fun onPause() {
+        hideKeyboard()
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_TAB_INDEX, currentTabIndex)
+        outState.putBoolean(STATE_SEARCH_OPEN, searchOpen)
+        outState.putString(STATE_SEARCH_QUERY, _searchQueryFlow.value)
+        outState.putString(STATE_SELECTED_SOURCE, _collectedSourceFlow.value)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroyView() {
+        backgroundController?.close()
+        backgroundController = null
+        appBarOffsetListener?.let { binding.mineAppBar.removeOnOffsetChangedListener(it) }
+        appBarOffsetListener = null
+        pageChangeCallback?.let(binding.mineTabViewPager::unregisterOnPageChangeCallback)
+        pageChangeCallback = null
+        animatedTabs?.dispose()
+        animatedTabs = null
+        searchExpandController?.dispose()
+        searchExpandController = null
+        binding.headerGlassView.bindBackdropSource(null)
+        binding.mineTabViewPager.adapter = null
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
+        super.onDestroyView()
+        _binding = null
+    }
+
+    override fun refreshProfileBackground() {
+        backgroundController?.refresh()
+    }
+
+    override fun refreshAccountHeader() {
+        val b = _binding ?: return
+        val session = AccountSessionStore.read(requireContext())
+        val username = session.user.username.ifBlank { getString(R.string.account_default_user) }
+        if (session.loggedIn) {
+            b.nicknameTextView.text = username
+        } else {
+            b.nicknameTextView.setText(R.string.account_login_or_register)
+        }
+        val headerName = if (session.loggedIn) username else getString(R.string.app_name)
+        b.mineHeaderAccountName.text = headerName
+        b.mineHeaderAccountEntry.contentDescription = getString(
+            if (session.loggedIn) R.string.mine_header_open_profile else R.string.mine_header_open_login,
+            headerName,
+        )
+
+        val avatarUrl = if (session.loggedIn) resolveAccountAvatarUrl(session.user) else null
+        listOf(b.avatarImageView, b.mineHeaderAccountAvatar).forEach { avatarView ->
+            avatarView.load(avatarUrl ?: R.drawable.ic_pm_icon) {
+                lifecycle(viewLifecycleOwner.lifecycle)
+                placeholder(R.drawable.ic_pm_icon)
+                error(R.drawable.ic_pm_icon)
+                if (avatarUrl != null) transformations(CircleCropTransformation())
+            }
+        }
+
+        val vipExpiresAt = session.user.vipExpiresAt
+        if (session.vipActive && vipExpiresAt != null) {
+            val expiryText = SimpleDateFormat(getString(R.string.mine_vip_expiry_date_pattern), Locale.CHINA)
+                .format(Date(vipExpiresAt))
+            b.vipExpiryTextView.text = expiryText
+            b.vipExpiryTextView.contentDescription = getString(R.string.mine_vip_expiry_cd, expiryText)
+            b.vipExpiryTextView.isVisible = true
+        } else {
+            b.vipExpiryTextView.text = ""
+            b.vipExpiryTextView.contentDescription = null
+            b.vipExpiryTextView.isVisible = false
+        }
+        applyListeningSummary()
+    }
+
+    override fun restoreSystemBarStyleForCurrentHeader() {
+        if (_binding == null || view == null) return
+        applyStatusBarIconStyle(usePhotoWhiteIcons)
+    }
+
+    override fun onChildRecyclerScrolled() {
+        val b = _binding ?: return
+        if (b.headerGlassView.glassProgress > 0.001f) {
+            b.headerGlassView.notifyBackdropChanged()
+        }
+    }
+
+    private fun setupInsets(root: View) {
+        val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val metrics = CollapsingHeaderPolicy.resolveLayout(
+                baseHeaderHeightPx = baseHeaderHeightPx,
+                statusBarTopPx = statusBarTopPx,
+            )
+            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            binding.mineCollapsingHeader.minimumHeight = metrics.collapsingMinimumHeightPx
+            topChromeHeightPx = metrics.overlayHeightPx
+            updateProfileHeroPadding()
+            updateGlassBounds()
+            syncHeaderChrome(notifyBackdrop = true)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun setupHeaderActions() {
+        binding.mineMenuButton.setOnClickListener {
+            (activity as? MainActivity)?.openMainDrawer()
+        }
+        binding.mineSearchButton.setOnClickListener {
+            SearchActivity.start(requireActivity())
+        }
+        binding.profileIdentityContainer.setOnClickListener { openAccountEntry() }
+        binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
+    }
+
+    private fun setupBackgroundController() {
+        val controller = MineHeaderBackgroundController(
+            activity = requireActivity(),
+            owner = viewLifecycleOwner,
+            imageView = binding.profileBgImageView,
+            accounts = thirdPartyAccountsRepository,
+            wyRepository = wyCookieRepository,
+            allowAmbientDefault = true,
+            onPhotoModeChanged = ::applyPhotoMode,
+        )
+        backgroundController = controller
+        binding.profileHeroStage.setOnClickListener {
+            controller.showOptions { backgroundPicker.launch("image/*") }
+        }
+        applyPhotoMode(controller.hasPhotoBackground)
+        controller.refresh()
+    }
+
+    private fun setupAssetCards() {
+        binding.cardFavoriteSongs.setOnClickListener {
+            LovedSongsPlaylistActivity.start(requireActivity())
+        }
+        binding.favQuickPlayButton.setOnClickListener {
+            val songs = loveManager.loveListFlow.value
+            if (songs.isEmpty()) {
+                PmMessage.info(requireActivity(), R.string.loved_songs_empty_hint)
+            } else {
+                musicController.setPlayList(songs)
+            }
+        }
+        binding.cardFavoritePlaylists.setOnClickListener {
+            FavoritePlaylistsActivity.start(requireActivity())
+        }
+        binding.cardLocalMusic.setOnClickListener {
+            LocalMusicActivity.start(requireActivity())
+        }
+        binding.cardDownloads.setOnClickListener {
+            DownloadManagementActivity.start(requireActivity())
+        }
+    }
+
+    private fun setupStickyPlaylistBar() {
+        val ctx = requireContext()
+        val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
+            as? GradientDrawable) ?: GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+        }
+        animatedTabs = PmAnimatedTextTabs(
+            strip = binding.playlistTabStrip,
+            items = listOf(binding.tabLocalContainer, binding.tabCollectedContainer),
+            labels = listOf(binding.tabLocalLabel, binding.tabCollectedLabel),
+            selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
+            normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
+            normalScale = 15.5f / 17f,
+            indicatorWidth = dp(20),
+            indicatorHeight = dp(3),
+            indicatorBottom = 0,
+            indicator = indicator,
+            updateWeight = true,
+        )
+
+        binding.tabLocalContainer.setOnClickListener {
+            binding.mineTabViewPager.setCurrentItem(0, true)
+        }
+        binding.tabCollectedContainer.setOnClickListener {
+            binding.mineTabViewPager.setCurrentItem(1, true)
+        }
+
+        searchExpandController = PmSearchExpandController(binding.playlistSearchWrap)
+        binding.playlistSearchInput.setText(_searchQueryFlow.value)
+        binding.playlistSearchClearButton.isVisible = _searchQueryFlow.value.isNotEmpty()
+        binding.playlistSearchInput.doAfterTextChanged { editable ->
+            val q = editable?.toString().orEmpty()
+            _searchQueryFlow.value = q
+            binding.playlistSearchClearButton.isVisible = q.isNotEmpty()
+        }
+        binding.playlistSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
+        }
+        binding.playlistSearchClearButton.setOnClickListener {
+            binding.playlistSearchInput.text?.clear()
+        }
+        binding.playlistSearchCancelButton.setOnClickListener {
+            setSearchOpen(false, animate = true)
+        }
+        binding.plSearchToggleButton.setOnClickListener {
+            setSearchOpen(!searchOpen, animate = true)
+        }
+        binding.plManageButton.setOnClickListener {
+            if (currentTabIndex == 0) {
+                LocalPlaylistManagementActivity.start(requireActivity())
+            } else {
+                PlaylistManagementActivity.start(requireActivity())
+            }
+        }
+        binding.plPrimaryActionButton.setOnClickListener {
+            if (currentTabIndex == 0) {
+                LocalPlaylistCreateDialog.show(requireActivity(), playlistCollectionManager)
+            } else {
+                ThirdPartyPlaylistImportActivity.start(requireActivity())
+            }
+        }
+
+        binding.stickyPlaylistShell.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = (bottom - top).coerceAtLeast(0)
+            if (h != stickyBarHeightPx) {
+                stickyBarHeightPx = h
+                _stickyTopPaddingFlow.value = h
+                updateGlassBounds()
+                syncHeaderChrome(notifyBackdrop = true)
+            }
+        }
+
+        setSearchOpen(searchOpen, animate = false)
+    }
+
+    private fun setupAppBarAndPager() {
+        binding.profileHeroStage.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val heroH = (bottom - top).coerceAtLeast(0)
+            if (heroH > 0) {
+                syncSheetBodyOverlap(heroH)
+            }
+        }
+        binding.mineAppBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+
+        appBarOffsetListener = AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
+            currentVerticalOffset = verticalOffset
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+        appBarOffsetListener?.let(binding.mineAppBar::addOnOffsetChangedListener)
+
+        binding.mineTabViewPager.adapter = MineRefreshedTabPagerAdapter(this)
+        binding.mineTabViewPager.offscreenPageLimit = 1
+        pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+                animatedTabs?.setProgress(position + positionOffset)
+            }
+
+            override fun onPageSelected(position: Int) {
+                currentTabIndex = position
+                applyTabActionUi(position)
+            }
+        }
+        pageChangeCallback?.let(binding.mineTabViewPager::registerOnPageChangeCallback)
+        binding.mineTabViewPager.setCurrentItem(currentTabIndex, false)
+        animatedTabs?.setProgress(currentTabIndex.toFloat())
+        applyTabActionUi(currentTabIndex)
+    }
+
+    private fun observeDataStreams() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    listeningManager.summary.collect { applyListeningSummary() }
+                }
+                launch {
+                    sidebarMenuRepository.state.collect { state ->
+                        _binding?.mineMenuRedDot?.isVisible = state.hasUnreadOnceRedDot
+                    }
+                }
+                launch {
+                    loveManager.loveListFlow.collect { songs ->
+                        val b = _binding ?: return@collect
+                        b.favSongsCountText.text = getString(R.string.mine_refreshed_count_songs, songs.size)
+                        val latest = songs.firstOrNull()
+                        b.favSongsSubText.text = if (latest == null) {
+                            getString(R.string.mine_refreshed_fav_empty_sub)
+                        } else {
+                            val title = latest.name.trim()
+                            val artist = latest.artist.trim()
+                            val summary = if (artist.isNotEmpty()) "$title - $artist" else title
+                            getString(R.string.mine_refreshed_fav_recent, summary)
+                        }
+                    }
+                }
+                launch {
+                    playlistCollectionManager.playlistsFlow.collect { all ->
+                        val b = _binding ?: return@collect
+                        val localList = all.filter { it.type == CollectedPlaylistType.LOCAL }
+                        val onlineList = all.filter { it.type != CollectedPlaylistType.LOCAL }
+                        b.tabLocalCount.text = localList.size.toString()
+                        b.tabCollectedCount.text = onlineList.size.toString()
+                        b.favPlaylistsCountText.text = getString(R.string.mine_refreshed_count_playlists, onlineList.size)
+
+                        val nextSources = MineRefreshedPlaylistRules.extractDynamicSources(onlineList)
+                        val coerced = MineRefreshedPlaylistRules.coerceSelectedSource(_collectedSourceFlow.value, nextSources)
+                        if (coerced != _collectedSourceFlow.value) {
+                            _collectedSourceFlow.value = coerced
+                        }
+                        if (nextSources != dynamicSources) {
+                            dynamicSources = nextSources
+                            rebuildSourceFilterPills()
+                        }
+                        updateSourceFilterVisibility()
+                    }
+                }
+                launch {
+                    downloadTaskRepository.tasks.collect { tasks ->
+                        val completed = tasks.count { it.status == DownloadTaskStatus.COMPLETED }
+                        _binding?.downloadsCountText?.text = getString(R.string.mine_refreshed_count_songs, completed)
+                    }
+                }
+            }
+        }
+        loveManager.preloadFromDiskAsync()
+        playlistCollectionManager.preloadIndexFromDiskAsync()
+    }
+
+    private fun refreshLocalMusicCount() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching { localSongStore.countActiveSongs() }.getOrDefault(0)
+            }
+            _binding?.localMusicCountText?.text = getString(R.string.mine_refreshed_count_songs, count)
+        }
+    }
+
+    private fun applyHeaderAppearanceSettings() {
+        val b = _binding ?: return
+        b.headerGlassView.applyAppearanceFromPrefs()
+        updateGlassBounds()
+        syncHeaderChrome(notifyBackdrop = true)
+    }
+
+    private fun applyPhotoMode(hasPhoto: Boolean) {
+        val b = _binding ?: return
+        hasPhotoBackground = hasPhoto
+        b.profileBgImageView.isVisible = hasPhoto
+        b.profileBgScrim.isVisible = hasPhoto
+        b.mineAmbientBackdrop.isVisible = !hasPhoto
+        b.avatarRingView.setBackgroundResource(
+            if (hasPhoto) R.drawable.bg_mine_refreshed_avatar_ring_photo
+            else R.drawable.bg_mine_refreshed_avatar_ring_ambient,
+        )
+
+        val ctx = requireContext()
+        if (hasPhoto) {
+            b.nicknameTextView.setTextColor(Color.WHITE)
+            b.subtitleTextView.setTextColor(0xDBFFFFFF.toInt())
+            b.vipExpiryTextView.setBackgroundResource(R.drawable.bg_mine_refreshed_vip_photo)
+            b.vipExpiryTextView.setTextColor(0xFFFFE07D.toInt())
+            b.mineSheetBody.setBackgroundResource(R.drawable.bg_mine_refreshed_sheet_top)
+            b.mineSheetBody.updatePadding(top = dp(16))
+        } else {
+            b.nicknameTextView.setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary))
+            b.subtitleTextView.setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary))
+            b.vipExpiryTextView.setBackgroundResource(R.drawable.bg_mine_refreshed_vip_ambient)
+            b.vipExpiryTextView.setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_vip_ambient_text))
+            b.mineSheetBody.background = null
+            b.mineSheetBody.updatePadding(top = dp(2))
+        }
+        updateProfileHeroPadding()
+        if (b.profileHeroStage.height > 0) {
+            syncSheetBodyOverlap(b.profileHeroStage.height)
+        }
+        syncHeaderChrome(notifyBackdrop = true)
+    }
+
+    private fun updateProfileHeroPadding() {
+        val b = _binding ?: return
+        val topPad = statusBarTopPx + if (hasPhotoBackground) dp(56) else dp(52)
+        val bottomPad = if (hasPhotoBackground) dp(44) else dp(18)
+        b.profileIdentityContainer.updatePadding(top = topPad, bottom = bottomPad)
+    }
+
+    private fun syncSheetBodyOverlap(heroHeightPx: Int) {
+        val b = _binding ?: return
+        val overlap = if (hasPhotoBackground) dp(20) else 0
+        val targetTopMargin = (heroHeightPx - overlap).coerceAtLeast(0)
+        val lp = b.mineSheetBody.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (lp.topMargin != targetTopMargin) {
+            lp.topMargin = targetTopMargin
+            b.mineSheetBody.layoutParams = lp
+        }
+    }
+
+    private fun updateGlassBounds() {
+        val b = _binding ?: return
+        val maxH = topChromeHeightPx + stickyBarHeightPx +
+            ceil(b.headerGlassView.effectiveFeatherHeightPx).toInt()
+        if (b.headerGlassView.layoutParams.height != maxH) {
+            b.headerGlassView.updateLayoutParams { height = maxH }
+        }
+    }
+
+    private fun syncHeaderChrome(notifyBackdrop: Boolean) {
+        val b = _binding ?: return
+        val heroHeight = b.profileHeroStage.height.takeIf { it > 0 } ?: dp(260)
+        val overlap = if (hasPhotoBackground) dp(20) else 0
+        val triggerPx = (heroHeight - topChromeHeightPx - overlap).coerceAtLeast(dp(88))
+        val appBarBottom = b.mineAppBar.height + currentVerticalOffset
+
+        val state = MineRefreshedChromePolicy.resolve(
+            verticalOffsetPx = currentVerticalOffset,
+            totalScrollRangePx = b.mineAppBar.totalScrollRange,
+            appBarBottomPx = appBarBottom,
+            topChromeHeightPx = topChromeHeightPx,
+            stickyBarHeightPx = stickyBarHeightPx,
+            heroCollapseTriggerPx = triggerPx,
+            hasPhoto = hasPhotoBackground,
+            density = resources.displayMetrics.density,
+        )
+
+        b.stickyPlaylistShell.translationY = state.stickyTranslationYPx
+        b.headerGlassView.activeSolidHeightPx = state.glassSolidHeightPx
+        b.headerGlassView.glassProgress = state.glassProgress
+        if (notifyBackdrop && state.glassProgress > 0.001f) {
+            b.headerGlassView.notifyBackdropChanged()
+        }
+
+        usePhotoWhiteIcons = state.usePhotoWhiteIcons
+        val iconColor = if (state.usePhotoWhiteIcons) {
+            Color.WHITE
+        } else {
+            ContextCompat.getColor(requireContext(), R.color.mine_refreshed_text_primary)
+        }
+        b.mineSearchButton.setColorFilter(iconColor)
+        b.mineMenuButton.setColorFilter(iconColor)
+        applyStatusBarIconStyle(state.usePhotoWhiteIcons)
+
+        if (miniTitleShown != state.showMiniTitle) {
+            miniTitleShown = state.showMiniTitle
+            b.mineHeaderAccountEntry.isClickable = state.showMiniTitle
+            b.mineHeaderAccountEntry.isFocusable = state.showMiniTitle
+            b.mineHeaderAccountEntry.animate().cancel()
+            b.mineHeaderAccountEntry.animate()
+                .alpha(if (state.showMiniTitle) 1f else 0f)
+                .translationY(if (state.showMiniTitle) 0f else dp(8).toFloat())
+                .setDuration(180L)
+                .start()
+        }
+
+        if (stickyMerged != state.stickyMerged) {
+            stickyMerged = state.stickyMerged
+            applyStickySurfaceStyle()
+        }
+    }
+
+    private fun applyStickySurfaceStyle() {
+        val b = _binding ?: return
+        b.playlistSearchBox.setBackgroundResource(
+            if (stickyMerged) R.drawable.bg_mine_refreshed_search_box_stuck
+            else R.drawable.bg_mine_refreshed_search_box,
+        )
+        updateSourcePillStyles()
+    }
+
+    private fun applyTabActionUi(position: Int) {
+        val b = _binding ?: return
+        val isLocal = position == 0
+        val ctx = requireContext()
+        val selectedSecondary = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary)
+        val tertiary = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary)
+        b.tabLocalCount.setTextColor(if (isLocal) selectedSecondary else tertiary)
+        b.tabCollectedCount.setTextColor(if (!isLocal) selectedSecondary else tertiary)
+
+        b.plManageButton.contentDescription = getString(
+            if (isLocal) R.string.local_playlist_management_title else R.string.playlist_management_title,
+        )
+        b.plPrimaryActionButton.contentDescription = getString(
+            if (isLocal) R.string.mine_new_local_playlist_entry else R.string.third_party_import_title,
+        )
+        b.playlistSearchInput.setHint(
+            if (isLocal) R.string.mine_refreshed_search_local_hint else R.string.mine_refreshed_search_collected_hint,
+        )
+        updateSourceFilterVisibility()
+    }
+
+    private fun setSearchOpen(open: Boolean, animate: Boolean) {
+        val b = _binding ?: return
+        searchOpen = open
+        val ctx = requireContext()
+        if (open) {
+            b.plSearchToggleButton.setBackgroundResource(R.drawable.bg_mine_refreshed_search_btn_active)
+            b.plSearchToggleButton.setColorFilter(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+        } else {
+            b.plSearchToggleButton.setBackgroundResource(0)
+            b.plSearchToggleButton.setColorFilter(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary))
+            hideKeyboard()
+            if (b.playlistSearchInput.text?.isNotEmpty() == true) {
+                b.playlistSearchInput.text?.clear()
+            }
+        }
+        searchExpandController?.show(open, animate = animate)
+        if (open) {
+            b.playlistSearchInput.postDelayed({
+                val input = _binding?.playlistSearchInput ?: return@postDelayed
+                input.requestFocus()
+                context?.getSystemService(InputMethodManager::class.java)
+                    ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }, 140L)
+        }
+    }
+
+    private fun updateSourceFilterVisibility() {
+        val b = _binding ?: return
+        b.sourceFilterScroll.isVisible = currentTabIndex == 1 && dynamicSources.isNotEmpty()
+    }
+
+    private fun rebuildSourceFilterPills() {
+        val b = _binding ?: return
+        val row = b.sourceFilterRow
+        row.removeAllViews()
+        if (dynamicSources.isEmpty()) return
+
+        val inflater = LayoutInflater.from(requireContext())
+        val keys = listOf(MineRefreshedPlaylistRules.SOURCE_ALL) + dynamicSources
+        keys.forEach { key ->
+            val pillBinding = ItemMineRefreshedSourcePillBinding.inflate(inflater, row, false)
+            pillBinding.root.tag = key
+            pillBinding.pillLabel.text = sourceFilterLabel(key)
+            val dotColor = sourceDotColor(key)
+            if (dotColor != null) {
+                pillBinding.pillDot.isVisible = true
+                pillBinding.pillDot.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(dotColor)
+                }
+            } else {
+                pillBinding.pillDot.isVisible = false
+            }
+            pillBinding.root.setOnClickListener {
+                if (_collectedSourceFlow.value != key) {
+                    _collectedSourceFlow.value = key
+                    updateSourcePillStyles()
+                }
+            }
+            row.addView(pillBinding.root)
+        }
+        updateSourcePillStyles()
+    }
+
+    private fun updateSourcePillStyles() {
+        val b = _binding ?: return
+        val row = b.sourceFilterRow
+        val ctx = requireContext()
+        val selectedKey = _collectedSourceFlow.value
+        val activeText = ContextCompat.getColor(ctx, R.color.mine_refreshed_canvas_bg)
+        val inactiveText = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary)
+        val inactiveBg = if (stickyMerged) {
+            R.drawable.bg_mine_refreshed_source_pill_stuck
+        } else {
+            R.drawable.bg_mine_refreshed_source_pill_inactive
+        }
+        for (i in 0 until row.childCount) {
+            val child = row.getChildAt(i)
+            val key = child.tag as? String ?: continue
+            val active = key == selectedKey
+            child.setBackgroundResource(
+                if (active) R.drawable.bg_mine_refreshed_source_pill_active else inactiveBg,
+            )
+            child.findViewById<TextView>(R.id.pillLabel)
+                ?.setTextColor(if (active) activeText else inactiveText)
+        }
+    }
+
+    private fun sourceFilterLabel(key: String): String = getString(
+        when (key) {
+            MineRefreshedPlaylistRules.SOURCE_ALL -> R.string.mine_refreshed_source_all
+            "kg" -> R.string.mine_refreshed_source_kg
+            "wy" -> R.string.mine_refreshed_source_wy
+            "qq" -> R.string.mine_refreshed_source_qq
+            "kw" -> R.string.mine_refreshed_source_kw
+            "soda" -> R.string.mine_refreshed_source_soda
+            "migu" -> R.string.mine_refreshed_source_migu
+            "qianqian" -> R.string.mine_refreshed_source_qianqian
+            "fivesing" -> R.string.mine_refreshed_source_fivesing
+            "bilibili" -> R.string.mine_refreshed_source_bilibili
+            "apple" -> R.string.mine_refreshed_source_apple
+            "jamendo" -> R.string.mine_refreshed_source_jamendo
+            "joox" -> R.string.mine_refreshed_source_joox
+            else -> R.string.mine_refreshed_source_all
+        },
+    )
+
+    private fun sourceDotColor(key: String): Int? {
+        val colorRes = when (key) {
+            "kg" -> R.color.song_tag_kg_border
+            "wy" -> R.color.song_tag_wy_border
+            "qq" -> R.color.song_tag_qq_border
+            "kw" -> R.color.song_tag_kw_border
+            "soda" -> R.color.song_tag_soda_border
+            "migu" -> R.color.song_tag_migu_border
+            "qianqian" -> R.color.song_tag_qianqian_border
+            "fivesing" -> R.color.song_tag_fivesing_border
+            "bilibili" -> R.color.song_tag_bilibili_border
+            "apple" -> R.color.song_tag_apple_border
+            "jamendo" -> R.color.song_tag_jamendo_border
+            "joox" -> R.color.song_tag_joox_border
+            else -> return null
+        }
+        return ContextCompat.getColor(requireContext(), colorRes)
+    }
+
+    private fun applyStatusBarIconStyle(whiteIcons: Boolean) {
+        val host = activity as? MainActivity ?: return
+        if (!host.isMineContentActive() || host.isMainDrawerActive()) return
+        val isDarkMode =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        val controller = WindowInsetsControllerCompat(requireActivity().window, requireView())
+        controller.isAppearanceLightStatusBars = !isDarkMode && !whiteIcons
+    }
+
+    private fun openAccountEntry() {
+        val session = AccountSessionStore.read(requireContext())
+        val hostActivity = requireActivity()
+        if (session.loggedIn) {
+            AccountProfileActivity.start(hostActivity)
+        } else {
+            LoginActivity.start(hostActivity)
+        }
+    }
+
+    private fun applyListeningSummary() {
+        val b = _binding ?: return
+        val session = AccountSessionStore.read(requireContext())
+        if (!session.loggedIn) {
+            b.subtitleTextView.setText(R.string.account_login_sync_hint)
+            b.subtitleTextView.contentDescription = null
+            return
+        }
+        val value = listeningManager.summary.value.orEmpty()
+        b.subtitleTextView.text = getString(
+            R.string.mine_listening_level,
+            value.level.level,
+            formatListeningDuration(value.totalMinutes),
+        )
+        b.subtitleTextView.contentDescription = b.subtitleTextView.text
+    }
+
+    private fun resolveAccountAvatarUrl(user: AccountUser): String? {
+        val raw = user.avatarUrl.ifBlank { user.avatar }.trim()
+        return configManager.resolveSystemUrl(raw)
+    }
+
+    private fun hideKeyboard() {
+        val input = _binding?.playlistSearchInput ?: return
+        if (!input.hasFocus()) return
+        input.clearFocus()
+        context?.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    companion object {
+        private const val STATE_TAB_INDEX = "mine_refreshed.tab_index"
+        private const val STATE_SEARCH_OPEN = "mine_refreshed.search_open"
+        private const val STATE_SEARCH_QUERY = "mine_refreshed.search_query"
+        private const val STATE_SELECTED_SOURCE = "mine_refreshed.selected_source"
+    }
+}

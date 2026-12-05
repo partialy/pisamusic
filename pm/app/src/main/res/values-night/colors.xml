@@ -324,4 +324,54 @@
     <color name="search_guess_neutral_center">#1F232C</color>
     <color name="search_guess_neutral_end">#181B22</color>
     <color name="search_guess_neutral_stroke">#14FFFFFF</color>
+
+    <!-- 「我的」页面焕新版（对齐 UI_DESIGN_SPEC.md 秩序多彩与羽化磨砂 · 深色） -->
+    <color name="mine_refreshed_canvas_bg">#111318</color>
+    <color name="mine_refreshed_surface_muted">#1E222B</color>
+    <color name="mine_refreshed_hairline">#12FFFFFF</color>
+    <color name="mine_refreshed_text_primary">#F4F6FB</color>
+    <color name="mine_refreshed_text_secondary">#9AA3B2</color>
+    <color name="mine_refreshed_text_tertiary">#6A7282</color>
+    <color name="mine_refreshed_brand">#38BDF8</color>
+    <color name="mine_refreshed_brand_soft">#2938BDF8</color>
+    <color name="mine_refreshed_card_ripple">#1AFFFFFF</color>
+    <color name="mine_refreshed_search_bg_stuck">#17FFFFFF</color>
+    <color name="mine_refreshed_search_stroke_stuck">#24FFFFFF</color>
+    <color name="mine_refreshed_vip_ambient_start">#38FBBF24</color>
+    <color name="mine_refreshed_vip_ambient_end">#24F59E0B</color>
+    <color name="mine_refreshed_vip_ambient_stroke">#4DFBBF24</color>
+    <color name="mine_refreshed_vip_ambient_text">#FDE68A</color>
+    <!-- Rose 珊瑚红 · 我的收藏 -->
+    <color name="mine_card_rose_start">#38F43F5E</color>
+    <color name="mine_card_rose_center">#26E11D48</color>
+    <color name="mine_card_rose_end">#1AE11D48</color>
+    <color name="mine_card_rose_stroke">#3DFB7185</color>
+    <color name="mine_card_rose_icon_start">#FB7185</color>
+    <color name="mine_card_rose_icon_end">#E11D48</color>
+    <color name="mine_card_rose_accent">#FDA4AF</color>
+    <color name="mine_card_rose_watermark">#24FB7185</color>
+    <!-- Amber 琥珀橙 · 歌单收藏 -->
+    <color name="mine_card_amber_start">#33F59E0B</color>
+    <color name="mine_card_amber_center">#21D97706</color>
+    <color name="mine_card_amber_end">#14D97706</color>
+    <color name="mine_card_amber_stroke">#38FBBF24</color>
+    <color name="mine_card_amber_icon_start">#FCD34D</color>
+    <color name="mine_card_amber_icon_end">#D97706</color>
+    <color name="mine_card_amber_watermark">#24FBBF24</color>
+    <!-- Sky 晴空蓝 · 我的音乐 -->
+    <color name="mine_card_sky_start">#380EA5E9</color>
+    <color name="mine_card_sky_center">#240284C7</color>
+    <color name="mine_card_sky_end">#140284C7</color>
+    <color name="mine_card_sky_stroke">#3838BDF8</color>
+    <color name="mine_card_sky_icon_start">#38BDF8</color>
+    <color name="mine_card_sky_icon_end">#0284C7</color>
+    <color name="mine_card_sky_watermark">#2438BDF8</color>
+    <!-- Emerald 翡翠绿 · 下载管理 -->
+    <color name="mine_card_emerald_start">#3310B981</color>
+    <color name="mine_card_emerald_center">#21059669</color>
+    <color name="mine_card_emerald_end">#14059669</color>
+    <color name="mine_card_emerald_stroke">#3834D399</color>
+    <color name="mine_card_emerald_icon_start">#34D399</color>
+    <color name="mine_card_emerald_icon_end">#059669</color>
+    <color name="mine_card_emerald_watermark">#2434D399</color>
 </resources>
