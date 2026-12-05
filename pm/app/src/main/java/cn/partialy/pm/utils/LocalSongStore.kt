@@ -3,22 +3,30 @@ package cn.partialy.pm.utils
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import androidx.documentfile.provider.DocumentFile
+import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
+import cn.partialy.pm.utils.localdata.LocalFolderStore
+import cn.partialy.pm.utils.localdata.LocalMusicFolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LocalSongImportResult(
     val importedCount: Int,
     val skippedCount: Int,
+    val unavailableCount: Int = 0,
 )
 
 data class LocalSongScanCandidate(
@@ -35,13 +43,28 @@ data class LocalSongScanCandidate(
     val displayName: String,
     val isExisting: Boolean,
     val album: String? = null,
+    val folder: LocalMusicFolder? = null,
+    val physicalKey: String? = null,
+    val filteredOut: Boolean = false,
+)
+
+data class LocalLibraryTrack(
+    val song: SongInfo,
+    val reference: String,
+    val folders: List<LocalMusicFolder>,
+    val parentPath: String?,
+    val mimeType: String,
+    val displayName: String,
 )
 
 @Singleton
 class LocalSongStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val helper = LocalMusicDbOpenHelper(context)
+    private val helper = LocalMusicDbOpenHelper.shared(context)
+    private val folders = LocalFolderStore(context)
+    private val treeScanner = LocalMusicTreeScanner(context)
+    private val scannedWrites = Mutex()
 
     fun syncMediaStore() {
         val rows = queryMediaStoreRows()
@@ -132,74 +155,241 @@ class LocalSongStore @Inject constructor(
         return LocalSongImportResult(imported, skipped)
     }
 
-    fun scanMediaStoreSongs(filterShortSongs: Boolean): List<LocalSongScanCandidate> =
-        queryMediaStoreRows()
+    suspend fun scanMediaStoreSongs(
+        filterShortSongs: Boolean,
+        onProgress: (LocalMusicScanProgress) -> Unit,
+    ): List<LocalSongScanCandidate> {
+        val coroutine = currentCoroutineContext()
+        val existing = buildIdentityIndex()
+        return queryMediaStoreRows(checkpoint = { coroutine.ensureActive() }) { count ->
+            onProgress(LocalMusicScanProgress(null, count))
+        }
             .asSequence()
             .filter { row -> shouldKeepByDuration(row.duration, filterShortSongs) }
-            .map { row -> row.toScanCandidate() }
-            .distinctBy { it.playIdentity() }
+            .map { row ->
+                coroutine.ensureActive()
+                val candidate = row.toScanCandidate()
+                candidate.copy(isExisting = existing.find(candidate)?.deleted == false)
+            }
+            .distinctBy { it.physicalKey ?: it.playIdentity() }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title.ifBlank { it.displayName } })
             .toList()
+    }
 
-    fun scanDocumentTreeSongs(
+    suspend fun scanDocumentTreeSongs(
         treeUri: Uri,
         filterShortSongs: Boolean,
+        onProgress: (LocalMusicScanProgress) -> Unit,
     ): List<LocalSongScanCandidate> {
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        val candidates = mutableListOf<LocalSongScanCandidate>()
-        collectDocumentSongs(root, candidates, filterShortSongs)
-        return candidates
-            .distinctBy { it.playIdentity() }
+        val candidates = treeScanner.scan(treeUri, null, filterShortSongs, onProgress)
+        val existing = buildIdentityIndex()
+        return candidates.map { it.copy(isExisting = existing.find(it)?.deleted == false) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title.ifBlank { it.displayName } })
     }
 
-    fun importScannedSongs(candidates: List<LocalSongScanCandidate>): LocalSongImportResult {
-        var imported = 0
-        var skipped = 0
+    suspend fun importScannedSongs(
+        candidates: List<LocalSongScanCandidate>,
+        selected: Set<String>,
+    ): LocalSongImportResult = scannedWrites.withLock {
+        val coroutine = currentCoroutineContext()
+        val wanted = candidates.filter { it.scanKey in selected }
+        val granted = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+        val readable = wanted.mapNotNull {
+            coroutine.ensureActive()
+            if ((it.folder == null || it.folder.treeUri in granted) && canOpen(it.contentUri)) {
+                it.copy(physicalKey = DownloadReadAccess.physicalKey(context, it.contentUri)
+                    ?: it.filePath.takeIf(String::isNotBlank)?.let { path -> DownloadReadAccess.physicalKey(context, path) })
+            } else null
+        }
+        if (readable.isEmpty()) return@withLock LocalSongImportResult(0, 0, wanted.size)
+        val existing = buildIdentityIndex()
+        transaction { db ->
+            val now = System.currentTimeMillis()
+            val readableByKey = readable.associateBy { it.scanKey }
+            var imported = 0
+            var skipped = 0
+            candidates.forEach { scanned ->
+                coroutine.ensureActive()
+                val folder = scanned.folder
+                val candidate = readableByKey[scanned.scanKey]
+                if (candidate == null) {
+                    if (folder != null && !scanned.isExisting && scanned.scanKey !in selected) {
+                        folders.exclude(db, folder, scanned.scanKey)
+                    }
+                    return@forEach
+                }
+                val duplicate = existing.find(candidate)
+                val active = duplicate != null && !isDeleted(db, duplicate.row.recordId)
+                val id = duplicate?.row?.recordId ?: candidate.newRecordId()
+                if (active) skipped++ else {
+                    writeCandidate(candidate, duplicate?.row, id, now)
+                    existing.add(candidate, id)
+                    imported++
+                }
+                if (folder != null) folders.associate(db, folder, id, candidate.contentUri, candidate.scanKey)
+            }
+            coroutine.ensureActive()
+            LocalSongImportResult(imported, skipped, wanted.size - readable.size)
+        }
+    }
+
+    suspend fun refreshFolder(folder: LocalMusicFolder): LocalSongImportResult = scannedWrites.withLock {
+        val candidates = treeScanner.scan(folder.treeUri, folder, false) {}
+        val coroutine = currentCoroutineContext()
+        for (candidate in candidates) {
+            coroutine.ensureActive()
+            check(canOpen(candidate.contentUri))
+        }
+        val existing = buildIdentityIndex()
+        transaction { db ->
+            val now = System.currentTimeMillis()
+            val seen = candidates.mapTo(hashSetOf()) { it.scanKey }
+            val old = folders.tracks(db, folder)
+            var added = 0
+            candidates.forEach { candidate ->
+                coroutine.ensureActive()
+                if (folders.isExcluded(db, folder, candidate.scanKey)) return@forEach
+                val duplicate = existing.find(candidate)
+                if (duplicate != null && isDeleted(db, duplicate.row.recordId)) {
+                    val removedByUser = duplicate.row.origin != ORIGIN_FOLDER ||
+                        folders.hasOtherFolder(db, duplicate.row.recordId)
+                    if (removedByUser) return@forEach
+                }
+                val id = duplicate?.row?.recordId ?: candidate.newRecordId()
+                if (duplicate == null || isDeleted(db, id)) added++
+                writeCandidate(candidate, duplicate?.row, id, now)
+                folders.associate(db, folder, id, candidate.contentUri, candidate.scanKey)
+            }
+            old.filterNot { (_, key) -> key in seen }.forEach { (id, key) ->
+                coroutine.ensureActive()
+                folders.detach(db, folder, id, key)
+                hideOrphanFolderTrack(db, id, now)
+            }
+            coroutine.ensureActive()
+            LocalSongImportResult(added, 0)
+        }
+    }
+
+    fun removeFolder(folder: LocalMusicFolder) = transaction { db ->
         val now = System.currentTimeMillis()
+        folders.tracks(db, folder).forEach { (id, key) ->
+            folders.exclude(db, folder, key)
+            folders.detach(db, folder, id, key)
+            hideOrphanFolderTrack(db, id, now)
+        }
+    }
+
+    fun queryLibrary(): List<LocalLibraryTrack> {
+        val parents = folders.foldersByTrack()
+        return queryRows(refreshTags = false).map { row ->
+            LocalLibraryTrack(
+                song = row.toSongInfo(loadCover = false),
+                reference = resolvePlaybackId(row.contentUri, row.filePath, row.recordId),
+                folders = parents[row.recordId].orEmpty(),
+                parentPath = row.filePath.takeIf { File(it).isAbsolute }?.let { File(it).parent },
+                mimeType = row.mimeType,
+                displayName = row.displayName,
+            )
+        }
+    }
+
+    private inline fun <T> transaction(block: (SQLiteDatabase) -> T): T {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
-            candidates.forEach { candidate ->
-                val duplicate = findDuplicateLocked(
-                    contentUri = candidate.contentUri,
-                    mediaStoreId = candidate.mediaStoreId,
-                    displayName = candidate.displayName,
-                    size = candidate.size,
-                    duration = candidate.duration,
-                )
-                if (duplicate != null && !duplicate.isDeleted) {
-                    skipped++
-                    return@forEach
-                }
-                val id = duplicate?.id ?: if (candidate.mediaStoreId != null) {
-                    mediaRecordId(candidate.mediaStoreId)
-                } else {
-                    importedRecordId(candidate.contentUri)
-                }
-                upsertRowLocked(
-                    id = id,
-                    origin = candidate.origin,
-                    mediaStoreId = candidate.mediaStoreId,
-                    contentUri = candidate.contentUri,
-                    filePath = candidate.filePath,
-                    title = candidate.title,
-                    artist = candidate.artist,
-                    album = candidate.album,
-                    duration = candidate.duration,
-                    size = candidate.size,
-                    mimeType = candidate.mimeType,
-                    displayName = candidate.displayName,
-                    createdAt = if (duplicate == null) now else null,
-                    updatedAt = now,
-                )
-                imported++
-            }
-            db.setTransactionSuccessful()
+            return block(db).also { db.setTransactionSuccessful() }
         } finally {
             db.endTransaction()
         }
-        return LocalSongImportResult(imported, skipped)
+    }
+
+    private fun canOpen(reference: String): Boolean = runCatching {
+        DownloadReadAccess.openInput(context, reference).use { }
+    }.isSuccess
+
+    private fun isDeleted(db: SQLiteDatabase, id: String): Boolean =
+        db.rawQuery("SELECT is_deleted FROM local_songs WHERE id = ?", arrayOf(id))
+            .use { !it.moveToFirst() || it.getInt(0) != 0 }
+
+    private fun hideOrphanFolderTrack(db: SQLiteDatabase, id: String, now: Long) {
+        if (folders.hasOtherFolder(db, id)) return
+        db.update(TABLE, ContentValues().apply {
+            put("is_deleted", 1)
+            put("updated_at", now)
+        }, "id = ? AND origin = ?", arrayOf(id, ORIGIN_FOLDER))
+    }
+
+    private fun writeCandidate(candidate: LocalSongScanCandidate, previous: LocalMusicMediaRow?, id: String, now: Long) {
+        upsertRowLocked(
+            id = id,
+            origin = previous?.origin ?: candidate.origin,
+            mediaStoreId = previous?.mediaId ?: candidate.mediaStoreId,
+            contentUri = previous?.contentUri?.takeIf(String::isNotBlank) ?: candidate.contentUri,
+            filePath = previous?.filePath ?: candidate.filePath,
+            title = candidate.title,
+            artist = candidate.artist,
+            album = candidate.album ?: previous?.album,
+            duration = candidate.duration ?: previous?.duration,
+            size = candidate.size ?: previous?.size,
+            mimeType = candidate.mimeType,
+            displayName = candidate.displayName,
+            createdAt = if (previous == null) now else null,
+            updatedAt = now,
+        )
+    }
+
+    private fun LocalSongScanCandidate.newRecordId(): String =
+        mediaStoreId?.let(::mediaRecordId) ?: importedRecordId(contentUri)
+
+    private suspend fun buildIdentityIndex(): IdentityIndex {
+        val coroutine = currentCoroutineContext()
+        val index = IdentityIndex()
+        helper.readableDatabase.query(TABLE, LOCAL_SONG_COLUMNS, null, null, null, null, "is_deleted ASC")
+            .use { cursor ->
+                val deleted = cursor.getColumnIndexOrThrow("is_deleted")
+                val existing = buildList {
+                    while (cursor.moveToNext()) {
+                        coroutine.ensureActive()
+                        add(IndexedTrack(cursor.toLocalRow(), cursor.getInt(deleted) != 0))
+                    }
+                }
+                existing
+            }.forEach { entry ->
+                coroutine.ensureActive()
+                index.add(entry)
+            }
+        return index
+    }
+
+    private data class IndexedTrack(val row: LocalMusicMediaRow, val deleted: Boolean)
+
+    private inner class IdentityIndex {
+        private val references = mutableMapOf<String, IndexedTrack>()
+        private val physical = mutableMapOf<String, IndexedTrack>()
+
+        fun add(entry: IndexedTrack) {
+            val row = entry.row
+            val ref = row.contentUri.ifBlank { row.filePath }
+            if (ref.isBlank()) return
+            references.putIfAbsent(DownloadReadAccess.referenceKey(context, ref), entry)
+            val physicalKey = DownloadReadAccess.physicalKey(context, ref)
+                ?: row.filePath.takeIf(String::isNotBlank)?.let { DownloadReadAccess.physicalKey(context, it) }
+            physicalKey?.let { physical.putIfAbsent(it, entry) }
+        }
+
+        fun add(candidate: LocalSongScanCandidate, id: String) {
+            val row = LocalMusicMediaRow(id, candidate.origin, candidate.mediaStoreId, candidate.contentUri,
+                candidate.filePath, candidate.title, candidate.artist, candidate.displayName,
+                candidate.duration, candidate.size, candidate.album, candidate.mimeType)
+            val entry = IndexedTrack(row, false)
+            references[DownloadReadAccess.referenceKey(context, candidate.contentUri)] = entry
+            candidate.physicalKey?.let { physical[it] = entry }
+        }
+
+        fun find(candidate: LocalSongScanCandidate): IndexedTrack? {
+            val key = DownloadReadAccess.referenceKey(context, candidate.contentUri)
+            return references[key] ?: candidate.physicalKey?.let(physical::get)
+        }
     }
 
     fun querySongs(): List<SongInfo> =
@@ -301,7 +491,10 @@ class LocalSongStore @Inject constructor(
         }
     }
 
-    private fun queryMediaStoreRows(): List<MediaStoreRow> {
+    private fun queryMediaStoreRows(
+        checkpoint: () -> Unit = {},
+        onProgress: (Int) -> Unit = {},
+    ): List<MediaStoreRow> {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -314,13 +507,13 @@ class LocalSongStore @Inject constructor(
             MediaStore.Audio.Media.DISPLAY_NAME,
         )
         val rows = mutableListOf<MediaStoreRow>()
-        context.contentResolver.query(
+        checkNotNull(context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
             "${MediaStore.Audio.Media.TITLE} ASC",
-        )?.use { cursor ->
+        )).use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
@@ -331,6 +524,7 @@ class LocalSongStore @Inject constructor(
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val displayCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             while (cursor.moveToNext()) {
+                checkpoint()
                 val mediaId = cursor.getLong(idCol)
                 val contentUri = LocalMusicMediaStore.contentUri(mediaId).toString()
                 val displayName = cursor.getString(displayCol).orEmpty()
@@ -352,6 +546,7 @@ class LocalSongStore @Inject constructor(
                         displayName = displayName,
                     ),
                 )
+                onProgress(rows.size)
             }
         }
         return rows
@@ -385,38 +580,6 @@ class LocalSongStore @Inject constructor(
             duration = mediaMeta.durationMs,
             size = size,
             mimeType = context.contentResolver.getType(uri).orEmpty(),
-            displayName = displayName,
-        )
-    }
-
-    private fun collectDocumentSongs(
-        document: DocumentFile,
-        candidates: MutableList<LocalSongScanCandidate>,
-        filterShortSongs: Boolean,
-    ) {
-        if (document.isDirectory) {
-            document.listFiles().forEach { child ->
-                collectDocumentSongs(child, candidates, filterShortSongs)
-            }
-            return
-        }
-        if (!document.isFile || !isAudioDocument(document)) return
-
-        val meta = readDocumentMetadata(document)
-        if (!shouldKeepByDuration(meta.duration, filterShortSongs)) return
-        candidates.add(meta.toDocumentScanCandidate())
-    }
-
-    private fun readDocumentMetadata(document: DocumentFile): ImportedSongMetadata {
-        val meta = readImportMetadata(document.uri)
-        val displayName = meta.displayName.ifBlank { document.name.orEmpty() }
-        val title = meta.title.ifBlank { displayName.substringBeforeLast('.', displayName) }
-        val size = meta.size ?: document.length().takeIf { it > 0L }
-        val mimeType = meta.mimeType.ifBlank { document.type.orEmpty() }
-        return meta.copy(
-            title = title,
-            size = size,
-            mimeType = mimeType,
             displayName = displayName,
         )
     }
@@ -456,7 +619,7 @@ class LocalSongStore @Inject constructor(
             put("created_at", createdAt ?: existingCreatedAt ?: updatedAt)
             put("updated_at", updatedAt)
         }
-        db.insertWithOnConflict(TABLE, null, values, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+        check(db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
     }
 
     private fun readCreatedAtLocked(id: String): Long? {
@@ -525,9 +688,9 @@ class LocalSongStore @Inject constructor(
         }
     }
 
-    private fun LocalMusicMediaRow.toSongInfo(): SongInfo {
+    private fun LocalMusicMediaRow.toSongInfo(loadCover: Boolean = true): SongInfo {
         val playId = resolvePlaybackId(contentUri, filePath, recordId)
-        val coverBytes = readCoverBytes(this)
+        val coverBytes = if (loadCover) readCoverBytes(this) else null
         return SongInfo(
             id = playId,
             type = SongType.LOCAL,
@@ -565,6 +728,7 @@ class LocalSongStore @Inject constructor(
             displayName = getString(getColumnIndexOrThrow("display_name")).orEmpty(),
             duration = getNullableLong(getColumnIndexOrThrow("duration")),
             size = getNullableLong(getColumnIndexOrThrow("size")),
+            mimeType = getString(getColumnIndexOrThrow("mime_type")).orEmpty(),
         )
     }
 
@@ -575,13 +739,6 @@ class LocalSongStore @Inject constructor(
         contentUri.ifBlank { filePath.ifBlank { "${displayName}:${size}:${duration}" } }
 
     private fun MediaStoreRow.toScanCandidate(): LocalSongScanCandidate {
-        val duplicate = findDuplicateLocked(
-            contentUri = contentUri,
-            mediaStoreId = mediaId,
-            displayName = displayName,
-            size = size,
-            duration = duration,
-        )
         return LocalSongScanCandidate(
             scanKey = "media_store:$mediaId",
             origin = ORIGIN_MEDIA_STORE,
@@ -594,46 +751,16 @@ class LocalSongStore @Inject constructor(
             size = size,
             mimeType = mimeType,
             displayName = displayName,
-            isExisting = duplicate != null && !duplicate.isDeleted,
+            isExisting = false,
             album = album,
-        )
-    }
-
-    private fun ImportedSongMetadata.toDocumentScanCandidate(): LocalSongScanCandidate {
-        val duplicate = findDuplicateLocked(
-            contentUri = contentUri,
-            mediaStoreId = null,
-            displayName = displayName,
-            size = size,
-            duration = duration,
-        )
-        return LocalSongScanCandidate(
-            scanKey = importedRecordId(contentUri),
-            origin = ORIGIN_IMPORTED_URI,
-            mediaStoreId = null,
-            contentUri = contentUri,
-            filePath = "",
-            title = title,
-            artist = artist,
-            duration = duration,
-            size = size,
-            mimeType = mimeType,
-            displayName = displayName,
-            isExisting = duplicate != null && !duplicate.isDeleted,
-            album = album,
+            physicalKey = DownloadReadAccess.physicalKey(context, contentUri)
+                ?: filePath.takeIf(String::isNotBlank)?.let { DownloadReadAccess.physicalKey(context, it) },
         )
     }
 
     private fun shouldKeepByDuration(duration: Long?, filterShortSongs: Boolean): Boolean {
         if (!filterShortSongs || duration == null) return true
         return duration >= MIN_SCAN_DURATION_MS
-    }
-
-    private fun isAudioDocument(document: DocumentFile): Boolean {
-        val mimeType = document.type.orEmpty()
-        if (mimeType.startsWith("audio/")) return true
-        val name = document.name.orEmpty().lowercase()
-        return AUDIO_EXTENSIONS.any { extension -> name.endsWith(extension) }
     }
 
     private fun Cursor.getNullableLong(column: Int): Long? =
@@ -681,6 +808,7 @@ class LocalSongStore @Inject constructor(
     companion object {
         const val ORIGIN_MEDIA_STORE = "media_store"
         const val ORIGIN_IMPORTED_URI = "imported_uri"
+        const val ORIGIN_FOLDER = "folder"
         private const val MIN_SCAN_DURATION_MS = 60_000L
         private const val TABLE = "local_songs"
 
@@ -694,16 +822,6 @@ class LocalSongStore @Inject constructor(
             else -> recordId
         }
 
-        private val AUDIO_EXTENSIONS = setOf(
-            ".mp3",
-            ".flac",
-            ".wav",
-            ".m4a",
-            ".aac",
-            ".ogg",
-            ".opus",
-            ".wma",
-        )
         private val LOCAL_SONG_COLUMNS = arrayOf(
             "id",
             "origin",

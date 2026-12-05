@@ -280,3 +280,8 @@
 - `ui/widget/PmTopAmbientBackdropView.kt`：对齐 `UI_DESIGN_SPEC.md` §2.2 的顶部淡蓝白氛围弥散渐变（270–300dp 高度，底层线性渐变 + 双椭圆径向柔光，自动适配日夜画布 `#FBFBFD` / `#111318`，尺寸变化时预构建 Shader 零帧分配）。
 - `activity/AppearanceSettingsActivity.kt`、`res/layout/item_sub_settings_stepper.xml`、`ui/settings/SubSettingsModels.kt`（新增 `SubSettingsItem.Stepper` 复用 `LyricSettingsStepper`）：设置首页「外观主题」下方新增「外观设置」（复用 `settings_ic_theme`），提供「磨砂玻璃」开关、「边缘羽化」开关与 10–40dp「羽化程度」数字步进输入器（边缘羽化关闭时禁用）。
 - 首个落地标杆：`activity_song_comments.xml`、`SongCommentsActivity.kt`、`SongCommentHeaderAdapter.kt`、`CommentHeaderScrollPolicy.kt`（底层 `backdropContainer` 叠 `PmTopAmbientBackdropView` + `RecyclerView`，中层 `PmFeatheredGlassView`，顶层透明 `commentTopChrome` + 无底线 `stickySortBar`，4dp–20dp 跟手磨砂淡入、吸顶无缝融合并将边缘羽化延续至排序栏底缘，返回页面 `onResume` 即时热生效外观设置）。
+
+## 本地音乐列表与扫描（2026-12-05）
+
+- `activity_local_music.xml` 与 `item_local_music_group.xml` 使用范式二固定顶栏、左右渐变主操作、共享歌曲行、顶部羽化列表和现有单曲更多菜单。`SongListItemBinder` 的本地展示选项将本地音源、音质和蓝色歌词徽标排在歌手名前。
+- `activity_local_music_scan.xml` 与 `LocalMusicRadarView` 对应扫描入口、可取消雷达进度和导入选择。雷达在实际扫描且可见时播放，遵循 Android 动画设置。

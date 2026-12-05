@@ -15,6 +15,7 @@ data class LocalMusicMediaRow(
     val duration: Long?,
     val size: Long?,
     val album: String? = null,
+    val mimeType: String = "",
 )
 
 object LocalMusicMediaStore {

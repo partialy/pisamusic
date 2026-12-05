@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pm_local_music_canvas">#111318</color>
+    <color name="pm_local_badge_mp3">#79BBFF</color>
+    <color name="pm_local_badge_flac">#C4B5FD</color>
+    <color name="pm_local_badge_hires">#F0C78A</color>
+    <color name="pm_local_badge_32bit">#F9A8D4</color>
+    <color name="pm_local_badge_lyric">#93C5FD</color>
+    <color name="pm_local_ring_track">#22FFFFFF</color>
+</resources>

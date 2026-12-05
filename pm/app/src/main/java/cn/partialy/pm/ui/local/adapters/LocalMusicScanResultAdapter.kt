@@ -3,6 +3,8 @@ package cn.partialy.pm.ui.local.adapters
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemLocalMusicScanResultBinding
@@ -11,23 +13,10 @@ import cn.partialy.pm.utils.LocalSongScanCandidate
 class LocalMusicScanResultAdapter(
     private val selectedKeys: MutableSet<String>,
     private val onSelectionChanged: () -> Unit,
-) : RecyclerView.Adapter<LocalMusicScanResultAdapter.VH>() {
+) : ListAdapter<LocalSongScanCandidate, LocalMusicScanResultAdapter.VH>(Diff) {
+    var selectionEnabled = true
 
-    private val items = mutableListOf<LocalSongScanCandidate>()
-
-    fun submitList(candidates: List<LocalSongScanCandidate>) {
-        items.clear()
-        items.addAll(candidates)
-        selectedKeys.clear()
-        selectedKeys.addAll(candidates.filterNot { it.isExisting }.map { it.scanKey })
-        notifyDataSetChanged()
-        onSelectionChanged()
-    }
-
-    fun selectedCandidates(): List<LocalSongScanCandidate> =
-        items.filter { it.scanKey in selectedKeys && !it.isExisting }
-
-    override fun getItemCount(): Int = items.size
+    fun refreshSelection() = notifyItemRangeChanged(0, itemCount)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemLocalMusicScanResultBinding.inflate(
@@ -39,7 +28,7 @@ class LocalMusicScanResultAdapter(
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        holder.bind(items[position])
+        holder.bind(getItem(position))
     }
 
     inner class VH(
@@ -54,11 +43,11 @@ class LocalMusicScanResultAdapter(
             }
             binding.artistTextView.text = buildSubtitle(candidate)
             binding.existingTextView.isVisible = candidate.isExisting
-            binding.checkBox.isEnabled = !candidate.isExisting
+            binding.checkBox.isEnabled = selectionEnabled && !candidate.isExisting
             binding.checkBox.isChecked = checked && !candidate.isExisting
             binding.root.alpha = if (candidate.isExisting) 0.58f else 1f
             binding.root.setOnClickListener {
-                if (candidate.isExisting) return@setOnClickListener
+                if (candidate.isExisting || !selectionEnabled) return@setOnClickListener
                 val position = bindingAdapterPosition
                 if (position == RecyclerView.NO_POSITION) return@setOnClickListener
                 if (candidate.scanKey in selectedKeys) {
@@ -88,5 +77,12 @@ class LocalMusicScanResultAdapter(
             val seconds = totalSeconds % 60
             return "%d:%02d".format(minutes, seconds)
         }
+    }
+
+    private object Diff : DiffUtil.ItemCallback<LocalSongScanCandidate>() {
+        override fun areItemsTheSame(oldItem: LocalSongScanCandidate, newItem: LocalSongScanCandidate) =
+            oldItem.scanKey == newItem.scanKey
+
+        override fun areContentsTheSame(oldItem: LocalSongScanCandidate, newItem: LocalSongScanCandidate) = oldItem == newItem
     }
 }

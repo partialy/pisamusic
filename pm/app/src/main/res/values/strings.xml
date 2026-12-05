@@ -289,7 +289,7 @@
     <string name="local_music_scan_filter_short">过滤 60s 以下的歌曲</string>
     <string name="local_music_scan_running">正在扫描歌曲...</string>
     <string name="local_music_scan_empty">未扫描到歌曲</string>
-    <string name="local_music_scan_existing">已存在</string>
+    <string name="local_music_scan_existing">已导入</string>
     <string name="local_music_scan_unknown_artist">未知歌手</string>
     <string name="local_music_scan_summary">扫描到 %1$d 首，已选择 %2$d 首</string>
     <string name="local_music_scan_import">导入</string>
@@ -1295,7 +1295,7 @@
     <string name="search_track_empty">没有找到匹配的歌曲</string>
     <string name="source_tag_wy">Y</string>
     <string name="source_tag_cloud">C</string>
-    <string name="source_tag_local">LOCAL</string>
+    <string name="source_tag_local">L</string>
     <string name="announcement_system_title">系统公告</string>
     <string name="update_downloading">下载中...</string>
     <string name="update_downloading_progress">下载中 %1$d%%</string>

@@ -17,6 +17,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         createPlaybackFaultTables(db)
         createPlaybackDiagnosticTables(db)
         createLocalSongTables(db)
+        LocalFolderStore.createSchema(db)
         createListeningTables(db)
         AccountLibrarySchema.prepare(db)
         cn.partialy.pm.playlistcover.PlaylistCoverSchema.create(db)
@@ -66,6 +67,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 17) createAppConfigTable(db)
         if (oldVersion < 18) cn.partialy.pm.sync.SyncStateSchema.prepare(db, appContext)
         if (oldVersion < 19) createThirdPartyPlaylistCandidateTables(db)
+        if (oldVersion < 20) LocalFolderStore.createSchema(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -449,7 +451,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 19
+        private const val DB_VERSION = 20
     }
 
     private fun ensureCachedPlaybackCatalogColumns(db: SQLiteDatabase) {

@@ -98,7 +98,7 @@ object SongSourceTagBinder {
     )
 
     private fun SongType.isSingleLetterTag(): Boolean =
-        this != SongType.LOCAL && this != SongType.JAMENDO && this != SongType.JOOX
+        this != SongType.JAMENDO && this != SongType.JOOX
 
     private fun TextView.updateSize(width: Int, height: Int) {
         layoutParams = layoutParams.apply {

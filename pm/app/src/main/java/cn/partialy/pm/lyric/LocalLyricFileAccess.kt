@@ -8,11 +8,14 @@ import android.provider.MediaStore
 import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.download.task.DownloadTask
 import cn.partialy.pm.download.task.DownloadTaskStatus
+import cn.partialy.pm.utils.localdata.LocalFolderStore
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 
 /** IO only. Resolve lyrics by the recorded artifact reference, never URI-to-path conversion. */
 internal object LocalLyricFileAccess {
@@ -39,19 +42,25 @@ internal object LocalLyricFileAccess {
         val uri = Uri.parse(reference)
         val name = DownloadReadAccess.displayName(context, reference) ?: return ""
         val expected = "${name.substringBeforeLast('.')}.$extension"
+        val knownParents = LocalFolderStore(context).knownParents(reference)
+        for ((safAudio, parent) in knownParents) {
+            val sibling = safSibling(context, safAudio, expected, parent) ?: continue
+            val lyric = readText(context, sibling.toString())
+            if (lyric.isNotEmpty()) return lyric
+        }
         val sibling = when {
-            DocumentsContract.isTreeUri(uri) && DocumentsContract.isDocumentUri(context, uri) ->
-                safSibling(context, uri, expected)
+            knownParents.isEmpty() && DocumentsContract.isTreeUri(uri) &&
+                DocumentsContract.isDocumentUri(context, uri) ->
+                safSibling(context, uri, expected, DocumentsContract.getTreeDocumentId(uri))
             uri.authority == MediaStore.AUTHORITY -> mediaSibling(context, uri, expected)
             else -> null
         }
         return sibling?.let { readText(context, it.toString()) }.orEmpty()
     }
 
-    private fun safSibling(context: Context, audio: Uri, expected: String): Uri? = runCatching {
-        val root = DocumentsContract.getTreeDocumentId(audio)
+    private fun safSibling(context: Context, audio: Uri, expected: String, parent: String): Uri? = runCatching {
         val audioId = DocumentsContract.getDocumentId(audio)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(audio, root)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(audio, parent)
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_FLAGS)
         var audioInRoot = false
@@ -60,11 +69,11 @@ internal object LocalLyricFileAccess {
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 if (id == audioId) audioInRoot = true
-                if (cursor.getString(1) == expected && cursor.getString(2) != DocumentsContract.Document.MIME_TYPE_DIR &&
+                if (cursor.getString(1).equals(expected, ignoreCase = true) &&
+                    cursor.getString(2) != DocumentsContract.Document.MIME_TYPE_DIR &&
                     cursor.getInt(3) and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT == 0) matches += id
             }
         }
-        // Only look in the authorized direct directory; never guess a nested parent ID.
         if (audioInRoot) matches.singleOrNull()?.let { DocumentsContract.buildDocumentUriUsingTree(audio, it) } else null
     }.getOrNull()
 
@@ -93,9 +102,25 @@ internal object LocalLyricFileAccess {
                 check(output.size() + count <= MAX_LYRIC_BYTES) { "歌词文件过大" }
                 output.write(buffer, 0, count)
             }
-            output.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF").trim()
+            decodeText(output.toByteArray())
         }
     }.getOrDefault("")
+
+    private fun decodeText(bytes: ByteArray): String {
+        fun strict(charset: java.nio.charset.Charset) = charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString()
+        if (bytes.size >= 4 && bytes.copyOfRange(0, 4).contentEquals("krc1".toByteArray())) return ""
+        val text = if (bytes.size >= 2 &&
+            ((bytes[0] == 0xff.toByte() && bytes[1] == 0xfe.toByte()) ||
+                (bytes[0] == 0xfe.toByte() && bytes[1] == 0xff.toByte()))
+        ) strict(Charsets.UTF_16) else runCatching { strict(Charsets.UTF_8) }
+            .getOrElse { strict(charset("GB18030")) }
+        return text.removePrefix("\uFEFF").trim().takeUnless { '\u0000' in it }.orEmpty()
+    }
+
+    fun hasKnownParent(context: Context, reference: String): Boolean =
+        DownloadReadAccess.isContent(reference) && LocalFolderStore(context).knownParents(reference).isNotEmpty()
 
     fun embeddedText(context: Context, reference: String): String = runCatching {
         if (!DownloadReadAccess.isContent(reference)) {
