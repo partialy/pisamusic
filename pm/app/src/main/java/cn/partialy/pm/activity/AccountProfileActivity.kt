@@ -5,12 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.MimeTypeMap
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -32,9 +31,9 @@ import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.network.discovery.awaitResult
 import cn.partialy.pm.network.storage.storageUploadRequest
 import cn.partialy.pm.sync.SyncManager
-import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -46,6 +45,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.textfield.TextInputEditText
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,16 +55,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okio.BufferedSource
-import okio.buffer
-import okio.source
 
 @AndroidEntryPoint
 class AccountProfileActivity : BaseActivity() {
@@ -444,7 +440,7 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun uploadSelectedAvatar(uri: Uri) {
         uploadAvatar(R.string.account_profile_avatar_upload_failed) {
-            runInterruptible(Dispatchers.IO) { readPickedAvatar(uri) }
+            ImageDecoder.createSource(contentResolver, uri)
         }
     }
 
@@ -459,20 +455,24 @@ class AccountProfileActivity : BaseActivity() {
         }
     }
 
-    private fun uploadAvatar(@StringRes failureMessage: Int, readAvatar: suspend () -> PickedAvatar) {
+    private fun uploadAvatar(@StringRes failureMessage: Int, avatarSource: suspend () -> ImageDecoder.Source) {
         if (isFinishing || isDestroyed || avatarUpdateJob?.isActive == true || !binding.accountProfileSaveButton.isEnabled) return
         val accountGeneration = AccountSessionStore.libraryGeneration
         val session = currentSessionOrFinish() ?: return
         avatarUpdateJob = lifecycleScope.launch {
-            val loading = PmLoadingDialog.show(
-                activity = this@AccountProfileActivity,
-                message = getText(R.string.account_profile_avatar_uploading),
-                timeoutMs = null,
-                useBrandAnimation = true,
-            )
             val failure = try {
                 val result = withTimeoutOrNull(AVATAR_UPLOAD_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { uploadAvatarBytes(session.token, readAvatar()) }
+                    ImageUploadController.upload(
+                        activity = this@AccountProfileActivity,
+                        prepare = {
+                            ImageUploadController.prepare(
+                                context = this@AccountProfileActivity,
+                                fileBaseName = "avatar",
+                                maxLongEdge = AVATAR_MAX_LONG_EDGE,
+                                source = avatarSource(),
+                            )
+                        },
+                    ) { image -> uploadAvatarBytes(session.token, image) }
                 }
                 if (result == null) {
                     getString(R.string.account_profile_avatar_upload_timeout)
@@ -486,12 +486,13 @@ class AccountProfileActivity : BaseActivity() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: ImageUploadController.ProcessingException) {
+                PmMessage.error(this@AccountProfileActivity, error.message, durationMs = 4_000L)
+                return@launch
             } catch (_: IOException) {
                 getString(failureMessage)
             } catch (error: Exception) {
                 error.message?.takeIf { it.isNotBlank() } ?: getString(failureMessage)
-            } finally {
-                loading.dismiss()
             }
             if (failure == null) {
                 PmMessage.success(this@AccountProfileActivity, R.string.account_profile_avatar_updated)
@@ -525,16 +526,16 @@ class AccountProfileActivity : BaseActivity() {
         }
     }
 
-    private suspend fun uploadAvatarBytes(token: String, picked: PickedAvatar): AccountAuthResult {
+    private suspend fun uploadAvatarBytes(token: String, image: ImageUploadController.PreparedImage): AccountAuthResult {
         val uploadToken = configManager.requestAccountAvatarUploadToken(
             token = token,
-            fileName = picked.fileName,
-            fileSize = picked.bytes.size.toLong(),
-            mimeType = picked.mimeType,
+            fileName = image.fileName,
+            fileSize = image.bytes.size.toLong(),
+            mimeType = image.mimeType,
         )
         val request = storageUploadRequest(
             uploadToken.uploadUrl, uploadToken.method, uploadToken.headers, uploadToken.uploadToken,
-            uploadToken.key, picked.fileName, picked.bytes.toRequestBody(picked.mimeType.toMediaTypeOrNull()),
+            uploadToken.key, image.fileName, image.bytes.toRequestBody(image.mimeType.toMediaTypeOrNull()),
         )
         avatarHttpClient.newCall(request).awaitResult { response ->
             if (!response.isSuccessful && !(uploadToken.method == "PUT" && response.code == 412)) {
@@ -551,51 +552,16 @@ class AccountProfileActivity : BaseActivity() {
         )
     }
 
-    private fun readPickedAvatar(uri: Uri): PickedAvatar {
-        val mimeType = contentResolver.getType(uri) ?: "image/jpeg"
-        val fileName = normalizeAvatarFileName(queryDisplayName(uri), mimeType)
-        val bytes = contentResolver.openInputStream(uri)?.source()?.buffer()?.use { readAvatarBytes(it) }
-            ?: throw IllegalStateException("头像文件读取失败")
-        require(bytes.isNotEmpty()) { "头像文件为空" }
-        return PickedAvatar(fileName, mimeType, bytes)
-    }
-
-    private suspend fun downloadExternalAvatar(url: String): PickedAvatar? {
+    private suspend fun downloadExternalAvatar(url: String): ImageDecoder.Source? {
         val request = Request.Builder().url(url).build()
         return avatarHttpClient.newCall(request).awaitResult { response ->
             if (!response.isSuccessful) return@awaitResult null
-            val rawMime = response.header("Content-Type").orEmpty()
-            val mimeType = rawMime.substringBefore(';').trim().takeIf { it.startsWith("image/") }
-                ?: "image/jpeg"
-            val bytes = response.body?.source()?.let { readAvatarBytes(it) } ?: return@awaitResult null
-            if (bytes.isEmpty()) return@awaitResult null
-            val fileName = "external_avatar.${extensionForMime(mimeType)}"
-            PickedAvatar(fileName, mimeType, bytes)
+            val source = response.body?.source() ?: return@awaitResult null
+            require(!source.request(MAX_EXTERNAL_AVATAR_BYTES + 1L)) {
+                getString(R.string.account_profile_external_avatar_too_large)
+            }
+            ImageDecoder.createSource(ByteBuffer.wrap(source.readByteArray()))
         }
-    }
-
-    private fun readAvatarBytes(source: BufferedSource): ByteArray {
-        require(!source.request(MAX_AVATAR_BYTES + 1L)) { "头像文件不能超过 5MB" }
-        return source.readByteArray()
-    }
-
-    private fun queryDisplayName(uri: Uri): String {
-        return runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return@use ""
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) cursor.getString(index).orEmpty() else ""
-            }.orEmpty()
-        }.getOrDefault("")
-    }
-
-    private fun extensionForMime(mimeType: String): String =
-        MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)?.takeIf { it.isNotBlank() } ?: "jpg"
-
-    private fun normalizeAvatarFileName(rawName: String, mimeType: String): String {
-        val cleanName = rawName.trim().ifBlank { "avatar" }
-        val hasExtension = cleanName.substringAfterLast('.', "").isNotBlank()
-        return if (hasExtension) cleanName else "$cleanName.${extensionForMime(mimeType)}"
     }
 
     private fun confirmLogout() {
@@ -616,14 +582,9 @@ class AccountProfileActivity : BaseActivity() {
         }
     }
 
-    private data class PickedAvatar(
-        val fileName: String,
-        val mimeType: String,
-        val bytes: ByteArray,
-    )
-
     companion object {
-        private const val MAX_AVATAR_BYTES = 5 * 1024 * 1024
+        private const val MAX_EXTERNAL_AVATAR_BYTES = 5L * 1024 * 1024
+        private const val AVATAR_MAX_LONG_EDGE = 1024
         private const val AVATAR_UPLOAD_TIMEOUT_MS = 90_000L
 
         fun start(context: Context) {

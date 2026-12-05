@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LifecycleOwner
@@ -18,6 +19,7 @@ import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmLoadingDialog
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.message.PmMessage
 import coil.imageLoader
 import coil.load
@@ -92,7 +94,7 @@ internal class MineHeaderBackgroundController(
         )
     }
 
-    fun importImage(uri: Uri) = update {
+    fun importImage(uri: Uri) = update(R.string.image_upload_processing) {
         val bitmap = store.importImage(uri)
         val image = store.customImage() ?: throw MineBackgroundException(R.string.mine_background_failed)
         BackgroundUpdate(image, BitmapDrawable(imageView.resources, bitmap))
@@ -117,16 +119,19 @@ internal class MineHeaderBackgroundController(
         BackgroundUpdate(url, result.drawable)
     }
 
-    private fun update(change: suspend () -> BackgroundUpdate) {
+    private fun update(
+        @StringRes loadingMessage: Int = R.string.mine_background_loading,
+        change: suspend () -> BackgroundUpdate,
+    ) {
         if (closed || activity.isFinishing || activity.isDestroyed || updateJob?.isActive == true) return
         updateJob = owner.lifecycleScope.launch {
             val loading = PmLoadingDialog.show(
                 activity = activity,
-                message = activity.getText(R.string.mine_background_loading),
+                message = activity.getText(loadingMessage),
                 timeoutMs = null,
                 useBrandAnimation = true,
             )
-            val failure = try {
+            val error = try {
                 val result = withTimeoutOrNull(90_000L) { change() }
                     ?: throw MineBackgroundException(R.string.mine_background_timeout)
                 if (result.source == currentSource()) {
@@ -137,17 +142,19 @@ internal class MineHeaderBackgroundController(
                 null
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: MineBackgroundException) {
-                activity.getString(error.messageRes)
-            } catch (_: Exception) {
-                activity.getString(R.string.mine_background_failed)
+            } catch (failure: Exception) {
+                failure
             } finally {
                 loading.dismiss()
                 updateJob = null
                 refresh()
             }
-            if (failure == null) PmMessage.success(activity, R.string.mine_background_updated)
-            else PmMessage.error(activity, failure)
+            when (error) {
+                null -> PmMessage.success(activity, R.string.mine_background_updated)
+                is ImageUploadController.ProcessingException -> PmMessage.error(activity, error.message, durationMs = 4_000L)
+                is MineBackgroundException -> PmMessage.error(activity, error.messageRes)
+                else -> PmMessage.error(activity, R.string.mine_background_failed)
+            }
         }
     }
 

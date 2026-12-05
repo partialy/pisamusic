@@ -7,10 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.text.InputFilter
 import android.view.View
 import android.view.ViewGroup
@@ -34,16 +34,19 @@ import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
+import cn.partialy.pm.network.discovery.awaitResult
 import cn.partialy.pm.network.crypto.SystemEncryptionInterceptor
 import coil.load
 import com.google.android.material.imageview.ShapeableImageView
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +76,9 @@ class FeedbackActivity : BaseActivity() {
     private val httpClient by lazy {
         OkHttpClient.Builder().addInterceptor(encryptionInterceptor).build()
     }
+    private val storageClient by lazy {
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+    }
 
     private val pickedImages = mutableListOf<Uri>()
     private var selectedType: String = ""
@@ -93,17 +99,7 @@ class FeedbackActivity : BaseActivity() {
             if (uris.size > remaining) {
                 PmMessage.warning(this, getString(R.string.feedback_image_count_exceeded, config.maxImages))
             }
-            uris.take(remaining).forEach { uri ->
-                val size = queryImageSize(uri)
-                if (size > config.maxImageBytes.toLong()) {
-                    PmMessage.warning(
-                        this,
-                        getString(R.string.feedback_image_too_large, formatBytes(config.maxImageBytes.toLong())),
-                    )
-                    return@forEach
-                }
-                pickedImages.add(uri)
-            }
+            pickedImages.addAll(uris.take(remaining))
             renderImagePreviews()
         }
 
@@ -353,7 +349,8 @@ class FeedbackActivity : BaseActivity() {
 
     private fun onSubmitClicked() {
         if (submitting) return
-        if (!isLoggedIn()) {
+        val session = AccountSessionStore.read(this)
+        if (!session.loggedIn) {
             requestLogin()
             return
         }
@@ -376,10 +373,10 @@ class FeedbackActivity : BaseActivity() {
             PmMessage.warning(this, getString(R.string.feedback_remark_too_long, REMARK_MAX_LENGTH))
             return
         }
-        submitFeedback(desc, remark)
+        submitFeedback(session.user.id, desc, remark)
     }
 
-    private fun submitFeedback(description: String, remark: String) {
+    private fun submitFeedback(accountId: String, description: String, remark: String) {
         submitting = true
         binding.feedbackSubmitButton.isEnabled = false
         binding.feedbackSubmitButton.alpha = 0.7f
@@ -390,74 +387,96 @@ class FeedbackActivity : BaseActivity() {
         val maxImageBytes = config.maxImageBytes.toLong()
 
         lifecycleScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
+            val response = try {
+                val submit: suspend (List<ImageUploadController.PreparedImage>) -> FeedbackSubmitResponse = { prepared ->
                     uploadFeedback(
+                        accountId = accountId,
                         type = typeForUpload,
                         description = description,
                         remark = remark,
                         device = device,
-                        images = images,
-                        maxImageBytes = maxImageBytes,
+                        images = prepared,
                     )
                 }
-            }
-            submitting = false
-            binding.feedbackSubmitButton.isEnabled = true
-            binding.feedbackSubmitButton.alpha = 1f
-            result.onSuccess { resp ->
-                if (resp.success) {
-                    submitting = true
-                    binding.feedbackSubmitButton.isEnabled = false
-                    PmMessageFlow.showSuccessThenFinish(
-                        this@FeedbackActivity,
-                        resp.msg ?: getString(R.string.feedback_submitted),
-                    )
+                if (images.isEmpty()) {
+                    withContext(Dispatchers.IO) { submit(emptyList()) }
                 } else {
-                    if (resp.status == 400) {
-                        // 配置可能已被后台调整，强制刷新一次后提示重试（保留草稿）
-                        refreshConfigAsync()
-                    }
-                    PmMessage.error(this@FeedbackActivity, resp.msg ?: getString(R.string.feedback_submit_failed))
+                    ImageUploadController.upload(
+                        activity = this@FeedbackActivity,
+                        prepare = { prepareImages(images, maxImageBytes) },
+                        uploadPrepared = submit,
+                    )
                 }
-            }.onFailure {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ImageUploadController.ProcessingException) {
+                PmMessage.error(this@FeedbackActivity, error.message, durationMs = 4_000L)
+                return@launch
+            } catch (_: FeedbackImageTooLargeException) {
+                PmMessage.warning(
+                    this@FeedbackActivity,
+                    getString(R.string.feedback_image_too_large, formatBytes(maxImageBytes)),
+                )
+                return@launch
+            } catch (_: Exception) {
                 PmMessage.error(this@FeedbackActivity, getString(R.string.feedback_network_error))
+                return@launch
+            } finally {
+                submitting = false
+                binding.feedbackSubmitButton.isEnabled = true
+                binding.feedbackSubmitButton.alpha = 1f
+            }
+            if (response.success) {
+                submitting = true
+                binding.feedbackSubmitButton.isEnabled = false
+                PmMessageFlow.showSuccessThenFinish(
+                    this@FeedbackActivity,
+                    response.msg ?: getString(R.string.feedback_submitted),
+                )
+            } else {
+                if (response.status == 400) {
+                    // 配置可能已被后台调整，刷新后保留草稿以便重试。
+                    refreshConfigAsync()
+                }
+                PmMessage.error(this@FeedbackActivity, response.msg ?: getString(R.string.feedback_submit_failed))
             }
         }
     }
 
+    private suspend fun prepareImages(images: List<Uri>, maxImageBytes: Long): List<ImageUploadController.PreparedImage> =
+        images.mapIndexed { index, uri ->
+            val image = ImageUploadController.prepare(
+                context = this,
+                fileBaseName = "image_${index + 1}",
+                maxLongEdge = MAX_IMAGE_LONG_EDGE,
+                source = ImageDecoder.createSource(contentResolver, uri),
+            )
+            if (image.bytes.size > maxImageBytes) throw FeedbackImageTooLargeException()
+            image
+        }
+
     private suspend fun uploadFeedback(
+        accountId: String,
         type: String,
         description: String,
         remark: String,
         device: String,
-        images: List<Uri>,
-        maxImageBytes: Long,
+        images: List<ImageUploadController.PreparedImage>,
     ): FeedbackSubmitResponse {
         val session = AccountSessionStore.read(this)
-        require(session.loggedIn && session.token.isNotBlank()) { getString(R.string.feedback_login_required_submit) }
+        if (!session.loggedIn || session.user.id != accountId) {
+            return FeedbackSubmitResponse(false, getString(R.string.feedback_login_required_submit), 401)
+        }
         val jsonType = "application/json".toMediaTypeOrNull()
-        val storageClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
         val sessionIds = JSONArray()
-        images.forEachIndexed { index, uri ->
-            val mime = contentResolver.getType(uri) ?: "image/jpeg"
-            val ext = when {
-                mime.endsWith("/png", ignoreCase = true) -> "png"
-                mime.endsWith("/webp", ignoreCase = true) -> "webp"
-                else -> "jpg"
-            }
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalStateException(getString(R.string.feedback_network_error))
-            require(bytes.isNotEmpty()) { getString(R.string.feedback_image_unsupported) }
-            require(bytes.size <= maxImageBytes) {
-                getString(R.string.feedback_image_too_large, formatBytes(maxImageBytes))
-            }
+        images.forEach { image ->
+            val fileDetails = JSONObject().put("fileSize", image.bytes.size).put("mimeType", image.mimeType)
             val ticketRequest = Request.Builder()
                 .url(serviceDiscoveryManager.resolveApiUrl("/api/feedback/uploads"))
                 .header("Authorization", "Bearer ${session.token}")
-                .post(JSONObject().put("fileSize", bytes.size).put("mimeType", mime).toString().toRequestBody(jsonType))
+                .post(fileDetails.toString().toRequestBody(jsonType))
                 .build()
-            val ticket = httpClient.newCall(ticketRequest).execute().use { response ->
+            val ticket = httpClient.newCall(ticketRequest).awaitResult { response ->
                 val json = JSONObject(response.body?.string().orEmpty())
                 check(response.isSuccessful && json.optBoolean("success")) { json.optString("msg", "申请反馈图片凭证失败") }
                 json.getJSONObject("data")
@@ -465,15 +484,19 @@ class FeedbackActivity : BaseActivity() {
             val rawHeaders = ticket.optJSONObject("headers")
             val headers = rawHeaders?.keys()?.asSequence()?.associateWith { rawHeaders.getString(it) }
             val method = ticket.optString("method").ifBlank { null }
-            val storageRequest = storageUploadRequest(ticket.getString("uploadUrl"), method, headers,
-                ticket.optString("uploadToken"), ticket.getString("key"), "image_${index + 1}.$ext",
-                bytes.toRequestBody((headers?.get("Content-Type") ?: mime).toMediaTypeOrNull()))
-            storageClient.newCall(storageRequest).execute().use { response ->
+            val storageRequest = storageUploadRequest(
+                ticket.getString("uploadUrl"), method, headers, ticket.optString("uploadToken"),
+                ticket.getString("key"), image.fileName,
+                image.bytes.toRequestBody((headers?.get("Content-Type") ?: image.mimeType).toMediaTypeOrNull()),
+            )
+            storageClient.newCall(storageRequest).awaitResult { response ->
                 check(response.isSuccessful || (method == "PUT" && response.code == 412)) { "反馈图片上传失败：HTTP ${response.code}" }
             }
             sessionIds.put(ticket.getString("sessionId"))
         }
-        require(AccountSessionStore.read(this).user.id == session.user.id) { getString(R.string.feedback_login_required_submit) }
+        if (AccountSessionStore.read(this).user.id != accountId) {
+            return FeedbackSubmitResponse(false, getString(R.string.feedback_login_required_submit), 401)
+        }
         val payload = JSONObject().put("feedback_type", type).put("description", description)
             .put("device", device).put("remark", remark).put("imageSessionIds", sessionIds)
         val requestBuilder = Request.Builder()
@@ -484,27 +507,19 @@ class FeedbackActivity : BaseActivity() {
         if (deviceToken.isNotBlank()) {
             requestBuilder.header("x-pm-device-token", deviceToken)
         }
-        httpClient.newCall(requestBuilder.build()).execute().use { response ->
+        return httpClient.newCall(requestBuilder.build()).awaitResult { response ->
             val body = response.body?.string().orEmpty()
             if (body.isBlank()) {
                 throw IllegalStateException("HTTP ${response.code}")
             }
             val json = runCatching { JSONObject(body) }.getOrNull()
                 ?: throw IllegalStateException("响应解析失败")
-            return FeedbackSubmitResponse(
+            FeedbackSubmitResponse(
                 success = json.optBoolean("success", false),
                 msg = json.optString("msg").takeIf { it.isNotBlank() },
                 status = response.code,
             )
         }
-    }
-
-    private fun queryImageSize(uri: Uri): Long {
-        return runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
-            } ?: 0L
-        }.getOrDefault(0L)
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -552,8 +567,11 @@ class FeedbackActivity : BaseActivity() {
         val status: Int,
     )
 
+    private class FeedbackImageTooLargeException : Exception()
+
     companion object {
         private const val MAX_PICK_IMAGES = 10
+        private const val MAX_IMAGE_LONG_EDGE = 1920
         private const val REMARK_MAX_LENGTH = 500
         private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
         private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"

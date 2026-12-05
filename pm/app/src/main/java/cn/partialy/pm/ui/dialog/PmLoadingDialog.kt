@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.view.animation.Animation
 import android.view.animation.LinearInterpolator
 import android.view.animation.RotateAnimation
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
 import androidx.core.content.ContextCompat
@@ -26,8 +27,16 @@ import cn.partialy.pm.ui.message.PmMessage
 object PmLoadingDialog {
     const val DEFAULT_TIMEOUT_MS = 15_000L
 
-    class Handle internal constructor(private val dialog: Dialog) {
+    class Handle internal constructor(
+        private val dialog: Dialog,
+        private val messageView: TextView,
+    ) {
         val isShowing: Boolean get() = dialog.isShowing
+
+        @MainThread
+        fun updateMessage(message: CharSequence) {
+            if (dialog.isShowing) messageView.text = message
+        }
 
         @MainThread
         fun dismiss() = dialog.dismiss()
@@ -112,6 +121,6 @@ object PmLoadingDialog {
         )
         activity.lifecycle.addObserver(observer)
         timeoutMs?.let { handler.postDelayed(timeout, it) }
-        return Handle(dialog)
+        return Handle(dialog, binding.loadingMessage)
     }
 }

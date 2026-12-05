@@ -193,7 +193,7 @@
 - 播放页卡拉 OK View 支持用户上下滑动浏览歌词，浏览时中线行可点击跳转播放；用户无操作 3 秒后恢复自动滚动。歌词样式设置中包含“播放时候逐字放大”开关（默认关闭）与“歌词收尾特效”开关（默认开启，`LyricDisplayPrefs.isOutroEffectEnabled`），均仅影响自研 `KaraokeLyricsView`；开启收尾特效且播完最后一句（KRC/YRC 取最大人声 `endTime`，LRC 按末句 `startTime + 4s` 估算）剩余大于 5 秒时，由 `KaraokeOutroDisintegrationEngine` 追加「歌名 - 歌手」并在亮相 1.2s 后逐步像素瓦解飘散。
 - 状态栏歌词由 `MusicService` 驱动，设置页使用 WebView 加载 `assets/status_bar_lyric/`，悬浮歌词本体使用原生 `WindowManager` + 自绘 `StatusBarLyricView`；`StatusBarLyricOverlayController` 与 `StatusBarLyricView` 复用 `KaraokeInterlude` / `KaraokeInterludeDots`，在前奏或句间（>5s，LRC 仅前奏）期间单行居中展示 3 点呼吸间奏灯；设置页可临时显示真实悬浮窗预览，调整宽度时悬浮窗会短暂显示容器背景作为宽度提示；不要把常驻悬浮窗实现绑定到播放器 Activity 生命周期。
 - “我的”页使用 `CoordinatorLayout + AppBarLayout + 全高 ViewPager2`：`CollapsingToolbarLayout` 只负责头像背景折叠，Tab 作为无 `scrollFlags` 的 AppBar 直接子项吸顶，固定 Header 必须是 Coordinator 顶层 Overlay 并在根布局显式 `requestApplyInsets()` 后处理状态栏安全区。两个 Tab 各自使用页面级 RecyclerView 表达不同内容长度和独立滚动位置；ViewPager 视口保持等高，不得恢复 `wrap_content`、`UNSPECIFIED` 全量测量、外层 `NestedScrollView` 或按 Adapter 项目数动态修改页面高度。MainActivity 保存的当前顶层目的地是首页、发现页和我的页容器可见性及系统栏样式归属的唯一依据，隐藏 Fragment 不得写窗口级系统栏状态。
-- 「我的」页点击顶部背景可选择上传图片或使用网易云背景。网易云选项以当前本机 WY 登录态为准，未登录或已知过期时隐藏；选用时用现有资料 `backgroundUrl`，图片加载成功后复核账号再替换。相册图片在 IO 线程限体积、解码缩放并原子写入应用私有目录，只在本机保存。自定义图片优先，其次是可用网易云背景和内置头图。选图返回和选用网易云背景共用 `PmLoadingDialog`，失败时保留旧背景。
+- 「我的」页点击顶部背景可选择相册图片或使用网易云背景。网易云选项以当前本机 WY 登录态为准，未登录或已知过期时隐藏。选用时用现有资料 `backgroundUrl`，图片加载成功后复核账号再替换。相册图片经 `ImageUploadController.prepare()` 等比缩至最长边 1920 像素以内，以质量 90 编码为 WebP，确认新副本可解码后原子写入应用私有数据目录。旧 PNG 可继续读取，成功替换后清理。自定义图片优先，其次是可用网易云背景和内置头图。选图返回和选用网易云背景共用 `PmLoadingDialog`，失败时保留旧背景。
 
 ## 网络与服务端契约
 
@@ -229,9 +229,9 @@
 
 安全与加密：
 
-- 原生反馈页的独立 multipart client 必须复用 `SystemEncryptionInterceptor`，自动携带 `x-pm-random` / `x-pm-enc-ver` 并兼容明文或加密响应；字段和图片保持原 multipart，不套 JSON 信封。提交必须显式附加账号 `Authorization`（`POST /api/feedback/v2`），未登录不再允许提交。
+- 原生反馈页请求 `/api/feedback/uploads` 和提交 `/api/feedback/v3` 时复用 `SystemEncryptionInterceptor`，并显式附加账号 `Authorization`。上传图片到对象存储时使用独立客户端并禁用重定向。
 
-- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService` 与原生反馈上传），不得用于第三方音乐接口或文件资源直传。
+- `SystemEncryptionInterceptor` 只用于 App 自有后端请求（`SystemApiService` 与原生反馈的凭证、提交请求），不得用于第三方音乐接口或文件资源直传。
 - 系统服务端请求会写入 `x-pm-random` / `x-pm-enc-ver`，把 JSON body 加密为 `{isEnc, encData}`，并解密加密响应。
 - `NetworkModule` 的所有 HTTP 日志统一由 `createHttpLogger` 创建：Release 为 NONE，Debug 仅用于调试且必须隐藏 Authorization、x-pm-device-token、x-pm-random、Cookie、Set-Cookie，禁止在日志中同时输出系统密文及其解密随机头。
 - 服务端 AES-GCM、明文路径、时间戳校验和 nonce 防重放逻辑位于 `../server/src/middleware/encryption.ts`。
@@ -283,7 +283,8 @@
 - 自有账号入口位于「我的」页大头像、折叠顶栏左侧和主界面侧拉栏账号头，读取 `AccountSessionStore`，未登录进入 `LoginActivity`，已登录进入 `AccountProfileActivity`。「我的」沿用标题显隐阈值，在折叠顶栏左侧显示头像与用户名，未登录显示 App Logo 与「Pisa Music」。侧拉栏未登录显示「立即登录」和右箭头。
 - “我的”页头像、昵称和邮箱优先读取 `AccountSessionStore` 中服务端账号字段；账号头像使用服务端 `avatarKey/avatarUrl`，相对路径按 `SYSTEM_SERVICE_BASE_URL` 拼接，自定义头像的 `avatarUrl` 为七牛公开图片空间直链。仅 `session.vipActive=true` 且存在未来 `vipExpiresAt` 时，在邮箱下显示金色标签，画面只渲染设备本地时区的 `yyyy-M-d HH:mm:ss` 到期时间，不添加 VIP、等级或到期前缀。
 - `LoginActivity`、`AccountAssistActivity` 和 `AccountProfileActivity` 使用原生 XML + ViewBinding 的 edge-to-edge 界面，账号登录、注册、找回密码输入框统一使用 Material `TextInputLayout`。资料修改使用 `/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile`。
-- `AccountProfileActivity` 从相册选图或使用酷狗、网易云头像时显示全屏品牌加载。读取图片、获取上传凭证、对象存储直传、保存资料和更新本地账号会话共用一个任务，上传期间防重复触发。遮罩由任务关闭，网络阶段可随任务取消，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
+- 用户图片上传复用 `ui/imageupload/ImageUploadController`。在后台解码、按业务配置等比缩小最长边，再以质量 90 编码为 WebP。共用品牌加载层从「正在处理图片」切换为「正在上传」。转换失败抛出带统一提示的 `ProcessingException`，调用方用 `PmMessage` 告知用户，上传回调仅收到转换成功的 `.webp`。
+- `AccountProfileActivity` 的相册、酷狗和网易云头像共用图片上传控制器，最长边限制为 1024 像素。转换后按 WebP 的文件名、MIME 和实际大小获取上传凭证，随后对象存储直传并保存资料。任务防重复触发，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
 
 ## 启动本地模式补充
 
@@ -474,6 +475,7 @@
 
 - 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
+- `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，以质量 90 编码为 WebP。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
 - 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；弹窗一弹出即异步调用已读接口，后续冷启动不再弹窗，当前会话保留红点直到进入记录页再清空），点「查看」清红点并跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 

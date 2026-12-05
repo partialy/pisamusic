@@ -27,7 +27,7 @@
 
 ## 弹窗与底部面板
 
-- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回可主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标；`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。个人资料头像上传传入 `timeoutMs = null`，由上传任务统一处理超时并关闭遮罩。退出前台暂停动画，关闭时清理动画和计时器。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
+- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回支持更新文案和主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标。`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。`ImageUploadController` 通过 `updateMessage()` 切换图片处理、上传阶段，超时由业务任务管理。退出前台暂停动画，关闭时清理动画和计时器。位置见 `ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
 - 启动流程使用的升级、网络异常等 `SplashActionBottomSheet` 必须禁止遮罩点击、返回及下滑关闭，通过面板按钮继续、重试或退出；启动错误和协议弹窗同样不可取消，生命周期仍可主动释放。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
@@ -145,7 +145,7 @@
 | --- | --- | --- | --- | --- |
 | PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 使用深浅主题胶囊与 32dp 品牌动画，关闭由调用方控制，操作结果可替换它。 |
 | 品牌加载动画 | 轻加载胶囊与全屏遮罩 | `ui/widget/PmLoadingAnimationView.kt` | `raw/pisamusic_loading.json`、`raw-night/pisamusic_loading.json` | 跟随当前 Activity 的昼夜主题，系统动效关闭或解析失败时回退静态图标。Debug 包「设置 → 开发者调试」可预览两种样式。 |
-| 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图写入本机私有目录；网易云选项仅对有效登录态显示。加载到新图后替换，头像入口优先处理头像点击。 |
+| 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图转为 WebP 副本，验证后原子写入应用私有数据目录。网易云选项仅对有效登录态显示，头像入口优先处理头像点击。 |
 | 我的页折叠顶栏账号入口 | 折叠时点击头像与标题 | `ui/mine/MineFragment.kt` | `fragment_mine.xml` | 保留原折叠阈值，已登录展示账号头像与用户名并打开资料，未登录展示 App Logo 与「Pisa Music」并打开登录。 |
 | 骨架屏 / 占位加载 | 列表加载占位 | 待补充 | `bg_skeleton_rounded.xml` | 需要确认真实使用位置。 |
 | 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_search.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |

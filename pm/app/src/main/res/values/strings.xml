@@ -56,7 +56,6 @@
     <string name="feedback_images_hint_format">(选填，最多 %1$d 张)</string>
     <string name="feedback_image_too_large">单张图片不能超过 %1$s</string>
     <string name="feedback_image_count_exceeded">最多上传 %1$d 张图片</string>
-    <string name="feedback_image_unsupported">仅支持 JPEG、PNG、WebP 图片</string>
     <string name="feedback_remark_too_long">备注不能超过 %1$d 字</string>
     <string name="feedback_desc_too_long">问题描述不能超过 %1$d 字</string>
     <string name="feedback_login_required_submit">请先登录后再提交反馈</string>
@@ -654,13 +653,12 @@
     <string name="mine_header_open_login">%1$s，登录或注册</string>
     <string name="mine_background_change">更换背景</string>
     <string name="mine_background_use_wy">使用网易云背景</string>
-    <string name="mine_background_upload">上传图片</string>
+    <string name="mine_background_upload">从相册选择</string>
     <string name="mine_background_loading">正在更新背景…</string>
     <string name="mine_background_updated">背景已更新</string>
     <string name="mine_background_failed">无法加载或保存背景图片</string>
     <string name="mine_background_wy_unavailable">网易云背景暂不可用</string>
     <string name="mine_background_timeout">背景更新超时，请稍后重试</string>
-    <string name="mine_background_size_limit">背景图片不能超过 20MB</string>
     <string name="mine_vip_expiry_cd">会员有效期至 %1$s</string>
     <string name="mine_listening_level">Lv %1$d · 累计听歌 %2$s</string>
     <string name="mine_profile_kg_nickname_empty">暂无酷狗昵称</string>
@@ -876,7 +874,7 @@
     <string name="account_profile_save_failed">资料保存失败</string>
     <string name="account_profile_email_code_failed">验证码发送失败</string>
     <string name="account_profile_avatar_upload_failed">头像上传失败</string>
-    <string name="account_profile_avatar_uploading">正在更新头像…</string>
+    <string name="account_profile_external_avatar_too_large">头像文件不能超过 5MB</string>
     <string name="account_profile_avatar_upload_timeout">头像更新超时，请稍后重试</string>
     <string name="account_profile_avatar_restore_failed">恢复默认头像失败</string>
     <string name="account_profile_copy_id">复制用户 ID</string>
@@ -891,6 +889,9 @@
     <string name="account_profile_email_code_sent">验证码已发送</string>
     <string name="account_profile_avatar_restored">已恢复默认头像</string>
     <string name="account_profile_avatar_updated">头像已更新</string>
+    <string name="image_upload_processing">正在处理图片</string>
+    <string name="image_upload_uploading">正在上传</string>
+    <string name="image_upload_processing_failed">图片格式错误，可前往相册-编辑图片并保存一份副本再尝试。</string>
     <string name="account_profile_not_logged_in">请先登录账号</string>
 
     <!-- 自有账号登录 -->
