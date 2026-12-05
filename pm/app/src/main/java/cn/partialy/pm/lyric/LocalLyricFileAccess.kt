@@ -22,6 +22,52 @@ internal object LocalLyricFileAccess {
     private const val MAX_LYRIC_BYTES = 4 * 1024 * 1024
     private val extensions = setOf("krc", "yrc", "lrc", "txt")
 
+    fun isLyricExtension(extension: String): Boolean = extension.lowercase() in extensions
+
+    fun hasValidLyricContent(context: Context, reference: String, extension: String): Boolean {
+        val ext = extension.lowercase()
+        if (ext !in extensions) return false
+        val text = readText(context, reference)
+        if (text.isBlank()) return false
+        return when (ext) {
+            "krc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.KRC, "probe_krc")).hasLyrics
+            "yrc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.YRC, "probe_yrc")).hasLyrics
+            "lrc" -> LyricParser.parseContent(RawLyric(text, LyricFormat.LRC, "probe_lrc")).hasLyrics
+            "txt" -> text.lineSequence().any { it.trim().isNotEmpty() }
+            else -> false
+        }
+    }
+
+    fun hasMediaSiblingLyrics(context: Context, audio: Uri, displayName: String): Boolean = runCatching {
+        if (audio.authority != MediaStore.AUTHORITY) return@runCatching false
+        val base = displayName.substringBeforeLast('.', "").trim()
+        if (base.isEmpty()) return@runCatching false
+        val resolver = context.contentResolver
+        val path = resolver.query(audio, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return@runCatching false
+        val volume = MediaStore.getVolumeName(audio)
+        val collection = MediaStore.Downloads.getContentUri(volume)
+        val expectedNames = arrayOf("$base.krc", "$base.yrc", "$base.lrc", "$base.txt")
+        val matches = resolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.IS_PENDING}=0 AND " +
+                "${MediaStore.MediaColumns.DISPLAY_NAME} IN (?, ?, ?, ?)",
+            arrayOf(path, expectedNames[0], expectedNames[1], expectedNames[2], expectedNames[3]),
+            null,
+        )?.use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val name = cursor.getString(1).orEmpty()
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    add(ext to ContentUris.withAppendedId(collection, id).toString())
+                }
+            }
+        }.orEmpty()
+        matches.any { (ext, uriStr) -> hasValidLyricContent(context, uriStr, ext) }
+    }.getOrDefault(false)
+
     fun siblingText(context: Context, reference: String, extension: String, tasks: List<DownloadTask>): String {
         if (extension !in extensions) return ""
         if (!DownloadReadAccess.isContent(reference)) {

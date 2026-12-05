@@ -3,8 +3,8 @@ package cn.partialy.pm.ui.local.viewModels
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cn.partialy.pm.lyric.LyricRepository
-import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
@@ -82,8 +82,7 @@ class LocalMusicViewModel @Inject constructor(
     private val saved: SavedStateHandle,
     private val songStore: LocalSongStore,
     private val metadata: LocalTrackMetadata,
-    private val lyrics: LyricRepository,
-    manualMatches: cn.partialy.pm.lyric.LocalLyricMatchRepository,
+    private val manualMatches: LocalLyricMatchRepository,
 ) : ViewModel() {
     private val mutableLibrary = MutableStateFlow(LocalMusicLibrary.Empty)
     internal val library = mutableLibrary.asStateFlow()
@@ -94,7 +93,7 @@ class LocalMusicViewModel @Inject constructor(
     private val mutableLoadFailed = MutableStateFlow(false)
     val loadFailed = mutableLoadFailed.asStateFlow()
     private var loadJob: Job? = null
-    private var badgeJob: Job? = null
+    private var backfillJob: Job? = null
     private val collator = Collator.getInstance(Locale.CHINESE)
 
     var cloud: Boolean
@@ -130,7 +129,9 @@ class LocalMusicViewModel @Inject constructor(
             manualMatches.versions.collectLatest { versions ->
                 val changed = versions.filter { (key, version) -> seen[key] != version }.keys
                 seen = versions
-                if (changed.isNotEmpty()) readBadges(mutableLibrary.value.tracks, changed)
+                if (changed.isNotEmpty() && mutableLibrary.value.tracks.isNotEmpty()) {
+                    refreshManualMatchBadges()
+                }
             }
         }
     }
@@ -150,14 +151,22 @@ class LocalMusicViewModel @Inject constructor(
 
     fun reload() {
         loadJob?.cancel()
-        badgeJob?.cancel()
+        backfillJob?.cancel()
         mutableLoading.value = true
         loadJob = viewModelScope.launch {
             try {
-                val next = withContext(Dispatchers.IO) { LocalMusicLibrary.from(songStore.queryLibrary()) }
-                mutableBadges.value = emptyMap()
+                val (next, matchedKeys) = withContext(Dispatchers.IO) {
+                    val tracks = songStore.queryLibrary()
+                    val matched = manualMatches.matchedKeys()
+                    LocalMusicLibrary.from(tracks) to matched
+                }
+                // 先发布持久化的全量标签快照再发布曲库，确保首帧即带 FLAC / 词标签渲染，无空白闪烁。
+                mutableBadges.value = buildBadgesFromSnapshot(next.tracks, matchedKeys)
                 mutableLibrary.value = next
-                readBadges(next.tracks)
+                val legacyTracks = next.tracks.filter { it.hasLyrics < 0 && it.recordId.isNotBlank() }
+                if (legacyTracks.isNotEmpty()) {
+                    backfillLegacyBadges(legacyTracks)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -174,27 +183,72 @@ class LocalMusicViewModel @Inject constructor(
         mutableLoadFailed.value = false
     }
 
-    private fun readBadges(tracks: List<LocalLibraryTrack>, changedReferences: Set<String>? = null) {
-        badgeJob?.cancel()
-        badgeJob = viewModelScope.launch(Dispatchers.IO) {
-            val next = if (changedReferences == null) mutableMapOf() else mutableBadges.value.toMutableMap()
-            var publishAt = 16
-            tracks.forEachIndexed { index, track ->
-                ensureActive()
-                val key = LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id)
-                if (changedReferences == null || key in changedReferences || track.song.id !in next) {
-                    val profile = metadata.read(track)
-                    val hasLyrics = profile.readable && runCatching { lyrics.loadLyrics(track.song).hasLyrics }.getOrDefault(false)
-                    ensureActive()
-                    next[track.song.id] = LocalTrackBadges(profile.grade, hasLyrics, profile.readable)
-                }
-                if (index + 1 == publishAt) {
-                    mutableBadges.value = next.toMap()
-                    publishAt *= 2
-                }
+    private fun refreshManualMatchBadges() {
+        viewModelScope.launch {
+            val matchedKeys = try {
+                manualMatches.matchedKeys()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
             }
-            ensureActive()
-            mutableBadges.value = next.toMap()
+            val tracks = mutableLibrary.value.tracks
+            if (tracks.isNotEmpty()) {
+                mutableBadges.value = buildBadgesFromSnapshot(tracks, matchedKeys)
+            }
+        }
+    }
+
+    /** 仅对数据库升级前遗留的 has_lyrics = -1 记录做一次性后台补算并持久化，后续进入均零文件 I/O。 */
+    private fun backfillLegacyBadges(legacyTracks: List<LocalLibraryTrack>) {
+        backfillJob?.cancel()
+        backfillJob = viewModelScope.launch {
+            val updates = try {
+                withContext(Dispatchers.IO) {
+                    val computed = metadata.backfillLegacyBatch(legacyTracks) { ensureActive() }
+                    ensureActive()
+                    songStore.updateBadgeSnapshots(computed)
+                    computed
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (updates.isEmpty()) return@launch
+            val matchedKeys = try {
+                manualMatches.matchedKeys()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptySet()
+            }
+            val currentTracks = mutableLibrary.value.tracks
+            val patchedTracks = currentTracks.map { track ->
+                val patch = updates[track.recordId] ?: return@map track
+                track.copy(audioGrade = patch.gradeName, hasLyrics = patch.hasLyrics)
+            }
+            mutableBadges.value = buildBadgesFromSnapshot(patchedTracks, matchedKeys)
+            mutableLibrary.value = LocalMusicLibrary.from(patchedTracks)
+        }
+    }
+
+    companion object {
+        internal fun buildBadgesFromSnapshot(
+            tracks: List<LocalLibraryTrack>,
+            matchedKeys: Set<String>,
+        ): Map<String, LocalTrackBadges> = buildMap(tracks.size) {
+            tracks.forEach { track ->
+                val key = LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id)
+                put(
+                    track.song.id,
+                    LocalTrackBadges(
+                        grade = LocalAudioGrade.fromStorage(track.audioGrade),
+                        hasLyrics = track.hasLyrics == 1 || key in matchedKeys,
+                        readable = true,
+                    ),
+                )
+            }
         }
     }
 }

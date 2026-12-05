@@ -68,6 +68,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 18) cn.partialy.pm.sync.SyncStateSchema.prepare(db, appContext)
         if (oldVersion < 19) createThirdPartyPlaylistCandidateTables(db)
         if (oldVersion < 20) LocalFolderStore.createSchema(db)
+        if (oldVersion < 21) migrateLocalSongBadgesAndDropAudioProfiles(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -372,6 +373,8 @@ internal class LocalMusicDbOpenHelper(context: Context) :
                 size INTEGER,
                 mime_type TEXT NOT NULL DEFAULT '',
                 display_name TEXT NOT NULL DEFAULT '',
+                audio_grade TEXT NOT NULL DEFAULT '',
+                has_lyrics INTEGER NOT NULL DEFAULT -1,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
@@ -451,7 +454,39 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 20
+        private const val DB_VERSION = 21
+    }
+
+    /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */
+    private fun migrateLocalSongBadgesAndDropAudioProfiles(db: SQLiteDatabase) {
+        addColumnIfMissing(db, "local_songs", "audio_grade", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, "local_songs", "has_lyrics", "INTEGER NOT NULL DEFAULT -1")
+        val hasOldTable = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_music_audio_profiles' LIMIT 1",
+            null,
+        ).use { it.moveToFirst() }
+        if (hasOldTable) {
+            runCatching {
+                db.execSQL(
+                    """
+                    UPDATE local_songs
+                    SET audio_grade = COALESCE(
+                        (SELECT p.grade
+                         FROM local_music_audio_profiles p
+                         WHERE p.reference = CASE
+                             WHEN local_songs.content_uri != '' THEN local_songs.content_uri
+                             WHEN local_songs.file_path != '' THEN local_songs.file_path
+                             ELSE local_songs.id
+                         END
+                         LIMIT 1),
+                        ''
+                    )
+                    WHERE audio_grade = ''
+                    """.trimIndent()
+                )
+            }
+            db.execSQL("DROP TABLE IF EXISTS local_music_audio_profiles")
+        }
     }
 
     private fun ensureCachedPlaybackCatalogColumns(db: SQLiteDatabase) {

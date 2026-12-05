@@ -116,12 +116,6 @@ internal class LocalFolderStore(context: Context) {
                     PRIMARY KEY (folder_id, reference_key)
                 )
             """.trimIndent())
-            db.execSQL("""
-                CREATE TABLE IF NOT EXISTS local_music_audio_profiles (
-                    reference TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL,
-                    modified INTEGER NOT NULL, grade TEXT NOT NULL
-                )
-            """.trimIndent())
         }
     }
 }
