@@ -1106,6 +1106,12 @@
     <string name="settings_more">更多设置</string>
     <string name="settings_appearance_theme">外观主题</string>
     <string name="settings_appearance_title">外观设置</string>
+    <string name="settings_appearance_layout_mode_title">布局模式</string>
+    <string name="settings_appearance_layout_mode_summary">切换经典布局与焕新视觉布局</string>
+    <string name="settings_appearance_layout_mode_classic">经典</string>
+    <string name="settings_appearance_layout_mode_classic_summary">保留原有页面布局与交互</string>
+    <string name="settings_appearance_layout_mode_refreshed">焕新</string>
+    <string name="settings_appearance_layout_mode_refreshed_summary">采用新一代秩序多彩与羽化磨砂布局（默认）</string>
     <string name="settings_appearance_frosted_glass_title">磨砂玻璃</string>
     <string name="settings_appearance_frosted_glass_summary">开启顶栏磨砂玻璃效果</string>
     <string name="settings_appearance_edge_feather_title">边缘羽化</string>
