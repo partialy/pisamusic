@@ -183,24 +183,24 @@
 
 - 歌词样式实时预览：`include_lyric_settings_preview.xml`、`bg_lyric_settings_preview.xml`、`ui/player/LyricPreviewController.kt` 与 `LyricPreviewSamples.kt`；8 秒原创三行无声样本，按当前样式复用原生渲染器或 AccompanistLyricsHost，透明覆盖阻断歌词触摸，样式变化保留时间轴；隐藏暂停、关闭释放、系统禁动画静态展示。预览基准 96dp、圆角 12dp，大字号按换行高度扩展。
 
-## 下载管理双页（2026-11-07）
+## 下载管理双页（2026-12-05 重构）
 
-- `DownloadManagementActivity` + `DownloadTaskPageFragment` + `DownloadManagementViewModel`：下载中/已完成两个 ViewPager2 页面；已完成独立搜索，过滤外选择保留，长按进入编辑并选中，编辑锁页，返回优先退出编辑。
-- `DownloadTaskAdapter`、`item_download_task.xml`、`DownloadProgressBackgroundDrawable`：40dp封面紧凑双行、标准音源/音质与单一优先级状态标签、局部进度更新、LOCAL当前歌曲频谱；进度高光仅页面可见且附着/传输中运行，遵循系统禁动画。
-- `DownloadTaskRecyclerView` 只在列表内仲裁横纵方向，边缘触摸不交给Pager；更多菜单复用原紧凑菜单布局，无对象操作禁用。
+- `DownloadManagementActivity` + `DownloadTaskPageFragment` + `DownloadManagementViewModel`：接入范式二（`PmTopAmbientBackdropView` 淡蓝白顶底 + 透明固定顶栏/工具条无底线 + `DownloadTaskRecyclerView` 继承 `PmTopFadingRecyclerView`，在 `onResume()` 热同步外观设置边缘羽化与 10–40dp 羽化程度，并保留 ViewPager2 边缘手势防拦截仲裁）。
+- 顶栏与工具栏：复用 `PmAnimatedTextTabs` 实现靠左紧跟返回的 `下载中 N / 已完成 M` 双 Tab 与跟手渐变短下划线；「下载中」有任务时展示轻量队列摘要与 `全部暂停 / 全部继续` 胶囊 + 多选入口；「已完成」对齐本地音乐提供左侧 `Widget.Pm.GradientPlayAction`「播放全部」（带一起听拦截与懒加载队列）+ 右侧 `PmSearchExpandController` 折叠动画搜索与多选；右上角 `⋮` 菜单补入「下载设置」直达项。
+- `DownloadTaskAdapter`、`item_download_task.xml`、`DownloadProgressBackgroundDrawable`：升级为 60dp 行高、14dp 圆角前景波纹、46dp 圆角封面、2B 第二行布局（`SongSourceTagBinder` 单字母音源标 + 4 档分色音质标前置 + 歌手 + 右侧等宽实时阶段/百分比）；整行进度填充增加 14dp 圆角 `clipPath` 裁切及 `PAUSED`/`SAVE_FAILED` 态，离屏/暂停自动停帧；终态默认仅异常态外显状态微标（`待修复 / 文件丢失 / 权限不足 / 存储不可用 / 文件不可访问 / 失败 / 已取消`），正常已完成曲目隐藏状态标减噪，并通过按 `rowRevision` 隔离的 `availabilityCache` 防止局部刷新闪烁。
+- 行尾与弹层：终态行尾 `⋮` 及不可播终态行点击统一改用 `DownloadTaskActionMenu.showAnchored`（复用 `PmAnchoredMenu` + `AUTO` 上下自动翻转，并校验 `tag_download_task_id` 防止异步探活期间滚动复用错位），列表拖拽自动收起；`SAVE_FAILED` 升级为带提示横幅的统一 `ActionMenuBottomSheet`；详情继续沿用 `DownloadTaskDetailDialog` 的 `PmSlotDialog` 整行点击复制。
+- 多选与悬浮 MiniPlayer：长按或工具栏进入原位编辑态，锁定 ViewPager2、隐藏底部悬浮 `HomeMiniPlayerBinder` 并升起圆角 20dp 统一多选 3 键底栏——「下载中」直出红色 `删除(N)`，「已完成」第 3 键为带角标的 `操作↑`（向上弹出 `PmAnchoredMenu(ABOVE)`：修复信息 / 删除）；入口 `DownloadManagementActivity.start()` 切为 `AppActivityTransitions.startMiniPlayerPage`。
+- `DeleteDownloadTasksUseCase` 统一单条/多选/全终态清除的去重大小预览与结果汇总；确认瞬间抓取 ID，默认仅删记录，unfinished 任务等待停止并同步清专属临时文件。文件删除在仓库 canonical 路径锁内按实体分组，保护当前 LOCAL（含暂停）和未选共享引用，校验 sidecar 边界，失败保留记录。PROCESSING 删除先等待完成及 metadata 回调，避免跳过后状态失真。
 
-- 下载终态动作统一使用 `DownloadTaskActionMenu`，详情使用 `DownloadTaskDetailDialog` 的 PmSlot 固定歌曲头与可滚动字段，歌名/歌手/专辑/路径整行复制；Android13+采用系统剪贴板反馈。`DownloadTaskFileReader` 在 IO 与共同文件锁内读取单文件标签/封面/时长，仅生成LOCAL快照，不导入本地库。已完成可读音频调用 MusicController.play 保留原队列；一起听时拒绝本地播放。
-- `DeleteDownloadTasksUseCase` 统一单条/多选/全终态清除的去重大小预览与结果汇总；确认瞬间抓取ID，默认仅删记录，unfinished任务等待停止并同步清专属临时文件。文件删除在仓库canonical路径锁内按实体分组，保护当前LOCAL（含暂停）和未选共享引用，校验sidecar边界，失败保留记录。PROCESSING删除先等待完成及metadata回调，避免跳过后状态失真。
 
-
-## 下载管理双页 UI 增量索引（2026-11-07）
+## 下载管理双页 UI 增量索引（2026-12-05）
 
 | 组件 | 场景 | Kotlin 入口 | 布局 / 资源 | 使用约束 |
 | --- | --- | --- | --- | --- |
-| 下载管理双页 | 下载中/已完成横滑、Tab、搜索、长按多选 | `activity/DownloadManagementActivity.kt`、`ui/download/DownloadTaskPageFragment.kt`、`DownloadManagementViewModel.kt` | `activity_download_management.xml`、`fragment_download_task_page.xml` | 下载中不展示搜索；编辑锁定 ViewPager2；已完成搜索与滚动状态独立保持。 |
-| 下载任务紧凑歌曲行 | 下载中进度、已完成状态与操作 | `ui/download/DownloadTaskAdapter.kt`、`DownloadProgressBackgroundDrawable.kt`、`DownloadStatusTagBinder.kt`、`DownloadQualityLabelFormatter.kt` | `item_download_task.xml` | 复用 `SongSourceTagBinder`；原始音质 key 禁止展示；行中暂停/恢复、尾部 X 取消确认、终态尾部更多，动画离屏/暂停停帧。 |
-| 下载任务操作与详情 | 播放、修复信息、详情、重新下载、删除 | `ui/download/DownloadTaskActionMenu.kt`、`DownloadTaskDetailDialog.kt`、`DownloadTaskFileReader.kt` | `ActionMenuBottomSheet`、`PmSlotDialog` | 详情歌名、歌手、专辑、路径整行可点击复制；实际音频信息优先异步读取；本地播放插入当前队列，不整体替换。 |
-| 下载任务批量删除 | 选择全部、反选、清除全部与删除磁盘文件 | `download/task/DeleteDownloadTasksUseCase.kt`、`DownloadTaskRepository.kt` | `dialog_local_music_delete_confirm.xml`、`PmSlotDialog` | 默认只删除记录；物理文件删除须检查占用、共享引用、路径与文件删除错误；清除全部不受搜索限制。 |
+| 下载管理双页 | 下载中/已完成横滑、范式二顶栏、折叠搜索、队列子栏、原位多选与 MiniPlayer | `activity/DownloadManagementActivity.kt`、`ui/download/DownloadTaskPageFragment.kt`、`DownloadManagementViewModel.kt`、`DownloadTaskRecyclerView.kt` | `activity_download_management.xml`、`fragment_download_task_page.xml`、`bg_download_queue_pill.xml`、`colors_download_redesign.xml` | 入口走 `startMiniPlayerPage`；下载中不展示搜索；编辑锁定 ViewPager2 并隐藏 MiniPlayer；Fragment `onResume` 须调用 `applyAppearanceFromPrefs()` 热同步外观设置。 |
+| 下载任务歌曲行 | 46dp 封面、2B 标签、整行圆角进度与终态异常减噪 | `ui/download/DownloadTaskAdapter.kt`、`DownloadProgressBackgroundDrawable.kt`、`DownloadStatusTagBinder.kt`、`DownloadQualityLabelFormatter.kt` | `item_download_task.xml` | 音源复用 `SongSourceTagBinder`；音质复用 `PmLocalBadgeBinder` 色阶分色；复选框复用 `PmBatchSelectionController.bindCheckboxVisual`；正常已完成隐藏状态微标，仅异常态外显；动画离屏/暂停停帧。 |
+| 下载任务操作与详情 | 行尾锚点菜单、保存失败恢复、详情查看 | `ui/download/DownloadTaskActionMenu.kt`、`DownloadTaskDetailDialog.kt`、`DownloadTaskFileReader.kt` | `PmAnchoredMenu`、`ActionMenuBottomSheet`、`PmSlotDialog`、`bg_download_save_tip_banner.xml` | 终态行尾 `⋮` 走 `PmAnchoredMenu(AUTO)` 且异步探活返回前须校验 `tag_download_task_id`；`SAVE_FAILED` 走统一提示条 Sheet；单曲播放保留原队列，「播放全部」先拦截一起听并走懒加载队列。 |
+| 下载任务批量删除 | 全选、反选、操作↑、清除全部与删除磁盘文件 | `download/task/DeleteDownloadTasksUseCase.kt`、`DownloadTaskRepository.kt` | `dialog_local_music_delete_confirm.xml`、`PmSlotDialog`、`bg_pm_batch_bottom_bar.xml` | 下载中第 3 键直出红色 `删除(N)`，已完成第 3 键 `操作↑` 向上弹出 `PmAnchoredMenu(ABOVE)`；默认只删除记录；物理文件删除须检查占用、共享引用、路径与文件删除错误；清除全部不受搜索限制。 |
 
 - LOCAL绝对文件的单曲异步准备使用 `DownloadFileLocks.reserveForPlayback` / `DownloadPlaybackReservations.Handle`：创建MediaItem前在共同canonical锁内验证文件并持有预留，直到currentSong发布或失败/取消finally释放；删除在同锁内同时检查短期预留与currentSong，content://导入路径维持原流程。预留句柄跨挂起但不跨挂起持有监视器。仅清记录也清理FAILED/CANCELLED遗留专属part/stage（共享/非法路径保留，失败保留记录），不触碰正式音频/歌词索引。
 
@@ -303,3 +303,12 @@
 
 - `activity_local_music.xml` 与 `item_local_music_group.xml` 使用范式二固定顶栏、左右渐变主操作、共享歌曲行、顶部羽化列表和现有单曲更多菜单。`SongListItemBinder` 的本地展示选项将本地音源、音质和蓝色歌词徽标排在歌手名前。
 - `activity_local_music_scan.xml` 与 `LocalMusicRadarView` 对应扫描入口、可取消雷达进度和导入选择。雷达在实际扫描且可见时播放，遵循 Android 动画设置。
+
+
+## 固定多页 Tab 与搜索展开动效（2026-12-05）
+
+- `ui/widget/PmRetainedViewPagerAdapter.kt`：用于页数较少且固定的 ViewPager2 页面，页面 View、独立 RecyclerView、Adapter 与 LayoutManager 在 Activity 存活期间保留；允许 ViewPager2 回收外层容器，不重新创建业务列表。
+- `ui/widget/PmAnimatedTextTabs.kt`：每组 Tab 使用单一渐变指示条，依据 ViewPager2 的 `onPageScrolled(position, positionOffset)` 实时插值文字缩放、颜色和指示条位置；最大字号预留布局空间，一级无 Pager 的切换使用 260ms FastOutSlowIn 动画。
+- `ui/widget/PmSearchExpandController.kt`：通过实际占位高度和透明度控制搜索栏展开（260ms）与收起（220ms），下方列表同步移动；连续点击从当前高度反向，尊重系统动画开关。
+- 本地音乐：`LocalMusicActivity.kt`、`item_local_music_page.xml`；本地/云盘一级使用两个互相独立的 Pager 容器，避免同向嵌套手势冲突，二级 Tab 支持左右滑动，四个本地列表独立保留滚动位置；全部歌曲的搜索与排序沿用现有 ViewModel，详情页仍走原导航。酷狗/网易云云盘沿用既有占位逻辑。
+- 搜索结果：`SearchActivity.kt`、`SearchViewModel.kt`；单曲/歌单结果页通过固定双页 Pager 切换，复用独立分页 Adapter 和顶部羽化列表。歌单首次滑入时按当前关键词、音源加载，往返切换不重新请求；新搜索或音源变更仍通过原搜索代际失效逻辑清空旧数据。
