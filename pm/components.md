@@ -80,9 +80,9 @@
 | 首页每日歌曲卡片 | 每日歌曲横向六行网格 | `item_song_list.xml` | `HomeDailySongGridAdapter` | 复用通用歌曲行；Adapter 仅保留 90% 屏宽、72dp 外层高度与骨架动画。 |
 | 云盘数据概览与功能专区 | 首页云盘 Hero 指标卡片、三入口卡片与最近更新预览 | `fragment_cloud_music.xml`、`bg_cloud_music_entry_card.xml`、`bg_cloud_music_summary.xml`、`bg_cloud_music_icon_history.xml` | `CloudMusicFragment` | 包含共享音乐空间 Hero 卡片（3指标：歌曲总数、我的贡献、最近更新）、功能专区（搜索云盘、我要投稿双列卡片 + 投稿记录全宽卡片）、最近更新预览（前 3 首）。 |
 | 云盘独立搜索页 | 云盘全局检索与全量分页浏览 | `CloudMusicSearchActivity`、`activity_loved_songs_search.xml` | `CloudMusicSearchActivity`、`CloudMusicListAdapter` | 复用收藏搜索同款布局，默认展示全部云盘歌曲支持滑动分页加载，输入关键词实时防抖检索。 |
-| 搜索建议 / 热搜项 | 搜索页建议和热搜 | `item_search_suggestion.xml`、`item_hot_search.xml`、`item_search_recommend.xml` | `SuggestionsAdapter`、`HotSearchAdapter`、`SearchViewModel.suggestionJob` | 提示词随输入立即请求，新输入必须取消旧 Retrofit 请求并清空旧提示；热搜继续复用现有列表项。 |
+| 搜索发现态 / 联想建议 | 搜索页历史、猜你喜欢、大家都在搜与实时联想 | `activity_search.xml`、`item_search_recommend.xml`、`item_search_hot_rank.xml`、`item_search_suggestion_direct.xml`、`item_search_suggestion.xml` | `SearchDiscoverySampler`、`SearchHeaderScrollPolicy`、`SearchRecommendAdapter`、`SearchHotRankAdapter`、`SuggestionsAdapter`、`PmFeatheredGlassView`、`bg_search_guess_*.xml`、`ic_left_top_24.xml` | 发现/联想态走范式一（淡蓝白顶底 + 4–20dp 清透磨砂羽化 + 滚动期搜索框通透切换），搜索框内置 `clearInputButton` 一键清空；发现态取消快捷入口卡，由 `SearchDiscoverySampler` 从 `search/hot` 展平去重后随机抽「猜你喜欢」6 条（2 列 4 色 + 2 灰左浅右极浅单层 16dp 渐变卡，点「换一批」带旋转动效且仅重抽本区）与「大家都在搜」15 条（无框排行，前三序位色高亮，仅 `reason` 非空时显示描述，无热度与热/新角标）；联想态首行展示「搜索 “xxx”」直搜入口、关键词不区分大小写高亮及右侧 `ic_left_top_24` 回填按钮，新输入取消旧 `suggestionJob` 并清空旧提示。 |
 | 搜索音源选择器 | 搜索页当前音源与下拉选项 | `activity_search.xml`、`SearchActivity.kt` | `PmAnchoredSelect`、`SongSourceTagBinder` | 触发器带弹簧旋转箭头，弹出卡片保留仅显示 K / Y / W 等音源标签，换项轻触感即时生效并播收起动画；不展示“小蓝 / 小红 / 小黄”平台别名。 |
-| 搜索结果分页 | 搜索页单曲及歌单结果列表 | `item_search_load_more.xml`、`SearchLoadMoreAdapter` | `SearchActivity`、`SearchViewModel` | 列表尾部药丸显示加载更多、加载中或重试。点击与滚动共用对应列表的分页状态。 |
+| 搜索结果分页 | 搜索页单曲及歌单结果列表 | `item_search_load_more.xml`、`SearchLoadMoreAdapter`、`PmTopFadingRecyclerView` | `SearchActivity`、`SearchViewModel` | 结果态顶栏与单曲/歌单 Tab、音源选择固定透明不磨砂，下方单曲与歌单列表改用 `PmTopFadingRecyclerView`（范式二 4–16dp 顶部羽化，联动外观设置边缘羽化与羽化程度）；列表尾部药丸显示加载更多、加载中或重试，点击与滚动共用对应列表分页状态。 |
 | 封面缩略图 | 封面选择、歌单封面列表 | `item_dialog_local_cover_thumb.xml` | `CreateLocalPlaylistCoverPickerAdapter` | 封面选择网格参考。 |
 | 我的页面入口行 | 我的页收藏、本地、下载管理、设置和自建歌单入口 | `item_mine_favorites_row.xml`、`item_mine_local_music_row.xml`、`item_mine_cover_title_row.xml`、`item_mine_local_playlist_section_header.xml`、`item_mine_playlist_empty.xml` | `MineMyOverviewAdapter`、`MineMyTabFragment` | “下载管理”固定放在“我的音乐”下方、“设置”上方；固定入口和分组头由 Overview Adapter 承载；本地歌单分组头左侧为批量管理入口（`ic_list_check_24`，进入 `LocalPlaylistManagementActivity`），右侧保留新建入口；自建歌单行通过 ConcatAdapter 接在后面；页面级 RecyclerView 保持回收，Mine 根层固定 Header Overlay，AppBar 只负责头像折叠与 Tab 吸顶。 |
 | 下载管理页 | 查看、搜索和批量删除下载任务 | `activity_download_management.xml`、`item_download_task.xml` | `DownloadManagementActivity`、`DownloadTaskAdapter` | 复用本地音乐的双文本 Tab 和本地歌单管理页的搜索/多选/底部操作栏；分为“下载中 / 已完成”，删除确认复用 `dialog_local_music_delete_confirm.xml`，可选择一并删除已记录的音频与歌词文件。 |
@@ -148,7 +148,7 @@
 | 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图转为 WebP 副本，验证后原子写入应用私有数据目录。网易云选项仅对有效登录态显示，头像入口优先处理头像点击。 |
 | 我的页折叠顶栏账号入口 | 折叠时点击头像与标题 | `ui/mine/MineFragment.kt` | `fragment_mine.xml` | 保留原折叠阈值，已登录展示账号头像与用户名并打开资料，未登录展示 App Logo 与「Pisa Music」并打开登录。 |
 | 骨架屏 / 占位加载 | 列表加载占位 | 待补充 | `bg_skeleton_rounded.xml` | 需要确认真实使用位置。 |
-| 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_search.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |
+| 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_home_playlist_explore.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |
 | 图片裁剪 / 头像选择 | 图片选择、头像裁剪 | 待补充 | 待补充 | 需要确认当前推荐实现。 |
 ## 最近补充
 
@@ -280,6 +280,12 @@
 - `ui/widget/PmTopAmbientBackdropView.kt`：对齐 `UI_DESIGN_SPEC.md` §2.2 的顶部淡蓝白氛围弥散渐变（270–300dp 高度，底层线性渐变 + 双椭圆径向柔光，自动适配日夜画布 `#FBFBFD` / `#111318`，尺寸变化时预构建 Shader 零帧分配）。
 - `activity/AppearanceSettingsActivity.kt`、`res/layout/item_sub_settings_stepper.xml`、`ui/settings/SubSettingsModels.kt`（新增 `SubSettingsItem.Stepper` 复用 `LyricSettingsStepper`）：设置首页「外观主题」下方新增「外观设置」（复用 `settings_ic_theme`），提供「磨砂玻璃」开关、「边缘羽化」开关与 10–40dp「羽化程度」数字步进输入器（边缘羽化关闭时禁用）。
 - 首个落地标杆：`activity_song_comments.xml`、`SongCommentsActivity.kt`、`SongCommentHeaderAdapter.kt`、`CommentHeaderScrollPolicy.kt`（底层 `backdropContainer` 叠 `PmTopAmbientBackdropView` + `RecyclerView`，中层 `PmFeatheredGlassView`，顶层透明 `commentTopChrome` + 无底线 `stickySortBar`，4dp–20dp 跟手磨砂淡入、吸顶无缝融合并将边缘羽化延续至排序栏底缘，返回页面 `onResume` 即时热生效外观设置）。
+
+## 范式二顶部羽化独立滚动容器（2026-12-04）
+
+- `ui/widget/PmTopFadingRecyclerView.kt`：对齐 `UI_DESIGN_SPEC.md` §3.2 / §5.1 / §5.3 的范式二独立滚动 `RecyclerView`（适用于顶部含常驻 Tab / 筛选 / 音源 / 分类条且顶栏保持透明不磨砂的页面）。通过 `applyAppearanceFromPrefs()` 联动 `SettingsPrefs` 的「边缘羽化」开关与 `10–40dp`「羽化程度」（**不读取「磨砂玻璃」开关**）；列表位于顶端（`<= 4dp`）时零羽化、零分割线，滚离顶端后按 `SearchHeaderScrollPolicy.resolveParadigmTwoTopFeatherStrength` 在 `4dp–16dp` 平滑开启顶部羽化渐隐，底缘始终不淡出。页面须在 `onResume()` 调用 `applyAppearanceFromPrefs()` 热同步外观设置。
+- 落地标杆：
+  - 搜索结果态：`activity_search.xml`、`SearchActivity.kt`（发现/联想态走范式一 `PmFeatheredGlassView`，结果态单曲/歌单列表切为范式二 `PmTopFadingRecyclerView`）。
 
 ## 本地音乐列表与扫描（2026-12-05）
 
