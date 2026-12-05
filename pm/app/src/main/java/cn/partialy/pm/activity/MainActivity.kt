@@ -66,10 +66,13 @@ import cn.partialy.pm.ui.discover.DiscoverFragment
 import cn.partialy.pm.ui.home.HomeFragmentStateAdapter
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.mine.MineFragment
+import cn.partialy.pm.ui.mine.MinePageHost
+import cn.partialy.pm.ui.mine.MineRefreshedFragment
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.DownloadPathManager
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.color.MaterialColors
@@ -395,16 +398,54 @@ class MainActivity : BaseDownloadActivity() {
         selectBottomNavigation(R.id.navMineContainer)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
 
-        var mineFragment = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
-        if (mineFragment == null) {
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.mineContainer, MineFragment())
-                .commitNowAllowingStateLoss()
-            mineFragment = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
+        val mineHost = ensureMineFragmentForCurrentLayoutMode()
+        mineHost?.refreshProfileBackground()
+        mineHost?.refreshAccountHeader()
+        mineHost?.restoreSystemBarStyleForCurrentHeader()
+    }
+
+    private fun ensureMineFragmentForCurrentLayoutMode(): MinePageHost? {
+        val desiredMode = SettingsPrefs.getLayoutMode(this)
+        val existing = supportFragmentManager.findFragmentById(R.id.mineContainer)
+        if (existing != null && matchesMineLayoutMode(existing, desiredMode)) {
+            return existing as? MinePageHost
         }
-        mineFragment?.refreshProfileBackground()
-        mineFragment?.refreshAccountHeader()
-        mineFragment?.restoreSystemBarStyleForCurrentHeader()
+        val replacement = createMineFragmentForLayoutMode(desiredMode)
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.mineContainer, replacement)
+            .commitNowAllowingStateLoss()
+        return supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+    }
+
+    private fun syncMineFragmentLayoutModeIfMounted() {
+        val existing = supportFragmentManager.findFragmentById(R.id.mineContainer) ?: return
+        val desiredMode = SettingsPrefs.getLayoutMode(this)
+        if (matchesMineLayoutMode(existing, desiredMode)) return
+        val replacement = createMineFragmentForLayoutMode(desiredMode)
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.mineContainer, replacement)
+            .commitNowAllowingStateLoss()
+        val mineHost = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+        mineHost?.refreshProfileBackground()
+        mineHost?.refreshAccountHeader()
+        if (isMineContentActive()) {
+            mineHost?.restoreSystemBarStyleForCurrentHeader()
+        }
+    }
+
+    private fun matchesMineLayoutMode(
+        fragment: androidx.fragment.app.Fragment,
+        mode: SettingsPrefs.LayoutMode,
+    ): Boolean = when (mode) {
+        SettingsPrefs.LayoutMode.Classic -> fragment is MineFragment
+        SettingsPrefs.LayoutMode.Refreshed -> fragment is MineRefreshedFragment
+    }
+
+    private fun createMineFragmentForLayoutMode(
+        mode: SettingsPrefs.LayoutMode,
+    ): androidx.fragment.app.Fragment = when (mode) {
+        SettingsPrefs.LayoutMode.Classic -> MineFragment()
+        SettingsPrefs.LayoutMode.Refreshed -> MineRefreshedFragment()
     }
 
     private fun showDiscoverContent() {
@@ -460,6 +501,7 @@ class MainActivity : BaseDownloadActivity() {
         updateDrawerReconnectButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
         sidebarMenuRepository.recomputeForNow()
+        syncMineFragmentLayoutModeIfMounted()
     }
 
     override fun onDestroy() {
@@ -484,7 +526,7 @@ class MainActivity : BaseDownloadActivity() {
                 applyHomeTabSystemBarAppearance()
                 maybeRefreshDrawerProfilesAfterOpen()
             } else if (isMineContentActive()) {
-                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
                 mine?.restoreSystemBarStyleForCurrentHeader()
             }
         }
@@ -683,7 +725,7 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     private fun refreshMineProfile() {
-        val frag = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
+        val frag = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
         frag?.refreshProfileBackground()
         frag?.refreshAccountHeader()
     }
