@@ -147,7 +147,7 @@
 - 批量下载由启动配置 `bootstrap.batchDownload`（`ConfigManager.getBatchDownloadPolicy()`，持久化至 `BootstrapRuntimeCache`）结合 `BatchDownloadPolicy` 本地校验：未登录用户禁止批量下载，三类批量管理页操作菜单中的“下载”项置灰，点击提示“该功能需登录使用”并跳转 `LoginActivity`（单曲下载仍走游客下载配额）；已登录用户按过滤本地/不可播/去重后的实际需下载数（`plan.validCount`）校验上限（注册用户默认 10 首、VIP1 默认 100 首，高阶 VIP 按 `vipLevel` 匹配并向下回落），超出拦截并提示“为防止触发接口限流，单次下载最多n首！”，超过 100 首且未超当前 VIP 上限时保留二次确认。
 - 播放设置页（`PlaybackSettingsActivity`）新增“默认播放音质”`[K]` / `[Y]`（标题旁复用 `SongSourceTagBinder`），与播放页切换音质共用 `SettingsPrefs.getPlaybackQualityKey / setPlaybackQualityKey`；下载设置页（`DownloadSettingsActivity`）新增“默认下载音质”`[K]` / `[Y]`（`SettingsPrefs.getDownloadQualityKey / setDownloadQualityKey`），选项首位额外提供“每次询问”且默认选中，设为固定音质时单曲与批量下载（`BaseDownloadActivity`）该音源直接按默认音质入队。
 - `PlayerStateStore` 使用 SharedPreferences + kotlinx.serialization 持久化跨会话播放状态。
-- Mini 播放器封面必须通过 `SongCoverUrl.getSongCoverData(...)` 加载，确保本地歌曲优先显示 `embeddedCoverArt`，不要只走远程封面 URL。
+- 迷你播放器通过 `SongCoverUrl.getSongCoverData(...)` 使用歌曲已有封面。本地队列项缺少 `embeddedCoverArt` 时，由 `HomeMiniPlayerBinder` 在 IO 线程按歌曲的文件路径或 URI 补读内嵌封面，切歌取消旧请求，读取期间保留当前封面。读取不到或解码失败时显示默认封面。
 - 搜索、收藏、本地/已下载、歌单详情、云盘和首页每日推荐的普通歌曲行统一使用 `item_song_list.xml`、`SongListItemBinder` 与 `SongListPlaybackStateObserver`；页面仅通过参数控制收藏/下载/更多按钮。当前歌曲按 `SongType + id` 识别，歌名和歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止；按钮颜色不跟随当前态变化。本地/已下载行及其更多菜单均不展示下载、分享。
 - 除主播放界面外，普通页面的可见内容统一以 `@dimen/pm_page_content_start`（12dp）作为页面左基线；返回箭头与三条杠菜单使用 `Widget.Pm.PageLeadingAction` 和已移除左透明画布的 vector，使实际笔画左缘同样落在 12dp。嵌套 RecyclerView 必须按最终可见内容计算，不得把父容器 start padding 与歌曲/歌单 item 的 start padding 重复叠加。
 - 酷狗、网易、自建歌单和“我的收藏”详情统一复用 `ui/playlistdetail/` 的 Header、歌曲内容、搜索和顶栏交互模块；搜索只过滤当前显示，播放仍按完整歌单以及 `type + id` 定位。Header 使用全宽大封面、顶部 scrim、底部羽化渐变、两行以内标题与描述，以及“播放全部 / 收藏”双按钮。禁止加入分享人、VIP、热播等非产品字段。

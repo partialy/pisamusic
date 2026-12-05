@@ -17,13 +17,19 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.HomeMiniPlayerBinding
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
+import cn.partialy.pm.utils.AudioEmbeddedArtReader
 import cn.partialy.pm.utils.SongCoverUrl
+import coil.dispose
 import coil.load
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Shared mini player bar (cover, title, play, queue) used on home and search.
@@ -35,6 +41,7 @@ class HomeMiniPlayerBinder(
 ) {
     private val pageTransition = activity.bindMiniPlayerPage(mini.miniPlayerCard)
     private var coverRotationAnimator: ObjectAnimator? = null
+    private var coverReadJob: Job? = null
     private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton, animated = false)
     private var observedOwner: LifecycleOwner? = null
     private val hostResumeObserver = object : DefaultLifecycleObserver {
@@ -82,6 +89,8 @@ class HomeMiniPlayerBinder(
         owner.lifecycle.addObserver(hostResumeObserver)
         owner.lifecycleScope.launch {
             musicController.currentSong.collect { song ->
+                coverReadJob?.cancel()
+                coverReadJob = null
                 if (song == null) {
                     mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
                     mini.miniPlayerCover.load(R.drawable.default_music_cover)
@@ -90,10 +99,23 @@ class HomeMiniPlayerBinder(
                     coverRotationAnimator?.cancel()
                     coverRotationAnimator = null
                     mini.miniPlayerCover.rotation = 0f
-                    mini.miniPlayerCover.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
-                        placeholder(R.drawable.default_music_cover)
-                        error(R.drawable.default_music_cover)
-                        fallback(R.drawable.default_music_cover)
+                    if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
+                        mini.miniPlayerCover.dispose()
+                        // 队列按需读取本地封面，切歌时取消未完成的旧请求。
+                        coverReadJob = launch {
+                            val artwork = withContext(Dispatchers.IO) {
+                                AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, song.id)
+                            }
+                            if (musicController.currentSong.value === song) {
+                                val resolved = song.embeddedCoverArt?.takeIf { it.isNotEmpty() } ?: artwork
+                                loadCover(resolved, keepPrevious = true)
+                            }
+                        }
+                    } else {
+                        loadCover(
+                            SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
+                            keepPrevious = song.type == SongType.LOCAL,
+                        )
                     }
                 }
             }
@@ -116,9 +138,21 @@ class HomeMiniPlayerBinder(
     fun onDestroy() {
         observedOwner?.lifecycle?.removeObserver(hostResumeObserver)
         observedOwner = null
+        coverReadJob?.cancel()
+        coverReadJob = null
+        mini.miniPlayerCover.dispose()
         playbackButtonStateRenderer.release()
         coverRotationAnimator?.cancel()
         coverRotationAnimator = null
+    }
+
+    private fun loadCover(data: Any?, keepPrevious: Boolean) = with(mini.miniPlayerCover) {
+        val previous = drawable.takeIf { keepPrevious }
+        load(data) {
+            if (previous != null) placeholder(previous) else placeholder(R.drawable.default_music_cover)
+            error(R.drawable.default_music_cover)
+            fallback(R.drawable.default_music_cover)
+        }
     }
 
     private fun updateCoverRotation(isPlaying: Boolean) {

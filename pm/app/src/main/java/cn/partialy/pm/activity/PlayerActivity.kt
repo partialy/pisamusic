@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -51,7 +50,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -316,11 +314,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (song.type != SongType.LOCAL) return
         if (song.embeddedCoverArt == null) {
             val bytes = withContext(Dispatchers.IO) {
-                if (song.id.startsWith("content://")) {
-                    AudioEmbeddedArtReader.readEmbeddedCoverBytes(this@PlayerActivity, Uri.parse(song.id))
-                } else {
-                    AudioEmbeddedArtReader.readEmbeddedCoverBytes(this@PlayerActivity, File(song.id))
-                }
+                AudioEmbeddedArtReader.readEmbeddedCoverBytes(this@PlayerActivity, song.id)
             }
             if (bytes != null && bytes.isNotEmpty()) {
                 song.embeddedCoverArt = bytes
