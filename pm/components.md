@@ -284,8 +284,10 @@
 ## 范式二顶部羽化独立滚动容器（2026-12-04）
 
 - `ui/widget/PmTopFadingRecyclerView.kt`：对齐 `UI_DESIGN_SPEC.md` §3.2 / §5.1 / §5.3 的范式二独立滚动 `RecyclerView`（适用于顶部含常驻 Tab / 筛选 / 音源 / 分类条且顶栏保持透明不磨砂的页面）。通过 `applyAppearanceFromPrefs()` 联动 `SettingsPrefs` 的「边缘羽化」开关与 `10–40dp`「羽化程度」（**不读取「磨砂玻璃」开关**）；列表位于顶端（`<= 4dp`）时零羽化、零分割线，滚离顶端后按 `SearchHeaderScrollPolicy.resolveParadigmTwoTopFeatherStrength` 在 `4dp–16dp` 平滑开启顶部羽化渐隐，底缘始终不淡出。页面须在 `onResume()` 调用 `applyAppearanceFromPrefs()` 热同步外观设置。
+- `ui/widget/PmTopFadingNestedScrollView.kt`：同源的范式二独立滚动 `NestedScrollView`，行为与外观设置联动规则与 `PmTopFadingRecyclerView` 一致（顶栏透明不变色不磨砂、仅响应边缘羽化开关与羽化程度、`4dp–16dp` 顶部羽化、底缘不淡出），适合分组网格等非 `RecyclerView` 滚动页面；同样须在 `onResume()` 调用 `applyAppearanceFromPrefs()` 热刷新。
 - 落地标杆：
   - 搜索结果态：`activity_search.xml`、`SearchActivity.kt`（发现/联想态走范式一 `PmFeatheredGlassView`，结果态单曲/歌单列表切为范式二 `PmTopFadingRecyclerView`）。
+  - 所有分类页：`activity_home_playlist_explore.xml`、`HomePlaylistExploreActivity.kt`、`ui/home/PlaylistCategoryExplorePolicy.kt`（底层 `PmTopAmbientBackdropView` + 透明固定顶栏/动画下拉搜索/分组锚点条 + 下方 `PmTopFadingNestedScrollView` 独立滚动，五色 `999dp` 全圆角左右渐变胶囊）。
 
 ## 本地音乐列表与扫描（2026-12-05）
 
