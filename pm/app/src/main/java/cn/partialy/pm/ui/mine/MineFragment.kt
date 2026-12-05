@@ -74,8 +74,7 @@ class MineFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         refreshProfileBackground()
-        applyMineProfileTexts()
-        applyMineAvatarDisplay()
+        refreshAccountHeader()
         if ((activity as? MainActivity)?.isMineContentActive() == true) {
             restoreSystemBarStyleForCurrentHeader()
         }
@@ -116,6 +115,7 @@ class MineFragment : Fragment() {
         }
 
         binding.avatarImageView.setOnClickListener { openAccountEntry() }
+        binding.mineHeaderAccountEntry.setOnClickListener { openAccountEntry() }
         val background = MineHeaderBackgroundController(
             activity = requireActivity(),
             owner = viewLifecycleOwner,
@@ -129,7 +129,7 @@ class MineFragment : Fragment() {
         }
         background.refresh()
 
-        applyMineProfileTexts()
+        refreshAccountHeader()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 listeningManager.summary.collect { applyListeningSummary() }
@@ -159,11 +159,10 @@ class MineFragment : Fragment() {
             } else {
                 android.R.color.white
             }
-            binding.titleText.visibility = if (chrome.showTitle) View.VISIBLE else View.GONE
+            binding.mineHeaderAccountEntry.isVisible = chrome.showTitle
             val color = requireContext().getColor(iconTint)
             binding.mineMenuButton.setColorFilter(color)
             binding.mineSearchButton.setColorFilter(color)
-            binding.titleText.setTextColor(requireContext().getColor(R.color.colorOnBgNormal))
         }
         appBarOffsetListener?.let(binding.mineAppBar::addOnOffsetChangedListener)
 
@@ -191,8 +190,6 @@ class MineFragment : Fragment() {
         binding.tabPlaylistsText.setOnClickListener {
             binding.mineTabViewPager.setCurrentItem(1, true)
         }
-
-        applyMineAvatarDisplay()
     }
 
     private fun setupInsets(root: View) {
@@ -240,16 +237,32 @@ class MineFragment : Fragment() {
         }
     }
 
-    /** 显示 PisaMusic 系统账号昵称、邮箱与有效 VIP 到期时间。 */
-    fun applyMineProfileTexts() {
+    /** 两处账号入口共用同一份系统账号快照。 */
+    fun refreshAccountHeader() {
         val b = _binding ?: return
         val session = AccountSessionStore.read(requireContext())
+        val username = session.user.username.ifBlank { getString(R.string.account_default_user) }
         if (session.loggedIn) {
-            b.nicknameTextView.text = session.user.username.ifBlank { getString(R.string.account_default_user) }
+            b.nicknameTextView.text = username
             b.subtitleTextView.text = session.user.email.ifBlank { getString(R.string.account_logged_in_sync_hint) }
         } else {
             b.nicknameTextView.setText(R.string.account_login_or_register)
             b.subtitleTextView.setText(R.string.account_login_sync_hint)
+        }
+        val headerName = if (session.loggedIn) username else getString(R.string.app_name)
+        b.mineHeaderAccountName.text = headerName
+        b.mineHeaderAccountEntry.contentDescription = getString(
+            if (session.loggedIn) R.string.mine_header_open_profile else R.string.mine_header_open_login,
+            headerName,
+        )
+        val avatarUrl = if (session.loggedIn) resolveAccountAvatarUrl(session.user) else null
+        listOf(b.avatarImageView, b.mineHeaderAccountAvatar).forEach { avatarView ->
+            avatarView.load(avatarUrl ?: R.drawable.ic_pm_icon) {
+                lifecycle(viewLifecycleOwner.lifecycle)
+                placeholder(R.drawable.ic_pm_icon)
+                error(R.drawable.ic_pm_icon)
+                if (avatarUrl != null) transformations(CircleCropTransformation())
+            }
         }
         val vipExpiresAt = session.user.vipExpiresAt
         if (session.vipActive && vipExpiresAt != null) {
@@ -284,22 +297,6 @@ class MineFragment : Fragment() {
             formatListeningDuration(value.totalMinutes),
         )
         b.subtitleTextView.contentDescription = b.subtitleTextView.text
-    }
-
-    /** 按账号登录状态刷新头像。 */
-    fun applyMineAvatarDisplay() {
-        val b = _binding ?: return
-        val session = AccountSessionStore.read(requireContext())
-        val avatarUrl = if (session.loggedIn) resolveAccountAvatarUrl(session.user) else null
-        if (avatarUrl == null) {
-            b.avatarImageView.setImageResource(R.drawable.ic_pm_icon)
-        } else {
-            b.avatarImageView.load(avatarUrl) {
-                placeholder(R.drawable.ic_pm_icon)
-                error(R.drawable.ic_pm_icon)
-                transformations(CircleCropTransformation())
-            }
-        }
     }
 
     private fun resolveAccountAvatarUrl(user: AccountUser): String? {

@@ -403,6 +403,7 @@ class MainActivity : BaseDownloadActivity() {
             mineFragment = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
         }
         mineFragment?.refreshProfileBackground()
+        mineFragment?.refreshAccountHeader()
         mineFragment?.restoreSystemBarStyleForCurrentHeader()
     }
 
@@ -684,8 +685,7 @@ class MainActivity : BaseDownloadActivity() {
     private fun refreshMineProfile() {
         val frag = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
         frag?.refreshProfileBackground()
-        frag?.applyMineAvatarDisplay()
-        frag?.applyMineProfileTexts()
+        frag?.refreshAccountHeader()
     }
 
     fun openMainDrawer() = binding.root.open()

@@ -650,6 +650,8 @@
     <string name="mine_notification">通知</string>
     <string name="mine_upgrade">升级</string>
     <string name="mine_avatar_cd_change">更改头像</string>
+    <string name="mine_header_open_profile">查看%1$s的资料</string>
+    <string name="mine_header_open_login">%1$s，登录或注册</string>
     <string name="mine_background_change">更换背景</string>
     <string name="mine_background_use_wy">使用网易云背景</string>
     <string name="mine_background_upload">上传图片</string>
