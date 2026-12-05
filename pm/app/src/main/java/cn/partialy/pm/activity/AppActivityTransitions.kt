@@ -2,14 +2,32 @@ package cn.partialy.pm.activity
 
 import android.app.Activity
 import android.content.Context
-import cn.partialy.pm.R
-
 import android.content.ContextWrapper
+import android.content.Intent
+import androidx.annotation.AnimRes
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
 
 /**
  * 应用内 Activity 统一横向过渡动画。
  */
 object AppActivityTransitions {
+    fun startMiniPlayerPage(
+        context: Context,
+        intent: Intent,
+        @AnimRes enterAnimation: Int = R.anim.slide_to_left,
+        beforeLaunch: () -> Unit = {},
+    ) {
+        val activity = context.findActivity()
+        val launch: () -> Unit = {
+            beforeLaunch()
+            context.startActivity(intent)
+            activity?.overridePendingTransition(enterAnimation, R.anim.dim_and_scale_out)
+        }
+        val miniPlayerPage = (activity as? BaseActivity)?.miniPlayerPage
+        if (miniPlayerPage != null) miniPlayerPage.start(intent, launch) else launch()
+    }
+
     fun applyForward(context: Context) {
         context.findActivity()?.overridePendingTransition(
             R.anim.slide_to_left,

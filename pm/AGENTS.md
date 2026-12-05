@@ -95,6 +95,9 @@
 
 ## 播放器规则
 
+- 两个显示迷你播放器的 Activity 之间通过 `AppActivityTransitions.startMiniPlayerPage` 前进，返回由 `BaseActivity.finish()` 处理。旧卡片随页面切换以 170ms 下滑淡出。页面转场结束后，目标卡片以完全不透明的状态从窗口底边外用 500ms 滑入并轻微回弹。返回时兼容系统只结束旧 Activity、未发送 `onEnterAnimationComplete()` 的情况，仍需等窗口退场走完再浮入。首页、发现、我的共用主界面卡片，切换时保持常驻。主播放页继续使用封面转场，系统禁用动效时直接切页。
+- 本地音乐、收藏和歌单详情、各独立搜索页的迷你播放器悬浮在列表上方。列表底部预留卡片高度、底部间距与导航栏安全区，滚动时内容可以穿过卡片两侧。本地音乐的云盘编辑页隐藏卡片，只保留列表常规间距和安全区。
+
 - 播放器原下载位使用侧栏反馈矢量图标打开「查看评论」，原歌词设置位改为固定四列的 `PlayerActionGrid`，顶栏右上使用独立分享入口。宫格沿用现有收藏、一起听、添加、定时关闭、下载、音效、音质、详情、分享和歌词动作。变调保留占位，状态栏歌词格直接打开对应设置页。
 - `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY 签名网关（网易楼中楼补充解析 `beReplied[0].user.nickname` 作为 `replyTo`）。页面采用纯原生重构：歌曲信息卡片右侧展示 `KG` / `WY` 标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 统一通过 `CommentTextFormatter` 过滤楼主并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
 

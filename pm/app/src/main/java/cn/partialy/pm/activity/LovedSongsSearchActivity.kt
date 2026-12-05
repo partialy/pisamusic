@@ -58,7 +58,7 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
         setupHeader()
         setupResults()
 
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
@@ -90,7 +90,7 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
     }
 
     private fun setupHeader() {
-        binding.cancelButton.setOnClickListener { finishAnimated() }
+        binding.cancelButton.setOnClickListener { finish() }
         binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
         binding.searchInput.doAfterTextChanged { editable ->
             query = editable?.toString().orEmpty().trim()
@@ -184,11 +184,6 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
         }
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
@@ -197,8 +192,7 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, LovedSongsSearchActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LovedSongsSearchActivity::class.java))
         }
     }
 }

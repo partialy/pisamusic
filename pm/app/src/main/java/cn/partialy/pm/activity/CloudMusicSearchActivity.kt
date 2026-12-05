@@ -65,7 +65,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         setupResults()
         observeSongListPlaybackState(musicController, listAdapter)
 
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
@@ -90,7 +90,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
 
     private fun setupHeader() {
         binding.searchInput.hint = getString(R.string.cloud_music_search_hint)
-        binding.cancelButton.setOnClickListener { finishAnimated() }
+        binding.cancelButton.setOnClickListener { finish() }
         binding.clearSearchButton.setOnClickListener {
             binding.searchInput.setText("")
             binding.clearSearchButton.isVisible = false
@@ -254,11 +254,6 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
@@ -269,8 +264,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         private const val LOAD_MORE_THRESHOLD = 5
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, CloudMusicSearchActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, CloudMusicSearchActivity::class.java))
         }
     }
 }

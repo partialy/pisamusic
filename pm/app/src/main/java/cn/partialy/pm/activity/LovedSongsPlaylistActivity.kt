@@ -77,12 +77,12 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
             object : OnBackPressedCallback(enabled = true) {
                 override fun handleOnBackPressed() {
                     if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
-                    finishAnimated()
+                    finish()
                 }
             },
         )
 
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         binding.shareButton.setOnClickListener {
             ShareBottomSheet.showPlaylist(this, buildLovedSongsCanonical())
         }
@@ -184,11 +184,6 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         musicController.setPlayListLazy(songs, startIndex = index)
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
@@ -199,8 +194,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, LovedSongsPlaylistActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LovedSongsPlaylistActivity::class.java))
         }
     }
 }

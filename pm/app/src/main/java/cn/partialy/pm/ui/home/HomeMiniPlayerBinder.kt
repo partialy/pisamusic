@@ -33,6 +33,7 @@ class HomeMiniPlayerBinder(
     private val mini: HomeMiniPlayerBinding,
     private val musicController: MusicController,
 ) {
+    private val pageTransition = activity.bindMiniPlayerPage(mini.miniPlayerCard)
     private var coverRotationAnimator: ObjectAnimator? = null
     private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton, animated = false)
     private var observedOwner: LifecycleOwner? = null
@@ -48,6 +49,7 @@ class HomeMiniPlayerBinder(
 
     fun setupClicks() {
         mini.miniPlayerCard.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
             PlayerActivity.startFromMiniCover(
                 context = activity,
                 coverView = mini.miniPlayerCover,
@@ -55,6 +57,7 @@ class HomeMiniPlayerBinder(
             )
         }
         mini.miniPlayerPlayButton.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
             activity.lifecycleScope.launch {
                 if (musicController.currentSong.value == null) {
                     PmMessage.warning(activity, R.string.home_no_playable_song)
@@ -64,6 +67,7 @@ class HomeMiniPlayerBinder(
             }
         }
         mini.miniPlayerQueueButton.setOnClickListener {
+            if (!pageTransition.acceptsClicks) return@setOnClickListener
             PlayerActivity.startFromMiniCover(
                 context = activity,
                 coverView = mini.miniPlayerCover,

@@ -89,12 +89,12 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             object : OnBackPressedCallback(enabled = true) {
                 override fun handleOnBackPressed() {
                     if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
-                    finishAnimated()
+                    finish()
                 }
             },
         )
 
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         // 本地自建歌单不提供分享，避免顶部入口与更多菜单行为不一致。
         binding.shareButton.visibility = android.view.View.GONE
         binding.moreButton.setOnClickListener {
@@ -108,7 +108,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
                 playlist = playlist.toCanonicalPlaylist(),
                 deleteTarget = playlist,
                 manager = playlistCollectionManager,
-                onDeleted = { finishAnimated() },
+                onDeleted = { finish() },
             )
         }
 
@@ -171,7 +171,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
                         it.type == CollectedPlaylistType.LOCAL && it.id == playlistId
                     }
                     if (meta == null) {
-                        finishAnimated()
+                        finish()
                         return@collect
                     }
                     val songs = playlistCollectionManager.getLocalPlaylistSongs(playlistId)
@@ -215,11 +215,6 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         songs.subList(index, songs.size).takeIf { it.isNotEmpty() }?.let(musicController::setPlayList)
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
@@ -236,8 +231,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
             val intent = Intent(context, LocalPlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
             }
-            context.startActivity(intent)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, intent)
         }
     }
 }

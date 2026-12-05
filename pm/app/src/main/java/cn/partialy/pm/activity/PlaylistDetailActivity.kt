@@ -101,12 +101,12 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             object : OnBackPressedCallback(enabled = true) {
                 override fun handleOnBackPressed() {
                     if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
-                    finishAnimated()
+                    finish()
                 }
             },
         )
 
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         binding.shareButton.setOnClickListener {
             ShareBottomSheet.showPlaylist(
                 this,
@@ -121,7 +121,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 playlist = playlist.toCanonicalPlaylist(),
                 deleteTarget = deleteTarget,
                 manager = playlistCollectionManager,
-                onDeleted = { finishAnimated() },
+                onDeleted = { finish() },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildKgCollectedPlaylistForStorage().toCanonicalPlaylist(),
                         contentAdapter.currentSongs)
@@ -260,11 +260,6 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 playlistCollectionManager.addNetworkPlaylist(buildKgCollectedPlaylistForStorage())
         }
         syncPlaylistCollectButton()
-    }
-
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
     }
 
     override fun onDestroy() {
@@ -436,8 +431,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_PLAY_COUNT_LABEL, playCountLabel)
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
             }
-            context.startActivity(i)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, i)
         }
     }
 }

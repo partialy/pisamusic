@@ -1,6 +1,5 @@
 package cn.partialy.pm.activity
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -908,8 +907,7 @@ class SearchActivity : BaseDownloadActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
+    override fun applyFinishTransition() {
         overridePendingTransition(R.anim.dim_and_scale_in, R.anim.slide_up_to_top)
     }
 
@@ -924,11 +922,7 @@ class SearchActivity : BaseDownloadActivity() {
                 if (keyword != null) putExtra(EXTRA_ACTION_KEYWORD, keyword)
                 if (source != null) putExtra(EXTRA_ACTION_SOURCE, source)
             }
-            context.startActivity(intent)
-            (context as Activity).overridePendingTransition(
-                R.anim.slide_down_from_top,
-                R.anim.dim_and_scale_out,
-            )
+            AppActivityTransitions.startMiniPlayerPage(context, intent, R.anim.slide_down_from_top)
         }
     }
 

@@ -88,17 +88,17 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         observeSongListPlaybackState(musicController, adapter)
         interaction = PlaylistDetailInteractionController.attach(this, binding, header, adapter,
             onPlayAll = { play(null) }, onToggleCollect = ::toggleCollect, onBatchRequested = { openBatch() })
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (!interaction.closeSearchIfOpen()) finishAnimated() }
+            override fun handleOnBackPressed() { if (!interaction.closeSearchIfOpen()) finish() }
         })
         binding.shareButton.isVisible = MusicSourceRuntime.can(source.songType, MusicCapability.SHARE)
         binding.shareButton.setOnClickListener { ShareBottomSheet.showPlaylist(this, playlist.toCanonicalPlaylist()) }
         binding.moreButton.setOnClickListener {
-            if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return@setOnClickListener }
+            if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finish(); return@setOnClickListener }
             PlaylistActionBottomSheet.show(this, playlist.toCanonicalPlaylist(),
                 deleteTarget = manager.getCollectedPlaylist(playlist.type, playlist.id),
-                manager = manager, onDeleted = { finishAnimated() },
+                manager = manager, onDeleted = { finish() },
                 onConvertToLocal = if (complete && MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST)) {
                     { conversion.request(playlist.toCanonicalPlaylist(), adapter.currentSongs, snapshotComplete = true) }
                 } else null)
@@ -134,7 +134,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private fun openBatch(selected: String? = null) {
-        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finish(); return }
         if (!loaded || adapter.currentSongs.isEmpty()) return
         OnlinePlaylistBatchActivity.start(this, source.songType, playlist.id, playlist.name,
             adapter.currentSongs, adapter.currentSongs.size, selected, snapshotComplete = complete)
@@ -147,13 +147,12 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private fun toggleCollect() {
-        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finishAnimated(); return }
+        if (libraryGeneration != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { finish(); return }
         if (manager.isCollected(playlist.type, playlist.id)) manager.removePlaylist(playlist.type, playlist.id)
         else if (MusicSourceRuntime.can(source.songType, MusicCapability.PLAYLIST_TRACKS)) manager.addNetworkPlaylist(playlist)
         syncCollection()
     }
 
-    private fun finishAnimated() { finish(); AppActivityTransitions.applyBack(this) }
     override fun onDestroy() {
         miniPlayer?.onDestroy()
         if (::interaction.isInitialized) interaction.dispose()
@@ -164,11 +163,11 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     companion object {
         fun start(context: Context, source: String, id: String, name: String, cover: String, desc: String, count: Int, snapshotToken: String? = null) {
             if (MusicServiceSource.entries.none { it.platform == source } || id.isBlank()) return
-            context.startActivity(Intent(context, MusicServicePlaylistDetailActivity::class.java).apply {
+            val intent = Intent(context, MusicServicePlaylistDetailActivity::class.java).apply {
                 putExtra("source", source); putExtra("id", id); putExtra("name", name)
                 putExtra("cover", cover); putExtra("desc", desc); putExtra("count", count); putExtra("snapshotToken", snapshotToken)
-            })
-            AppActivityTransitions.applyForward(context)
+            }
+            AppActivityTransitions.startMiniPlayerPage(context, intent)
         }
     }
 }

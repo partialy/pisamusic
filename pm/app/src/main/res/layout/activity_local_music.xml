@@ -129,12 +129,20 @@
             <ProgressBar android:id="@+id/libraryLoading" android:layout_width="32dp" android:layout_height="32dp"
                 android:layout_gravity="center" android:visibility="gone" />
         </FrameLayout>
-
-        <FrameLayout android:id="@+id/miniPlayerHost" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <include android:id="@+id/homeMiniPlayer" layout="@layout/home_mini_player"
-                android:layout_width="match_parent" android:layout_height="@dimen/home_mini_player_height"
-                android:layout_marginHorizontal="16dp" android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
-        </FrameLayout>
-        <View android:id="@+id/localBottomSpacer" android:layout_width="match_parent" android:layout_height="0dp" />
     </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/miniPlayerHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <include
+            android:id="@+id/homeMiniPlayer"
+            layout="@layout/home_mini_player"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_mini_player_height"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+    </FrameLayout>
 </FrameLayout>

@@ -14,6 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -24,6 +25,7 @@ import androidx.activity.viewModels
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -80,6 +82,7 @@ class LocalMusicActivity : BaseActivity() {
     private lateinit var songs: LocalMusicAdapter
     private lateinit var groups: LocalMusicGroupAdapter
     private lateinit var listLayout: LinearLayoutManager
+    private var navigationBarBottom = 0
     private var miniPlayer: HomeMiniPlayerBinder? = null
     private var popup: PmAnchoredPopupHandle? = null
     private var groupCoverJob: Job? = null
@@ -134,10 +137,6 @@ class LocalMusicActivity : BaseActivity() {
         reauthorizeKey = savedInstanceState?.getString("reauthorize")
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        binding.localMusicRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.localMusicStatusBarSpacer.updateLayoutParams { height = insets.top }
-            binding.localBottomSpacer.updateLayoutParams { height = insets.bottom }
-        }
         covers = LocalCoverLoader(applicationContext, lifecycleScope)
         songs = LocalMusicAdapter(covers, ::playSong, ::showSongMenu) { openEditLocalMusic(it) }
         groups = LocalMusicGroupAdapter(covers, ::openGroup, ::showFolderMenu)
@@ -147,6 +146,11 @@ class LocalMusicActivity : BaseActivity() {
         miniPlayer = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
             startObserving(this@LocalMusicActivity)
+        }
+        binding.localMusicRoot.applySystemBarsInsets(protectIme = true) { insets ->
+            binding.localMusicStatusBarSpacer.updateLayoutParams { height = insets.top }
+            navigationBarBottom = insets.bottom
+            applyMiniPlayerInsets()
         }
         installControls()
         onBackPressedDispatcher.addCallback(this) { goBack() }
@@ -262,8 +266,21 @@ class LocalMusicActivity : BaseActivity() {
             localSearchInput.setSelection(localSearchInput.length())
             renderingSearch = false
         }
-        miniPlayerHost.isVisible = !editingCloud
+        val showMiniPlayer = !editingCloud
+        if (miniPlayerHost.isVisible != showMiniPlayer) {
+            miniPlayerHost.isVisible = showMiniPlayer
+            applyMiniPlayerInsets()
+        }
         showList()
+    }
+
+    private fun applyMiniPlayerInsets() = with(binding) {
+        val safeBottom = navigationBarBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
+        homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = safeBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
+        }
+        val listBottom = safeBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+        localSongs.updatePadding(bottom = if (miniPlayerHost.isVisible) listBottom else navigationBarBottom + dp(12))
     }
 
     private fun renderTabs() = with(binding) {
@@ -619,19 +636,13 @@ class LocalMusicActivity : BaseActivity() {
         super.onDestroy()
     }
 
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     companion object {
         const val EXTRA_INITIAL_TAB = "cn.partialy.pm.extra.LOCAL_MUSIC_TAB"
         const val TAB_LOCAL = 0
         const val TAB_CLOUD = 2
 
         fun start(context: Context, initialTab: Int = TAB_LOCAL) {
-            context.startActivity(Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, LocalMusicActivity::class.java).putExtra(EXTRA_INITIAL_TAB, initialTab))
         }
     }
 }

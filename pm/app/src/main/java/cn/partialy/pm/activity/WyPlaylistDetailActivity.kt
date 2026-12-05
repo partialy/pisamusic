@@ -148,14 +148,14 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
-                finishAnimated()
+                finish()
             }
         })
     }
 
     /** 顶栏按钮点击 */
     private fun setupHeaderBar() {
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         binding.shareButton.setOnClickListener {
             ShareBottomSheet.showPlaylist(
                 this,
@@ -170,7 +170,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 playlist = playlist.toCanonicalPlaylist(),
                 deleteTarget = deleteTarget,
                 manager = playlistCollectionManager,
-                onDeleted = { finishAnimated() },
+                onDeleted = { finish() },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildWyCollectedPlaylistForStorage().toCanonicalPlaylist(),
                         contentAdapter.currentSongs)
@@ -305,11 +305,6 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 playlistCollectionManager.addNetworkPlaylist(buildWyCollectedPlaylistForStorage())
         }
         syncPlaylistCollectButton()
-    }
-
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
     }
 
     private fun openSongMoreMenu(song: SongInfo) {
@@ -465,8 +460,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_STORAGE_TYPE, storageType.name)
             }
-            context.startActivity(i)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, i)
         }
     }
 }
