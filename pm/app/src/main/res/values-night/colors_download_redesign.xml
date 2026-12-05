@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 下载管理重构语义色（深色 · 对齐 UI_DESIGN_SPEC.md & download-management-redesign.html） -->
+    <color name="download_progress_fill">#2138BDF8</color>
+    <color name="download_progress_indeterminate">#1038BDF8</color>
+    <color name="download_progress_paused">#1A9AA3B2</color>
+    <color name="download_progress_save_failed">#20FB7185</color>
+    <color name="download_progress_shimmer">#3638BDF8</color>
+    <color name="download_row_selected">#1A38BDF8</color>
+    <color name="download_row_playing">#1A38BDF8</color>
+
+    <color name="download_pill_bg">#DB1E222B</color>
+    <color name="download_pill_stroke">#17FFFFFF</color>
+    <color name="download_dot_active">#38BDF8</color>
+    <color name="download_dot_paused">#6A7282</color>
+    <color name="download_dot_error">#FB7185</color>
+
+    <color name="download_status_processing">#34D399</color>
+    <color name="download_status_warn">#FBBF24</color>
+    <color name="download_status_error">#FB7185</color>
+    <color name="download_tip_banner_bg">#29FBBF24</color>
+    <color name="download_tip_banner_stroke">#55FBBF24</color>
+</resources>

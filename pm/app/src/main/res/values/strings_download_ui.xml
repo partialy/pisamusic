@@ -10,4 +10,14 @@
     <string name="download_ui_file_unplayable">文件不存在或无法读取</string>
     <string name="download_ui_delete_preview">确定删除 %1$d 个下载任务吗？\n可统计音频大小：%2$s</string>
     <string name="download_ui_delete_summary">删除记录 %1$d，音频 %2$d，共享保留 %3$d，占用跳过 %4$d，失败 %5$d</string>
+    <string name="download_ui_settings">下载设置</string>
+    <string name="download_ui_edit_downloading_title">编辑下载队列</string>
+    <string name="download_ui_edit_completed_title">编辑已完成</string>
+    <string name="download_ui_summary_running">进行中 %1$d</string>
+    <string name="download_ui_summary_queued">排队 %1$d</string>
+    <string name="download_ui_summary_paused">暂停 %1$d</string>
+    <string name="download_ui_summary_save_failed">保存失败 %1$d</string>
+    <string name="download_ui_summary_total">共 %1$d 项任务</string>
+    <string name="download_ui_search_empty">没有找到匹配的下载记录</string>
+    <string name="download_ui_save_failed_action_cd">处理保存失败</string>
 </resources>
