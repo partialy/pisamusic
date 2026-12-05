@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 扫描歌曲页面语义色（深色 · 对齐 UI_DESIGN_SPEC.md & local-music-scan-redesign.html） -->
+    <color name="local_scan_card_sky_start">#380EA5E9</color>
+    <color name="local_scan_card_sky_center">#240284C7</color>
+    <color name="local_scan_card_sky_end">#140284C7</color>
+    <color name="local_scan_card_sky_stroke">#3838BDF8</color>
+    <color name="local_scan_card_sky_icon_start">#38BDF8</color>
+    <color name="local_scan_card_sky_icon_end">#0284C7</color>
+    <color name="local_scan_card_sky_watermark">#2438BDF8</color>
+
+    <color name="local_scan_card_violet_start">#388B5CF6</color>
+    <color name="local_scan_card_violet_center">#247C3AED</color>
+    <color name="local_scan_card_violet_end">#176D28D9</color>
+    <color name="local_scan_card_violet_stroke">#3DA78BFA</color>
+    <color name="local_scan_card_violet_icon_start">#A78BFA</color>
+    <color name="local_scan_card_violet_icon_end">#7C3AED</color>
+    <color name="local_scan_card_violet_watermark">#24A78BFA</color>
+
+    <color name="local_scan_surface_elevated">#1A1D24</color>
+    <color name="local_scan_filter_dot_on">#34D399</color>
+    <color name="local_scan_filter_dot_off">#6A7282</color>
+    <color name="local_scan_sheet_handle">#526A7282</color>
+    <color name="local_scan_btn_disabled_bg">#1E222B</color>
+    <color name="local_scan_btn_disabled_text">#6A7282</color>
+</resources>

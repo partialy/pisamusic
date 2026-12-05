@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 扫描歌曲页面语义色（浅色 · 对齐 UI_DESIGN_SPEC.md & local-music-scan-redesign.html） -->
+    <color name="local_scan_card_sky_start">#F2F9FF</color>
+    <color name="local_scan_card_sky_center">#E1F1FF</color>
+    <color name="local_scan_card_sky_end">#CFE8FF</color>
+    <color name="local_scan_card_sky_stroke">#290EA5E9</color>
+    <color name="local_scan_card_sky_icon_start">#38BDF8</color>
+    <color name="local_scan_card_sky_icon_end">#0284C7</color>
+    <color name="local_scan_card_sky_watermark">#1A0EA5E9</color>
+
+    <color name="local_scan_card_violet_start">#F7F4FF</color>
+    <color name="local_scan_card_violet_center">#EDE6FF</color>
+    <color name="local_scan_card_violet_end">#E2D8FF</color>
+    <color name="local_scan_card_violet_stroke">#298B5CF6</color>
+    <color name="local_scan_card_violet_icon_start">#A78BFA</color>
+    <color name="local_scan_card_violet_icon_end">#7C3AED</color>
+    <color name="local_scan_card_violet_watermark">#1A8B5CF6</color>
+
+    <color name="local_scan_surface_elevated">#FFFFFF</color>
+    <color name="local_scan_filter_dot_on">#10B981</color>
+    <color name="local_scan_filter_dot_off">#959DAA</color>
+    <color name="local_scan_sheet_handle">#52959DAA</color>
+    <color name="local_scan_btn_disabled_bg">#F2F4F8</color>
+    <color name="local_scan_btn_disabled_text">#959DAA</color>
+
+    <!-- 扫描歌曲页面新增文案 -->
+    <string name="local_music_scan_rescan">重扫</string>
+    <string name="local_music_scan_intro_sub">自动识别音频格式与同目录歌词，不复制原始文件，已有本地歌曲将自动去重</string>
+    <string name="local_music_scan_filter_chip_on">已开启：过滤 60s 以下的歌曲</string>
+    <string name="local_music_scan_filter_chip_off">已关闭：扫描全部时长音频</string>
+    <string name="local_music_scan_custom_sub">指定目录或 SD 卡</string>
+    <string name="local_music_scan_filter_card_sub_on">已开 · 过滤 60s 以下</string>
+    <string name="local_music_scan_filter_card_sub_off">已关 · 不过滤短曲</string>
+    <string name="local_music_scan_running_sub_media">正在检索设备媒体库并解析音频位深与本地歌词</string>
+    <string name="local_music_scan_running_sub_tree">已获取目录读取权限，正在递归扫描音频与同目录歌词</string>
+    <string name="local_music_scan_stat_found">发现歌曲</string>
+    <string name="local_music_scan_stat_lyrics">匹配歌词</string>
+    <string name="local_music_scan_stat_filtered">已过滤短曲</string>
+    <string name="local_music_scan_path_media_default">正在扫描设备媒体库音频…</string>
+    <string name="local_music_scan_path_tree_default">正在读取所选目录…</string>
+    <string name="local_music_scan_result_summary_main">扫描到 %1$d 首歌曲，已选择 %2$d 首</string>
+    <string name="local_music_scan_result_filtered_count">已过滤 %1$d 首 60s 以下短音频</string>
+    <string name="local_music_scan_result_filter_all">全部</string>
+    <string name="local_music_scan_result_filter_importable">可导入</string>
+    <string name="local_music_scan_result_filter_existing">已存在</string>
+    <string name="local_music_scan_filter_short_desc">自动跳过通知铃声、微信语音、录音片段等短音频文件</string>
+    <string name="local_music_scan_filter_hint">此规则作用于「开始扫描」与「自定义扫描」；从本地音乐右上角直接「导入文件夹」时不会静默过滤短音频。</string>
+    <string name="local_music_scan_filter_save">保存设置</string>
+    <string name="local_music_scan_empty_adjust_filter">调整过滤设置</string>
+</resources>
