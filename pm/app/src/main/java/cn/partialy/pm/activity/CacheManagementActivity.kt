@@ -91,7 +91,7 @@ class CacheManagementActivity : BaseActivity() {
         downloadedCard.btnClean.setOnClickListener { confirmCleanDownloaded() }
         downloadedCard.btnClean.visibility = View.VISIBLE
         downloadedCard.btnManage.setOnClickListener {
-            LocalMusicActivity.start(this, LocalMusicActivity.TAB_DOWNLOADED)
+            DownloadManagementActivity.start(this, showCompleted = true)
         }
     }
 

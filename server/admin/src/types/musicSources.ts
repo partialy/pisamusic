@@ -61,9 +61,8 @@ export type MusicSourcesConfig = {
 };
 export type MusicLinkCachePolicy = {
   defaultMinutes: number;
-  kgRefreshDays: number;
+  kgRefreshMinutes: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;
-  kgPersistence: boolean;
   probeEnabled?: boolean;
   kgDfid: string;
 };

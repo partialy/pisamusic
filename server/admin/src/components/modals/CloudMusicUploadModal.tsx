@@ -234,7 +234,7 @@ export default function CloudMusicUploadModal() {
       width={MODAL_WIDTH.xl}
       onCancel={closeModal}
       footer={renderWizardFooter()}
-      destroyOnClose
+      destroyOnHidden
       title={
         <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
           <ModalTitle

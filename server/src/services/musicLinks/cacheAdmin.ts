@@ -49,7 +49,7 @@ async function sharedSummary() {
 
 /**
  * 列出当前进程内存中的全部取链缓存，含尚未命中的新写入条目。
- * 缓存键是哈希，音源与歌曲信息通过累计统计表反查补充，缺失时标记为未知。
+ * 缓存键是哈希，歌曲信息通过累计统计表反查，音源可回退到缓存记录。
  */
 export async function listMusicCacheEntries() {
   const snapshot = snapshotLocalMusicLinks();
@@ -62,7 +62,7 @@ export async function listMusicCacheEntries() {
     const hits = Number(stat?.hits ?? 0);
     return {
       key,
-      source: stat?.source ?? "unknown",
+      source: stat?.source ?? entry.source ?? "unknown",
       songId: stat?.song_id ?? "",
       variant: stat?.variant ?? "",
       quality: stat?.quality ?? "",
@@ -94,7 +94,7 @@ function normalizeKeys(raw: unknown): string[] {
   return keys;
 }
 
-/** 三层同时失效：进程内存、Redis 共享层、酷狗持久层，避免删除后立即被旧值填回。 */
+/** 三层同时失效：进程内存、Redis 共享层、数据库持久层，避免删除后立即被旧值填回。 */
 export async function deleteMusicCacheEntries(rawKeys: unknown) {
   const keys = normalizeKeys(rawKeys);
   const memory = deleteLocalMusicLinks(keys);

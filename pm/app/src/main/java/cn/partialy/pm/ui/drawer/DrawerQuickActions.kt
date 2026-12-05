@@ -10,13 +10,12 @@ import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.utils.SettingsPrefs
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 侧栏「主题外观」内置入口控制器，负责模式图标刷新与主题选择弹窗。 */
 class DrawerQuickActions(
     private val activity: FragmentActivity,
-    private val closeDrawer: () -> Unit,
+    private val closeDrawerImmediately: () -> Unit,
 ) {
     private var binding: MainDrawerContentBinding? = null
     private var actionJob: Job? = null
@@ -26,18 +25,13 @@ class DrawerQuickActions(
         if (destroyed) return
         binding = drawerBinding
         drawerBinding.drawerThemeRow.setOnClickListener {
-            if (destroyed || actionJob?.isActive == true) return@setOnClickListener
-            actionJob = activity.lifecycleScope.launch {
-                closeDrawer()
-                // 与 MainActivity 当前最大 220ms 的抽屉收起动画对齐。
-                delay(DRAWER_CLOSE_DURATION_MS)
-                if (destroyed || activity.isFinishing || activity.isDestroyed ||
-                    !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                ) {
-                    return@launch
-                }
-                showThemePicker()
+            if (destroyed || actionJob?.isActive == true || activity.isFinishing || activity.isDestroyed ||
+                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                return@setOnClickListener
             }
+            closeDrawerImmediately()
+            actionJob = activity.lifecycleScope.launch { showThemePicker() }
         }
         refresh()
     }
@@ -89,9 +83,5 @@ class DrawerQuickActions(
         SettingsPrefs.setThemeMode(activity, mode)
         refresh()
         AppCompatDelegate.setDefaultNightMode(SettingsPrefs.toNightMode(mode))
-    }
-
-    private companion object {
-        const val DRAWER_CLOSE_DURATION_MS = 220L
     }
 }

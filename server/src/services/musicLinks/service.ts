@@ -16,7 +16,7 @@ import {
   combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
-import { musicLinkTtl, remainingMusicLinkTtl } from "./cachePolicy";
+import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { recordMusicLinkStats } from "./stats";
@@ -77,11 +77,14 @@ async function probeEntry(source: LinkSource, entry: MusicLinkEntry, enabled: bo
 
 export async function warmPersistentMusicLinks(): Promise<void> {
   const config = await readStoredMusicSources(getAppDb());
-  if (config?.linkCache?.kgPersistence === false) return;
-  const ttl = musicLinkTtl("kg", config?.linkCache ?? defaultMusicLinkCache());
+  const policy = config?.linkCache ?? defaultMusicLinkCache();
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
-    populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));
+    // 历史持久化记录只有酷狗，尚未写入音源字段。
+    const source = entry.source ?? "kg";
+    if (musicLinkUsesPersistentCache(source)) {
+      populateLocalMusicLink(key, entry, remainingMusicLinkTtl(entry, musicLinkTtl(source, policy)));
+    }
   }
 }
 
@@ -89,10 +92,7 @@ export function startMusicLinkCleanup(): void {
   setInterval(() => {
     if (isMaintenanceMode()) return;
     const release = trackBusinessRequest();
-    void persistent("cleanup", async () => {
-      if ((await readStoredMusicSources(getAppDb()))?.linkCache?.kgPersistence === false) return;
-      return cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500);
-    }).finally(release);
+    void persistent("cleanup", () => cleanPersistentMusicLinks(Date.now() - 90 * DAY, 500)).finally(release);
   }, 30 * MINUTE).unref();
 }
 
@@ -176,7 +176,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
   const op = new LinkOperationTrace();
   trace?.setStage("cache_lookup");
   op.add("probe_policy",{enabled:probeEnabled});
-  const usePersistent = source === "kg" && policy.kgPersistence;
+  const usePersistent = musicLinkUsesPersistentCache(source);
   const ttl = musicLinkTtl(source, policy);
   let requestUrl = target?.url.href ?? "";
 
@@ -253,7 +253,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         op.url=loggedMediaUrl(source,mediaUrl);
         op.add('media_url',{url:op.url});
         const entry = {
-          ...response, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
+          ...response, source, mediaUrl, fetchedAt: Date.now(), version: randomUUID(), expiresAt: extractExpiry(source, response.body),
         };
         if (remainingMusicLinkTtl(entry, ttl) <= 0) { op.errorCode='LINK_EXPIRED'; throw new MusicLinkError(502, "音源返回的链接已过期"); }
         const shouldProbe = Boolean(cached) || purpose === "download" || Boolean(response.credentialId);

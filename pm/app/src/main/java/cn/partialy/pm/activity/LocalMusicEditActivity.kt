@@ -160,7 +160,15 @@ class LocalMusicEditActivity : BaseActivity() {
     private fun loadRows() {
         rowsLoadJob?.cancel()
         rowsLoadJob = lifecycleScope.launch(Dispatchers.IO) {
-            val rows = localSongStore.queryRows()
+            val groupKey = intent.getStringExtra(EXTRA_GROUP_KEY)
+            val groupTracks = groupKey?.let { key ->
+                val library = cn.partialy.pm.ui.local.viewModels.LocalMusicLibrary.from(localSongStore.queryLibrary())
+                (library.artists + library.albums + library.folders).firstOrNull { it.key == key }
+                    ?.tracks.orEmpty().mapTo(hashSetOf()) { it.song.id }
+            }
+            val rows = localSongStore.queryRows(refreshTags = false).filter { row ->
+                groupTracks == null || LocalSongStore.resolvePlaybackId(row.contentUri, row.filePath, row.recordId) in groupTracks
+            }
             withContext(Dispatchers.Main) {
                 allRows = rows
                 hasLoadedRows = true
@@ -372,6 +380,7 @@ class LocalMusicEditActivity : BaseActivity() {
 
     companion object {
         const val EXTRA_INITIAL_SONG_ID = "initial_local_song_id"
+        const val EXTRA_GROUP_KEY = "local_music_group_key"
         private const val SAVED_SELECTION = "selected_local_record_ids"
         private const val SAVED_QUERY = "local_edit_query"
         private const val SAVED_INITIAL_SONG = "initial_local_song_id_pending"

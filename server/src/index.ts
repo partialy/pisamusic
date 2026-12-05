@@ -51,6 +51,7 @@ import { closeStaleActiveRoomRecords } from "./db/listenTogetherHistoryStore";
 import { ScheduledTaskStore } from "./db/scheduledTaskStore";
 import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
 import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
+import { startFileMigrationWorker, stopFileMigrationWorker } from "./services/storage/fileMigrationWorker";
 import { taskHandlers } from "./services/scheduledTasks/handlers";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
@@ -357,7 +358,9 @@ async function bootstrap(): Promise<void> {
   const scheduler = new ScheduledTaskScheduler(new ScheduledTaskStore(db), taskHandlers(db));
   registerQuiesceHook(() => scheduler.stop());
   registerQuiesceHook(stopFaqImageCleanup);
+  registerQuiesceHook(stopFileMigrationWorker);
   httpServer.once("close", () => { void stopFaqImageCleanup(); });
+  httpServer.once("close", () => { void stopFileMigrationWorker(); });
   httpServer.once("close", () => { void scheduler.stop(); });
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
@@ -368,6 +371,7 @@ async function bootstrap(): Promise<void> {
     setPlaintextPaths(await loadPlaintextPaths());
     scheduler.start();
     startFaqImageCleanup();
+    startFileMigrationWorker();
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
   };
   registerResumeHook(resumeBusiness);

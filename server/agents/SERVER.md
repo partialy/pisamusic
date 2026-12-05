@@ -28,6 +28,8 @@
 - Schema v25 新增 `storage_upload_sessions` 和 `cloud_music_deletions`，按所有者与业务用途保存供应商、key 和分片账本。确认实际上传大小后再登记引用。过期回收走维护门禁，保留物理删除失败项。客户端兼容与部署见[对象存储接口](../apidoc/storage/overview.md)。
 
 - 七牛和 R2 对象统一登记到 `file_records` 表，后台管理接口为 `GET /api/admin/files` 和 `DELETE /api/admin/files/:id`。
+- Schema v26 持久化文件迁移任务及文件状态。七牛和 R2 双向复制校验通过后自动切换，沿用原文件 ID 和访问属性，PC 资产按版本整组切换。旧对象默认保留，Admin 验证后可整批回滚或按单个、批量入队删原仓。删源只认领已切换且原仓仍保留的文件。Worker 接入数据库维护停启。Admin 图片预览按文件 ID 解析实际仓。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
+- Schema v27 在启动时补齐早期 v26 文件迁移明细缺失的删源时间和操作人字段，保留存量任务，并为缺少审计字段的旧备份提供默认值。
 - 旧 `release_files` / `desktop_update_assets` 表已废弃，启动时会删除；发布安装包、PC 自动更新 `latest.yml` / EXE / blockmap 都直接读写 `file_records`，不要恢复旧表或旧表迁移逻辑。
 - 文件管理允许删除被历史、当前 Android / PC 发布版本或 active PC 自动更新引用的七牛对象；删除时必须按记录的供应商删除对象，把本地记录标记为 `deleted`，同步清理 `update_history.release_file_id`、`file_records.referenced_by`、当前发布下载地址和 active 自动更新引用，不要物理删除数据库记录。
 - 发布历史的完整删除仅允许非当前版本：`update_history` 使用 `deleted_at` 逻辑删除，Android 同步删除关联安装包，PC 同步删除该版本安装包、`latest.yml` 和 blockmap；远端对象实际删除，`file_records` 保留并标记为 `deleted`。当前 Android / PC 版本必须先发布替代版本后才能删除。
@@ -122,8 +124,8 @@
 ## 客户端播放与下载取链 (Schema v13–v15)
 
 - 已开放播放的音源由 `routes/musicLinks.ts` → `services/musicLinks/` 处理。启动配置按平台公布可切换音源，默认不启用。代理沿用音源原有响应结构，Server 移除内部参数后签名请求上游，鉴权及音源能力校验先于缓存读取。见[接口](../apidoc/music/playbackProxy.md)。
-- KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。KG 持久化开关同存于 linkCache，已移除额外可信媒体主机（`mediaHosts`）与媒体域名白名单限制；仅 Redis URL 继续使用环境变量，旧值只在首次迁移时读取。
-- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。KG 的 `music_link_cache` 按键持久化，SQLite 基线和 MySQL v13 增量迁移同步纳入数据库复制及恢复校验。缓存独立于下载额度流水。
+- KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。热点 Redis 通过环境变量 `MUSIC_LINK_REDIS_URL` 配置；首次迁移只在数据库缺失手动 DFID 时读取旧环境变量。
+- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～10080 分钟，长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
 - 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
 - 下载 v2 先预检并保存批次任务，发放完整且探测可用的 URL 前在同一事务核验任务与权限、扣额度、保存实际档位。发放记录持久，重取不重复扣。停用新版下载灰度只阻止新批次，已有任务保留原发放入口。
 
@@ -143,7 +145,7 @@
 ## 侧栏动态菜单 (Schema v8)
 
 - Schema v8 新增 `sidebar_menu_config`（`id=1` 单行配置 JSON）与 `sidebar_menu_icon_uploads`（七牛上传会话）两张表（SQLite `sidebarMenuSchema.ts`、MySQL 5.7 `mysql/sidebarMenus.ts`、增量迁移 `sidebarMenuMigration.ts`），同步纳入 `runner.ts` 与 `migrationEngine.ts` 复制/恢复校验。
-- 存储与业务边界：`db/sidebarMenuStore.ts` → `services/sidebarMenuService.ts` → `routes/adminSidebarMenu.ts`（管理端 `/api/admin/sidebar-menu*`）与 `routes/config.ts`（客户端 `GET /api/config/sidebar-menu?schemaVersion=2` + `services/startupService.ts` `executeAndroidStartup` 并行聚合返回 `sidebarMenu`）。配置兼容旧版单区块结构并升级为 `builtinItems`（4 个内置固定项显隐/改名/改图标）+ 有序多区块 `listSections` + 宫格 `gridSection`（`columns` 默认 3，可选 4，随两端启动接口下发），同时通过 `schemaVersion >= 2` 隔离旧客户端（`< 2` 返回空壳防崩溃）。
+- 存储与业务边界：`db/sidebarMenuStore.ts` → `services/sidebarMenuService.ts` → `routes/adminSidebarMenu.ts`（管理端 `/api/admin/sidebar-menu*`）与 `routes/config.ts`（客户端 `GET /api/config/sidebar-menu?schemaVersion=2` + `services/startupService.ts` `executeAndroidStartup` 并行聚合返回 `sidebarMenu`）。配置兼容旧版单区块结构并升级为 `builtinItems`（4 个内置固定项显隐/改名/改图标）+ 有序多区块 `listSections` + 宫格 `gridSection`（`columns` 固定为 4，旧三列配置及旧管理端三列提交统一归一为四列，随两端启动接口下发），同时通过 `schemaVersion >= 2` 隔离旧客户端（`< 2` 返回空壳防崩溃）。
 - 图标支持 `default`（仅内置项）、`none`、`image`（七牛上传 `file_records.usage_type='sidebar-menu-icon'` 并维护 `referenced_by` 删除保护，或 HTTPS 直链）、`svg`（剥离脚本与外部引用的安全 `<svg>` 源码）与 `preset`（预置图标 key）；入口支持 `web` / `fullscreen_web` 与 13 项 `app_action` 原生跳转；一次性红点通过 `badgeVersion` 控制重新触发语义。
 
 - 定时红点规则（2026-11-30）：`badgeRule` 为 item 级字段（横栏与宫格 item 均下发），`mode` = `off` / `always` / `scheduled`，`period` = `hourly` / `daily` / `weekly` / `monthly`，`startMinute` / `endMinute` 为周期内分钟窗口（`0..44640`，结束为 `0` 表示到周期结束），一律按 UTC+8 起算（与 `utils/beijingTime.ts` 口径一致）。服务端在 `db/sidebarMenuStore.ts` 做读取宽松归一、`services/sidebarMenuService.ts` 做写入严格校验并透传，**不计算红点显隐、不设定时任务、不感知入口承载的业务**；`schemaVersion` 保持 2，旧客户端忽略未知字段并回退 `badgeType`。判定与自刷新由两端自行完成：`scheduled` 从周期起点显示、本周期点击后隐藏、下个周期自动重现（`always` 常显不消除），点击消除键由客户端本地保存，服务端不存储、不感知；完整字段与周期口径见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。

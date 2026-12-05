@@ -5,8 +5,10 @@ import path from "node:path";
 import test from "node:test";
 import { migrateMusicSources } from "../../config/musicSources";
 import { initializeDatabase } from "../../db/appDb";
+import { writePersistentMusicLink } from "../../db/musicLinkCacheStore";
 import { migrateMusicLinkEnvironment, readStoredMusicSources, writeMusicSources } from "../../db/system/musicSourcesStore";
 import { getPreparedDownloadLink, prepareMusicDownloads, MusicDownloadQuotaError } from "./downloads";
+import { snapshotLocalMusicLinks } from "./cache";
 import { trustedMusicMediaUrl } from "./mediaProbe";
 import type * as LinkService from "./service";
 
@@ -18,14 +20,14 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
   try {
     const sources = migrateMusicSources({}, { enabledSources: [] });
     const raw = JSON.parse(JSON.stringify(sources));
-    delete raw.linkCache.kgPersistence;
+    delete raw.linkCache.kgRefreshMinutes;
+    raw.linkCache.kgRefreshDays = 2;
     delete raw.linkCache.kgDfid;
     await db.transaction(tx => writeMusicSources(tx, raw));
-    process.env.MUSIC_LINK_KG_PERSISTENCE = "0";
     process.env.MUSIC_LINK_KG_DFID = "test-dfid";
     await db.transaction(tx => migrateMusicLinkEnvironment(tx, sources));
     let policy = (await readStoredMusicSources(db))!.linkCache!;
-    assert.equal(policy.kgPersistence, false);
+    assert.equal(policy.kgRefreshMinutes, 2880);
     assert.equal(policy.kgDfid, "test-dfid");
     process.env.MUSIC_LINK_KG_DFID = "should-not-overwrite";
     await db.transaction(tx => migrateMusicLinkEnvironment(tx, sources));
@@ -44,6 +46,18 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
     };
     const linkRequest = { clientBatchId: batch, taskId: task };
     const service = require("./service") as typeof LinkService;
+    const entry = {
+      status: 200,
+      body: {},
+      mediaUrl: "https://cdn.example.com/test.mp3",
+      fetchedAt: Date.now() - 18 * 60 * 60_000,
+      version: "test",
+    };
+    await writePersistentMusicLink("legacy-kg", entry);
+    await writePersistentMusicLink("expired-soda", { ...entry, source: "soda" });
+    await writePersistentMusicLink("valid-migu", { ...entry, source: "migu", fetchedAt: Date.now() - 60_000 });
+    await service.warmPersistentMusicLinks();
+    assert.deepEqual(snapshotLocalMusicLinks().map(item => item.key).sort(), ["legacy-kg", "valid-migu"]);
     const stub = t.mock.method(service, "resolveMusicLink", async () => ({
       status: 200, body: { data: { url: ["https://music.kugou.com/test.mp3"] } }, probed: true,
     }));

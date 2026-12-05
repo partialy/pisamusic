@@ -16,7 +16,7 @@ WY 统一由服务端按 `playbackQuality.wyRealIp`（默认 `116.25.146.177`，
 
 代理校验音源的播放能力，不把内部用途和客户端身份转到音源。命中缓存后先用限时 Range GET 探测媒体直链，HTTP 2xx 直接返回原结果。其他状态或网络失败触发取链刷新。新链接探测通过后写回，刷新失败返回原音源业务错误或 PisaMusic 的 502。响应带 `Cache-Control: private, no-store`。播放取链不计下载配额。
 
-KG 持久化缓存默认开启，默认 7 天刷新。Admin「缓存管理」设置 `config.linkCache.kgPersistence`、`kgDfid`、刷新周期和热点 TTL，保存即生效；媒体地址与音源网关不再限制特定域名白名单。热点层可通过 `MUSIC_LINK_REDIS_URL` 启用 Redis，否则使用内存。首次部署迁移旧环境变量，已有数据库显式值优先。
+酷狗、汽水、咪咕和 5sing 的取链结果保存在 `music_link_cache`。新配置默认缓存 720 分钟，Admin「缓存管理」可按分钟设置至 10080 分钟。已有酷狗天数会换算为分钟，最长按 10080 分钟处理。缓存有效期受上游过期时间约束；热点层可通过 `MUSIC_LINK_REDIS_URL` 启用 Redis，否则使用内存。
 
 KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动填写的 `kgDfid` 优先于自动注册，留空则恢复自动注册。注册失败时本次取链失败，下载不扣次，客户端无需提供 dfid。
 

@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/home_page_bg"
+    android:background="@color/drawer_page_bg"
     android:orientation="vertical">
 
     <LinearLayout
@@ -42,11 +42,11 @@
 
             <TextView
                 android:id="@+id/drawerAccountTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
-                android:maxWidth="200dp"
                 android:maxLines="1"
                 android:text="@string/drawer_account_login_now"
                 android:textColor="@color/colorOnBgNormal"
@@ -63,6 +63,39 @@
                 app:srcCompat="@drawable/ic_chevron_right_24"
                 app:tint="@color/text_secondary" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/drawerHeaderScanButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_drawer_scan_capsule"
+            android:clickable="true"
+            android:contentDescription="@string/drawer_scan"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="15dp">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_scan_qrcode_24"
+                app:tint="@color/colorOnBgNormal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="@string/drawer_scan"
+                android:textColor="@color/colorOnBgNormal"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -78,24 +111,13 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/drawerGridTopCard"
+            <LinearLayout
+                android:id="@+id/drawerGridTopContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:visibility="gone"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:id="@+id/drawerGridTopContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </com.google.android.material.card.MaterialCardView>
+                android:layout_marginHorizontal="8dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/drawerFeatureCard"
@@ -342,25 +364,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/drawerGridBottomCard"
+            <LinearLayout
+                android:id="@+id/drawerGridBottomContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginEnd="8dp"
-                android:visibility="gone"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:id="@+id/drawerGridBottomContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </com.google.android.material.card.MaterialCardView>
+                android:layout_marginHorizontal="8dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
@@ -374,37 +384,8 @@
         android:paddingBottom="10dp">
 
         <LinearLayout
-            android:id="@+id/drawerSettingsButton"
-            android:layout_width="64dp"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:contentDescription="@string/drawer_settings"
-            android:focusable="true"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingVertical="8dp">
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_settings_24"
-                app:tint="@color/colorOnBgNormal" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:text="@string/drawer_settings"
-                android:textColor="@color/colorOnBgNormal"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <LinearLayout
             android:id="@+id/drawerScanButton"
-            android:layout_width="64dp"
+            android:layout_width="@dimen/main_drawer_footer_action_width"
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
@@ -433,7 +414,7 @@
 
         <LinearLayout
             android:id="@+id/drawerFeedbackButton"
-            android:layout_width="64dp"
+            android:layout_width="@dimen/main_drawer_footer_action_width"
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
@@ -475,9 +456,39 @@
                 android:textColor="@color/colorOnBgNormal"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/drawerSettingsButton"
+            android:layout_width="@dimen/main_drawer_footer_action_width"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/drawer_settings"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingVertical="8dp">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_settings_24"
+                app:tint="@color/colorOnBgNormal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="@string/drawer_settings"
+                android:textColor="@color/colorOnBgNormal"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/drawerReconnectButton"
-            android:layout_width="64dp"
+            android:layout_width="@dimen/main_drawer_footer_action_width"
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"

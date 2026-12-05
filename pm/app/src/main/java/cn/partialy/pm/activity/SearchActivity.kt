@@ -1,22 +1,23 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.activity.viewModels
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -26,30 +27,33 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivitySearchBinding
-import cn.partialy.pm.model.SearchSongInfo
+import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
+import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.search.SearchLoadMoreAdapter
 import cn.partialy.pm.ui.search.SearchPageFooterState
 import cn.partialy.pm.ui.search.SearchSource
 import cn.partialy.pm.ui.search.SearchViewModel
+import cn.partialy.pm.ui.search.adapter.SearchHotRankAdapter
 import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
 import cn.partialy.pm.ui.search.adapter.SearchResultsAdapter
 import cn.partialy.pm.ui.search.adapter.SuggestionsAdapter
 import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
-import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
+import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.chip.Chip
@@ -57,6 +61,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class SearchActivity : BaseDownloadActivity() {
@@ -74,6 +80,7 @@ class SearchActivity : BaseDownloadActivity() {
     private lateinit var searchResultsAdapter: SearchResultsAdapter
     private lateinit var suggestionsAdapter: SuggestionsAdapter
     private lateinit var searchRecommendAdapter: SearchRecommendAdapter
+    private lateinit var searchHotRankAdapter: SearchHotRankAdapter
     private lateinit var searchPlaylistAdapter: SearchPlaylistAdapter
     private val songLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMoreResults(fromButton = true) }
     private val playlistLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMorePlaylistResults(fromButton = true) }
@@ -82,6 +89,14 @@ class SearchActivity : BaseDownloadActivity() {
     private var errorWebController: LocalGenericErrorWebViewController? = null
     private var searchScreenMode: SearchScreenMode = SearchScreenMode.INITIAL
     private var shouldRequestInitialSearchFocus = true
+    private var suppressSearchTextWatcher = false
+    private var isSearchFieldScrolledStyle = false
+
+    private var statusBarTopPx: Int = 0
+    private var headerBarHeightPx: Int = 0
+    private var resultsTabBarHeightPx: Int = 0
+    private var listBottomPaddingPx: Int = 0
+
     private val playbackSuccessNotifier by lazy {
         SongPlaybackSuccessNotifier(this, musicController) { song ->
             PmMessage.success(this, getString(R.string.search_start_playing, song.name))
@@ -98,9 +113,16 @@ class SearchActivity : BaseDownloadActivity() {
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
-        applySearchInsets()
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
 
+        val density = resources.displayMetrics.density
+        headerBarHeightPx = (DEFAULT_HEADER_BAR_HEIGHT_DP * density).roundToInt()
+        resultsTabBarHeightPx = (DEFAULT_RESULTS_TAB_HEIGHT_DP * density).roundToInt()
+
+        setupHeaderChrome()
+        applySearchInsets()
         setupHeader()
         setupSearchResultTabs()
         setupSourcePicker()
@@ -124,7 +146,7 @@ class SearchActivity : BaseDownloadActivity() {
                 PmMessage.warning(this, "当前音源不可搜索")
             } else {
                 viewModel.setSearchSource(selected)
-                binding.searchEditText.setText(actionKeyword)
+                setSearchKeywordText(actionKeyword, triggerSuggestions = false)
                 performSearch(actionKeyword)
             }
         }
@@ -138,6 +160,9 @@ class SearchActivity : BaseDownloadActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshSearchSources()
+        if (::binding.isInitialized) {
+            applyHeaderAppearanceSettings()
+        }
     }
 
     override fun onEnterAnimationComplete() {
@@ -147,10 +172,117 @@ class SearchActivity : BaseDownloadActivity() {
         shouldRequestInitialSearchFocus = false
         binding.searchEditText.post {
             if (isFinishing || isDestroyed) return@post
-            binding.searchEditText.requestFocus()
-            val inputMethodManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            inputMethodManager.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT)
+            showKeyboardForSearchInput()
         }
+    }
+
+    private fun setupHeaderChrome() {
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+        binding.searchResultsRecyclerView.applyAppearanceFromPrefs()
+        binding.searchPlaylistRecyclerView.applyAppearanceFromPrefs()
+
+        binding.searchHeaderBar.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != headerBarHeightPx) {
+                headerBarHeightPx = h
+                updateChromeMetrics()
+            }
+        }
+        binding.searchResultsTabBar.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != resultsTabBarHeightPx) {
+                resultsTabBarHeightPx = h
+                updateChromeMetrics()
+            }
+        }
+        binding.searchContentScrollView.setOnScrollChangeListener { _, _, _, _, _ ->
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+        updateChromeMetrics()
+    }
+
+    private fun applyHeaderAppearanceSettings() {
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.searchResultsRecyclerView.applyAppearanceFromPrefs()
+        binding.searchPlaylistRecyclerView.applyAppearanceFromPrefs()
+        updateChromeMetrics()
+    }
+
+    private fun updateChromeMetrics() {
+        val headerOnlyHeightPx = (statusBarTopPx + headerBarHeightPx).coerceAtLeast(0)
+        val resultsTopOffsetPx = (headerOnlyHeightPx + resultsTabBarHeightPx).coerceAtLeast(0)
+
+        if (binding.searchContentScrollView.paddingTop != headerOnlyHeightPx ||
+            binding.searchContentScrollView.paddingBottom != listBottomPaddingPx
+        ) {
+            binding.searchContentScrollView.updatePadding(
+                top = headerOnlyHeightPx,
+                bottom = listBottomPaddingPx,
+            )
+        }
+        if (binding.suggestionsRecyclerView.paddingTop != headerOnlyHeightPx ||
+            binding.suggestionsRecyclerView.paddingBottom != listBottomPaddingPx
+        ) {
+            binding.suggestionsRecyclerView.updatePadding(
+                top = headerOnlyHeightPx,
+                bottom = listBottomPaddingPx,
+            )
+        }
+        binding.searchResultsFrame.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            if (topMargin != resultsTopOffsetPx) {
+                topMargin = resultsTopOffsetPx
+            }
+        }
+
+        val maxGlassHeight = headerOnlyHeightPx + ceil(binding.headerGlassView.effectiveFeatherHeightPx).toInt()
+        if (binding.headerGlassView.layoutParams.height != maxGlassHeight) {
+            binding.headerGlassView.updateLayoutParams { height = maxGlassHeight }
+        }
+
+        syncHeaderChrome(notifyBackdrop = true)
+    }
+
+    private fun syncHeaderChrome(notifyBackdrop: Boolean) {
+        if (searchScreenMode == SearchScreenMode.RESULTS) {
+            // 范式二：搜索框 + Tab/音源行固定透明不磨砂，由下方列表独立滚动并启用顶部羽化
+            binding.headerGlassView.isVisible = false
+            binding.headerGlassView.glassProgress = 0f
+            applySearchFieldStyle(scrolled = false)
+            return
+        }
+
+        // 范式一：发现态 / 联想态启用清透磨砂 + 底部羽化
+        binding.headerGlassView.isVisible = true
+        val scrollYPx = when (searchScreenMode) {
+            SearchScreenMode.INITIAL -> binding.searchContentScrollView.scrollY.toFloat()
+            SearchScreenMode.SUGGESTIONS -> binding.suggestionsRecyclerView.computeVerticalScrollOffset().toFloat()
+            SearchScreenMode.RESULTS -> 0f
+        }
+        val state = SearchHeaderScrollPolicy.resolveParadigmOne(
+            scrollYPx = scrollYPx,
+            density = resources.displayMetrics.density,
+        )
+        val headerOnlyHeightPx = (statusBarTopPx + headerBarHeightPx).coerceAtLeast(0)
+        binding.headerGlassView.activeSolidHeightPx = headerOnlyHeightPx.toFloat()
+        binding.headerGlassView.glassProgress = state.glassProgress
+        applySearchFieldStyle(scrolled = state.useScrolledFieldStyle)
+        if (notifyBackdrop && state.glassProgress > 0.001f) {
+            binding.headerGlassView.notifyBackdropChanged()
+        }
+    }
+
+    private fun applySearchFieldStyle(scrolled: Boolean) {
+        if (isSearchFieldScrolledStyle == scrolled) return
+        isSearchFieldScrolledStyle = scrolled
+        val padStart = binding.searchLayout.paddingStart
+        val padTop = binding.searchLayout.paddingTop
+        val padEnd = binding.searchLayout.paddingEnd
+        val padBottom = binding.searchLayout.paddingBottom
+        binding.searchLayout.setBackgroundResource(
+            if (scrolled) R.drawable.bg_search_pill_scrolled else R.drawable.bg_search_pill,
+        )
+        binding.searchLayout.setPaddingRelative(padStart, padTop, padEnd, padBottom)
     }
 
     private fun setupErrorView() {
@@ -166,27 +298,27 @@ class SearchActivity : BaseDownloadActivity() {
         val overlapPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         binding.searchRoot.applySystemBarsInsets { insets ->
-            binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
-                height = insets.top
-            }
-            val lp = binding.homeMiniPlayer.root.layoutParams as ConstraintLayout.LayoutParams
-            // CardView uses translationY = overlap: layout must sit higher by the same amount
-            // or the drawn bar extends past the window bottom.
-            lp.bottomMargin = miniBottomBase + overlapPx + insets.bottom
-            binding.homeMiniPlayer.root.layoutParams = lp
+            statusBarTopPx = insets.top
+            binding.statusBarSpacer.updateLayoutParams { height = insets.top }
 
-            // Top of visually shifted card is (parentBottom - bottomMargin - height + overlap).
-            // With margin = base+overlap+inset, clearance from bottom = height + base + inset.
-            val listPadBottom = miniHeightPx + miniBottomBase + insets.bottom
-            binding.searchContentScrollView.updatePadding(bottom = listPadBottom)
-            binding.suggestionsRecyclerView.updatePadding(bottom = listPadBottom)
-            binding.searchResultsRecyclerView.updatePadding(bottom = listPadBottom)
-            binding.searchPlaylistRecyclerView.updatePadding(bottom = listPadBottom)
+            binding.homeMiniPlayer.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = miniBottomBase + overlapPx + insets.bottom
+            }
+
+            listBottomPaddingPx = miniHeightPx + miniBottomBase + insets.bottom
+            binding.searchResultsRecyclerView.updatePadding(bottom = listBottomPaddingPx)
+            binding.searchPlaylistRecyclerView.updatePadding(bottom = listBottomPaddingPx)
+            updateChromeMetrics()
         }
     }
 
     private fun setupHeader() {
         binding.searchBackButton.setOnClickListener { finish() }
+        binding.clearInputButton.setOnClickListener {
+            setSearchKeywordText("", triggerSuggestions = false)
+            showInitialContent()
+            showKeyboardForSearchInput()
+        }
         binding.searchSubmitTextView.setOnClickListener {
             val keyword = binding.searchEditText.text.toString().trim()
             if (keyword.isEmpty()) {
@@ -206,7 +338,11 @@ class SearchActivity : BaseDownloadActivity() {
                 .show()
         }
         binding.refreshRecommendButton.setOnClickListener {
-            viewModel.loadHotSearchKeywords()
+            binding.refreshRecommendIcon.animate()
+                .rotationBy(360f)
+                .setDuration(320L)
+                .start()
+            viewModel.refreshGuessKeywords()
         }
     }
 
@@ -353,22 +489,44 @@ class SearchActivity : BaseDownloadActivity() {
             loadMore = { viewModel.loadMorePlaylistResults() },
         )
 
-        suggestionsAdapter = SuggestionsAdapter { suggestion ->
-            binding.searchEditText.setText(suggestion)
-            performSearch(suggestion)
-        }
+        suggestionsAdapter = SuggestionsAdapter(
+            onItemClick = { suggestion ->
+                setSearchKeywordText(suggestion, triggerSuggestions = false)
+                performSearch(suggestion)
+            },
+            onFillClick = { suggestion ->
+                setSearchKeywordText(suggestion, triggerSuggestions = true)
+                showKeyboardForSearchInput()
+            },
+        )
         binding.suggestionsRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@SearchActivity)
             adapter = suggestionsAdapter
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    syncHeaderChrome(notifyBackdrop = true)
+                }
+            })
         }
 
         searchRecommendAdapter = SearchRecommendAdapter { keyword ->
-            binding.searchEditText.setText(keyword)
+            setSearchKeywordText(keyword, triggerSuggestions = false)
             performSearch(keyword)
         }
         binding.hotSearchRecyclerView.apply {
             layoutManager = GridLayoutManager(this@SearchActivity, 2)
             adapter = searchRecommendAdapter
+            itemAnimator = null
+        }
+
+        searchHotRankAdapter = SearchHotRankAdapter { keyword ->
+            setSearchKeywordText(keyword, triggerSuggestions = false)
+            performSearch(keyword)
+        }
+        binding.hotRankRecyclerView.apply {
+            layoutManager = LinearLayoutManager(this@SearchActivity)
+            adapter = searchHotRankAdapter
+            itemAnimator = null
         }
     }
 
@@ -427,16 +585,28 @@ class SearchActivity : BaseDownloadActivity() {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: Editable?) {
-                    val keyword = s?.toString() ?: ""
-                    if (keyword.isNotEmpty()) {
+                    val keyword = s?.toString().orEmpty()
+                    binding.clearInputButton.isVisible = keyword.isNotEmpty()
+                    if (suppressSearchTextWatcher) return
+                    if (keyword.trim().isNotEmpty()) {
+                        suggestionsAdapter.submitSuggestions(keyword, emptyList())
                         viewModel.getSuggestions(keyword)
                         showSuggestions()
                     } else {
+                        suggestionsAdapter.submitSuggestions("", emptyList())
                         showInitialContent()
                     }
                 }
             })
         }
+    }
+
+    private fun setSearchKeywordText(keyword: String, triggerSuggestions: Boolean) {
+        suppressSearchTextWatcher = !triggerSuggestions
+        binding.searchEditText.setText(keyword)
+        binding.searchEditText.setSelection(keyword.length)
+        binding.clearInputButton.isVisible = keyword.isNotEmpty()
+        suppressSearchTextWatcher = false
     }
 
     private fun observeViewModel() {
@@ -447,11 +617,18 @@ class SearchActivity : BaseDownloadActivity() {
         }
 
         viewModel.suggestions.observe(this) { suggestions ->
-            suggestionsAdapter.submitList(suggestions)
+            val currentInput = binding.searchEditText.text?.toString().orEmpty()
+            suggestionsAdapter.submitSuggestions(currentInput, suggestions)
         }
 
-        viewModel.hotSearchKeywords.observe(this) { hotList ->
-            searchRecommendAdapter.submitList(SearchRecommendAdapter.flattenKeywords(hotList))
+        viewModel.guessKeywords.observe(this) { guessItems ->
+            binding.hotSearchLayout.isVisible = guessItems.isNotEmpty()
+            searchRecommendAdapter.submitList(guessItems)
+        }
+
+        viewModel.hotRankKeywords.observe(this) { rankItems ->
+            binding.hotRankLayout.isVisible = rankItems.isNotEmpty()
+            searchHotRankAdapter.submitList(rankItems)
         }
 
         viewModel.searchPlaylistResults.observe(this) { list ->
@@ -462,8 +639,10 @@ class SearchActivity : BaseDownloadActivity() {
 
         viewModel.searchSource.observe(this) { source ->
             binding.searchSourceCard.visibility = if (source == null) View.GONE else View.VISIBLE
-            binding.searchEditText.hint = getString(if (source == null) R.string.music_source_none_available
-                else R.string.search_field_hint)
+            binding.searchEditText.hint = getString(
+                if (source == null) R.string.music_source_none_available
+                else R.string.search_field_hint,
+            )
             if (source != null) bindSearchSourceTag(binding.searchSourceLabel, source)
             if (searchResultCategory == 1) {
                 binding.root.post {
@@ -504,27 +683,20 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun updateSearchResultTabUi(selectedIndex: Int) {
-        val selectedColor = ContextCompat.getColor(this, R.color.home_tab_selected)
-        val unselectedColor = ContextCompat.getColor(this, R.color.home_tab_unselected)
+        val selectedColor = ContextCompat.getColor(this, R.color.search_text_primary)
+        val unselectedColor = ContextCompat.getColor(this, R.color.search_text_tertiary)
         binding.tabSearchSong.setTextColor(if (selectedIndex == 0) selectedColor else unselectedColor)
+        binding.tabSearchSong.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (selectedIndex == 0) 16.5f else 15f)
         binding.tabSearchSongUnderline.visibility = if (selectedIndex == 0) View.VISIBLE else View.INVISIBLE
-        binding.tabSearchSongUnderline.setBackgroundColor(selectedColor)
+
         binding.tabSearchPlaylist.setTextColor(if (selectedIndex == 1) selectedColor else unselectedColor)
+        binding.tabSearchPlaylist.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (selectedIndex == 1) 16.5f else 15f)
         binding.tabSearchPlaylistUnderline.visibility = if (selectedIndex == 1) View.VISIBLE else View.INVISIBLE
-        binding.tabSearchPlaylistUnderline.setBackgroundColor(selectedColor)
     }
 
     private fun selectSearchResultCategory(index: Int) {
         searchResultCategory = index
         updateSearchResultTabUi(index)
-        renderSearchScreen()
-    }
-
-    private fun applySearchResultListVisibility() {
-        renderSearchScreen()
-    }
-
-    private fun refreshPlaylistEmptyState() {
         renderSearchScreen()
     }
 
@@ -552,27 +724,38 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun updateSearchHistoryChips(historyList: List<String>) {
-        binding.recentSearchLayout.visibility = if (historyList.isEmpty()) View.GONE else View.VISIBLE
-        binding.clearHistoryButton.visibility = if (historyList.isEmpty()) View.GONE else View.VISIBLE
+        binding.recentSearchLayout.isVisible = historyList.isNotEmpty()
+        binding.clearHistoryButton.isVisible = historyList.isNotEmpty()
         binding.recentSearchChipGroup.removeAllViews()
 
-        val chipBg = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.search_history_chip_bg))
-        val chipStroke = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.search_history_chip_stroke))
+        val density = resources.displayMetrics.density
+        val chipBg = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.search_surface_muted))
+        val chipStroke = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.search_hairline))
+        val textColor = ContextCompat.getColor(this, R.color.search_text_primary)
+        val closeTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.search_text_tertiary))
         val strokePx = resources.getDimensionPixelSize(R.dimen.search_history_chip_stroke_width)
 
         historyList.forEach { keyword ->
             val chip = Chip(this).apply {
                 text = keyword
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                chipMinHeight = 32f * density
+                chipCornerRadius = 999f * density
+                setEnsureMinTouchTargetSize(false)
                 isCloseIconVisible = true
+                closeIconSize = 14f * density
+                chipStartPadding = 12f * density
+                chipEndPadding = 6f * density
+                textStartPadding = 0f
+                textEndPadding = 4f * density
                 chipBackgroundColor = chipBg
                 chipStrokeColor = chipStroke
                 chipStrokeWidth = strokePx.toFloat()
-                closeIconTint = ColorStateList.valueOf(ContextCompat.getColor(this@SearchActivity, R.color.home_tab_unselected))
+                closeIconTint = closeTint
                 setOnClickListener {
-                    binding.searchEditText.setText(keyword)
-                    viewModel.search(keyword)
-                    showSearchResults()
-                    hideKeyboard()
+                    setSearchKeywordText(keyword, triggerSuggestions = false)
+                    performSearch(keyword)
                 }
                 setOnCloseIconClickListener {
                     viewModel.deleteHistoryItem(keyword)
@@ -622,24 +805,21 @@ class SearchActivity : BaseDownloadActivity() {
             !fatalError &&
             searchPlaylistAdapter.currentList.isEmpty()
 
-        binding.searchContentScrollView.visibility =
-            if (searchScreenMode == SearchScreenMode.INITIAL) View.VISIBLE else View.GONE
-        binding.suggestionsRecyclerView.visibility =
-            if (searchScreenMode == SearchScreenMode.SUGGESTIONS) View.VISIBLE else View.GONE
-        binding.searchResultsTabBar.visibility = if (inResults) View.VISIBLE else View.GONE
-        binding.searchResultsRecyclerView.visibility =
-            if (inResults && !isPlaylist && !initialLoading && !fatalError) View.VISIBLE else View.GONE
-        binding.searchPlaylistRecyclerView.visibility =
-            if (inResults && isPlaylist && !initialLoading && !fatalError && !playlistEmpty) View.VISIBLE else View.GONE
-        binding.searchPlaylistEmptyView.visibility = if (playlistEmpty) View.VISIBLE else View.GONE
-        binding.searchTrackEmptyView.visibility = if (trackEmpty) View.VISIBLE else View.GONE
-        binding.searchInitialLoading.root.visibility = if (initialLoading) View.VISIBLE else View.GONE
+        binding.searchContentScrollView.isVisible = searchScreenMode == SearchScreenMode.INITIAL
+        binding.suggestionsRecyclerView.isVisible = searchScreenMode == SearchScreenMode.SUGGESTIONS
+        binding.searchResultsTabBar.isVisible = inResults
+        binding.searchResultsFrame.isVisible = inResults
+        binding.searchResultsRecyclerView.isVisible = inResults && !isPlaylist && !initialLoading && !fatalError
+        binding.searchPlaylistRecyclerView.isVisible = inResults && isPlaylist && !initialLoading && !fatalError && !playlistEmpty
+        binding.searchPlaylistEmptyView.isVisible = playlistEmpty
+        binding.searchTrackEmptyView.isVisible = trackEmpty
+        binding.searchInitialLoading.root.isVisible = initialLoading
         if (initialLoading) {
             // 复用歌单详情状态行，默认隐藏的旋转指示器需要显式打开。
             binding.searchInitialLoading.statusProgressBar.visibility = View.VISIBLE
             binding.searchInitialLoading.statusTextView.setText(R.string.pm_loading_message)
         }
-        binding.searchErrorWebView.visibility = if (fatalError) View.VISIBLE else View.GONE
+        binding.searchErrorWebView.isVisible = fatalError
         songLoadMoreAdapter.submitState(
             if (inResults && !isPlaylist && !initialLoading && !fatalError && searchResultsAdapter.itemCount > 0)
                 viewModel.songPageFooterState() else SearchPageFooterState.HIDDEN,
@@ -660,6 +840,8 @@ class SearchActivity : BaseDownloadActivity() {
         if (initialLoading || fatalError) {
             errorWebController?.resetRetryUi()
         }
+
+        syncHeaderChrome(notifyBackdrop = true)
     }
 
     private fun retryCurrentSearch() {
@@ -678,6 +860,12 @@ class SearchActivity : BaseDownloadActivity() {
             viewModel.loadMoreResults(fromButton = true)
         }
         renderSearchScreen()
+    }
+
+    private fun showKeyboardForSearchInput() {
+        binding.searchEditText.requestFocus()
+        val inputMethodManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        inputMethodManager.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT)
     }
 
     private fun hideKeyboard() {
@@ -702,6 +890,9 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        if (::binding.isInitialized) {
+            binding.headerGlassView.bindBackdropSource(null)
+        }
         sourcePopup?.dismissImmediate()
         sourcePopup = null
         errorWebController?.detach()
@@ -725,6 +916,8 @@ class SearchActivity : BaseDownloadActivity() {
     companion object {
         private const val EXTRA_ACTION_KEYWORD = "pm_action_keyword"
         private const val EXTRA_ACTION_SOURCE = "pm_action_source"
+        private const val DEFAULT_HEADER_BAR_HEIGHT_DP = 52f
+        private const val DEFAULT_RESULTS_TAB_HEIGHT_DP = 46f
 
         fun start(context: Context, keyword: String? = null, source: String? = null) {
             val intent = Intent(context, SearchActivity::class.java).apply {

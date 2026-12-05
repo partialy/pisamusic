@@ -27,7 +27,7 @@
 
 ## 弹窗与底部面板
 
-- 通用阻塞加载层使用 `PmLoadingDialog.show(activity, message, timeoutMs)`，返回句柄调用 `dismiss()` 主动关闭，`isShowing` 查询显示状态；参数均可省略，默认文案“正在加载中...”、超时 15 秒（自定义必须大于 0）。全屏半透明黑色遮罩、居中深色卡片，上方 `ic_modal_loading_24` 白色旋转图标、下方提示文案；禁止遮罩和返回关闭。超时关闭后复用 `PmMessage.error` 提示“加载超时”；主动关闭、宿主销毁不报超时，退出前台暂停旋转，关闭时清理动画和计时器。组件只管理 UI，超时不代表业务任务已取消，调用方仍须处理任务取消与过期结果；暂未接入业务。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`、`res/drawable/bg_pm_loading_card.xml`。
+- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回可主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标；`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。个人资料头像上传传入 `timeoutMs = null`，由上传任务统一处理超时并关闭遮罩。退出前台暂停动画，关闭时清理动画和计时器。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
 - 启动流程使用的升级、网络异常等 `SplashActionBottomSheet` 必须禁止遮罩点击、返回及下滑关闭，通过面板按钮继续、重试或退出；启动错误和协议弹窗同样不可取消，生命周期仍可主动释放。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
@@ -96,13 +96,13 @@
 
 ## 播放相关
 
-- 歌单与收藏独立搜索页的 52dp 播放栏使用不透明矩形 `bg_playlist_search_play_all.xml`，无分割线，0 首不播放；详情页原有折叠工具条不变。
+- 歌单与收藏独立搜索页的 52dp 播放栏使用不透明矩形 `bg_playlist_search_play_all.xml`，无分割线，0 首不播放；歌单详情、歌单及收藏搜索、云盘搜索、本地音乐和首页「今日歌曲推荐」共用 `Widget.Pm.GradientPlayAction`，按钮直径 36dp，内边距 4dp。
 - 定时关闭自定义时间使用一起听同款双卡片和圆形加减按钮，小时/分钟可编辑，1～1439 分钟归一化；底部按钮上方显示预计停播时间。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
 | 播放队列 BottomSheet | 当前播放列表、清空、队列空状态 | `pm/app/src/main/res/layout/bottom_sheet_playlist.xml` | `PlayerActivity`、`PlaylistAdapter` | 播放队列面板参考。 |
-| 歌单详情推拉门折叠工具条 / 搜索栏 | 四类歌单共用大封面 Header、双按钮、顶栏三动作及 52dp 折叠工具条 | `pm/app/src/main/res/layout/activity_playlist_detail.xml`、`item_playlist_detail_header.xml`、`playlist_detail_sticky_play_all.xml` | `ui/playlistdetail/PlaylistDetailHeaderController`、`PlaylistDetailContentAdapter`、`PlaylistDetailInteractionController`、`PmAnchoredSelect` | 与“我的”页同构：全宽封面信息区位于 `CollapsingToolbarLayout` 的 parallax 层，顶部 Header 按相同 200dp进度渐显，唯一 52dp 圆角工具条作为 AppBar 固定子项随内容上移，两者最终在封面前闭合；顶栏固定搜索/分享/更多（标题最多 1 行尾部省略），工具条左侧为播放图标 + 13sp 曲目数，右侧排序按钮通过 `PmAnchoredSelect` 即时切换默认/歌名 A-Z/歌手 A-Z。不得加入 RecyclerView Header、Anchor 手动位移或双工具条切换。 |
+| 歌单详情推拉门折叠工具条 / 搜索栏 | 四类歌单共用大封面 Header、双按钮、顶栏三动作及 52dp 折叠工具条 | `pm/app/src/main/res/layout/activity_playlist_detail.xml`、`item_playlist_detail_header.xml`、`playlist_detail_sticky_play_all.xml` | `ui/playlistdetail/PlaylistDetailHeaderController`、`PlaylistDetailContentAdapter`、`PlaylistDetailInteractionController`、`PmAnchoredSelect` | 与“我的”页同构：全宽封面信息区位于 `CollapsingToolbarLayout` 的 parallax 层，顶部 Header 按相同 200dp进度渐显，唯一 52dp 工具条作为 AppBar 固定子项随内容上移，完全吸顶时切为直角背景；顶栏固定搜索/分享/更多（标题最多 1 行尾部省略），工具条左侧为与「今日歌曲推荐」共用的蓝色渐变圆形播放按钮 + 13sp 曲目数，右侧排序按钮通过 `PmAnchoredSelect` 即时切换默认/歌名 A-Z/歌手 A-Z。不得加入 RecyclerView Header、Anchor 手动位移或双工具条切换。 |
 | 歌单列表底部状态 / 增量加载指示器 | 歌单详情流式拉取剩余歌曲底部加载指示器与到底提示 | `pm/app/src/main/res/layout/item_playlist_detail_status.xml` | `PlaylistDetailContentAdapter.StatusViewHolder`、`CircularProgressIndicator` | 包含 18dp 旋转 `CircularProgressIndicator` 与 14sp 次级文字；流式加载中显示指示器与“正在加载剩余歌曲…”，全部完成或无更多时隐藏指示器并显示“已经到底了~”，初始与空搜状态自适应居中。 |
 | 收藏独立搜索页 | 从“我的收藏”右上角进入，实时过滤收藏歌曲 | `pm/app/src/main/res/layout/activity_loved_songs_search.xml` | `LovedSongsSearchActivity`、`PlaylistDetailContentAdapter`、`HomeMiniPlayerBinder` | 查询为空时保留搜索栏与迷你播放器；按歌名/歌手过滤展示，播放仍使用完整收藏列表并按 `type + id` 定位。 |
 | 歌单收藏独立搜索页 | 从“歌单收藏”右上角三点菜单的“搜索”进入，实时过滤收藏歌单 | `pm/app/src/main/res/layout/activity_favorite_playlists_search.xml` | `FavoritePlaylistsSearchActivity`、`HomePlaylistGridAdapter`、`HomeMiniPlayerBinder` | 无播放全部工具条；按歌单名称过滤展示 3 列卡片网格，点击跳转对应平台歌单详情。 |
@@ -143,7 +143,10 @@
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
-| PmMessage / 全局消息 | 原生四态轻提示、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | Activity/Fragment 入口；Dialog show 后 register；居中、三行、点击透传、优先级与 800ms 去重；成功关闭/导航使用 Flow 等待 800ms。 |
+| PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 使用深浅主题胶囊与 32dp 品牌动画，关闭由调用方控制，操作结果可替换它。 |
+| 品牌加载动画 | 轻加载胶囊与全屏遮罩 | `ui/widget/PmLoadingAnimationView.kt` | `raw/pisamusic_loading.json`、`raw-night/pisamusic_loading.json` | 跟随当前 Activity 的昼夜主题，系统动效关闭或解析失败时回退静态图标。Debug 包「设置 → 开发者调试」可预览两种样式。 |
+| 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图写入本机私有目录；网易云选项仅对有效登录态显示。加载到新图后替换，头像入口优先处理头像点击。 |
+| 我的页折叠顶栏账号入口 | 折叠时点击头像与标题 | `ui/mine/MineFragment.kt` | `fragment_mine.xml` | 保留原折叠阈值，已登录展示账号头像与用户名并打开资料，未登录展示 App Logo 与「Pisa Music」并打开登录。 |
 | 骨架屏 / 占位加载 | 列表加载占位 | 待补充 | `bg_skeleton_rounded.xml` | 需要确认真实使用位置。 |
 | 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_search.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |
 | 图片裁剪 / 头像选择 | 图片选择、头像裁剪 | 待补充 | 待补充 | 需要确认当前推荐实现。 |
@@ -248,9 +251,10 @@
 
 ## 侧栏常用入口（2026-11-24）
 
+- `MainDrawerRevealLayout` / `activity_main.xml`：首页和「我的」共用右侧揭露侧栏，顶栏菜单位于搜索右侧。主页面固定圆角并左移缩小，底层侧栏居中缩放，按约 500ms 的贝塞尔曲线开合。侧栏内容为 `main_drawer_content.xml`，固定头像区含扫一扫胶囊，点击侧栏功能入口时立即收起，再执行功能动作。
 - `DrawerQuickActions` / `item_drawer_quick_action.xml`：在同一功能卡中依次提供主题外观、意见反馈、系统公告和检查更新，复用提供的侧栏图标、主题选项 Sheet、既有页面；右侧显示模式图标或当前版本，再显示设置页同款箭头。
-- 功能卡可垂直滚动，账号头固定；链接导入与定时关闭也保留同款箭头。MainActivity 创建/刷新/销毁快捷入口控制器，控制器等待侧栏关闭后执行操作。
-- `DrawerDynamicMenusController` / `item_drawer_dynamic_row.xml` / `item_drawer_grid_entry.xml` / `bg_sidebar_red_dot.xml`：在 `drawerFixedActionsContainer` 下方拼接动态横栏分段，并在功能卡上方或下方渲染宫格卡片，每行默认三列，后台可切为四列；`SidebarIconBinder` 支持远程图片、内联 SVG 与 `SidebarPresetIconRegistry` 预置图标；`FullscreenWebContentActivity` / `activity_fullscreen_web_content.xml` 提供无顶栏全屏 WebView 及安全区 CSS 注入。
+- 功能卡可垂直滚动，账号头固定；链接导入与定时关闭也保留同款箭头。MainActivity 创建/刷新/销毁快捷入口控制器，控制器先立即收起侧栏，再打开主题选择器。
+- `DrawerDynamicMenusController` / `item_drawer_dynamic_row.xml` / `item_drawer_grid_entry.xml` / `bg_sidebar_red_dot.xml`：在 `drawerFixedActionsContainer` 下方拼接动态横栏分段，并在功能列表上方或下方渲染随列表滚动的四列宫格，入口使用圆形图标底色和下方名称；`SidebarIconBinder` 支持远程图片、内联 SVG 与 `SidebarPresetIconRegistry` 预置图标；`FullscreenWebContentActivity` / `activity_fullscreen_web_content.xml` 提供无顶栏全屏 WebView 及安全区 CSS 注入。
 
 ## 反馈记录列表与详情 Sheet（2026-11-24）
 
@@ -269,3 +273,15 @@
 - `LyricMatchCardDeckView.kt` / `item_lyric_match_deck_card.xml` / `item_lyric_match_full_line.xml` / `item_lyric_match_status_card.xml`：iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动舞台（`bg_lyric_match_card.xml` 日夜实心主蓝淡渐变、封面+歌名+`ic_scale_max_24`/`ic_scale_min_24` 线性展开按钮+歌手+5 行歌词预览+`bg_lyric_match_frosted_button.xml` 无边框磨砂「使用此歌词」按钮，展开后禁用横滑并滚动查看带 `mm:ss` 时间戳的全部歌词）与底部指示点；加载/无结果/解析失败时展示居中单卡（`img_lyric_match_empty.webp` +「内容走丢了，看看其他源吧~」）。
 
 - 音质选择 `OptionPickerRows.kt` 的「仅下载」标签使用纯次级色文字，去锁图标；原禁用反馈不变。
+
+## 范式一清透羽化磨砂顶栏与淡蓝白氛围背景（2026-12-04）
+
+- `ui/widget/PmFeatheredGlassView.kt`：对齐 `UI_DESIGN_SPEC.md` §3.1 / §5.2 的通用范式一清透磨砂 + 底部边缘羽化渐隐组件，通过 `applyAppearanceFromPrefs()` 联动 `SettingsPrefs` 的「外观设置」4 态切换：磨砂开时 API 31+ `RenderNode` + `RenderEffect` 12dp 实时模糊采样兄弟 Backdrop 容器 + 75% `pm_glass_surface` 盖色（API 29–30 降级为 90%→86% 渐变）；磨砂关时释放 `RenderNode` 并改用纯色画布底；边缘羽化开时底部延伸 10–40dp（默认 16dp）平滑羽化至透明，关闭时底缘平整收口。通过 `glassProgress` 与 `activeSolidHeightPx` 支持跟手渐变及中途吸顶栏零接缝一体化扩张，全区域透传触摸事件，销毁时自动解绑监听并释放 `RenderNode`。
+- `ui/widget/PmTopAmbientBackdropView.kt`：对齐 `UI_DESIGN_SPEC.md` §2.2 的顶部淡蓝白氛围弥散渐变（270–300dp 高度，底层线性渐变 + 双椭圆径向柔光，自动适配日夜画布 `#FBFBFD` / `#111318`，尺寸变化时预构建 Shader 零帧分配）。
+- `activity/AppearanceSettingsActivity.kt`、`res/layout/item_sub_settings_stepper.xml`、`ui/settings/SubSettingsModels.kt`（新增 `SubSettingsItem.Stepper` 复用 `LyricSettingsStepper`）：设置首页「外观主题」下方新增「外观设置」（复用 `settings_ic_theme`），提供「磨砂玻璃」开关、「边缘羽化」开关与 10–40dp「羽化程度」数字步进输入器（边缘羽化关闭时禁用）。
+- 首个落地标杆：`activity_song_comments.xml`、`SongCommentsActivity.kt`、`SongCommentHeaderAdapter.kt`、`CommentHeaderScrollPolicy.kt`（底层 `backdropContainer` 叠 `PmTopAmbientBackdropView` + `RecyclerView`，中层 `PmFeatheredGlassView`，顶层透明 `commentTopChrome` + 无底线 `stickySortBar`，4dp–20dp 跟手磨砂淡入、吸顶无缝融合并将边缘羽化延续至排序栏底缘，返回页面 `onResume` 即时热生效外观设置）。
+
+## 本地音乐列表与扫描（2026-12-05）
+
+- `activity_local_music.xml` 与 `item_local_music_group.xml` 使用范式二固定顶栏、左右渐变主操作、共享歌曲行、顶部羽化列表和现有单曲更多菜单。`SongListItemBinder` 的本地展示选项将本地音源、音质和蓝色歌词徽标排在歌手名前。
+- `activity_local_music_scan.xml` 与 `LocalMusicRadarView` 对应扫描入口、可取消雷达进度和导入选择。雷达在实际扫描且可见时播放，遵循 Android 动画设置。

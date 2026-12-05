@@ -36,6 +36,7 @@ class PlaylistDetailInteractionController private constructor(
 ) {
     private var currentQuery: String = headerController.state.searchQuery
     private var sortPopup: PmAnchoredPopupHandle? = null
+    private var isPlayAllBarPinned = false
     private val insetsController = WindowInsetsControllerCompat(activity.window, binding.root)
     private val isDarkMode =
         (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -86,9 +87,6 @@ class PlaylistDetailInteractionController private constructor(
             onSearchRequested?.invoke() ?: openSearch()
         }
         binding.stickyPlayAllBar.stickyPlayAllRow.setOnClickListener { }
-        binding.stickyPlayAllBar.btnPlayAllSticky.setColorFilter(
-            ContextCompat.getColor(activity, R.color.primary),
-        )
         binding.stickyPlayAllBar.btnPlayAllSticky.setOnClickListener { onPlayAll() }
         binding.stickyPlayAllBar.sortPlaylistButton.setOnClickListener { showSortOptionsDialog() }
         if (onBatchRequested != null) {
@@ -194,6 +192,7 @@ class PlaylistDetailInteractionController private constructor(
         )
         binding.headerBg.alpha = chrome.progress
         binding.playlistTitleHeaderTextView.isVisible = chrome.showTitle
+        updatePlayAllBarBackground(verticalOffset)
 
         val iconColor = if (chrome.useSurfaceIcons) surfaceIconColor else expandedIconColor
         binding.backButton.setColorFilter(iconColor)
@@ -201,6 +200,20 @@ class PlaylistDetailInteractionController private constructor(
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
         insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
+    }
+
+    private fun updatePlayAllBarBackground(verticalOffset: Int) {
+        val scrollRange = binding.playlistAppBar.totalScrollRange
+        val pinned = scrollRange > 0 && verticalOffset <= -scrollRange
+        if (isPlayAllBarPinned == pinned) return
+
+        isPlayAllBarPinned = pinned
+        val toolbar = binding.stickyPlayAllBar.stickyPlayAllRow
+        if (pinned) {
+            toolbar.setBackgroundColor(ContextCompat.getColor(activity, R.color.home_page_bg))
+        } else {
+            toolbar.setBackgroundResource(R.drawable.bg_mine_playlist_sheet)
+        }
     }
 
     private fun showSortOptionsDialog() {

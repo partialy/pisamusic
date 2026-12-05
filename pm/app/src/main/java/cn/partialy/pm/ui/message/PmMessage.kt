@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Dialog
 import androidx.annotation.StringRes
 import androidx.fragment.app.Fragment
+import cn.partialy.pm.R
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
 
@@ -30,6 +31,10 @@ object PmMessage {
         }
         return handle
     }
+
+    fun loading(activity: Activity, text: CharSequence = activity.getText(R.string.pm_loading_message), dialog: Dialog? = null): MessageHandle =
+        show(activity, MessageType.LOADING, text, 0L, dialog)
+
     fun info(activity: Activity, text: CharSequence, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =
         show(activity, MessageType.INFO, text, durationMs, dialog)
     fun info(activity: Activity, @StringRes text: Int, durationMs: Long = 2_000L, dialog: Dialog? = null): MessageHandle =

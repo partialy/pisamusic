@@ -6,6 +6,7 @@ export interface LyricSetting {
   style: PlayerLyricStyleId;
   styles: PlayerLyricStyleConfigMap;
   useKRC: boolean;
+  outroEffect: boolean;
   secondaryLyricMode: SecondaryLyricMode;
   alignPosition: number;
   alignAnchor: "top" | "center" | "bottom";
@@ -32,6 +33,7 @@ export const getDefaultLyricSetting = (): LyricSetting => ({
   style: "amlyric",
   styles: getDefaultPlayerLyricStyles(),
   useKRC: true,
+  outroEffect: true,
   secondaryLyricMode: "translation",
   pureLyricMode: false,
   immersiveMode: false,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isRetainedMigrationSource } from "../../db/files/fileMigrationStore";
 import { readFileRecordByProviderKey } from "../../db/files/fileRecordStore";
 import {
   activateStorageUpload, cancelStorageUpload, claimStorageCleanup, claimStorageVerification, extendStorageTicket,
@@ -144,7 +145,7 @@ export async function cleanupExpiredStorageUploads(): Promise<void> {
     const object = storedObject(row);
     try {
       const file = await readFileRecordByProviderKey(object.provider, object.bucket, object.objectKey);
-      if (file?.status !== "uploaded") {
+      if (file?.status !== "uploaded" && !await isRetainedMigrationSource(object)) {
         if (row.upload_id) await abortR2Multipart(object, row.upload_id);
         await deleteStorageObject(object);
       }

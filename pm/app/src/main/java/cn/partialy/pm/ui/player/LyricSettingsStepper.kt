@@ -17,6 +17,7 @@ internal class LyricSettingsStepper(
     initialValue: Int,
     private val onApply: (Int) -> Unit,
 ) {
+    private var enabled = true
     private var value = initialValue.coerceIn(range)
     private var repeatButton: View? = null
     private var repeatDelta = 0
@@ -45,17 +46,34 @@ internal class LyricSettingsStepper(
         }
     }
 
+    fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
+        if (!enabled) {
+            stop()
+            input.clearFocus()
+        }
+        input.isEnabled = enabled
+        input.isFocusable = enabled
+        input.isFocusableInTouchMode = enabled
+        updateButtons()
+    }
+
     fun setValue(newValue: Int) {
         value = newValue.coerceIn(range)
         val text = value.toString()
         if (input.text.toString() != text) input.setText(text)
-        minus.isEnabled = value > range.first
-        plus.isEnabled = value < range.last
+        updateButtons()
+    }
+
+    private fun updateButtons() {
+        minus.isEnabled = enabled && value > range.first
+        plus.isEnabled = enabled && value < range.last
         minus.alpha = if (minus.isEnabled) 1f else 0.35f
         plus.alpha = if (plus.isEnabled) 1f else 0.35f
     }
 
     fun commit() {
+        if (!enabled) return
         val parsed = input.text.toString().trim().toIntOrNull() ?: value
         apply(parsed.coerceIn(range))
     }

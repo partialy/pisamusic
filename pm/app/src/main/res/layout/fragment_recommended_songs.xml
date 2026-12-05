@@ -106,13 +106,8 @@
 
                     <ImageButton
                         android:id="@+id/btnPlayAllDaily"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/home_cd_play_section"
-                        android:padding="8dp"
-                        android:src="@drawable/ic_play_anim_24"
-                        app:tint="@color/home_tab_selected" />
+                        style="@style/Widget.Pm.GradientPlayAction"
+                        android:contentDescription="@string/home_cd_play_section" />
                 </LinearLayout>
 
                 <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView

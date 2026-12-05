@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -28,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import java.lang.ref.WeakReference
 
 /** 全局仅弱引用窗口宿主；真实 Overlay 由 Activity decor 持有并随窗口释放。 */
@@ -127,6 +129,8 @@ internal object PmMessageHost {
         private val manager = activity.getSystemService(WindowManager::class.java)
         private val root = FrameLayout(activity)
         private val capsule = LinearLayout(activity)
+        private val iconSize = if (type == MessageType.LOADING) 32 else 24
+        private var loadingAnimation: PmLoadingAnimationView? = null
         private var removed = false
         private var exiting = false
         private val timeout = Runnable { dismiss() }
@@ -144,15 +148,21 @@ internal object PmMessageHost {
             capsule.setBackgroundResource(R.drawable.bg_capsule_message)
             capsule.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             capsule.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            val icon = ImageView(activity).apply {
-                setImageResource(type.icon)
-                imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, type.tint))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            val icon = if (type == MessageType.LOADING) {
+                capsule.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.pm_loading_surface))
+                capsule.elevation = dp(4).toFloat()
+                PmLoadingAnimationView(activity).also { loadingAnimation = it }
+            } else {
+                ImageView(activity).apply {
+                    setImageResource(type.icon)
+                    imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, type.tint))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
             }
-            capsule.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)))
+            capsule.addView(icon, LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)))
             val label = TextView(activity).apply {
                 this.text = this@Overlay.text
-                setTextColor(Color.WHITE)
+                setTextColor(if (type == MessageType.LOADING) ContextCompat.getColor(activity, R.color.pm_loading_on_surface) else Color.WHITE)
                 textSize = 14f
                 maxLines = 3
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -172,6 +182,7 @@ internal object PmMessageHost {
                 setTitle("PmMessage")
             }
             try { manager.addView(root, params) } catch (_: WindowManager.BadTokenException) { return false } catch (_: IllegalArgumentException) { return false } catch (_: SecurityException) { return false }
+            loadingAnimation?.start()
             hostView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
             hostView.addOnAttachStateChangeListener(detachListener)
             fragmentView.get()?.addOnAttachStateChangeListener(detachListener)
@@ -208,7 +219,7 @@ internal object PmMessageHost {
             val available = (bounds.width() - dp(48)).coerceAtLeast(1)
             val width = minOf(dp(300), available)
             val label = capsule.getChildAt(1) as TextView
-            val labelWidth = (width - dp(72)).coerceAtLeast(1)
+            val labelWidth = (width - dp(48 + iconSize)).coerceAtLeast(1)
             if (label.maxWidth != labelWidth) label.maxWidth = labelWidth
             capsule.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(bounds.height().coerceAtLeast(1), View.MeasureSpec.AT_MOST))
             val params = capsule.layoutParams as FrameLayout.LayoutParams
@@ -244,6 +255,7 @@ internal object PmMessageHost {
             removed = true
             main.removeCallbacks(timeout)
             capsule.clearAnimation()
+            loadingAnimation?.cancelAnimation()
             if (hostView.viewTreeObserver.isAlive) hostView.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
             hostView.removeOnAttachStateChangeListener(detachListener)
             fragmentView.get()?.removeOnAttachStateChangeListener(detachListener)

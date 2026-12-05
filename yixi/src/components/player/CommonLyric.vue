@@ -29,8 +29,20 @@
                 @click="playbackCommands.seekSeconds(item.line.startTime / 1000)"
                 @keydown.enter.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)"
                 @keydown.space.prevent="playbackCommands.seekSeconds(item.line.startTime / 1000)">
+                <PlayerOutroLyricLine
+                  v-if="item.outroSpec"
+                  class="lyric-text effect-text"
+                  :spec="item.outroSpec"
+                  :active="currentIndex === item.index"
+                  :color="outroTextColor"
+                  :font="effectFont"
+                  :centered="lyricStore.setting.pureLyricMode"
+                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
+                  :layout-revision="layoutRevision"
+                  :reduced-motion="reducedMotion"
+                  @layout="realignCurrentLine()" />
                 <PlayerEffectLyricLine
-                  v-if="effectStyle"
+                  v-else-if="effectStyle"
                   class="lyric-text effect-text"
                   :line="item.line"
                   :end-time-ms="item.endTime"
@@ -45,29 +57,36 @@
                   :layout-revision="layoutRevision"
                   :reduced-motion="reducedMotion"
                   @layout="realignCurrentLine()" />
-                <span v-else-if="useWordProgress" class="lyric-text word-line">
-                  <span
-                    v-for="(word, wordIndex) in item.line.words"
-                    :key="`${word.startTime}-${wordIndex}-${word.word}`"
-                    class="word"
-                    :style="getWordStyle(item.index, word)">
-                    {{ word.word }}
-                  </span>
-                </span>
+                <PlayerDefaultLyricLine
+                  v-else-if="useWordProgress"
+                  class="lyric-text effect-text"
+                  :line="item.line"
+                  :active="currentIndex === item.index"
+                  :config="lyricStore.setting.styles.default"
+                  :font="effectFont"
+                  :centered="lyricStore.setting.pureLyricMode"
+                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
+                  :layout-revision="layoutRevision"
+                  :reduced-motion="reducedMotion"
+                  @layout="realignCurrentLine()" />
                 <span v-else class="lyric-text" :style="getLineTextStyle(item.index)">
                   {{ item.text }}
                 </span>
                 <div v-if="item.secondaryText" class="lyric-secondary">
-                  <template v-if="currentIndex === item.index">
-                    <span
-                      v-for="(ch, chIdx) in item.secondaryChars"
-                      :key="chIdx"
-                      class="secondary-char"
-                      :style="getSecondaryCharStyle(item.index, item.line, item.endTime, chIdx, item.secondaryChars.length)">{{ ch }}</span>
-                  </template>
-                  <span v-else class="secondary-plain" :style="getSecondaryPlainStyle()">
-                    {{ item.secondaryText }}
-                  </span>
+                  <PlayerSecondaryLyricLine
+                    :text="item.secondaryText"
+                    :line="item.line"
+                    :end-time-ms="item.endTime"
+                    :active="currentIndex === item.index"
+                    :style-id="lyricStore.setting.style"
+                    :styles="lyricStore.setting.styles"
+                    :font="effectFont"
+                    :centered="lyricStore.setting.pureLyricMode"
+                    :word-mode="useWordProgress"
+                    :time-ms="currentIndex === item.index ? currentTimeMs : 0"
+                    :layout-revision="layoutRevision"
+                    :reduced-motion="reducedMotion"
+                    @layout="realignCurrentLine()" />
                 </div>
                 <span
                   v-if="lyricStore.setting.showTime"
@@ -87,7 +106,6 @@
 <script setup lang="ts">
 import { useAudioStore, useLyricStore } from "@/store";
 import { formatDuration } from "@/utils/common";
-import type { LyricLine, LyricWord } from "@/utils/common/LyricParser";
 import {
   findLyricLineIndex,
   getLyricLineEndTime,
@@ -97,12 +115,15 @@ import { NScrollbar } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
+import PlayerDefaultLyricLine from "./PlayerDefaultLyricLine.vue";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
+import PlayerOutroLyricLine from "./PlayerOutroLyricLine.vue";
+import PlayerSecondaryLyricLine from "./PlayerSecondaryLyricLine.vue";
 import PlayerLyricInterludeDots from "./PlayerLyricInterludeDots.vue";
 import { buildPlayerLyricInterludes } from "@/lyricStyles/playerLyricInterludes";
+import { buildLyricOutroLine, type LyricOutroSpec } from "@/lyricStyles/lyricOutroEffect";
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
-import { colorWithAlpha } from "@/lyricStyles/lyricEffectDrawing";
 import { LyricScrollCascade } from "@/lyricStyles/lyricScrollSpring";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
 
@@ -151,9 +172,51 @@ let anchorTimeMs = currentTimeMs.value;
 let anchorRafTimeMs = 0;
 let rafId: number | null = null;
 
+const outroTextColor = computed(() => {
+  const styleId = lyricStore.setting.style;
+  const styles = lyricStore.setting.styles;
+  switch (styleId) {
+    case "typewriter":
+      return styles.typewriter.textColor;
+    case "ink":
+      return styles.ink.highlightStartColor;
+    case "bounce":
+      return styles.bounce.sungColor;
+    case "spotlight":
+      return styles.spotlight.sungColor;
+    case "neon":
+      return styles.neon.colorMid;
+    case "ocean":
+      return styles.ocean.sungColor;
+    default:
+      return styles.default.highlightColor;
+  }
+});
+const outroSpec = computed<LyricOutroSpec | null>(() => {
+  const song = playerStore.currentSong;
+  const rawDuration = playerStore.duration || playerStore.player?.duration() || 0;
+  return buildLyricOutroLine({
+    enabled: lyricStore.setting.outroEffect !== false,
+    hasTimedEnds: lyricStore.preferredLyricSource === "word",
+    songDurationMs: secondsToMs(rawDuration),
+    songName: song?.name,
+    songArtist: song?.singer,
+    lines: lyricStore.preferredLyrics.map((line) => ({
+      startTimeMs: line.startTime,
+      endTimeMs: line.endTime,
+      text: getLyricLineText(line),
+      words: line.words.map((w) => ({
+        text: w.word,
+        startTimeMs: w.startTime,
+        endTimeMs: w.endTime,
+      })),
+    })),
+  });
+});
+
 const displayLyrics = computed(() => {
   const mode = lyricStore.effectiveSecondaryLyricMode;
-  return lyricStore.preferredLyrics.map((line, index) => {
+  const rows = lyricStore.preferredLyrics.map((line, index) => {
     const secondaryText =
       mode === "translation"
         ? line.translatedLyric?.trim() || ""
@@ -165,11 +228,28 @@ const displayLyrics = computed(() => {
       line,
       text: getLyricLineText(line),
       secondaryText,
-      secondaryChars: secondaryText ? Array.from(secondaryText) : [],
       time: line.startTime / 1000,
       endTime: getLyricLineEndTime(lyricStore.preferredLyrics, index),
+      outroSpec: null as LyricOutroSpec | null,
     };
   });
+  if (outroSpec.value) {
+    const spec = outroSpec.value;
+    rows.push({
+      index: rows.length,
+      line: {
+        startTime: spec.startTimeMs,
+        endTime: spec.endTimeMs,
+        words: [{ startTime: spec.startTimeMs, endTime: spec.endTimeMs, word: spec.text }],
+      },
+      text: spec.text,
+      secondaryText: "",
+      time: spec.startTimeMs / 1000,
+      endTime: spec.endTimeMs,
+      outroSpec: spec,
+    });
+  }
+  return rows;
 });
 
 const interludes = computed(() => buildPlayerLyricInterludes(
@@ -179,10 +259,13 @@ const interludes = computed(() => buildPlayerLyricInterludes(
 const activeInterlude = computed(() => interludes.value.find(
   ({ startMs, endMs }) => currentTimeMs.value >= startMs && currentTimeMs.value < endMs,
 ));
-const currentIndex = computed(() => activeInterlude.value
-  ? -1
-  : findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value)
-);
+const currentIndex = computed(() => {
+  if (activeInterlude.value) return -1;
+  if (outroSpec.value && currentTimeMs.value >= outroSpec.value.startTimeMs) {
+    return lyricStore.preferredLyrics.length;
+  }
+  return findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value);
+});
 
 const frameLimiter = new FrameRateLimiter(lyricStore.setting.fps);
 const scrollCascade = new LyricScrollCascade();
@@ -250,185 +333,6 @@ const getLineTextStyle = (index: number) => ({
   textShadow: lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none",
 });
 
-const getLineProgress = (index: number, line: LyricLine, endTimeMs: number): number => {
-  if (currentIndex.value !== index) return 0;
-
-  if (useWordProgress.value && line.words.length > 1) {
-    let totalWeight = 0;
-    let sungWeight = 0;
-    for (const word of line.words) {
-      const weight = Math.max(1, word.word.length);
-      totalWeight += weight;
-      const start = Number(word.startTime || 0);
-      const end = Number(word.endTime || start);
-      if (currentTimeMs.value >= end) {
-        sungWeight += weight;
-      } else if (currentTimeMs.value > start) {
-        const dur = Math.max(1, end - start);
-        sungWeight += weight * Math.min(1, (currentTimeMs.value - start) / dur);
-      }
-    }
-    return totalWeight > 0 ? Math.max(0, Math.min(1, sungWeight / totalWeight)) : 0;
-  }
-
-  const startTime = Number(line.startTime || 0);
-  const duration = Math.max(1, endTimeMs - startTime);
-  return Math.max(0, Math.min(1, (currentTimeMs.value - startTime) / duration));
-};
-
-const parseRgbChannels = (color: string): [number, number, number] | null => {
-  const trimmed = color.trim();
-  const hex = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1];
-  if (hex) {
-    if (hex.length === 3) {
-      return [
-        parseInt(hex[0] + hex[0], 16),
-        parseInt(hex[1] + hex[1], 16),
-        parseInt(hex[2] + hex[2], 16),
-      ];
-    }
-    return [
-      parseInt(hex.slice(0, 2), 16),
-      parseInt(hex.slice(2, 4), 16),
-      parseInt(hex.slice(4, 6), 16),
-    ];
-  }
-  const rgb = trimmed.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i);
-  if (rgb) {
-    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
-  }
-  return null;
-};
-
-const interpolateGradientColor = (colors: string[], ratio: number, fallback: string): string => {
-  if (colors.length === 0) return fallback;
-  if (colors.length === 1) return colors[0];
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const scaled = clamped * (colors.length - 1);
-  const index = Math.min(colors.length - 2, Math.floor(scaled));
-  const t = scaled - index;
-  const c0 = parseRgbChannels(colors[index]);
-  const c1 = parseRgbChannels(colors[index + 1]);
-  if (!c0 || !c1) return colors[Math.round(scaled)] ?? fallback;
-  const r = Math.round(c0[0] + (c1[0] - c0[0]) * t);
-  const g = Math.round(c0[1] + (c1[1] - c0[1]) * t);
-  const b = Math.round(c0[2] + (c1[2] - c0[2]) * t);
-  return `rgb(${r}, ${g}, ${b})`;
-};
-
-const resolveSecondaryColors = (
-  charIndex = 0,
-  totalChars = 1,
-): { baseColor: string; activeColor: string } => {
-  const styleId = lyricStore.setting.style;
-  const styles = lyricStore.setting.styles;
-  const ratio = totalChars > 1 ? charIndex / (totalChars - 1) : 0.5;
-  switch (styleId) {
-    case "typewriter":
-      return {
-        baseColor: colorWithAlpha(styles.typewriter.textColor, 0.45),
-        activeColor: styles.typewriter.textColor,
-      };
-    case "ink":
-      return {
-        baseColor: styles.ink.unlitColor,
-        activeColor: interpolateGradientColor(
-          [styles.ink.highlightStartColor, styles.ink.highlightTipColor],
-          ratio,
-          styles.ink.highlightStartColor,
-        ),
-      };
-    case "bounce":
-      return {
-        baseColor: styles.bounce.unlitColor,
-        activeColor: styles.bounce.sungColor,
-      };
-    case "spotlight":
-      return {
-        baseColor: styles.spotlight.unlitColor,
-        activeColor: styles.spotlight.sungColor,
-      };
-    case "neon":
-      return {
-        baseColor: styles.neon.unlitColor,
-        activeColor: interpolateGradientColor(
-          [styles.neon.colorStart, styles.neon.colorMid, styles.neon.colorEnd],
-          ratio,
-          styles.neon.colorMid,
-        ),
-      };
-    case "ocean":
-      return {
-        baseColor: styles.ocean.unlitColor,
-        activeColor: styles.ocean.sungColor,
-      };
-    default:
-      return {
-        baseColor: styles.default.textColor,
-        activeColor: styles.default.highlightColor,
-      };
-  }
-};
-
-const getSecondaryPlainStyle = () => ({
-  color: effectStyle.value ? effectTextColor.value : lyricStore.setting.styles.default.textColor,
-  textShadow: lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none",
-});
-
-const getSecondaryCharStyle = (
-  index: number,
-  line: LyricLine,
-  endTimeMs: number,
-  charIndex: number,
-  totalChars: number
-) => {
-  const { baseColor, activeColor } = resolveSecondaryColors(charIndex, totalChars);
-  const textShadow = lyricStore.setting.lyricFontShadow ? "0 2px 10px rgba(0, 0, 0, 0.18)" : "none";
-  const progress = getLineProgress(index, line, endTimeMs);
-  const charProgress = Math.max(0, Math.min(1, progress * totalChars - charIndex));
-
-  if (charProgress <= 0) {
-    return { color: baseColor, textShadow };
-  }
-  if (charProgress >= 1) {
-    return { color: activeColor, textShadow };
-  }
-  const percent = charProgress * 100;
-  return {
-    color: "transparent",
-    textShadow,
-    backgroundImage: `linear-gradient(to right, ${activeColor} ${percent}%, ${baseColor} ${percent}%)`,
-  };
-};
-
-const getWordStyle = (index: number, word: LyricWord) => {
-  const baseColor = lyricStore.setting.styles.default.textColor;
-  const activeColor = lyricStore.setting.styles.default.highlightColor;
-  const textShadow = lyricStore.setting.lyricFontShadow
-    ? "0 2px 10px rgba(0, 0, 0, 0.18)"
-    : "none";
-
-  if (currentIndex.value !== index) {
-    return {
-      color: baseColor,
-      textShadow,
-      backgroundImage: `linear-gradient(to right, ${baseColor}, ${baseColor})`,
-    };
-  }
-
-  const startTime = Number(word.startTime || 0);
-  const endTime = Number(word.endTime || startTime);
-  const duration = Math.max(endTime - startTime, 1);
-  const progress = Math.max(0, Math.min(1, (currentTimeMs.value - startTime) / duration));
-  const percent = progress * 100;
-
-  return {
-    color: "transparent",
-    textShadow,
-    backgroundImage: `linear-gradient(to right, ${activeColor} ${percent}%, ${baseColor} ${percent}%)`,
-  };
-};
-
 const findCurrentRow = () => wrapperRef.value?.querySelector<HTMLElement>(activeInterlude.value
   ? "[data-lyric-interlude]"
   : `[data-lyric-index="${currentIndex.value}"]`
@@ -452,7 +356,7 @@ const lyricsScroll = (snap = false) => {
   const top = Math.max(0, Math.min(target, wrapper.offsetHeight - viewport.clientHeight));
   const jump = Math.abs(top - viewport.scrollTop) > viewport.clientHeight * 1.5;
 
-  scrollCascade.align(wrapper, viewport, top, snap || jump || reducedMotion.value || alignedViewport !== viewport);
+  scrollCascade.align(wrapper, viewport, top, snap || jump || reducedMotion.value || alignedViewport !== viewport, row);
   alignedViewport = viewport;
   scheduleFrame();
 };
@@ -598,6 +502,20 @@ const handleManualScroll = () => {
 .lyric-container {
   width: 100%;
   height: 100%;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 20px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 20px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
 
   .lyric-wrapper {
     position: relative;
@@ -672,16 +590,6 @@ const handleManualScroll = () => {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     transition: opacity 0.2s ease;
-
-    .secondary-char {
-      display: inline;
-      background-clip: text;
-      -webkit-background-clip: text;
-    }
-
-    .secondary-plain {
-      transition: color 0.2s ease;
-    }
   }
 
   &.pure .lyric-secondary {
@@ -691,15 +599,6 @@ const handleManualScroll = () => {
   &.show-time .lyric-text,
   &.show-time .lyric-secondary {
     max-width: calc(100% - 96px);
-  }
-
-  .word-line {
-    .word {
-      display: inline;
-      background-clip: text;
-      -webkit-background-clip: text;
-      transition: color 0.2s ease;
-    }
   }
 
   &.effect-mode .lyric-item { opacity: 0.65; }

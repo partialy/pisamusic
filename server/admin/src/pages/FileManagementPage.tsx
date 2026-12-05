@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { message } from "antd";
+import { useSearchParams } from "react-router-dom";
 import type { FileRecordInfo } from "../types/config";
 import { deleteFileRecord, fetchFileRecords } from "../api/client";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import FileManagementTab, { type FileFilters } from "../components/tabs/FileManagementTab";
 import FileRecordDetailModal from "../components/modals/FileRecordDetailModal";
+import FileMigrationHistoryDrawer from "../components/modals/FileMigrationHistoryDrawer";
+import FileMigrationModal from "../components/modals/FileMigrationModal";
 
 type FilesTabState = {
   filters: FileFilters;
@@ -29,6 +32,9 @@ export default function FileManagementPage() {
   const [fileLoading, setFileLoading] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [selectedFileRecord, setSelectedFileRecord] = useState<FileRecordInfo | null>(null);
+  const [migrationFiles, setMigrationFiles] = useState<FileRecordInfo[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const migrationHistory = searchParams.get("migration") === "1";
   const [fileFilters, setFileFilters] = useState<FileFilters>(
     () => savedState?.filters ?? DEFAULT_FILTERS,
   );
@@ -87,6 +93,15 @@ export default function FileManagementPage() {
     }
   };
 
+  const setHistoryOpen = (open: boolean) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (open) next.set("migration", "1");
+      else next.delete("migration");
+      return next;
+    }, { replace: true });
+  };
+
   return (
     <>
       <FileManagementTab
@@ -103,6 +118,8 @@ export default function FileManagementPage() {
         onRefresh={() => void loadFiles()}
         onView={setSelectedFileRecord}
         onDelete={(file) => void handleDeleteFileRecord(file)}
+        onMigrate={setMigrationFiles}
+        onMigrationHistory={() => setHistoryOpen(true)}
       />
 
       {selectedFileRecord ? (
@@ -112,6 +129,11 @@ export default function FileManagementPage() {
           onClose={() => setSelectedFileRecord(null)}
         />
       ) : null}
+      {migrationFiles.length > 0 && <FileMigrationModal files={migrationFiles}
+        onClose={() => setMigrationFiles([])}
+        onStarted={() => { setMigrationFiles([]); setHistoryOpen(true); }} />}
+      {migrationHistory && <FileMigrationHistoryDrawer onClose={() => setHistoryOpen(false)}
+        onChanged={() => { setSelectedFileRecord(null); void loadFiles(); }} />}
     </>
   );
 }

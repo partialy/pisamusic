@@ -165,43 +165,38 @@ function PreviewIcon({
   return <PresetIcon iconKey={iconValue} className={`${sizeClass} ${colorClass} shrink-0`} />;
 }
 
-function GridPreviewCard({
+function GridPreview({
   items,
-  columns,
   topMargin,
   nowMs,
 }: {
   items: SidebarMenuItem[];
-  columns: number;
   topMargin?: boolean;
   nowMs: number;
 }) {
   if (!items.length) return null;
-  const cardBg = "bg-[var(--pisa-page-surface)] pisa-text-primary";
   return (
-    <div className={`mx-2 rounded-[14px] ${topMargin ? "mt-2" : ""} ${cardBg}`}>
-      <div className={columns === 4 ? "grid grid-cols-4" : "grid grid-cols-3"}>
-        {items.map((item) => {
-          const hasDot = isSidebarBadgeVisible(item, nowMs);
-          return (
-            <div key={item.id} className="flex flex-col items-center justify-center py-2.5 px-1">
-              <div className="mb-1.5 flex h-7 w-7 items-center justify-center">
-                <PreviewIcon
-                  iconType={item.iconType}
-                  iconValue={item.iconValue}
-                  iconUrl={item.iconUrl}
-                  alt={item.name}
-                  sizeClass="h-6 w-6 text-xl"
-                />
-              </div>
-              <div className="flex items-center justify-center gap-1 max-w-full">
-                {hasDot && <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />}
-                <span className="truncate text-[11px] leading-tight">{item.name}</span>
-              </div>
+    <div className={`mx-2 grid grid-cols-4 pisa-text-primary ${topMargin ? "mt-2" : ""}`}>
+      {items.map((item) => {
+        const hasDot = isSidebarBadgeVisible(item, nowMs);
+        return (
+          <div key={item.id} className="flex flex-col items-center justify-center py-2.5 px-1">
+            <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--pisa-page-surface)]">
+              <PreviewIcon
+                iconType={item.iconType}
+                iconValue={item.iconValue}
+                iconUrl={item.iconUrl}
+                alt={item.name}
+                sizeClass="h-6 w-6 text-xl"
+              />
             </div>
-          );
-        })}
-      </div>
+            <div className="flex items-center justify-center gap-1 max-w-full">
+              {hasDot && <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />}
+              <span className="truncate text-[11px] leading-tight">{item.name}</span>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -295,23 +290,24 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
         </div>
 
         <div
-          className={`mx-auto flex max-w-[300px] min-h-[460px] flex-col rounded-2xl border border-[var(--pisa-page-line)] overflow-hidden ${shellBg}`}
+          className={`mx-auto flex max-w-[300px] h-[460px] flex-col rounded-2xl border border-[var(--pisa-page-line)] overflow-hidden ${shellBg}`}
         >
-          {/* 顶部账号头（对齐新版：无设置/扫码按钮） */}
-          <div className="flex items-center px-4 pt-3.5 pb-2.5">
+          <div className="flex shrink-0 items-center px-4 pt-3.5 pb-2.5">
             <div className="h-9 w-9 rounded-full bg-[var(--pisa-shell-accent-bg)] flex items-center justify-center text-xs font-semibold text-[var(--pisa-shell-accent-text)] shrink-0">
               PM
             </div>
             <span className="ml-2.5 text-sm font-medium truncate">PisaMusic 用户</span>
-            <RightOutlined className={`ml-1 text-[10px] ${subText}`} />
+            <RightOutlined className={`mx-1 shrink-0 text-[10px] ${subText}`} />
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--pisa-page-surface)] px-2.5 py-1.5 text-xs">
+              <ScanOutlined aria-hidden="true" />
+              扫一扫
+            </span>
           </div>
 
-          {/* 中部滚动内容区 */}
-          <div className="flex-1 pb-2">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-2">
             {config.gridSection.position === "top" && (
-              <GridPreviewCard
+              <GridPreview
                 items={activeGridItems}
-                columns={config.gridSection.columns}
                 nowMs={nowMs}
               />
             )}
@@ -358,21 +354,19 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
             ))}
 
             {config.gridSection.position === "bottom" && (
-              <GridPreviewCard
+              <GridPreview
                 items={activeGridItems}
-                columns={config.gridSection.columns}
                 topMargin
                 nowMs={nowMs}
               />
             )}
           </div>
 
-          {/* 底部吸底栏：设置 / 扫码 / 反馈 */}
-          <div className="flex items-center px-2 pt-1.5 pb-2.5">
+          <div className="flex shrink-0 items-center px-2 pt-1.5 pb-2.5">
             {[
-              { label: "设置", icon: <SettingOutlined /> },
-              { label: "扫码", icon: <ScanOutlined /> },
+              { label: "扫一扫", icon: <ScanOutlined /> },
               { label: "反馈", icon: <MessageOutlined /> },
+              { label: "设置", icon: <SettingOutlined /> },
             ].map((btn) => (
               <div
                 key={btn.label}

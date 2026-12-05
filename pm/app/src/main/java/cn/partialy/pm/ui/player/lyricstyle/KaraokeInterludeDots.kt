@@ -95,12 +95,15 @@ internal class KaraokeInterludeDots {
         anchorX: Float,
         centerY: Float,
         density: Float,
+        radiusPx: Float = 5.5f * density,
+        stridePx: Float = 20f * density,
+        colorArgb: Int = Color.WHITE,
     ) {
         val elapsedMs = positionMs - interlude.startMs
         val durationMs = (interlude.endMs - interlude.startMs).coerceAtLeast(1L)
         val progress = (elapsedMs.toFloat() / (durationMs - 650L).coerceAtLeast(1L)).coerceIn(0f, 1f)
-        val radius = 5.5f * density
-        val stride = 20f * density
+        val radius = radiusPx
+        val stride = stridePx
         val halfWidth = radius + stride
         val centerX = when (alignment) {
             LyricAlignment.START -> anchorX + halfWidth
@@ -112,6 +115,7 @@ internal class KaraokeInterludeDots {
             canvas.save()
             canvas.scale(scale, scale, centerX, centerY)
         }
+        paint.color = Color.rgb(Color.red(colorArgb), Color.green(colorArgb), Color.blue(colorArgb))
         for (index in 0..2) {
             val light = (progress * 3f - index).coerceIn(0f, 1f)
             val brightness = light * light * (3f - 2f * light)

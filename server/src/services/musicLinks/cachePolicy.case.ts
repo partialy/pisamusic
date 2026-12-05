@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultMusicLinkCache } from "../../config/musicSources";
-import { musicLinkTtl, remainingMusicLinkTtl } from "./cachePolicy";
+import {
+  defaultMusicLinkCache, migrateMusicSources, MUSIC_LINK_CACHE_MAX_MINUTES, normalizeMusicSources, restoreMusicSourceDefaults,
+} from "../../config/musicSources";
+import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import type { MusicLinkEntry } from "./types";
 
 const hour = 60 * 60_000;
@@ -9,14 +11,17 @@ const day = 24 * hour;
 const start = 1_800_000_000_000;
 const entry: MusicLinkEntry = {status:200,body:{},mediaUrl:"https://music.kugou.com/test.mp3",fetchedAt:start,version:"test"};
 
-test("酷狗刷新周期不受持久化开关影响", () => {
-  for (const kgPersistence of [true,false]) {
-    const policy = {...defaultMusicLinkCache(),kgPersistence,kgRefreshDays:1};
-    assert.equal(musicLinkTtl("kg",policy),day);
-    assert.equal(musicLinkTtl("kg",{...policy,kgRefreshDays:7}),7*day);
-    assert.equal(remainingMusicLinkTtl(entry,musicLinkTtl("kg",policy),start+hour),23*hour);
-    assert.equal(remainingMusicLinkTtl(entry,day,start+day),0);
+test("酷狗支持分钟级配置，四个长时效音源持久化且默认使用 12 小时", () => {
+  const policy = defaultMusicLinkCache();
+  for (const source of ["kg", "soda", "migu", "fivesing"] as const) {
+    assert.equal(musicLinkUsesPersistentCache(source), true);
+    assert.equal(musicLinkTtl(source, policy), 12 * hour);
   }
+  assert.equal(musicLinkUsesPersistentCache("wy"), false);
+  assert.equal(musicLinkUsesPersistentCache("cloud"), false);
+  assert.equal(musicLinkTtl("kg", { ...policy, kgRefreshMinutes: 90 }), 90 * 60_000);
+  assert.equal(remainingMusicLinkTtl(entry, musicLinkTtl("kg", policy), start + hour), 11 * hour);
+  assert.equal(remainingMusicLinkTtl(entry, day, start + day), 0);
 });
 
 test("上游有效期优先且回填不会重置截止时间", () => {
@@ -31,4 +36,28 @@ test("其他音源沿用分钟级配置", () => {
   assert.equal(musicLinkTtl("wy",policy),15*60_000);
   assert.equal(musicLinkTtl("qq",policy),10*60_000);
   assert.equal(musicLinkTtl("cloud",{...policy,sourceMinutes:{cloud:30}}),30*60_000);
+  assert.equal(musicLinkTtl("soda", { ...policy, sourceMinutes: { soda: 10080 } }), 7 * day);
+});
+
+test("配置支持 10080 分钟，拒绝超限，并兼容旧酷狗天数", () => {
+  const previous = migrateMusicSources({}, { enabledSources: [] });
+  const policy = defaultMusicLinkCache();
+  const limit = MUSIC_LINK_CACHE_MAX_MINUTES;
+  const current = { ...policy, defaultMinutes: limit, kgRefreshMinutes: limit, sourceMinutes: { migu: limit } };
+  assert.deepEqual(normalizeMusicSources({ ...previous, linkCache: current }, previous).linkCache, current);
+  for (const linkCache of [
+    { ...current, defaultMinutes: limit + 1 },
+    { ...current, kgRefreshMinutes: limit + 1 },
+    { ...current, sourceMinutes: { migu: limit + 1 } },
+  ]) {
+    assert.throws(() => normalizeMusicSources({ ...previous, linkCache }, previous), /10080/);
+  }
+  const { kgRefreshMinutes, ...legacyPolicy } = policy;
+  const oldConfig = { ...previous, linkCache: { ...legacyPolicy, kgRefreshDays: 2 } };
+  assert.equal(normalizeMusicSources(oldConfig, previous).linkCache?.kgRefreshMinutes, 2880);
+  const stored = structuredClone(oldConfig) as unknown as typeof previous;
+  assert.equal(restoreMusicSourceDefaults(stored).linkCache?.kgRefreshMinutes, 2880);
+  assert.equal(normalizeMusicSources({
+    ...oldConfig, linkCache: { ...oldConfig.linkCache, kgRefreshDays: 90 },
+  }, previous).linkCache?.kgRefreshMinutes, limit);
 });

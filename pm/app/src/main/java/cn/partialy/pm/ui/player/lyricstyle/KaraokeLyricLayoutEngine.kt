@@ -56,6 +56,7 @@ data class EffectVisualRow(
     val left: Float,
     val right: Float,
     val glyphs: List<EffectGlyph>,
+    val sweepTimeline: RowSweepTimeline = RowSweepTimeline.EMPTY,
 )
 
 data class EffectLineLayout(
@@ -185,6 +186,7 @@ internal class KaraokeLyricLayoutEngine {
 
         val charTimings = buildCharTimings(line, fullText.length, lineEndMs)
         val startBaseline = -(segments.size - 1) * lineHeight / 2f
+        val sweepFadeWidth = paint.measureText("M").coerceAtLeast(1f)
 
         val glyphs = mutableListOf<EffectGlyph>()
         val runs = mutableListOf<EffectRun>()
@@ -201,10 +203,11 @@ internal class KaraokeLyricLayoutEngine {
             val rowGlyphs = mutableListOf<EffectGlyph>()
 
             val graphemeRanges = splitGraphemeRanges(segment.text)
-            var cursorX = originX
             for (range in graphemeRanges) {
                 val gText = segment.text.substring(range.first, range.last + 1)
-                val gWidth = paint.measureText(gText)
+                val relLeft = paint.measureText(segment.text, 0, range.first)
+                val relRight = paint.measureText(segment.text, 0, range.last + 1)
+                val gWidth = (relRight - relLeft).coerceAtLeast(0f)
                 val globalStart = (segment.startChar + range.first).coerceIn(0, (charTimings.size - 1).coerceAtLeast(0))
                 val globalEnd = (segment.startChar + range.last).coerceIn(globalStart, (charTimings.size - 1).coerceAtLeast(0))
                 val tStart = charTimings.getOrNull(globalStart)?.startMs ?: line.startTime
@@ -212,19 +215,18 @@ internal class KaraokeLyricLayoutEngine {
 
                 val glyph = EffectGlyph(
                     text = gText,
-                    x = cursorX,
+                    x = originX + relLeft,
                     baselineY = segmentBaseline,
                     width = gWidth,
-                    logicalX = logicalX,
+                    logicalX = logicalX + relLeft,
                     startTimeMs = tStart,
                     endTimeMs = max(tStart + 1L, tEnd),
                     rowIndex = rowIndex,
                 )
                 glyphs += glyph
                 rowGlyphs += glyph
-                cursorX += gWidth
-                logicalX += gWidth
             }
+            logicalX += segWidth
 
             // 按原始 word 切分视觉行内的连续 run（供水墨、霓虹、聚光灯模糊底图高效绘制）
             if (line.hasWordTiming && line.words.isNotEmpty()) {
@@ -271,6 +273,17 @@ internal class KaraokeLyricLayoutEngine {
                 )
             }
 
+            val sweepTimeline = if (line.hasWordTiming && rowGlyphs.isNotEmpty()) {
+                RowSweepTimeline.build(
+                    glyphs = rowGlyphs,
+                    fadeWidth = sweepFadeWidth,
+                    rowLeft = originX,
+                    rowRight = originX + segWidth,
+                )
+            } else {
+                RowSweepTimeline.EMPTY
+            }
+
             rows += EffectVisualRow(
                 rowIndex = rowIndex,
                 rowOffset = rowOffset,
@@ -278,6 +291,7 @@ internal class KaraokeLyricLayoutEngine {
                 left = originX,
                 right = originX + segWidth,
                 glyphs = rowGlyphs,
+                sweepTimeline = sweepTimeline,
             )
         }
 

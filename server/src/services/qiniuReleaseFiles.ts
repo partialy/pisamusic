@@ -216,9 +216,9 @@ export function buildAnnouncementImageObjectKey(input: AnnouncementImageUploadTo
   return `pisamusic/announcements/${encodeURIComponent(input.announcementId)}/${randomUUID()}${ext}`;
 }
 
-export function buildUrl(key: string, space: QiniuSpace): string {
-  const { baseUrl } = getSpaceConfig(space);
-  return `${baseUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
+export function buildUrl(key: string, space: QiniuSpace, preferOrigin = false): string {
+  const { baseUrl, domain } = getSpaceConfig(space);
+  return `${preferOrigin && domain ? domain : baseUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export function buildReleaseFileDownloadPath(fileId: string): string {
@@ -347,7 +347,9 @@ export async function statQiniuObjectInSpace(space: QiniuSpace, bucket: string, 
   if (bucket !== config.bucket) throw new Error("七牛空间与服务端配置不一致");
   const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
   const result = await bucketManager.stat(bucket, key);
-  if (result.resp.statusCode !== 200) throw new Error(`七牛对象核验失败：HTTP ${result.resp.statusCode}`);
+  if (result.resp.statusCode !== 200) {
+    throw Object.assign(new Error(`七牛对象核验失败：HTTP ${result.resp.statusCode}`), { statusCode: result.resp.statusCode });
+  }
   const fileSize = Number(result.data.fsize);
   const hash = String(result.data.hash ?? "").trim();
   const mimeType = String(result.data.mimeType ?? "").trim().toLowerCase();
@@ -365,6 +367,17 @@ export async function uploadQiniuBuffer(input: FixedQiniuUploadTokenInput & { da
   const result = await uploader.putStream(token.uploadToken, input.key, Readable.from(input.data), putExtra);
   if (result.resp.statusCode !== 200) throw new Error(`七牛上传失败：HTTP ${result.resp.statusCode}`);
   return statQiniuObjectInSpace(space, input.bucket, input.key);
+}
+
+export async function uploadQiniuMigrationFile(input: FixedQiniuUploadTokenInput, space: QiniuSpace, path: string) {
+  const token = createFixedQiniuUploadToken(input, space);
+  const config = new qiniu.conf.Config({ useHttpsDomain: true });
+  const result = input.fileSize >= 16 * 1024 * 1024
+    ? await new qiniu.resume_up.ResumeUploader(config).putFileV2(
+        token.uploadToken, input.key, path, Object.assign(new qiniu.resume_up.PutExtra(), { mimeType: input.mimeType }))
+    : await new qiniu.form_up.FormUploader(config).putFile(
+        token.uploadToken, input.key, path, new qiniu.form_up.PutExtra(undefined, undefined, input.mimeType));
+  if (result.resp.statusCode !== 200) throw new Error("七牛迁移写入失败");
 }
 
 export async function deleteAccountAvatarObject(key: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { Button, Drawer, Tag, Typography } from "antd";
 import type { FileRecordInfo } from "../../types/config";
 import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
+import FileImagePreview from "./FileImagePreview";
 
 const { Text } = Typography;
 
@@ -41,13 +42,14 @@ export default function FileRecordDetailModal({ file, onClose }: Props) {
       title={`文件详情 · ${file.fileName || file.id}`}
       width="min(440px, 92vw)"
       onClose={onClose}
-      destroyOnClose
+      destroyOnHidden
       extra={
         <Button size="small" onClick={onClose}>
           关闭
         </Button>
       }
     >
+      <FileImagePreview key={file.id} file={file} />
       <div className="pisa-drawer-list">
         <div className="pisa-drawer-row">
           <span className="pisa-drawer-key">记录 ID</span>

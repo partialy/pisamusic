@@ -1,253 +1,188 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/commentRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/comment_page_bg"
-    android:orientation="vertical">
+    android:background="@color/comment_page_bg">
 
-    <View
-        android:id="@+id/statusSpacer"
+    <!-- 底层（Backdrop 采样源）：淡蓝白顶底弥散渐变 + 全屏滚动评论列表 -->
+    <FrameLayout
+        android:id="@+id/backdropContainer"
         android:layout_width="match_parent"
-        android:layout_height="0dp" />
+        android:layout_height="match_parent"
+        android:background="@color/comment_page_bg">
 
-    <!-- 52dp 顶部导航栏：左返回 + 中间标题/滚出后淡显迷你歌曲条 -->
-    <LinearLayout
-        android:id="@+id/commentTopBar"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@color/comment_page_bg"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="12dp">
-
-        <ImageButton
-            android:id="@+id/backButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/feedback_back"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_back_24"
-            app:tint="@color/comment_text_primary" />
-
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="2dp"
-            android:layout_weight="1">
-
-            <TextView
-                android:id="@+id/headerTitleText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
-                android:text="@string/view_song_comments"
-                android:textColor="@color/comment_text_primary"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:id="@+id/headerMiniSongContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:alpha="0"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:translationY="6dp">
-
-                <com.google.android.material.imageview.ShapeableImageView
-                    android:id="@+id/miniSongCover"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:importantForAccessibility="no"
-                    android:scaleType="centerCrop"
-                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
-
-                <TextView
-                    android:id="@+id/miniSongTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="@color/comment_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </FrameLayout>
-    </LinearLayout>
-
-    <androidx.coordinatorlayout.widget.CoordinatorLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <com.google.android.material.appbar.AppBarLayout
-            android:id="@+id/commentAppBar"
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:id="@+id/topAmbientBackdrop"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/comment_page_bg"
-            android:elevation="0dp"
-            android:stateListAnimator="@null"
-            app:elevation="0dp"
-            app:liftOnScroll="false">
-
-            <!-- 歌曲头部卡片（随列表滚出） -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="12dp"
-                app:layout_scrollFlags="scroll">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_comment_song_card"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="10dp">
-
-                    <com.google.android.material.imageview.ShapeableImageView
-                        android:id="@+id/songCover"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:importantForAccessibility="no"
-                        android:scaleType="centerCrop"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_marginEnd="10dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/songName"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textColor="@color/comment_text_primary"
-                            android:textSize="14.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/songArtist"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textColor="@color/comment_text_secondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/songSourceTag"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_comment_source_kg"
-                        android:includeFontPadding="false"
-                        android:paddingHorizontal="7dp"
-                        android:paddingVertical="3dp"
-                        android:text="@string/song_comment_source_kg"
-                        android:textColor="@color/song_tag_kg_text"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </FrameLayout>
-
-            <!-- 吸顶评论计数与胶囊排序栏 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:background="@color/comment_page_bg"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="16dp">
-
-                <TextView
-                    android:id="@+id/commentCountLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/song_comment_count_pending"
-                    android:textColor="@color/comment_text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/commentCountNum"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:fontFeatureSettings="tnum"
-                    android:textColor="@color/comment_text_tertiary"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:id="@+id/sortTabsContainer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/sortRecommend"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp"
-                        android:text="@string/song_comment_recommend"
-                        android:textColor="@color/comment_text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/sortHot"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp"
-                        android:text="@string/song_comment_hot"
-                        android:textColor="@color/comment_text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/sortLatest"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp"
-                        android:text="@string/song_comment_latest"
-                        android:textColor="@color/comment_text_secondary"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/comment_border_hairline" />
-        </com.google.android.material.appbar.AppBarLayout>
+            android:layout_height="284dp" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/commentList"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:overScrollMode="ifContentScrolls"
-            app:layout_behavior="@string/appbar_scrolling_view_behavior" />
-    </androidx.coordinatorlayout.widget.CoordinatorLayout>
-</LinearLayout>
+            android:overScrollMode="ifContentScrolls" />
+    </FrameLayout>
+
+    <!-- 中层：范式一清透磨砂 + 底部 16dp 羽化渐隐层（顶栏与吸顶排序栏共享同一连续玻璃，零接缝） -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <!-- 顶层：透明吸顶评论计数与胶囊排序栏（无底部分割线，随占位槽上移至 topChrome 下缘自动融合） -->
+    <LinearLayout
+        android:id="@+id/stickySortBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:background="@android:color/transparent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <TextView
+            android:id="@+id/commentCountLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/song_comment_count_pending"
+            android:textColor="@color/comment_text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/commentCountNum"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/comment_text_tertiary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/sortTabsContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/sortRecommend"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="@string/song_comment_recommend"
+                android:textColor="@color/comment_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/sortHot"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="@string/song_comment_hot"
+                android:textColor="@color/comment_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/sortLatest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="@string/song_comment_latest"
+                android:textColor="@color/comment_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 顶层：状态栏占位 + 52dp 透明导航栏（左返回 + 中间标题/滚出后淡显迷你歌曲条） -->
+    <LinearLayout
+        android:id="@+id/commentTopChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:id="@+id/commentTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@android:color/transparent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="12dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/feedback_back"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_back_24"
+                app:tint="@color/comment_text_primary" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="2dp"
+                android:layout_weight="1">
+
+                <TextView
+                    android:id="@+id/headerTitleText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="@string/view_song_comments"
+                    android:textColor="@color/comment_text_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/headerMiniSongContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:translationY="6dp">
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/miniSongCover"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
+
+                    <TextView
+                        android:id="@+id/miniSongTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/comment_text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

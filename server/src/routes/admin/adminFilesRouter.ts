@@ -1,10 +1,13 @@
 import { Router } from "express";
-import { listFileRecords } from "../../db/configStore";
+import { listFileRecords, readFileRecordById } from "../../db/configStore";
 import type { FileRecordUsageType } from "../../db/files/fileRecordStore";
 import { deleteManagedFileRecord } from "../../services/fileManagementService";
+import { storageReadUrl } from "../../services/storage/objectStorage";
+import { adminFileMigrationsRouter } from "./adminFileMigrationsRouter";
 import { fail, ok } from "../../types/response";
 
 export const adminFilesRouter = Router();
+adminFilesRouter.use("/migrations", adminFileMigrationsRouter);
 
 const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "release-package",
@@ -51,6 +54,20 @@ adminFilesRouter.get("/", async (req, res) => {
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取文件记录失败";
     return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminFilesRouter.get("/:id/preview", async (req, res) => {
+  const file = await readFileRecordById(req.params.id);
+  if (!file || file.status !== "uploaded" || !/^image\/(?:avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)$/i.test(file.mimeType)) {
+    return res.status(404).json(fail("没有可预览的图片", 404));
+  }
+  try {
+    const url = await storageReadUrl(file, 60);
+    if (new URL(url).protocol !== "https:") throw new Error("预览需要 HTTPS");
+    return res.set("Cache-Control", "private, no-store").json(ok({ url }));
+  } catch {
+    return res.status(503).json(fail("图片存储暂不可用", 503));
   }
 });
 

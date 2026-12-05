@@ -135,7 +135,8 @@ class MusicController @Inject constructor(
     val playWhenReady: Boolean get() = engine.exoPlayer?.playWhenReady == true
     val playList: StateFlow<List<SongInfo>> get() = playlistManager.playList
     val currentIndex: StateFlow<Int> get() = playlistManager.currentIndex
-    val progress: StateFlow<Long> get() = engine.progress
+    /** 低频校准快照，绘制端可按当前单调时间读取连续进度。 */
+    val playbackClockSnapshot: StateFlow<PlaybackClockSnapshot> get() = engine.playbackClockSnapshot
     val currentPosition: StateFlow<Long> get() = engine.currentPosition
     val duration: StateFlow<Long> get() = engine.duration
     val playbackState: StateFlow<Int> get() = engine.playbackState
@@ -332,9 +333,7 @@ class MusicController @Inject constructor(
 
     // ==================== 进度 ====================
 
-    fun currentSmoothPositionMs(): Long = engine.currentSmoothPositionMs()
-
-    fun seekToProgress(progress: Int) = engine.seekToProgress(progress)
+    fun currentSmoothPositionMs(): Long = playbackClockSnapshot.value.positionAt()
 
     fun seekToPositionMs(positionMs: Long) = engine.seekToPositionMs(positionMs)
 

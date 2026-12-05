@@ -9,6 +9,7 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
@@ -28,13 +29,16 @@ import { useCloudMusicUploadQueue } from "../../state/CloudMusicUploadQueueConte
 import { useReleasePublishQueue } from "../../state/ReleasePublishQueueContext";
 import type { CloudMusicUploadTaskPhase } from "../../types/cloudMusic";
 import type { ReleasePublishTaskPhase } from "../../state/ReleasePublishQueueContext";
+import FileMigrationTasksPanel from "./FileMigrationTasksPanel";
 
 const { Text } = Typography;
 
 type TaskKindFilter = "all" | "cloud-upload" | "release-publish";
 type TaskStatusFilter = "all" | "active" | "completed" | "failed";
+type TaskCenterView = "session-queues" | "file-migration";
 
 type TaskCenterTabState = {
+  view?: TaskCenterView;
   kindFilter: TaskKindFilter;
   statusFilter: TaskStatusFilter;
 };
@@ -119,10 +123,11 @@ export default function TaskCenterPage() {
 
   const [kindFilter, setKindFilter] = useState<TaskKindFilter>(() => savedState?.kindFilter ?? "all");
   const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>(() => savedState?.statusFilter ?? "all");
+  const [view, setView] = useState<TaskCenterView>(() => savedState?.view ?? "session-queues");
 
   useEffect(() => {
-    setTabState<TaskCenterTabState>("tasks", { kindFilter, statusFilter });
-  }, [kindFilter, statusFilter, setTabState]);
+    setTabState<TaskCenterTabState>("tasks", { view, kindFilter, statusFilter });
+  }, [view, kindFilter, statusFilter, setTabState]);
 
   const unifiedRows = useMemo<UnifiedTaskRow[]>(() => {
     const mappedCloud: UnifiedTaskRow[] = cloudTasks.map((task) => ({
@@ -365,29 +370,8 @@ export default function TaskCenterPage() {
     },
   ];
 
-  return (
+  const sessionQueues = (
     <div className="pisa-page">
-      <header className="pisa-page-header">
-        <div>
-          <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">任务中心</h1>
-            <Tag color="blue" style={{ marginInlineEnd: 0 }}>后台队列</Tag>
-          </div>
-          <p className="pisa-page-desc">
-            集中监控网盘音乐上传与版本发布后台任务；切换页面或关闭弹窗后任务继续执行，右下角悬浮状态条同步保留
-          </p>
-        </div>
-
-        <div className="pisa-page-actions">
-          <Button icon={<CloudUploadOutlined />} onClick={openUploadWizard}>
-            批量上传网盘音乐
-          </Button>
-          <Button icon={<RocketOutlined />} onClick={() => navigate("/updates")}>
-            前往版本发布
-          </Button>
-        </div>
-      </header>
-
       <div className="pisa-kpi-row">
         <button
           type="button"
@@ -551,6 +535,33 @@ export default function TaskCenterPage() {
           />
         </div>
       </section>
+    </div>
+  );
+
+  return (
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">任务中心</h1>
+          </div>
+          <p className="pisa-page-desc">查看网盘上传、版本发布和文件迁移的后台任务</p>
+        </div>
+        <div className="pisa-page-actions">
+          {view === "file-migration" ? (
+            <Button onClick={() => navigate("/files")}>前往文件管理</Button>
+          ) : (
+            <>
+              <Button icon={<CloudUploadOutlined />} onClick={openUploadWizard}>批量上传网盘音乐</Button>
+              <Button icon={<RocketOutlined />} onClick={() => navigate("/updates")}>前往版本发布</Button>
+            </>
+          )}
+        </div>
+      </header>
+      <Tabs activeKey={view} onChange={key => setView(key === "file-migration" ? key : "session-queues")} destroyOnHidden items={[
+        { key: "session-queues", label: "上传与发布", children: sessionQueues },
+        { key: "file-migration", label: "文件迁移", children: <FileMigrationTasksPanel /> },
+      ]} />
     </div>
   );
 }

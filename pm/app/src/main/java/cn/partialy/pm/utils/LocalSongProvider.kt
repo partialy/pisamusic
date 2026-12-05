@@ -25,18 +25,23 @@ class LocalSongProvider @Inject constructor(
         return localSongStore.importSongs(uris)
     }
 
-    fun scanMediaStoreSongs(filterShortSongs: Boolean): List<LocalSongScanCandidate> {
-        return localSongStore.scanMediaStoreSongs(filterShortSongs)
+    suspend fun scanMediaStoreSongs(
+        filterShortSongs: Boolean, onProgress: (LocalMusicScanProgress) -> Unit,
+    ): List<LocalSongScanCandidate> {
+        return localSongStore.scanMediaStoreSongs(filterShortSongs, onProgress)
     }
 
-    fun scanDocumentTreeSongs(
+    suspend fun scanDocumentTreeSongs(
         treeUri: Uri,
         filterShortSongs: Boolean,
+        onProgress: (LocalMusicScanProgress) -> Unit,
     ): List<LocalSongScanCandidate> {
-        return localSongStore.scanDocumentTreeSongs(treeUri, filterShortSongs)
+        return localSongStore.scanDocumentTreeSongs(treeUri, filterShortSongs, onProgress)
     }
 
-    fun importScannedSongs(candidates: List<LocalSongScanCandidate>): LocalSongImportResult {
-        return localSongStore.importScannedSongs(candidates)
+    suspend fun importScannedSongs(
+        candidates: List<LocalSongScanCandidate>, selected: Set<String>,
+    ): LocalSongImportResult {
+        return localSongStore.importScannedSongs(candidates, selected)
     }
 }

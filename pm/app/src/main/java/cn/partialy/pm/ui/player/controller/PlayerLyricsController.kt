@@ -33,6 +33,7 @@ import cn.partialy.pm.ui.player.CompactLyricRules
 import cn.partialy.pm.ui.player.LyricRow
 import cn.partialy.pm.ui.player.LyricsAdapter
 import cn.partialy.pm.ui.player.PlayerPagesController
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroRules
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.utils.LyricDisplayPrefs
@@ -45,8 +46,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
-internal fun formatPlayerTime(milliseconds: Int): String {
-    val safe = milliseconds.coerceAtLeast(0)
+internal fun formatPlayerTime(milliseconds: Long): String {
+    val safe = milliseconds.coerceAtLeast(0L)
     val seconds = safe / 1000
     val minutes = seconds / 60
     val remainingSeconds = seconds % 60
@@ -424,7 +425,7 @@ internal class PlayerLyricsController(
         overlay.visibility = if (visible) View.VISIBLE else View.GONE
         if (visible && lyricCenterSeekIndex < rows.size) {
             pages.lyrics.lyricCenterSeekTimeText.text =
-                formatPlayerTime(rows[lyricCenterSeekIndex].startTime.toInt())
+                formatPlayerTime(rows[lyricCenterSeekIndex].startTime)
         }
         if (show && lyricScrollState == RecyclerView.SCROLL_STATE_IDLE && inBrowseWindow) {
             val delay = (3_000 - since).coerceAtLeast(0L)
@@ -443,7 +444,7 @@ internal class PlayerLyricsController(
             overlay.visibility = View.GONE
             return
         }
-        pages.lyrics.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime.toInt())
+        pages.lyrics.lyricCenterSeekTimeText.text = formatPlayerTime(rows[idx].startTime)
         overlay.visibility = View.VISIBLE
     }
 
@@ -550,6 +551,7 @@ internal class PlayerLyricsController(
             style = LyricDisplayPrefs.readStyle(activity),
             useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
+            particleDisperseEnabled = LyricDisplayPrefs.isCoverLyricParticleEnabled(activity),
         )
     }
 
@@ -571,6 +573,17 @@ internal class PlayerLyricsController(
             selectedEffect
         }
         val useWordTiming = LyricDisplayPrefs.isUseWordLyricEnabled(activity) && lyricContent.hasWordTiming
+        val song = musicController.currentSong.value
+        val durationMs = musicController.duration.value.takeIf { it > 0L }
+            ?: ((song?.duration ?: 0) * 1_000L)
+        val outroSpec = KaraokeOutroRules.build(
+            lines = lyricRows,
+            format = lyricContent.format,
+            songDurationMs = durationMs,
+            songName = song?.name,
+            songArtist = song?.artist,
+            enabled = LyricDisplayPrefs.isOutroEffectEnabled(activity),
+        )
         pages.lyrics.karaokeLyricsView.bind(
             lines = lyricRows,
             currentIndex = current.index,
@@ -581,6 +594,7 @@ internal class PlayerLyricsController(
             useWordTiming = useWordTiming,
             secondaryMode = LyricDisplayPrefs.getSecondaryLyricMode(activity),
             interludeFormat = lyricContent.format,
+            outroSpec = outroSpec,
         )
     }
 

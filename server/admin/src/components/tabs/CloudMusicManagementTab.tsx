@@ -37,11 +37,11 @@ import { ModalTitle } from "../ui/ModalTitle";
 import {
   cleanupCloudMusicTemp,
   deleteCloudMusic,
-  fetchCloudMusicPreviewUrl,
   fetchCloudMusicTempSummary,
   fetchCloudMusicTracks,
 } from "../../api/cloudMusic";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
+import { useCloudMusicPlayer } from "../../state/CloudMusicPlayerContext";
 import { useCloudMusicUploadQueue } from "../../state/CloudMusicUploadQueueContext";
 import type {
   CloudMusicListFilter,
@@ -51,6 +51,7 @@ import type {
   CloudMusicUploadState,
 } from "../../types/cloudMusic";
 import CloudMusicEditModal from "../modals/CloudMusicEditModal";
+import CloudMusicLyricsModal from "../modals/CloudMusicLyricsModal";
 import CloudMusicReviewModal from "../modals/CloudMusicReviewModal";
 
 const { Text } = Typography;
@@ -187,6 +188,7 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
 
   // Modals state
   const [editingTrack, setEditingTrack] = useState<CloudMusicTrack | null>(null);
+  const [lyricsTrackId, setLyricsTrackId] = useState<string | null>(null);
   const [reviewingTrack, setReviewingTrack] = useState<CloudMusicTrack | null>(
     null,
   );
@@ -198,14 +200,7 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
   const [cleaning, setCleaning] = useState(false);
   const [cleanupResultMsg, setCleanupResultMsg] = useState("");
 
-  // Audio preview player state
-  const [activePreviewUuid, setActivePreviewUuid] = useState<string | null>(
-    null,
-  );
-  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
-  const [loadingPreviewUuid, setLoadingPreviewUuid] = useState<string | null>(
-    null,
-  );
+  const { track: previewTrack, playing, loading: previewLoading, playTrack, stop } = useCloudMusicPlayer();
 
   const requestIdRef = useRef(0);
   // 仪表盘快捷入口覆盖旧筛选，消费参数后继续沿用工作区筛选、分页状态。
@@ -331,34 +326,10 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
     try {
       await deleteCloudMusic(track.uuid);
       void message.success(`已删除《${track.title || "未命名"}》`);
-      if (activePreviewUuid === track.uuid) {
-        setActivePreviewUuid(null);
-        setPreviewAudioUrl(null);
-      }
+      stop(track.uuid);
       triggerReload();
     } catch (err) {
       void message.error(err instanceof Error ? err.message : "删除失败");
-    }
-  };
-
-  const handlePlayPreview = async (track: CloudMusicTrack) => {
-    if (activePreviewUuid === track.uuid) {
-      setActivePreviewUuid(null);
-      setPreviewAudioUrl(null);
-      return;
-    }
-
-    setLoadingPreviewUuid(track.uuid);
-    try {
-      const urls = await fetchCloudMusicPreviewUrl(track.uuid);
-      setActivePreviewUuid(track.uuid);
-      setPreviewAudioUrl(urls.audioUrl);
-    } catch (err) {
-      void message.error(
-        err instanceof Error ? err.message : "获取试听地址失败",
-      );
-    } finally {
-      setLoadingPreviewUuid(null);
     }
   };
 
@@ -366,10 +337,6 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
     Boolean(appliedKeyword) ||
     statusFilter !== "all" ||
     uploadStateFilter !== "all";
-
-  const activePreviewTrack = tracks.find(
-    (item) => item.uuid === activePreviewUuid,
-  );
 
   const columns: ColumnsType<CloudMusicTrack> = [
     {
@@ -492,13 +459,12 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       align: "center",
       render: (_, record) =>
         record.lyrics ? (
-          <Tag
-            color="success"
-            className="pisa-mono"
-            style={{ marginInlineEnd: 0 }}
-          >
-            {record.lyrics.format.toUpperCase()}
-          </Tag>
+          <Tooltip title="预览歌词">
+            <Button type="text" size="small" aria-label={`预览 ${record.title || "未命名"} 的歌词`}
+              onClick={() => setLyricsTrackId(record.uuid)}>
+              <Tag color="success" className="pisa-mono" style={{ marginInlineEnd: 0 }}>{record.lyrics.format.toUpperCase()}</Tag>
+            </Button>
+          </Tooltip>
         ) : (
           <span className="text-xs pisa-text-tertiary">无</span>
         ),
@@ -529,21 +495,21 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
       width: 144,
       align: "right",
       render: (_, record) => {
-        const isPlaying = activePreviewUuid === record.uuid;
-        const isLoadingPreview = loadingPreviewUuid === record.uuid;
+        const isPlaying = previewTrack?.uuid === record.uuid && playing;
+        const isLoadingPreview = previewTrack?.uuid === record.uuid && previewLoading;
         return (
           <Space size={4}>
-            <Tooltip title={isPlaying ? "停止试听" : "试听音乐"}>
+            <Tooltip title={isPlaying ? "暂停试听" : "试听音乐"}>
               <Button
                 type="link"
                 size="small"
-                aria-label={isPlaying ? "停止试听" : "试听音乐"}
+                aria-label={isPlaying ? "暂停试听" : "试听音乐"}
                 icon={
                   isPlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />
                 }
                 disabled={record.uploadState !== "ready"}
                 loading={isLoadingPreview}
-                onClick={() => void handlePlayPreview(record)}
+                onClick={() => playTrack(record)}
               />
             </Tooltip>
 
@@ -771,38 +737,10 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
             }}
           />
 
-          {activePreviewUuid && previewAudioUrl ? (
-            <div
-              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5"
-              style={{
-                border: "1px solid var(--pisa-page-line)",
-                background: "var(--pisa-page-subtle)",
-              }}
-            >
-              <div className="flex flex-wrap items-center gap-3 min-w-0">
-                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                  正在试听
-                </Tag>
-                {activePreviewTrack ? (
-                  <span className="text-xs font-medium pisa-text-primary truncate max-w-[240px]">
-                    {activePreviewTrack.title} · {activePreviewTrack.artist}
-                  </span>
-                ) : null}
-                <audio controls src={previewAudioUrl} autoPlay className="h-8" />
-              </div>
-              <Button
-                size="small"
-                onClick={() => {
-                  setActivePreviewUuid(null);
-                  setPreviewAudioUrl(null);
-                }}
-              >
-                关闭试听
-              </Button>
-            </div>
-          ) : null}
         </div>
       </section>
+
+      {lyricsTrackId && <CloudMusicLyricsModal uuid={lyricsTrackId} onClose={() => setLyricsTrackId(null)} />}
 
       {editingTrack ? (
         <CloudMusicEditModal

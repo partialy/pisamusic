@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 「所有分类」页面视觉 Token（浅色，对齐 UI_DESIGN_SPEC.md & Widget.Pm.GradientPlayAction） -->
+    <color name="playlist_cat_page_bg">#FBFBFD</color>
+    <color name="playlist_cat_surface_muted">#F2F4F8</color>
+    <color name="playlist_cat_hairline">#0F0F172A</color>
+    <color name="playlist_cat_text_primary">#14171F</color>
+    <color name="playlist_cat_text_secondary">#646C7A</color>
+    <color name="playlist_cat_text_tertiary">#959DAA</color>
+    <color name="playlist_cat_brand">#0077FF</color>
+    <color name="playlist_cat_brand_soft">#1A0077FF</color>
+    <color name="playlist_cat_ripple">#140F172A</color>
+
+    <!-- 吸顶分组锚点胶囊 -->
+    <color name="playlist_cat_anchor_active_bg">#14171F</color>
+    <color name="playlist_cat_anchor_active_text">#FBFBFD</color>
+    <color name="playlist_cat_anchor_inactive_bg">#E6F2F4F8</color>
+    <color name="playlist_cat_anchor_inactive_text">#646C7A</color>
+
+    <!-- 5 大语义色圆点 -->
+    <color name="playlist_cat_dot_sky">#38BDF8</color>
+    <color name="playlist_cat_dot_violet">#8B5CF6</color>
+    <color name="playlist_cat_dot_emerald">#10B981</color>
+    <color name="playlist_cat_dot_rose">#F43F5E</color>
+    <color name="playlist_cat_dot_amber">#F59E0B</color>
+
+    <!-- 5 大语义色 999dp 全圆角胶囊：左浅彩 → 右极浅近白渐变（对齐 GradientPlayAction #E0F0FF → #F9FCFF） -->
+    <color name="playlist_cat_pill_sky_start">#E0F0FF</color>
+    <color name="playlist_cat_pill_sky_end">#F9FCFF</color>
+    <color name="playlist_cat_pill_sky_stroke">#210EA5E9</color>
+
+    <color name="playlist_cat_pill_violet_start">#EDE6FF</color>
+    <color name="playlist_cat_pill_violet_end">#FBF9FF</color>
+    <color name="playlist_cat_pill_violet_stroke">#218B5CF6</color>
+
+    <color name="playlist_cat_pill_emerald_start">#DCFCEB</color>
+    <color name="playlist_cat_pill_emerald_end">#F8FEFB</color>
+    <color name="playlist_cat_pill_emerald_stroke">#2110B981</color>
+
+    <color name="playlist_cat_pill_rose_start">#FFE7EE</color>
+    <color name="playlist_cat_pill_rose_end">#FFFAFC</color>
+    <color name="playlist_cat_pill_rose_stroke">#21F43F5E</color>
+
+    <color name="playlist_cat_pill_amber_start">#FFF0D1</color>
+    <color name="playlist_cat_pill_amber_end">#FFFDF8</color>
+    <color name="playlist_cat_pill_amber_stroke">#24F59E0B</color>
+</resources>

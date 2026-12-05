@@ -1,79 +1,237 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/home_page_bg">
+    android:background="@color/playlist_cat_page_bg"
+    android:fitsSystemWindows="false">
 
-    <View
-        android:id="@+id/statusBarSpacer"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="@color/home_header_bg"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+    <!-- 底层淡蓝白通透氛围渐变（290dp，header 始终透明融于此处，不磨砂不变色） -->
+    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+        android:id="@+id/topAmbientBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="290dp" />
 
+    <!-- 范式二上下分栏：上方固定透明顶栏 + 动画下拉搜索 + 分组锚点条；下方独立滚动 + 顶部边缘羽化 -->
     <LinearLayout
-        android:id="@+id/headerBar"
-        android:layout_width="0dp"
-        android:layout_height="@dimen/home_header_bar_height"
-        android:background="@color/home_header_bg"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="0dp"
-        android:paddingEnd="8dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/statusBarSpacer">
-
-        <ImageButton
-            android:id="@+id/backButton"
-            style="@style/Widget.Pm.PageLeadingAction"
-            android:contentDescription="@string/cd_back"
-            android:src="@drawable/ic_back_24"
-            app:tint="@color/home_tab_unselected" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="@string/home_playlist_all_categories"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/categoryScrollView"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingStart="@dimen/pm_page_content_start"
-        android:paddingTop="8dp"
-        android:paddingEnd="@dimen/pm_page_content_start"
-        android:paddingBottom="20dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/headerBar">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
         <LinearLayout
-            android:id="@+id/categorySectionContainer"
+            android:id="@+id/topChrome"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </androidx.core.widget.NestedScrollView>
+            android:background="@android:color/transparent"
+            android:orientation="vertical">
 
-    <ProgressBar
-        android:id="@+id/progressBar"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@id/categoryScrollView"
-        app:layout_constraintEnd_toEndOf="@id/categoryScrollView"
-        app:layout_constraintStart_toStartOf="@id/categoryScrollView"
-        app:layout_constraintTop_toTopOf="@id/categoryScrollView" />
+            <View
+                android:id="@+id/statusBarSpacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+            <LinearLayout
+                android:id="@+id/headerBar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:background="@android:color/transparent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="0dp"
+                android:paddingEnd="10dp">
+
+                <ImageButton
+                    android:id="@+id/backButton"
+                    style="@style/Widget.Pm.PageLeadingAction"
+                    android:contentDescription="@string/cd_back"
+                    android:src="@drawable/ic_back_24"
+                    app:tint="@color/playlist_cat_text_primary" />
+
+                <TextView
+                    android:id="@+id/headerTitleTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
+                    android:text="@string/home_playlist_all_categories"
+                    android:textColor="@color/playlist_cat_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/totalCountBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="7dp"
+                    android:background="@drawable/bg_playlist_cat_count_badge"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:paddingHorizontal="7dp"
+                    android:paddingVertical="3dp"
+                    android:textColor="@color/playlist_cat_brand"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:text="48 项"
+                    tools:visibility="visible" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/toggleSearchButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/playlist_categories_search_cd"
+                    android:padding="10dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@color/playlist_cat_text_primary" />
+            </LinearLayout>
+
+            <!-- 动画下拉 / 收回分类搜索区 -->
+            <FrameLayout
+                android:id="@+id/searchDrawerContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:clipChildren="true"
+                android:clipToPadding="true"
+                android:paddingHorizontal="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/searchBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_playlist_cat_search_box"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="6dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_search_24"
+                        app:tint="@color/playlist_cat_text_tertiary" />
+
+                    <EditText
+                        android:id="@+id/categorySearchInput"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="@string/playlist_categories_search_hint"
+                        android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="4dp"
+                        android:textColor="@color/playlist_cat_text_primary"
+                        android:textColorHint="@color/playlist_cat_text_tertiary"
+                        android:textSize="13.5sp" />
+
+                    <ImageButton
+                        android:id="@+id/clearSearchButton"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/search_clear_input_cd"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close_24dp"
+                        android:visibility="gone"
+                        app:tint="@color/playlist_cat_text_tertiary" />
+
+                    <TextView
+                        android:id="@+id/collapseSearchButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/playlist_categories_search_collapse"
+                        android:textColor="@color/playlist_cat_brand"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 吸顶分组锚点条（滚动双向联动） -->
+            <HorizontalScrollView
+                android:id="@+id/anchorScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingStart="16dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="10dp"
+                android:scrollbars="none"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:id="@+id/anchorContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <!-- 下方独立分类滚动区（范式二：滚离顶部 > 4dp 开启边缘羽化，联动外观设置羽化开关与羽化程度） -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView
+                android:id="@+id/categoryScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:overScrollMode="ifContentScrolls"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="28dp">
+
+                <LinearLayout
+                    android:id="@+id/categorySectionContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView>
+
+            <TextView
+                android:id="@+id/emptyStateTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:textColor="@color/playlist_cat_text_tertiary"
+                android:textSize="13.5sp"
+                android:visibility="gone"
+                tools:text="没有找到包含「粤语」的分类" />
+
+            <ProgressBar
+                android:id="@+id/progressBar"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_gravity="center"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+</FrameLayout>

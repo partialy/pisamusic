@@ -43,11 +43,12 @@ class LyricRepository @Inject constructor(
 
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
         mediaIndexDb.getLocalLyricMatch(song)?.let { validMatch(it.raw) }?.let { return it }
-        readIndexedWordLyrics(song)?.let { return it }
+        val knownParent = LocalLyricFileAccess.hasKnownParent(context, song.id)
+        if (!knownParent) readIndexedWordLyrics(song)?.let { return it }
         readSiblingWordLyrics(song)?.let { return it }
         readEmbeddedLyrics(song)?.let { return it }
         readSiblingLyrics(song)?.let { return it }
-        readIndexedLyrics(song)?.let { return it }
+        readIndexedLyrics(song, allowSiblingCache = !knownParent)?.let { return it }
         readLegacyLocalCache(song)?.let { return it }
         return LyricContent.noLyrics()
     }
@@ -102,8 +103,9 @@ class LyricRepository @Inject constructor(
         return null
     }
 
-    private fun readIndexedLyrics(song: SongInfo): LyricContent? {
+    private fun readIndexedLyrics(song: SongInfo, allowSiblingCache: Boolean = true): LyricContent? {
         val entry = mediaIndexDb.getLyricIndex(song) ?: return null
+        if (!allowSiblingCache && entry.source.startsWith("sibling_")) return null
         val content = parseCachedLyrics(song, entry.lyric, entry.source)
         return content.takeIf { it.hasLyrics }
     }

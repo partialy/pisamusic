@@ -6,7 +6,7 @@ export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarBadgeMode = "off" | "always" | "scheduled";
 export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
 export type SidebarGridPosition = "top" | "bottom";
-export type SidebarGridColumns = 3 | 4;
+export type SidebarGridColumns = 4;
 export type SidebarSectionKind = "list" | "grid";
 export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
 

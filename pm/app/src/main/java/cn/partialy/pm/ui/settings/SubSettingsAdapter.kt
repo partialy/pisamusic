@@ -10,13 +10,18 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSubSettingsOptionBinding
 import cn.partialy.pm.databinding.ItemSubSettingsSectionBinding
+import cn.partialy.pm.databinding.ItemSubSettingsStepperBinding
 import cn.partialy.pm.databinding.ItemSubSettingsSwitchBinding
+import cn.partialy.pm.ui.player.LyricSettingsStepper
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 
 class SubSettingsAdapter(
     private val onItemClick: (SubSettingsItem) -> Unit,
     private val onSwitchChanged: (SubSettingsItem.Switch, Boolean) -> Unit,
+    private val onStepperChanged: (SubSettingsItem.Stepper, Int) -> Unit = { _, _ -> },
 ) : ListAdapter<SubSettingsSection, SubSettingsAdapter.SectionViewHolder>(DIFF_CALLBACK) {
+
+    private val attachedSteppers = linkedSetOf<LyricSettingsStepper>()
 
     init {
         setHasStableIds(true)
@@ -37,11 +42,41 @@ class SubSettingsAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onViewRecycled(holder: SectionViewHolder) {
+        holder.releaseSteppers()
+        super.onViewRecycled(holder)
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        stopAllSteppers()
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    fun commitAllSteppers() {
+        attachedSteppers.toList().forEach { it.commit() }
+    }
+
+    fun stopAllSteppers() {
+        attachedSteppers.toList().forEach { it.stop() }
+        attachedSteppers.clear()
+    }
+
     inner class SectionViewHolder(
         private val binding: ItemSubSettingsSectionBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private val holderSteppers = mutableListOf<LyricSettingsStepper>()
+
+        fun releaseSteppers() {
+            holderSteppers.forEach {
+                it.stop()
+                attachedSteppers.remove(it)
+            }
+            holderSteppers.clear()
+        }
+
         fun bind(section: SubSettingsSection) {
+            releaseSteppers()
             binding.sectionTitle.apply {
                 text = section.title
                 visibility = if (section.title.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -58,6 +93,7 @@ class SubSettingsAdapter(
             is SubSettingsItem.Navigation -> createTextRow(parent, item, item.value, showChevron = true, clickable = true)
             is SubSettingsItem.Info -> createTextRow(parent, item, item.value, showChevron = false, clickable = false)
             is SubSettingsItem.Switch -> createSwitchView(parent, item)
+            is SubSettingsItem.Stepper -> createStepperView(parent, item)
         }
 
         private fun createTextRow(
@@ -118,6 +154,33 @@ class SubSettingsAdapter(
                     onSwitchChanged(item, checked)
                 }
             }
+            return row.root
+        }
+
+        private fun createStepperView(parent: ViewGroup, item: SubSettingsItem.Stepper): View {
+            val row = ItemSubSettingsStepperBinding.inflate(
+                LayoutInflater.from(parent.context),
+                parent,
+                false,
+            )
+            row.titleTextView.text = item.title
+            bindOptionalText(row.summaryTextView, item.summary)
+            bindOptionalText(row.unitTextView, item.unitLabel)
+            row.stepperInput.contentDescription = item.inputContentDescription ?: item.title
+            row.root.isEnabled = item.enabled
+            row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
+
+            val stepper = LyricSettingsStepper(
+                input = row.stepperInput,
+                minus = row.stepperMinus,
+                plus = row.stepperPlus,
+                range = item.range,
+                initialValue = item.value,
+                onApply = { applied -> onStepperChanged(item, applied) },
+            )
+            stepper.setEnabled(item.enabled)
+            holderSteppers.add(stepper)
+            attachedSteppers.add(stepper)
             return row.root
         }
 

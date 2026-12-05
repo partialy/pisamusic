@@ -17,6 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 import { runPostSchemaMigrations, runPreSchemaMigrations } from "./schema/sqlite/legacyMigrations";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SQLITE_STORAGE_UPLOAD_SQL } from "./schema/storageUploadSchema";
+import { SQLITE_FILE_MIGRATION_SQL } from "./schema/fileMigrations";
 import { type DbClient, type DbTransaction } from "./core/types";
 import { createDatabase, readDatabaseConfig } from "./core/createDatabase";
 import { SqliteClient } from "./core/sqliteClient";
@@ -750,7 +751,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";";
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

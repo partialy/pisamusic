@@ -3,7 +3,6 @@ package cn.partialy.pm.ui.player.controller
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
-import android.widget.SeekBar
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -69,7 +68,9 @@ internal class PlayerControlsController(
     private val onRemoveLocalLyricMatch: (SongInfo) -> Unit,
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
-    private var pendingSeekProgress: Int? = null
+    private val progressController = PlayerProgressController(
+        binding, musicController.playbackClockSnapshot, listenTogetherManager::requestSeek,
+    )
     private var playerActionsDialog: BottomSheetDialog? = null
 
     @OptIn(UnstableApi::class)
@@ -86,23 +87,7 @@ internal class PlayerControlsController(
         binding.listenTogetherButton.setOnClickListener { onOpenListenTogether() }
         binding.playerActionsButton.setOnClickListener { openPlayerActions() }
 
-        binding.progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    pendingSeekProgress = progress
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                val progress = pendingSeekProgress ?: seekBar?.progress ?: return
-                pendingSeekProgress = null
-                val duration = musicController.duration.value
-                val target = if (duration > 0L) (progress.toLong() * duration) / 100L else 0L
-                listenTogetherManager.requestSeek(target)
-            }
-        })
+        progressController.setup()
 
         binding.playPauseButton.setOnClickListener {
             listenTogetherManager.requestTogglePlayPause()
@@ -168,17 +153,9 @@ internal class PlayerControlsController(
         }
     }
 
-    fun updateProgress(progress: Int) {
-        binding.progressBar.progress = progress
-    }
+    fun setProgressActive(active: Boolean) = progressController.setActive(active)
 
-    fun updateCurrentTime(milliseconds: Int) {
-        binding.currentTimeTextView.text = formatPlayerTime(milliseconds)
-    }
-
-    fun updateDuration(milliseconds: Int) {
-        binding.totalTimeTextView.text = formatPlayerTime(milliseconds)
-    }
+    fun renderProgress() = progressController.render()
 
     fun onSongChanged(song: SongInfo?) {
         binding.loveButton.visibility =
@@ -200,6 +177,7 @@ internal class PlayerControlsController(
     }
 
     fun release() {
+        progressController.release()
         dismissDialogs()
         if (::playbackButtonStateRenderer.isInitialized) {
             playbackButtonStateRenderer.release()

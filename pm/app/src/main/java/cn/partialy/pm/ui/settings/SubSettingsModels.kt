@@ -47,4 +47,15 @@ sealed interface SubSettingsItem {
         override val enabled: Boolean = true,
         val systemManaged: Boolean = false,
     ) : SubSettingsItem
+
+    data class Stepper(
+        override val id: String,
+        override val title: CharSequence,
+        val value: Int,
+        val range: IntRange,
+        val unitLabel: CharSequence? = null,
+        val inputContentDescription: CharSequence? = null,
+        override val summary: CharSequence? = null,
+        override val enabled: Boolean = true,
+    ) : SubSettingsItem
 }

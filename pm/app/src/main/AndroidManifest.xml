@@ -132,6 +132,13 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
+            android:name=".activity.AppearanceSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_appearance_title"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.DataSettingsActivity"
             android:exported="false"
             android:label="数据管理"
@@ -370,7 +377,8 @@
 
         <activity
             android:name=".activity.LocalMusicActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.DownloadManagementActivity"
@@ -387,7 +395,8 @@
         <activity
             android:name=".activity.LocalMusicScanActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.PlaylistImportActivity"

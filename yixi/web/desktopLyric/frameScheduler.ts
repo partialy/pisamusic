@@ -19,6 +19,8 @@ export function computeStaticIdleWakeDelayMs(params: {
   hasLines: boolean;
   inLineTransition: boolean;
   cameraSettled: boolean;
+  hasActiveInterlude?: boolean;
+  hasActiveOutro?: boolean;
   currentPosMs: number;
   activeStartMs: number;
   activeEndMs: number;
@@ -32,7 +34,12 @@ export function computeStaticIdleWakeDelayMs(params: {
     return 0;
   }
 
-  if (params.inLineTransition || !params.cameraSettled) {
+  if (
+    params.inLineTransition ||
+    !params.cameraSettled ||
+    params.hasActiveInterlude ||
+    params.hasActiveOutro
+  ) {
     return null;
   }
 

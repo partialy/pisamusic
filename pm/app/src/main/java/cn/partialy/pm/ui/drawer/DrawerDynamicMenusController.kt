@@ -12,19 +12,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.action.PmActionDispatcher
-import cn.partialy.pm.action.PmActionProtocol
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.databinding.ItemDrawerDynamicRowBinding
 import cn.partialy.pm.databinding.ItemDrawerGridEntryBinding
 import cn.partialy.pm.databinding.MainDrawerContentBinding
+import cn.partialy.pm.model.SIDEBAR_GRID_COLUMNS
 import cn.partialy.pm.model.SidebarBuiltinItemDto
 import cn.partialy.pm.model.SidebarMenuItemDto
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * 渲染侧栏内置固定项、多区块动态横栏及宫格入口，并处理网页与 App 原生页面跳转。
@@ -33,11 +29,10 @@ class DrawerDynamicMenusController(
     private val activity: FragmentActivity,
     private val binding: MainDrawerContentBinding,
     private val repository: SidebarMenuRepository,
-    private val closeDrawer: () -> Unit,
+    private val closeDrawerImmediately: () -> Unit,
     private val openScan: () -> Unit,
     private val openDiscover: () -> Unit,
 ) {
-    private var clickJob: Job? = null
     private var destroyed = false
 
     fun render(state: SidebarMenuUiState) {
@@ -147,25 +142,20 @@ class DrawerDynamicMenusController(
     }
 
     private fun renderGridSection(state: SidebarMenuUiState) {
-        val topCard = binding.drawerGridTopCard
         val topContainer = binding.drawerGridTopContainer
-        val bottomCard = binding.drawerGridBottomCard
         val bottomContainer = binding.drawerGridBottomContainer
 
         topContainer.removeAllViews()
         bottomContainer.removeAllViews()
-        topCard.isVisible = false
-        bottomCard.isVisible = false
+        topContainer.isVisible = false
+        bottomContainer.isVisible = false
 
         if (!state.hasGridItems) return
 
-        val isBottom = state.gridSection.position == "bottom"
-        val targetCard = if (isBottom) bottomCard else topCard
-        val targetContainer = if (isBottom) bottomContainer else topContainer
-        targetCard.isVisible = true
+        val targetContainer = if (state.gridSection.position == "bottom") bottomContainer else topContainer
+        targetContainer.isVisible = true
 
-        val columns = state.gridSection.columns
-        state.gridSection.items.chunked(columns).forEach { rowItems ->
+        state.gridSection.items.chunked(SIDEBAR_GRID_COLUMNS).forEach { rowItems ->
             val rowLayout = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -181,7 +171,7 @@ class DrawerDynamicMenusController(
                 cell.root.setOnClickListener { onItemClick(item) }
                 rowLayout.addView(cell.root)
             }
-            repeat(columns - rowItems.size) {
+            repeat(SIDEBAR_GRID_COLUMNS - rowItems.size) {
                 val spacer = Space(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 }
@@ -192,22 +182,14 @@ class DrawerDynamicMenusController(
     }
 
     private fun onItemClick(item: SidebarMenuItemDto) {
-        if (destroyed || clickJob?.isActive == true) return
-        repository.markItemClicked(item)
-        if (runCatching { PmActionProtocol.parse(item.action?.select("android") ?: "").operation == ACTION_SCAN }.getOrDefault(false)) {
-            executeAction(item)
+        if (destroyed || activity.isFinishing || activity.isDestroyed ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
             return
         }
-        clickJob = activity.lifecycleScope.launch {
-            closeDrawer()
-            delay(DRAWER_CLOSE_DURATION_MS)
-            if (destroyed || activity.isFinishing || activity.isDestroyed ||
-                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            ) {
-                return@launch
-            }
-            executeAction(item)
-        }
+        closeDrawerImmediately()
+        repository.markItemClicked(item)
+        executeAction(item)
     }
 
     private fun executeAction(item: SidebarMenuItemDto) {
@@ -220,8 +202,6 @@ class DrawerDynamicMenusController(
 
     fun destroy() {
         destroyed = true
-        clickJob?.cancel()
-        clickJob = null
         binding.drawerDynamicListSectionContainer.removeAllViews()
         binding.drawerGridTopContainer.removeAllViews()
         binding.drawerGridBottomContainer.removeAllViews()
@@ -238,9 +218,4 @@ class DrawerDynamicMenusController(
     }
 
     private fun dp(value: Int): Int = (activity.resources.displayMetrics.density * value).toInt()
-
-    private companion object {
-        const val DRAWER_CLOSE_DURATION_MS = 220L
-        const val ACTION_SCAN = "scan"
-    }
 }

@@ -80,7 +80,7 @@ function normalizeConfig(config: SidebarMenuConfig): SidebarMenuConfig {
     gridSection: {
       enabled: config.gridSection?.enabled ?? false,
       position: config.gridSection?.position ?? "top",
-      columns: config.gridSection?.columns === 4 ? 4 : 3,
+      columns: 4,
       items: (config.gridSection?.items ?? []).map(normalizeItemBadgeRule),
     },
     updatedAt: config.updatedAt ?? 0,
@@ -499,22 +499,7 @@ function SidebarMenuEditor({ config, setConfig }: {
                                 }));
                               }}
                             />
-                            <span className="ml-2 text-sm font-medium">布局</span>
-                            <Radio.Group
-                              aria-label="宫格布局"
-                              optionType="button"
-                              value={config.gridSection.columns}
-                              onChange={(e) => {
-                                const columns = e.target.value === 4 ? 4 : 3;
-                                setConfig((prev) => ({
-                                  ...prev,
-                                  gridSection: { ...prev.gridSection, columns },
-                                }));
-                              }}
-                            >
-                              <Radio.Button value={3}>三宫格</Radio.Button>
-                              <Radio.Button value={4}>四宫格</Radio.Button>
-                            </Radio.Group>
+                            <span className="ml-2 text-sm font-medium">每行 4 列</span>
                             <span className="ml-2 text-sm font-medium">手机侧栏位置</span>
                             <Radio.Group
                               optionType="button"

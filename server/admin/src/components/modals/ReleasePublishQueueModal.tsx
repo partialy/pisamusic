@@ -100,7 +100,7 @@ export default function ReleasePublishQueueModal() {
       ]}
       width={MODAL_WIDTH.lg}
       centered
-      destroyOnClose
+      destroyOnHidden
       title={
         <ModalTitle
           icon={<CloudUploadOutlined className="text-blue-500" />}

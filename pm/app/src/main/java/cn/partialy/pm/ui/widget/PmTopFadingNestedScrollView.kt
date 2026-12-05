@@ -1,0 +1,63 @@
+package cn.partialy.pm.ui.widget
+
+import android.content.Context
+import android.util.AttributeSet
+import androidx.core.widget.NestedScrollView
+import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
+import cn.partialy.pm.utils.SettingsPrefs
+import kotlin.math.roundToInt
+
+/**
+ * PM 范式二通用独立滚动 NestedScrollView（对齐 UI_DESIGN_SPEC.md §3.2 & §5.1 / §5.3）。
+ *
+ * - 顶栏固定透明不变色、不触发磨砂（外观设置中的「磨砂玻璃」对此类页面不生效）。
+ * - 内容位于顶端（<= 4dp）时零羽化、零分割线，融于淡蓝白背景；
+ * - 滚离顶端（> 4dp）时按「外观设置 → 边缘羽化 / 羽化程度（10–40dp）」在顶部呈现平滑渐隐，
+ *   底缘始终不淡出。
+ */
+class PmTopFadingNestedScrollView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : NestedScrollView(context, attrs, defStyleAttr) {
+
+    private var edgeFeatherEnabled: Boolean = true
+    private var featherHeightDp: Int = SettingsPrefs.DEFAULT_HEADER_FEATHER_DP
+
+    init {
+        setWillNotDraw(false)
+        if (!isInEditMode) {
+            applyAppearanceFromPrefs()
+        } else {
+            applyFeatherMetrics()
+        }
+    }
+
+    /** 从「外观设置」热同步边缘羽化开关与 10–40dp 羽化程度（不读取磨砂开关）。 */
+    fun applyAppearanceFromPrefs() {
+        edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(context)
+        featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
+        applyFeatherMetrics()
+    }
+
+    private fun applyFeatherMetrics() {
+        isVerticalFadingEdgeEnabled = edgeFeatherEnabled
+        val lengthPx = if (edgeFeatherEnabled) {
+            (featherHeightDp * resources.displayMetrics.density).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+        setFadingEdgeLength(lengthPx)
+        invalidate()
+    }
+
+    override fun getTopFadingEdgeStrength(): Float {
+        if (!edgeFeatherEnabled) return 0f
+        return SearchHeaderScrollPolicy.resolveParadigmTwoTopFeatherStrength(
+            scrollYPx = scrollY.toFloat(),
+            density = resources.displayMetrics.density,
+        )
+    }
+
+    override fun getBottomFadingEdgeStrength(): Float = 0f
+}

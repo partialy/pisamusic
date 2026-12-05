@@ -4,6 +4,7 @@ import cn.partialy.pm.action.PmActionProtocol
 
 import android.content.Context
 import cn.partialy.pm.model.SidebarBuiltinItemDto
+import cn.partialy.pm.model.SIDEBAR_GRID_COLUMNS
 import cn.partialy.pm.model.SidebarGridSectionDto
 import cn.partialy.pm.model.SidebarListSectionDto
 import cn.partialy.pm.model.SidebarMenuConfigDto
@@ -308,7 +309,7 @@ class SidebarMenuRepository(
             gridSection = raw.gridSection.copy(
                 enabled = raw.gridSection.enabled && gridItems.isNotEmpty(),
                 position = if (raw.gridSection.position == "bottom") "bottom" else "top",
-                columns = if (raw.gridSection.columns == 4) 4 else 3,
+                columns = SIDEBAR_GRID_COLUMNS,
                 items = gridItems,
             ),
             updatedAt = raw.updatedAt,

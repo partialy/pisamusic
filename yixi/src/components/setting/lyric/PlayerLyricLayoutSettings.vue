@@ -4,6 +4,10 @@
       <n-switch :value="setting.useKRC" aria-label="逐字歌词"
         @update:value="value => lyric.updateSetting({ useKRC: value })" />
     </LyricSettingRow>
+    <LyricSettingRow v-if="setting.style !== 'amlyric'" title="歌词收尾特效" description="播完最后一句且剩余超过 5 秒时，追加「歌名 - 歌手」并化为像素粒子吹散（仅自研歌词与桌面歌词）。">
+      <n-switch :value="setting.outroEffect !== false" aria-label="歌词收尾特效"
+        @update:value="value => lyric.updateSetting({ outroEffect: value })" />
+    </LyricSettingRow>
     <LyricSettingRow title="副歌词显示" description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。">
       <n-select :value="setting.secondaryLyricMode" :options="secondaryLyricOptions" aria-label="副歌词显示"
         @update:value="value => lyric.updateSetting({ secondaryLyricMode: value })" />

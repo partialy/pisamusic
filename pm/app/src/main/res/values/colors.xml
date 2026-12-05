@@ -41,6 +41,8 @@
     <color name="settings_row_value_faded_primary">#990077FF</color>
     <color name="text_secondary">#333</color>
 
+    <color name="pm_play_action_gradient_start">#E0F0FF</color>
+    <color name="pm_play_action_gradient_end">#F9FCFF</color>
     <color name="home_page_bg">#FEFEFE</color>
     <color name="home_header_bg">#FEFEFE</color>
     <color name="home_mini_player_bg">#FFFFFFFF</color>
@@ -319,9 +321,15 @@
     <color name="lyric_match_lyric_line_text">#FF2C323B</color>
     <color name="lyric_match_dot_inactive">#3D757E8A</color>
 
-    <!-- 歌曲评论区（对齐 comment-refactor.html 浅色体系） -->
-    <color name="comment_page_bg">#FEFEFE</color>
-    <color name="comment_surface_card">#F6F7F9</color>
+    <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
+    <color name="pm_glass_surface">#BFFFFFFF</color>
+    <color name="pm_glass_fallback_surface">#FBFBFD</color>
+
+    <!-- 歌曲评论区（对齐 UI_DESIGN_SPEC.md 浅色中性画布与淡蓝白顶底） -->
+    <color name="comment_page_bg">#FBFBFD</color>
+    <color name="comment_song_card_bg">#DBFFFFFF</color>
+    <color name="comment_song_card_stroke">#120F172A</color>
+    <color name="comment_surface_card">#CCF6F7F9</color>
     <color name="comment_surface_voice">#F2F4F7</color>
     <color name="comment_surface_voice_active">#EAF3FF</color>
     <color name="comment_surface_transcript">#F8F9FB</color>
@@ -344,4 +352,43 @@
     <color name="pm_anchored_menu_stroke">#14000000</color>
     <color name="pm_anchored_menu_selected_bg">#1A2196F3</color>
     <color name="pm_anchored_menu_dot_inactive">#33000000</color>
+
+    <!-- 搜索页面（对齐 UI_DESIGN_SPEC.md 淡蓝白顶底与单层多彩体系 · 浅色） -->
+    <color name="search_page_bg">#FBFBFD</color>
+    <color name="search_surface_muted">#F2F4F8</color>
+    <color name="search_hairline">#0F0F172A</color>
+    <color name="search_text_primary">#14171F</color>
+    <color name="search_text_secondary">#646C7A</color>
+    <color name="search_text_tertiary">#959DAA</color>
+    <color name="search_brand">#0077FF</color>
+    <color name="search_brand_soft">#1A0077FF</color>
+    <color name="search_field_bg">#DBFFFFFF</color>
+    <color name="search_field_stroke">#140F172A</color>
+    <color name="search_field_bg_scrolled">#B8FFFFFF</color>
+    <color name="search_field_stroke_scrolled">#120F172A</color>
+    <color name="search_card_ripple">#140F172A</color>
+    <color name="search_rank_top1">#F43F5E</color>
+    <color name="search_rank_top2">#F59E0B</color>
+    <color name="search_rank_top3">#0EA5E9</color>
+    <!-- 猜你喜欢 4 色 + 2 灰单层左浅右极浅渐变（浅色） -->
+    <color name="search_guess_rose_start">#FFE5EC</color>
+    <color name="search_guess_rose_center">#FFF3F6</color>
+    <color name="search_guess_rose_end">#FFFCFD</color>
+    <color name="search_guess_rose_stroke">#24F43F5E</color>
+    <color name="search_guess_sky_start">#DDF0FF</color>
+    <color name="search_guess_sky_center">#F0F8FF</color>
+    <color name="search_guess_sky_end">#FCFDFE</color>
+    <color name="search_guess_sky_stroke">#290EA5E9</color>
+    <color name="search_guess_violet_start">#EAE3FF</color>
+    <color name="search_guess_violet_center">#F5F2FF</color>
+    <color name="search_guess_violet_end">#FDFCFF</color>
+    <color name="search_guess_violet_stroke">#298B5CF6</color>
+    <color name="search_guess_emerald_start">#D9F9E8</color>
+    <color name="search_guess_emerald_center">#EFFCF5</color>
+    <color name="search_guess_emerald_end">#FCFEFD</color>
+    <color name="search_guess_emerald_stroke">#2910B981</color>
+    <color name="search_guess_neutral_start">#EDF0F5</color>
+    <color name="search_guess_neutral_center">#F5F7FA</color>
+    <color name="search_guess_neutral_end">#FDFDFE</color>
+    <color name="search_guess_neutral_stroke">#0F0F172A</color>
 </resources>

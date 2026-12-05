@@ -19,14 +19,17 @@ import cn.partialy.pm.ui.player.lyricstyle.KaraokeBrowseController
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterludeDots
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeLyricLayoutEngine
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroDisintegrationEngine
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroRules
+import cn.partialy.pm.ui.player.lyricstyle.KaraokeOutroSpec
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeVisualRow
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeVisualTimeline
-import cn.partialy.pm.ui.player.lyricstyle.LyricCascadeScrollController
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRenderFrame
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectRendererRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
 import cn.partialy.pm.ui.player.lyricstyle.LyricFrameRateLimiter
+import cn.partialy.pm.ui.player.lyricstyle.LyricV2ScrollController
 import cn.partialy.pm.ui.player.lyricstyle.RowDualLayout
 import cn.partialy.pm.ui.player.lyricstyle.SecondaryLyricCanvasDrawer
 import kotlin.math.abs
@@ -56,12 +59,15 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private val renderers = LyricEffectRendererRegistry(layoutEngine)
     private val frameLimiter = LyricFrameRateLimiter()
     private val interludeDots = KaraokeInterludeDots()
+    private val outroEngine = KaraokeOutroDisintegrationEngine(layoutEngine)
 
     private val choreographer: Choreographer = Choreographer.getInstance()
     private var frameScheduled = false
     private lateinit var frameCallback: Choreographer.FrameCallback
 
+    private var baseLines: List<LyricLine> = emptyList()
     private var lines: List<LyricLine> = emptyList()
+    private var outroSpec: KaraokeOutroSpec? = null
     private var currentIndex: Int = -1
     private var style: LyricDisplayStyle = LyricDisplayStyle.DEFAULT
     private var effectConfig: LyricEffectConfig = LyricEffectConfig.DEFAULT
@@ -94,7 +100,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
     private var renderingActive = true
     private var positionMs: Long = 0L
 
-    private val cascadeScroll = LyricCascadeScrollController()
+    private val v2Scroll = LyricV2ScrollController()
     private var lastFrameTimeNanos: Long = 0L
     private var wasBrowsing: Boolean = false
 
@@ -130,7 +136,12 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 positionMs = positionProvider?.invoke()
                     ?: (anchorPositionMs + (nowUptimeMs - anchorUptimeMs).coerceAtLeast(0L))
                 var lineAdvanced = false
-                val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+                val activeOutro = outroSpec
+                val resolvedIndex = if (activeOutro != null && positionMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
+                    lines.lastIndex
+                } else {
+                    LyricParser.findCurrentLine(baseLines, positionMs)?.index ?: currentIndex
+                }
                 if (resolvedIndex in lines.indices && resolvedIndex != currentIndex) {
                     currentIndex = resolvedIndex
                     lineAdvanced = true
@@ -155,16 +166,16 @@ class KaraokeLyricsView @JvmOverloads constructor(
                     needNextFrame = true
                 }
                 if (!browseController.isBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                    snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
                     stateFinishedThisFrame = true
                 }
             } else {
                 if (wasBrowsing) {
-                    cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                    snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
                     stateFinishedThisFrame = true
                 }
-                val wasCascadeActive = cascadeScroll.hasActiveAnimation
-                if (cascadeScroll.step(dtMs)) {
+                val wasCascadeActive = hasActiveScrollAnimation()
+                if (stepScroll(dtMs)) {
                     needNextFrame = true
                 } else if (wasCascadeActive) {
                     stateFinishedThisFrame = true
@@ -201,17 +212,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
         frameLimiter.reset()
         positionProvider?.takeIf { lines.isNotEmpty() }?.let { provider ->
             positionMs = provider.invoke()
-            val resolvedIndex = LyricParser.findCurrentLine(lines, positionMs)?.index ?: currentIndex
+            val activeOutro = outroSpec
+            val resolvedIndex = if (activeOutro != null && positionMs >= activeOutro.startTimeMs && lines.isNotEmpty()) {
+                lines.lastIndex
+            } else {
+                LyricParser.findCurrentLine(baseLines, positionMs)?.index ?: currentIndex
+            }
             if (resolvedIndex in lines.indices) {
                 currentIndex = resolvedIndex
             }
             refreshInterlude()
             if (!browseController.isBrowsing) {
-                cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+                snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
             }
             invalidate()
         }
-        if (isPlaying || cascadeScroll.hasActiveAnimation || browseController.hasActiveAnimation) {
+        if (isPlaying || hasActiveScrollAnimation() || browseController.hasActiveAnimation) {
             ensureFrameScheduled()
         }
     }
@@ -223,20 +239,24 @@ class KaraokeLyricsView @JvmOverloads constructor(
     fun resetContent() {
         stopAnimations()
         layoutEngine.clearCache()
+        SecondaryLyricCanvasDrawer.clearCache()
         renderers.releaseAll()
+        outroEngine.release()
+        baseLines = emptyList()
         lines = emptyList()
+        outroSpec = null
         currentIndex = -1
         interludes = emptyList()
         visualTimeline = KaraokeVisualTimeline.EMPTY
         activeInterlude = null
         effectiveSecondaryMode = SecondaryLyricMode.OFF
-        cascadeScroll.reset(-1)
+        resetScroll(-1)
         invalidate()
     }
 
     fun resumeAutoScroll() {
         browseController.finishBrowsing(notify = true)
-        cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+        snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
         invalidate()
     }
 
@@ -251,24 +271,28 @@ class KaraokeLyricsView @JvmOverloads constructor(
         useWordTiming: Boolean = true,
         secondaryMode: SecondaryLyricMode = this.secondaryMode,
         interludeFormat: LyricFormat = LyricFormat.NONE,
+        outroSpec: KaraokeOutroSpec? = null,
     ) {
         val normalizedEffect = effectConfig.normalized()
-        val linesChanged = this.lines !== lines
+        val linesChanged = this.baseLines !== lines || this.outroSpec != outroSpec
         val styleChanged = this.style != style
         val effectChanged = this.effectConfig != normalizedEffect
         val wordModeChanged = this.useWordTiming != useWordTiming
         val secondaryChanged = this.secondaryMode != secondaryMode
-        val interludeDataChanged = linesChanged || this.interludeFormat != interludeFormat
+        val interludeDataChanged = (this.baseLines !== lines) || this.interludeFormat != interludeFormat
         val oldSize = this.style.textSizeSp
 
         if (linesChanged || styleChanged || effectChanged || secondaryChanged) {
             layoutEngine.clearCache()
+            outroEngine.clear()
         }
         if (effectChanged) {
             frameLimiter.setTargetFps(normalizedEffect.fps)
         }
 
-        this.lines = lines
+        this.baseLines = lines
+        this.outroSpec = outroSpec
+        this.lines = if (outroSpec != null) lines + KaraokeOutroRules.toLyricLine(outroSpec) else lines
         this.style = style
         this.effectConfig = normalizedEffect
         this.useWordTiming = useWordTiming
@@ -277,15 +301,22 @@ class KaraokeLyricsView @JvmOverloads constructor(
         if (interludeDataChanged) {
             this.interludeFormat = interludeFormat
             interludes = KaraokeInterlude.build(lines, interludeFormat)
-            visualTimeline = KaraokeVisualTimeline.build(lines, interludes)
+            visualTimeline = KaraokeVisualTimeline.build(this.lines, interludes)
+        } else if (linesChanged) {
+            visualTimeline = KaraokeVisualTimeline.build(this.lines, interludes)
         }
 
-        if (linesChanged) {
-            cascadeScroll.reset(-1)
+        if (this.baseLines !== lines) {
+            resetScroll(-1)
         }
 
-        val lineChanged = currentIndex != this.currentIndex
-        this.currentIndex = currentIndex
+        val resolvedCurrent = if (outroSpec != null && positionMs >= outroSpec.startTimeMs && this.lines.isNotEmpty()) {
+            this.lines.lastIndex
+        } else {
+            currentIndex
+        }
+        val lineChanged = resolvedCurrent != this.currentIndex
+        this.currentIndex = resolvedCurrent
 
         val wasPlaying = this.isPlaying
         this.isPlaying = isPlaying
@@ -293,7 +324,13 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val predicted = if (wasPlaying) anchorPositionMs + (nowUptime - anchorUptimeMs).coerceAtLeast(0L) else this.positionMs
         val jumped = abs(predicted - positionMs) > POSITION_RESYNC_THRESHOLD_MS
 
-        if (positionProvider != null || linesChanged || !wasPlaying || !isPlaying || jumped) {
+        if (positionProvider != null && isPlaying && wasPlaying && !linesChanged && !jumped) {
+            val live = positionProvider?.invoke() ?: positionMs
+            val monotonic = maxOf(this.positionMs, live)
+            anchorPositionMs = monotonic
+            anchorUptimeMs = nowUptime
+            this.positionMs = monotonic
+        } else if (positionProvider != null || linesChanged || !wasPlaying || !isPlaying || jumped) {
             anchorPositionMs = positionMs
             anchorUptimeMs = nowUptime
             this.positionMs = positionMs
@@ -315,7 +352,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
 
         val shouldAnimate = renderingActive && (
             isPlaying ||
-                cascadeScroll.hasActiveAnimation ||
+                hasActiveScrollAnimation() ||
                 browseController.hasActiveAnimation
             )
 
@@ -350,14 +387,15 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val focus = playbackFocusVisualIndex
         val visualRows = visualTimeline.rows
         if (focus !in visualRows.indices) {
-            cascadeScroll.reset(-1)
+            resetScroll(-1)
             return
         }
-        val radius = estimatedVisibleRadius()
-        cascadeScroll.updateTarget(
+        val radius = estimatedVisibleRadius() + 4
+        v2Scroll.updateTarget(
             nextCurrentIndex = focus,
             nextSelectedIndex = playbackSelectedVisualIndex,
             animate = animate && !browseController.isBrowsing,
+            totalRows = visualRows.size,
             visibleStart = (focus - radius).coerceAtLeast(0),
             visibleEnd = (focus + radius).coerceAtMost(visualRows.lastIndex),
         )
@@ -366,7 +404,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
     /** 供独立预览暂停或静态展示使用，不触发浏览返回动画。 */
     fun stopAnimations() {
         isPlaying = false
-        cascadeScroll.snapTo(playbackFocusVisualIndex, playbackSelectedVisualIndex)
+        snapScroll(playbackFocusVisualIndex, playbackSelectedVisualIndex)
         browseController.stopAll()
         cancelFrame()
         invalidate()
@@ -410,6 +448,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         cancelFrame()
         browseController.onDetached()
         layoutEngine.clearCache()
+        SecondaryLyricCanvasDrawer.clearCache()
         renderers.releaseAll()
     }
 
@@ -456,7 +495,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
         val windowAnchorVisual = if (isBrowsingMode) {
             visualTimeline.lyricToVisualIndex[browseCenterPos.roundToInt().coerceIn(0, lines.lastIndex)]
         } else {
-            playbackFocusVisualIndex.coerceIn(0, visualRows.lastIndex)
+            v2Scroll.anchorIndex(playbackFocusVisualIndex).coerceIn(0, visualRows.lastIndex)
         }
         val visibleRadius = estimatedVisibleRadius() + 3
         val first = (windowAnchorVisual - visibleRadius).coerceAtLeast(0)
@@ -527,14 +566,8 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val centerY = if (isBrowsingMode) {
                 browseCenterY
             } else {
-                val lineCenterPos = cascadeScroll.scrollPositionForLine(vIdx, fallbackFocusVisual)
-                    .coerceIn(first.toFloat(), last.toFloat())
-                val lower = floor(lineCenterPos).toInt().coerceIn(first, last)
-                val upper = (lower + 1).coerceAtMost(last)
-                val frac = (lineCenterPos - lower).coerceIn(0f, 1f)
-                val lowerY = prefixYBuf[lower - first]
-                val upperY = prefixYBuf[upper - first]
-                lowerY + (upperY - lowerY) * frac
+                val lineCenterPos = scrollPositionForLine(vIdx, fallbackFocusVisual)
+                interpolatePrefixY(lineCenterPos, first, last, count, rowStride)
             }
             val baseline = centerBaseline + (prefixYBuf[i] - centerY)
             if (baseline < -rowStride * 2f || baseline > height + rowStride * 2f) continue
@@ -564,7 +597,7 @@ class KaraokeLyricsView @JvmOverloads constructor(
             val emphasis = if (isBrowsingMode) {
                 if (isSelected) 1f else 0f
             } else {
-                cascadeScroll.emphasisForLine(vIdx, selectedVisualIndex)
+                emphasisForLine(vIdx, selectedVisualIndex)
             }
 
             paint.textSize = if (isSelected) currentTextSize else normalTextSize
@@ -639,7 +672,30 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 }
                 canvas.save()
                 canvas.translate(0f, mainCenterBaseline)
-                renderer.drawCurrentLine(canvas, frame)
+                val activeOutro = outroSpec
+                if (activeOutro != null && index == lines.lastIndex) {
+                    paint.textSize = currentTextSize
+                    paint.isFakeBoldText = style.currentLineBold
+                    outroEngine.draw(
+                        canvas = canvas,
+                        basePaint = paint,
+                        line = line,
+                        spec = activeOutro,
+                        positionMs = positionMs,
+                        centerBaseline = 0f,
+                        wrappedGapPx = wrappedGap,
+                        maxTextWidth = maxTextWidth,
+                        viewWidth = width,
+                        paddingLeft = paddingLeft,
+                        paddingRight = paddingRight,
+                        alignment = style.alignment,
+                        colorArgb = KaraokeOutroRules.resolveHighlightColor(style, effectConfig),
+                        density = density,
+                        animate = animateInterludes,
+                    )
+                } else {
+                    renderer.drawCurrentLine(canvas, frame)
+                }
                 canvas.restore()
                 drawSelectedSecondary(
                     canvas = canvas,
@@ -669,6 +725,54 @@ class KaraokeLyricsView @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    private fun hasActiveScrollAnimation(): Boolean = v2Scroll.hasActiveAnimation
+
+    private fun resetScroll(index: Int) {
+        v2Scroll.reset(index)
+    }
+
+    private fun snapScroll(focus: Int, selected: Int) {
+        val total = visualTimeline.rows.size
+        val radius = estimatedVisibleRadius() + 4
+        v2Scroll.snapTo(
+            currentIndex = focus,
+            selectedIndex = selected,
+            totalRows = total,
+            visibleStart = (focus - radius).coerceAtLeast(0),
+            visibleEnd = (focus + radius).coerceAtMost((total - 1).coerceAtLeast(0)),
+        )
+    }
+
+    private fun stepScroll(dtMs: Float): Boolean = v2Scroll.step(dtMs)
+
+    private fun scrollPositionForLine(vIdx: Int, fallback: Int): Float =
+        v2Scroll.scrollPositionForLine(vIdx, fallback)
+
+    private fun emphasisForLine(vIdx: Int, selected: Int): Float =
+        v2Scroll.emphasisForLine(vIdx, selected)
+
+    private fun interpolatePrefixY(
+        lineCenterPos: Float,
+        first: Int,
+        last: Int,
+        count: Int,
+        rowStride: Float,
+    ): Float {
+        if (count <= 0) return 0f
+        if (lineCenterPos <= first) {
+            return prefixYBuf[0] + (lineCenterPos - first) * rowStride
+        }
+        if (lineCenterPos >= last) {
+            return prefixYBuf[count - 1] + (lineCenterPos - last) * rowStride
+        }
+        val lower = floor(lineCenterPos).toInt().coerceIn(first, last)
+        val upper = (lower + 1).coerceAtMost(last)
+        val frac = (lineCenterPos - lower).coerceIn(0f, 1f)
+        val lowerY = prefixYBuf[lower - first]
+        val upperY = prefixYBuf[upper - first]
+        return lowerY + (upperY - lowerY) * frac
     }
 
     private fun ensureLayoutBuffers(size: Int) {
@@ -719,6 +823,10 @@ class KaraokeLyricsView @JvmOverloads constructor(
             palette = palette,
             progress = progress,
             showProgress = showProgress,
+            effectConfig = effectConfig,
+            elapsedMs = max(0L, positionMs - line.startTime),
+            density = resources.displayMetrics.density,
+            wordMode = wordMode,
         )
     }
 

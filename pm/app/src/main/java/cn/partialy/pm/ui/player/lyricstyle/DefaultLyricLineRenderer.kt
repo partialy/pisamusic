@@ -2,238 +2,220 @@ package cn.partialy.pm.ui.player.lyricstyle
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
 import android.text.TextPaint
-import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.ui.player.LyricDisplayStyle
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * 默认经典歌词渲染器：完整保留原有逐字裁剪高亮与可选逐字正弦放大效果。
+ * 默认经典歌词渲染器：
+ * 移植 Accompanist v2 整行软边渐变遮罩推进（局部 saveLayer + DST_IN）与 700ms 轻盈微浮起，
+ * 同时兼容用户可选的逐字正弦放大效果。
  */
 internal class DefaultLyricLineRenderer(
     private val layoutEngine: KaraokeLyricLayoutEngine,
 ) : LyricEffectRenderer {
 
+    private val layerPaint = Paint()
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private val maskMatrix = Matrix()
+
+    private var cachedMaskFadeWidth = -1f
+    private var cachedMaskShader: LinearGradient? = null
+    private var cachedCursorsLayoutKey: EffectLineLayout? = null
+    private val rowCursors = ArrayList<RowSweepCursor>(4)
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val paint = frame.paint
         val style = frame.displayStyle
-        val line = frame.line
         val baseColor = currentBaseColor(style)
         val segments = frame.layout.segments
         if (segments.isEmpty()) return
 
-        layoutEngine.drawWrappedSegmentsCentered(
-            paint = paint,
-            segments = segments,
-            centerBaseline = frame.centerBaseline,
-            wrappedLineGapPx = frame.wrappedLineGapPx,
-        ) { segment, segmentBaseline ->
-            val x = layoutEngine.lineX(
+        if (!frame.showProgress || !frame.wordMode || !frame.line.hasWordTiming) {
+            val color = if (frame.showProgress) style.currentColorArgb else baseColor
+            paint.color = color
+            layoutEngine.drawWrappedSegmentsCentered(
                 paint = paint,
-                text = segment.text,
-                maxTextWidth = frame.maxTextWidth,
-                viewWidth = frame.viewWidth,
-                paddingLeft = frame.paddingLeft,
-                paddingRight = frame.paddingRight,
-                alignment = style.alignment,
-            )
-
-            if (!frame.showProgress) {
-                paint.color = baseColor
-                canvas.drawText(segment.text, x, segmentBaseline, paint)
-                return@drawWrappedSegmentsCentered
-            }
-
-            if (!frame.wordMode || !line.hasWordTiming) {
-                paint.color = style.currentColorArgb
-                canvas.drawText(segment.text, x, segmentBaseline, paint)
-                return@drawWrappedSegmentsCentered
-            }
-
-            val activeRange = activeWordRange(line, segment, style, frame.positionMs)
-            drawSegmentExceptRange(canvas, paint, segment.text, x, segmentBaseline, activeRange, baseColor, style)
-
-            val sungWidth = calculateSungWidthInSegment(paint, line, segment, frame.positionMs)
-            if (sungWidth > 0f) {
-                val clipTop = segmentBaseline - paint.textSize * 2.2f
-                val clipBottom = segmentBaseline + paint.textSize * 1.4f
-                canvas.save()
-                canvas.clipRect(
-                    x,
-                    clipTop,
-                    x + sungWidth.coerceAtMost(paint.measureText(segment.text)),
-                    clipBottom,
+                segments = segments,
+                centerBaseline = frame.centerBaseline,
+                wrappedLineGapPx = frame.wrappedLineGapPx,
+            ) { segment, segmentBaseline ->
+                val x = layoutEngine.lineX(
+                    paint = paint,
+                    text = segment.text,
+                    maxTextWidth = frame.maxTextWidth,
+                    viewWidth = frame.viewWidth,
+                    paddingLeft = frame.paddingLeft,
+                    paddingRight = frame.paddingRight,
+                    alignment = style.alignment,
                 )
-                drawSegmentExceptRange(
-                    canvas,
-                    paint,
-                    segment.text,
-                    x,
-                    segmentBaseline,
-                    activeRange,
-                    style.currentColorArgb,
-                    style,
-                )
-                canvas.restore()
+                canvas.drawText(segment.text, x, segmentBaseline, paint)
             }
-
-            drawActiveWordScale(
-                canvas = canvas,
-                paint = paint,
-                line = line,
-                segment = segment,
-                originX = x,
-                baseline = segmentBaseline,
-                clipLeft = frame.paddingLeft.toFloat(),
-                clipRight = (frame.viewWidth - frame.paddingRight).toFloat(),
-                clipTop = segmentBaseline - paint.textSize * 2.2f,
-                clipBottom = segmentBaseline + paint.textSize * 1.4f,
-                style = style,
-                baseColor = baseColor,
-                positionMs = frame.positionMs,
-            )
-        }
-    }
-
-    private fun drawActiveWordScale(
-        canvas: Canvas,
-        paint: TextPaint,
-        line: LyricLine,
-        segment: WrappedSegment,
-        originX: Float,
-        baseline: Float,
-        clipLeft: Float,
-        clipRight: Float,
-        clipTop: Float,
-        clipBottom: Float,
-        style: LyricDisplayStyle,
-        baseColor: Int,
-        positionMs: Long,
-    ) {
-        if (!style.wordScaleEnabled || !line.hasWordTiming || line.words.isEmpty()) return
-        var wordStart = 0
-        for (word in line.words) {
-            val wordEnd = wordStart + word.word.length
-            val active = positionMs in word.startTime until word.endTime
-            val overlapStart = max(segment.startChar, wordStart)
-            val overlapEnd = minOf(segment.endChar, wordEnd)
-            if (active && overlapStart < overlapEnd) {
-                val beforeText = segment.text.take(overlapStart - segment.startChar)
-                val text = word.word.substring(overlapStart - wordStart, overlapEnd - wordStart)
-                val wordX = originX + paint.measureText(beforeText)
-                val wordWidth = paint.measureText(text)
-                val duration = (word.endTime - word.startTime).coerceAtLeast(1L)
-                val elapsed = (positionMs - word.startTime).coerceIn(0L, duration)
-                val phase = elapsed.toFloat() / duration.toFloat()
-                val scale = 1f + 0.14f * sin(phase.toDouble() * PI).toFloat()
-                val pivotX = wordX + wordWidth / 2f
-                val sungRight = (originX + calculateSungWidthInSegment(paint, line, segment, positionMs))
-                    .coerceIn(clipLeft, clipRight)
-
-                canvas.save()
-                canvas.clipRect(clipLeft, clipTop, clipRight, clipBottom)
-                canvas.translate(pivotX, baseline)
-                canvas.scale(scale, scale)
-                canvas.translate(-pivotX, -baseline)
-                paint.color = baseColor
-                canvas.drawText(text, wordX, baseline, paint)
-                canvas.restore()
-
-                if (sungRight > clipLeft) {
-                    canvas.save()
-                    canvas.clipRect(clipLeft, clipTop, sungRight, clipBottom)
-                    canvas.translate(pivotX, baseline)
-                    canvas.scale(scale, scale)
-                    canvas.translate(-pivotX, -baseline)
-                    paint.color = style.currentColorArgb
-                    canvas.drawText(text, wordX, baseline, paint)
-                    canvas.restore()
-                }
-                return
-            }
-            wordStart = wordEnd
-        }
-    }
-
-    private fun drawSegmentExceptRange(
-        canvas: Canvas,
-        paint: TextPaint,
-        text: String,
-        x: Float,
-        baseline: Float,
-        skipRange: IntRange?,
-        color: Int,
-        style: LyricDisplayStyle,
-    ) {
-        paint.color = color
-        if (!style.wordScaleEnabled || skipRange == null) {
-            canvas.drawText(text, x, baseline, paint)
             return
         }
-        val start = skipRange.first.coerceIn(0, text.length)
-        val endExclusive = (skipRange.last + 1).coerceIn(start, text.length)
-        if (start > 0) {
-            canvas.drawText(text.substring(0, start), x, baseline, paint)
-        }
-        if (endExclusive < text.length) {
-            val suffixX = x + paint.measureText(text.substring(0, endExclusive))
-            canvas.drawText(text.substring(endExclusive), suffixX, baseline, paint)
-        }
-    }
 
-    private fun activeWordRange(
-        line: LyricLine,
-        segment: WrappedSegment,
-        style: LyricDisplayStyle,
-        positionMs: Long,
-    ): IntRange? {
-        if (!style.wordScaleEnabled || !line.hasWordTiming || line.words.isEmpty()) return null
-        var wordStart = 0
-        for (word in line.words) {
-            val wordEnd = wordStart + word.word.length
-            val active = positionMs in word.startTime until word.endTime
-            val overlapStart = max(segment.startChar, wordStart)
-            val overlapEnd = minOf(segment.endChar, wordEnd)
-            if (active && overlapStart < overlapEnd) {
-                return (overlapStart - segment.startChar) until (overlapEnd - segment.startChar)
-            }
-            wordStart = wordEnd
-        }
-        return null
-    }
+        val rows = frame.layout.rows
+        if (rows.isEmpty()) return
+        ensureRowCursors(frame.layout, rows.size)
 
-    private fun calculateSungWidthInSegment(
-        paint: TextPaint,
-        line: LyricLine,
-        segment: WrappedSegment,
-        positionMs: Long,
-    ): Float {
-        var width = 0f
-        var wordStart = 0
-        for (word in line.words) {
-            val wordEnd = wordStart + word.word.length
-            val overlapStart = max(segment.startChar, wordStart)
-            val overlapEnd = minOf(segment.endChar, wordEnd)
-            if (overlapStart >= overlapEnd) {
-                wordStart = wordEnd
+        val maxLiftPx = MAX_LIFT_DP * frame.density
+        val posMs = frame.positionMs
+        val scaleEnabled = style.wordScaleEnabled
+
+        for (rowIdx in rows.indices) {
+            val row = rows[rowIdx]
+            val timeline = row.sweepTimeline
+            if (timeline.isEmpty) {
+                val segment = segments.getOrNull(rowIdx) ?: continue
+                paint.color = baseColor
+                canvas.drawText(segment.text, row.left, row.baselineY, paint)
                 continue
             }
-            val text = word.word.substring(overlapStart - wordStart, overlapEnd - wordStart)
-            val wordWidth = paint.measureText(text)
-            width += when {
-                positionMs >= word.endTime -> wordWidth
-                positionMs <= word.startTime -> 0f
+
+            when {
+                posMs <= timeline.rowStartMs -> {
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        color = baseColor,
+                        posMs = posMs,
+                        maxLiftPx = maxLiftPx,
+                        scaleEnabled = false,
+                    )
+                }
+
+                posMs >= timeline.rowEndMs -> {
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        color = style.currentColorArgb,
+                        posMs = posMs,
+                        maxLiftPx = maxLiftPx,
+                        scaleEnabled = scaleEnabled,
+                    )
+                }
+
                 else -> {
-                    val duration = (word.endTime - word.startTime).coerceAtLeast(1L)
-                    val elapsed = (positionMs - word.startTime).coerceIn(0L, duration)
-                    wordWidth * elapsed.toFloat() / duration.toFloat()
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        color = baseColor,
+                        posMs = posMs,
+                        maxLiftPx = maxLiftPx,
+                        scaleEnabled = scaleEnabled,
+                    )
+
+                    val textSize = paint.textSize
+                    val padX = max(timeline.fadeWidth * 0.5f, textSize)
+                    val layerLeft = timeline.rowLeft - padX
+                    val layerRight = timeline.rowRight + padX
+                    val layerTop = row.baselineY + paint.ascent() - textSize * 0.6f
+                    val layerBottom = row.baselineY + paint.descent() + textSize * 0.4f
+
+                    val saveCount = canvas.saveLayer(layerLeft, layerTop, layerRight, layerBottom, layerPaint)
+                    drawRowGlyphs(
+                        canvas = canvas,
+                        paint = paint,
+                        glyphs = row.glyphs,
+                        color = style.currentColorArgb,
+                        posMs = posMs,
+                        maxLiftPx = maxLiftPx,
+                        scaleEnabled = scaleEnabled,
+                    )
+
+                    val sweepCenter = timeline.sweepCenter(posMs, rowCursors[rowIdx])
+                    val shader = obtainMaskShader(timeline.fadeWidth)
+                    maskMatrix.setTranslate(sweepCenter, 0f)
+                    shader.setLocalMatrix(maskMatrix)
+                    maskPaint.shader = shader
+                    canvas.drawRect(layerLeft, layerTop, layerRight, layerBottom, maskPaint)
+                    canvas.restoreToCount(saveCount)
                 }
             }
-            wordStart = wordEnd
         }
-        return width
+    }
+
+    override fun release() {
+        cachedMaskShader = null
+        cachedMaskFadeWidth = -1f
+        cachedCursorsLayoutKey = null
+        rowCursors.clear()
+        maskPaint.shader = null
+    }
+
+    private fun ensureRowCursors(layout: EffectLineLayout, count: Int) {
+        if (cachedCursorsLayoutKey !== layout) {
+            cachedCursorsLayoutKey = layout
+            for (cursor in rowCursors) {
+                cursor.reset()
+            }
+        }
+        while (rowCursors.size < count) {
+            rowCursors.add(RowSweepCursor())
+        }
+    }
+
+    private fun obtainMaskShader(fadeWidth: Float): LinearGradient {
+        val current = cachedMaskShader
+        if (current != null && cachedMaskFadeWidth == fadeWidth) {
+            return current
+        }
+        val half = max(fadeWidth * 0.5f, 0.5f)
+        val created = LinearGradient(
+            -half,
+            0f,
+            half,
+            0f,
+            0xFFFFFFFF.toInt(),
+            0x00FFFFFF,
+            Shader.TileMode.CLAMP,
+        )
+        cachedMaskFadeWidth = fadeWidth
+        cachedMaskShader = created
+        return created
+    }
+
+    private fun drawRowGlyphs(
+        canvas: Canvas,
+        paint: TextPaint,
+        glyphs: List<EffectGlyph>,
+        color: Int,
+        posMs: Long,
+        maxLiftPx: Float,
+        scaleEnabled: Boolean,
+    ) {
+        paint.color = color
+        for (i in glyphs.indices) {
+            val glyph = glyphs[i]
+            val y = glyph.baselineY + computeV2GlyphLiftY(posMs, glyph.startTimeMs, maxLiftPx)
+            if (scaleEnabled && posMs in glyph.startTimeMs until glyph.endTimeMs) {
+                val dur = (glyph.endTimeMs - glyph.startTimeMs).coerceAtLeast(1L)
+                val phase = (posMs - glyph.startTimeMs).toFloat() / dur.toFloat()
+                val scale = 1f + ACTIVE_WORD_SCALE_BOOST * sin(phase.toDouble() * PI).toFloat()
+                val pivotX = glyph.x + glyph.width * 0.5f
+                canvas.save()
+                canvas.translate(pivotX, y)
+                canvas.scale(scale, scale)
+                canvas.translate(-pivotX, -y)
+                canvas.drawText(glyph.text, glyph.x, y, paint)
+                canvas.restore()
+            } else {
+                canvas.drawText(glyph.text, glyph.x, y, paint)
+            }
+        }
     }
 
     private fun currentBaseColor(style: LyricDisplayStyle): Int = Color.argb(
@@ -242,4 +224,9 @@ internal class DefaultLyricLineRenderer(
         Color.green(style.normalColorArgb),
         Color.blue(style.normalColorArgb),
     )
+
+    private companion object {
+        const val MAX_LIFT_DP = 1.5f
+        const val ACTIVE_WORD_SCALE_BOOST = 0.12f
+    }
 }

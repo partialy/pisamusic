@@ -69,7 +69,7 @@ export default function InstallationGuard({ children }: { children: ReactNode })
     finally { setSubmitting(false); }
   };
   return <div className="min-h-dvh flex items-center justify-center p-5 bg-white dark:bg-slate-950">
-    <Card bordered={false} className={`${adminCardClasses} w-full max-w-lg`}>
+    <Card variant="borderless" className={`${adminCardClasses} w-full max-w-lg`}>
       <Typography.Title level={3}>PisaAdmin · 首次初始化</Typography.Title>
       {loading ? <Spin tip="正在检查安装状态…"><div className="h-24" /></Spin>
         : status?.transferStatus === "incomplete" ? <Alert type="error" showIcon message="数据库传输尚未完成" description="当前目标库不可用，请返回原运行库检查迁移报告并重新执行传输。不能在此创建新管理员。" action={<Button onClick={() => void refresh()}>重新检查</Button>} />

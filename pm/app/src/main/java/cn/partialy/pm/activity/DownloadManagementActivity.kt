@@ -91,6 +91,7 @@ class DownloadManagementActivity : BaseActivity() {
         binding = ActivityDownloadManagementBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_SHOW_COMPLETED, false)) model.selectPage(1)
         saveTargetTaskId = savedInstanceState?.getString("save_target_task_id")
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
@@ -361,6 +362,11 @@ class DownloadManagementActivity : BaseActivity() {
     override fun finish() { super.finish(); AppActivityTransitions.applyBack(this) }
     private val Int.dp get() = (this * resources.displayMetrics.density).toInt()
     companion object {
-        fun start(context: Context) { context.startActivity(Intent(context, DownloadManagementActivity::class.java)); AppActivityTransitions.applyForward(context) }
+        private const val EXTRA_SHOW_COMPLETED = "cn.partialy.pm.extra.SHOW_COMPLETED_DOWNLOADS"
+
+        fun start(context: Context, showCompleted: Boolean = false) {
+            context.startActivity(Intent(context, DownloadManagementActivity::class.java).putExtra(EXTRA_SHOW_COMPLETED, showCompleted))
+            AppActivityTransitions.applyForward(context)
+        }
     }
 }

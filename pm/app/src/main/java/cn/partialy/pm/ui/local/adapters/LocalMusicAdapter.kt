@@ -1,78 +1,84 @@
 package cn.partialy.pm.ui.local.adapters
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.view.updateLayoutParams
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.widget.SongListItemActions
 import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.SongListPlaybackState
 import cn.partialy.pm.ui.widget.SongListPlaybackStateDelegate
 import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
+import cn.partialy.pm.utils.LocalLibraryTrack
+import kotlinx.coroutines.Job
 
-class LocalMusicAdapter(
-    private val onSongClick: (SongInfo, Int) -> Unit,
-    private val onMoreBtnClick: (SongInfo, Int) -> Unit,
-    private val onSongLongClick: ((SongInfo) -> Unit)? = null,
-) : ListAdapter<SongInfo, LocalMusicAdapter.ViewHolder>(LocalMusicDiffCallback()),
-    SongListPlaybackStateTarget {
+internal data class LocalSongRow(val track: LocalLibraryTrack, val badges: LocalTrackBadges?)
 
-    private val playbackStateDelegate = SongListPlaybackStateDelegate(
-        indexOfSong = ::indexOfSong,
+internal class LocalMusicAdapter(
+    private val covers: LocalCoverLoader,
+    private val onSongClick: (SongInfo) -> Unit,
+    private val onMoreClick: (SongInfo) -> Unit,
+    private val onSongLongClick: (SongInfo) -> Unit,
+) : ListAdapter<LocalSongRow, LocalMusicAdapter.ViewHolder>(Diff), SongListPlaybackStateTarget {
+    private val playback = SongListPlaybackStateDelegate(
+        indexOfSong = { song -> currentList.indexOfFirst { it.track.song.id == song.id && it.track.song.type == song.type } },
         notifyItemChanged = ::notifyItemChanged,
     )
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemSongListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        val density = parent.resources.displayMetrics.density
+        binding.root.updateLayoutParams { height = (60 * density + 0.5f).toInt() }
+        val coverSize = (46 * density + 0.5f).toInt()
+        (binding.coverImageView.parent as View).updateLayoutParams {
+            width = coverSize
+            height = coverSize
+        }
+        binding.songNameTextView.textSize = 15f
+        binding.songNameTextView.typeface = android.graphics.Typeface.create(binding.songNameTextView.typeface, 600, false)
         return ViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val songInfo = getItem(position)
-        holder.bind(songInfo)
-    }
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
 
-    inner class ViewHolder(binding: ItemSongListBinding) : RecyclerView.ViewHolder(binding.root) {
+    override fun onViewRecycled(holder: ViewHolder) = holder.recycle()
 
-        private val itemBinder = SongListItemBinder(binding)
+    override fun updatePlaybackState(state: SongListPlaybackState) = playback.updatePlaybackState(state)
 
-        fun bind(songInfo: SongInfo) {
-            itemBinder.bind(
-                song = songInfo,
-                options = SongListItemOptions(
-                    showLove = false,
-                    showDownload = false,
-                    showMore = true,
-                ),
-                playbackState = playbackStateDelegate.state,
-                actions = SongListItemActions(
-                    onClick = { onSongClick(it, bindingAdapterPosition) },
-                    onMoreClick = { onMoreBtnClick(it, bindingAdapterPosition) },
-                    onLongClick = onSongLongClick,
-                ),
+    inner class ViewHolder(private val binding: ItemSongListBinding) : RecyclerView.ViewHolder(binding.root) {
+        private val binder = SongListItemBinder(binding)
+        private var cover: Job? = null
+
+        fun bind(row: LocalSongRow) {
+            binder.bind(
+                song = row.track.song,
+                options = SongListItemOptions(showLove = false, showDownload = false,
+                    localPresentation = true, localBadges = row.badges),
+                playbackState = playback.state,
+                actions = SongListItemActions(onClick = onSongClick, onMoreClick = onMoreClick, onLongClick = onSongLongClick),
             )
+            cover?.cancel()
+            cover = covers.bind(binding.coverImageView, row.track.reference)
+        }
+
+        fun recycle() {
+            cover?.cancel()
+            cover = null
         }
     }
 
-    override fun updatePlaybackState(state: SongListPlaybackState) {
-        playbackStateDelegate.updatePlaybackState(state)
-    }
+    private object Diff : DiffUtil.ItemCallback<LocalSongRow>() {
+        override fun areItemsTheSame(oldItem: LocalSongRow, newItem: LocalSongRow) =
+            oldItem.track.song.id == newItem.track.song.id
 
-    private fun indexOfSong(song: SongInfo): Int = currentList.indexOfFirst {
-        it.type == song.type && it.id == song.id
-    }
-}
-
-class LocalMusicDiffCallback : DiffUtil.ItemCallback<SongInfo>() {
-    override fun areItemsTheSame(oldItem: SongInfo, newItem: SongInfo): Boolean {
-        return oldItem.type == newItem.type && oldItem.id == newItem.id
-    }
-
-    override fun areContentsTheSame(oldItem: SongInfo, newItem: SongInfo): Boolean {
-        return oldItem == newItem
+        override fun areContentsTheSame(oldItem: LocalSongRow, newItem: LocalSongRow) = oldItem == newItem
     }
 }
