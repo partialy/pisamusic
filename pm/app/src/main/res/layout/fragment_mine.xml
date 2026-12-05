@@ -29,7 +29,9 @@
                     android:id="@+id/profileBgImageView"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:contentDescription="@null"
+                    android:clickable="true"
+                    android:contentDescription="@string/mine_background_change"
+                    android:focusable="true"
                     android:scaleType="centerCrop"
                     android:src="@drawable/bg_mine_header" />
 

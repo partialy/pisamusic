@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -28,6 +29,8 @@ import cn.partialy.pm.databinding.FragmentMineBinding
 import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
+import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.listening.ListeningManager
 import cn.partialy.pm.listening.orEmpty
 import cn.partialy.pm.listening.formatListeningDuration
@@ -51,29 +54,26 @@ class MineFragment : Fragment() {
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listeningManager: ListeningManager
     @Inject lateinit var sidebarMenuRepository: SidebarMenuRepository
+    @Inject lateinit var thirdPartyAccountsRepository: ThirdPartyAccountsRepository
+    @Inject lateinit var wyCookieRepository: WyCookieRepository
 
     private var _binding: FragmentMineBinding? = null
     private val binding get() = _binding!!
     private var appBarOffsetListener: AppBarLayout.OnOffsetChangedListener? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
     private var currentHeaderAlpha = 0f
+    private var backgroundController: MineHeaderBackgroundController? = null
+    private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { backgroundController?.importImage(it) }
+    }
 
-    /** 与侧栏缓存的网易云 `backgroundUrl` 同步（无 URL 时用默认头图）。 */
-    fun setWyProfileBackgroundUrl(url: String?) {
-        val b = _binding ?: return
-        if (url.isNullOrBlank()) {
-            b.profileBgImageView.setImageResource(R.drawable.bg_mine_header)
-        } else {
-            b.profileBgImageView.load(url) {
-                placeholder(R.drawable.bg_mine_header)
-                error(R.drawable.bg_mine_header)
-            }
-        }
+    fun refreshProfileBackground() {
+        backgroundController?.refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        (activity as? MainActivity)?.refreshMineProfileBackgroundFromLogin()
+        refreshProfileBackground()
         applyMineProfileTexts()
         applyMineAvatarDisplay()
         if ((activity as? MainActivity)?.isMineContentActive() == true) {
@@ -91,6 +91,8 @@ class MineFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        backgroundController?.close()
+        backgroundController = null
         appBarOffsetListener?.let { binding.mineAppBar.removeOnOffsetChangedListener(it) }
         appBarOffsetListener = null
         pageChangeCallback?.let(binding.mineTabViewPager::unregisterOnPageChangeCallback)
@@ -114,6 +116,18 @@ class MineFragment : Fragment() {
         }
 
         binding.avatarImageView.setOnClickListener { openAccountEntry() }
+        val background = MineHeaderBackgroundController(
+            activity = requireActivity(),
+            owner = viewLifecycleOwner,
+            imageView = binding.profileBgImageView,
+            accounts = thirdPartyAccountsRepository,
+            wyRepository = wyCookieRepository,
+        )
+        backgroundController = background
+        binding.profileBgImageView.setOnClickListener {
+            background.showOptions { backgroundPicker.launch("image/*") }
+        }
+        background.refresh()
 
         applyMineProfileTexts()
         viewLifecycleOwner.lifecycleScope.launch {

@@ -145,6 +145,7 @@
 | --- | --- | --- | --- | --- |
 | PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 使用深浅主题胶囊与 32dp 品牌动画，关闭由调用方控制，操作结果可替换它。 |
 | 品牌加载动画 | 轻加载胶囊与全屏遮罩 | `ui/widget/PmLoadingAnimationView.kt` | `raw/pisamusic_loading.json`、`raw-night/pisamusic_loading.json` | 跟随当前 Activity 的昼夜主题，系统动效关闭或解析失败时回退静态图标。Debug 包「设置 → 开发者调试」可预览两种样式。 |
+| 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图写入本机私有目录；网易云选项仅对有效登录态显示。加载到新图后替换，头像入口优先处理头像点击。 |
 | 骨架屏 / 占位加载 | 列表加载占位 | 待补充 | `bg_skeleton_rounded.xml` | 需要确认真实使用位置。 |
 | 顶部标题栏 / 返回栏 | 原生页面顶部导航 | `activity_search.xml`、`activity_playlist_detail.xml`、`activity_settings.xml` | `Widget.Pm.PageLeadingAction`、`ic_back_24.xml`、`pm_page_content_start` | 自定义顶栏使用 48dp 公共前导按钮；MaterialToolbar 使用同一无左透明画布返回矢量，实际箭头笔画对齐 12dp。 |
 | 图片裁剪 / 头像选择 | 图片选择、头像裁剪 | 待补充 | 待补充 | 需要确认当前推荐实现。 |

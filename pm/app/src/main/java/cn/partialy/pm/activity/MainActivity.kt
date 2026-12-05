@@ -105,8 +105,7 @@ class MainActivity : BaseDownloadActivity() {
     @Inject
     lateinit var startupSnapshotStore: StartupSnapshotStore
 
-    @Inject
-    lateinit var wyCookieRepository: WyCookieRepository
+    @Inject lateinit var wyCookieRepository: WyCookieRepository
     @Inject lateinit var musicServicePlaylistRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository
 
     @Inject
@@ -193,7 +192,7 @@ class MainActivity : BaseDownloadActivity() {
         observeSidebarMenu()
         applyInsets()
 
-        applyWyProfileBackgroundFromLogin()
+        refreshMineProfile()
 
         startupCoordinator = MainStartupCoordinator(
             activity = this,
@@ -403,6 +402,7 @@ class MainActivity : BaseDownloadActivity() {
                 .commitNowAllowingStateLoss()
             mineFragment = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
         }
+        mineFragment?.refreshProfileBackground()
         mineFragment?.restoreSystemBarStyleForCurrentHeader()
     }
 
@@ -637,7 +637,7 @@ class MainActivity : BaseDownloadActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 thirdPartyAccountsRepository.states.collect {
                     bindDrawerThirdPartyUi()
-                    applyWyProfileBackgroundFromLogin()
+                    refreshMineProfile()
                 }
             }
         }
@@ -678,21 +678,14 @@ class MainActivity : BaseDownloadActivity() {
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
-        applyWyProfileBackgroundFromLogin()
+        refreshMineProfile()
     }
 
-    /** 「我的」顶部背景图：与本地保存的网易云 `backgroundUrl` 一致。 */
-    fun applyWyProfileBackgroundFromLogin() {
-        val backgroundUrl = wyCookieRepository.getProfile()?.backgroundUrl
+    private fun refreshMineProfile() {
         val frag = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MineFragment
-        frag?.setWyProfileBackgroundUrl(backgroundUrl)
+        frag?.refreshProfileBackground()
         frag?.applyMineAvatarDisplay()
         frag?.applyMineProfileTexts()
-    }
-
-    /** 进入「我的」时从本地登录态刷新顶部背景（无需先打开侧栏）。 */
-    fun refreshMineProfileBackgroundFromLogin() {
-        applyWyProfileBackgroundFromLogin()
     }
 
     fun openMainDrawer() = binding.root.open()
