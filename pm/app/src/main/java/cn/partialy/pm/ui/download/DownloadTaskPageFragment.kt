@@ -1,22 +1,21 @@
 package cn.partialy.pm.ui.download
 
-import cn.partialy.pm.ui.widget.PmStateKind
 import android.os.Bundle
 import android.view.View
-import android.view.inputmethod.InputMethodManager
-import android.content.Context
 import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.DownloadManagementActivity
 import cn.partialy.pm.databinding.FragmentDownloadTaskPageBinding
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.ui.widget.PmStateKind
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -25,60 +24,101 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
     private var binding: FragmentDownloadTaskPageBinding? = null
     private var taskAdapter: DownloadTaskAdapter? = null
     private val page get() = requireArguments().getInt("page")
+
+    private val scrollDismissListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                (activity as? DownloadManagementActivity)?.dismissAnchoredMenus()
+            }
+        }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val views = FragmentDownloadTaskPageBinding.bind(view)
         binding = views
         val host = requireActivity() as DownloadManagementActivity
         val adapter = DownloadTaskAdapter(
             scope = viewLifecycleOwner.lifecycleScope,
-            onTaskClick = { if (model.state.value.editing) model.toggle(it.id) else host.onDownloadTaskClick(it.id) },
+            onTaskClick = { anchor, task ->
+                if (model.state.value.editing) model.toggle(task.id)
+                else host.onDownloadTaskClick(anchor, task.id)
+            },
             onTaskLongClick = { model.edit(true, it) },
-            onTrailingClick = { host.onDownloadTaskTrailingClick(it.id) },
+            onTrailingClick = { anchor, task -> host.onDownloadTaskTrailingClick(anchor, task.id) },
             onToggleSelection = model::toggle,
         )
         taskAdapter = adapter
         views.taskRecyclerView.layoutManager = LinearLayoutManager(requireContext())
         views.taskRecyclerView.adapter = adapter
         views.taskRecyclerView.itemAnimator = null
-        adapter.stateRestorationPolicy = androidx.recyclerview.widget.RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
-        views.searchField.isVisible = page == 1
-        views.searchInput.setText(model.state.value.query)
-        views.searchInput.doAfterTextChanged { model.search(it?.toString().orEmpty()) }
-        views.searchInput.setOnFocusChangeListener { v, focused ->
-            if (!focused) (requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
-        }
-        views.clearSearchButton.setOnClickListener { views.searchInput.text.clear(); views.searchInput.clearFocus() }
+        views.taskRecyclerView.addOnScrollListener(scrollDismissListener)
+        views.taskRecyclerView.applyAppearanceFromPrefs()
+        adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(model.state, host.musicController.currentSong, host.musicController.isPlaying) { state, song, playing -> Triple(state, song, playing) }
-                    .collect { (state, song, playing) ->
-                        val tasks = state.visibleTasks(page)
-                        adapter.submitTasks(tasks)
-                        adapter.renderState(state.editing && state.page == page, state.selections[page], song?.takeIf { it.type == SongType.LOCAL }?.id, playing)
-                        adapter.setPageActive(isResumed && state.page == page)
-                        views.emptyView.isVisible = tasks.isEmpty()
-                        views.emptyView.stateKind = if (state.query.isNotBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
-                        views.emptyView.setText(if (page == 0) R.string.download_management_empty_downloading else R.string.download_management_empty_completed)
-                        views.clearSearchButton.isVisible = state.query.isNotEmpty()
-                        if (state.page != page) views.searchInput.clearFocus()
+                launch {
+                    host.listBottomPaddingFlow.collect { bottomPadding ->
+                        views.taskRecyclerView.updatePadding(bottom = bottomPadding)
                     }
+                }
+                launch {
+                    combine(
+                        model.state,
+                        host.musicController.currentSong,
+                        host.musicController.isPlaying,
+                    ) { state, song, playing -> Triple(state, song, playing) }
+                        .collect { (state, song, playing) ->
+                            val tasks = state.visibleTasks(page)
+                            adapter.submitTasks(tasks)
+                            adapter.renderState(
+                                editing = state.editing && state.page == page,
+                                selected = state.selections[page],
+                                currentLocalPath = song?.takeIf { it.type == SongType.LOCAL }?.id,
+                                playing = playing,
+                            )
+                            adapter.setPageActive(isResumed && state.page == page)
+                            views.emptyView.isVisible = tasks.isEmpty()
+                            val isSearchEmpty = page == 1 && state.query.isNotBlank()
+                            views.emptyView.stateKind = if (isSearchEmpty) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
+                            views.emptyView.setText(
+                                when {
+                                    isSearchEmpty -> R.string.download_ui_search_empty
+                                    page == 0 -> R.string.download_management_empty_downloading
+                                    else -> R.string.download_management_empty_completed
+                                },
+                            )
+                        }
+                }
             }
         }
     }
+
     override fun onResume() {
         super.onResume()
+        binding?.taskRecyclerView?.applyAppearanceFromPrefs()
         taskAdapter?.setPageActive(model.state.value.page == page)
-        // 从文件管理器等外部页面返回时，刷新派生文件丢失状态，不改写历史主状态。
-        taskAdapter?.let { it.notifyItemRangeChanged(0, it.itemCount, "file") }
+        // 从文件管理器或下载设置返回时刷新派生文件可用性，不改写历史主状态。
+        taskAdapter?.invalidateFileStatusCache()
     }
-    override fun onPause() { taskAdapter?.setPageActive(false); super.onPause() }
+
+    override fun onPause() {
+        taskAdapter?.setPageActive(false)
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        binding?.taskRecyclerView?.removeOnScrollListener(scrollDismissListener)
         taskAdapter?.setPageActive(false)
         binding?.taskRecyclerView?.adapter = null
-        taskAdapter = null; binding = null
+        taskAdapter = null
+        binding = null
         super.onDestroyView()
     }
+
     companion object {
-        fun create(page: Int) = DownloadTaskPageFragment().apply { arguments = Bundle().apply { putInt("page", page) } }
+        fun create(page: Int) = DownloadTaskPageFragment().apply {
+            arguments = Bundle().apply { putInt("page", page) }
+        }
     }
 }
