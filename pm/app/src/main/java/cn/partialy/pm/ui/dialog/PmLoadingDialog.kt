@@ -37,10 +37,10 @@ object PmLoadingDialog {
     fun show(
         activity: ComponentActivity,
         message: CharSequence = activity.getText(R.string.pm_loading_message),
-        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        timeoutMs: Long? = DEFAULT_TIMEOUT_MS,
         useBrandAnimation: Boolean = false,
     ): Handle {
-        require(timeoutMs > 0) { "timeoutMs must be positive" }
+        require(timeoutMs == null || timeoutMs > 0) { "timeoutMs must be positive" }
         check(!activity.isFinishing && !activity.isDestroyed) { "Loading requires an active activity" }
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -111,7 +111,7 @@ object PmLoadingDialog {
             WindowManager.LayoutParams.MATCH_PARENT,
         )
         activity.lifecycle.addObserver(observer)
-        handler.postDelayed(timeout, timeoutMs)
+        timeoutMs?.let { handler.postDelayed(timeout, it) }
         return Handle(dialog)
     }
 }

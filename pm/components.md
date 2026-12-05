@@ -27,7 +27,7 @@
 
 ## 弹窗与底部面板
 
-- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回可主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标；`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。开发者调试页提供预览。退出前台暂停动画，关闭时清理动画和计时器。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
+- 通用阻塞加载层 `PmLoadingDialog.show(activity, message, timeoutMs)` 返回可主动关闭的句柄，默认 15 秒超时并显示「加载超时」。三方账号贡献使用默认旋转图标；`useBrandAnimation = true` 显示随主题切换的居中卡片、64dp 品牌动画和文案。个人资料头像上传传入 `timeoutMs = null`，由上传任务统一处理超时并关闭遮罩。退出前台暂停动画，关闭时清理动画和计时器。位置：`ui/dialog/PmLoadingDialog.kt`、`res/layout/dialog_pm_loading.xml`。
 - 启动流程使用的升级、网络异常等 `SplashActionBottomSheet` 必须禁止遮罩点击、返回及下滑关闭，通过面板按钮继续、重试或退出；启动错误和协议弹窗同样不可取消，生命周期仍可主动释放。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |

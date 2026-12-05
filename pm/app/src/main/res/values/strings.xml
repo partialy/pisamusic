@@ -865,6 +865,8 @@
     <string name="account_profile_save_failed">资料保存失败</string>
     <string name="account_profile_email_code_failed">验证码发送失败</string>
     <string name="account_profile_avatar_upload_failed">头像上传失败</string>
+    <string name="account_profile_avatar_uploading">正在更新头像…</string>
+    <string name="account_profile_avatar_upload_timeout">头像更新超时，请稍后重试</string>
     <string name="account_profile_avatar_restore_failed">恢复默认头像失败</string>
     <string name="account_profile_copy_id">复制用户 ID</string>
     <string name="account_profile_id_copied">用户 ID 已复制</string>
