@@ -119,18 +119,17 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/searchField" />
 
-    <TextView
+    <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/local_playlist_song_management_empty"
-        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-        android:textColor="?attr/colorOnSurfaceVariant"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/actionSurface"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/searchField" />
+        app:layout_constraintTop_toBottomOf="@id/searchField"
+        app:pmStateKind="listEmpty" />
 
     <LinearLayout
         android:id="@+id/actionSurface"

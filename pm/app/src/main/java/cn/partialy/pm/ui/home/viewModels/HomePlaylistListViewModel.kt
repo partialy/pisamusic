@@ -29,6 +29,8 @@ class HomePlaylistListViewModel @Inject constructor(
 
     private val _loadFailed = MutableStateFlow(false)
     val loadFailed: StateFlow<Boolean> = _loadFailed
+    var loadError: Throwable? = null
+        private set
 
     private var categoryId: Int = 0
     private var inited = false
@@ -74,6 +76,7 @@ class HomePlaylistListViewModel @Inject constructor(
                     categoryId = categoryId,
                     page = pageNum,
                 )
+                loadError = pageResult.exceptionOrNull()
                 val pageData = pageResult.getOrNull()
                 if (pageData == null) {
                     _loadFailed.value = true

@@ -24,6 +24,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.databinding.ItemLyricMatchDeckCardBinding
 import cn.partialy.pm.databinding.ItemLyricMatchStatusCardBinding
 import cn.partialy.pm.utils.SongCoverUrl
@@ -134,6 +135,7 @@ internal class LyricMatchCardDeckView @JvmOverloads constructor(
         when (state) {
             LyricMatchDeckState.Loading -> showStatusCard(loading = true)
             LyricMatchDeckState.Empty -> showStatusCard(loading = false)
+            is LyricMatchDeckState.Failed -> showStatusCard(loading = false, kind = state.kind)
             is LyricMatchDeckState.Ready -> showCandidateCards(state.cards)
         }
     }
@@ -190,7 +192,7 @@ internal class LyricMatchCardDeckView @JvmOverloads constructor(
         card.outlineAmbientShadowColor = shadowColor
     }
 
-    private fun showStatusCard(loading: Boolean) {
+    private fun showStatusCard(loading: Boolean, kind: PmStateKind = PmStateKind.SEARCH_EMPTY) {
         clearDeckViews()
         displayedCards = emptyList()
         focusIndex = 0f
@@ -201,6 +203,12 @@ internal class LyricMatchCardDeckView @JvmOverloads constructor(
         binding.root.translationZ = 0f
         binding.loadingGroup.isVisible = loading
         binding.emptyGroup.isVisible = !loading
+        binding.emptyImage.stateKind = kind
+        binding.emptyText.setText(when (kind) {
+            PmStateKind.NETWORK -> R.string.pm_state_network_title
+            PmStateKind.ERROR -> R.string.pm_state_error_title
+            else -> R.string.lyric_match_empty_card_hint
+        })
         statusBinding = binding
         addView(binding.root, LayoutParams(collapsedCardWidth(), cardHeightPx, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         applyStatusCardTransform()

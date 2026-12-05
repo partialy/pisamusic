@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.message.PmMessage
@@ -260,6 +261,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
             }
         }
         binding.selectionCounterTextView.text = getString(R.string.local_playlist_song_management_selection_count, selectedKeys.size, sourceSongs.size)
+        binding.emptyView.stateKind = if (!binding.searchInput.text.isNullOrBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         binding.emptyView.isVisible = filteredSongs.isEmpty()
         binding.songRecyclerView.isVisible = filteredSongs.isNotEmpty()
         binding.loadStatus.text = when {

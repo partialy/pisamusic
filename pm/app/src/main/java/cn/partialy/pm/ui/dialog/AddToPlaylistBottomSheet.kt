@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.dialog
 
+import cn.partialy.pm.ui.widget.PmStateMessageView
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -59,7 +60,7 @@ object AddToPlaylistBottomSheet {
             R.style.ThemeOverlay_Pm_BottomSheetDialog,
         )
         val root = LayoutInflater.from(activity).inflate(R.layout.layout_pick_local_playlist_bottom_sheet, null)
-        val empty = root.findViewById<TextView>(R.id.pickPlaylistEmptyView)
+        val empty = root.findViewById<PmStateMessageView>(R.id.pickPlaylistEmptyView)
         val rv = root.findViewById<RecyclerView>(R.id.pickPlaylistRecyclerView)
 
         val localPlaylists = playlistCollectionManager.getAllPlaylists()

@@ -324,17 +324,18 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 }
             }
 
-        val first = withContext(Dispatchers.IO) {
+        val firstResult = withContext(Dispatchers.IO) {
             kgRepository.getPlaylistTrackAll(
                 id = playlistId,
                 page = 1,
                 pagesize = FIRST_PAGE_SIZE,
-            ).getOrNull()?.data
+            )
         }
+        val first = firstResult.getOrNull()?.data
         withContext(Dispatchers.Main) {
             if (first == null || first.info == null) {
                 if (contentAdapter.visibleSongCount == 0) {
-                    contentAdapter.setFirstPageFailed()
+                    contentAdapter.setFirstPageFailed(firstResult.exceptionOrNull())
                 } else {
                     cn.partialy.pm.ui.message.PmMessage.warning(this@PlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }

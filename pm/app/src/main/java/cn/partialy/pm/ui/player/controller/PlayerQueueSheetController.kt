@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player.controller
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.Editable
@@ -134,6 +135,7 @@ internal class PlayerQueueSheetController(
         binding.playlistBottomSheet.clearPlayList.isEnabled = !togetherEnabled
         binding.playlistBottomSheet.clearPlayList.alpha = if (togetherEnabled) 0.36f else 1f
         if (songs.isEmpty()) {
+            binding.playlistBottomSheet.playlistEmptyText.stateKind = if (keyword.isNotEmpty()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
             binding.playlistBottomSheet.playlistEmptyText.visibility = View.VISIBLE
             binding.playlistBottomSheet.playlistRecyclerView.visibility = View.GONE
         } else {

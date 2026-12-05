@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -227,6 +228,7 @@ class LocalMusicScanActivity : BaseActivity() {
             scanResultSummaryText.text = ""
         }
         if (failure != null) {
+            scanEmptyView.stateKind = PmStateKind.ERROR
             scanEmptyView.isVisible = true
             scanEmptyView.setText(when (failure.reason) {
                 LocalMusicScanViewModel.ScanFailure.PERMISSION ->
@@ -262,6 +264,7 @@ class LocalMusicScanActivity : BaseActivity() {
         adapter.submitList(visibleCandidates)
         scanResultRecyclerView.isVisible = visibleCandidates.isNotEmpty()
         scanEmptyView.isVisible = visibleCandidates.isEmpty()
+        scanEmptyView.stateKind = if (keyword.isNotEmpty()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         scanEmptyView.setText(if (keyword.isEmpty()) R.string.local_music_scan_empty else R.string.local_music_scan_no_matches)
         renderSelection()
     }

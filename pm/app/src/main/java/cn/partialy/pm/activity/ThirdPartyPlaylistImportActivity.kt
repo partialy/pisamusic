@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -424,12 +425,14 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
         binding.playlistRecyclerView.isVisible = hasRows
         binding.emptyContainer.isVisible = !hasRows && initialLoaded
         binding.emptyLoadingBar.isVisible = !hasRows && pulling
+        val needsLogin = !importRepository.hasAnyThirdPartyLogin() && candidateItems.isEmpty()
+        val filtering = !binding.searchInput.text.isNullOrBlank() || activeSourceFilter != ThirdPartySourceFilter.ALL
+        binding.emptyIllustration.isVisible = !hasRows && !pulling && !needsLogin
+        binding.emptyIllustration.stateKind = if (filtering) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         binding.emptyTextView.text = when {
             pulling -> getString(R.string.third_party_import_status_pulling)
-            !importRepository.hasAnyThirdPartyLogin() && candidateItems.isEmpty() ->
-                getString(R.string.third_party_import_empty_login)
-            binding.searchInput.text?.isNotBlank() == true || activeSourceFilter != ThirdPartySourceFilter.ALL ->
-                getString(R.string.third_party_import_empty_search)
+            needsLogin -> getString(R.string.third_party_import_empty_login)
+            filtering -> getString(R.string.third_party_import_empty_search)
             else -> getString(R.string.third_party_import_empty)
         }
 

@@ -2,10 +2,10 @@ package cn.partialy.pm.activity.setting
 
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.network.config.ConfigManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -19,18 +19,19 @@ class SettingPrivacyPolicyActivity : BaseSettingPlainTextActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadPageData()
+    }
+
+    private fun loadPageData() {
         lifecycleScope.launch {
             runCatching { configManager.getPrivacyPolicyInfo() }.onSuccess {
                 setPlainText(it.title, it.content)
             }.onFailure {
-                showPageError(getString(R.string.page_privacy_load_failed))
+                if (it is CancellationException) throw it
+                showPlainTextError(getString(R.string.page_privacy_load_failed), it, ::loadPageData)
             }
         }
     }
 
-    private fun showPageError(message: String) {
-        showPlainTextError(message)
-        PmMessage.error(this, message)
-    }
 }
 

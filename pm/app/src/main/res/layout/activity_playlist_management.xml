@@ -189,14 +189,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/filterBar">
 
-        <TextView
+        <cn.partialy.pm.ui.widget.PmStateMessageView
             android:id="@+id/emptyTextView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center"
             android:text="@string/playlist_management_empty"
-            android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            app:pmStateKind="favoriteEmpty" />
     </LinearLayout>
 
     <LinearLayout

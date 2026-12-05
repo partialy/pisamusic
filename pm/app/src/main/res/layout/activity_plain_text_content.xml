@@ -51,4 +51,11 @@
             android:textIsSelectable="true"
             android:textSize="15sp" />
     </androidx.core.widget.NestedScrollView>
+
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/plainTextErrorView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
 </LinearLayout>

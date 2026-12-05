@@ -130,14 +130,24 @@
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
-| 列表空状态 | 播放队列、详情页、列表无数据 | `bottom_sheet_playlist.xml`、`item_playlist_detail_status.xml`、`item_playlist_detail_list_status.xml` | 对应 Activity / Adapter | 空状态文案和可见性处理参考。 |
+| 空态与错误插画 | 列表空、搜索空、收藏空、通用错误、连接异常 | `ui/widget/PmStateIllustrationView.kt`、`PmStateMessageView.kt`、`PmPageErrorView.kt` | 同名 `res/raw`、`res/raw-night` Lottie 资源 | 插画仅承载图形。容器负责可访问文案、重试及反馈等动作。 |
 | 列表加载 / 错误状态 | 歌单详情、列表加载失败 | `item_playlist_detail_status.xml`、`item_playlist_detail_list_status.xml` | `PlaylistDetailActivity`、`SongCommentAdapter`、`SearchActivity` 等 | 加载、重试、错误展示参考；评论加载行与搜索页初始加载复用同一布局。`CircularProgressIndicator` 默认 `gone`，显示时需显式置 `VISIBLE`。 |
 | 通用 WebView 页面 | 联系我们、配置 HTML 内容等仍需网页承载的页面 | `pm/app/src/main/res/layout/activity_web_content.xml` | `activity/web` 相关页面 | 服务协议和隐私政策不再使用此容器。 |
 | 云盘投稿中心 | 云盘投稿、投稿记录与重新提审统一页面 | `activity_cloud_music_submission.xml`、`include_cloud_music_submission_editor.xml`、`item_cloud_music_submission_history.xml`、`dialog_image_preview.xml` | `CloudMusicSubmissionActivity`、`CloudMusicSubmissionViewModel`、`CloudMusicSubmissionHistoryAdapter` | 使用 edge-to-edge 与顶部 HeaderBar 标签切换“我要投稿 / 投稿记录”；采用反馈同款虚线上传框、选中即时图片/卡片预览展示、全屏大图预览与一键清除，支持系统文件选择、URI 流式直传、元数据编辑确认、审核进度历史列表与驳回/待审状态下的重新提审。 |
 | 分享详情页 | App 内打开音乐分享链接或本地查看详情 | `pm/app/src/main/java/cn/partialy/pm/activity/ShareDetailActivity.kt` | `activity_share_detail.xml`、`bg_share_detail_*`、`SongSourceTagBinder`、`ShareBottomSheet` | 歌单来源使用歌曲列表同款 K / Y 标签；本地详情右侧复用分享 Sheet，外链通过 `pisamusic://scan?type=music-share` 唤醒时右侧收藏 KG/WY 歌单。 |
-| WebView 本地错误页 | WebView 加载失败兜底 | `pm/app/src/main/java/cn/partialy/pm/ui/web/LocalGenericErrorWebViewController.kt` | `assets/` 内本地错误页面 | WebView 错误兜底优先用这个控制器。 |
+| WebView 主框架错误 | 网页打开失败后的原生覆盖层 | `ui/web/WebPageErrorOverlayController.kt` | `PmPageErrorView` | 保留原网页、重试与关闭路径。子资源错误不替换整页。 |
 | 安全区 / 系统栏适配 | edge-to-edge padding | `pm/app/src/main/java/cn/partialy/pm/ui/insets/SystemBarsExt.kt` | `applySystemBarsInsets` 等扩展 | 新全屏页面先参考。 |
 | 扫码页工具层 | 扫码返回、手电筒、相册识别 | `pm/app/src/main/res/layout/zxing_capture.xml` | `PortraitCaptureActivity`、`QrImageDecoder`、`ic_back_24.xml`、`ic_lighting_24.xml`、`ic_image_24.xml` | 保留 `@id/zxing_barcode_scanner` 以兼容 JourneyApps；顶部操作区避让状态栏/刘海，返回按钮与提示文案同一行；底部 25% 居中手电筒、右下角相册按钮使用 AppCompat 矢量图标。 |
+
+### PM 状态接入清单
+
+| 场景 | 入口与插画选择 |
+| --- | --- |
+| 普通列表空 | 本地音乐的本地、歌手、专辑、文件夹、KG/WY 占位，本地编辑和扫描，无曲目歌单，歌单/曲目管理，下载管理及下载列表，云盘歌曲与投稿记录，歌单分类/广场，导入候选，反馈历史、评论、播放队列、添加到本地歌单。默认 `LIST_EMPTY`。 |
+| 搜索或筛选无结果 | 全局单曲/歌单、云盘、本地、我的收藏与歌单曲目、收藏歌单、管理/导入、歌单分类及匹配歌词。有效搜索或主动筛选完成且列表为空时用 `SEARCH_EMPTY`。 |
+| 收藏为空 | 我的收藏歌曲、收藏歌单、收藏管理和「我的 → 歌单」使用 `FAVORITE_EMPTY`。 |
+| 页面或首屏读取失败 | 全局搜索、首页推荐、歌单分类列表/广场、发现、云盘、投稿记录、反馈、分享、歌单详情、评论、普通/全屏 WebView、网易网页登录和设置内容页。业务、配置、HTTP 和未知错误用 `ERROR`，明确断网、DNS、连接或超时失败用 `NETWORK`。 |
+| 保留现有交互语义 | 启动请求失败会自动进入本地模式，启动拦截沿用独立页面。字段校验、权限引导、无匹配能力提示、分页尾部错误、已有内容上的刷新错误和一次性消息保留轻量呈现。 |
 
 ## 待补充
 
@@ -263,7 +273,7 @@
 
 ## 网页加载失败覆盖页（2026-11-26）
 
-- `ui/web/WebPageErrorOverlayController.kt` + `assets/error/error.html`：用于 `WebContentActivity`、`FullscreenWebContentActivity` 与 `WyWebPlaylistLoginActivity` 网页加载失败时隐藏原 `WebView` 并叠层展示本地错误页，支持 `hasHeaderBar` 自适应悬浮磨砂返回键、`isDarkMode` 深浅色（`data-theme` + `prefers-color-scheme`）、点击直接关闭与重试期间保持 loading 直至原 `WebView` 加载完成后销毁替换。
+- `ui/web/WebPageErrorOverlayController.kt` 在网页主框架加载失败时显示原生 `PmPageErrorView`。重试时保留错误层，原网页成功后移除覆盖层；全屏模式使用原生安全区。
 
 - 游客播放配额提示：`GuestPlaybackQuotaDialog`（复用 `PmMinimalDialog`，去登录/取消，前后台事件统一去重）。
 

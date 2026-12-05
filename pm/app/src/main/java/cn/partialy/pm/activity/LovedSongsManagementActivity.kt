@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -281,6 +282,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
             sourceSongs.size,
         )
         binding.songRecyclerView.isVisible = rendered.isNotEmpty()
+        binding.emptyView.stateKind = if (!binding.searchInput.text.isNullOrBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.FAVORITE_EMPTY
         binding.emptyView.isVisible = filteredSongs.isEmpty()
         binding.operationAction.isEnabled = selectedKeys.isNotEmpty() && !busy
         binding.operationAction.alpha = if (binding.operationAction.isEnabled) 1f else DISABLED_ACTION_ALPHA

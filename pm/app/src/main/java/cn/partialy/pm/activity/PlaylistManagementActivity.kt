@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -98,6 +99,7 @@ class PlaylistManagementActivity : BaseActivity() {
         binding.clearSearchButton.isEnabled = !state.deleting
         binding.clearSearchButton.isVisible = state.query.isNotEmpty()
         binding.emptyContainer.isVisible = state.loaded && rows.isEmpty()
+        binding.emptyTextView.stateKind = if (state.query.isNotBlank() || state.source != ThirdPartySourceFilter.ALL) PmStateKind.SEARCH_EMPTY else PmStateKind.FAVORITE_EMPTY
         binding.emptyTextView.setText(if (state.query.isNotBlank() || state.source != ThirdPartySourceFilter.ALL)
             R.string.third_party_import_empty_search else R.string.playlist_management_empty)
         listOf(binding.allAction, binding.invertAction).forEach {

@@ -16,7 +16,9 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWebContentBinding
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 
 abstract class BaseSettingWebActivity : BaseActivity() {
 
@@ -58,6 +60,8 @@ abstract class BaseSettingWebActivity : BaseActivity() {
             lp.height = insets.top
             binding.statusBarSpacer.layoutParams = lp
             binding.webContentWebView.updatePadding(bottom = insets.bottom)
+            binding.settingsErrorView.updatePadding(bottom = insets.bottom)
+            binding.settingsEmptyView.updatePadding(bottom = insets.bottom)
         }
 
         setSupportActionBar(binding.toolbar)
@@ -102,6 +106,29 @@ abstract class BaseSettingWebActivity : BaseActivity() {
             }
         }
         loadContent(wv)
+    }
+
+    protected fun showContentFailure(message: String, error: Throwable? = null, onRetry: () -> Unit) {
+        binding.webContentWebView.isVisible = false
+        binding.settingsEmptyView.isVisible = false
+        binding.settingsErrorView.setActions(onRetry = {
+            binding.settingsErrorView.setRetrying()
+            onRetry()
+        })
+        binding.settingsErrorView.showFailure(pmPageFailureKind(this, error), message)
+    }
+
+    protected fun showWebContent() {
+        binding.settingsErrorView.isVisible = false
+        binding.settingsEmptyView.isVisible = false
+        binding.webContentWebView.isVisible = true
+    }
+
+    protected fun showContentEmpty(message: Int) {
+        binding.settingsErrorView.isVisible = false
+        binding.webContentWebView.isVisible = false
+        binding.settingsEmptyView.setText(message)
+        binding.settingsEmptyView.isVisible = true
     }
 
     protected fun navigateBackOrFinish() {

@@ -73,6 +73,8 @@ class SearchViewModel @Inject constructor(
 
     private val _searchFailed = MutableLiveData(false)
     val searchFailed: LiveData<Boolean> = _searchFailed
+    var trackSearchError: Throwable? = null
+        private set
 
     private val _isPlaylistLoading = MutableLiveData(false)
     val isPlaylistLoading: LiveData<Boolean> = _isPlaylistLoading
@@ -82,6 +84,8 @@ class SearchViewModel @Inject constructor(
 
     private val _playlistSearchFailed = MutableLiveData(false)
     val playlistSearchFailed: LiveData<Boolean> = _playlistSearchFailed
+    var playlistSearchError: Throwable? = null
+        private set
 
     private val _searchHistory = MutableLiveData<List<String>>()
     val searchHistory: LiveData<List<String>> = _searchHistory
@@ -265,6 +269,7 @@ class SearchViewModel @Inject constructor(
             }
         }
 
+        trackSearchError = null
         val firstLoad = isNewSearch || _searchResults.value.isNullOrEmpty()
         _isLoading.value = firstLoad
         _isLoadingMore.value = !firstLoad
@@ -284,8 +289,9 @@ class SearchViewModel @Inject constructor(
                 _searchFailed.value = !success
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 ensureActive()
+                trackSearchError = error
                 _searchFailed.value = true
             } finally {
                 if (generation == searchGeneration) {
@@ -396,6 +402,7 @@ class SearchViewModel @Inject constructor(
         playlistMoreLoading = false
         _isPlaylistLoading.value = false
         _isPlaylistLoadingMore.value = false
+        playlistSearchError = null
         _playlistSearchFailed.value = false
         _searchPlaylistResults.value = emptyList()
     }
@@ -445,6 +452,7 @@ class SearchViewModel @Inject constructor(
                     }
                 }
                 ensureActive()
+                playlistSearchError = null
                 if (result == null) {
                     playlistLastPage = true
                     if (isNewSearch) {
@@ -465,11 +473,15 @@ class SearchViewModel @Inject constructor(
                         (playlistTotal > 0 && newList.size >= playlistTotal)
                     _playlistSearchFailed.value = false
                 }
-                result.onFailure { _playlistSearchFailed.value = true }
+                result.onFailure {
+                    playlistSearchError = it
+                    _playlistSearchFailed.value = true
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 ensureActive()
+                playlistSearchError = error
                 _playlistSearchFailed.value = true
             } finally {
                 if (generation == playlistSearchGeneration) {

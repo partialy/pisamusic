@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -389,13 +390,15 @@ class LocalMusicActivity : BaseActivity() {
         val loading = !model.cloud && model.loading.value && model.library.value.tracks.isEmpty()
         val count = displayedCount
         val empty = count == 0 && !loading
+        val searching = model.searchOpen && model.search.isNotBlank() && localSearchBarLayout.isVisible
+        emptyIllustration.stateKind = if (searching) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         libraryLoading.isVisible = loading
         localEmpty.isVisible = empty
         localSongs.isVisible = count > 0
         emptyTitle.text = when {
             model.cloud && model.cloudEditing -> getString(R.string.local_music_cloud_edit_empty)
             model.cloud -> getString(R.string.local_music_cloud_empty, platformLabel())
-            model.searchOpen && model.search.isNotBlank() && localSearchBarLayout.isVisible -> getString(R.string.local_music_no_matches)
+            searching -> getString(R.string.local_music_no_matches)
             group != null -> getString(R.string.local_music_group_empty)
             else -> getString(R.string.local_music_empty)
         }

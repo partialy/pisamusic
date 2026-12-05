@@ -3,7 +3,6 @@ package cn.partialy.pm.activity.home
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.webkit.WebView
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -22,7 +21,7 @@ import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistListViewModel
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -33,11 +32,11 @@ class HomePlaylistListActivity : BaseActivity() {
     private lateinit var binding: ActivityHomePlaylistListBinding
     private val viewModel: HomePlaylistListViewModel by viewModels()
     private lateinit var adapter: HomePlaylistGridAdapter
-    private lateinit var errorWebView: WebView
     private var categoryId: Int = 0
     private var categoryName: String = ""
-    private var errorWebController: LocalGenericErrorWebViewController? = null
     private var loadingState = false
+    private var refreshingState = false
+    private var itemsEmpty = true
     private var loadFailedState = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,8 +47,6 @@ class HomePlaylistListActivity : BaseActivity() {
         categoryId = intent.getIntExtra(EXTRA_CATEGORY_ID, 0)
         categoryName = intent.getStringExtra(EXTRA_CATEGORY_NAME).orEmpty()
             .ifBlank { getString(R.string.playlist_default_title) }
-        val errorWebViewId = resources.getIdentifier("errorWebView", "id", packageName)
-        errorWebView = findViewById(errorWebViewId)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         setupInsets()
@@ -96,7 +93,7 @@ class HomePlaylistListActivity : BaseActivity() {
                     val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
                     val total = lm.itemCount
                     val last = lm.findLastVisibleItemPosition()
-                    if (last >= total - 6) viewModel.loadMore()
+                    if (total > 0 && last >= total - 6) viewModel.loadMore()
                     binding.backToTopFab.isVisible = lm.findFirstVisibleItemPosition() > 8
                 }
             })
@@ -107,16 +104,17 @@ class HomePlaylistListActivity : BaseActivity() {
     }
 
     private fun setupErrorView() {
-        errorWebController = LocalGenericErrorWebViewController(
-            webView = errorWebView,
+        binding.errorView.setActions(
             onRetry = { viewModel.refresh() },
-            onFeedback = { FeedbackActivity.start(this) },
-        ).also { it.attach() }
+            secondaryLabel = R.string.drawer_feedback,
+            onSecondary = { FeedbackActivity.start(this) },
+        )
     }
 
     private fun observe() {
         lifecycleScope.launch {
             viewModel.playlists.collectLatest {
+                itemsEmpty = it.isEmpty()
                 adapter.submitList(it)
                 renderState()
             }
@@ -130,7 +128,9 @@ class HomePlaylistListActivity : BaseActivity() {
         }
         lifecycleScope.launch {
             viewModel.isRefreshing.collectLatest { refreshing ->
+                refreshingState = refreshing
                 binding.swipeRefreshLayout.isRefreshing = refreshing
+                renderState()
                 if (refreshing) binding.playlistRecyclerView.scrollToPosition(0)
             }
         }
@@ -148,23 +148,15 @@ class HomePlaylistListActivity : BaseActivity() {
     }
 
     private fun renderState() {
-        val fatalError = !loadingState && loadFailedState && adapter.currentList.isEmpty()
-        binding.emptyView.isVisible = fatalError
-        errorWebView.isVisible = fatalError
+        val busy = loadingState || refreshingState
+        val fatalError = !busy && loadFailedState && itemsEmpty
+        binding.emptyView.isVisible = !busy && !loadFailedState && itemsEmpty
         binding.swipeRefreshLayout.isVisible = !fatalError
-        if (loadingState || fatalError) {
-            errorWebController?.resetRetryUi()
+        if (fatalError) {
+            binding.errorView.showFailure(pmPageFailureKind(this, viewModel.loadError))
+        } else {
+            binding.errorView.isVisible = false
         }
-    }
-
-    override fun onDestroy() {
-        errorWebController?.detach()
-        errorWebController = null
-        errorWebView.stopLoading()
-        errorWebView.loadUrl("about:blank")
-        errorWebView.removeAllViews()
-        errorWebView.destroy()
-        super.onDestroy()
     }
 
     override fun finish() {

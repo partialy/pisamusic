@@ -339,17 +339,18 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private suspend fun loadPlaylistInitial(playlistId: String) {
-        val first = withContext(Dispatchers.IO) {
+        val firstResult = withContext(Dispatchers.IO) {
             wyCookieRepository.getPlaylistTrackAll(
                 id = playlistId,
                 limit = FIRST_PAGE_SIZE,
                 offset = 0,
-            ).getOrNull()
+            )
         }
+        val first = firstResult.getOrNull()
         withContext(Dispatchers.Main) {
             if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
                 if (contentAdapter.visibleSongCount == 0) {
-                    contentAdapter.setFirstPageFailed()
+                    contentAdapter.setFirstPageFailed(firstResult.exceptionOrNull())
                 } else {
                     cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }

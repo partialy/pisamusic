@@ -7,6 +7,8 @@
     </LinearLayout>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <cn.partialy.pm.ui.download.DownloadTaskRecyclerView android:id="@+id/taskRecyclerView" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingTop="8dp" android:paddingBottom="12dp" />
-        <TextView android:id="@+id/emptyView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:textAppearance="@style/TextAppearance.Material3.BodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
+        <cn.partialy.pm.ui.widget.PmStateMessageView android:id="@+id/emptyView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+            app:pmStateKind="listEmpty"
+            app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
     </FrameLayout>
 </LinearLayout>

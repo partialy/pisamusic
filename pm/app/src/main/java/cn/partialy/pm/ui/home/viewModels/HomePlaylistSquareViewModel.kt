@@ -39,7 +39,7 @@ class HomePlaylistSquareViewModel @Inject constructor(
     val source = MutableStateFlow(SongType.KG)
     val categories = MutableStateFlow<List<PlaylistSquareCategory>>(emptyList())
     val selectedCategory = MutableStateFlow<String?>(null)
-    val loadError = MutableStateFlow(false)
+    val loadError = MutableStateFlow<Throwable?>(null)
     private var requestJob: Job? = null
     private var generation = 0
     private var page = 1
@@ -145,9 +145,10 @@ class HomePlaylistSquareViewModel @Inject constructor(
         val ticket = ++generation
         val type = source.value
         if (reset) {
-            page = 1; hasMore = false; _playlists.value = emptyList()
+            page = 1; hasMore = false
+            if (!refreshing) _playlists.value = emptyList()
         }
-        loadError.value = false
+        loadError.value = null
         _isLoading.value = reset && !refreshing
         _isRefreshing.value = refreshing
         _isLoadingMore.value = !reset
@@ -179,8 +180,8 @@ class HomePlaylistSquareViewModel @Inject constructor(
                 hasMore = next && merged.size > old.size && page < 10000
                 page++
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) {
-                if (ticket == generation) { hasMore = false; loadError.value = true }
+            catch (error: Exception) {
+                if (ticket == generation) { hasMore = false; loadError.value = error }
             } finally {
                 if (ticket == generation) {
                     _isLoading.value = false; _isRefreshing.value = false; _isLoadingMore.value = false

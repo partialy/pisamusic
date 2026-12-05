@@ -1,5 +1,8 @@
 package cn.partialy.pm.ui.playlistdetail
 
+import androidx.core.view.isVisible
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -54,6 +57,7 @@ class PlaylistDetailContentAdapter(
     private var visibleRows: List<PlaylistDetailSongRow> = emptyList()
     private var query: String = ""
     private var phase: Phase = Phase.InitialLoading
+    private var firstPageError: Throwable? = null
     private var hasMore: Boolean = false
     private var loadingMore: Boolean = false
     private var loadingRemaining: Boolean = false
@@ -113,7 +117,8 @@ class PlaylistDetailContentAdapter(
         rebuildRows()
     }
 
-    fun setFirstPageFailed() {
+    fun setFirstPageFailed(error: Throwable? = null) {
+        firstPageError = error
         phase = Phase.FirstError
         allSongs = emptyList()
         hasMore = false
@@ -269,6 +274,7 @@ class PlaylistDetailContentAdapter(
             is StatusViewHolder -> holder.bind(
                 text = statusText(holder.itemView.context),
                 showLoading = isStatusLoading(),
+                illustration = statusIllustration(holder.itemView.context),
             )
         }
     }
@@ -286,10 +292,22 @@ class PlaylistDetailContentAdapter(
         else -> false
     }
 
+    private fun statusIllustration(context: Context): PmStateKind? = when {
+        phase == Phase.FirstError -> pmPageFailureKind(context, firstPageError)
+        isStatusLoading() || visibleRows.isNotEmpty() -> null
+        query.isNotEmpty() || emptyMessageRes == R.string.playlist_detail_search_empty -> PmStateKind.SEARCH_EMPTY
+        phase == Phase.Empty && emptyMessageRes == R.string.loved_songs_empty_hint -> PmStateKind.FAVORITE_EMPTY
+        else -> PmStateKind.LIST_EMPTY
+    }
+
     private fun statusText(context: Context): String = when {
-        query.isNotEmpty() && phase == Phase.Content -> context.getString(R.string.playlist_detail_search_empty)
+        query.isNotEmpty() && (phase == Phase.Content || phase == Phase.Empty) ->
+            context.getString(R.string.playlist_detail_search_empty)
         phase == Phase.InitialLoading -> context.getString(R.string.loading)
-        phase == Phase.FirstError -> context.getString(R.string.no_data)
+        phase == Phase.FirstError -> context.getString(
+            if (pmPageFailureKind(context, firstPageError) == PmStateKind.NETWORK) R.string.pm_state_network_title
+            else R.string.pm_state_error_title,
+        )
         phase == Phase.Empty -> context.getString(emptyMessageRes)
         loadingRemaining -> context.getString(R.string.playlist_loading_remaining_tracks)
         loadingMore -> context.getString(R.string.loading)
@@ -331,7 +349,9 @@ class PlaylistDetailContentAdapter(
     private class StatusViewHolder(
         private val binding: ItemPlaylistDetailStatusBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(text: String, showLoading: Boolean) {
+        fun bind(text: String, showLoading: Boolean, illustration: PmStateKind?) {
+            binding.statusIllustration.isVisible = illustration != null
+            illustration?.let { binding.statusIllustration.stateKind = it }
             binding.statusProgressBar.visibility = if (showLoading) View.VISIBLE else View.GONE
             binding.statusTextView.text = text
         }

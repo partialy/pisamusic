@@ -405,13 +405,13 @@
                 android:paddingVertical="20dp"
                 android:visibility="gone">
 
-                <TextView
+                <cn.partialy.pm.ui.widget.PmStateMessageView
                     android:id="@+id/cloudMusicRecentErrorText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/cloud_music_load_failed"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="13sp" />
+                    app:pmStateKind="error"
+                    app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
 
                 <TextView
                     android:id="@+id/cloudMusicRecentRetryButton"
@@ -427,16 +427,15 @@
             </LinearLayout>
 
             <!-- 空态提示 -->
-            <TextView
+            <cn.partialy.pm.ui.widget.PmStateMessageView
                 android:id="@+id/cloudMusicRecentEmptyText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
                 android:paddingVertical="24dp"
                 android:text="@string/cloud_music_empty"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="13sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:pmStateKind="listEmpty"
+                app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
 
             <!-- 3首歌曲条目容器（直接置于大背景上） -->
             <LinearLayout

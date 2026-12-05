@@ -106,17 +106,16 @@
         app:layout_constraintEnd_toEndOf="parent"
         tools:listitem="@layout/item_mine_playlist_row" />
 
-    <TextView
+    <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyTextView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:paddingHorizontal="24dp"
         android:text="@string/mine_playlists_empty"
-        android:textColor="?android:textColorSecondary"
-        android:textSize="15sp"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/playlistToolbar"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent"
+        app:pmStateKind="favoriteEmpty" />
 </androidx.constraintlayout.widget.ConstraintLayout>

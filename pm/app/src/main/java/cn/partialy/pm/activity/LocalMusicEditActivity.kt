@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.app.RecoverableSecurityException
@@ -210,6 +211,7 @@ class LocalMusicEditActivity : BaseActivity() {
             pendingScrollRecordId = null
         }
         val empty = filteredRows.isEmpty()
+        binding.emptyView.stateKind = if (!binding.localEditSearchInput.text.isNullOrBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
         binding.recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
         refreshDeleteButton()

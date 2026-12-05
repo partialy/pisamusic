@@ -2,7 +2,6 @@ package cn.partialy.pm.ui.discover
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Bitmap
 import cn.partialy.pm.action.WebActionBridge
 import cn.partialy.pm.action.readTrustedActionOrigins
@@ -27,6 +26,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -41,7 +41,9 @@ import cn.partialy.pm.ui.web.WebHostApiPolicyManager
 import cn.partialy.pm.model.DiscoverInfo
 import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
-import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
+import cn.partialy.pm.ui.web.webFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.web.WebHostSystemApiProxy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,7 @@ class DiscoverFragment : Fragment() {
 
     private var _binding: FragmentDiscoverBinding? = null
     private val binding get() = _binding!!
-    private var errorController: LocalGenericErrorWebViewController? = null
+    private var mainFrameFailed = false
     private var currentDiscover: DiscoverInfo? = null
     private var h5Bridge: DiscoverH5Bridge? = null
     private var actionBridge: WebActionBridge? = null
@@ -175,10 +177,13 @@ class DiscoverFragment : Fragment() {
             webChromeClient = WebChromeClient()
             addJavascriptInterface(DiscoverBridge(), JS_INTERFACE_NAME)
         }
-        errorController = LocalGenericErrorWebViewController(
-            webView = binding.discoverWebView,
-            onRetry = { loadDiscover(forceRefresh = true) },
-            onFeedback = { FeedbackActivity.start(requireContext()) },
+        binding.discoverErrorView.setActions(
+            onRetry = {
+                binding.discoverErrorView.setRetrying()
+                loadDiscover(forceRefresh = true)
+            },
+            secondaryLabel = R.string.drawer_feedback,
+            onSecondary = { FeedbackActivity.start(requireContext()) },
         )
     }
 
@@ -189,13 +194,11 @@ class DiscoverFragment : Fragment() {
             return
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            val config = withContext(Dispatchers.IO) {
-                systemRepository.getDiscover().getOrNull()
-                    ?.takeIf { it.success && it.code == 0 }
-                    ?.data
-            }
+            val result = withContext(Dispatchers.IO) { systemRepository.getDiscover() }
+            val config = result.getOrNull()?.takeIf { it.success && it.code == 0 }?.data
             if (config == null || config.url.isBlank()) {
-                showErrorPage()
+                val error = result.exceptionOrNull()
+                showErrorPage(if (error == null) PmStateKind.ERROR else pmPageFailureKind(requireContext(), error))
             } else {
                 currentDiscover = config
                 loadUrlOrShowError(config)
@@ -215,7 +218,7 @@ class DiscoverFragment : Fragment() {
             return
         }
         val webView = binding.discoverWebView
-        errorController?.detach()
+        mainFrameFailed = false
         detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
@@ -245,6 +248,10 @@ class DiscoverFragment : Fragment() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 h5Bridge?.onPageCommittedIfUnset(url)
+                if (!mainFrameFailed && url != "about:blank") {
+                    binding.discoverErrorView.isVisible = false
+                    webView.isVisible = true
+                }
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val bridge = h5Bridge
@@ -261,7 +268,9 @@ class DiscoverFragment : Fragment() {
                 error: WebResourceError,
             ) {
                 super.onReceivedError(view, request, error)
-                if (request.isForMainFrame) showErrorPage()
+                if (request.isForMainFrame && !error.description.toString().contains("ERR_ABORTED", ignoreCase = true)) {
+                    showErrorPage(webFailureKind(error.errorCode))
+                }
             }
 
             override fun onReceivedHttpError(
@@ -292,21 +301,15 @@ class DiscoverFragment : Fragment() {
         actionBridge = null
     }
 
-    private fun showErrorPage() {
+    private fun showErrorPage(kind: PmStateKind = PmStateKind.ERROR) {
+        val views = _binding ?: return
+        mainFrameFailed = true
         detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
-        val webView = _binding?.discoverWebView ?: return
-        webView.stopLoading()
-        webView.setBackgroundColor(
-            if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) {
-                Color.parseColor("#17191d")
-            } else {
-                Color.parseColor("#fefefe")
-            },
-        )
-        errorController?.attach()
-        errorController?.resetRetryUi()
+        views.discoverWebView.stopLoading()
+        views.discoverWebView.isVisible = false
+        views.discoverErrorView.showFailure(kind)
     }
 
     private fun isSupportedUrl(raw: String): Boolean {
@@ -319,8 +322,6 @@ class DiscoverFragment : Fragment() {
         detachActionBridge()
         h5Bridge?.detach()
         h5Bridge = null
-        errorController?.detach()
-        errorController = null
         binding.discoverWebView.removeJavascriptInterface(JS_INTERFACE_NAME)
         binding.discoverWebView.apply {
             stopLoading()

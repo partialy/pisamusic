@@ -116,9 +116,11 @@
             <LinearLayout android:id="@+id/localEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="center" android:paddingHorizontal="24dp" android:orientation="vertical" android:gravity="center"
                 android:visibility="gone">
-                <ImageView android:layout_width="58dp" android:layout_height="58dp" android:padding="12dp"
-                    android:importantForAccessibility="no" android:src="@drawable/ic_music_purple_24"
-                    android:background="@drawable/bg_local_music_scan_circle_outer" app:tint="@color/blue_selected" />
+                <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                    android:id="@+id/emptyIllustration"
+                    android:layout_width="@dimen/pm_state_illustration_size"
+                    android:layout_height="@dimen/pm_state_illustration_size"
+                    app:pmStateKind="listEmpty" />
                 <TextView android:id="@+id/emptyTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="10dp" android:gravity="center" android:textColor="?attr/colorOnSurface"
                     android:textSize="16sp" android:textStyle="bold" />

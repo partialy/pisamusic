@@ -242,6 +242,13 @@
             android:layout_marginBottom="10dp"
             android:visibility="gone" />
 
+        <cn.partialy.pm.ui.widget.PmStateIllustrationView
+            android:id="@+id/emptyIllustration"
+            android:layout_width="@dimen/pm_state_illustration_compact_size"
+            android:layout_height="@dimen/pm_state_illustration_compact_size"
+            android:visibility="gone"
+            app:pmStateKind="listEmpty" />
+
         <TextView
             android:id="@+id/emptyTextView"
             android:layout_width="wrap_content"

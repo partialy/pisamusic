@@ -41,6 +41,7 @@ data class CloudMusicSubmissionUiState(
     val historyLoading: Boolean = false,
     val historyLoadingMore: Boolean = false,
     val historyError: String? = null,
+    val historyFailureCause: Throwable? = null,
     val historyRefreshError: String? = null,
     val historyLoadMoreError: String? = null,
     val historyNextOffset: Int = 0,

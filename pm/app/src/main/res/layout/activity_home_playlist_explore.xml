@@ -213,17 +213,21 @@
                     android:orientation="vertical" />
             </cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView>
 
-            <TextView
+            <cn.partialy.pm.ui.widget.PmStateMessageView
                 android:id="@+id/emptyStateTextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:gravity="center"
                 android:paddingHorizontal="24dp"
-                android:textColor="@color/playlist_cat_text_tertiary"
-                android:textSize="13.5sp"
                 android:visibility="gone"
-                tools:text="没有找到包含「粤语」的分类" />
+                tools:text="没有找到包含「粤语」的分类"
+                app:pmStateKind="listEmpty" />
+
+            <cn.partialy.pm.ui.widget.PmPageErrorView
+                android:id="@+id/errorView"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
             <ProgressBar
                 android:id="@+id/progressBar"

@@ -112,18 +112,17 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/searchHeaderBar" />
 
-    <TextView
+    <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/favorite_playlists_search_empty"
-        android:textColor="@color/text_secondary"
-        android:textSize="15sp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/searchResultsRecyclerView"
         app:layout_constraintEnd_toEndOf="@id/searchResultsRecyclerView"
         app:layout_constraintStart_toStartOf="@id/searchResultsRecyclerView"
-        app:layout_constraintTop_toTopOf="@id/searchResultsRecyclerView" />
+        app:layout_constraintTop_toTopOf="@id/searchResultsRecyclerView"
+        app:pmStateKind="searchEmpty" />
 
     <include
         android:id="@+id/homeMiniPlayer"

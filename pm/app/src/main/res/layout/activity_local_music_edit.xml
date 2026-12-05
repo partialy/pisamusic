@@ -81,14 +81,15 @@
             android:overScrollMode="never"
             android:paddingBottom="8dp" />
 
-        <TextView
+        <cn.partialy.pm.ui.widget.PmStateMessageView
             android:id="@+id/emptyView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:text="@string/no_data"
-            android:textColor="?android:attr/textColorSecondary"
-            android:visibility="gone" />
+            android:visibility="gone"
+            app:pmStateKind="listEmpty"
+            app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
     </FrameLayout>
 
     <LinearLayout

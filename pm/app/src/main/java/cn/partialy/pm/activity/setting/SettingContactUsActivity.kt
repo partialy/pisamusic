@@ -3,10 +3,10 @@ package cn.partialy.pm.activity.setting
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.network.config.ConfigManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import javax.inject.Inject
@@ -31,13 +31,19 @@ class SettingContactUsActivity : BaseSettingWebActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadPageData()
+    }
+
+    private fun loadPageData() {
         lifecycleScope.launch {
             htmlContent = runCatching {
                 configManager.getDynamicConfigInfo(CONTACT_CONFIG_ID).content
             }.getOrElse {
-                showPageError(getString(R.string.page_contact_load_failed))
+                if (it is CancellationException) throw it
+                showContentFailure(getString(R.string.page_contact_load_failed), it, ::loadPageData)
                 return@launch
             }
+            showWebContent()
             render()
         }
     }
@@ -55,18 +61,6 @@ class SettingContactUsActivity : BaseSettingWebActivity() {
         }
         binding.webContentWebView.evaluateJavascript(
             "window.PM_POLICY && window.PM_POLICY.render($json);",
-            null,
-        )
-    }
-
-    private fun showPageError(message: String) {
-        if (!pageReady) {
-            PmMessage.error(this, message)
-            return
-        }
-        val msg = JSONObject.quote(message)
-        binding.webContentWebView.evaluateJavascript(
-            "window.PM_POLICY && window.PM_POLICY.setError($msg);",
             null,
         )
     }

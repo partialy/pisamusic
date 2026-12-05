@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -173,6 +174,7 @@ class LocalPlaylistManagementActivity : BaseActivity() {
             sourcePlaylists.size,
         )
         binding.playlistRecyclerView.isVisible = rendered.isNotEmpty()
+        binding.emptyView.stateKind = if (!binding.searchInput.text.isNullOrBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
         binding.emptyView.isVisible = filteredPlaylists.isEmpty()
         binding.deleteAction.isEnabled = selectedIds.isNotEmpty()
         binding.deleteAction.alpha = if (selectedIds.isEmpty()) DISABLED_ACTION_ALPHA else 1f

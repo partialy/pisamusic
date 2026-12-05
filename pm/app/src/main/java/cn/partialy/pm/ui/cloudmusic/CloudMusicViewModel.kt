@@ -25,6 +25,7 @@ enum class CloudMusicErrorPhase {
 data class CloudMusicLoadError(
     val phase: CloudMusicErrorPhase,
     @StringRes val messageResId: Int,
+    val cause: Throwable? = null,
 )
 
 data class CloudMusicUiState(
@@ -210,6 +211,7 @@ class CloudMusicViewModel @Inject constructor(
                 error = CloudMusicLoadError(
                     phase = CloudMusicErrorPhase.FIRST_PAGE,
                     messageResId = R.string.cloud_music_load_failed,
+                    cause = it,
                 ),
             )
         }

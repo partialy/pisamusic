@@ -5,27 +5,48 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingVertical="28dp">
 
-    <com.google.android.material.progressindicator.CircularProgressIndicator
-        android:id="@+id/statusProgressBar"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
-        android:indeterminate="true"
+    <cn.partialy.pm.ui.widget.PmStateIllustrationView
+        android:id="@+id/statusIllustration"
+        android:layout_width="@dimen/pm_state_illustration_compact_size"
+        android:layout_height="@dimen/pm_state_illustration_compact_size"
         android:visibility="gone"
-        app:indicatorColor="?attr/colorPrimary"
-        app:indicatorSize="18dp"
-        app:trackColor="@android:color/transparent"
-        app:trackThickness="2dp" />
+        app:pmStateKind="listEmpty" />
 
-    <TextView
-        android:id="@+id/statusTextView"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp" />
+        android:orientation="horizontal">
 
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/statusProgressBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorSize="18dp"
+            app:trackColor="@android:color/transparent"
+            app:trackThickness="2dp" />
+
+        <TextView
+            android:id="@+id/statusTextView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/statusRetryButton"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:text="@string/retry"
+        android:visibility="gone" />
 </LinearLayout>

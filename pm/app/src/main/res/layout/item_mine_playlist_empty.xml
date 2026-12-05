@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<cn.partialy.pm.ui.widget.PmStateMessageView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center"
@@ -7,5 +8,5 @@
     android:paddingTop="6dp"
     android:paddingBottom="10dp"
     android:text="@string/mine_playlists_empty"
-    android:textColor="?android:textColorSecondary"
-    android:textSize="14sp" />
+    app:pmStateKind="listEmpty"
+    app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />

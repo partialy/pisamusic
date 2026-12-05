@@ -267,25 +267,25 @@
                 android:overScrollMode="ifContentScrolls"
                 android:visibility="gone" />
 
-            <TextView
+            <cn.partialy.pm.ui.widget.PmStateMessageView
                 android:id="@+id/searchTrackEmptyView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:text="@string/search_track_empty"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="14.5sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:pmStateKind="searchEmpty"
+                app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
 
-            <TextView
+            <cn.partialy.pm.ui.widget.PmStateMessageView
                 android:id="@+id/searchPlaylistEmptyView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:text="@string/search_playlist_empty"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="14.5sp"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:pmStateKind="searchEmpty"
+                app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
 
             <include
                 android:id="@+id/searchInitialLoading"
@@ -295,8 +295,8 @@
                 android:layout_gravity="center"
                 android:visibility="gone" />
 
-            <WebView
-                android:id="@+id/searchErrorWebView"
+            <cn.partialy.pm.ui.widget.PmPageErrorView
+                android:id="@+id/searchErrorView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:visibility="gone" />

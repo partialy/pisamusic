@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -167,7 +168,7 @@ class FeedbackHistoryActivity : BaseActivity() {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 isLoading = false
-                showErrorState(e.message)
+                showErrorState(e)
             }
         }
     }
@@ -242,7 +243,9 @@ class FeedbackHistoryActivity : BaseActivity() {
         binding.feedbackHistoryErrorContainer.visibility = View.GONE
     }
 
-    private fun showErrorState(message: String?) {
+    private fun showErrorState(error: Throwable) {
+        val message = error.message
+        binding.feedbackHistoryFailureIllustration.stateKind = pmPageFailureKind(this, error)
         binding.feedbackHistoryLoadingContainer.visibility = View.GONE
         binding.feedbackHistoryRecyclerView.visibility = View.GONE
         binding.feedbackHistoryEmptyContainer.visibility = View.GONE

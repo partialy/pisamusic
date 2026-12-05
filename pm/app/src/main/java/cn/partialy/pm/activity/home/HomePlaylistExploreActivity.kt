@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity.home
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -199,6 +201,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     private fun observeViewModel() {
+        binding.errorView.setActions(onRetry = viewModel::loadInitial)
         lifecycleScope.launch {
             viewModel.parentTags.collectLatest { list ->
                 allSections = list.filter { it.children.isNotEmpty() }
@@ -210,9 +213,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
         lifecycleScope.launch {
             viewModel.isLoading.collectLatest { loading ->
                 binding.progressBar.isVisible = loading
-                if (loading) {
-                    binding.emptyStateTextView.isVisible = false
-                }
+                renderSections()
             }
         }
     }
@@ -310,10 +311,17 @@ class HomePlaylistExploreActivity : BaseActivity() {
         binding.categorySectionContainer.removeAllViews()
         sectionViews.clear()
 
+        val error = viewModel.loadError.takeIf { allSections.isEmpty() && !viewModel.isLoading.value }
+        if (error != null) {
+            binding.errorView.showFailure(pmPageFailureKind(this, error))
+        } else {
+            binding.errorView.isVisible = false
+        }
         if (filtered.isEmpty()) {
             val loading = viewModel.isLoading.value
-            binding.emptyStateTextView.isVisible = !loading
-            if (!loading) {
+            binding.emptyStateTextView.isVisible = !loading && error == null
+            if (!loading && error == null) {
+                binding.emptyStateTextView.stateKind = if (isFiltering) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
                 binding.emptyStateTextView.text = if (isFiltering) {
                     getString(R.string.playlist_categories_search_empty, currentQuery.trim())
                 } else {

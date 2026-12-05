@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.cloudmusic
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.message.PmMessage
 import android.app.Activity
 import android.os.Bundle
@@ -172,6 +173,7 @@ class CloudMusicFragment : Fragment() {
 
         cloudMusicRecentProgress.isVisible = state.initialLoading && recentList.isEmpty()
         cloudMusicRecentErrorLayout.isVisible = state.error != null && recentList.isEmpty()
+        state.error?.let { cloudMusicRecentErrorText.stateKind = pmPageFailureKind(root.context, it.cause) }
         cloudMusicRecentEmptyText.isVisible = !state.initialLoading && state.error == null && recentList.isEmpty()
         cloudMusicRecentSongsContainer.isVisible = recentList.isNotEmpty()
 

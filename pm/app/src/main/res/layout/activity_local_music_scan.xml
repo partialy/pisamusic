@@ -69,7 +69,9 @@
                     <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView android:id="@+id/scanResultRecyclerView"
                         android:layout_width="match_parent" android:layout_height="match_parent"
                         android:clipToPadding="false" android:overScrollMode="never" />
-                    <TextView android:id="@+id/scanEmptyView" android:layout_height="wrap_content" android:layout_width="wrap_content" android:layout_gravity="center" android:layout_marginHorizontal="28dp" android:gravity="center" android:textSize="15sp" android:textColor="@color/text_secondary" android:text="@string/local_music_scan_empty" />
+                    <cn.partialy.pm.ui.widget.PmStateMessageView android:id="@+id/scanEmptyView" android:layout_height="wrap_content" android:layout_width="wrap_content" android:layout_gravity="center" android:layout_marginHorizontal="28dp" android:text="@string/local_music_scan_empty"
+                        app:pmStateKind="listEmpty"
+                        app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
                 </FrameLayout>
                 <Button android:id="@+id/scanRetryButton" android:layout_height="48dp" android:text="@string/local_music_retry_scan" android:textAllCaps="false" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_gravity="center_horizontal" />
             </LinearLayout>

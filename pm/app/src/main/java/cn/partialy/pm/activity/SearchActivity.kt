@@ -46,7 +46,7 @@ import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
 import cn.partialy.pm.ui.search.adapter.SearchResultsAdapter
 import cn.partialy.pm.ui.search.adapter.SuggestionsAdapter
-import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
@@ -85,7 +85,6 @@ class SearchActivity : BaseDownloadActivity() {
     private val playlistLoadMoreAdapter = SearchLoadMoreAdapter { viewModel.loadMorePlaylistResults(fromButton = true) }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var sourcePopup: PmAnchoredPopupHandle? = null
-    private var errorWebController: LocalGenericErrorWebViewController? = null
     private var searchScreenMode: SearchScreenMode = SearchScreenMode.INITIAL
     private var shouldRequestInitialSearchFocus = true
     private var suppressSearchTextWatcher = false
@@ -285,11 +284,11 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun setupErrorView() {
-        errorWebController = LocalGenericErrorWebViewController(
-            binding.searchErrorWebView,
-            onRetry = { retryCurrentSearch() },
-            onFeedback = { FeedbackActivity.start(this) },
-        ).also { it.attach() }
+        binding.searchErrorView.setActions(
+            onRetry = ::retryCurrentSearch,
+            secondaryLabel = R.string.drawer_feedback,
+            onSecondary = { FeedbackActivity.start(this) },
+        )
     }
 
     private fun applySearchInsets() {
@@ -818,7 +817,12 @@ class SearchActivity : BaseDownloadActivity() {
             binding.searchInitialLoading.statusProgressBar.visibility = View.VISIBLE
             binding.searchInitialLoading.statusTextView.setText(R.string.pm_loading_message)
         }
-        binding.searchErrorWebView.isVisible = fatalError
+        if (fatalError) {
+            val failure = if (isPlaylist) viewModel.playlistSearchError else viewModel.trackSearchError
+            binding.searchErrorView.showFailure(pmPageFailureKind(this, failure))
+        } else {
+            binding.searchErrorView.isVisible = false
+        }
         songLoadMoreAdapter.submitState(
             if (inResults && !isPlaylist && !initialLoading && !fatalError && searchResultsAdapter.itemCount > 0)
                 viewModel.songPageFooterState() else SearchPageFooterState.HIDDEN,
@@ -830,15 +834,13 @@ class SearchActivity : BaseDownloadActivity() {
 
         if (playlistEmpty) {
             val unsupported = source?.supportsPlaylistSearch == false
+            binding.searchPlaylistEmptyView.showIllustration = !unsupported
             binding.searchPlaylistEmptyView.setText(
                 if (unsupported) R.string.search_playlist_unsupported_other_source
                 else R.string.search_playlist_empty,
             )
         }
 
-        if (initialLoading || fatalError) {
-            errorWebController?.resetRetryUi()
-        }
 
         syncHeaderChrome(notifyBackdrop = true)
     }
@@ -849,7 +851,6 @@ class SearchActivity : BaseDownloadActivity() {
         }
         if (keyword.isBlank()) {
             PmMessage.warning(this, R.string.search_empty_keyword)
-            errorWebController?.resetRetryUi()
             return
         }
         searchScreenMode = SearchScreenMode.RESULTS
@@ -894,14 +895,6 @@ class SearchActivity : BaseDownloadActivity() {
         }
         sourcePopup?.dismissImmediate()
         sourcePopup = null
-        errorWebController?.detach()
-        errorWebController = null
-        val wv = binding.searchErrorWebView
-        (wv.parent as? ViewGroup)?.removeView(wv)
-        wv.stopLoading()
-        wv.loadUrl("about:blank")
-        wv.removeAllViews()
-        wv.destroy()
         homeMiniPlayerBinder?.onDestroy()
         homeMiniPlayerBinder = null
         super.onDestroy()

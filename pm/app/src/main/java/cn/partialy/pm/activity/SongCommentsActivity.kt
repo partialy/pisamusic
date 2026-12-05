@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
@@ -61,6 +63,7 @@ class SongCommentsActivity : BaseActivity() {
         var hasMore = true
         var loading = false
         var error: Int? = null
+        var failure: Throwable? = null
         var job: Job? = null
     }
 
@@ -355,6 +358,7 @@ class SongCommentsActivity : BaseActivity() {
         if (feed.loading || (!feed.hasMore && feed.error == null)) return
         feed.loading = true
         feed.error = null
+        feed.failure = null
         render()
         val requestedSort = sort
         feed.job = lifecycleScope.launch {
@@ -371,7 +375,8 @@ class SongCommentsActivity : BaseActivity() {
             } catch (_: CommentIdentityUnavailable) {
                 feed.error = R.string.song_comment_unavailable
                 feed.hasMore = false
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                feed.failure = error
                 feed.error = R.string.song_comment_failed
             } finally {
                 feed.loading = false
@@ -446,10 +451,18 @@ class SongCommentsActivity : BaseActivity() {
 
     private fun paginationRow(feed: Feed): CommentRow? {
         if (feed.loading) return CommentRow.Status("status:main", getString(R.string.song_comment_loading))
+        if (feed.comments.isEmpty() && (feed.error != null || !feed.hasMore)) {
+            val error = feed.error
+            return CommentRow.Status(
+                key = "status:main",
+                label = getString(error ?: R.string.song_comment_empty),
+                illustration = if (error == null) PmStateKind.LIST_EMPTY else pmPageFailureKind(this, feed.failure),
+                onRetry = if (error != null && error != R.string.song_comment_unavailable) ({ load(feed) }) else null,
+            )
+        }
         val label = when {
             feed.error != null -> checkNotNull(feed.error)
             feed.hasMore -> R.string.song_comment_load_more
-            feed.comments.isEmpty() -> R.string.song_comment_empty
             else -> return null
         }
         val action: (() -> Unit)? = if (feed.hasMore || feed.error != null) ({ load(feed) }) else null

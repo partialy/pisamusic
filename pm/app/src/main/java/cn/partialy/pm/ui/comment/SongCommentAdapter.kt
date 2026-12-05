@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.comment
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.text.SpannableStringBuilder
@@ -63,6 +64,8 @@ sealed interface CommentRow {
     data class Status(
         override val key: String,
         val label: String,
+        val illustration: PmStateKind? = null,
+        val onRetry: (() -> Unit)? = null,
     ) : CommentRow
 }
 
@@ -516,8 +519,12 @@ class SongCommentAdapter(
         private val binding: ItemPlaylistDetailStatusBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(status: CommentRow.Status) {
-            binding.statusProgressBar.isVisible = true
+            binding.statusProgressBar.isVisible = status.illustration == null
+            binding.statusIllustration.isVisible = status.illustration != null
+            status.illustration?.let { binding.statusIllustration.stateKind = it }
             binding.statusTextView.text = status.label
+            binding.statusRetryButton.isVisible = status.onRetry != null
+            binding.statusRetryButton.setOnClickListener { status.onRetry?.invoke() }
         }
     }
 

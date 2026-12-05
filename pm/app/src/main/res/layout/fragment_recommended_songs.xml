@@ -120,6 +120,14 @@
                     android:paddingEnd="8dp"
                     tools:listitem="@layout/item_song_list" />
 
+                <cn.partialy.pm.ui.widget.PmStateMessageView
+                    android:id="@+id/dailySongsEmptyView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/playlist_empty_hint"
+                    android:visibility="gone"
+                    app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
+
                 <LinearLayout
                     android:id="@+id/topCardSection3"
                     android:layout_width="match_parent"
@@ -246,8 +254,8 @@
         android:layout_gravity="center"
         android:visibility="gone" />
 
-    <WebView
-        android:id="@+id/recommendErrorWebView"
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/recommendErrorView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />

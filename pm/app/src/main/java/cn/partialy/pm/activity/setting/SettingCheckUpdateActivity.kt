@@ -13,6 +13,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.utils.AppUpdateInstaller
 import cn.partialy.pm.utils.AppVersionComparator
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import javax.inject.Inject
@@ -126,12 +127,18 @@ class SettingCheckUpdateActivity : BaseSettingWebActivity() {
             }
 
             val info = runCatching { configManager.getUpdateInfo() }.getOrElse {
+                if (it is CancellationException) throw it
                 val message = getString(R.string.page_update_load_failed)
-                showPageError(message)
+                if (latestInfo == null) {
+                    showContentFailure(message, it) { requestUpdateInfo(fromAuto = false, ignoreCooldown = true) }
+                } else {
+                    showPageError(message)
+                }
                 notifyCheckResult(fromAuto = fromAuto, checked = false, message = message, cooldownMs = 0)
                 return@launch
             }
 
+            showWebContent()
             latestInfo = info
             hasNewVersion = AppVersionComparator.isServerVersionNewer(localVersionName, info.latestVersion)
             renderPageState()

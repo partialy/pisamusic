@@ -122,7 +122,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
                     description = playlist.intro)
                 syncCollection()
             } catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { adapter.setFirstPageFailed() }
+            catch (error: Exception) { adapter.setFirstPageFailed(error) }
         }
     }
 

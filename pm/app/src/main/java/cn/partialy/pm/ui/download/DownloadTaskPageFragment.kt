@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.download
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -56,6 +57,7 @@ class DownloadTaskPageFragment : Fragment(R.layout.fragment_download_task_page) 
                         adapter.renderState(state.editing && state.page == page, state.selections[page], song?.takeIf { it.type == SongType.LOCAL }?.id, playing)
                         adapter.setPageActive(isResumed && state.page == page)
                         views.emptyView.isVisible = tasks.isEmpty()
+                        views.emptyView.stateKind = if (state.query.isNotBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
                         views.emptyView.setText(if (page == 0) R.string.download_management_empty_downloading else R.string.download_management_empty_completed)
                         views.clearSearchButton.isVisible = state.query.isNotEmpty()
                         if (state.page != page) views.searchInput.clearFocus()
