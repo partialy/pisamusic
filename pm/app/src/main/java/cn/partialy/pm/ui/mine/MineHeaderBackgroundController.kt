@@ -43,6 +43,8 @@ internal class MineHeaderBackgroundController(
     private val imageView: ImageView,
     private val accounts: ThirdPartyAccountsRepository,
     private val wyRepository: WyCookieRepository,
+    private val allowAmbientDefault: Boolean = false,
+    private val onPhotoModeChanged: ((hasPhoto: Boolean) -> Unit)? = null,
 ) {
     private val store = MineHeaderBackgroundStore(activity.applicationContext)
     private var menu: BottomSheetDialog? = null
@@ -50,11 +52,25 @@ internal class MineHeaderBackgroundController(
     private var imageRequest: Disposable? = null
     private var displayedSource: Any? = null
     private var closed = false
+    private var lastReportedHasPhoto: Boolean? = null
 
     private data class BackgroundUpdate(val source: Any, val drawable: Drawable)
 
+    val hasPhotoBackground: Boolean
+        get() = !(allowAmbientDefault && store.isAmbientDefault())
+
     fun refresh() {
         if (closed || updateJob?.isActive == true) return
+        val hasPhoto = hasPhotoBackground
+        notifyPhotoModeIfNeeded(hasPhoto)
+        if (!hasPhoto) {
+            if (displayedSource == AMBIENT_SENTINEL) return
+            displayedSource = AMBIENT_SENTINEL
+            imageRequest?.dispose()
+            imageRequest = null
+            imageView.setImageDrawable(null)
+            return
+        }
         val source = currentSource()
         if (source == displayedSource) return
         displayedSource = source
@@ -80,18 +96,41 @@ internal class MineHeaderBackgroundController(
             add(ActionMenuItem(R.drawable.ic_image_24, activity.getText(R.string.mine_background_upload)) {
                 if (!closed) pickImage()
             })
+            if (allowAmbientDefault && hasPhotoBackground) {
+                add(ActionMenuItem(R.drawable.ic_refresh_24, activity.getText(R.string.mine_background_reset_ambient)) {
+                    useAmbientDefault()
+                })
+            }
         }
         menu = ActionMenuBottomSheet.show(
             activity = activity,
             items = items,
             bindHeader = { root ->
                 val cover = root.findViewById<ImageView>(R.id.songInfoCoverView)
-                cover.setImageDrawable(imageView.drawable?.constantState?.newDrawable(cover.resources)?.mutate())
+                val drawable = imageView.drawable?.constantState?.newDrawable(cover.resources)?.mutate()
+                if (drawable != null) {
+                    cover.setImageDrawable(drawable)
+                } else {
+                    cover.setImageResource(R.drawable.bg_mine_header)
+                }
                 root.findViewById<TextView>(R.id.songInfoTitleView).setText(R.string.mine_background_change)
                 root.findViewById<TextView>(R.id.songInfoArtistView).isVisible = false
             },
             onDismiss = { menu = null },
         )
+    }
+
+    private fun useAmbientDefault() {
+        if (closed || updateJob?.isActive == true) return
+        store.useAmbientDefault()
+        refresh()
+        PmMessage.success(activity, R.string.mine_background_ambient_updated)
+    }
+
+    private fun notifyPhotoModeIfNeeded(hasPhoto: Boolean) {
+        if (lastReportedHasPhoto == hasPhoto) return
+        lastReportedHasPhoto = hasPhoto
+        onPhotoModeChanged?.invoke(hasPhoto)
     }
 
     fun importImage(uri: Uri) = update(R.string.image_upload_processing) {
@@ -138,6 +177,7 @@ internal class MineHeaderBackgroundController(
                     imageRequest?.dispose()
                     imageView.setImageDrawable(result.drawable)
                     displayedSource = result.source
+                    notifyPhotoModeIfNeeded(hasPhotoBackground)
                 }
                 null
             } catch (cancelled: CancellationException) {
@@ -178,5 +218,9 @@ internal class MineHeaderBackgroundController(
         return if (!url.isHttps && url.host.endsWith(".music.126.net")) {
             url.newBuilder().scheme("https").build().toString()
         } else url.toString()
+    }
+
+    private companion object {
+        val AMBIENT_SENTINEL = Any()
     }
 }

@@ -15,10 +15,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** 在图像解码和写入完成后才替换头图。 */
+/** 在图像解码和写入完成后才替换头图，并支持焕新版「默认淡蓝白无图模式」。 */
 internal class MineHeaderBackgroundStore(private val context: Context) {
     private val image = File(context.noBackupFilesDir, "mine-header-background.webp")
     private val legacyImage = File(context.noBackupFilesDir, "mine-header-background.png")
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isAmbientDefault(): Boolean = prefs.getBoolean(KEY_USE_AMBIENT_DEFAULT, false)
 
     fun customImage(): File? = image.takeIf { it.isFile } ?: legacyImage.takeIf { it.isFile }
 
@@ -42,6 +45,7 @@ internal class MineHeaderBackgroundStore(private val context: Context) {
                 throw error
             }
             legacyImage.delete()
+            prefs.edit().putBoolean(KEY_USE_AMBIENT_DEFAULT, false).apply()
             bitmap
         } finally {
             staged.delete()
@@ -51,10 +55,19 @@ internal class MineHeaderBackgroundStore(private val context: Context) {
     fun useWyBackground() {
         Files.deleteIfExists(legacyImage.toPath())
         Files.deleteIfExists(image.toPath())
+        prefs.edit().putBoolean(KEY_USE_AMBIENT_DEFAULT, false).apply()
+    }
+
+    fun useAmbientDefault() {
+        Files.deleteIfExists(legacyImage.toPath())
+        Files.deleteIfExists(image.toPath())
+        prefs.edit().putBoolean(KEY_USE_AMBIENT_DEFAULT, true).apply()
     }
 
     private companion object {
         const val MAX_EDGE = 1920
+        const val PREFS_NAME = "pm_mine_header_background"
+        const val KEY_USE_AMBIENT_DEFAULT = "use_ambient_default"
     }
 }
 
