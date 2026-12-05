@@ -23,6 +23,7 @@ data class PmAnchoredMenuItem(
     @DrawableRes val iconRes: Int,
     val enabled: Boolean = true,
     val danger: Boolean = false,
+    val dimmed: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -34,9 +35,10 @@ data class PmAnchoredSelectOption<T>(
 )
 
 /**
- * 右上角三点菜单：
- * - 右边缘对齐锚点右边缘，顶部下移 44dp，圆角 12dp，行距 2dp；
+ * 锚点操作菜单（支持右上角向下弹出与底部操作栏向上弹出）：
+ * - 默认右边缘对齐锚点右边缘，向下弹出下移 44dp，向上弹出留白 8dp，圆角 12dp，行距 2dp；
  * - 行高 >= 42dp，无默认波纹，按压 0.97 缩放 / 0.85 alpha；
+ * - 支持 danger（危险红）与 dimmed（置灰但可点击，例如未登录批量下载引导）；
  * - 菜单动作仅在弹层动画收起并卸载后执行一次。
  */
 object PmAnchoredMenu {
@@ -47,14 +49,22 @@ object PmAnchoredMenu {
         minWidthDp: Int = 136,
         maxWidthDp: Int = 248,
         topOffsetDp: Int = 44,
+        horizontalAlign: PmAnchoredHorizontalAlign = PmAnchoredHorizontalAlign.END,
+        verticalPlacement: PmAnchoredVerticalPlacement = PmAnchoredVerticalPlacement.AUTO,
+        aboveGapDp: Int = 8,
+        onDismiss: (() -> Unit)? = null,
     ): PmAnchoredPopupHandle {
+        val pivotX = if (horizontalAlign == PmAnchoredHorizontalAlign.END) 0.90f else 0.10f
         val config = PmAnchoredPopupConfig(
             minWidthDp = minWidthDp,
             maxWidthDp = maxWidthDp,
             topOffsetDp = topOffsetDp,
-            horizontalAlign = PmAnchoredHorizontalAlign.END,
-            pivotXFraction = 0.90f,
+            horizontalAlign = horizontalAlign,
+            verticalPlacement = verticalPlacement,
+            aboveGapDp = aboveGapDp,
+            pivotXFraction = pivotX,
             pivotYFraction = 0.04f,
+            onDismiss = onDismiss,
         )
         return PmAnchoredPopupController.showOrToggle(anchor, config) { controller, container ->
             val context = container.context
@@ -77,7 +87,11 @@ object PmAnchoredMenu {
 
             items.forEachIndexed { index, item ->
                 val itemColor = if (item.danger) dangerColor else normalColor
-                val baseAlpha = if (item.enabled) 1f else 0.4f
+                val baseAlpha = when {
+                    !item.enabled -> 0.4f
+                    item.dimmed -> 0.45f
+                    else -> 1f
+                }
 
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL

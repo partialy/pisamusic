@@ -38,6 +38,7 @@ data class SongListItemActions(
     val onLoveClick: ((SongInfo) -> Unit)? = null,
     val onDownloadClick: ((SongInfo) -> Unit)? = null,
     val onMoreClick: ((SongInfo) -> Unit)? = null,
+    val onMoreAnchorClick: ((View, SongInfo) -> Unit)? = null,
 )
 
 /** 当前播放歌曲及其播放状态。 */
@@ -96,13 +97,8 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             localSinger.text = displayArtist ?: song.artist
             localSinger.setTextColor(singerTextView.textColors)
             SongSourceTagBinder.bind(localSourceTag, song.type, active = playable)
-            val grade = options.localBadges?.grade
-            localGradeTag.isVisible = grade != null
-            grade?.let { bindLocalBadge(localGradeTag, it.label, it.color) }
-            localLyricTag.isVisible = options.localBadges?.hasLyrics == true
-            if (localLyricTag.isVisible) {
-                bindLocalBadge(localLyricTag, context.getString(R.string.local_music_lyric_badge), R.color.pm_local_badge_lyric)
-            }
+            PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
+            PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }
         coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
             crossfade(true)
@@ -138,23 +134,10 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         } else null)
         bindAction(btnLove, song, options.enabled && showLove, actions.onLoveClick)
         bindAction(btnDownload, song, options.enabled && showDownload, actions.onDownloadClick)
-        bindAction(btnMore, song, options.enabled && options.showMore, actions.onMoreClick)
-    }
-
-    private fun bindLocalBadge(view: TextView, text: String, colorRes: Int) {
-        val color = ContextCompat.getColor(view.context, colorRes)
-        val density = view.resources.displayMetrics.density
-        view.text = text
-        view.setTextColor(color)
-        view.textSize = 9f
-        view.gravity = Gravity.CENTER
-        view.includeFontPadding = false
-        view.minimumHeight = (16 * density).toInt()
-        view.setPadding((3 * density).toInt(), 0, (3 * density).toInt(), 0)
-        view.background = GradientDrawable().apply {
-            cornerRadius = 3 * density
-            setStroke(1, ColorUtils.setAlphaComponent(color, 100))
-            setColor(ColorUtils.setAlphaComponent(color, 25))
+        if (actions.onMoreAnchorClick != null) {
+            bindViewAction(btnMore, song, options.enabled && options.showMore, actions.onMoreAnchorClick)
+        } else {
+            bindAction(btnMore, song, options.enabled && options.showMore, actions.onMoreClick)
         }
     }
 
@@ -182,6 +165,21 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             view.alpha = if (enabled) ENABLED_ALPHA else DISABLED_BUTTON_ALPHA
         }
         if (enabled) view.setOnClickListener { action?.invoke(song) }
+    }
+
+    private fun bindViewAction(
+        view: View,
+        song: SongInfo,
+        allowed: Boolean,
+        action: ((View, SongInfo) -> Unit)?,
+    ) {
+        view.setOnClickListener(null)
+        val enabled = allowed && action != null
+        view.isEnabled = enabled
+        if (view is ImageButton) {
+            view.alpha = if (enabled) ENABLED_ALPHA else DISABLED_BUTTON_ALPHA
+        }
+        if (enabled) view.setOnClickListener { action?.invoke(it, song) }
     }
 
     private companion object {

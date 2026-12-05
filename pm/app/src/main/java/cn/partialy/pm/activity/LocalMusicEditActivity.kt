@@ -1,20 +1,12 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.widget.PmStateKind
-import cn.partialy.pm.ui.message.PmMessage
-
 import android.app.RecoverableSecurityException
 import android.content.IntentSender
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
-import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,35 +15,56 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityLocalMusicEditBinding
+import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.PmSlotDialog
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
-import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.local.adapters.LocalMusicEditAdapter
+import cn.partialy.pm.ui.local.LocalAudioGrade
+import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator
+import cn.partialy.pm.ui.mine.playlistSongKey
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionConfig
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionController
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongAdapter
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchThirdActionMode
+import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.LocalMusicMediaRow
 import cn.partialy.pm.utils.LocalMusicMediaStore
 import cn.partialy.pm.utils.LocalSongStore
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.checkbox.MaterialCheckBox
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class LocalMusicEditActivity : BaseActivity() {
 
-    @Inject
-    lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var localSongStore: LocalSongStore
     @Inject lateinit var downloadTasks: cn.partialy.pm.download.task.DownloadTaskRepository
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
+    @Inject lateinit var manualLyricMatches: LocalLyricMatchRepository
 
-    private lateinit var binding: ActivityLocalMusicEditBinding
-    private val selectedIds = mutableSetOf<String>()
-    private lateinit var adapter: LocalMusicEditAdapter
+    private lateinit var binding: LayoutPmBatchSelectionBinding
+    private lateinit var batchController: PmBatchSelectionController
+    private lateinit var coverLoader: LocalCoverLoader
+    private lateinit var adapter: PmBatchSongAdapter
+
+    private val selectedIds = linkedSetOf<String>()
     private var allRows: List<LocalMusicMediaRow> = emptyList()
     private var filteredRows: List<LocalMusicMediaRow> = emptyList()
+    private var matchedLyricKeys: Set<String> = emptySet()
     private var hasLoadedRows = false
+    private var busy = false
     private var pendingInitialSongId: String? = null
     private var pendingScrollRecordId: String? = null
     private var pendingScrollOffset = 0
@@ -79,83 +92,121 @@ class LocalMusicEditActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityLocalMusicEditBinding.inflate(layoutInflater)
+        binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
-        val isNight =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(
-            lightStatusBarIcons = !isNight,
-            lightNavigationBarIcons = !isNight,
+        batchController = PmBatchSelectionController(
+            binding = binding,
+            config = PmBatchSelectionConfig(
+                title = getString(R.string.local_music_edit_title),
+                searchHint = getString(R.string.pm_batch_local_edit_search_hint),
+                thirdActionMode = PmBatchThirdActionMode.OperationsMenu,
+            ),
         )
-        binding.localMusicEditRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.localMusicEditStatusBarSpacer.layoutParams = binding.localMusicEditStatusBarSpacer.layoutParams.apply {
-                height = insets.top
-            }
-            binding.deleteBarContainer.setPadding(0, 0, 0, insets.bottom)
-        }
-
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        batchController.attachSystemBars(this)
+        batchController.setBackListener { finish() }
 
         selectedIds.addAll(savedInstanceState?.getStringArrayList(SAVED_SELECTION).orEmpty())
         pendingInitialSongId = if (savedInstanceState == null) intent.getStringExtra(EXTRA_INITIAL_SONG_ID)
             else savedInstanceState.getString(SAVED_INITIAL_SONG)
         pendingScrollRecordId = savedInstanceState?.getString(SAVED_SCROLL_RECORD)
         pendingScrollOffset = savedInstanceState?.getInt(SAVED_SCROLL_OFFSET) ?: 0
-        binding.localEditSearchInput.setText(savedInstanceState?.getString(SAVED_QUERY).orEmpty())
-        binding.btnDeleteSelected.setOnClickListener {
-            if (selectedIds.isNotEmpty()) confirmDelete()
-        }
-        binding.selectAllAction.setOnClickListener {
-            selectedIds.addAll(filteredRows.map { it.recordId })
-            adapter.refreshSelection()
-        }
-        binding.invertAction.setOnClickListener {
-            filteredRows.forEach { row ->
-                if (!selectedIds.remove(row.recordId)) selectedIds.add(row.recordId)
+        batchController.setSearchTextSilently(savedInstanceState?.getString(SAVED_QUERY).orEmpty())
+
+        coverLoader = LocalCoverLoader(applicationContext, lifecycleScope)
+        adapter = PmBatchSongAdapter(localCoverLoader = coverLoader) { item ->
+            if (busy) return@PmBatchSongAdapter
+            if (!selectedIds.remove(item.stableKey)) {
+                selectedIds.add(item.stableKey)
             }
-            adapter.refreshSelection()
+            renderListAndActions()
+        }
+        binding.batchRecyclerView.apply {
+            layoutManager = LinearLayoutManager(this@LocalMusicEditActivity)
+            adapter = this@LocalMusicEditActivity.adapter
+            itemAnimator = null
         }
 
-        adapter = LocalMusicEditAdapter(selectedIds) { refreshDeleteButton() }
-        binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.adapter = adapter
-        setupSearchFilter()
+        batchController.bindSearch(scope = lifecycleScope, debounceMs = 120L) {
+            applySearchFilter()
+        }
+        batchController.setBottomActionListeners(
+            onSelectAll = {
+                if (busy) return@setBottomActionListeners
+                selectedIds.addAll(filteredRows.map { it.recordId })
+                renderListAndActions()
+            },
+            onInvert = {
+                if (busy) return@setBottomActionListeners
+                filteredRows.forEach { row ->
+                    if (!selectedIds.remove(row.recordId)) selectedIds.add(row.recordId)
+                }
+                renderListAndActions()
+            },
+            onThirdAction = { showOperationsMenu() },
+        )
 
-        refreshDeleteButton()
+        renderListAndActions()
         loadRows()
     }
 
-    private fun refreshDeleteButton() {
-        val has = selectedIds.isNotEmpty()
-        binding.btnDeleteSelected.isEnabled = has
-        binding.btnDeleteSelected.alpha = if (has) 1f else 0.45f
-        binding.toolbar.subtitle = getString(R.string.download_management_selected_count, selectedIds.size)
-        listOf(binding.selectAllAction, binding.invertAction).forEach { action ->
-            action.isEnabled = filteredRows.isNotEmpty()
-            action.alpha = if (action.isEnabled) 1f else 0.45f
-        }
+    override fun onResume() {
+        super.onResume()
+        batchController.onResume()
     }
 
-    private fun setupSearchFilter() {
-        binding.localEditSearchInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+    override fun onDestroy() {
+        rowsLoadJob?.cancel()
+        coverLoader.clear()
+        batchController.dispose()
+        super.onDestroy()
+    }
 
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                applySearchFilter()
-            }
+    private fun showOperationsMenu() {
+        if (busy || selectedIds.isEmpty()) return
+        batchController.showOperationsMenu(
+            listOf(
+                PmAnchoredMenuItem(
+                    title = getString(R.string.pm_batch_action_add_playlist),
+                    iconRes = R.drawable.ic_add_to_playlist_24,
+                    onClick = { addSelectedToPlaylist() },
+                ),
+                PmAnchoredMenuItem(
+                    title = getString(R.string.delete),
+                    iconRes = R.drawable.ic_delete_24,
+                    danger = true,
+                    onClick = { confirmDelete() },
+                ),
+            ),
+        )
+    }
 
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
-        binding.localEditSearchCancelText.setOnClickListener {
-            binding.localEditSearchInput.text?.clear()
-            binding.localEditSearchInput.clearFocus()
-            hideSoftKeyboard()
+    private fun addSelectedToPlaylist() {
+        if (busy) return
+        val selectedRows = allRows.filter { it.recordId in selectedIds }
+        if (selectedRows.isEmpty()) return
+        val songs = selectedRows.map { it.toSongInfo() }
+        val keyToRecordId = selectedRows.associate { row ->
+            playlistSongKey(row.toSongInfo()) to row.recordId
         }
+        busy = true
+        renderListAndActions()
+        PlaylistBatchActionCoordinator.addSelected(
+            activity = this,
+            songs = songs,
+            controller = musicController,
+            manager = playlistCollectionManager,
+            onHandled = { handledKeys ->
+                handledKeys.mapNotNullTo(mutableSetOf()) { keyToRecordId[it] }
+                    .let { selectedIds.removeAll(it) }
+                if (!isDestroyed) renderListAndActions()
+            },
+            onFinished = {
+                busy = false
+                if (!isDestroyed) renderListAndActions()
+            },
+        )
     }
 
     private fun loadRows() {
@@ -170,8 +221,10 @@ class LocalMusicEditActivity : BaseActivity() {
             val rows = localSongStore.queryRows(refreshTags = false).filter { row ->
                 groupTracks == null || LocalSongStore.resolvePlaybackId(row.contentUri, row.filePath, row.recordId) in groupTracks
             }
+            val matched = manualLyricMatches.matchedKeys()
             withContext(Dispatchers.Main) {
                 allRows = rows
+                matchedLyricKeys = matched
                 hasLoadedRows = true
                 selectedIds.retainAll(rows.mapTo(hashSetOf()) { it.recordId })
                 // 播放 ID 可能是 content URI 或文件路径，不能直接作为索引主键。
@@ -191,7 +244,7 @@ class LocalMusicEditActivity : BaseActivity() {
     }
 
     private fun applySearchFilter() {
-        val keyword = binding.localEditSearchInput.text?.toString().orEmpty().trim()
+        val keyword = batchController.currentQuery().trim()
         filteredRows = if (keyword.isBlank()) {
             allRows
         } else {
@@ -201,25 +254,74 @@ class LocalMusicEditActivity : BaseActivity() {
                     row.displayName.contains(keyword, ignoreCase = true)
             }
         }
-        adapter.submitList(filteredRows)
-        pendingScrollRecordId?.takeIf { hasLoadedRows }?.let { recordId ->
-            val index = filteredRows.indexOfFirst { it.recordId == recordId }
-            if (index >= 0) {
-                (binding.recyclerView.layoutManager as? LinearLayoutManager)
-                    ?.scrollToPositionWithOffset(index, pendingScrollOffset)
-            }
-            pendingScrollRecordId = null
+        renderListAndActions(scrollToPending = true)
+    }
+
+    private fun renderListAndActions(scrollToPending: Boolean = false) {
+        val items = filteredRows.map { row ->
+            val playId = LocalSongStore.resolvePlaybackId(row.contentUri, row.filePath, row.recordId)
+            val mediaKey = LocalMediaIndexDbStore.mediaKey(SongType.LOCAL, playId)
+            PmBatchSongItem(
+                stableKey = row.recordId,
+                title = row.title.ifBlank {
+                    row.displayName.ifBlank { getString(R.string.unknown_media_title) }
+                },
+                artist = row.artist.ifBlank { getString(R.string.local_music_scan_unknown_artist) },
+                sourceType = SongType.LOCAL,
+                localGrade = LocalAudioGrade.fromStorage(row.audioGrade),
+                hasLyrics = row.hasLyrics == 1 || mediaKey in matchedLyricKeys,
+                localCoverReference = playId,
+                selected = row.recordId in selectedIds,
+                enabled = !busy,
+            )
         }
-        val empty = filteredRows.isEmpty()
-        binding.emptyView.stateKind = if (!binding.localEditSearchInput.text.isNullOrBlank()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
-        binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
-        refreshDeleteButton()
+        adapter.submitList(items) {
+            if (scrollToPending) {
+                pendingScrollRecordId?.takeIf { hasLoadedRows }?.let { recordId ->
+                    val index = filteredRows.indexOfFirst { it.recordId == recordId }
+                    if (index >= 0) {
+                        (binding.batchRecyclerView.layoutManager as? LinearLayoutManager)
+                            ?.scrollToPositionWithOffset(index, pendingScrollOffset)
+                    }
+                    pendingScrollRecordId = null
+                }
+            }
+        }
+
+        val hasKeyword = batchController.currentQuery().isNotBlank()
+        batchController.renderEmpty(
+            visible = hasLoadedRows && filteredRows.isEmpty(),
+            kind = if (hasKeyword) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY,
+            message = getString(
+                if (hasKeyword) R.string.pm_batch_search_empty else R.string.pm_batch_local_edit_empty,
+            ),
+        )
+        batchController.renderSelection(
+            selectedCount = selectedIds.size,
+            totalSelectable = allRows.size,
+            unitText = getString(R.string.pm_batch_unit_song),
+            hasVisibleSelectable = filteredRows.isNotEmpty(),
+            busy = busy,
+        )
+    }
+
+    private fun LocalMusicMediaRow.toSongInfo(): SongInfo {
+        val playId = LocalSongStore.resolvePlaybackId(contentUri, filePath, recordId)
+        return SongInfo(
+            id = playId,
+            type = SongType.LOCAL,
+            name = title.ifBlank { displayName.ifBlank { File(playId).nameWithoutExtension } },
+            artist = artist,
+            album = album,
+            coverUrl = "",
+            duration = duration?.div(1000)?.toInt(),
+            durationMs = duration,
+        )
     }
 
     private fun confirmDelete() {
         val n = selectedIds.size
-        if (n == 0) return
+        if (n == 0 || busy) return
         val dialogView = layoutInflater.inflate(R.layout.dialog_local_music_delete_confirm, null, false)
         val deleteFileCheckBox = dialogView.findViewById<MaterialCheckBox>(R.id.deleteOriginalFileCheckBox)
         dialogView.findViewById<TextView>(R.id.deleteConfirmMessage).text =
@@ -262,8 +364,11 @@ class LocalMusicEditActivity : BaseActivity() {
             val pendingKeys = downloadTasks.uncommittedDownloadArtifacts().mapNotNull { it.ref?.reference }
                 .flatMap { cn.partialy.pm.download.storage.DownloadReferenceLeases.keys(applicationContext, it) }.toSet()
             val allowed = rows.filter { row ->
-                val refs = listOfNotNull(row.mediaId?.let { LocalMusicMediaStore.contentUri(it).toString() },
-                    row.contentUri.takeIf { it.isNotBlank() }, row.filePath.takeIf { it.isNotBlank() })
+                val refs = listOfNotNull(
+                    row.mediaId?.let { LocalMusicMediaStore.contentUri(it).toString() },
+                    row.contentUri.takeIf { it.isNotBlank() },
+                    row.filePath.takeIf { it.isNotBlank() },
+                )
                 refs.isNotEmpty() && refs.none { ref ->
                     val keys = cn.partialy.pm.download.storage.DownloadReferenceLeases.keys(applicationContext, ref)
                     keys.any { it in managedKeys || it in pendingKeys } ||
@@ -354,29 +459,18 @@ class LocalMusicEditActivity : BaseActivity() {
             false
         }
 
-    private fun hideSoftKeyboard() {
-        currentFocus?.let { view ->
-            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-                ?.hideSoftInputFromWindow(view.windowToken, 0)
-        }
-    }
-
-    override fun finish() {
-        super.finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putStringArrayList(SAVED_SELECTION, ArrayList(selectedIds))
-        outState.putString(SAVED_QUERY, binding.localEditSearchInput.text?.toString().orEmpty())
+        outState.putString(SAVED_QUERY, batchController.currentQuery())
         outState.putString(SAVED_INITIAL_SONG, pendingInitialSongId)
-        val layoutManager = binding.recyclerView.layoutManager as? LinearLayoutManager
+        val layoutManager = binding.batchRecyclerView.layoutManager as? LinearLayoutManager
         val firstPosition = layoutManager?.findFirstVisibleItemPosition() ?: -1
-        val firstRow = adapter.currentRows().getOrNull(firstPosition)
+        val firstRow = filteredRows.getOrNull(firstPosition)
         outState.putString(SAVED_SCROLL_RECORD, firstRow?.recordId ?: pendingScrollRecordId)
-        outState.putInt(SAVED_SCROLL_OFFSET, if (firstRow != null) {
-            layoutManager?.findViewByPosition(firstPosition)?.top ?: 0
-        } else pendingScrollOffset)
+        outState.putInt(
+            SAVED_SCROLL_OFFSET,
+            if (firstRow != null) layoutManager?.findViewByPosition(firstPosition)?.top ?: 0 else pendingScrollOffset,
+        )
         super.onSaveInstanceState(outState)
     }
 

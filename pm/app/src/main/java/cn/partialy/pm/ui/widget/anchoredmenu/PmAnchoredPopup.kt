@@ -36,14 +36,23 @@ enum class PmAnchoredHorizontalAlign {
     END,
 }
 
+enum class PmAnchoredVerticalPlacement {
+    AUTO,
+    ABOVE,
+    BELOW,
+}
+
 internal data class PmAnchoredPopupConfig(
     val minWidthDp: Int = 120,
     val maxWidthDp: Int = 248,
     val topOffsetDp: Int,
     val maxHeightDp: Int = 360,
     val horizontalAlign: PmAnchoredHorizontalAlign = PmAnchoredHorizontalAlign.END,
+    val verticalPlacement: PmAnchoredVerticalPlacement = PmAnchoredVerticalPlacement.AUTO,
+    val aboveGapDp: Int = 8,
     val pivotXFraction: Float = 0.90f,
     val pivotYFraction: Float = 0.04f,
+    val onDismiss: (() -> Unit)? = null,
 )
 
 /**
@@ -96,6 +105,8 @@ internal class PmAnchoredPopupController(
         get() = closing
 
     private var progress: Float = 0f
+    private var resolvedPlaceAbove: Boolean = false
+    private var dismissNotified: Boolean = false
     private var pendingPostDismissAction: (() -> Unit)? = null
     private var actionDispatched: Boolean = false
     private var allowSuperDismiss: Boolean = false
@@ -195,12 +206,19 @@ internal class PmAnchoredPopupController(
         )
 
         val topOffsetPx = (config.topOffsetDp * density).roundToInt()
+        val aboveGapPx = (config.aboveGapDp * density).roundToInt()
         val bottomSafetyPx = (16f * density).roundToInt()
         val belowTop = anchorY + topOffsetPx
         val availableBelow = (windowHeight - belowTop - bottomSafetyPx).coerceAtLeast(0)
-        val availableAbove = (anchorY - (8f * density).roundToInt()).coerceAtLeast(0)
+        val availableAbove = (anchorY - aboveGapPx - (8f * density).roundToInt()).coerceAtLeast(0)
         val minPreferredBelowPx = (140f * density).roundToInt()
-        val placeAbove = availableBelow < minPreferredBelowPx && availableAbove > availableBelow
+        val placeAbove = resolvePlaceAbove(
+            verticalPlacement = config.verticalPlacement,
+            availableBelowPx = availableBelow,
+            availableAbovePx = availableAbove,
+            minPreferredBelowPx = minPreferredBelowPx,
+        )
+        resolvedPlaceAbove = placeAbove
 
         val maxPanelHeightPx = (config.maxHeightDp * density).roundToInt()
             .coerceAtMost(if (placeAbove) availableAbove else availableBelow)
@@ -221,7 +239,7 @@ internal class PmAnchoredPopupController(
         val popupHeightPx = desiredPanelHeight + shadowLayout.padTopPx + shadowLayout.padBottomPx
 
         val panelTop = if (placeAbove) {
-            (anchorY - desiredPanelHeight - (4f * density).roundToInt())
+            (anchorY - desiredPanelHeight - aboveGapPx)
                 .coerceAtLeast((8f * density).roundToInt())
         } else {
             belowTop
@@ -241,6 +259,7 @@ internal class PmAnchoredPopupController(
         mounted = true
         expanded = true
         closing = false
+        dismissNotified = false
         actionDispatched = false
         pendingPostDismissAction = null
         allowSuperDismiss = false
@@ -335,17 +354,19 @@ internal class PmAnchoredPopupController(
     }
 
     override fun dismissImmediate() {
+        val wasMounted = mounted
         pendingPostDismissAction = null
         actionDispatched = false
         cancelRunningAnimations()
         arrowController?.resetImmediate()
-        if (mounted) {
+        if (wasMounted) {
             forceDismissWindow()
         }
         expanded = false
         mounted = false
         closing = false
         progress = 0f
+        if (wasMounted) notifyDismissOnce()
     }
 
     private fun finishUnmount() {
@@ -356,8 +377,17 @@ internal class PmAnchoredPopupController(
         mounted = false
         closing = false
         progress = 0f
+        notifyDismissOnce()
         if (action != null && !isHostDestroyed()) {
             action.invoke()
+        }
+    }
+
+    private fun notifyDismissOnce() {
+        if (dismissNotified) return
+        dismissNotified = true
+        if (!isHostDestroyed()) {
+            config.onDismiss?.invoke()
         }
     }
 
@@ -399,7 +429,7 @@ internal class PmAnchoredPopupController(
         }
 
         val scale = min(1.035f, 0.86f + 0.14f * q + 0.45f * max(p - 1f, 0f))
-        val transY = -10f * density * (1f - p)
+        val transY = resolveTranslationY(resolvedPlaceAbove, density, p)
         val panelAlpha = min(1f, 1.65f * q)
         val shadowStrength = q.pow(1.35f)
 
@@ -447,6 +477,27 @@ internal class PmAnchoredPopupController(
     }
 
     companion object {
+        internal fun resolvePlaceAbove(
+            verticalPlacement: PmAnchoredVerticalPlacement,
+            availableBelowPx: Int,
+            availableAbovePx: Int,
+            minPreferredBelowPx: Int,
+        ): Boolean = when (verticalPlacement) {
+            PmAnchoredVerticalPlacement.ABOVE -> true
+            PmAnchoredVerticalPlacement.BELOW -> false
+            PmAnchoredVerticalPlacement.AUTO ->
+                availableBelowPx < minPreferredBelowPx && availableAbovePx > availableBelowPx
+        }
+
+        internal fun resolveTranslationY(
+            placeAbove: Boolean,
+            density: Float,
+            progress: Float,
+        ): Float {
+            val direction = if (placeAbove) 10f else -10f
+            return direction * density * (1f - progress)
+        }
+
         fun showOrToggle(
             anchor: View,
             config: PmAnchoredPopupConfig,

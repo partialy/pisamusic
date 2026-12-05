@@ -1,6 +1,5 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.widget.PmStateKind
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -26,30 +25,37 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMusicScanBinding
 import cn.partialy.pm.databinding.DialogLocalMusicScanFilterBinding
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.local.adapters.LocalMusicScanResultAdapter
+import cn.partialy.pm.ui.local.LocalAudioGrade
+import cn.partialy.pm.ui.local.LocalCoverLoader
 import cn.partialy.pm.ui.local.viewModels.LocalMusicScanViewModel
 import cn.partialy.pm.ui.local.viewModels.LocalMusicScanViewModel.ScanTarget
 import cn.partialy.pm.ui.local.viewModels.LocalMusicScanViewModel.State
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.utils.LocalMusicTreeAccess
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongAdapter
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongItem
 import cn.partialy.pm.utils.LocalSongScanCandidate
+import cn.partialy.pm.utils.LocalMusicTreeAccess
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class LocalMusicScanActivity : BaseActivity() {
     private lateinit var binding: ActivityLocalMusicScanBinding
-    private lateinit var adapter: LocalMusicScanResultAdapter
+    private lateinit var coverLoader: LocalCoverLoader
+    private lateinit var adapter: PmBatchSongAdapter
     private val model: LocalMusicScanViewModel by viewModels()
     private val prefs by lazy { getSharedPreferences("local_music_scan", MODE_PRIVATE) }
     private val directTree by lazy { intent.getStringExtra(EXTRA_TREE)?.let(Uri::parse) }
     private val filterShort get() = prefs.getBoolean(PREF_FILTER_SHORT, true)
     private var visibleCandidates = emptyList<LocalSongScanCandidate>()
     private var shownCandidates: List<LocalSongScanCandidate>? = null
+    private var baseImportBarPaddingBottom = 0
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.scan(ScanTarget(null, filterShort))
@@ -73,16 +79,29 @@ class LocalMusicScanActivity : BaseActivity() {
         binding = ActivityLocalMusicScanBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        baseImportBarPaddingBottom = binding.scanImportBar.paddingBottom
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
         binding.localMusicScanRoot.applySystemBarsInsets(protectIme = true) { insets ->
             binding.localMusicScanStatusBarSpacer.updateLayoutParams { height = insets.top }
-            binding.scanImportBar.updatePadding(bottom = insets.bottom + dp(12))
+            binding.scanImportBar.updatePadding(bottom = baseImportBarPaddingBottom + insets.bottom)
         }
 
-        adapter = LocalMusicScanResultAdapter(model.selectedKeys) { renderSelection() }
+        coverLoader = LocalCoverLoader(applicationContext, lifecycleScope)
+        adapter = PmBatchSongAdapter(localCoverLoader = coverLoader) { item ->
+            if (model.state.value !is State.Results) return@PmBatchSongAdapter
+            if (item.stableKey in model.selectedKeys) {
+                model.selectedKeys.remove(item.stableKey)
+            } else {
+                model.selectedKeys.add(item.stableKey)
+            }
+            submitVisibleCandidateItems()
+            renderSelection()
+        }
         binding.scanResultRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.scanResultRecyclerView.adapter = adapter
+        binding.scanResultRecyclerView.itemAnimator = null
+
         binding.scanCloseButton.setOnClickListener { goBack(close = true) }
         onBackPressedDispatcher.addCallback(this) { goBack(close = false) }
         binding.startScanButton.setOnClickListener { startDefaultScan() }
@@ -93,9 +112,13 @@ class LocalMusicScanActivity : BaseActivity() {
         binding.scanRetryButton.setOnClickListener { retryScan() }
         binding.scanSelectAllButton.setOnClickListener { changeVisibleSelection(invert = false) }
         binding.scanInvertButton.setOnClickListener { changeVisibleSelection(invert = true) }
+        binding.scanClearSearchButton.setOnClickListener { binding.scanSearchInput.text?.clear() }
         binding.scanSearchInput.setText(model.query)
+        binding.scanClearSearchButton.isVisible = model.query.isNotEmpty()
         binding.scanSearchInput.doAfterTextChanged {
-            model.query = it?.toString().orEmpty()
+            val text = it?.toString().orEmpty()
+            binding.scanClearSearchButton.isVisible = text.isNotEmpty()
+            model.query = text
             shownCandidates?.let(::renderCandidates)
         }
         lifecycleScope.launch {
@@ -112,6 +135,11 @@ class LocalMusicScanActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         binding.scanResultRecyclerView.applyAppearanceFromPrefs()
+    }
+
+    override fun onDestroy() {
+        coverLoader.clear()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -190,17 +218,16 @@ class LocalMusicScanActivity : BaseActivity() {
         scanLoadingContent.isVisible = state is State.Scanning
         scanResultContent.isVisible = results != null || failure != null
         scanImportBar.isVisible = results != null
-        scanResultSource.isVisible = results != null
-        if (results != null) scanResultSource.text = getString(
-            R.string.local_music_scan_source_summary,
-            getString(if (results.target.tree == null) R.string.local_music_scan_source_media else R.string.local_music_scan_source_folder),
-            getString(if (results.target.filterShort) R.string.local_music_scan_short_filtered else R.string.local_music_scan_short_kept),
-        )
-        scanRetryButton.isVisible = failure != null || results?.candidates?.none { !it.isExisting && !it.filteredOut } == true
-        scanSearchInput.isVisible = results?.candidates?.any { !it.filteredOut } == true
+        scanSelectionCounterText.isVisible = results != null
+        scanSourceStrip.isVisible = results != null
+        if (results != null) {
+            scanResultSource.text = buildSourceStripText(results)
+        }
+        val hasAnyCandidate = results?.candidates?.any { !it.filteredOut } == true
+        scanSearchField.isVisible = hasAnyCandidate
         scanSearchInput.isEnabled = state !is State.Importing
+        scanClearSearchButton.isEnabled = state !is State.Importing
         scanResultRecyclerView.isEnabled = state !is State.Importing
-        adapter.selectionEnabled = state !is State.Importing
         scanTitleText.setText(when {
             directTree != null -> R.string.local_music_import_songs
             results != null -> R.string.local_music_scan_result
@@ -221,21 +248,23 @@ class LocalMusicScanActivity : BaseActivity() {
         if (results != null && results.candidates !== shownCandidates) {
             shownCandidates = results.candidates
             renderCandidates(results.candidates)
-        } else if (results == null) {
+        } else if (results != null) {
+            submitVisibleCandidateItems()
+        } else {
             shownCandidates = null
             visibleCandidates = emptyList()
             scanResultRecyclerView.isVisible = false
-            scanResultSummaryText.text = ""
         }
         if (failure != null) {
-            scanEmptyView.stateKind = PmStateKind.ERROR
-            scanEmptyView.isVisible = true
-            scanEmptyView.setText(when (failure.reason) {
+            scanEmptyContainer.isVisible = true
+            scanEmptyStateView.stateKind = PmStateKind.ERROR
+            scanEmptyStateView.setText(when (failure.reason) {
                 LocalMusicScanViewModel.ScanFailure.PERMISSION ->
                     if (failure.target.tree == null) R.string.local_music_scan_permission_denied else R.string.local_music_tree_permission_failed
                 LocalMusicScanViewModel.ScanFailure.LIMIT -> R.string.local_music_scan_limit
                 LocalMusicScanViewModel.ScanFailure.READ -> R.string.local_music_tree_unavailable
             })
+            scanRetryButton.isVisible = true
         }
         if (results != null) renderSelection()
         if (state is State.Results && state.importFailed) {
@@ -255,18 +284,65 @@ class LocalMusicScanActivity : BaseActivity() {
         }
     }
 
+    private fun buildSourceStripText(results: State.Results): String {
+        val visibleAll = results.candidates.filterNot { it.filteredOut }
+        val importable = visibleAll.count { !it.isExisting }
+        val folderPath = results.candidates.firstNotNullOfOrNull { it.folder?.path?.takeIf(String::isNotBlank) }
+        val sourceSummary = if (results.target.tree != null && folderPath != null) {
+            "$folderPath · 共 ${visibleAll.size} 首（可导入 $importable 首）"
+        } else {
+            getString(
+                R.string.local_music_scan_source_summary,
+                getString(if (results.target.tree == null) R.string.local_music_scan_source_media else R.string.local_music_scan_source_folder),
+                getString(if (results.target.filterShort) R.string.local_music_scan_short_filtered else R.string.local_music_scan_short_kept),
+            )
+        }
+        return sourceSummary
+    }
+
     private fun renderCandidates(candidates: List<LocalSongScanCandidate>) = with(binding) {
         val keyword = model.query.trim()
         visibleCandidates = candidates.filter {
             !it.filteredOut && (keyword.isEmpty() || it.title.contains(keyword, true) ||
-                it.artist.contains(keyword, true) || it.displayName.contains(keyword, true))
+                it.artist.contains(keyword, true) || it.displayName.contains(keyword, true) ||
+                it.folder?.name?.contains(keyword, true) == true)
         }
-        adapter.submitList(visibleCandidates)
-        scanResultRecyclerView.isVisible = visibleCandidates.isNotEmpty()
-        scanEmptyView.isVisible = visibleCandidates.isEmpty()
-        scanEmptyView.stateKind = if (keyword.isNotEmpty()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
-        scanEmptyView.setText(if (keyword.isEmpty()) R.string.local_music_scan_empty else R.string.local_music_scan_no_matches)
+        submitVisibleCandidateItems()
+        val empty = visibleCandidates.isEmpty()
+        scanResultRecyclerView.isVisible = !empty
+        scanEmptyContainer.isVisible = empty
+        if (empty) {
+            scanEmptyStateView.stateKind = if (keyword.isEmpty()) PmStateKind.LIST_EMPTY else PmStateKind.SEARCH_EMPTY
+            scanEmptyStateView.setText(if (keyword.isEmpty()) R.string.local_music_scan_empty else R.string.local_music_scan_no_matches)
+            scanRetryButton.isVisible = keyword.isEmpty()
+        }
         renderSelection()
+    }
+
+    private fun submitVisibleCandidateItems() {
+        val importing = model.state.value is State.Importing
+        val existingLabel = getString(R.string.local_music_scan_existing)
+        val unknownTitle = getString(R.string.unknown_media_title)
+        val unknownArtist = getString(R.string.local_music_scan_unknown_artist)
+        val items = visibleCandidates.map { candidate ->
+            val extra = candidate.folder?.name?.takeIf { it.isNotBlank() }
+                ?: candidate.duration?.let(::formatDuration)
+            val coverRef = candidate.contentUri.ifBlank { candidate.filePath }
+            PmBatchSongItem(
+                stableKey = candidate.scanKey,
+                title = candidate.title.ifBlank { candidate.displayName.ifBlank { unknownTitle } },
+                artist = candidate.artist.ifBlank { unknownArtist },
+                subtitleExtra = extra,
+                sourceType = SongType.LOCAL,
+                localGrade = LocalAudioGrade.fromStorage(candidate.audioGrade),
+                hasLyrics = candidate.hasLyrics == 1,
+                localCoverReference = coverRef,
+                selected = candidate.scanKey in model.selectedKeys && !candidate.isExisting,
+                enabled = !importing && !candidate.isExisting,
+                trailingBadgeText = if (candidate.isExisting) existingLabel else null,
+            )
+        }
+        adapter.submitList(items)
     }
 
     private fun changeVisibleSelection(invert: Boolean) {
@@ -277,22 +353,51 @@ class LocalMusicScanActivity : BaseActivity() {
             if (allSelected && !invert || invert && key in model.selectedKeys) model.selectedKeys.remove(key)
             else model.selectedKeys.add(key)
         }
-        adapter.refreshSelection()
+        submitVisibleCandidateItems()
         renderSelection()
     }
 
     private fun renderSelection(): Unit = with(binding) {
         val state = model.state.value
         val candidates = shownCandidates ?: return
+        val totalImportable = candidates.count { !it.filteredOut && !it.isExisting }
         val count = model.selectedKeys.size
         val canSelect = state is State.Results && visibleCandidates.any { !it.isExisting }
-        scanResultSummaryText.text = getString(R.string.local_music_scan_summary, candidates.count { !it.filteredOut }, count)
+
+        scanSelectionCounterText.text = getString(
+            R.string.pm_batch_selected_count_format,
+            count,
+            totalImportable,
+            getString(R.string.pm_batch_unit_song),
+        )
+        if (count > 0) {
+            scanSelectionCounterText.setBackgroundResource(R.drawable.bg_pm_batch_counter_active)
+            scanSelectionCounterText.setTextColor(ContextCompat.getColor(this@LocalMusicScanActivity, R.color.search_brand))
+        } else {
+            scanSelectionCounterText.background = null
+            scanSelectionCounterText.setTextColor(ContextCompat.getColor(this@LocalMusicScanActivity, R.color.search_text_secondary))
+        }
+
         scanSelectAllButton.isEnabled = canSelect
+        scanSelectAllButton.alpha = if (canSelect) 1f else 0.38f
         scanInvertButton.isEnabled = canSelect
-        scanImportButton.isEnabled = state is State.Results && count > 0
-        scanImportButton.setText(R.string.local_music_scan_import)
-        if (state is State.Importing) scanImportButton.setText(R.string.local_music_scan_importing)
-        else if (count > 0) scanImportButton.text = getString(R.string.local_music_scan_import_count, count)
+        scanInvertButton.alpha = if (canSelect) 1f else 0.38f
+
+        val canImport = state is State.Results && count > 0
+        scanImportButton.isEnabled = canImport
+        scanImportButton.alpha = if (canImport) 1f else 0.38f
+        scanImportButtonLabel.text = when {
+            state is State.Importing -> getString(R.string.local_music_scan_importing)
+            count > 0 -> getString(R.string.pm_batch_action_import_count, count)
+            else -> getString(R.string.pm_batch_action_import)
+        }
+    }
+
+    private fun formatDuration(durationMs: Long): String {
+        val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        return "%d:%02d".format(minutes, seconds)
     }
 
     private fun showFilterDialog() {
@@ -310,8 +415,6 @@ class LocalMusicScanActivity : BaseActivity() {
             }
             .show()
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun finish() {
         super.finish()

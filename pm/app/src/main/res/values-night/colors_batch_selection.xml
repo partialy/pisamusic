@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 统一多选 / 批量管理组件语义色（深色 · 对齐 UI_DESIGN_SPEC.md & batch-selection-redesign.html） -->
+    <color name="pm_batch_row_selected_bg">#1738BDF8</color>
+    <color name="pm_batch_status_bg">#B81E222B</color>
+    <color name="pm_batch_status_stroke">#14FFFFFF</color>
+    <color name="pm_batch_status_error_bg">#29FB7185</color>
+    <color name="pm_batch_status_error_stroke">#4DFB7185</color>
+    <color name="pm_batch_checkbox_stroke">#6A7282</color>
+    <color name="pm_batch_checkbox_disabled_bg">#1E222B</color>
+    <color name="pm_batch_checkbox_disabled_stroke">#14FFFFFF</color>
+    <color name="pm_batch_trailing_badge_bg">#1E222B</color>
+    <color name="pm_batch_bottom_bar_bg">#1A1D24</color>
+    <color name="pm_batch_bottom_bar_stroke">#14FFFFFF</color>
+    <color name="pm_batch_action_menu_open_bg">#2938BDF8</color>
+    <color name="pm_batch_brand_border">#5738BDF8</color>
+    <color name="pm_batch_danger">#FB7185</color>
+</resources>
