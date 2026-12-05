@@ -74,7 +74,12 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
         stage.clipToOutline = true
         stage.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, stageCornerRadius / view.scaleX)
+                if (progress == 0f) {
+                    outline.setRect(0, 0, view.width, view.height)
+                } else {
+                    val radius = stageCornerRadius * progress / view.scaleX
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                }
             }
         }
         updateAccessibility()
