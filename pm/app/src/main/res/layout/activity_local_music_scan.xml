@@ -10,7 +10,7 @@
 
     <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
         android:layout_width="match_parent"
-        android:layout_height="290dp" />
+        android:layout_height="295dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,12 +22,13 @@
             android:layout_width="match_parent"
             android:layout_height="0dp" />
 
+        <!-- 范式二固定透明顶栏（无硬底边） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingEnd="12dp">
+            android:paddingEnd="10dp">
 
             <ImageButton
                 android:id="@+id/scanCloseButton"
@@ -45,22 +46,39 @@
                 android:maxLines="1"
                 android:text="@string/local_music_scan_songs"
                 android:textColor="@color/search_text_primary"
-                android:textSize="17.5sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/scanSelectionCounterText"
+            <LinearLayout
+                android:id="@+id/scanRescanHeaderButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="12.5sp"
-                android:textStyle="bold"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_pm_batch_bottom_action"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="10dp"
                 android:visibility="gone"
-                tools:text="已选 3/5 首"
-                tools:visibility="visible" />
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_refresh_24"
+                    app:tint="@color/search_brand" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/local_music_scan_rescan"
+                    android:textColor="@color/search_brand"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <FrameLayout
@@ -68,120 +86,500 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
+            <!-- ==================== 视图 1：扫描初始引导态 ==================== -->
             <ScrollView
                 android:id="@+id/scanInitialContent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:fillViewport="true">
+                android:fillViewport="true"
+                android:overScrollMode="never">
 
                 <LinearLayout
+                    android:id="@+id/scanInitialInner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingHorizontal="22dp"
-                    android:paddingVertical="18dp">
-
-                    <cn.partialy.pm.ui.local.LocalMusicRadarView
-                        android:layout_width="208dp"
-                        android:layout_height="208dp"
-                        android:importantForAccessibility="no" />
-
-                    <TextView
-                        android:id="@+id/scanIntroText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center"
-                        android:text="@string/local_music_scan_intro"
-                        android:textColor="@color/search_text_primary"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/startScanButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="26dp"
-                        android:background="@drawable/bg_pm_local_music_gradient_pill"
-                        android:text="@string/local_music_scan_start"
-                        android:textAllCaps="false"
-                        android:textColor="@android:color/white"
-                        android:textSize="17sp"
-                        app:backgroundTint="@null" />
+                    android:paddingHorizontal="20dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:paddingBottom="16dp">
+
+                        <cn.partialy.pm.ui.local.LocalMusicScanAnimationView
+                            android:id="@+id/scanInitialAnim"
+                            android:layout_width="220dp"
+                            android:layout_height="220dp"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            android:id="@+id/scanIntroText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center"
+                            android:text="@string/local_music_scan_intro"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/scanIntroSubText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:lineSpacingMultiplier="1.35"
+                            android:paddingHorizontal="12dp"
+                            android:text="@string/local_music_scan_intro_sub"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="12.5sp" />
+
+                        <LinearLayout
+                            android:id="@+id/scanFilterStatusChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:background="@drawable/bg_local_scan_pill_normal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="9dp"
+                            android:paddingBottom="6dp">
+
+                            <View
+                                android:id="@+id/scanFilterStatusDot"
+                                android:layout_width="7dp"
+                                android:layout_height="7dp"
+                                android:background="@drawable/bg_local_scan_dot" />
+
+                            <TextView
+                                android:id="@+id/scanFilterStatusText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="@string/local_music_scan_filter_chip_on"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginStart="2dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/search_text_tertiary" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 主按钮 + 16dp 语义双卡（晴空蓝 / 丁香紫） -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp">
+                        android:orientation="vertical">
 
-                        <Button
-                            android:id="@+id/customScanButton"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="0dp"
-                            android:layout_height="48dp"
-                            android:layout_weight="1"
-                            android:text="@string/local_music_scan_custom"
-                            android:textAllCaps="false" />
+                        <LinearLayout
+                            android:id="@+id/startScanButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:background="@drawable/bg_pm_local_music_gradient_pill"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/scanFilterButton"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="0dp"
-                            android:layout_height="48dp"
-                            android:layout_weight="1"
-                            android:text="@string/local_music_scan_filter_settings"
-                            android:textAllCaps="false" />
+                            <ImageView
+                                android:layout_width="19dp"
+                                android:layout_height="19dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_scan_radio_24"
+                                app:tint="@android:color/white" />
+
+                            <TextView
+                                android:id="@+id/startScanButtonLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="@string/local_music_scan_start"
+                                android:textColor="@android:color/white"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/scanSecondaryCardsRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <!-- 晴空蓝 · 自定义扫描 -->
+                            <FrameLayout
+                                android:id="@+id/customScanButton"
+                                android:layout_width="0dp"
+                                android:layout_height="64dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_local_scan_card_sky"
+                                android:clickable="true"
+                                android:clipToPadding="true"
+                                android:focusable="true">
+
+                                <ImageView
+                                    android:layout_width="42dp"
+                                    android:layout_height="42dp"
+                                    android:layout_gravity="end|bottom"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_local_music_folder"
+                                    android:translationX="6dp"
+                                    android:translationY="8dp"
+                                    app:tint="@color/local_scan_card_sky_watermark" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="12dp">
+
+                                    <FrameLayout
+                                        android:layout_width="34dp"
+                                        android:layout_height="34dp"
+                                        android:background="@drawable/bg_local_scan_icon_sky">
+
+                                        <ImageView
+                                            android:layout_width="18dp"
+                                            android:layout_height="18dp"
+                                            android:layout_gravity="center"
+                                            android:contentDescription="@null"
+                                            android:importantForAccessibility="no"
+                                            android:src="@drawable/ic_local_music_folder"
+                                            app:tint="@android:color/white" />
+                                    </FrameLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="10dp"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/local_music_scan_custom"
+                                            android:textColor="@color/search_text_primary"
+                                            android:textSize="13.5sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="2dp"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/local_music_scan_custom_sub"
+                                            android:textColor="@color/search_text_secondary"
+                                            android:textSize="11sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </FrameLayout>
+
+                            <View
+                                android:id="@+id/scanSecondaryCardsSpacer"
+                                android:layout_width="9dp"
+                                android:layout_height="1dp" />
+
+                            <!-- 丁香紫 · 扫描过滤设置 -->
+                            <FrameLayout
+                                android:id="@+id/scanFilterButton"
+                                android:layout_width="0dp"
+                                android:layout_height="64dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_local_scan_card_violet"
+                                android:clickable="true"
+                                android:clipToPadding="true"
+                                android:focusable="true">
+
+                                <ImageView
+                                    android:layout_width="42dp"
+                                    android:layout_height="42dp"
+                                    android:layout_gravity="end|bottom"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_local_scan_filter_24"
+                                    android:translationX="6dp"
+                                    android:translationY="8dp"
+                                    app:tint="@color/local_scan_card_violet_watermark" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="12dp">
+
+                                    <FrameLayout
+                                        android:layout_width="34dp"
+                                        android:layout_height="34dp"
+                                        android:background="@drawable/bg_local_scan_icon_violet">
+
+                                        <ImageView
+                                            android:layout_width="18dp"
+                                            android:layout_height="18dp"
+                                            android:layout_gravity="center"
+                                            android:contentDescription="@null"
+                                            android:importantForAccessibility="no"
+                                            android:src="@drawable/ic_local_scan_filter_24"
+                                            app:tint="@android:color/white" />
+                                    </FrameLayout>
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="10dp"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/local_music_scan_filter_settings"
+                                            android:textColor="@color/search_text_primary"
+                                            android:textSize="13.5sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:id="@+id/scanFilterCardSubText"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="2dp"
+                                            android:ellipsize="end"
+                                            android:maxLines="1"
+                                            android:text="@string/local_music_scan_filter_card_sub_on"
+                                            android:textColor="@color/search_text_secondary"
+                                            android:textSize="11sp" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </FrameLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </ScrollView>
 
+            <!-- ==================== 视图 2：扫描进行中（Lottie + 3 格遥测 + 当前路径） ==================== -->
             <LinearLayout
                 android:id="@+id/scanLoadingContent"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:gravity="center"
                 android:orientation="vertical"
-                android:paddingHorizontal="24dp"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="24dp"
                 android:visibility="gone">
 
-                <cn.partialy.pm.ui.local.LocalMusicRadarView
-                    android:id="@+id/scanRadar"
-                    android:layout_width="208dp"
-                    android:layout_height="208dp"
-                    android:importantForAccessibility="no" />
-
-                <TextView
-                    android:id="@+id/scanLoadingTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/local_music_scan_running"
-                    android:textColor="@color/search_text_primary"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/scanProgressText"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginVertical="8dp"
-                    android:ellipsize="middle"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:gravity="center"
-                    android:maxLines="2"
-                    android:minHeight="40dp"
-                    android:textColor="@color/search_text_secondary"
-                    android:textSize="14sp" />
+                    android:orientation="vertical"
+                    android:paddingBottom="12dp">
 
-                <Button
+                    <cn.partialy.pm.ui.local.LocalMusicScanAnimationView
+                        android:id="@+id/scanLoadingAnim"
+                        android:layout_width="220dp"
+                        android:layout_height="220dp"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:id="@+id/scanLoadingTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/local_music_scan_running"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/scanLoadingSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.35"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/local_music_scan_running_sub_media"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="22dp"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_local_scan_stat_box"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="10dp">
+
+                            <TextView
+                                android:id="@+id/scanStatFoundNum"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:text="0"
+                                android:textColor="@color/search_brand"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="@string/local_music_scan_stat_found"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_local_scan_stat_box"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="10dp">
+
+                            <TextView
+                                android:id="@+id/scanStatLyricsNum"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:text="0"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="@string/local_music_scan_stat_lyrics"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_local_scan_stat_box"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="10dp">
+
+                            <TextView
+                                android:id="@+id/scanStatFilteredNum"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:text="0"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="@string/local_music_scan_stat_filtered"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_local_scan_strip_sky"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="9dp">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_local_music_folder"
+                            app:tint="@color/search_brand" />
+
+                        <TextView
+                            android:id="@+id/scanLivePathText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:layout_weight="1"
+                            android:ellipsize="middle"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:text="@string/local_music_scan_path_media_default"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
                     android:id="@+id/scanCancelButton"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="48dp"
+                    android:background="@drawable/bg_local_scan_pill_normal"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
                     android:text="@string/local_music_cancel_scan"
-                    android:textAllCaps="false" />
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 扫描/文件夹导入结果多选态：与统一多选组件完全同源 -->
+            <!-- ==================== 视图 3：扫描结果选择态（范式二独立滚动 + 16dp 羽化） ==================== -->
             <LinearLayout
                 android:id="@+id/scanResultContent"
                 android:layout_width="match_parent"
@@ -189,94 +587,191 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- 胶囊搜索栏 -->
                 <LinearLayout
-                    android:id="@+id/scanSearchField"
-                    android:layout_width="match_parent"
-                    android:layout_height="38dp"
-                    android:layout_marginHorizontal="16dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_search_pill"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="8dp">
-
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:contentDescription="@null"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_search_24"
-                        app:tint="@color/search_text_tertiary" />
-
-                    <EditText
-                        android:id="@+id/scanSearchInput"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:hint="@string/local_music_scan_search"
-                        android:imeOptions="actionSearch"
-                        android:importantForAutofill="no"
-                        android:inputType="text"
-                        android:maxLines="1"
-                        android:paddingStart="7dp"
-                        android:paddingEnd="6dp"
-                        android:singleLine="true"
-                        android:textColor="@color/search_text_primary"
-                        android:textColorHint="@color/search_text_tertiary"
-                        android:textSize="13.5sp" />
-
-                    <ImageButton
-                        android:id="@+id/scanClearSearchButton"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:background="@drawable/bg_search_clear_btn"
-                        android:contentDescription="@string/loved_songs_search_clear_cd"
-                        android:padding="4dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_close_24dp"
-                        android:visibility="gone"
-                        app:tint="@color/search_text_secondary" />
-                </LinearLayout>
-
-                <!-- 轻量状态条（目录 / 过滤摘要） -->
-                <LinearLayout
-                    android:id="@+id/scanSourceStrip"
+                    android:id="@+id/scanResultFixedHead"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="16dp"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_pm_batch_status_strip"
-                    android:gravity="center_vertical"
-                    android:minHeight="32dp"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="6dp"
-                    android:visibility="gone">
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="8dp">
 
-                    <ImageView
-                        android:id="@+id/scanSourceStripIcon"
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
-                        android:layout_marginEnd="8dp"
-                        android:contentDescription="@null"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_local_music_folder"
-                        app:tint="@color/search_brand" />
-
-                    <TextView
-                        android:id="@+id/scanResultSource"
-                        android:layout_width="0dp"
+                    <!-- 单层语义摘要条 -->
+                    <LinearLayout
+                        android:id="@+id/scanSourceStrip"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="@color/search_text_secondary"
-                        android:textSize="12sp"
-                        tools:text="指定文件夹扫描 · 保留所有时长的音频" />
+                        android:layout_marginBottom="9dp"
+                        android:background="@drawable/bg_local_scan_strip_sky"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <FrameLayout
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:background="@drawable/bg_local_scan_icon_sky">
+
+                            <ImageView
+                                android:layout_width="17dp"
+                                android:layout_height="17dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_check_24"
+                                app:tint="@android:color/white" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/scanResultSummaryMain"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                tools:text="扫描到 9 首歌曲，已选择 7 首" />
+
+                            <TextView
+                                android:id="@+id/scanResultSource"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="11sp"
+                                tools:text="媒体库扫描 · 已过滤 2 首 60s 以下短音频" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 胶囊搜索栏 -->
+                    <LinearLayout
+                        android:id="@+id/scanSearchField"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginBottom="9dp"
+                        android:background="@drawable/bg_search_pill"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_search_24"
+                            app:tint="@color/search_text_tertiary" />
+
+                        <EditText
+                            android:id="@+id/scanSearchInput"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:hint="@string/local_music_scan_search"
+                            android:imeOptions="actionSearch"
+                            android:importantForAutofill="no"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:paddingStart="7dp"
+                            android:paddingEnd="6dp"
+                            android:singleLine="true"
+                            android:textColor="@color/search_text_primary"
+                            android:textColorHint="@color/search_text_tertiary"
+                            android:textSize="13.5sp" />
+
+                        <ImageButton
+                            android:id="@+id/scanClearSearchButton"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:background="@drawable/bg_search_clear_btn"
+                            android:contentDescription="@string/loved_songs_search_clear_cd"
+                            android:padding="4dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_close_24dp"
+                            android:visibility="gone"
+                            app:tint="@color/search_text_secondary" />
+                    </LinearLayout>
+
+                    <!-- 快捷过滤胶囊（全部 / 可导入 / 已存在）+ 已选计数 -->
+                    <LinearLayout
+                        android:id="@+id/scanResultFilterRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/scanFilterPillAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_local_scan_pill_active"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="@string/local_music_scan_result_filter_all"
+                            android:textColor="@color/search_brand"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/scanFilterPillImportable"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_local_scan_pill_normal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="@string/local_music_scan_result_filter_importable"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/scanFilterPillExisting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_local_scan_pill_normal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="11dp"
+                            android:text="@string/local_music_scan_result_filter_existing"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/scanSelectionCounterText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFeatureSettings="tnum"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            tools:text="已选 3/5 首" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <FrameLayout
@@ -309,36 +804,66 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content" />
 
-                        <Button
-                            android:id="@+id/scanRetryButton"
-                            style="@style/Widget.Material3.Button.TextButton"
+                        <LinearLayout
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/local_music_retry_scan"
-                            android:textAllCaps="false" />
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/scanEmptyFilterButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_local_scan_pill_active"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="14dp"
+                                android:text="@string/local_music_scan_empty_adjust_filter"
+                                android:textColor="@color/search_brand"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/scanRetryButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_local_scan_pill_active"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="14dp"
+                                android:text="@string/local_music_retry_scan"
+                                android:textColor="@color/search_brand"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
         </FrameLayout>
 
-        <!-- 统一底部 3 键栏：全选 / 反选 / 蓝色导入(N) -->
+        <!-- 底部操作栏：全选 / 反选 / 蓝渐变主胶囊「导入（N）」 -->
         <LinearLayout
             android:id="@+id/scanImportBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pm_batch_bottom_bar"
             android:elevation="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="12dp"
             android:paddingTop="8dp"
-            android:paddingBottom="10dp"
+            android:paddingBottom="12dp"
             android:visibility="gone">
 
             <LinearLayout
                 android:id="@+id/scanSelectAllButton"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="50dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pm_batch_bottom_action"
                 android:clickable="true"
@@ -347,8 +872,8 @@
                 android:orientation="vertical">
 
                 <ImageView
-                    android:layout_width="21dp"
-                    android:layout_height="21dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_select_all_24"
@@ -367,7 +892,7 @@
             <LinearLayout
                 android:id="@+id/scanInvertButton"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="50dp"
                 android:layout_marginHorizontal="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pm_batch_bottom_action"
@@ -377,8 +902,8 @@
                 android:orientation="vertical">
 
                 <ImageView
-                    android:layout_width="21dp"
-                    android:layout_height="21dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_list_check_24"
@@ -397,32 +922,25 @@
             <LinearLayout
                 android:id="@+id/scanImportButton"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_pm_batch_bottom_action"
+                android:layout_height="44dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1.55"
+                android:background="@drawable/bg_local_scan_import_cta"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:layout_width="21dp"
-                    android:layout_height="21dp"
-                    android:contentDescription="@null"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_download_24"
-                    app:tint="@color/search_brand" />
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp">
 
                 <TextView
                     android:id="@+id/scanImportButtonLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/pm_batch_action_import"
-                    android:textColor="@color/search_brand"
-                    android:textSize="11.5sp"
+                    android:textColor="@android:color/white"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
