@@ -537,7 +537,7 @@
     <string name="home_tab_audiobook">听书</string>
     <string name="home_tab_midnight">午夜</string>
     <string name="home_note">发现</string>
-    <string name="discover_title">发现更多</string>
+    <string name="discover_title">发现</string>
     <string name="home_mini_player_hint">选择歌曲开始播放</string>
     <string name="more">更多</string>
     <string name="collect_playlist">收藏歌单</string>
