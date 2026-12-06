@@ -308,7 +308,7 @@ export default function UserDetailModal({
               className="border border-slate-200 shadow-sm"
             />
           }
-          title={user.username}
+          title={user.nickname?.trim() || user.username}
           idText={user.id}
         />
       }
@@ -328,6 +328,8 @@ export default function UserDetailModal({
           column={{ xxl: 4, xl: 4, lg: 2, md: 2, sm: 1, xs: 1 }}
           className="bg-slate-50/50 rounded-xl overflow-hidden"
         >
+          <Descriptions.Item label="昵称">{user.nickname?.trim() || user.username || "-"}</Descriptions.Item>
+          <Descriptions.Item label="登录名">{user.username || "-"}</Descriptions.Item>
           <Descriptions.Item label="邮箱">{user.email || "-"}</Descriptions.Item>
           <Descriptions.Item label="同步版本">
             <Space size={4}>

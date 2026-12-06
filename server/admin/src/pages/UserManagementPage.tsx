@@ -94,7 +94,7 @@ export default function UserManagementPage() {
     try {
       await deleteAdminUser(user.id);
       setSelectedUsers((prev) => prev.filter((item) => item.id !== user.id));
-      void message.success(`已删除用户 ${user.username}`);
+      void message.success(`已删除用户 ${user.nickname?.trim() || user.username}`);
       await loadUsers();
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "删除用户失败");

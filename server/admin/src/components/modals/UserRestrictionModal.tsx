@@ -37,7 +37,7 @@ export default function UserRestrictionModal({ user, saving, onClose, onSave }: 
     <Modal
       open
       centered
-      title={`账号状态 · ${user.username}`}
+      title={`账号状态 · ${user.nickname?.trim() || user.username}`}
       confirmLoading={saving}
       closable={!saving}
       maskClosable={!saving}

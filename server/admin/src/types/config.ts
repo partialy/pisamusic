@@ -280,6 +280,7 @@ export type Announcement = {
 export type AnnouncementReadUser = {
   id?: string;
   username?: string;
+  nickname?: string;
   email?: string;
   phone?: string | null;
   avatarKey?: string;
@@ -418,6 +419,7 @@ export type AdminUserListItem = AdminUserRestriction & {
   id: string;
   email: string;
   username: string;
+  nickname?: string;
   avatar: string;
   avatarKey: string;
   avatarUrl: string;
@@ -504,6 +506,7 @@ export type AdminUserSyncLogFilter = {
 
 export type AdminUserUpdatePayload = {
   username: string;
+  nickname?: string;
   email: string;
   vipEnabled: boolean;
   vipExpiresAt: number | null;
@@ -524,6 +527,7 @@ export type ShareType = "song" | "playlist";
 export type AdminShareSharer = {
   id: string;
   username: string;
+  nickname?: string;
   avatarUrl: string;
 };
 
@@ -724,6 +728,7 @@ export type VerificationCodeRecord = {
   user: {
     id: string;
     username: string;
+    nickname?: string;
     email: string;
     avatarUrl?: string;
   } | null;

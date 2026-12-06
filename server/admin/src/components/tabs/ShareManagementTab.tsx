@@ -204,7 +204,7 @@ export default function ShareManagementTab({
       render: (_, record) => (
         <div className="min-w-0">
           <Text strong className="text-xs block truncate">
-            {record.sharer?.username || "-"}
+            {record.sharer?.nickname?.trim() || record.sharer?.username || "-"}
           </Text>
           {record.sharer?.id ? (
             <Text
