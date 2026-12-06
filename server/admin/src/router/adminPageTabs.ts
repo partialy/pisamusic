@@ -7,7 +7,7 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "appShare", value: "config", label: "App分享", sections: ["app-share-config"] },
   ],
   downloadQuota: [
-    { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "download-tiers"] },
+    { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "source-fallback", "download-tiers"] },
     { key: "downloadPermissions", value: "permissions", label: "下载权限", sections: ["download-permissions"] },
     { key: "songDownloads", value: "overview", label: "概览与排行", sections: ["song-download-overview"] },
     { key: "songDownloads", value: "records", label: "下载流水", sections: ["song-download-records"] },

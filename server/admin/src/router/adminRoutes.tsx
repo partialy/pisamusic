@@ -13,6 +13,7 @@ export type AdminRouteKey =
   | "devices"
   | "musicSources"
   | "musicCredentials"
+  | "musicCredentialPool"
   | "musicCache"
   | "musicLinkLogs"
   | "cloudMusic"
@@ -212,6 +213,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "musicCredentials",
     path: "/music-credentials",
     title: "音源凭据",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
+    key: "musicCredentialPool",
+    path: "/music-credential-pool",
+    title: "号池配置",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,

@@ -6,13 +6,14 @@ import { useAdminConfigSection } from "../../hooks/useAdminConfigSection";
 import { useDownloadQuotaWorkspace } from "../../hooks/useDownloadQuotaWorkspace";
 import PlaybackQualityPolicySection from "../../components/songPlayback/PlaybackQualityPolicySection";
 import GuestPlaybackPolicySection from "../../components/songPlayback/GuestPlaybackPolicySection";
+import PlaybackSourceFallbackSection from "../../components/songPlayback/PlaybackSourceFallbackSection";
 import TierPoliciesSection from "../../components/songDownloads/TierPoliciesSection";
 
 export default function DownloadQuotaPage() {
   useAdminConfigSection();
   const { registerPageActions, refreshCurrentPage } = useAdminLayout();
-  const { guest, quality, tiers, refreshAll } = useDownloadQuotaWorkspace();
-  const saving = Boolean(guest.saving || quality.saving || tiers.saving);
+  const { guest, quality, sourceFallback, tiers, refreshAll } = useDownloadQuotaWorkspace();
+  const saving = Boolean(guest.saving || quality.saving || sourceFallback.saving || tiers.saving);
 
   useEffect(() => {
     registerPageActions({ refresh: refreshAll });
@@ -26,15 +27,15 @@ export default function DownloadQuotaPage() {
           <div className="pisa-page-title-row">
             <h2 className="pisa-panel-title">播放与下载配置</h2>
             <Tag style={{ marginInlineEnd: 0 }}>权限与配额</Tag>
-            {(guest.dirty || quality.dirty || tiers.dirty) && <Tag color="warning">有未保存修改</Tag>}
+            {(guest.dirty || quality.dirty || sourceFallback.dirty || tiers.dirty) && <Tag color="warning">有未保存修改</Tag>}
           </div>
           <p className="pisa-page-desc">
-            统一维护游客播放、非会员播放音质与下载配额。三个分组独立读取和保存。
+            统一维护游客播放、非会员播放音质、自动换源与下载配额。四个分组独立读取和保存。
           </p>
         </div>
 
         <div className="pisa-page-actions">
-          <Button icon={<ReloadOutlined />} loading={guest.loading || quality.loading || tiers.loading}
+          <Button icon={<ReloadOutlined />} loading={guest.loading || quality.loading || sourceFallback.loading || tiers.loading}
             disabled={saving} onClick={refreshCurrentPage}>
             刷新全部
           </Button>
@@ -45,6 +46,7 @@ export default function DownloadQuotaPage() {
         <div id="admin-config-guest-playback"><GuestPlaybackPolicySection editor={guest} /></div>
         <div id="admin-config-playback-quality"><PlaybackQualityPolicySection editor={quality} /></div>
       </div>
+      <div id="admin-config-source-fallback"><PlaybackSourceFallbackSection editor={sourceFallback} /></div>
       <div id="admin-config-download-tiers">
         {tiers.error && <Alert type="error" showIcon message={tiers.error} className="mb-3"
           action={!tiers.draft && <Button size="small" onClick={() => void tiers.reload()}>重试</Button>} />}

@@ -162,18 +162,26 @@ export default function UserManagementTab({
           record.vip ||
             (record.vipEnabled && record.vipExpiresAt && record.vipExpiresAt > Date.now()),
         );
-        if (!isVip) {
-          return <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>;
-        }
         return (
           <div className="min-w-0 space-y-0.5">
-            <Tag color="gold" style={{ marginInlineEnd: 0 }}>
-              VIP Lv{record.vipLevel ?? 1}
-            </Tag>
-            {record.vipExpiresAt ? (
-              <div className="pisa-mono pisa-text-tertiary">
-                至 {formatTimestamp(record.vipExpiresAt)}
-              </div>
+            {isVip ? (
+              <>
+                <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+                  VIP Lv{record.vipLevel ?? 1}
+                </Tag>
+                {record.vipExpiresAt ? (
+                  <div className="pisa-mono pisa-text-tertiary">
+                    至 {formatTimestamp(record.vipExpiresAt)}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>
+            )}
+            {record.isContributor ? (
+              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载`}>
+                <Tag color="cyan" style={{ marginInlineEnd: 0 }}>投稿人</Tag>
+              </Tooltip>
             ) : null}
           </div>
         );

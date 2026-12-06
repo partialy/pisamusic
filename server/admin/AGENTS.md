@@ -106,6 +106,8 @@
 
 - 「播放与下载」页面的「播放音质策略」支持设置非会员可用档位（`1~5` 档，其中 `5` 为不锁定）、全局最低档播放路由开关（`lowestQualityRouteEnabled`，全音源生效，`cloud`/`spotify` 除外，VIP 与下载不受影响）及网易云统一 `wyRealIp`（默认 `116.25.146.177`，可留空）。
 - 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。
+- 「播放与下载」页面包含「酷狗自动换源策略」卡片（`PlaybackSourceFallbackSection`），支持总开关、`fallback` / `prefer` 模式及候选音源（`kw` / `wy` / `qq`）排序与增删；API `GET/PUT /api/admin/song-playback/source-fallback-policy`。
+- 「号池配置」页面的「运行策略」配置每日定点巡检时间（默认 4:00）、异常复试等待（默认 10 分钟）、奖励比例、每账号日保底（`dailyMin`）与日上限（`dailyCap`）；「任务记录」只展示统一的「号池每日巡检与奖励结算」任务，执行明细与校验日志均为中文呈现。
 
 - 「运营与增长 → 发布与内容 → 常见问题」管理 FAQ 文字/图文、排序、显隐、编辑版本与安全预览；图片直传三阶段和取消回收复用 file_records，文件管理支持 faq-image 且引用中禁止删除。H5 业务页面 FAQ 的查看接口使用既有 Manifest 快捷授权。
 
@@ -147,3 +149,8 @@
 - 侧栏菜单的客户端实时预览复用站点主题变量（背景、文字、边框、强调色）和标准面板，不再维护独立深浅色状态。
 
 - 分享记录保留统计与 App分享配置两个 Tab；播放与下载平铺原歌曲下载三个 Tab，并保留独立配置及下载权限 Tab。两组聚合复用现有工作区状态、刷新与脏态机制，原独立页面地址继续兼容。
+
+## 号池配置、凭据来源与投稿人展示（2026-12-06）
+
+- 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
+- `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。

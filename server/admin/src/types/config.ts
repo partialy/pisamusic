@@ -427,6 +427,8 @@ export type AdminUserListItem = AdminUserRestriction & {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel?: number;
+  isContributor?: boolean;
+  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number };
   syncVersion: number;
   syncLogFloor?: number;
   createdAt: number;
