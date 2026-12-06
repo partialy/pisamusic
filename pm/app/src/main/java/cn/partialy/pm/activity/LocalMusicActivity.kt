@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -456,12 +457,23 @@ class LocalMusicActivity : BaseDownloadActivity() {
         localBatch.setOnClickListener { openEditLocalMusic() }
         search.setOnClickListener { toggleSearch(!model.searchOpen) }
         localSearchCancelText.setOnClickListener { toggleSearch(false) }
+        localSearchClearButton.setOnClickListener {
+            localSearchInput.text?.clear()
+            localSearchInput.requestFocus()
+        }
         localSearchInput.doAfterTextChanged {
+            val text = it?.toString().orEmpty()
+            localSearchClearButton.isVisible = text.isNotEmpty()
             if (!renderingSearch && !isDetailActive) {
-                model.search = it?.toString().orEmpty()
+                model.search = text
                 listLayout.scrollToPosition(0)
                 showList()
             }
+        }
+        localSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
         }
 
         // 详情子页事件
@@ -471,12 +483,23 @@ class LocalMusicActivity : BaseDownloadActivity() {
         detailBatch.setOnClickListener { openEditLocalMusic() }
         detailSearch.setOnClickListener { toggleSearch(!model.searchOpen) }
         detailSearchCancelText.setOnClickListener { toggleSearch(false) }
+        detailSearchClearButton.setOnClickListener {
+            detailSearchInput.text?.clear()
+            detailSearchInput.requestFocus()
+        }
         detailSearchInput.doAfterTextChanged {
+            val text = it?.toString().orEmpty()
+            detailSearchClearButton.isVisible = text.isNotEmpty()
             if (!renderingSearch && isDetailActive) {
-                model.search = it?.toString().orEmpty()
+                model.search = text
                 detailLayout.scrollToPosition(0)
                 showList()
             }
+        }
+        detailSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
         }
         groupRefresh.setOnClickListener { currentGroup()?.let(::refreshFolder) }
     }
@@ -513,8 +536,8 @@ class LocalMusicActivity : BaseDownloadActivity() {
         val mainSearchOpen = !model.cloud && !detail && localTools.isVisible && model.searchOpen
         search.isSelected = mainSearchOpen
         localSort.isSelected = !model.cloud && !detail && model.sort != PlaylistSortOrder.DEFAULT
-        search.imageTintList = ColorStateList.valueOf(getColor(if (search.isSelected) R.color.blue_selected else R.color.text_secondary))
-        localSort.imageTintList = ColorStateList.valueOf(getColor(if (localSort.isSelected) R.color.blue_selected else R.color.text_secondary))
+        search.imageTintList = ColorStateList.valueOf(getColor(if (search.isSelected) R.color.search_brand else R.color.search_text_secondary))
+        localSort.imageTintList = ColorStateList.valueOf(getColor(if (localSort.isSelected) R.color.search_brand else R.color.search_text_secondary))
         mainSearchMotion.show(mainSearchOpen, animateSearch && !detail)
         if (mainSearchOpen && localSearchInput.text.toString() != model.search) {
             renderingSearch = true
@@ -522,6 +545,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
             localSearchInput.setSelection(localSearchInput.length())
             renderingSearch = false
         }
+        localSearchClearButton.isVisible = mainSearchOpen && model.search.isNotEmpty()
 
         // 二级子页层状态（退场动画期间保留已有视图内容，不闪空）
         if (detail && !closingDetail) {
@@ -536,8 +560,8 @@ class LocalMusicActivity : BaseDownloadActivity() {
             val detailSearchOpen = model.searchOpen
             detailSearch.isSelected = detailSearchOpen
             detailSort.isSelected = model.sort != PlaylistSortOrder.DEFAULT
-            detailSearch.imageTintList = ColorStateList.valueOf(getColor(if (detailSearch.isSelected) R.color.blue_selected else R.color.text_secondary))
-            detailSort.imageTintList = ColorStateList.valueOf(getColor(if (detailSort.isSelected) R.color.blue_selected else R.color.text_secondary))
+            detailSearch.imageTintList = ColorStateList.valueOf(getColor(if (detailSearch.isSelected) R.color.search_brand else R.color.search_text_secondary))
+            detailSort.imageTintList = ColorStateList.valueOf(getColor(if (detailSort.isSelected) R.color.search_brand else R.color.search_text_secondary))
             detailSearchMotion.show(detailSearchOpen, animateSearch)
             if (detailSearchOpen && detailSearchInput.text.toString() != model.search) {
                 renderingSearch = true
@@ -545,6 +569,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
                 detailSearchInput.setSelection(detailSearchInput.length())
                 renderingSearch = false
             }
+            detailSearchClearButton.isVisible = detailSearchOpen && model.search.isNotEmpty()
         }
 
         val showMiniPlayer = activeOverlay == OverlayPage.NONE

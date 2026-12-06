@@ -100,11 +100,11 @@
                     android:layout_width="0dp"
                     android:layout_height="38dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_search_pill"
+                    android:background="@drawable/bg_pm_search_inline"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="12dp"
-                    android:paddingEnd="8dp">
+                    android:paddingEnd="6dp">
 
                     <ImageView
                         android:layout_width="16dp"
@@ -112,7 +112,7 @@
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_search_24"
-                        app:tint="@color/search_text_tertiary" />
+                        app:tint="@color/search_text_secondary" />
 
                     <EditText
                         android:id="@+id/searchInput"
@@ -124,8 +124,7 @@
                         android:importantForAutofill="no"
                         android:inputType="text"
                         android:maxLines="1"
-                        android:paddingStart="7dp"
-                        android:paddingEnd="6dp"
+                        android:paddingHorizontal="8dp"
                         android:singleLine="true"
                         android:textColor="@color/search_text_primary"
                         android:textColorHint="@color/search_text_tertiary"
@@ -134,11 +133,11 @@
 
                     <ImageButton
                         android:id="@+id/clearSearchButton"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:background="@drawable/bg_search_clear_btn"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/loved_songs_search_clear_cd"
-                        android:padding="4dp"
+                        android:padding="6dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_close_24dp"
                         android:visibility="gone"
@@ -150,7 +149,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
                     android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_search_pill"
+                    android:background="@drawable/bg_pm_search_inline"
                     android:clickable="true"
                     android:contentDescription="@string/third_party_import_source_filter_cd"
                     android:focusable="true"

@@ -15,6 +15,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -290,6 +291,11 @@ class DownloadManagementActivity : BaseActivity() {
             if (!renderingSearch) {
                 model.search(editable?.toString().orEmpty())
             }
+        }
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
         }
 
         selectAllAction.setOnClickListener {

@@ -7,6 +7,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -71,6 +72,11 @@ internal class LocalCloudUploadQueueController(
             searchQuery = text
             binding.uploadSearchClearButton.isVisible = text.isNotEmpty()
             render()
+        }
+        binding.uploadSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
         }
 
         binding.uploadRecyclerView.layoutManager = LinearLayoutManager(activity)

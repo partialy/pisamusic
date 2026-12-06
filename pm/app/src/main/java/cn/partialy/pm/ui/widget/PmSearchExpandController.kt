@@ -33,14 +33,14 @@ internal class PmSearchExpandController(private val bar: View) {
         )
         val full = bar.measuredHeight.coerceAtLeast(1)
         val end = if (open) full else 0
-        bar.layoutParams = bar.layoutParams.apply { height = from }
+        bar.layoutParams = bar.layoutParams.apply { height = from.coerceAtLeast(1) }
         bar.alpha = (from.toFloat() / full).coerceIn(0f, 1f)
         animator = ValueAnimator.ofInt(from, end).apply {
             duration = if (open) 260L else 220L
             interpolator = FastOutSlowInInterpolator()
             addUpdateListener {
                 val h = it.animatedValue as Int
-                bar.layoutParams = bar.layoutParams.apply { height = h }
+                bar.layoutParams = bar.layoutParams.apply { height = h.coerceAtLeast(1) }
                 bar.alpha = (h.toFloat() / full).coerceIn(0f, 1f)
             }
             addListener(object : AnimatorListenerAdapter() {

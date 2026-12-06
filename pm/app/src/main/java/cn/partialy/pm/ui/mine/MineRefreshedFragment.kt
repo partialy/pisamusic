@@ -651,8 +651,8 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private fun applyStickySurfaceStyle() {
         val b = _binding ?: return
         b.playlistSearchBox.setBackgroundResource(
-            if (stickyMerged) R.drawable.bg_mine_refreshed_search_box_stuck
-            else R.drawable.bg_mine_refreshed_search_box,
+            if (stickyMerged) R.drawable.bg_pm_search_inline_stuck
+            else R.drawable.bg_pm_search_inline,
         )
         updateSourcePillStyles()
     }
@@ -682,12 +682,14 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         val b = _binding ?: return
         searchOpen = open
         val ctx = requireContext()
-        if (open) {
-            b.plSearchToggleButton.setBackgroundResource(R.drawable.bg_mine_refreshed_search_btn_active)
-            b.plSearchToggleButton.setColorFilter(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
-        } else {
-            b.plSearchToggleButton.setBackgroundResource(0)
-            b.plSearchToggleButton.setColorFilter(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary))
+        b.plSearchToggleButton.isSelected = open
+        b.plSearchToggleButton.setColorFilter(
+            ContextCompat.getColor(
+                ctx,
+                if (open) R.color.search_brand else R.color.search_text_secondary,
+            ),
+        )
+        if (!open) {
             hideKeyboard()
             if (b.playlistSearchInput.text?.isNotEmpty() == true) {
                 b.playlistSearchInput.text?.clear()

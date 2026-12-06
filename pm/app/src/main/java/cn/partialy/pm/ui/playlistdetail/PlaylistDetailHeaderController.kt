@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.playlistdetail
 
 import android.text.TextWatcher
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
@@ -9,6 +10,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemPlaylistDetailHeaderBinding
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
+import cn.partialy.pm.ui.widget.PmSearchExpandController
 import coil.load
 import coil.request.Disposable
 
@@ -51,6 +53,8 @@ class PlaylistDetailHeaderController(
     internal var onStateChanged: ((PlaylistDetailHeaderState) -> Unit)? = null
 
     private var actions = PlaylistDetailHeaderActions()
+    private val searchMotion = PmSearchExpandController(binding.playlistSearchBarLayout)
+    private var initialized = false
     private var requestSearchFocusOnNextRender = false
     private var searchWatcher: TextWatcher? = null
     private var renderingSearchQuery = false
@@ -65,10 +69,24 @@ class PlaylistDetailHeaderController(
             if (state.collectionEnabled) actions.onToggleCollect()
         }
         binding.playlistSearchCancelText.setOnClickListener { actions.onSearchCancelled() }
+        binding.playlistSearchClearButton.setOnClickListener {
+            binding.playlistSearchInput.text?.clear()
+            binding.playlistSearchInput.requestFocus()
+        }
         searchWatcher = binding.playlistSearchInput.doAfterTextChanged {
-            if (!renderingSearchQuery) actions.onSearchQueryChanged(it?.toString().orEmpty())
+            val text = it?.toString().orEmpty()
+            binding.playlistSearchClearButton.isVisible = text.isNotEmpty()
+            if (!renderingSearchQuery) actions.onSearchQueryChanged(text)
+        }
+        binding.playlistSearchInput.setOnEditorActionListener { view, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            view.clearFocus()
+            view.context.getSystemService<InputMethodManager>()
+                ?.hideSoftInputFromWindow(view.windowToken, 0)
+            true
         }
         render()
+        initialized = true
     }
 
     fun updateHeader(
@@ -122,13 +140,16 @@ class PlaylistDetailHeaderController(
     fun dispose() {
         if (disposed) return
         disposed = true
+        searchMotion.dispose()
         artworkGeneration++
         artworkRequest?.dispose()
         artworkRequest = null
         searchWatcher?.let(binding.playlistSearchInput::removeTextChangedListener)
         searchWatcher = null
+        binding.playlistSearchInput.setOnEditorActionListener(null)
         binding.headerPlayAllButton.setOnClickListener(null)
         binding.headerCollectButton.setOnClickListener(null)
+        binding.playlistSearchClearButton.setOnClickListener(null)
         binding.playlistSearchCancelText.setOnClickListener(null)
         actions = PlaylistDetailHeaderActions()
         onStateChanged = null
@@ -173,7 +194,8 @@ class PlaylistDetailHeaderController(
                 renderingSearchQuery = false
             }
         }
-        binding.playlistSearchBarLayout.isVisible = state.searchEnabled && state.searchExpanded
+        binding.playlistSearchClearButton.isVisible = state.searchQuery.isNotEmpty()
+        searchMotion.show(state.searchEnabled && state.searchExpanded, animate = initialized)
 
         val requestFocus = requestSearchFocusOnNextRender
         requestSearchFocusOnNextRender = false

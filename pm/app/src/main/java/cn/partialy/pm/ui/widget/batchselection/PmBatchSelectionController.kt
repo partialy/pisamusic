@@ -150,7 +150,7 @@ class PmBatchSelectionController(
         binding.sourceFilterPill.isEnabled = enabled
         binding.sourceFilterPill.alpha = if (enabled) 1f else DISABLED_ALPHA
         binding.sourceFilterPill.setBackgroundResource(
-            if (filtered) R.drawable.bg_pm_batch_source_pill_active else R.drawable.bg_search_pill,
+            if (filtered) R.drawable.bg_pm_batch_source_pill_active else R.drawable.bg_pm_search_inline,
         )
         val textColor = ContextCompat.getColor(
             context,

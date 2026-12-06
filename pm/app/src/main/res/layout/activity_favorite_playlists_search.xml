@@ -33,21 +33,21 @@
         <LinearLayout
             android:id="@+id/searchField"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_search_field"
+            android:background="@drawable/bg_search_pill"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_marginStart="12dp"
-                android:alpha="0.55"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_search_24"
-                app:tint="@color/home_tab_unselected" />
+                app:tint="@color/search_text_secondary" />
 
             <EditText
                 android:id="@+id/searchInput"
@@ -61,38 +61,40 @@
                 android:inputType="text"
                 android:maxLines="1"
                 android:paddingStart="8dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:singleLine="true"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?android:attr/textColorSecondary"
-                android:textSize="16sp" />
+                android:textColor="@color/search_text_primary"
+                android:textColorHint="@color/search_text_tertiary"
+                android:textSize="14sp" />
 
             <ImageButton
                 android:id="@+id/clearSearchButton"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/loved_songs_search_clear_cd"
-                android:padding="10dp"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_close_24dp"
                 android:visibility="gone"
-                app:tint="@color/home_tab_unselected" />
+                app:tint="@color/search_text_secondary" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/cancelButton"
             android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_marginStart="10dp"
-            android:background="?attr/selectableItemBackground"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_search_action_pill_ripple"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:minWidth="52dp"
-            android:paddingHorizontal="4dp"
+            android:minWidth="44dp"
+            android:paddingHorizontal="8dp"
             android:text="@string/cancel"
-            android:textColor="@color/blue_selected"
-            android:textSize="17sp" />
+            android:textColor="@color/search_brand"
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

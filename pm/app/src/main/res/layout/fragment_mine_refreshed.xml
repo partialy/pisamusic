@@ -620,19 +620,19 @@
                 android:id="@+id/playlistSearchBox"
                 android:layout_width="match_parent"
                 android:layout_height="38dp"
-                android:background="@drawable/bg_mine_refreshed_search_box"
+                android:background="@drawable/bg_pm_search_inline"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="12dp"
                 android:paddingEnd="6dp">
 
                 <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_search_24"
-                    app:tint="@color/mine_refreshed_text_tertiary" />
+                    app:tint="@color/search_text_secondary" />
 
                 <EditText
                     android:id="@+id/playlistSearchInput"
@@ -647,8 +647,8 @@
                     android:maxLines="1"
                     android:paddingHorizontal="8dp"
                     android:singleLine="true"
-                    android:textColor="@color/mine_refreshed_text_primary"
-                    android:textColorHint="@color/mine_refreshed_text_tertiary"
+                    android:textColor="@color/search_text_primary"
+                    android:textColorHint="@color/search_text_tertiary"
                     android:textSize="13.5sp" />
 
                 <ImageButton
@@ -658,9 +658,10 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/loved_songs_search_clear_cd"
                     android:padding="6dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_close_24dp"
                     android:visibility="gone"
-                    app:tint="@color/mine_refreshed_text_tertiary" />
+                    app:tint="@color/search_text_secondary" />
 
                 <TextView
                     android:id="@+id/playlistSearchCancelButton"
@@ -672,7 +673,7 @@
                     android:gravity="center"
                     android:paddingHorizontal="8dp"
                     android:text="@string/mine_refreshed_search_collapse"
-                    android:textColor="@color/mine_refreshed_brand"
+                    android:textColor="@color/search_brand"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
