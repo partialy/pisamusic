@@ -449,17 +449,29 @@
     <color name="mine_card_emerald_icon_start">#34D399</color>
     <color name="mine_card_emerald_icon_end">#059669</color>
 
+    <!-- 个人云盘（KG / WY） -->
+    <color name="personal_cloud_ring_track">#140F172A</color>
+    <color name="personal_cloud_ring_progress">#0077FF</color>
+    <color name="personal_cloud_login_kg_bg">#0077FF</color>
+    <color name="personal_cloud_login_wy_bg">#E03131</color>
+    <color name="personal_cloud_status_done_bg">#ECFDF5</color>
+    <color name="personal_cloud_status_done_text">#047857</color>
+    <color name="personal_cloud_status_failed_bg">#FFF1F2</color>
+    <color name="personal_cloud_status_failed_text">#E11D48</color>
+    <color name="personal_cloud_status_cancelled_bg">#F2F4F8</color>
+    <color name="personal_cloud_status_cancelled_text">#646C7A</color>
+
     <!-- 焕新首页 Violet 丁香紫 · 雷达歌单（UI_DESIGN_SPEC §2.3） -->
-    <color name=home_card_violet_start>#F7F4FF</color>
-    <color name=home_card_violet_center>#EDE6FF</color>
-    <color name=home_card_violet_end>#E2D8FF</color>
-    <color name=home_card_violet_stroke>#298B5CF6</color>
-    <color name=home_card_violet_icon_start>#A78BFA</color>
-    <color name=home_card_violet_icon_end>#7C3AED</color>
+    <color name="home_card_violet_start">#F7F4FF</color>
+    <color name="home_card_violet_center">#EDE6FF</color>
+    <color name="home_card_violet_end">#E2D8FF</color>
+    <color name="home_card_violet_stroke">#298B5CF6</color>
+    <color name="home_card_violet_icon_start">#A78BFA</color>
+    <color name="home_card_violet_icon_end">#7C3AED</color>
 
     <!-- 焕新首页 · 每日推荐无边框磨砂日期方块底色 -->
-    <color name=home_daily_date_glass_tint>#9EFFFFFF</color>
-    <color name=home_daily_date_glass_fallback>#B8FFFFFF</color>
+    <color name="home_daily_date_glass_tint">#9EFFFFFF</color>
+    <color name="home_daily_date_glass_fallback">#B8FFFFFF</color>
 
     <!-- 通用 BottomSheet 语义色 -->
     <color name="pm_sheet_surface">#FFFFFF</color>

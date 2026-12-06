@@ -19,6 +19,8 @@ enum class PmStateKind(@get:RawRes val animation: Int, @get:DrawableRes val fall
     FAVORITE_EMPTY(R.raw.pm_empty_favorite, R.drawable.ic_love_24),
     ERROR(R.raw.pm_state_error, R.drawable.ic_msg_error_24),
     NETWORK(R.raw.pm_state_network, R.drawable.ic_msg_error_24),
+    CLOUD_KG_UNAUTH(R.raw.pm_cloud_kugou_unauth, R.drawable.ic_empty_128),
+    CLOUD_WY_UNAUTH(R.raw.pm_cloud_netease_unauth, R.drawable.ic_empty_128),
 }
 
 class PmStateIllustrationView @JvmOverloads constructor(

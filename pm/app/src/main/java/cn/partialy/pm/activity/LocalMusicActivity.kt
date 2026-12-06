@@ -38,11 +38,15 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityLocalMusicBinding
+import cn.partialy.pm.databinding.ItemLocalCloudPageBinding
 import cn.partialy.pm.databinding.ItemLocalMusicPageBinding
 import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.network.personalcloud.PersonalCloudPlatform
+import cn.partialy.pm.network.personalcloud.PersonalCloudTrack
+import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
@@ -54,6 +58,11 @@ import cn.partialy.pm.ui.local.adapters.LocalGroupRow
 import cn.partialy.pm.ui.local.adapters.LocalMusicAdapter
 import cn.partialy.pm.ui.local.adapters.LocalMusicGroupAdapter
 import cn.partialy.pm.ui.local.adapters.LocalSongRow
+import cn.partialy.pm.ui.local.cloud.LocalCloudBatchController
+import cn.partialy.pm.ui.local.cloud.LocalCloudPageController
+import cn.partialy.pm.ui.local.cloud.LocalCloudUploadQueueController
+import cn.partialy.pm.ui.local.cloud.PersonalCloudUploadManager
+import cn.partialy.pm.ui.local.cloud.PersonalCloudViewModel
 import cn.partialy.pm.ui.local.viewModels.LocalMusicGroup
 import cn.partialy.pm.ui.local.viewModels.LocalMusicTab
 import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
@@ -85,12 +94,14 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class LocalMusicActivity : BaseActivity() {
+class LocalMusicActivity : BaseDownloadActivity() {
     @Inject lateinit var songStore: LocalSongStore
     @Inject lateinit var playlists: PlaylistCollectionManager
+    @Inject lateinit var cloudUploadManager: PersonalCloudUploadManager
 
     private lateinit var binding: ActivityLocalMusicBinding
     private val model: LocalMusicViewModel by viewModels()
+    private val cloudModel: PersonalCloudViewModel by viewModels()
     private lateinit var covers: LocalCoverLoader
     private lateinit var songs: LocalMusicAdapter
     private lateinit var allSongs: LocalMusicAdapter
@@ -98,7 +109,10 @@ class LocalMusicActivity : BaseActivity() {
     private lateinit var localPager: ViewPager2
     private lateinit var cloudPager: ViewPager2
     private lateinit var localPages: List<ItemLocalMusicPageBinding>
-    private lateinit var cloudPages: List<ItemLocalMusicPageBinding>
+    private lateinit var cloudPages: List<ItemLocalCloudPageBinding>
+    private lateinit var cloudControllers: List<LocalCloudPageController>
+    private lateinit var uploadQueueController: LocalCloudUploadQueueController
+    private lateinit var cloudBatchController: LocalCloudBatchController
     private lateinit var groupAdapters: Map<LocalMusicTab, LocalMusicGroupAdapter>
     private lateinit var mainSearchMotion: PmSearchExpandController
     private lateinit var detailSearchMotion: PmSearchExpandController
@@ -116,15 +130,21 @@ class LocalMusicActivity : BaseActivity() {
     private var detailAnimator: ValueAnimator? = null
     private var detailLayerShown = false
     private var closingDetail = false
+    private var activeOverlay: OverlayPage = OverlayPage.NONE
+    private var pendingUploadPlatform: PersonalCloudPlatform = PersonalCloudPlatform.KG
     private val subpageInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
+    private enum class OverlayPage { NONE, UPLOAD_QUEUE, CLOUD_BATCH }
+
     private val isDetailActive: Boolean
-        get() = (!model.cloud && model.groupKey != null) || (model.cloud && model.cloudEditing)
+        get() = !model.cloud && model.groupKey != null && activeOverlay == OverlayPage.NONE
 
     private val listLayout: LinearLayoutManager
-        get() = if (isDetailActive) detailLayout
-        else (if (model.cloud) cloudPages[model.cloudPlatform] else localPages[model.localTab.ordinal])
-            .localSongs.layoutManager as LinearLayoutManager
+        get() = when {
+            isDetailActive -> detailLayout
+            model.cloud -> cloudPages[model.cloudPlatform].cloudRecyclerView.layoutManager as LinearLayoutManager
+            else -> localPages[model.localTab.ordinal].localSongs.layoutManager as LinearLayoutManager
+        }
 
     private val localPageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
@@ -141,7 +161,7 @@ class LocalMusicActivity : BaseActivity() {
             if (model.cloud) subMotion?.setProgress(position + positionOffset)
         }
         override fun onPageSelected(position: Int) {
-            if (!syncingPager && model.cloud && !model.cloudEditing && model.cloudPlatform != position) {
+            if (!syncingPager && model.cloud && model.cloudPlatform != position) {
                 navigate { model.cloudPlatform = position }
             }
         }
@@ -169,6 +189,23 @@ class LocalMusicActivity : BaseActivity() {
         val unavailable = it.data?.getIntExtra(LocalMusicScanActivity.EXTRA_UNAVAILABLE, 0) ?: 0
         if (unavailable > 0) PmMessage.warning(this, getString(R.string.local_music_import_partial, imported, skipped, unavailable))
         else PmMessage.success(this, getString(R.string.local_music_import_done, imported, skipped))
+    }
+    private val cloudLoginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val platform = currentCloudPlatform()
+        if (model.cloud) cloudModel.ensureLoaded(platform)
+    }
+    private val cloudFilePickerLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        val platform = pendingUploadPlatform
+        lifecycleScope.launch {
+            val count = cloudUploadManager.enqueueDocumentUris(platform, uris)
+            if (count > 0) {
+                openUploadQueueOverlay(preferActiveTab = true)
+                PmMessage.success(this@LocalMusicActivity, getString(R.string.personal_cloud_upload_enqueued, count, platform.name))
+            } else {
+                PmMessage.warning(this@LocalMusicActivity, R.string.local_music_tree_unavailable)
+            }
+        }
     }
     private val treeLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val wanted = reauthorizeKey
@@ -206,10 +243,12 @@ class LocalMusicActivity : BaseActivity() {
         binding.localSongs.layoutManager = detailLayout
         binding.localSongs.adapter = songs
         setupLibraryPagers()
+        setupCloudOverlays()
         mainSearchMotion = PmSearchExpandController(binding.localSearchBarLayout)
         detailSearchMotion = PmSearchExpandController(binding.detailSearchBarLayout)
         observeSongListPlaybackState(musicController, songs)
         observeSongListPlaybackState(musicController, allSongs)
+        cloudControllers.forEach { observeSongListPlaybackState(musicController, it.playbackTarget) }
         miniPlayer = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
             startObserving(this@LocalMusicActivity)
@@ -217,6 +256,8 @@ class LocalMusicActivity : BaseActivity() {
         binding.localMusicRoot.applySystemBarsInsets(protectIme = true) { insets ->
             binding.localMusicStatusBarSpacer.updateLayoutParams { height = insets.top }
             binding.detailStatusBarSpacer.updateLayoutParams { height = insets.top }
+            uploadQueueController.applyInsets(insets.top, insets.bottom)
+            cloudBatchController.applyInsets(insets.top, insets.bottom)
             navigationBarBottom = insets.bottom
             applyMiniPlayerInsets()
         }
@@ -249,6 +290,10 @@ class LocalMusicActivity : BaseActivity() {
                         }
                     }
                 }
+                launch { cloudModel.stateFlow(PersonalCloudPlatform.KG).collect { cloudControllers[0].render(it) } }
+                launch { cloudModel.stateFlow(PersonalCloudPlatform.WY).collect { cloudControllers[1].render(it) } }
+                launch { cloudModel.uploadTasks.collect { uploadQueueController.updateTasks(it) } }
+                launch { cloudModel.uploadActiveCount.collect { renderUploadQueueBadge(it) } }
             }
         }
     }
@@ -261,7 +306,10 @@ class LocalMusicActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         binding.localSongs.applyAppearanceFromPrefs()
-        (localPages + cloudPages).forEach { it.localSongs.applyAppearanceFromPrefs() }
+        localPages.forEach { it.localSongs.applyAppearanceFromPrefs() }
+        cloudControllers.forEach { it.applyAppearanceFromPrefs() }
+        uploadQueueController.applyAppearanceFromPrefs()
+        cloudBatchController.applyAppearanceFromPrefs()
     }
 
     private fun setupLibraryPagers() {
@@ -269,8 +317,36 @@ class LocalMusicActivity : BaseActivity() {
             root.isSaveFromParentEnabled = false
             localSongs.layoutManager = LinearLayoutManager(this@LocalMusicActivity)
         }
+        fun cloudPage(platform: PersonalCloudPlatform): Pair<ItemLocalCloudPageBinding, LocalCloudPageController> {
+            val pageBinding = ItemLocalCloudPageBinding.inflate(layoutInflater).apply {
+                root.isSaveFromParentEnabled = false
+            }
+            val controller = LocalCloudPageController(
+                activity = this@LocalMusicActivity,
+                platform = platform,
+                binding = pageBinding,
+                onLoginClick = ::launchCloudLogin,
+                onRefresh = { p -> cloudModel.refresh(p) },
+                onLoadMore = { p -> cloudModel.loadMore(p) },
+                onPlayAll = { _, list -> playCloudTracks(list, 0) },
+                onPlayTrack = { _, list, track ->
+                    val idx = list.indexOfFirst { it.stableKey == track.stableKey }.coerceAtLeast(0)
+                    playCloudTracks(list, idx)
+                },
+                onTrackMore = ::showCloudTrackMenu,
+                onSearchToggle = { p, open -> cloudModel.toggleSearch(p, open) },
+                onSearchQueryChange = { p, q -> cloudModel.setSearchQuery(p, q) },
+                onSortSelected = { p, sort -> cloudModel.setSortOrder(p, sort) },
+                onBatchManageClick = { p, list, initialKey -> openCloudBatchOverlay(p, list, initialKey) },
+                onUploadFromLocalClick = ::openUploadLocalPicker,
+                onUploadFromFilesClick = ::openUploadFilePicker,
+            )
+            return pageBinding to controller
+        }
         localPages = LocalMusicTab.entries.map { page() }
-        cloudPages = List(2) { page() }
+        val builtCloud = listOf(cloudPage(PersonalCloudPlatform.KG), cloudPage(PersonalCloudPlatform.WY))
+        cloudPages = builtCloud.map { it.first }
+        cloudControllers = builtCloud.map { it.second }
         localPages[0].localSongs.apply {
             adapter = allSongs
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -286,24 +362,72 @@ class LocalMusicActivity : BaseActivity() {
                 if (!model.cloud && model.localTab == tab) openGroup(group)
             }, ::showFolderMenu).also { localPages[tab.ordinal].localSongs.adapter = it }
         }
-        fun pager(pages: List<ItemLocalMusicPageBinding>) = ViewPager2(this).apply {
+        fun pager(roots: List<View>) = ViewPager2(this).apply {
             id = View.generateViewId()
             isSaveEnabled = false
-            adapter = PmRetainedViewPagerAdapter(pages.map { it.root })
+            adapter = PmRetainedViewPagerAdapter(roots)
             offscreenPageLimit = 1
             binding.localContent.addView(this, 0, FrameLayout.LayoutParams(-1, -1))
         }
-        localPager = pager(localPages)
-        cloudPager = pager(cloudPages)
+        localPager = pager(localPages.map { it.root })
+        cloudPager = pager(cloudPages.map { it.root })
         localPager.setCurrentItem(model.localTab.ordinal, false)
         cloudPager.setCurrentItem(model.cloudPlatform, false)
         localPager.registerOnPageChangeCallback(localPageCallback)
         cloudPager.registerOnPageChangeCallback(cloudPageCallback)
     }
 
+    private fun setupCloudOverlays() {
+        uploadQueueController = LocalCloudUploadQueueController(
+            activity = this,
+            binding = binding.uploadQueueLayer,
+            uploadManager = cloudUploadManager,
+            coverLoader = covers,
+            onBack = { closeOverlayLayer() },
+            onViewInCloud = { platform ->
+                closeOverlayLayer {
+                    navigate {
+                        model.cloud = true
+                        model.cloudPlatform = platform.ordinal
+                    }
+                }
+            },
+        )
+        cloudBatchController = LocalCloudBatchController(
+            activity = this,
+            scope = lifecycleScope,
+            binding = binding.cloudBatchLayer,
+            coverLoader = covers,
+            musicController = musicController,
+            playlistCollectionManager = playlists,
+            onBack = { closeOverlayLayer() },
+            onConfirmUploadLocal = { platform, picked ->
+                val count = cloudUploadManager.enqueueLocalTracks(platform, picked)
+                if (count > 0) {
+                    openUploadQueueOverlay(preferActiveTab = true)
+                    PmMessage.success(this, getString(R.string.personal_cloud_upload_enqueued, count, platform.name))
+                }
+            },
+            onConfirmDeleteCloud = { platform, picked ->
+                val result = cloudModel.deleteTracks(platform, picked)
+                result.onSuccess { del ->
+                    if (del.failedCount > 0) {
+                        PmMessage.warning(this, getString(R.string.personal_cloud_delete_partial, del.succeededKeys.size, del.failedCount))
+                    } else {
+                        PmMessage.success(this, getString(R.string.personal_cloud_delete_done, del.succeededKeys.size))
+                    }
+                    closeOverlayLayer()
+                }.onFailure { err ->
+                    PmMessage.error(this, err.message ?: getString(R.string.personal_cloud_delete_failed))
+                }
+            },
+        )
+    }
+
     private fun installControls() = with(binding) {
         // 统一去涟漪 + 极轻弹簧按压反馈（2A）
         AnchoredPressHelper.attach(localBackButton, pressedScale = 0.90f, pressedAlpha = 0.78f)
+        AnchoredPressHelper.attach(uploadQueueButton, pressedScale = 0.90f, pressedAlpha = 0.78f)
         AnchoredPressHelper.attach(localMoreButton, pressedScale = 0.90f, pressedAlpha = 0.78f)
         AnchoredPressHelper.attach(detailBackButton, pressedScale = 0.90f, pressedAlpha = 0.78f)
         AnchoredPressHelper.attach(groupRefresh, pressedScale = 0.90f, pressedAlpha = 0.78f) {
@@ -325,6 +449,7 @@ class LocalMusicActivity : BaseActivity() {
 
         // 主层事件
         localBackButton.setOnClickListener { goBack() }
+        uploadQueueButton.setOnClickListener { openUploadQueueOverlay(preferActiveTab = null) }
         localMoreButton.setOnClickListener { showPageMenu() }
         playAllArea.setOnClickListener { playSong(null) }
         localSort.setOnClickListener { showSort(it) }
@@ -358,13 +483,13 @@ class LocalMusicActivity : BaseActivity() {
 
     private fun renderPage(animateSearch: Boolean = false) = with(binding) {
         val group = if (model.cloud) null else currentGroup()
-        val editingCloud = model.cloud && model.cloudEditing
-        val detail = group != null || editingCloud
+        val detail = group != null
 
         // 主层状态（始终保持渲染完整，供子页滑出时无缝透出）
         val primaryChanged = primarySelection != null && primarySelection != if (model.cloud) 1 else 0
         localPager.isVisible = !model.cloud
         cloudPager.isVisible = model.cloud
+        cloudModel.onPlatformVisible(if (model.cloud) currentCloudPlatform() else null)
         if (primaryChanged && !detail) {
             val incoming = if (model.cloud) cloudPager else localPager
             incoming.animate().cancel()
@@ -380,8 +505,7 @@ class LocalMusicActivity : BaseActivity() {
             syncingPager = false
         }
         renderTabs()
-        cloudStatus.isVisible = model.cloud
-        localTools.isVisible = model.cloud || model.localTab == LocalMusicTab.ALL
+        localTools.isVisible = !model.cloud && model.localTab == LocalMusicTab.ALL
         search.isEnabled = !model.cloud
         localSort.isEnabled = !model.cloud
         listOf(search, localSort, localBatch).forEach { it.alpha = if (it.isEnabled) 1f else 0.42f }
@@ -401,18 +525,17 @@ class LocalMusicActivity : BaseActivity() {
 
         // 二级子页层状态（退场动画期间保留已有视图内容，不闪空）
         if (detail && !closingDetail) {
-            detailTitle.text = if (editingCloud) getString(R.string.local_music_cloud_edit_title, platformLabel())
-            else group?.let(::groupTitle).orEmpty()
-            groupInfo.isVisible = group != null
-            if (group != null) renderGroupInfo(group)
-            detailTools.isVisible = group != null
+            detailTitle.text = group.let(::groupTitle)
+            groupInfo.isVisible = true
+            renderGroupInfo(group)
+            detailTools.isVisible = true
             detailSearch.isEnabled = true
             detailSort.isEnabled = true
-            detailBatch.isEnabled = group?.tracks?.isNotEmpty() == true
+            detailBatch.isEnabled = group.tracks.isNotEmpty()
             listOf(detailSearch, detailSort, detailBatch).forEach { it.alpha = if (it.isEnabled) 1f else 0.42f }
-            val detailSearchOpen = group != null && model.searchOpen
+            val detailSearchOpen = model.searchOpen
             detailSearch.isSelected = detailSearchOpen
-            detailSort.isSelected = group != null && model.sort != PlaylistSortOrder.DEFAULT
+            detailSort.isSelected = model.sort != PlaylistSortOrder.DEFAULT
             detailSearch.imageTintList = ColorStateList.valueOf(getColor(if (detailSearch.isSelected) R.color.blue_selected else R.color.text_secondary))
             detailSort.imageTintList = ColorStateList.valueOf(getColor(if (detailSort.isSelected) R.color.blue_selected else R.color.text_secondary))
             detailSearchMotion.show(detailSearchOpen, animateSearch)
@@ -424,7 +547,7 @@ class LocalMusicActivity : BaseActivity() {
             }
         }
 
-        val showMiniPlayer = !editingCloud
+        val showMiniPlayer = activeOverlay == OverlayPage.NONE
         if (miniPlayerHost.isVisible != showMiniPlayer) {
             miniPlayerHost.isVisible = showMiniPlayer
             applyMiniPlayerInsets()
@@ -439,7 +562,8 @@ class LocalMusicActivity : BaseActivity() {
         }
         val listBottom = safeBottom + resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         localSongs.updatePadding(bottom = if (miniPlayerHost.isVisible) listBottom else navigationBarBottom + dp(12))
-        (localPages + cloudPages).forEach { it.localSongs.updatePadding(bottom = listBottom) }
+        localPages.forEach { it.localSongs.updatePadding(bottom = listBottom) }
+        cloudControllers.forEach { it.applyBottomPadding(listBottom) }
     }
 
     private fun renderTabs() = with(binding) {
@@ -610,13 +734,12 @@ class LocalMusicActivity : BaseActivity() {
         localBatch.isEnabled = !model.cloud && model.allLibraryAvailable
 
         if (detail && !closingDetail) {
-            val count = if (model.cloud && model.cloudEditing) 0 else displayedCount
+            val count = displayedCount
             val empty = count == 0 && !loading
             libraryLoading.isVisible = loading
             localEmpty.isVisible = empty
             localSongs.isVisible = count > 0
             emptyTitle.text = when {
-                model.cloud && model.cloudEditing -> getString(R.string.local_music_cloud_edit_empty)
                 model.searchOpen && model.search.isNotBlank() -> getString(R.string.local_music_no_matches)
                 else -> getString(R.string.local_music_group_empty)
             }
@@ -640,22 +763,10 @@ class LocalMusicActivity : BaseActivity() {
             }
             page.emptyHint.isVisible = model.total.value == 0
         }
-        cloudPages.forEachIndexed { index, page ->
-            page.localSongs.isVisible = false
-            page.libraryLoading.isVisible = false
-            page.localEmpty.isVisible = true
-            page.emptyTitle.text = getString(
-                R.string.local_music_cloud_empty,
-                getString(if (index == 0) R.string.local_music_cloud_kg else R.string.local_music_cloud_wy),
-            )
-            page.emptyHint.isVisible = false
-        }
         val mainPlayableCount = if (model.cloud) 0 else if (model.localTab == LocalMusicTab.ALL) model.allPage.value.rows.size else 0
         playAllArea.isEnabled = !model.cloud && mainPlayableCount > 0
         playAllArea.alpha = if (playAllArea.isEnabled) 1f else 0.45f
     }
-
-    private fun platformLabel() = getString(if (model.cloudPlatform == 0) R.string.local_music_cloud_kg else R.string.local_music_cloud_wy)
 
     private fun currentGroup() = model.library.value.groups(model.localTab).firstOrNull { it.key == model.groupKey }
 
@@ -833,13 +944,8 @@ class LocalMusicActivity : BaseActivity() {
     private fun goBack() {
         if (closingDetail) return
         when {
-            model.cloudEditing -> {
-                hideKeyboard()
-                popup?.dismissImmediate()
-                transitionDetailLayer(show = false, animate = true) {
-                    model.cloudEditing = false
-                    renderPage()
-                }
+            activeOverlay != OverlayPage.NONE -> {
+                closeOverlayLayer()
             }
             !model.cloud && model.groupKey != null && model.searchOpen && binding.detailSearchBarLayout.isVisible -> {
                 toggleSearch(false)
@@ -885,9 +991,8 @@ class LocalMusicActivity : BaseActivity() {
     private fun showPageMenu() {
         val edit = PmAnchoredMenuItem(getString(R.string.local_music_edit_list), iconRes = R.drawable.ic_edit_24) {
             if (model.cloud) {
-                model.cloudEditing = true
-                renderPage()
-                transitionDetailLayer(show = true, animate = true)
+                val platform = currentCloudPlatform()
+                openCloudBatchOverlay(platform, cloudModel.stateFlow(platform).value.visibleTracks)
             } else {
                 openEditLocalMusic()
             }
@@ -1064,6 +1169,279 @@ class LocalMusicActivity : BaseActivity() {
         model.reload()
     }
 
+    private fun currentCloudPlatform(): PersonalCloudPlatform =
+        if (model.cloudPlatform == 1) PersonalCloudPlatform.WY else PersonalCloudPlatform.KG
+
+    private fun launchCloudLogin(platform: PersonalCloudPlatform) {
+        val intent = when (platform) {
+            PersonalCloudPlatform.KG -> PlaylistImportActivity.kugouLoginIntent(this)
+            PersonalCloudPlatform.WY -> WyWebPlaylistLoginActivity.loginIntent(this)
+        }
+        cloudLoginLauncher.launch(intent)
+        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+    }
+
+    private fun openUploadLocalPicker(platform: PersonalCloudPlatform) {
+        lifecycleScope.launch {
+            val localTracks = withContext(Dispatchers.IO) { songStore.queryLibrary() }
+            if (localTracks.isEmpty()) {
+                PmMessage.warning(this@LocalMusicActivity, R.string.personal_cloud_upload_local_empty)
+                return@launch
+            }
+            cloudBatchController.openPickLocalForUpload(platform, localTracks)
+            showOverlayLayer(OverlayPage.CLOUD_BATCH, binding.cloudBatchLayer.root)
+        }
+    }
+
+    private fun openUploadFilePicker(platform: PersonalCloudPlatform) {
+        pendingUploadPlatform = platform
+        try {
+            cloudFilePickerLauncher.launch(arrayOf("audio/*"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            PmMessage.warning(this, R.string.local_music_tree_picker_missing)
+        }
+    }
+
+    private fun openUploadQueueOverlay(preferActiveTab: Boolean?) {
+        when (preferActiveTab) {
+            true -> uploadQueueController.selectTab(0)
+            false -> uploadQueueController.selectTab(1)
+            null -> uploadQueueController.selectDefaultTabForOpen()
+        }
+        showOverlayLayer(OverlayPage.UPLOAD_QUEUE, binding.uploadQueueLayer.root)
+    }
+
+    private fun openCloudBatchOverlay(
+        platform: PersonalCloudPlatform,
+        tracks: List<PersonalCloudTrack>,
+        initialStableKey: String? = null,
+    ) {
+        if (!cloudModel.stateFlow(platform).value.loggedIn) {
+            PmMessage.warning(this, R.string.personal_cloud_unauth_hint)
+            return
+        }
+        if (tracks.isEmpty()) {
+            PmMessage.warning(this, R.string.personal_cloud_empty_list)
+            return
+        }
+        cloudBatchController.openCloudManage(platform, tracks, initialStableKey)
+        showOverlayLayer(OverlayPage.CLOUD_BATCH, binding.cloudBatchLayer.root)
+    }
+
+    private fun showOverlayLayer(page: OverlayPage, target: View) {
+        if (closingDetail) return
+        hideKeyboard()
+        cloudControllers.forEach {
+            it.hideKeyboard()
+            it.dismissPopup()
+        }
+        popup?.dismissImmediate()
+        val prev = activeOverlay
+        if (prev == page && target.isVisible) return
+        if (prev == OverlayPage.UPLOAD_QUEUE && page != OverlayPage.UPLOAD_QUEUE) {
+            binding.uploadQueueLayer.root.visibility = View.GONE
+            binding.uploadQueueLayer.root.translationX = 0f
+        }
+        if (prev == OverlayPage.CLOUD_BATCH && page != OverlayPage.CLOUD_BATCH) {
+            binding.cloudBatchLayer.root.visibility = View.GONE
+            binding.cloudBatchLayer.root.translationX = 0f
+        }
+        activeOverlay = page
+        binding.miniPlayerHost.isVisible = false
+        applyMiniPlayerInsets()
+        animateOverlayTransition(target, show = true)
+    }
+
+    private fun closeOverlayLayer(onClosed: (() -> Unit)? = null) {
+        val current = activeOverlay
+        if (current == OverlayPage.NONE) {
+            onClosed?.invoke()
+            return
+        }
+        val target = when (current) {
+            OverlayPage.UPLOAD_QUEUE -> {
+                uploadQueueController.hideKeyboard()
+                binding.uploadQueueLayer.root
+            }
+            OverlayPage.CLOUD_BATCH -> {
+                cloudBatchController.hideKeyboard()
+                binding.cloudBatchLayer.root
+            }
+            OverlayPage.NONE -> return
+        }
+        animateOverlayTransition(target, show = false) {
+            activeOverlay = OverlayPage.NONE
+            binding.miniPlayerHost.isVisible = true
+            applyMiniPlayerInsets()
+            onClosed?.invoke()
+        }
+    }
+
+    private fun animateOverlayTransition(
+        target: View,
+        show: Boolean,
+        onClosed: (() -> Unit)? = null,
+    ) {
+        detailAnimator?.removeAllListeners()
+        detailAnimator?.cancel()
+        detailAnimator = null
+        val reduceMotion = AnchoredMenuMotion.isReduceMotionEnabled(this)
+        val mainLayer = binding.mainLayer
+        if (show) {
+            closingDetail = false
+            target.visibility = View.VISIBLE
+            if (reduceMotion) {
+                target.translationX = 0f
+                mainLayer.translationX = 0f
+                mainLayer.alpha = 1f
+                mainLayer.visibility = View.INVISIBLE
+                return
+            }
+            mainLayer.visibility = View.VISIBLE
+            val startAnim: () -> Unit = {
+                val width = binding.localMusicRoot.width.coerceAtLeast(1).toFloat()
+                target.translationX = width
+                val startMainX = mainLayer.translationX
+                val startMainAlpha = mainLayer.alpha
+                detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = DETAIL_ENTER_DURATION_MS
+                    interpolator = subpageInterpolator
+                    addUpdateListener { anim ->
+                        val f = anim.animatedValue as Float
+                        target.translationX = width * (1f - f)
+                        mainLayer.translationX = startMainX + (-width * MAIN_PARALLAX_RATIO - startMainX) * f
+                        mainLayer.alpha = startMainAlpha + (MAIN_DIM_ALPHA - startMainAlpha) * f
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        private var cancelled = false
+                        override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                        override fun onAnimationEnd(animation: Animator) {
+                            detailAnimator = null
+                            if (!cancelled) {
+                                target.translationX = 0f
+                                mainLayer.visibility = View.INVISIBLE
+                                mainLayer.translationX = 0f
+                                mainLayer.alpha = 1f
+                            }
+                        }
+                    })
+                    start()
+                }
+            }
+            if (binding.localMusicRoot.width > 0) startAnim() else target.doOnPreDraw { startAnim() }
+        } else {
+            closingDetail = true
+            mainLayer.visibility = View.VISIBLE
+            if (reduceMotion) {
+                closingDetail = false
+                target.visibility = View.GONE
+                target.translationX = 0f
+                mainLayer.translationX = 0f
+                mainLayer.alpha = 1f
+                onClosed?.invoke()
+                return
+            }
+            val width = binding.localMusicRoot.width.coerceAtLeast(1).toFloat()
+            val startX = target.translationX
+            val startMainX = if (mainLayer.translationX == 0f) -width * MAIN_PARALLAX_RATIO else mainLayer.translationX
+            val startMainAlpha = if (mainLayer.alpha >= 0.99f) MAIN_DIM_ALPHA else mainLayer.alpha
+            detailAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = DETAIL_EXIT_DURATION_MS
+                interpolator = subpageInterpolator
+                addUpdateListener { anim ->
+                    val f = anim.animatedValue as Float
+                    target.translationX = startX + (width - startX) * f
+                    mainLayer.translationX = startMainX + (0f - startMainX) * f
+                    mainLayer.alpha = startMainAlpha + (1f - startMainAlpha) * f
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: Animator) {
+                        detailAnimator = null
+                        if (!cancelled) {
+                            closingDetail = false
+                            target.visibility = View.GONE
+                            target.translationX = 0f
+                            mainLayer.translationX = 0f
+                            mainLayer.alpha = 1f
+                            onClosed?.invoke()
+                        }
+                    }
+                })
+                start()
+            }
+        }
+    }
+
+    private fun renderUploadQueueBadge(activeCount: Int) = with(binding) {
+        uploadQueueBadge.isVisible = activeCount > 0
+        uploadQueueBadge.text = if (activeCount > 99) "99+" else activeCount.toString()
+        uploadQueueButton.contentDescription = if (activeCount > 0) {
+            getString(R.string.personal_cloud_upload_queue_entry_desc, activeCount)
+        } else {
+            getString(R.string.personal_cloud_upload_queue_title)
+        }
+    }
+
+    private fun playCloudTracks(tracks: List<PersonalCloudTrack>, startIndex: Int) {
+        val playable = tracks.filter { it.song.playable }
+        if (playable.isEmpty()) {
+            PmMessage.warning(this, R.string.local_music_track_unavailable)
+            return
+        }
+        val targetTrack = tracks.getOrNull(startIndex)
+        val idx = if (targetTrack != null) {
+            playable.indexOfFirst { it.stableKey == targetTrack.stableKey }.coerceAtLeast(0)
+        } else 0
+        val songsQueue = playable.map { it.song }
+        musicController.setPlayListLazy(songsQueue, startIndex = idx, sourceId = "personal_cloud_${currentCloudPlatform().sourceKey}")
+    }
+
+    private fun showCloudTrackMenu(anchor: View, track: PersonalCloudTrack) {
+        val deleteAction = ActionMenuItem(
+            iconRes = R.drawable.ic_delete_24,
+            text = getString(R.string.delete),
+            colorRes = R.color.pm_dialog_danger,
+        ) { confirmDeleteSingleCloudTrack(track) }
+        popup = SongMoreMenu.showAnchored(
+            anchor = anchor,
+            activity = this,
+            song = track.song,
+            deps = SongMoreMenuDependencies(
+                musicController = musicController,
+                loveManager = loveManager,
+                playlistCollectionManager = playlists,
+                onDownloadClick = { startSongDownloadFlow(it) },
+                showDownload = true,
+                showShare = true,
+                extraItems = listOf(deleteAction),
+            ),
+        )
+    }
+
+    private fun confirmDeleteSingleCloudTrack(track: PersonalCloudTrack) {
+        PmMinimalDialog.Builder(this)
+            .setTitle(getString(R.string.personal_cloud_delete_title))
+            .setMessage(getString(R.string.personal_cloud_delete_single_msg, track.platform.name, track.song.name))
+            .setCancelButton(getString(R.string.cancel))
+            .setConfirmButton(getString(R.string.delete), getColor(R.color.pm_dialog_danger)) {
+                lifecycleScope.launch {
+                    val result = cloudModel.deleteTracks(track.platform, listOf(track))
+                    result.onSuccess { del ->
+                        if (del.succeededKeys.isNotEmpty()) {
+                            PmMessage.success(this@LocalMusicActivity, getString(R.string.personal_cloud_delete_done, del.succeededKeys.size))
+                        } else {
+                            PmMessage.error(this@LocalMusicActivity, R.string.personal_cloud_delete_failed)
+                        }
+                    }.onFailure { err ->
+                        PmMessage.error(this@LocalMusicActivity, err.message ?: getString(R.string.personal_cloud_delete_failed))
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun dp(value: Int) = (resources.displayMetrics.density * value + 0.5f).toInt()
 
     override fun onDestroy() {
@@ -1072,6 +1450,9 @@ class LocalMusicActivity : BaseActivity() {
         detailAnimator = null
         popup?.dismissImmediate()
         miniPlayer?.onDestroy()
+        cloudControllers.forEach { it.dispose() }
+        uploadQueueController.dispose()
+        cloudBatchController.dispose()
         localPager.unregisterOnPageChangeCallback(localPageCallback)
         cloudPager.unregisterOnPageChangeCallback(cloudPageCallback)
         primaryMotion?.dispose()
@@ -1080,7 +1461,7 @@ class LocalMusicActivity : BaseActivity() {
         detailSearchMotion.dispose()
         localPager.adapter = null
         cloudPager.adapter = null
-        (localPages + cloudPages).forEach { it.localSongs.adapter = null }
+        localPages.forEach { it.localSongs.adapter = null }
         binding.localSongs.adapter = null
         super.onDestroy()
     }

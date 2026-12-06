@@ -52,6 +52,40 @@
                     android:layout_weight="1"
                     android:gravity="center_vertical" />
 
+                <FrameLayout
+                    android:id="@+id/uploadQueueEntry"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp">
+
+                    <ImageButton
+                        android:id="@+id/uploadQueueButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="@string/personal_cloud_upload_queue_title"
+                        android:padding="11dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_cloud_upload_queue_24"
+                        app:tint="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:id="@+id/uploadQueueBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="15dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginEnd="4dp"
+                        android:background="@drawable/bg_cloud_upload_badge"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:minWidth="15dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="@android:color/white"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </FrameLayout>
+
                 <ImageButton
                     android:id="@+id/localMoreButton"
                     android:layout_width="48dp"
@@ -79,67 +113,6 @@
                     android:gravity="center_vertical"
                     android:paddingHorizontal="12dp" />
             </HorizontalScrollView>
-
-            <LinearLayout
-                android:id="@+id/cloudStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:minHeight="70dp"
-                android:paddingHorizontal="18dp"
-                android:paddingVertical="8dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="@drawable/bg_local_cloud_ring"
-                    android:gravity="center"
-                    android:importantForAccessibility="no"
-                    android:text="@string/local_music_cloud_percent_unknown"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="13dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/local_music_cloud_count_unknown"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/local_music_cloud_quota_unknown"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/cloudUpload"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:alpha="0.52"
-                    android:background="@drawable/bg_pm_local_music_gradient_pill"
-                    android:enabled="false"
-                    android:minWidth="70dp"
-                    android:stateListAnimator="@null"
-                    android:text="@string/local_music_cloud_upload"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="13sp"
-                    app:backgroundTint="@null" />
-            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/localTools"
@@ -548,6 +521,20 @@
             </FrameLayout>
         </LinearLayout>
     </FrameLayout>
+
+    <include
+        android:id="@+id/uploadQueueLayer"
+        layout="@layout/layout_local_cloud_upload_queue"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/cloudBatchLayer"
+        layout="@layout/layout_pm_batch_selection"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 
     <FrameLayout
         android:id="@+id/miniPlayerHost"
