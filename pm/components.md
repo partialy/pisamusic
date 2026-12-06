@@ -241,9 +241,9 @@
 - `SystemBarsExt.applySystemBarsInsets(protectIme = true)` 与 Manifest 的 `adjustResize` 配套；根容器保存初始 padding 并补足 IME / 导航栏差额，底栏保持原尺寸和导航栏 padding。覆盖歌单管理、三方导入、本地歌单及歌曲管理、收藏管理、在线歌单歌曲批量、本地音乐编辑、下载管理和酷狗登录导入。
 - 搜索时键盘上方保持全选、反选、删除/导入操作可见；重复分发 Insets 或下载编辑态切换不得累加底部空白。
 
-## 我的歌单固定工具行（2026-11-24）
+## 我的歌单固定工具行（2026-11-24；2026-12-06 对齐页内小搜索框）
 
-- `fragment_mine_playlists_tab.xml` 在列表外提供固定工具行：复用 `bg_search_field` 搜索框、`ic_list_check_24` 批量管理、`ic_add_24` 导入；`MinePlaylistsTabFragment` 防抖筛选名称/简介、区分空列表与无结果，恢复搜索并按 View 生命周期取消旧查询。
+- `fragment_mine_playlists_tab.xml` 在列表外提供固定工具行：复用 `bg_pm_search_inline` 页内小搜索框（`38dp`、`12dp` 圆角、左侧 `ic_search_24` 次要色与无底 `×`）、`ic_list_check_24` 批量管理、`ic_add_24` 导入；`MinePlaylistsTabFragment` 防抖筛选名称/简介、区分空列表与无结果，恢复搜索并按 View 生命周期取消旧查询。
 - `fragment_mine.xml` 的 Tab 行恢复为居中双文字，不再承载管理/导入图标；列表内容与空态约束在工具行下方。
 
 ## 歌单收藏三点菜单（2026-11-24）
@@ -342,3 +342,11 @@
 - 焕新首页宿主：`fragment_home_refreshed.xml`、`HomeRefreshedFragment`、`HomeRefreshedTabHost`；复用 `PmTopAmbientBackdropView`、`PmFeatheredGlassView`、`PmAnimatedTextTabs`，按 Tab 自动切换范式一（推荐/云盘）与范式二（歌单 `PmTopFadingRecyclerView`）。歌单页顶部使用 `PmHorizontalFadingScrollView` + `item_playlist_category_anchor.xml` 无框彩色点音源胶囊横滑（右缘硬件羽化）+ 最右侧无框分类下拉选择器（`PmAnchoredSelect`）。
 - 每日推荐 7 日联动 Lottie 卡片：`fragment_recommended_songs_refreshed.xml`、`RecommendedSongsRefreshedFragment`、`HomeDailyRecommendTheme`、`res/raw/pisa_daily_*.json`（含 `res/raw-night` 对应 7 套深色版）；日期方块复用 `PmFeatheredGlassView`（关闭羽化、无边框圆角实时模糊底层 Lottie），底部药丸播放按钮与副标题按星期一～星期日及日夜主题动态切换。
 - 焕新入口卡片：`bg_home_card_violet.xml`、`bg_home_icon_violet.xml`、`bg_home_icon_sky_11.xml`、`bg_home_refreshed_play_all_pill.xml`、`ic_home_cloud_space_24.xml`、`ic_home_radar_24.xml`。
+
+## 搜索框双规范收口与我的音乐-云盘页固定化（2026-12-06）
+
+- **全站搜索框收口为两套**（已清理 `bg_mine_refreshed_search_*`、`bg_playlist_cat_search_*`、`bg_search_field`、`bg_search_clear_btn`、`bg_search` 共 8 个旧 Drawable）：
+  - **页内小框（`12dp` 圆角，`38dp` 高）**：公共背景 `bg_pm_search_inline.xml`（吸顶融合态 `bg_pm_search_inline_stuck.xml`），左侧必带 `16dp` `ic_search_24`（`@color/search_text_secondary`），输入框 `13.5sp`（`imeOptions="actionSearch"`，按软键盘搜索键收起键盘），右侧 `28dp` 无底透明波纹清除 `×`（`@color/search_text_secondary`）；可折叠场景统一内嵌 `12sp` bold `@color/search_brand`「收起」并由 `PmSearchExpandController` 驱动展开/收回动画（动画期高度下限 `coerceAtLeast(1)`，兼容 `ConstraintLayout` 与 `LinearLayout`）；歌词匹配 Sheet（`bottom_sheet_lyric_match.xml`）将内嵌文字设为「搜索」；常驻页内框（本地扫描、批量管理、云盘上传队列、经典我的歌单 Tab）隐藏内嵌文字动作。批量管理页右侧音源筛选胶囊（`sourceFilterPill` / `bg_pm_batch_source_pill_active.xml`）同步对齐 `12dp` 圆角与 `bg_pm_search_inline`。
+  - **顶部大框（`999dp` 药丸，`40dp` 高）**：公共背景 `bg_search_pill.xml`（滚动融合态 `bg_search_pill_scrolled.xml`），左侧必带 `17dp` `ic_search_24`（`@color/search_text_secondary`），`14sp` 输入文本，右侧 `28dp` 无底透明波纹清除 `×`（`@color/search_text_secondary`），框外右侧放置「搜索」/「取消」；覆盖 `activity_search.xml`、`activity_favorite_playlists_search.xml`、`activity_loved_songs_search.xml`（含复用布局的云音乐搜索页）。
+- **工具栏搜索图标高亮规则**：全站触发页内搜索的工具栏搜索按钮（我的焕新歌单栏、全部歌单分类、本地主列表/分组详情、云盘页、下载管理-已下载、歌单详情、播放队列弹窗）统一**不带圆形或胶囊背景底板**，仅通过图标着色切换高亮（`@color/search_text_secondary` → `@color/search_brand`，歌单详情页未展开时沿用顶栏动态图标色）。
+- **我的音乐-云盘页固定状态头与去磨砂**：`item_local_cloud_page.xml`、`LocalCloudPageController.kt`、`LocalCloudSongAdapter.kt` 将已登录态改为垂直 `LinearLayout`，顶部固定 `cloudCapacityHeader`（`item_local_cloud_capacity_header.xml`）与 `cloudToolbarHost`（工具条 + 页内小框折叠搜索），下方 `cloudSwipeRefresh` 仅包裹 `cloudRecyclerView` 独立滚动与下拉刷新；移除 `cloudStickyGlass`、适配器 `CapacityHeader`/`ToolbarSpacer` 项及全部吸顶位移与磨砂驱动逻辑。
