@@ -336,3 +336,9 @@
 | 歌曲管理 | `LovedSongsManagementActivity` | `PmBatchSongAdapter` | 基础 | `OperationsMenu`（向上弹出：下载 / 添加到 / 删除） |
 | 歌曲管理 | `LocalPlaylistSongManagementActivity` | `PmBatchSongAdapter` | 基础 | `OperationsMenu`（向上弹出：下载 / 添加到 / 删除） |
 | 歌曲管理 | `OnlinePlaylistBatchActivity` | `PmBatchSongAdapter` | 状态条（加载/完成/失败重试） | `OperationsMenu`（按 `MusicSourceRuntime` 动态构建：下载 / 收藏 / 添加到） |
+
+## 焕新首页组件（2026-12-06）
+
+- 焕新首页宿主：`fragment_home_refreshed.xml`、`HomeRefreshedFragment`、`HomeRefreshedTabHost`；复用 `PmTopAmbientBackdropView`、`PmFeatheredGlassView`、`PmAnimatedTextTabs`，按 Tab 自动切换范式一（推荐/云盘）与范式二（歌单 `PmTopFadingRecyclerView`）。歌单页顶部使用 `PmHorizontalFadingScrollView` + `item_playlist_category_anchor.xml` 无框彩色点音源胶囊横滑（右缘硬件羽化）+ 最右侧无框分类下拉选择器（`PmAnchoredSelect`）。
+- 每日推荐 7 日联动 Lottie 卡片：`fragment_recommended_songs_refreshed.xml`、`RecommendedSongsRefreshedFragment`、`HomeDailyRecommendTheme`、`res/raw/pisa_daily_*.json`（含 `res/raw-night` 对应 7 套深色版）；日期方块复用 `PmFeatheredGlassView`（关闭羽化、无边框圆角实时模糊底层 Lottie），底部药丸播放按钮与副标题按星期一～星期日及日夜主题动态切换。
+- 焕新入口卡片：`bg_home_card_violet.xml`、`bg_home_icon_violet.xml`、`bg_home_icon_sky_11.xml`、`bg_home_refreshed_play_all_pill.xml`、`ic_home_cloud_space_24.xml`、`ic_home_radar_24.xml`。
