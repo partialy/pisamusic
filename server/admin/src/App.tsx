@@ -47,6 +47,7 @@ const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsMana
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
+const DiscoverConfigPage = lazy(() => import("./pages/DiscoverConfigPage"));
 const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
 const PlaybackDownloadPage = lazy(() => import("./pages/users/PlaybackDownloadPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
@@ -156,6 +157,8 @@ export default function App() {
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
               <Route path="/business-pages" element={<H5ConfigPage />} />
+              <Route path="/discover-config" element={<DiscoverConfigPage />} />
+              <Route path="/system/discover" element={<Navigate to="/discover-config" replace />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
 

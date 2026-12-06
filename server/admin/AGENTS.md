@@ -30,10 +30,10 @@
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（播放与下载 `/download-quota`，内置播放与下载配置、下载权限、概览与排行、下载流水、配额用量明细五个同级 Tab）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 文件管理支持七牛和 R2 双向迁移。后台复制校验通过后自动切换，原仓副本默认保留。App 验证后可在迁移记录整批回滚，或单个、批量提交删原仓。批量操作只处理已切换且原仓仍保留的文件，跳过已取消等状态。详情抽屉用 Ant Design Image 展示图片，点击可查看大图。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
-- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab））；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
+- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab）、发现页配置 `/discover-config`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`，内置分享记录、App分享两个 Tab）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
-- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、发现页配置、数据同步五个 Tab；对象存储 `/system/storage`、数据迁移 `/database-migration`、动态配置 `/dynamic-configs`）和安全配置（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；认证配置 `/system/auth`、官网限流 `/system/website-rate-limit`、加密白名单 `/encryption`）。定时任务 `/scheduled-tasks` 提升为概览区一级入口，与任务中心同级。
-- 基础配置的四个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新、发现页沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
+- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、数据同步四个 Tab；对象存储 `/system/storage`、数据迁移 `/database-migration`、动态配置 `/dynamic-configs`）和安全配置（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；认证配置 `/system/auth`、官网限流 `/system/website-rate-limit`、加密白名单 `/encryption`）。定时任务 `/scheduled-tasks` 提升为概览区一级入口，与任务中心同级。
+- 基础配置的三个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
 - 「网关与安全」包含网关与端点（含加解密工具 Tab）和加密白名单。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
 - 动态配置通过 `/api/admin/dynamic-configs` 独立读取和逐条编辑，弹窗关闭前确认放弃未保存的修改，数组表单草稿随标签恢复。`feedback_form` 在 Admin 由反馈表单配置页统一编辑。全局配置工作区负责应用配置和公告，动态配置、加密白名单各自处理读取失败。
 - 任务中心 `/tasks` 提供「上传与发布」和「文件迁移」两个页签。上传发布队列和右下角悬浮状态条共用原 Context。「文件迁移」读取服务端分页记录，展示方向、复制校验、自动切换和删源状态，点开单项可查看明细并整批回滚或删原仓。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
@@ -77,7 +77,7 @@
 
 ## 契约维护与验证
 
-- 「系统与安全 → 应用基础 → 基础配置 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → H5配置 → 业务页面」保存。
+- 「运营与增长 → 客户端展示 → 发现页配置」（`/discover-config`，页面 `DiscoverConfigPage.tsx` + `useDiscoverWorkspace.ts`）为独立工作区，不再保留旧版 WebView 兜底配置；原生编排支持 9 模块显隐排序、公告管理导入（0–2 条）、运营轮播（胶囊/渐变或七牛/R2 `discover-image` 直传背景/可选小图/自动轮播）、4 个服务入口（含 `badgeRule`）、FAQ 纯文本摘要导入（1–3 条）及统一 `ActionBinding`，右侧 `DiscoverNativePreview.tsx` 提供手机端/桌面端与签到三态实时预览。
 - 动态配置的「快速添加」在 `constants/dynamicConfig.ts` 维护现用配置的名称和预置值，仅列出后台尚未保存的条目。选择后预填新增弹窗，确认保存才发布。
 - 「VIP 账号投稿邀请」快速添加项使用 `ask_for_vip_account`，类型为字符串，内容为含 `text` 与 `show` 的 JSON 对象。默认文案为「检测到您登录了VIP账号，是否参与投稿计划？」。`show` 为 `1` 时开启，改为 `0` 关闭。
 - 音源服务地址的批量替换统一从「音源管理」发起。系统与安全 → 网关与安全 → 网关与端点仍提供通用端点的单项编辑。

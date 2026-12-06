@@ -25,7 +25,6 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "systemAvailability", value: "availability", label: "应用可用性", sections: ["service-status"] },
     { key: "systemEmail", value: "email", label: "邮件服务", sections: ["email-gateway", "email-providers"] },
     { key: "systemBootstrap", value: "bootstrap", label: "启动与更新", sections: ["bootstrap-version", "desktop-updater"] },
-    { key: "systemDiscover", value: "discover", label: "发现页配置", sections: ["discover-source"] },
     { key: "systemSync", value: "sync", label: "数据同步", sections: ["sync"] },
   ],
   systemGateway: [
@@ -56,7 +55,6 @@ export const LEGACY_ADMIN_PAGE_TABS = [
   { key: "systemAvailability", path: "/system/availability", parent: "systemBasics", parentPath: "/system/basic", tab: "availability" },
   { key: "systemEmail", path: "/system/email", parent: "systemBasics", parentPath: "/system/basic", tab: "email" },
   { key: "systemBootstrap", path: "/system/bootstrap", parent: "systemBasics", parentPath: "/system/basic", tab: "bootstrap" },
-  { key: "systemDiscover", path: "/system/discover", parent: "systemBasics", parentPath: "/system/basic", tab: "discover" },
   { key: "systemFeedbackForm", path: "/system/feedback-form", parent: "feedback", parentPath: "/feedback", tab: "config" },
   { key: "decryptTool", path: "/decrypt-tool", parent: "systemGateway", parentPath: "/system/gateway", tab: "decrypt" },
 ] as const;

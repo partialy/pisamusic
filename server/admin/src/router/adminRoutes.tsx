@@ -323,6 +323,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "systemDiscover",
+    path: "/discover-config",
+    title: "发现页配置",
+    groupKey: "operation_group",
+    subGroupKey: "operation_display",
+    groupTitle: GROUP_TITLE_MAP.operation_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.operation_display,
+    hideGlobalActions: true,
+  },
+  {
     key: "redemptionCodes",
     path: "/redemption-codes",
     title: "兑换码管理",
