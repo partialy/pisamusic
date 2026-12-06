@@ -5,7 +5,7 @@ const initials: Record<AdminRouteKey, string> = {
   userAssets: "yhzcytb", verificationCodes: "yzmjl", listeningLevels: "tgdj",
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
-  musicLinkLogs: "qlrz", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
+  musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
   listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
   content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",

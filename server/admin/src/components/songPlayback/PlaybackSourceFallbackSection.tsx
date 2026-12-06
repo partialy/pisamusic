@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -14,6 +15,7 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   DeleteOutlined,
+  FileSearchOutlined,
   HolderOutlined,
   PlusOutlined,
   SaveOutlined,
@@ -83,6 +85,7 @@ export default function PlaybackSourceFallbackSection({
 }: {
   editor: DownloadPolicyEditor<PlaybackSourceFallbackPolicy>;
 }) {
+  const navigate = useNavigate();
   const [form] = Form.useForm<FallbackFormValues>();
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const { loading, draft, saving, error, dirty, change, save, reload } = editor;
@@ -217,6 +220,12 @@ export default function PlaybackSourceFallbackSection({
           )}
         </div>
         <Space size={8}>
+          <Button
+            icon={<FileSearchOutlined />}
+            onClick={() => navigate("/playback-source-traces")}
+          >
+            查看换源日志
+          </Button>
           <Button
             icon={<UndoOutlined />}
             disabled={!draft || loading || saving}
