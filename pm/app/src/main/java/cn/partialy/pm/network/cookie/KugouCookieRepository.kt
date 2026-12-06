@@ -226,12 +226,6 @@ class KugouCookieRepository @Inject constructor(
         dataType = TypeToken.getParameterized(List::class.java, NewSongInfo::class.java).type,
     )
 
-    suspend fun getLinkKeyword(keywords: String): Result<SearchSongResponse> = requestBase(
-        path = "search/suggest",
-        params = mapOf("keywords" to keywords),
-        dataClass = SearchSongResponse::class.java,
-    )
-
     suspend fun getTopPlaylists(
         categoryId: Int = 0,
         withsong: Int? = 0,

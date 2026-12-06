@@ -332,8 +332,9 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             )
         }
         val first = firstResult.getOrNull()?.data
+        val raw = first?.tracks
         withContext(Dispatchers.Main) {
-            if (first == null || first.info == null) {
+            if (first == null || raw == null) {
                 if (contentAdapter.visibleSongCount == 0) {
                     contentAdapter.setFirstPageFailed(firstResult.exceptionOrNull())
                 } else {
@@ -341,7 +342,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 }
                 return@withContext
             }
-            val mapped = first.info.orEmpty().mapNotNull { it.toSongInfoOrNull() }
+            val mapped = raw.mapNotNull { it.toSongInfoOrNull() }
             val total = first.count
             playlistApiTotalCount = total
             val label = getString(
@@ -351,7 +352,6 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             headerController.updateHeader(trackCountText = label)
             syncPlaylistCollectButton()
 
-            val raw = first.info.orEmpty()
             contentAdapter.setFirstPageSuccess(
                 rows = mapped,
                 apiTotal = total,
@@ -359,7 +359,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 apiPageSize = FIRST_PAGE_SIZE,
             )
             if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.hash })
+                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() })
             } else {
                 contentAdapter.finishPagination()
                 playlistApiTotalCount = mapped.size
@@ -384,10 +384,10 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                         kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize).getOrNull()?.data
                     }
                     if (data == null) { failed = true; break }
-                    val raw = data.info
+                    val raw = data.tracks
                     if (raw == null || raw.size > pageSize) { failed = true; break }
                     if (raw.isEmpty()) break
-                    if (!seen.add(raw.map { it.hash })) { failed = true; break }
+                    if (!seen.add(raw.map { it.pageKey() })) { failed = true; break }
                     val songs = raw.mapNotNull { it.toSongInfoOrNull() }
                     contentAdapter.appendFromApi(songs, totalCount, page, pageSize)
                     enrichCurrentPlaylistQueueIfActive()

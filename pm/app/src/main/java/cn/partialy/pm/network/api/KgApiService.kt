@@ -11,6 +11,7 @@ import cn.partialy.pm.model.LyricResponse
 import cn.partialy.pm.model.NewSongInfo
 import cn.partialy.pm.model.RecommendSongResponse
 import cn.partialy.pm.model.SearchLyricResponse
+import cn.partialy.pm.model.KgSearchSuggestionResponse
 import cn.partialy.pm.model.SearchSongResponse
 import cn.partialy.pm.model.TopCardApiResponse
 import cn.partialy.pm.model.TopPlaylistApiResponse
@@ -93,7 +94,7 @@ interface KgApiService {
     @GET("search/suggest")
     suspend fun getLinkKeyword(
         @Query("keywords") keywords: String
-    ): BaseResponse<SearchSongResponse>
+    ): KgSearchSuggestionResponse
 
     /** 歌单推荐，见 REDME.MD */
     @GET("top/playlist")

@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
-import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.model.SongType
@@ -51,8 +50,8 @@ class SearchViewModel @Inject constructor(
     private val _searchPlaylistResults = MutableLiveData<List<SearchPlaylistInfo>>()
     val searchPlaylistResults: LiveData<List<SearchPlaylistInfo>> = _searchPlaylistResults
 
-    private val _suggestions = MutableLiveData<List<SearchSongInfo>>()
-    val suggestions: LiveData<List<SearchSongInfo>> = _suggestions
+    private val _suggestions = MutableLiveData<List<String>>()
+    val suggestions: LiveData<List<String>> = _suggestions
 
     private val _hotSearchKeywords = MutableLiveData<List<HotSearchInfo>>()
     val hotSearchKeywords: LiveData<List<HotSearchInfo>> = _hotSearchKeywords
@@ -239,8 +238,8 @@ class SearchViewModel @Inject constructor(
         _suggestions.value = emptyList()
         suggestionJob = viewModelScope.launch {
             val result = kgRepository.getLinkKeyword(keyword)
-            result.onSuccess { response ->
-                _suggestions.value = response.lists
+            result.onSuccess { keywords ->
+                _suggestions.value = keywords
             }
         }
     }

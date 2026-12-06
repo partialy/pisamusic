@@ -139,15 +139,28 @@ data class KgPlaylistTrackAllApiResponse(
 
 data class KgPlaylistTrackAllData(
     val pagesize: Int = 0,
-    /** 缺失总数不可当成已确认空歌单。 */
+    /** 上游声明总数可用于展示，分页终点以实际返回的曲目为准。 */
     val count: Int = -1,
-    val page: Int = 0,
-    val info: List<KgPlaylistTrackRow>? = null,
+    val page: Int? = null,
+    @SerializedName("begin_idx") val beginIndex: Long? = null,
+    @SerializedName("info") val info: List<KgPlaylistTrackRow>? = null,
+    @SerializedName("songs") val songs: List<KgPlaylistTrackRow>? = null,
     val userid: Long = 0,
-)
+) {
+    val tracks: List<KgPlaylistTrackRow>?
+        get() = songs ?: info
+
+    fun matchesPage(requestedPage: Int, requestedSize: Int): Boolean {
+        val rows = tracks ?: return false
+        if (rows.size > requestedSize) return false
+        return beginIndex?.let { it == (requestedPage - 1L) * requestedSize }
+            ?: (page == null || page == requestedPage)
+    }
+}
 
 data class KgPlaylistTrackRow(
     val hash: String = "",
+    @SerializedName("fileid") val fileId: Long? = null,
     val size: Long = 0,
     val name: String = "",
     @SerializedName("album_id") val albumId: String = "",
@@ -159,7 +172,9 @@ data class KgPlaylistTrackRow(
     @SerializedName("mixsongid") val mixSongId: Long = 0,
     val albuminfo: KgPlaylistAlbumInfo? = null,
     val singerinfo: List<KgPlaylistSingerInfo> = emptyList(),
-)
+) {
+    fun pageKey(): String = hash.orEmpty().ifBlank { fileId?.let { "file:$it" }.orEmpty() }
+}
 
 data class KgPlaylistAlbumInfo(
     val name: String = "",

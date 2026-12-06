@@ -269,18 +269,23 @@ class KgRepository @Inject constructor(
         }
         val pid = id.trim()
         if (pid.isEmpty()) return Result.failure(IllegalArgumentException("id is empty"))
+        if (page <= 0 || pagesize <= 0) return Result.failure(IllegalArgumentException("Invalid playlist page"))
+        fun isValid(response: KgPlaylistTrackAllApiResponse): Boolean =
+            response.status == 1 && response.errorCode == 0 && response.data?.matchesPage(page, pagesize) == true
         return try {
             val resp = cookieFirst(
                 operationName = "kg playlist/track/all",
                 cookieCall = { cookieRepository.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize) },
-                isValid = { it.status == 1 && it.errorCode == 0 },
+                isValid = ::isValid,
                 anonymousCall = { api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize) },
             )
-            if (resp.status != 1 || resp.errorCode != 0) {
+            if (!isValid(resp)) {
                 Result.failure(IllegalStateException("playlist/track/all failed: status=${resp.status} error=${resp.errorCode}"))
             } else {
                 Result.success(resp)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -605,10 +610,10 @@ class KgRepository @Inject constructor(
         }
     }
 
-    suspend fun getLinkKeyword(keywords: String): Result<SearchSongResponse> {
+    suspend fun getLinkKeyword(keywords: String): Result<List<String>> {
         return try {
             ensureKgDfid()
-            Result.success(api.getLinkKeyword(keywords).data)
+            Result.success(api.getLinkKeyword(keywords).keywords())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
