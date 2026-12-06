@@ -270,7 +270,12 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
       return base;
     };
     const musicServiceBase = () => trustedBase(new URL(bootstrap.endpoints.msBaseUrl ?? ""));
-    const base = source === "qq" ? musicServiceBase() : trustedBase(buildMusicCredentialBase(source, bootstrap));
+    const qqServiceBase = () => trustedBase(new URL(
+      bootstrap.musicSources?.sources.qq.serviceBaseUrl
+        || bootstrap.endpoints.msBaseUrl
+        || "",
+    ));
+    const base = source === "qq" ? qqServiceBase() : trustedBase(buildMusicCredentialBase(source, bootstrap));
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
     const read: Read = async (path, query, service) => {
       const url = new URL(path, service ? musicServiceBase() : base);

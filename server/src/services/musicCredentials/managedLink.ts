@@ -3,10 +3,18 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readContribution, type ContributionRow } from "../../db/musicContributionStore";
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
+import { parseQqLinkResponse } from "../musicLinks/qq";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
 import { CredentialPool, type CredentialSource } from "./pool";
+
+export type ManagedLinkOptions = {
+  method?: "GET" | "POST";
+  body?: string;
+  expectedMid?: string;
+  qualityValue?: string;
+};
 
 const pool = new CredentialPool();
 const MAX_ATTEMPTS = 2;
@@ -31,11 +39,16 @@ function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<ty
   }
 }
 
-function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOutcome {
+function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
   // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
   if (source === "wy" && Number(body.code) === 301) return "invalid";
   if (reply.status === 429) return "cooldown";
+  if (source === "qq" && options?.expectedMid) {
+    return parseQqLinkResponse(reply.status, reply.body, options.expectedMid, options.qualityValue ?? "standard").ok
+      ? "success"
+      : "failure";
+  }
   const data = body.data;
   const hasUrl = (v: unknown) => typeof v === "string" && !!v || Array.isArray(v) && v.some(item => typeof item === "string" && !!item);
   const media = isMusicServiceSource(source)
@@ -46,7 +59,8 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOut
   return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, body?: string, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+  const options: ManagedLinkOptions = typeof bodyOrOptions === "string" ? { body: bodyOrOptions } : (bodyOrOptions ?? {});
   const store = new MusicCredentialStore(db);
   const [settings, rows, contributions] = await Promise.all([readCredentialSettings(db), store.list(source),
     db.query<ContributionRow>("SELECT * FROM music_credential_contributions WHERE source=?", [source])]);
@@ -64,8 +78,9 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
     : raw;
   const musicService = isMusicServiceSource(source);
+  const resolvedMethod = options.method ?? (source === "qq" ? "GET" : musicService ? "POST" : "GET");
   const requestOptions = musicService
-    ? { method: "POST" as const, body, sendUpstreamKey: false }
+    ? { method: resolvedMethod, ...(resolvedMethod === "POST" ? { body: options.body } : {}), sendUpstreamKey: false }
     : source === "kg"
       ? { bypassCache: true }
       : {};
@@ -93,7 +108,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
       await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
       throw error;
     }
-    const result = outcome(source, reply);
+    const result = outcome(source, reply, options);
     observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
     await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
     const safeBody = publicProxyBody(reply.body);
@@ -118,7 +133,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
   const started=Date.now();
   try {
     const reply = await requestProxyJson(attemptTarget(), signing, { ...requestOptions, cookie: makeCookie(), fetcher });
-    observe?.({credentialId:null,outcome:outcome(source,reply),status:reply.status,durationMs:Date.now()-started});
+    observe?.({credentialId:null,outcome:outcome(source,reply,options),status:reply.status,durationMs:Date.now()-started});
     return { status: reply.status, body: publicProxyBody(reply.body) };
   } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }
 }

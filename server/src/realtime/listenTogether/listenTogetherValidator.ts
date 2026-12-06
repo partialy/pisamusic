@@ -1,3 +1,4 @@
+import { sanitizeQqExtra } from "../../services/musicLinks/qq";
 import {
   LISTEN_TOGETHER_DEFAULT_ROOM_ID_LENGTH,
   LISTEN_TOGETHER_ROOM_ID_MAX_LENGTH,
@@ -13,7 +14,9 @@ export const SONG_SOURCES: readonly ListenTogetherSongSource[] = LISTEN_TOGETHER
 
 const MIGU_PLAYBACK_FIELDS = new Set(["content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id"]);
 export function sanitizeRoomMusicServiceExtra(source: ListenTogetherSongSource, value: unknown): Record<string, string> | undefined {
-  if (source !== "migu" || !isRecord(value)) return undefined;
+  if (!isRecord(value)) return undefined;
+  if (source === "qq") return sanitizeQqExtra(value);
+  if (source !== "migu") return undefined;
   const entries = Object.entries(value).filter((entry): entry is [string, string] =>
     MIGU_PLAYBACK_FIELDS.has(entry[0]) && typeof entry[1] === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(entry[1]));
   return entries.length ? Object.fromEntries(entries) : undefined;

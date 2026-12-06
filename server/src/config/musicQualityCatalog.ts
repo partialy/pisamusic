@@ -1,3 +1,4 @@
+import { QQ_QUALITY_PRESET_MAP } from "../services/musicLinks/qq";
 import type { MusicSourceId } from "./musicSources";
 
 export type MusicQualityTier = {
@@ -48,7 +49,7 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
     tier("kw:standard", "标准", 0), tier("kw:exhigh", "极高", 1),
     tier("kw:lossless", "无损", 2),
   ],
-  qq: [tier("qq:standard", "标准", 0)],
+  qq: [tier("qq:standard", "标准", 3)],
   soda: [
     tier("soda:standard", "标准", 1), tier("soda:higher", "较高品质", 2),
     tier("soda:high", "高品质", 3), tier("soda:spatial", "空间音频", 4),
@@ -144,6 +145,11 @@ function customQualityTier(row: MusicQualityCatalogRowId, value: string, label: 
     const known = WY_LEVEL_TIERS.find(entry => entry.key === key);
     return tier(key, label, known?.rank ?? -1);
   }
+  if (row === "qq") {
+    const key = `qq:${value}`;
+    const preset = QQ_QUALITY_PRESET_MAP.get(value);
+    return tier(key, label, preset?.rank ?? -1);
+  }
   const key = `${row}:${value}`;
   const known = MUSIC_QUALITY_CATALOG[rowToSource(row)].find(entry => entry.key === key);
   return tier(key, label, known?.rank ?? -1);
@@ -160,7 +166,9 @@ function applyEntryOverride(
   const known = entries.find(candidate => candidate.key === key);
   const rank = prefix === "wy-br"
     ? (Number(value) <= 128000 ? 0 : Number(value) <= 320000 ? 2 : 3)
-    : known?.rank ?? entry.rank;
+    : prefix === "qq"
+      ? (QQ_QUALITY_PRESET_MAP.get(value)?.rank ?? -1)
+      : known?.rank ?? entry.rank;
   return { key, value, label: override.label ?? entry.label, rank, downloadable: entry.downloadable };
 }
 

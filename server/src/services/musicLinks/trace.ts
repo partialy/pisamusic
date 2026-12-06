@@ -23,14 +23,14 @@ function writeFailed() {
 export function safeLogText(raw: unknown, max = 2048) {
   if (typeof raw !== "string") return null;
   return bounded(raw.replace(/https?:\/\/[^\s"'<>]+/gi, "[链接已隐藏]")
-    .replace(/\b(?:Bearer\s+|Cookie\s*[:=]\s*|(?:token|password|secret|signature|authorization|dfid)\s*[:=]\s*)[^\s,;]+/gi, "[凭据已隐藏]")
+    .replace(/\b(?:Bearer\s+|Cookie\s*[:=]\s*|(?:token|password|secret|signature|authorization|dfid|vkey|ekey|qm_keyst|qqmusic_key|musickey)\s*[:=]\s*)[^\s,;]+/gi, "[凭据已隐藏]")
     .replace(/[\u0000-\u001f\u007f]/g, " "), max);
 }
 export function safeLogId(raw: unknown, max: number) {
   return typeof raw === "string" && /^[A-Za-z0-9_:+|=./-]+$/.test(raw) ? bounded(raw,max) : null;
 }
 // 仅保留已知诊断字段；任意上游新增字段默认隐藏，避免保存凭据原文。
-const SAFE_RESPONSE_FIELDS = new Set(["code","status","success","error_code","errorCode","br","bitrate","level","quality","size","time","duration","is_preview","free_part","freeTrialInfo","freeTrialPrivilege","resConsumable","fail_process","failProcess","data","url","backupUrl","expiresAt","type","format"]);
+const SAFE_RESPONSE_FIELDS = new Set(["code","msg","result","filename","mid","expiration","status","success","error_code","errorCode","br","bitrate","level","quality","size","time","duration","is_preview","free_part","freeTrialInfo","freeTrialPrivilege","resConsumable","fail_process","failProcess","data","url","backupUrl","expiresAt","type","format"]);
 export function sanitizeLinkResponse(value: unknown, depth=0): unknown {
   if (depth > 6) return "[深度截断]";
   if (value === null || typeof value === "number" || typeof value === "boolean") return value;

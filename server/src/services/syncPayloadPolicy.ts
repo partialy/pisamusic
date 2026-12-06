@@ -1,4 +1,5 @@
 import type { SyncChangeInput } from "../db/syncStore";
+import { QQ_EXTRA_FIELDS, sanitizeQqExtra } from "./musicLinks/qq";
 
 export class SyncValidationError extends Error {}
 type Payload = Record<string, unknown>;
@@ -6,6 +7,7 @@ const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const localId = new RegExp(`^${uuid}:${uuid}$`, "i");
 const identifier = /^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/;
 const miguPlaybackFields = new Set(["content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id"]);
+const qqPlaybackFields = new Set<string>(QQ_EXTRA_FIELDS);
 const localFields = new Set(["source", "id", "urlParam", "name", "singer", "album", "duration", "durationMs", "cover", "sortOrder"]);
 
 function containsPrivateLocation(value: string): boolean {
@@ -31,7 +33,7 @@ export function mergeSyncPayload(change: SyncChangeInput, previous?: unknown): P
   const fields = change.itemType === "user_playlist" ? ["coverResource", "coverPreset"]
     : change.itemType === "playlist_track" ? ["sortOrder"]
     : [];
-  if (isMiguTrack(change, payload)) fields.push("musicServiceExtra");
+  if (isMiguTrack(change, payload) || isQqTrack(change, payload)) fields.push("musicServiceExtra");
   for (const field of fields)
     if (!Object.prototype.hasOwnProperty.call(payload, field) && old && Object.prototype.hasOwnProperty.call(old, field)) payload[field] = old[field];
   validateSyncPayload({ ...change, payload });
@@ -45,16 +47,34 @@ function isMiguTrack(change: SyncChangeInput, p: Payload): boolean {
     : change.itemType === "playlist_track" && Boolean(playlistId(change.itemKey)) && change.itemKey === playlistId(change.itemKey) + "|" + key;
 }
 
+function isQqTrack(change: SyncChangeInput, p: Payload): boolean {
+  if (p.source !== "qq" || typeof p.id !== "string" || !p.id) return false;
+  const key = "qq:" + p.id;
+  return change.itemType === "favorite_song" ? change.itemKey === key
+    : change.itemType === "playlist_track" && Boolean(playlistId(change.itemKey)) && change.itemKey === playlistId(change.itemKey) + "|" + key;
+}
+
 export function validateSyncPayload(change: SyncChangeInput): void {
   if (change.action === "delete") return;
   const p = change.payload as Payload;
   if ((change.itemType === "favorite_song" || change.itemType === "playlist_track") && p.musicServiceExtra !== undefined) {
     const fields = p.musicServiceExtra;
-    if (!isMiguTrack(change, p)
-      || !fields || typeof fields !== "object" || Array.isArray(fields)
-      || Object.entries(fields).some(([key, value]) =>
+    if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
+      throw new SyncValidationError("收藏取链字段格式无效");
+    }
+    if (isMiguTrack(change, p)) {
+      if (Object.entries(fields).some(([key, value]) =>
         !miguPlaybackFields.has(key) || typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,191}$/.test(value))) {
-      throw new SyncValidationError("收藏取链字段仅支持咪咕歌曲标识");
+        throw new SyncValidationError("收藏取链字段仅支持合法的咪咕歌曲标识");
+      }
+    } else if (isQqTrack(change, p)) {
+      const entries = Object.entries(fields);
+      const sanitized = sanitizeQqExtra(fields) ?? {};
+      if (entries.some(([key]) => !qqPlaybackFields.has(key)) || Object.keys(sanitized).length !== entries.length) {
+        throw new SyncValidationError("收藏取链字段仅支持合法的 QQ 歌曲标识");
+      }
+    } else {
+      throw new SyncValidationError("收藏取链字段仅支持咪咕或 QQ 歌曲标识");
     }
   }
   if (change.itemType === "playlist_track" && p.sortOrder !== undefined && p.sortOrder !== null

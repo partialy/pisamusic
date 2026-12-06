@@ -165,7 +165,7 @@ export async function getPreparedDownloadLink(
       if (result.status < 200 || result.status >= 300) continue;
       const url = fullMusicMediaUrl(source, result.body, extractMediaUrl(source, result.body), task.item.durationMs);
       if (!url) { trace?.add("fallback",{reason:"no_full_audio",quality:candidate.key}); continue; }
-      if (!result.probed) {
+      if (!result.probed && source !== "qq") {
         const probePolicy=(await readStoredMusicSources(getAppDb()))?.linkCache;
         trace?.setStage("media_probe");
         const status = await probeMusicMediaWithPolicy(url,source,probePolicy?.probeEnabled !== false,[],data=>trace?.add("media_probe",data));
