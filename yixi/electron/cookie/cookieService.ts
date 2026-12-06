@@ -694,7 +694,8 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
 async function finalizeKgLoginSession(token: string, userid: string) {
   const endpoints = await getRuntimeEndpointsCached();
   const response = await requestSignedGateway<KgEnvelope>(
-    buildUrl(endpoints.kgServer, "/login/token", { token, userid, timestamp: Date.now() })
+    buildUrl(endpoints.kgServer, "/login/token", { token, userid, timestamp: Date.now() }),
+    { bypassCache: true }
   );
   assertKgSuccess(response, "failed to finalize kg login");
   const data = response.data ?? {};

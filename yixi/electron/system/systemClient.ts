@@ -1143,7 +1143,7 @@ export async function pushSyncChanges(token: string, changes: SyncChangeInput[])
 
 export async function requestSignedGateway<T>(
   rawUrl: string,
-  options: Omit<RequestOptions, "encrypted"> = {}
+  options: Omit<RequestOptions, "encrypted"> & { bypassCache?: boolean } = {}
 ) {
   const bootstrap = cachedBootstrap ?? (await ensureBootstrap());
   const signConfig = bootstrap.gatewaySign ?? DEFAULT_GATEWAY_SIGN;
@@ -1156,6 +1156,7 @@ export async function requestSignedGateway<T>(
     const requestHeaders = {
       ...signed.headers,
       ...(body ? { "content-type": "application/json" } : {}),
+      ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
     };
     logDebugRequest({
       scope: "gateway",

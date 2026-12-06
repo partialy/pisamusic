@@ -372,11 +372,14 @@ export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongPar
 
 export async function getKgDailyRecommend(platform?: string) {
   const endpoints = await getRuntimeEndpointsCached();
+  const hasCookie = Boolean(getUserCookie("kg"));
   return requestMusicGateway(
     "kg",
     buildUrl(endpoints.kgServer, "/everyday/recommend", {
       platform,
-    })
+      ...(hasCookie ? { timestamp: Date.now() } : {}),
+    }),
+    hasCookie ? { bypassCache: true } : {}
   );
 }
 
@@ -678,6 +681,7 @@ type CookieMusicSource = "kg" | "wy";
 type MusicGatewayOptions = {
   method?: "GET" | "POST";
   body?: unknown;
+  bypassCache?: boolean;
 };
 
 async function requestMusicGateway<T>(
