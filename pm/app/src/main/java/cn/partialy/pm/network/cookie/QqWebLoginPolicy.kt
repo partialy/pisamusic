@@ -1,8 +1,9 @@
 package cn.partialy.pm.network.cookie
 
 import java.net.URI
+import java.net.URLDecoder
 
-internal class QqMusicSession(val cookie: String, val userId: String) {
+internal class QqMusicSession(val cookie: String, val userId: String, val encryptedUserId: String?) {
     override fun toString(): String = "QqMusicSession(redacted)"
 }
 
@@ -21,6 +22,30 @@ internal object QqWebLoginPolicy {
     }.getOrDefault(false)
 
     fun pick(header: String): QqMusicSession? {
+        val picked = cookiePairs(header)
+        val rawId = when (picked["login_type"]) {
+            "2" -> picked["wxuin"]
+            null -> picked["uin"] ?: picked["wxuin"]
+            else -> picked["uin"]
+        }
+        val id = normalizeId(picked["musicid"] ?: rawId ?: picked["userid"]) ?: return null
+        if (rawId != null && normalizeId(rawId) != id) return null
+        if (listOf("qm_keyst", "qqmusic_key", "musickey", "music_key").none { !picked[it].isNullOrBlank() }) return null
+        val encryptedId = listOf("euin", "encuin", "encryptUin", "encrypt_uin")
+            .firstNotNullOfOrNull { key -> decodeEncryptedId(picked[key]) }
+        val cookie = picked.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        return if (cookie.length <= 65536) QqMusicSession(cookie, id, encryptedId) else null
+    }
+
+    internal fun normalizeId(value: String?): String? = value
+        ?.replace(Regex("^o?0*", RegexOption.IGNORE_CASE), "")
+        ?.takeIf { it.matches(Regex("\\d{1,30}")) }
+
+    internal fun decodeEncryptedId(value: String?): String? = value
+        ?.let { runCatching { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull() }
+        ?.takeIf { it.matches(Regex("[A-Za-z0-9_+*/=\\-]{1,128}")) }
+
+    internal fun cookiePairs(header: String): LinkedHashMap<String, String> {
         val picked = linkedMapOf<String, String>()
         for (part in header.split(';')) {
             val eq = part.indexOf('=')
@@ -32,11 +57,6 @@ internal object QqWebLoginPolicy {
                 picked[name] = value
             }
         }
-        val id = listOf("wxuin", "uin", "musicid", "userid")
-            .map { picked[it].orEmpty().replace(Regex("^o?0*", RegexOption.IGNORE_CASE), "") }
-            .firstOrNull { it.matches(Regex("\\d{1,30}")) } ?: return null
-        if (listOf("qm_keyst", "qqmusic_key", "musickey", "music_key").none { !picked[it].isNullOrBlank() }) return null
-        val cookie = picked.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        return if (cookie.length <= 65536) QqMusicSession(cookie, id) else null
+        return picked
     }
 }

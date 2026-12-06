@@ -3,16 +3,41 @@ package cn.partialy.pm.network.musicservice
 import androidx.annotation.Keep
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import cn.partialy.pm.network.config.ConfigManager
+import com.google.gson.JsonObject
 import com.google.gson.annotations.SerializedName
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Tag
 import retrofit2.http.Url
 
 interface MusicServiceApi {
+    @GET("qq/login/check_expired")
+    suspend fun checkQqSession(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
+
+    @GET("qq/login/refresh_credential")
+    suspend fun refreshQqSession(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
+
+    @GET("qq/user/get_vip_info")
+    suspend fun getQqVipInfo(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
+
+    @GET("qq/user/{euin}/homepage")
+    suspend fun getQqHomepage(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Header("X-Music-Credential") cookie: String,
+        @Path("euin") euin: String,
+    ): JsonObject
+
+    @GET("qq/user/{uin}/created_songlists")
+    suspend fun getQqCreatedSonglists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Header("X-Music-Credential") cookie: String,
+        @Path("uin") uin: String,
+    ): JsonObject
+
     @GET("api/v1/lib/song/search")
     suspend fun search(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,

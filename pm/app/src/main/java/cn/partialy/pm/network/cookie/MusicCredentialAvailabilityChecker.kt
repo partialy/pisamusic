@@ -2,6 +2,7 @@ package cn.partialy.pm.network.cookie
 
 import cn.partialy.pm.network.cookie.model.WyAccountResponse
 import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -23,6 +24,7 @@ class MusicCredentialAvailabilityChecker @Inject constructor(
     private val kugouCookieRepository: KugouCookieRepository,
     private val wyCookieRepository: WyCookieRepository,
     private val qqSessionStore: QqMusicSessionStore,
+    private val qqAccountRepository: QqAccountRepository,
     private val webSessionStore: WebMusicSessionStore,
 ) {
     private val gson = Gson()
@@ -95,30 +97,19 @@ class MusicCredentialAvailabilityChecker @Inject constructor(
         }
     }
 
-    private fun checkQq(): AvailabilityCheckResult {
-        val session = qqSessionStore.read() ?: return AvailabilityCheckResult.Invalid("当前账号未登录，请先登录")
-        return runCatching {
-            val req = Request.Builder()
-                .url("https://c.y.qq.com/rsc/fcgi-bin/fcg_get_profile_homepage.fcg?format=json&cid=205360838&reqfrom=1&userid=${session.userId}")
-                .header("Cookie", session.cookie)
-                .header("Referer", "https://y.qq.com/")
-                .header("User-Agent", WebMusicLoginPolicy.DESKTOP_USER_AGENT)
-                .get()
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use AvailabilityCheckResult.NetworkError("账号可用性检查失败，请稍后重试")
-                val body = resp.body?.string().orEmpty()
-                val json = JSONObject(body)
-                val code = json.optInt("code", -1)
-                val creator = json.optJSONObject("data")?.optJSONObject("creator")
-                val nick = creator?.optString("nick")?.trim().orEmpty()
-                if (code == 0 && (creator != null || nick.isNotEmpty())) {
-                    AvailabilityCheckResult.Valid(session.cookie, session.userId)
-                } else {
-                    AvailabilityCheckResult.Invalid("当前账号登录已失效，请重新登录后再投稿")
-                }
+    private suspend fun checkQq(): AvailabilityCheckResult {
+        val (attempt, candidate) = qqSessionStore.snapshot()
+        val session = candidate ?: return AvailabilityCheckResult.Invalid("当前账号未登录，请先登录")
+        return try {
+            val expired = qqAccountRepository.isExpired(session)
+            when {
+                !qqSessionStore.isCurrent(attempt) -> AvailabilityCheckResult.Invalid("当前账号已变更，请重新投稿")
+                expired -> AvailabilityCheckResult.Invalid("当前账号登录已失效，请重新登录后再投稿")
+                else -> AvailabilityCheckResult.Valid(session.cookie, session.userId)
             }
-        }.getOrElse {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             AvailabilityCheckResult.NetworkError("网络异常，账号可用性检查失败，请稍后重试")
         }
     }

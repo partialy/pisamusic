@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -26,7 +27,6 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.cookie.CredentialContributeOutcome
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.MusicCredentialContributionRepository
-import cn.partialy.pm.network.cookie.QqMusicSessionStore
 import cn.partialy.pm.network.cookie.ThirdPartyAccountState
 import cn.partialy.pm.network.cookie.ThirdPartyLoginValidity
 import cn.partialy.pm.network.cookie.ThirdPartyRefreshState
@@ -41,6 +41,7 @@ import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.thirdparty.ThirdPartyAccountsEvent
 import cn.partialy.pm.ui.thirdparty.ThirdPartyAccountsViewModel
+import cn.partialy.pm.ui.thirdparty.VipContributionInvite
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
@@ -60,7 +61,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class ThirdPartyAccountsActivity : BaseActivity() {
     private val model: ThirdPartyAccountsViewModel by viewModels()
-    @Inject lateinit var qqSessionStore: QqMusicSessionStore
     @Inject lateinit var webSessionStore: WebMusicSessionStore
     @Inject lateinit var contributionRepository: MusicCredentialContributionRepository
     private lateinit var binding: ActivityThirdPartyAccountsBinding
@@ -69,10 +69,17 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private var menu: PmAnchoredPopupHandle? = null
     private var accountMenu: BottomSheetDialog? = null
     private var confirmation: android.app.Dialog? = null
+    private var vipDialog: android.app.Dialog? = null
     private var loadingHandle: PmLoadingDialog.Handle? = null
     private var contributing = false
     private var renderingRefreshSettings = false
     private val avatarRequests = mutableMapOf<ImageView, Disposable>()
+    private val login = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val source = result.data?.getStringExtra(EXTRA_LOGGED_IN_SOURCE)
+            if (source != null) model.onSourceLoggedIn(source, result.data?.getStringExtra(EXTRA_CHECKED_SESSION_KEY))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         binding = ActivityThirdPartyAccountsBinding.inflate(layoutInflater)
@@ -121,6 +128,20 @@ class ThirdPartyAccountsActivity : BaseActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                combine(model.vipInvite, model.clearing, model.refreshState) { invite, clearing, refresh ->
+                    invite.takeUnless { clearing || refresh.refreshing }
+                }.collect { invite ->
+                    if (invite == null) {
+                        vipDialog?.dismiss()
+                        vipDialog = null
+                    } else if (vipDialog?.isShowing != true) {
+                        showVipInvite(invite)
+                    }
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -132,10 +153,11 @@ class ThirdPartyAccountsActivity : BaseActivity() {
 
     private fun render(accounts: List<ThirdPartyAccountState>, clearing: Boolean, refresh: ThirdPartyRefreshState) {
         val busy = clearing || refresh.refreshing || contributing
-        bindAccount(binding.kgAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_KG }, true, busy)
-        bindAccount(binding.wyAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_WY }, false, busy)
+        bindAccount(binding.kgAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_KG }, SongType.KG, busy)
+        bindAccount(binding.wyAccount, accounts.firstOrNull { it.source == MusicCookieManager.SOURCE_WY }, SongType.WY, busy)
+        bindAccount(binding.qqAccount, accounts.firstOrNull { it.source == WebMusicLoginSource.QQ.sourceKey }, SongType.QQ, busy)
         renderWebAccounts(busy)
-        binding.importButton.isEnabled = accounts.any { it.loggedIn } && !busy
+        binding.importButton.isEnabled = accounts.any { it.loggedIn && it.source in MusicCookieManager.sources } && !busy
         binding.moreButton.isEnabled = !busy
         renderingRefreshSettings = true
         binding.autoRefreshSwitch.isChecked = refresh.autoRefresh
@@ -159,54 +181,9 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     }
 
     private fun renderWebAccounts(busy: Boolean) {
-        renderQqAccount(busy)
         renderExtraWebAccount(binding.miguAccount, binding.miguAccountDivider, WebMusicLoginSource.MIGU, SongType.MIGU, busy)
         renderExtraWebAccount(binding.fivesingAccount, binding.fivesingAccountDivider, WebMusicLoginSource.FIVESING, SongType.FIVESING, busy)
         renderExtraWebAccount(binding.qianqianAccount, binding.qianqianAccountDivider, WebMusicLoginSource.QIANQIAN, SongType.QIANQIAN, busy)
-    }
-
-    private fun renderQqAccount(busy: Boolean) {
-        val has = qqSessionStore.hasSession()
-        val row = binding.qqAccount
-        row.root.isVisible = true
-        binding.qqAccountDivider.isVisible = true
-        row.nameTextView.setText(R.string.third_party_accounts_qq)
-        row.avatarView.setImageResource(R.drawable.ic_qq_24)
-        row.statusTextView.isVisible = has
-        row.statusTextView.setText(R.string.qq_web_login_saved_status)
-        row.notLoggedInTextView.isVisible = !has
-        row.moreButton.isVisible = has
-        row.checkingProgress.isVisible = false
-        if (has) SongSourceTagBinder.bind(row.sourceTag, SongType.QQ) else SongSourceTagBinder.hide(row.sourceTag)
-        row.root.isEnabled = !busy
-        row.moreButton.isEnabled = !busy
-        row.root.setOnClickListener {
-            if (busy) return@setOnClickListener
-            if (!has) WyWebPlaylistLoginActivity.startQq(this)
-            else showQqAccountMenu()
-        }
-        row.moreButton.setOnClickListener {
-            if (!busy && has) showQqAccountMenu()
-        }
-    }
-
-    private fun showQqAccountMenu() {
-        accountMenu?.dismiss()
-        accountMenu = ActionMenuBottomSheet.show(this, listOf(
-            ActionMenuItem(R.drawable.ic_share_24, getString(R.string.third_party_accounts_contribute)) {
-                contributeAccount(WebMusicLoginSource.QQ.sourceKey)
-            },
-            ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) {
-                WyWebPlaylistLoginActivity.startQq(this)
-            },
-            ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) {
-                confirmClearQq()
-            },
-        ), bindHeader = { root ->
-            root.findViewById<TextView>(R.id.songInfoTitleView).setText(R.string.third_party_accounts_qq)
-            root.findViewById<TextView>(R.id.songInfoArtistView).setText(R.string.qq_web_login_saved_status)
-            root.findViewById<ShapeableImageView>(R.id.songInfoCoverView).setImageResource(R.drawable.ic_qq_24)
-        }, onDismiss = { accountMenu = null })
     }
 
     private fun renderExtraWebAccount(
@@ -220,6 +197,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         row.root.isVisible = true
         divider.isVisible = true
         row.nameTextView.setText(source.platformNameRes)
+        row.vipTag.isVisible = false
         row.avatarView.setImageResource(R.drawable.ic_pm_icon)
         row.statusTextView.isVisible = has
         row.statusTextView.setText(R.string.qq_web_login_saved_status)
@@ -274,31 +252,17 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             })
     }
 
-    private fun confirmClearQq() {
-        val attempt = qqSessionStore.begin()
-        confirmation = PmMinimalDialog.show(this,
-            title = getString(R.string.drawer_clear_third_party_login_confirm_title),
-            message = getString(R.string.third_party_accounts_clear_confirm, getString(R.string.third_party_accounts_qq)),
-            cancelText = getString(R.string.cancel), confirmText = getString(R.string.dialog_ok),
-            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
-            onConfirm = {
-                if (qqSessionStore.isCurrent(attempt)) {
-                    qqSessionStore.clear()
-                    renderQqAccount(false)
-                    PmMessage.success(this, R.string.drawer_clear_third_party_login_done)
-                }
-            })
-    }
-
-    private fun bindAccount(row: ItemThirdPartyAccountBinding, account: ThirdPartyAccountState?, kg: Boolean, clearing: Boolean) {
+    private fun bindAccount(row: ItemThirdPartyAccountBinding, account: ThirdPartyAccountState?, type: SongType, clearing: Boolean) {
         val loggedIn = account?.loggedIn == true
-        val platform = getString(if (kg) R.string.third_party_accounts_kg else R.string.third_party_accounts_wy)
-        val brand = if (kg) R.drawable.third_party_kg else R.drawable.third_party_wy
+        val platform = platformName(type)
+        val brand = brandIcon(type)
         val profile = account?.profile
         row.nameTextView.text = if (loggedIn) {
             profile?.nickname?.takeIf { it.isNotBlank() } ?: profile?.username?.takeIf { it.isNotBlank() } ?: platform
         } else platform
-        if (loggedIn) SongSourceTagBinder.bind(row.sourceTag, if (kg) SongType.KG else SongType.WY)
+        val expired = account?.validity == ThirdPartyLoginValidity.EXPIRED
+        row.vipTag.isVisible = account?.validity == ThirdPartyLoginValidity.VALID && profile?.isVip == true
+        if (loggedIn) SongSourceTagBinder.bind(row.sourceTag, type)
         else SongSourceTagBinder.hide(row.sourceTag)
         row.statusTextView.isVisible = loggedIn
         row.notLoggedInTextView.isVisible = !loggedIn
@@ -308,7 +272,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             else -> R.string.third_party_accounts_unchecked
         })
         row.statusTextView.setTextColor(ContextCompat.getColor(this,
-            if (loggedIn && account?.validity == ThirdPartyLoginValidity.EXPIRED) R.color.pm_dialog_danger else R.color.text_secondary))
+            if (loggedIn && expired) R.color.pm_dialog_danger else R.color.text_secondary))
         row.checkingProgress.isVisible = account?.checking == true
         row.moreButton.isVisible = loggedIn
         row.root.isEnabled = !clearing
@@ -316,14 +280,32 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         loadAvatar(row.avatarView, if (loggedIn) profile?.avatarUrl else null, brand)
         row.root.setOnClickListener {
             if (clearing) return@setOnClickListener
-            if (!loggedIn || account?.validity == ThirdPartyLoginValidity.EXPIRED) openLogin(kg)
-            else account?.let(::showAccountMenu)
+            if (account?.loggedIn != true || expired) openLogin(type)
+            else showAccountMenu(account, type)
         }
-        row.moreButton.setOnClickListener { if (!clearing) account?.let(::showAccountMenu) }
+        row.moreButton.setOnClickListener { if (!clearing) account?.let { showAccountMenu(it, type) } }
     }
 
-    private fun openLogin(kg: Boolean) {
-        if (kg) PlaylistImportActivity.start(this, SongType.KG) else WyWebPlaylistLoginActivity.start(this)
+    private fun openLogin(type: SongType) {
+        login.launch(when (type) {
+            SongType.KG -> PlaylistImportActivity.kugouLoginIntent(this)
+            SongType.WY -> WyWebPlaylistLoginActivity.loginIntent(this)
+            SongType.QQ -> WyWebPlaylistLoginActivity.loginIntent(this, WebMusicLoginSource.QQ)
+            else -> error("Unsupported login source: $type")
+        })
+        PlaylistLoginNavTransitions.applyOpenFromCaller(this)
+    }
+
+    private fun platformName(type: SongType): String = getString(when (type) {
+        SongType.KG -> R.string.third_party_accounts_kg
+        SongType.WY -> R.string.third_party_accounts_wy
+        else -> R.string.third_party_accounts_qq
+    })
+
+    private fun brandIcon(type: SongType): Int = when (type) {
+        SongType.KG -> R.drawable.third_party_kg
+        SongType.WY -> R.drawable.third_party_wy
+        else -> R.drawable.ic_qq_24
     }
 
     private fun showMenu() {
@@ -337,40 +319,60 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             PmAnchoredMenuItem(
                 title = getString(R.string.third_party_accounts_clear_kg_wy),
                 iconRes = R.drawable.ic_delete_24,
-                enabled = enabled,
+                enabled = model.states.value.any { it.loggedIn && it.source in MusicCookieManager.sources },
                 danger = true,
             ) { confirmClearAll() },
         )
         menu = PmAnchoredMenu.show(binding.moreButton, items)
     }
 
-    private fun showAccountMenu(account: ThirdPartyAccountState) {
+    private fun showAccountMenu(account: ThirdPartyAccountState, type: SongType) {
         accountMenu?.dismiss()
         var headerAvatar: ImageView? = null
-        val kg = account.source == MusicCookieManager.SOURCE_KG
         val name = account.profile?.nickname?.takeIf { it.isNotBlank() }
             ?: account.profile?.username?.takeIf { it.isNotBlank() }
-            ?: getString(if (kg) R.string.third_party_accounts_kg else R.string.third_party_accounts_wy)
-        accountMenu = ActionMenuBottomSheet.show(this, listOf(
-            ActionMenuItem(R.drawable.ic_share_24, getString(R.string.third_party_accounts_contribute)) {
-                contributeAccount(account.source)
-            },
-            ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.third_party_accounts_refresh)) { model.refresh(account) },
-            ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) { confirmClear(account) },
-        ), bindHeader = { root ->
+            ?: platformName(type)
+        val actions = buildList {
+            add(ActionMenuItem(R.drawable.ic_share_24, getString(R.string.third_party_accounts_contribute)) {
+                contributeAccount(account.source, account.sessionKey)
+            })
+            add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.third_party_accounts_refresh)) { model.refresh(account) })
+            if (type == SongType.QQ) add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) { openLogin(type) })
+            add(ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) {
+                confirmClear(account, type)
+            })
+        }
+        accountMenu = ActionMenuBottomSheet.show(this, actions, bindHeader = { root ->
             root.findViewById<TextView>(R.id.songInfoTitleView).text = name
-            root.findViewById<TextView>(R.id.songInfoArtistView).text = getString(if (kg) R.string.third_party_accounts_kg else R.string.third_party_accounts_wy)
+            root.findViewById<TextView>(R.id.songInfoArtistView).text = platformName(type)
             val avatar = root.findViewById<ShapeableImageView>(R.id.songInfoCoverView)
             headerAvatar = avatar
             avatar.shapeAppearanceModel = avatar.shapeAppearanceModel.toBuilder().setAllCornerSizes(dp(28).toFloat()).build()
-            loadAvatar(avatar, account.profile?.avatarUrl, if (kg) R.drawable.third_party_kg else R.drawable.third_party_wy)
+            loadAvatar(avatar, account.profile?.avatarUrl, brandIcon(type))
         }, onDismiss = {
             headerAvatar?.let { avatarRequests.remove(it)?.dispose() }
             accountMenu = null
         })
     }
 
-    private fun contributeAccount(source: String) {
+    private fun showVipInvite(invite: VipContributionInvite) {
+        if (!model.isInviteCurrent(invite)) {
+            model.dismissInvite(invite)
+            return
+        }
+        vipDialog = PmMinimalDialog.show(this,
+            message = invite.text.ifBlank { getString(R.string.third_party_accounts_vip_invite) },
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.third_party_accounts_confirm_contribute),
+            onCancel = { model.dismissInvite(invite) },
+            onConfirm = {
+                model.dismissInvite(invite)
+                if (model.isInviteCurrent(invite)) contributeAccount(invite.source, invite.sessionKey)
+            },
+        ).apply { setOnCancelListener { model.dismissInvite(invite) } }
+    }
+
+    private fun contributeAccount(source: String, sessionKey: String? = null) {
         if (contributing || model.clearing.value || model.refreshState.value.refreshing) return
         if (!AccountSessionStore.read(this).loggedIn) {
             PmMessage.warning(this, R.string.third_party_accounts_contribute_login_required)
@@ -382,7 +384,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         loadingHandle = PmLoadingDialog.show(this, getString(R.string.third_party_accounts_contributing))
         lifecycleScope.launch {
             try {
-                val outcome = contributionRepository.contribute(source)
+                val outcome = contributionRepository.contribute(source, sessionKey)
                 if (isFinishing || isDestroyed) return@launch
                 when (outcome) {
                     is CredentialContributeOutcome.Success -> PmMessage.success(this@ThirdPartyAccountsActivity, outcome.message)
@@ -410,9 +412,9 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         }
     }
 
-    private fun confirmClear(account: ThirdPartyAccountState) {
+    private fun confirmClear(account: ThirdPartyAccountState, type: SongType) {
         if (confirmation?.isShowing == true || model.clearing.value || model.refreshState.value.refreshing) return
-        val platform = getString(if (account.source == MusicCookieManager.SOURCE_KG) R.string.third_party_accounts_kg else R.string.third_party_accounts_wy)
+        val platform = platformName(type)
         confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
             message = getString(R.string.third_party_accounts_clear_confirm, platform),
@@ -424,7 +426,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
 
     private fun confirmClearAll() {
         if (confirmation?.isShowing == true || model.clearing.value || model.refreshState.value.refreshing) return
-        val expected = model.states.value.toList()
+        val expected = model.states.value.filter { it.source in MusicCookieManager.sources }
         if (expected.none { it.loggedIn }) return
         confirmation = PmMinimalDialog.show(this,
             title = getString(R.string.drawer_clear_third_party_login_confirm_title),
@@ -438,7 +440,8 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private fun loadAvatar(view: ImageView, url: String?, brand: Int) {
         avatarRequests.remove(view)?.dispose()
         // 两张 nodpi 品牌 PNG 均有 6px 透明边，先移出显示边界再由头像控件裁成圆形。
-        val brandAvatar = InsetDrawable(requireNotNull(ContextCompat.getDrawable(this, brand)), -6)
+        val icon = requireNotNull(ContextCompat.getDrawable(this, brand))
+        val brandAvatar = if (brand == R.drawable.ic_qq_24) icon else InsetDrawable(icon, -6)
         avatarRequests[view] = view.load(url?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: brandAvatar) {
             placeholder(brandAvatar)
             error(brandAvatar)
@@ -451,6 +454,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         menu = null
         accountMenu?.dismiss()
         confirmation?.dismiss()
+        vipDialog?.dismiss()
         loadingHandle?.dismiss()
         avatarRequests.values.forEach { it.dispose() }
         avatarRequests.clear()
@@ -460,6 +464,9 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private fun dp(value: Int): Int = (resources.displayMetrics.density * value).toInt()
 
     companion object {
+        internal const val EXTRA_LOGGED_IN_SOURCE = "third_party_logged_in_source"
+        internal const val EXTRA_CHECKED_SESSION_KEY = "third_party_checked_session_key"
+
         fun start(context: Context) {
             context.startActivity(Intent(context, ThirdPartyAccountsActivity::class.java))
             AppActivityTransitions.applyForward(context)

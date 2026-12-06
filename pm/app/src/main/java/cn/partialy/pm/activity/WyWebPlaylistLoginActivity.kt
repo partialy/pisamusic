@@ -30,17 +30,21 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityWyWebPlaylistLoginBinding
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
+import cn.partialy.pm.network.cookie.QqSessionImportOutcome
 import cn.partialy.pm.network.cookie.QqWebLoginPolicy
+import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.cookie.WebMusicLoginPolicy
 import cn.partialy.pm.network.cookie.WebMusicLoginSource
 import cn.partialy.pm.network.cookie.WebMusicSessionStore
 import cn.partialy.pm.network.cookie.WyCookieRepository
+import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.web.WebPageErrorOverlayController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -55,6 +59,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
     @Inject
     lateinit var wyCookieRepository: WyCookieRepository
     @Inject lateinit var qqSessionStore: QqMusicSessionStore
+    @Inject lateinit var thirdPartyAccounts: ThirdPartyAccountsRepository
     @Inject lateinit var webSessionStore: WebMusicSessionStore
 
     private var webSource: WebMusicLoginSource? = null
@@ -277,6 +282,7 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         lifecycleScope.launch {
             wyCookieRepository.saveLoginSession(sanitizedWyCookie)
                 .onSuccess {
+                    setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "wy"))
                     cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(
                         this@WyWebPlaylistLoginActivity,
                         getString(R.string.playlist_import_cookie_saved),
@@ -343,11 +349,32 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
                 return
             }
             completingImport = true
-            if (runCatching { qqSessionStore.save(attempt, candidate) }.getOrDefault(false)) {
-                cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this, R.string.qq_web_login_saved)
-            } else {
-                completingImport = false
-                PmMessage.error(this, R.string.qq_web_login_save_failed)
+            val loading = PmLoadingDialog.show(this, getString(R.string.qq_web_login_checking), timeoutMs = null)
+            lifecycleScope.launch {
+                val outcome = try {
+                    withTimeoutOrNull(25_000L) { thirdPartyAccounts.importQqSession(attempt, candidate) }
+                        ?: QqSessionImportOutcome.Unavailable
+                } finally {
+                    loading.dismiss()
+                }
+                if (isFinishing || isDestroyed) return@launch
+                when (outcome) {
+                    is QqSessionImportOutcome.Saved -> {
+                        setResult(RESULT_OK, Intent()
+                            .putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, source.sourceKey)
+                            .putExtra(ThirdPartyAccountsActivity.EXTRA_CHECKED_SESSION_KEY, outcome.sessionKey))
+                        val message = if (outcome.hasProfile) R.string.qq_web_login_verified else R.string.qq_web_login_profile_unavailable
+                        cn.partialy.pm.ui.message.PmMessageFlow.showSuccessThenFinish(this@WyWebPlaylistLoginActivity, message)
+                    }
+                    QqSessionImportOutcome.Expired -> PmMessage.warning(this@WyWebPlaylistLoginActivity, R.string.qq_web_login_expired)
+                    QqSessionImportOutcome.Unavailable -> PmMessage.error(this@WyWebPlaylistLoginActivity, R.string.qq_web_login_check_failed)
+                    QqSessionImportOutcome.SaveFailed -> PmMessage.error(this@WyWebPlaylistLoginActivity, R.string.qq_web_login_save_failed)
+                    QqSessionImportOutcome.Superseded -> {
+                        PmMessage.warning(this@WyWebPlaylistLoginActivity, R.string.qq_web_login_session_changed)
+                        finish()
+                    }
+                }
+                if (outcome !is QqSessionImportOutcome.Saved) completingImport = false
             }
             return
         }
@@ -442,16 +469,18 @@ class WyWebPlaylistLoginActivity : BaseActivity() {
         }
 
         fun startWebSource(context: Context, source: WebMusicLoginSource) {
-            context.startActivity(
-                Intent(context, WyWebPlaylistLoginActivity::class.java)
-                    .putExtra(EXTRA_WEB_SOURCE, source.sourceKey),
-            )
+            context.startActivity(loginIntent(context, source))
             PlaylistLoginNavTransitions.applyOpenFromCaller(context)
         }
 
         fun start(context: Context) {
-            context.startActivity(Intent(context, WyWebPlaylistLoginActivity::class.java))
+            context.startActivity(loginIntent(context))
             PlaylistLoginNavTransitions.applyOpenFromCaller(context)
         }
+
+        internal fun loginIntent(context: Context, source: WebMusicLoginSource? = null): Intent =
+            Intent(context, WyWebPlaylistLoginActivity::class.java).apply {
+                source?.let { putExtra(EXTRA_WEB_SOURCE, it.sourceKey) }
+            }
     }
 }

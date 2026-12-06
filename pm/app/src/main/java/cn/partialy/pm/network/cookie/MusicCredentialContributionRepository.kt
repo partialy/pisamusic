@@ -25,12 +25,17 @@ class MusicCredentialContributionRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val availabilityChecker: MusicCredentialAvailabilityChecker,
     private val systemApiService: SystemApiService,
+    private val thirdPartyAccounts: ThirdPartyAccountsRepository,
 ) {
-    suspend fun contribute(source: String): CredentialContributeOutcome = withContext(Dispatchers.IO) {
+    suspend fun contribute(source: String, expectedSessionKey: String? = null): CredentialContributeOutcome = withContext(Dispatchers.IO) {
+        val generation = AccountSessionStore.libraryGeneration
         val session = AccountSessionStore.read(context)
         val token = TokenManager.getToken()?.trim().orEmpty().ifEmpty { session.token.trim() }
         if (!session.loggedIn || token.isEmpty()) {
             return@withContext CredentialContributeOutcome.LoginRequired
+        }
+        if (expectedSessionKey != null && thirdPartyAccounts.sessionKey(source) != expectedSessionKey) {
+            return@withContext CredentialContributeOutcome.Failure("当前账号已变更，请重新投稿")
         }
 
         val check = availabilityChecker.check(source)
@@ -38,6 +43,11 @@ class MusicCredentialContributionRepository @Inject constructor(
             is AvailabilityCheckResult.Valid -> check
             is AvailabilityCheckResult.Invalid -> return@withContext CredentialContributeOutcome.Failure(check.message)
             is AvailabilityCheckResult.NetworkError -> return@withContext CredentialContributeOutcome.Failure(check.message)
+        }
+        if (AccountSessionStore.libraryGeneration != generation ||
+            (expectedSessionKey != null && thirdPartyAccounts.sessionKey(source) != expectedSessionKey)
+        ) {
+            return@withContext CredentialContributeOutcome.Failure("当前账号已变更，请重新投稿")
         }
 
         try {
