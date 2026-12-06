@@ -31,6 +31,28 @@ export type ListeningSummary = {
   level: { level: number; minMinutes: number; maxMinutes: number | null };
 };
 
+export type ListeningTrackStat = {
+  source: string;
+  songId: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationMs: number | null;
+  listenedMs: number;
+  playCount: number;
+  completedCount: number;
+  firstListenedAt: number;
+  lastListenedAt: number;
+};
+
+export type ListeningTracksPage = {
+  list: ListeningTrackStat[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+};
+
 export type ListeningBatchResult = {
   accepted: string[];
   duplicate: string[];

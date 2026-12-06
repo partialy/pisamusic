@@ -1,5 +1,8 @@
 import { currentAuthAttempt } from "../account/accountIdentity";
-import type { SongDownloadQuotaAcquireResult } from "../../src/types/download";
+import type {
+  SongDownloadQuotaAcquireResult,
+  SongDownloadQuotaSnapshot,
+} from "../../src/types/download";
 import {
   getAccountSession,
   getDesktopDeviceClientId,
@@ -7,7 +10,33 @@ import {
   refreshAccountSession,
   refreshDesktopDeviceMessageToken,
   requestSystem,
+  unwrapResponse,
 } from "./systemClient";
+
+/** 查询当前设备/账号的只读下载配额快照。 */
+export async function getSongDownloadQuota(): Promise<SongDownloadQuotaSnapshot> {
+  let session = getAccountSession();
+  let deviceToken = getDesktopDeviceMessageToken()?.trim();
+  if (!deviceToken) {
+    deviceToken = await refreshDesktopDeviceMessageToken();
+  }
+  const send = () =>
+    requestSystem<SongDownloadQuotaSnapshot>("/api/song-downloads/quota", {
+      method: "GET",
+      token: session.loggedIn ? session.token : null,
+      headers: { "x-pm-device-token": deviceToken! },
+      recordFailure: false,
+    });
+  let res = await send();
+  if (res.code === 401) {
+    deviceToken = await refreshDesktopDeviceMessageToken();
+    if (session.loggedIn) {
+      session = await refreshAccountSession({ forceNetwork: true });
+    }
+    res = await send();
+  }
+  return unwrapResponse(res);
+}
 
 export type SongDownloadAcquireItem = {
   taskId: string;

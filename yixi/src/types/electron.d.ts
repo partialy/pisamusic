@@ -818,6 +818,12 @@ type ElectronIpcApi = {
   openDevTools: () => void;
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
   executeWindowAction: (uri:string) => Promise<boolean>;
+  getDiscoverLayout: () => Promise<import("./discoverNative").DiscoverNativeLayout>;
+  getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
+  submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;
+  getCheckinHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").CheckinHistoryPage>;
+  getSongDownloadQuota: () => Promise<import("./download").SongDownloadQuotaSnapshot>;
+  getKgHotSearch: () => Promise<any>;
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   syncWebHostTheme: (theme: boolean | import("./sidebarMenu").WebHostThemeState) => Promise<boolean>;
@@ -1155,6 +1161,7 @@ type ElectronIpcApi = {
   }) => Promise<import("./cloudMusic").CloudMusicTrackDto>;
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
+  getListeningTracks: (payload?: { offset?: number; limit?: number }) => Promise<import("./listening").ListeningTracksPage>;
   getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
   onListeningSummaryUpdated?: (
     callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,

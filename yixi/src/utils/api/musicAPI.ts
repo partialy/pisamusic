@@ -57,6 +57,10 @@ export async function getTopSongs<T = any>(payload: { source: "kg" } = { source:
   return invokeMusicApi("getTopSongs", payload, () => window.electronAPI.getTopSongs<T>(payload));
 }
 
+export async function getKgHotSearch<T = any>(): Promise<T> {
+  return invokeMusicApi("getKgHotSearch", {}, () => window.electronAPI.getKgHotSearch() as Promise<T>);
+}
+
 export async function getWyPersonalizedPlaylists<T = any>(payload: { limit?: number } = {}): Promise<T> {
   return invokeMusicApi("getWyPersonalizedPlaylists", payload, () =>
     window.electronAPI.getWyPersonalizedPlaylists<T>(payload)

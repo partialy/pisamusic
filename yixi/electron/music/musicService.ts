@@ -345,6 +345,11 @@ export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongPar
   );
 }
 
+export async function getKgHotSearch() {
+  const endpoints = await getRuntimeEndpointsCached();
+  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search/hot", {}));
+}
+
 export async function getKgDailyRecommend(platform?: string) {
   const endpoints = await getRuntimeEndpointsCached();
   return requestMusicGateway(

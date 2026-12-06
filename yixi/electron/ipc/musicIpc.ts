@@ -6,6 +6,7 @@ import {
   getDynamicCover,
   getHomeRecommendations,
   getKgDailyRecommend,
+  getKgHotSearch,
   getKgPlaylistTags,
   getPlaylistDetail,
   getPlaylistTags,
@@ -63,6 +64,7 @@ export function setupMusicApiIpc() {
   ipcMain.handle("music:top-songs", (_event, params: TopSongsParams) =>
     getTopSongs(params)
   );
+  ipcMain.handle("music:kg-hot-search", () => getKgHotSearch());
   ipcMain.handle("music:wy-personalized-playlists", (_event, params: WyPersonalizedPlaylistParams) =>
     getWyPersonalizedPlaylists(params)
   );

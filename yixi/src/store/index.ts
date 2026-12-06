@@ -16,6 +16,7 @@ import { useEqualizerStore } from "./equalizerStore";
 import { useDesktopLyricStore } from "./desktopLyric";
 import { useLowPowerStore } from "./lowPower";
 import { useSidebarMenuStore } from "./sidebarMenu";
+import { useDiscoverStore } from "./discover";
 export {
   useSettingStore,
   useCommonStore,
@@ -35,6 +36,7 @@ export {
   useSleepTimerStore,
   useEqualizerStore,
   useSidebarMenuStore,
+  useDiscoverStore,
 };
 
 
