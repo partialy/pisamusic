@@ -553,6 +553,13 @@
 - `pm_local_music.db` V20 增量持久化真实 SAF 父目录、授权、歌曲关系、目录排除项和音质缓存。导入按文档身份和可验证的物理身份去重，保留既有歌曲播放 ID。文件夹刷新只读取对应目录的直接子项，权限失败或扫描不完整时保留已入库数据。移除只更新本地库，原音频、歌词和既有授权仍可访问。
 - `LocalLyricFileAccess` 按实际父目录读取同名歌词，保留手动匹词优先。歌曲行标签前置，展示 `L`、已验证音质和蓝色「词」。封面按可见行读取，音质和歌词状态在后台分批补齐。
 
+## 本地页面个人云盘（2026-12-06）
+
+- `LocalMusicActivity` 的「云盘」一级 Tab 接入 KG / WY 个人云盘（不经过 `server`，复用 `MusicCookieManager` / `CookieSessionHttp` 与流式 POST 封装直连 `kgBaseUrl` / `wyBaseUrl`）。
+- 未登录态展示双主题 Lottie 动画（`PmStateKind.CLOUD_KG_UNAUTH` / `CLOUD_WY_UNAUTH`）、「登录后可管理网盘」文案及平台配色无框药丸「去登录」按钮（KG 蓝 / WY 红），登录成功或切号自动刷新。
+- 已登录态采用每页 30 首分页加载与下拉刷新；无框直铺容量区（`CloudCapacityRingView` + 歌曲总数 + 容量 + 实心蓝「上传」胶囊）随列表滚走，下方播放全部/搜索/排序/多选工具栏吸顶并联动 `PmFeatheredGlassView` 清透磨砂与底部羽化；列表展示 `KC` / `YC` 标签及可靠扩展名音质标签（不显示「词」标，不误判 KG `bitrate=4` 或 WY `bitrate=999000` 为无损）。
+- 支持直连取链播放（`PlayUrlGetter` / `MediaItemFactory` / `PlayerEngine` 按 `SongInfo.isPersonalCloud` 隔离路由）、单曲更多菜单全操作及删除、以及内置同 Activity 右推入/滑出「上传列表」与「批量管理/本地选择上传」子页（`PersonalCloudUploadManager` 串行队列 + `LocalCloudUploadQueueController` + `LocalCloudBatchController`）。
+
 ## 多音源歌曲分享与一起听（2026-12-01）
 
 - `MusicSourceRuntime.canShareSong()` 以已实现在线音源、有效 ID、整体启用及在线模式判断单曲分享，不再依赖 SHARE 或试运行标记；歌单分享继续沿用原规则。`ShareRepository` 同样校验源，空歌名/歌手采用中文占位。Spotify 尚无取链实现，不纳入。
