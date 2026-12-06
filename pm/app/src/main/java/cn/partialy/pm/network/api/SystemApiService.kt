@@ -65,6 +65,10 @@ import cn.partialy.pm.network.cloudmusic.CloudMusicUploadSessionRequest
 import cn.partialy.pm.listening.ListeningBatchRequest
 import cn.partialy.pm.listening.ListeningBatchResponse
 import cn.partialy.pm.listening.ListeningSummaryResponse
+import cn.partialy.pm.listening.ListeningTracksResponse
+import cn.partialy.pm.network.checkin.CheckinHistoryResponse
+import cn.partialy.pm.network.checkin.CheckinStatusResponse
+import cn.partialy.pm.network.checkin.CheckinSubmitResponse
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -340,6 +344,33 @@ interface SystemApiService {
     suspend fun getListeningSummary(
         @Header("Authorization") authorization: String,
     ): ListeningSummaryResponse
+
+    @GET("api/listening/tracks")
+    suspend fun getListeningTracks(
+        @Header("Authorization") authorization: String,
+        @Query("sort") sort: String = "listenedMs",
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): ListeningTracksResponse
+
+    @GET("api/checkin/status")
+    suspend fun getCheckinStatus(
+        @Header("Authorization") authorization: String?,
+    ): CheckinStatusResponse
+
+    @POST("api/checkin")
+    suspend fun submitCheckin(
+        @Header("Authorization") authorization: String,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: Map<String, String> = emptyMap(),
+    ): CheckinSubmitResponse
+
+    @GET("api/checkin/history")
+    suspend fun getCheckinHistory(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): CheckinHistoryResponse
 
     @POST("api/listen-together/rooms")
     suspend fun createListenTogetherRoom(

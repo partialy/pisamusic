@@ -8,7 +8,7 @@ import cn.partialy.pm.model.KgSearchPlaylistResponse
 import cn.partialy.pm.model.KgPlaylistTrackAllApiResponse
 import cn.partialy.pm.model.KgRegisterDevResponse
 import cn.partialy.pm.model.LyricResponse
-import cn.partialy.pm.model.NewSongResponse
+import cn.partialy.pm.model.NewSongInfo
 import cn.partialy.pm.model.RecommendSongResponse
 import cn.partialy.pm.model.SearchLyricResponse
 import cn.partialy.pm.model.SearchSongResponse
@@ -88,7 +88,7 @@ interface KgApiService {
     suspend fun getHotSongs(): BaseResponse<HotSearchResponse>
 
     @GET("top/song")
-    suspend fun getNewSongs(): BaseResponse<NewSongResponse>
+    suspend fun getNewSongs(): BaseResponse<List<NewSongInfo>>
 
     @GET("search/suggest")
     suspend fun getLinkKeyword(

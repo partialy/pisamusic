@@ -354,16 +354,26 @@ data class HotSearchResponse(
 
 // 新歌相关
 data class Author(
-    val sizable_avatar: String,
-    val author_name: String
+    val sizable_avatar: String = "",
+    val author_name: String = "",
+)
+
+data class KgNewSongTransParam(
+    val union_cover: String? = null,
 )
 
 data class NewSongInfo(
-    val songname: String,
-    val hash: String,
-    val authors: List<Author>
+    val songname: String = "",
+    val hash: String = "",
+    val author_name: String? = null,
+    val authors: List<Author>? = null,
+    val album_name: String? = null,
+    val timelength: Long = 0L,
+    val sizable_cover: String? = null,
+    val album_sizable_cover: String? = null,
+    val trans_param: KgNewSongTransParam? = null,
 )
 
 data class NewSongResponse(
-    val data: List<NewSongInfo>
+    val data: List<NewSongInfo> = emptyList(),
 )

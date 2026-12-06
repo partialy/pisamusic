@@ -10,6 +10,7 @@ object AccountSessionStore {
         private set
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
     fun onLibraryAccountChanged(listener: () -> Unit) { listeners.add(listener) }
+    fun removeLibraryAccountChangedListener(listener: () -> Unit) { listeners.remove(listener) }
     private fun notifyLibraryAccountChanged() { libraryGeneration++; listeners.forEach { it() } }
     private const val PREFS_NAME = "pm_account_session"
     private const val KEY_TOKEN = "token"

@@ -272,17 +272,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:visibility="gone" />
-            </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
-            <androidx.fragment.app.FragmentContainerView
-                android:id="@+id/discoverContainer"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone"
-                app:layout_constraintBottom_toTopOf="@id/navigationBar"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/discoverContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+            </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
             <cn.partialy.pm.ui.widget.PmFeatheredGlassView
                 android:id="@+id/bottomNavGlassView"

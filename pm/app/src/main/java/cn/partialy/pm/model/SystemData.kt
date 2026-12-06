@@ -120,6 +120,7 @@ data class DiscoverInfo(
     val url: String,
     val updatedAt: Long,
     val businessH5: Boolean = false,
+    val nativeLayout: DiscoverNativeLayoutDto? = null,
 )
 
 data class UpdateInfo(

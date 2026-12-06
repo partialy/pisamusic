@@ -481,4 +481,13 @@
     <color name="pm_sheet_secondary_button_text">#646C7A</color>
     <color name="pm_sheet_primary_button_start">#38BDF8</color>
     <color name="pm_sheet_primary_button_end">@color/blue_selected</color>
+
+    <!-- 原生发现页语义强调色与图底暗角遮罩 -->
+    <color name="discover_sky_accent">#0369A1</color>
+    <color name="discover_violet_accent">#6D28D9</color>
+    <color name="discover_emerald_accent">#047857</color>
+    <color name="discover_amber_accent">#B45309</color>
+    <color name="discover_banner_scrim_start">#C70B1222</color>
+    <color name="discover_banner_scrim_mid">#8F0F172A</color>
+    <color name="discover_banner_scrim_end">#470F172A</color>
 </resources>

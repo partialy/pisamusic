@@ -61,7 +61,7 @@ import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.PlaylistLinkImportDialog
 import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
-import cn.partialy.pm.ui.discover.DiscoverFragment
+import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
 import cn.partialy.pm.ui.home.HomeFragmentStateAdapter
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.home.MainBottomChromeController
@@ -525,15 +525,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         applyTopLevelContainerVisibility(currentTopLevelDestination)
 
         var discoverFragment =
-            supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverFragment
+            supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         if (discoverFragment == null) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.discoverContainer, DiscoverFragment())
+                .replace(R.id.discoverContainer, DiscoverNativeFragment())
                 .commitNowAllowingStateLoss()
             discoverFragment =
-                supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverFragment
+                supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         }
-        discoverFragment?.restoreSystemBarStyle()
+        discoverFragment?.applyAppearanceSettings()
     }
 
     private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
@@ -604,6 +604,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                     ),
                 )
             }
+        } else if (currentTopLevelDestination == MainTopLevelDestination.DISCOVER) {
+            val discover =
+                supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
+            discover?.transitionHeaderViews()?.forEach { view ->
+                list.add(
+                    MiniPlayerPageTransition.CompanionTarget(
+                        view,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    ),
+                )
+            }
         }
         return list
     }
@@ -622,6 +633,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         sidebarMenuRepository.recomputeForNow()
         syncHomeLayoutModeIfNeeded()
         syncMineFragmentLayoutModeIfMounted()
+        (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
+            ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
     }
 

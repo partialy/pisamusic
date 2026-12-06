@@ -69,6 +69,35 @@ data class ListeningSummaryResponse(
     val data: ListeningSummary,
 )
 
+data class ListeningTrackStatDto(
+    val source: String = "",
+    val songId: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val durationMs: Long? = null,
+    val listenedMs: Long = 0L,
+    val playCount: Int = 0,
+    val completedCount: Int = 0,
+    val firstListenedAt: Long = 0L,
+    val lastListenedAt: Long = 0L,
+)
+
+data class ListeningTracksPage(
+    val list: List<ListeningTrackStatDto> = emptyList(),
+    val total: Int = 0,
+    val offset: Int = 0,
+    val limit: Int = 20,
+    val hasMore: Boolean = false,
+)
+
+data class ListeningTracksResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: ListeningTracksPage? = null,
+)
+
 data class ListeningCheckpoint(
     val accountId: String,
     val deviceId: String,

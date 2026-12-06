@@ -8,7 +8,7 @@ import cn.partialy.pm.model.KgPlaylistTagsApiResponse
 import cn.partialy.pm.model.KgPlaylistTrackAllApiResponse
 import cn.partialy.pm.model.KgSearchPlaylistResponse
 import cn.partialy.pm.model.LyricResponse
-import cn.partialy.pm.model.NewSongResponse
+import cn.partialy.pm.model.NewSongInfo
 import cn.partialy.pm.model.RecommendSongResponse
 import cn.partialy.pm.model.SearchLyricResponse
 import cn.partialy.pm.model.SearchSongResponse
@@ -220,10 +220,10 @@ class KugouCookieRepository @Inject constructor(
         dataClass = HotSearchResponse::class.java,
     )
 
-    suspend fun getNewSongs(): Result<NewSongResponse> = requestBase(
+    suspend fun getNewSongs(): Result<List<NewSongInfo>> = requestBaseType(
         path = "top/song",
         params = emptyMap(),
-        dataClass = NewSongResponse::class.java,
+        dataType = TypeToken.getParameterized(List::class.java, NewSongInfo::class.java).type,
     )
 
     suspend fun getLinkKeyword(keywords: String): Result<SearchSongResponse> = requestBase(
@@ -422,6 +422,13 @@ class KugouCookieRepository @Inject constructor(
         return gson.fromJson(body, KgUserPlaylistResponse::class.java)
             ?: error("empty json")
     }
+    ): Result<T> = requestBaseType(path, params, dataClass, extraHeaders)
+
+    private suspend fun <T> requestBaseType(
+        path: String,
+        params: Map<String, String?>,
+        dataType: Type,
+        extraHeaders: Map<String, String> = emptyMap(),
 
     private suspend fun <T> requestBase(
         path: String,
@@ -430,7 +437,7 @@ class KugouCookieRepository @Inject constructor(
         extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val type = TypeToken.getParameterized(BaseResponse::class.java, dataClass).type
+            val type = TypeToken.getParameterized(BaseResponse::class.java, dataType).type
             val response = requestJsonEnvelope<BaseResponse<T>>(path, params, type, extraHeaders)
             if (response.code != 0) {
                 error(response.message.ifBlank { "error_code=${response.code}" })

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="22dp"
+    android:paddingBottom="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="加入一起听房间"
+        android:textColor="@color/pm_dialog_title"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Pm.TextInput.Outlined.Material3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:hint="请输入 4-8 位房间号"
+        app:boxBackgroundColor="@android:color/transparent"
+        app:boxStrokeColor="@color/account_profile_input_box_stroke"
+        app:hintTextColor="@color/feedback_chip_selected_text">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/roomIdEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="8"
+            android:minHeight="48dp"
+            android:paddingHorizontal="4dp"
+            android:singleLine="true"
+            android:textColor="@color/account_profile_value"
+            android:textColorHint="@color/feedback_counter_text"
+            android:textSize="14sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+</LinearLayout>

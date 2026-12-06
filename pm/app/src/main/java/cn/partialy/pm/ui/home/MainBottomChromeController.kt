@@ -73,7 +73,7 @@ internal class MainBottomChromeController(
 
         publishBottomContentInset(isRefreshed)
 
-        val useBottomGlass = isRefreshed && !isDiscoverActive
+        val useBottomGlass = isRefreshed
         if (useBottomGlass) {
             binding.navigationBar.setBackgroundColor(Color.TRANSPARENT)
             binding.bottomNavGlassView.applyBottomNavAppearanceFromPrefs()
