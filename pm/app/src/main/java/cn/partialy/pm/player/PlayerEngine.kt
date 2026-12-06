@@ -32,6 +32,7 @@ import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -613,7 +614,7 @@ class PlayerEngine(
             if (recoverEffectiveQuality(error)) return
             val player = exoPlayer
             val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
-            if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) &&
+            if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) && !song.isPersonalCloud &&
                 player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it) } == true) {
                 ensurePlayableAtIndex(player.currentMediaItemIndex, player.playWhenReady)
                 return
@@ -696,7 +697,7 @@ class PlayerEngine(
     private fun recordPlaybackFailure(error: PlaybackException, summary: PlaybackErrorSummary?) {
         val player = exoPlayer ?: return
         val song = playlistManager.playList.value.getOrNull(player.currentMediaItemIndex) ?: return
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
         val currentMediaItem = player.currentMediaItem
         val resolvedUrl = currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
         val quality = currentMediaItem
@@ -1433,7 +1434,7 @@ class PlayerEngine(
         val player = exoPlayer ?: return false
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
-        if (!song.playable || song.type == SongType.LOCAL || index !in 0 until player.mediaItemCount) return false
+        if (!song.playable || song.type == SongType.LOCAL || song.isPersonalCloud || index !in 0 until player.mediaItemCount) return false
 
         val refreshToken = mediaRefreshGate.next()
         val requestedPauseRevision = hardPauseRevision
@@ -1675,7 +1676,7 @@ class PlayerEngine(
     private fun needsDeferredRefreshAt(player: ExoPlayer, index: Int): Boolean {
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
         if (index !in 0 until player.mediaItemCount) return false
-        return song.type == SongType.CLOUD || !factory.isSourceEnabled(song) ||
+        return song.type == SongType.CLOUD || song.isPersonalCloud || !factory.isSourceEnabled(song) ||
             !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index))
     }
 
@@ -1976,7 +1977,7 @@ class PlayerEngine(
 
     private fun syncPlaybackCacheAt(index: Int) {
         val song = playlistManager.playList.value.getOrNull(index) ?: return
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
         val player = exoPlayer ?: return
         if (index !in 0 until player.mediaItemCount) return
         val qualityKey = playbackMediaCache.qualityKeyOf(song, player.getMediaItemAt(index)) ?: return

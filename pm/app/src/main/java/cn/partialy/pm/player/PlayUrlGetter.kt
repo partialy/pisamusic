@@ -24,8 +24,12 @@ import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
+import cn.partialy.pm.network.personalcloud.PersonalCloudRepository
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
+import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import java.security.MessageDigest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -42,8 +46,14 @@ class PlayUrlGetter @Inject constructor(
     private val faultRecorder: PlaybackFaultRecorder,
     private val systemApi: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
+    private val personalCloudRepository: PersonalCloudRepository,
+    private val cookieManager: MusicCookieManager,
 ) {
     internal fun originRouteIdentity(song: SongInfo): String? {
+        if (song.isPersonalCloud) {
+            val platform = song.personalCloudPlatform ?: return null
+            return "personal-cloud-v1|${platform.sourceKey}|${cookieManager.snapshot(platform.sourceKey).fingerprint}"
+        }
         val runtime = musicServiceRepository.currentRuntime()
         val service = MusicServiceSource.forSongType(song.type)?.let { musicServiceRepository.runtimeFor(it) }
         val serviceUrl = service?.endpoints?.msBaseUrl
@@ -89,6 +99,7 @@ class PlayUrlGetter @Inject constructor(
         allowFallback: Boolean = true,
     ): ResolvedPlayUrl {
         if (!songInfo.availableForPlayback || !isSourceEnabled(songInfo.type)) return ResolvedPlayUrl("error")
+        if (songInfo.isPersonalCloud) return getPersonalCloudUrl(songInfo)
         val currentAccess = access()
         if (!currentAccess.vipActive && songInfo.type !in setOf(SongType.LOCAL, SongType.CLOUD)) {
             val effective = cn.partialy.pm.model.MusicQualityAccessPolicy.allowedChoiceOrFallback(songInfo.type, choice, currentAccess)
@@ -290,6 +301,21 @@ class PlayUrlGetter @Inject constructor(
             "error"
         }
         return ResolvedPlayUrl(url.takeIf(::isValidUrl) ?: "error")
+    }
+
+    /** 个人云盘直连取链（不经过 server，使用自身 Cookie）。 */
+    private suspend fun getPersonalCloudUrl(songInfo: SongInfo): ResolvedPlayUrl {
+        val result = try {
+            personalCloudRepository.resolvePlayUrl(songInfo).getOrNull()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            null
+        }
+        val url = result?.url?.takeIf(::isValidUrl)
+            ?: result?.backupUrl?.takeIf(::isValidUrl)
+            ?: "error"
+        return ResolvedPlayUrl(url)
     }
 
     private suspend fun attempt(

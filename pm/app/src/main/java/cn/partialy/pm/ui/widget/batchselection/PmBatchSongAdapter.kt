@@ -67,7 +67,7 @@ internal class PmBatchSongAdapter(
             }
 
             if (item.sourceType != null) {
-                SongSourceTagBinder.bind(sourceTagView, item.sourceType, active = item.sourcePlayable)
+                SongSourceTagBinder.bind(sourceTagView, item.sourceType, active = item.sourcePlayable, personalCloud = item.personalCloud)
             } else {
                 SongSourceTagBinder.hide(sourceTagView)
             }

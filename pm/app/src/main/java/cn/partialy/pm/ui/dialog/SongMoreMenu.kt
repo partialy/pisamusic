@@ -28,6 +28,7 @@ data class SongMoreMenuDependencies(
     val allowQueueTarget: Boolean = true,
     val onShareClick: ((SongInfo) -> Unit)? = null,
     val onListenTogetherClick: ((SongInfo) -> Unit)? = null,
+    val extraItems: List<ActionMenuItem> = emptyList(),
 )
 
 /**
@@ -154,6 +155,7 @@ object SongMoreMenu {
                 deps.onShareClick?.invoke(song) ?: ShareBottomSheet.showSong(activity, song)
             })
         }
+        addAll(deps.extraItems)
     }
 
 }

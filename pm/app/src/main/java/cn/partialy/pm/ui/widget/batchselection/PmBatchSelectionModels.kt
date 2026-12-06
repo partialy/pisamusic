@@ -56,6 +56,7 @@ data class PmBatchSongItem(
     val selected: Boolean = false,
     val enabled: Boolean = true,
     val trailingBadgeText: String? = null,
+    val personalCloud: Boolean = false,
 )
 
 data class PmBatchPlaylistItem(

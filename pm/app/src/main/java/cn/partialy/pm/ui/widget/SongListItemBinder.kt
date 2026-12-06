@@ -16,6 +16,7 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
@@ -90,13 +91,14 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             song.type,
             active = playable,
             showKuwoMusicServiceLabel = options.showKuwoMusicServiceLabel,
+            personalCloud = song.isPersonalCloud,
         )
         defaultSongSubtitle.isVisible = !options.localPresentation
         localSongSubtitle.isVisible = options.localPresentation
         if (options.localPresentation) {
             localSinger.text = displayArtist ?: song.artist
             localSinger.setTextColor(singerTextView.textColors)
-            SongSourceTagBinder.bind(localSourceTag, song.type, active = playable)
+            SongSourceTagBinder.bind(localSourceTag, song.type, active = playable, personalCloud = song.isPersonalCloud)
             PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
             PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }

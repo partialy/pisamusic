@@ -32,6 +32,7 @@ object SongSourceTagBinder {
         surface: Surface = Surface.LIST,
         active: Boolean = true,
         showKuwoMusicServiceLabel: Boolean = false,
+        personalCloud: Boolean = false,
     ) {
         val ctx = tagView.context
         val inactive = ContextCompat.getColor(ctx, R.color.text_secondary)
@@ -40,8 +41,14 @@ object SongSourceTagBinder {
         )
         tagView.visibility = View.VISIBLE
         val wideKuwoLabel = type == SongType.KW && showKuwoMusicServiceLabel
-        val sourceLabel = if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
-        val trialLabel = MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
+        val personalCloudLabel = when {
+            !personalCloud -> null
+            type == SongType.KG -> "KC"
+            type == SongType.WY -> "YC"
+            else -> null
+        }
+        val sourceLabel = personalCloudLabel ?: if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
+        val trialLabel = if (personalCloudLabel != null) null else MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
         tagView.text = if (trialLabel != null) ctx.getString(R.string.music_source_trial_tag, sourceLabel, trialLabel) else sourceLabel
         tagView.setTextColor(text)
         tagView.includeFontPadding = false
@@ -50,7 +57,7 @@ object SongSourceTagBinder {
         val padH = dp(ctx, 3f).toInt()
         val padV = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
         tagView.minimumHeight = 0
-        if (wideKuwoLabel || trialLabel != null) {
+        if (personalCloudLabel != null || wideKuwoLabel || trialLabel != null) {
             tagView.setPadding(padH, padV, padH, padV)
             tagView.gravity = Gravity.CENTER
             tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()

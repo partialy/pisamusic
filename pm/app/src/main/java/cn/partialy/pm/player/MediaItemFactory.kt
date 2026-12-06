@@ -15,6 +15,8 @@ import cn.partialy.pm.model.matchesSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
+import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
@@ -46,6 +48,7 @@ class MediaItemFactory(
     fun playbackQualityKeyOf(song: SongInfo): String {
         if (song.type == SongType.LOCAL) return "local"
         if (song.type == SongType.CLOUD) return "cloud:default"
+        if (song.isPersonalCloud) return "personal_cloud:${song.personalCloudPlatform?.sourceKey ?: song.type.name}"
         val quality = savedPlaybackQualityChoice(song)?.toPlaybackQualityKey() ?: "auto"
         return playUrlGetter.cacheQualityKey(song, quality)
     }
@@ -78,6 +81,9 @@ class MediaItemFactory(
 
     suspend fun createMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
+        if (song.isPersonalCloud) {
+            return buildCloudMediaItem(song, DownloadQualityChoice.CloudDefault)
+        }
         val choice = savedPlaybackQualityChoice(song)
         val quality = choice?.toPlaybackQualityKey() ?: "auto"
         val qualityKey = playUrlGetter.cacheQualityKey(song, quality)
@@ -90,7 +96,7 @@ class MediaItemFactory(
     }
 
     internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return true
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return true
         val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
         return playUrlGetter.isPlaybackCacheKeyAllowed(song, key)
     }
@@ -100,7 +106,7 @@ class MediaItemFactory(
     /** 云盘和试运行音源先登记占位项，在实际播放时刷新地址或检查音源开关。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial || !isSourceEnabled(song)) {
+        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type.isPlaybackTrial || !isSourceEnabled(song)) {
             createPlaceholderMediaItem(song)
         } else {
             createMediaItem(song)
@@ -130,7 +136,7 @@ class MediaItemFactory(
 
     internal fun effectiveCacheKeyForSelection(song: SongInfo, choice: DownloadQualityChoice): String? {
         if (song.type == SongType.LOCAL) return "local"
-        if (song.type == SongType.CLOUD) return "cloud:default"
+        if (song.type == SongType.CLOUD || song.isPersonalCloud) return playbackQualityKeyOf(song)
         val session = AccountSessionStore.read(context)
         val access = MusicQualityAccessState(session.loggedIn, session.vipActive)
         val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: return null
