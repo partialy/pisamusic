@@ -449,4 +449,17 @@
     <color name="mine_card_emerald_icon_start">#34D399</color>
     <color name="mine_card_emerald_icon_end">#059669</color>
     <color name="mine_card_emerald_watermark">#1A10B981</color>
+
+    <!-- 焕新首页 Violet 丁香紫 · 雷达歌单（UI_DESIGN_SPEC §2.3） -->
+    <color name=home_card_violet_start>#F7F4FF</color>
+    <color name=home_card_violet_center>#EDE6FF</color>
+    <color name=home_card_violet_end>#E2D8FF</color>
+    <color name=home_card_violet_stroke>#298B5CF6</color>
+    <color name=home_card_violet_icon_start>#A78BFA</color>
+    <color name=home_card_violet_icon_end>#7C3AED</color>
+    <color name=home_card_violet_watermark>#1A8B5CF6</color>
+
+    <!-- 焕新首页 · 每日推荐无边框磨砂日期方块底色 -->
+    <color name=home_daily_date_glass_tint>#9EFFFFFF</color>
+    <color name=home_daily_date_glass_fallback>#B8FFFFFF</color>
 </resources>

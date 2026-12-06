@@ -27,6 +27,7 @@ class HomeDailySongGridAdapter(
     private val onDownloadClick: (RecommendSongInfo, Int) -> Unit,
     private val onLoveClick: (RecommendSongInfo, Int) -> Unit,
     private val onMoreClick: (RecommendSongInfo, Int) -> Unit,
+    private val itemOptions: SongListItemOptions = SongListItemOptions(),
 ) : ListAdapter<RecommendSongInfo, HomeDailySongGridAdapter.Vh>(Diff),
     SongListPlaybackStateTarget {
     private var showSkeleton = false
@@ -126,7 +127,7 @@ class HomeDailySongGridAdapter(
                 displayTitle = item.songname,
                 displayArtist = item.author_name,
                 liked = isLiked(song),
-                options = SongListItemOptions(),
+                options = itemOptions,
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { dispatchAtCurrentPosition(item, onItemClick) },
@@ -157,9 +158,9 @@ class HomeDailySongGridAdapter(
             binding.singerTextView.text = ""
             binding.singerTextView.setBackgroundResource(R.drawable.bg_skeleton_rounded)
             binding.songSourceTagTextView.visibility = View.GONE
-            binding.btnDownload.visibility = View.VISIBLE
-            binding.btnLove.visibility = View.VISIBLE
-            binding.btnMore.visibility = View.VISIBLE
+            binding.btnDownload.visibility = if (itemOptions.showDownload) View.VISIBLE else View.GONE
+            binding.btnLove.visibility = if (itemOptions.showLove) View.VISIBLE else View.GONE
+            binding.btnMore.visibility = if (itemOptions.showMore) View.VISIBLE else View.GONE
             binding.btnDownload.alpha = 0.2f
             binding.btnLove.alpha = 0.2f
             binding.btnMore.alpha = 0.2f

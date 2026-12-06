@@ -331,7 +331,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val feathered = featherPx > 0.5f && totalH > solidH + 0.5f
         if (solidMode && !feathered) {
             solidPaint.color = fallbackBaseColor
-            solidPaint.alpha = alphaInt
+            solidPaint.alpha = (Color.alpha(fallbackBaseColor) * progress).roundToInt().coerceIn(0, 255)
             canvas.drawRect(0f, 0f, width.toFloat(), totalH, solidPaint)
             return
         }

@@ -78,6 +78,10 @@ object SongSourceTagBinder {
         tagView.visibility = View.GONE
     }
 
+    /** 返回音源在浅/深色普通表面下的标识色，供胶囊圆点等复用。 */
+    fun dotColor(context: android.content.Context, type: SongType): Int =
+        colors(context, type, Surface.LIST).third
+
     private fun label(context: android.content.Context, type: SongType): String = context.getString(
         when (type) {
             SongType.KG -> R.string.source_tag_kg
