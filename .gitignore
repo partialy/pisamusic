@@ -88,3 +88,5 @@ design-html/
 *.spec.*
 *.test.ts
 *.spec.ts
+
+ApiResponse/
