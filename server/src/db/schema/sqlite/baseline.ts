@@ -2,6 +2,7 @@ import { PLAYLIST_COVER_SQL } from "../playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "../sidebarMenuSchema";
 import { DISCOVER_NATIVE_SQL } from "../discoverNativeSchema";
 import { CONTRIBUTION_SQL } from "../contributionSchema";
+import { PLAYBACK_SOURCE_TRACES_SQL } from "../playbackSourceTracesSchema";
 import { SONG_DOWNLOAD_SQL } from "../songDownloadSchema";
 import { USER_PERMISSION_SQL } from "../userPermissionSchema";
 import { CHECKIN_SQL } from "../checkinSchema";
@@ -787,4 +788,4 @@ CREATE TABLE IF NOT EXISTS app_share_daily_stats (
  PRIMARY KEY(day,scope,share_record_key,platform_bucket)
 );
 CREATE INDEX IF NOT EXISTS idx_app_share_daily_record ON app_share_daily_stats(share_record_key,day);
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;

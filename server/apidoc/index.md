@@ -24,6 +24,7 @@
 - [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
 - [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
 - [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及对象存储图片生命周期。
+- [自动换源流程追踪](./playbackSourceTraces/overview.md)：客户端批量上报、后台多维筛选与详情、30 天留存清理（Schema v32）。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)
@@ -259,6 +260,7 @@
 | 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 取链日志查询、详情、保留策略与清理 | `GET/PUT/POST` | `/api/admin/music-link-logs` | [./admin/musicLinkLogs.md](./admin/musicLinkLogs.md) |
+| 换源流程日志上报、查询、详情与清理 | `POST/GET/DELETE` | `/api/playback-source-traces`、`/api/admin/playback-source-traces` | [./playbackSourceTraces/overview.md](./playbackSourceTraces/overview.md) |
 | 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
