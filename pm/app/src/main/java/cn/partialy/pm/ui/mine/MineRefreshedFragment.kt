@@ -225,7 +225,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     override fun refreshAccountHeader() {
         val b = _binding ?: return
         val session = AccountSessionStore.read(requireContext())
-        val username = session.user.username.ifBlank { getString(R.string.account_default_user) }
+        val username = session.user.displayName.ifBlank { getString(R.string.account_default_user) }
         if (session.loggedIn) {
             b.nicknameTextView.text = username
         } else {

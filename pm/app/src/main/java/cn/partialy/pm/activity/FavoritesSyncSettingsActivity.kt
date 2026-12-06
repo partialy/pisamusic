@@ -112,7 +112,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
             if (session.loggedIn) {
                 binding.containerLoggedIn.visibility = View.VISIBLE
                 binding.containerNotLoggedIn.visibility = View.GONE
-                binding.accountNickname.text = session.user.username.ifBlank { "用户" }
+                binding.accountNickname.text = session.user.displayName.ifBlank { "用户" }
                 binding.accountSubtitle.text = session.user.email.ifBlank {
                     session.user.phone.orEmpty()
                 }.ifBlank { "UID: ${session.user.id}" }

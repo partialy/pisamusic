@@ -22,6 +22,8 @@ internal class AccountProfileViews(val root: ViewGroup) {
     val avatarAction = view<View>(R.id.accountProfileAvatarChip)
     val usernameRow = view<View>(R.id.accountProfileUsernameRow)
     val username = view<TextView>(R.id.accountProfileUsernameValue)
+    val loginNameRow = view<View>(R.id.accountProfileLoginNameRow)
+    val loginName = view<TextView>(R.id.accountProfileLoginNameValue)
     val emailRow = view<View>(R.id.accountProfileEmailRow)
     val email = view<TextView>(R.id.accountProfileEmailValue)
     val phoneRow = view<View>(R.id.accountProfilePhoneRow)
@@ -96,15 +98,17 @@ internal class RefreshedAccountProfileView(val binding: ActivityAccountProfileRe
     }
 
     fun renderDraft(
-        usernameChanged: Boolean,
+        nicknameChanged: Boolean,
+        loginNameChanged: Boolean,
         genderChanged: Boolean,
         birthdayChanged: Boolean,
         bioChanged: Boolean,
         saving: Boolean,
         busy: Boolean,
     ) {
-        val dirtyCount = listOf(usernameChanged, genderChanged, birthdayChanged, bioChanged).count { it }
-        markChanged(binding.profileUsernameLabel, usernameChanged)
+        val dirtyCount = listOf(nicknameChanged, loginNameChanged, genderChanged, birthdayChanged, bioChanged).count { it }
+        markChanged(binding.profileUsernameLabel, nicknameChanged)
+        markChanged(binding.profileLoginNameLabel, loginNameChanged)
         markChanged(binding.profileGenderLabel, genderChanged)
         markChanged(binding.profileBirthdayLabel, birthdayChanged)
         markChanged(binding.profileBioLabel, bioChanged)

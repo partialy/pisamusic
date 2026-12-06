@@ -773,7 +773,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             return
         }
 
-        b.drawerAccountTitle.text = session.user.username
+        b.drawerAccountTitle.text = session.user.displayName
             .ifBlank { session.user.email }
             .ifBlank { getString(R.string.account_default_user) }
         val rawAvatar = session.user.avatarUrl.ifBlank { session.user.avatar }

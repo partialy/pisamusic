@@ -109,7 +109,7 @@ class ListenTogetherManager @Inject constructor(
             val config = repository.getConfig()
             val defaultName = text(
                 R.string.listen_together_default_room_name,
-                session.user.username.ifBlank { text(R.string.listen_together_default_me) },
+                session.user.displayName.ifBlank { text(R.string.listen_together_default_me) },
             ).take(40)
             val effectiveName = (trimmedName ?: defaultName).take(40)
             val peopleLimit = config.maxPeopleLimit.coerceAtLeast(2)

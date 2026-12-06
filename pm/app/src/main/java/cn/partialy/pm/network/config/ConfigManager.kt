@@ -872,12 +872,14 @@ class ConfigManager @Inject constructor(
         phone: String? = null,
         avatarSessionId: String? = null,
         profileFields: Map<String, String?> = emptyMap(),
+        nickname: String? = null,
     ): AccountAuthResult {
         val response = systemCall("资料更新失败") {
             systemApiService.updateAccountProfile(
                 authorization = "Bearer $token",
                 body = JSONObject().apply {
                     put("username", username)
+                    put("nickname", nickname)
                     put("email", email)
                     put("code", code)
                     put("avatarKey", avatarKey)

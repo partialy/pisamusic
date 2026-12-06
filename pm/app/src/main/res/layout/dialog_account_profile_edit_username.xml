@@ -9,6 +9,7 @@
     android:paddingBottom="20dp">
 
     <TextView
+        android:id="@+id/dialogTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -47,4 +48,14 @@
             android:textColorHint="@color/feedback_counter_text"
             android:textSize="14sp" />
     </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        android:id="@+id/usernameHelperText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:lineSpacingExtra="2dp"
+        android:textColor="@color/account_profile_label"
+        android:textSize="12sp"
+        android:visibility="gone" />
 </LinearLayout>

@@ -43,8 +43,8 @@ object SplashGreetingPolicy {
     }
 
     fun resolveDisplayNickname(context: Context, user: AccountUser): String {
-        val username = user.username.trim()
-        if (username.isNotEmpty()) return username
+        val displayName = user.displayName
+        if (displayName.isNotEmpty()) return displayName
         val emailPrefix = user.email.substringBefore('@').trim()
         if (emailPrefix.isNotEmpty()) return emailPrefix
         return context.getString(R.string.splash_refreshed_default_nickname)

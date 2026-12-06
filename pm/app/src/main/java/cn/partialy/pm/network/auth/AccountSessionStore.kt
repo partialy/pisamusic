@@ -16,6 +16,7 @@ object AccountSessionStore {
     private const val KEY_EXPIRES_AT = "expires_at"
     private const val KEY_USER_ID = "user_id"
     private const val KEY_USERNAME = "username"
+    private const val KEY_NICKNAME = "nickname"
     private const val KEY_EMAIL = "email"
     private const val KEY_PHONE = "phone"
     private const val KEY_GENDER = "gender"
@@ -29,6 +30,7 @@ object AccountSessionStore {
     private const val KEY_VIP = "vip"
     private const val KEY_VIP_EXPIRES_AT = "vip_expires_at"
     private const val KEY_VIP_LEVEL = "vip_level"
+    private const val KEY_USERNAME_CHANGES_REMAINING = "username_changes_remaining_today"
 
     data class Session(
         val token: String,
@@ -50,6 +52,7 @@ object AccountSessionStore {
             user = AccountUser(
                 id = sp.getString(KEY_USER_ID, "").orEmpty(),
                 username = sp.getString(KEY_USERNAME, "").orEmpty(),
+                nickname = sp.getString(KEY_NICKNAME, "").orEmpty(),
                 email = sp.getString(KEY_EMAIL, "").orEmpty(),
                 phone = sp.getString(KEY_PHONE, null),
                 gender = sp.getString(KEY_GENDER, null),
@@ -64,6 +67,7 @@ object AccountSessionStore {
                 vipExpiresAt = sp.getLong(KEY_VIP_EXPIRES_AT, 0L)
                     .takeIf { sp.contains(KEY_VIP_EXPIRES_AT) },
                 vipLevel = sp.getInt(KEY_VIP_LEVEL, 1).coerceAtLeast(1),
+                usernameChangesRemainingToday = sp.getInt(KEY_USERNAME_CHANGES_REMAINING, 5).coerceIn(0, 5),
             ),
         )
     }
@@ -76,6 +80,7 @@ object AccountSessionStore {
             .putLong(KEY_EXPIRES_AT, result.expiresAt)
             .putString(KEY_USER_ID, result.user.id)
             .putString(KEY_USERNAME, result.user.username)
+            .putString(KEY_NICKNAME, result.user.nickname)
             .putString(KEY_EMAIL, result.user.email)
             .putString(KEY_PHONE, result.user.phone)
             .putString(KEY_GENDER, result.user.gender)
@@ -88,6 +93,7 @@ object AccountSessionStore {
             .putLong(KEY_LAST_LOGIN_AT, result.user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, result.user.vip)
             .putInt(KEY_VIP_LEVEL, result.user.vipLevel.coerceAtLeast(1))
+            .putInt(KEY_USERNAME_CHANGES_REMAINING, result.user.usernameChangesRemainingToday.coerceIn(0, 5))
             .apply {
                 result.user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }
                     ?: remove(KEY_VIP_EXPIRES_AT)
@@ -102,6 +108,7 @@ object AccountSessionStore {
             .edit()
             .putString(KEY_USER_ID, user.id)
             .putString(KEY_USERNAME, user.username)
+            .putString(KEY_NICKNAME, user.nickname)
             .putString(KEY_EMAIL, user.email)
             .putString(KEY_PHONE, user.phone)
             .putString(KEY_GENDER, user.gender)
@@ -114,6 +121,7 @@ object AccountSessionStore {
             .putLong(KEY_LAST_LOGIN_AT, user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, user.vip)
             .putInt(KEY_VIP_LEVEL, user.vipLevel.coerceAtLeast(1))
+            .putInt(KEY_USERNAME_CHANGES_REMAINING, user.usernameChangesRemainingToday.coerceIn(0, 5))
             .apply {
                 user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }
                     ?: remove(KEY_VIP_EXPIRES_AT)

@@ -124,6 +124,7 @@ data class AccountAuthResult(
 data class AccountUser(
     val id: String,
     val username: String,
+    val nickname: String = "",
     val email: String,
     val phone: String? = null,
     val avatar: String = "",
@@ -137,4 +138,22 @@ data class AccountUser(
     val gender: String? = null,
     val birthday: String? = null,
     val bio: String? = null,
-)
+    val usernameChangesRemainingToday: Int = 5,
+) {
+    val displayName: String
+        get() = nickname.trim().ifBlank { username.trim() }
+}
+
+object AccountUsernamePolicy {
+    private val pattern = Regex("^[A-Za-z0-9_\\-\\u4e00-\\u9fa5]{2,32}$")
+    private val elevenDigits = Regex("^\\d{11}$")
+
+    fun validateLoginUsername(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return "登录名不能为空"
+        if (value.contains('@')) return "登录名不能包含 @ 符号"
+        if (elevenDigits.matches(value)) return "登录名不能为纯 11 位数字"
+        if (!pattern.matches(value)) return "登录名需为 2-32 位中文、字母、数字、下划线或短横线"
+        return null
+    }
+}

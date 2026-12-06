@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.splash
 
+import cn.partialy.pm.model.AccountUser
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -37,5 +38,19 @@ class SplashGreetingPolicyTest {
         for (hour in 0..23) {
             assertEquals("hour=$hour", expected.getValue(hour), SplashGreetingPolicy.slotForHour(hour))
         }
+    }
+
+    @Test
+    fun `AccountUser displayName 优先返回昵称并在为空时回退登录名`() {
+        val withNickname = AccountUser(
+            id = "u1",
+            username = "login_alice",
+            nickname = "小爱丽丝",
+            email = "a@example.com",
+        )
+        assertEquals("小爱丽丝", withNickname.displayName)
+
+        val blankNickname = withNickname.copy(nickname = "   ")
+        assertEquals("login_alice", blankNickname.displayName)
     }
 }

@@ -88,42 +88,80 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="14dp"
                     android:baselineAligned="false"
                     android:orientation="horizontal">
 
-                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
-                        <TextView
-                            android:id="@+id/accountProfileLoveCountValue"
-                            style="@style/Widget.Pm.AccountProfile.StatValue" />
-                        <TextView
-                            style="@style/Widget.Pm.AccountProfile.StatLabel"
-                            android:text="@string/account_profile_stat_love_count" />
+                    <LinearLayout
+                        style="@style/Widget.Pm.AccountProfile.StatCard"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_mine_card_rose">
+                        <ImageView
+                            style="@style/Widget.Pm.AccountProfile.StatCardIconBox"
+                            android:background="@drawable/bg_account_profile_stat_icon_rose"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_mine_card_heart_24"
+                            app:tint="@android:color/white" />
+                        <LinearLayout style="@style/Widget.Pm.AccountProfile.StatCardMeta">
+                            <TextView
+                                android:id="@+id/accountProfileLoveCountValue"
+                                style="@style/Widget.Pm.AccountProfile.StatCardValue" />
+                            <TextView
+                                style="@style/Widget.Pm.AccountProfile.StatCardLabel"
+                                android:text="@string/account_profile_stat_love_count" />
+                        </LinearLayout>
                     </LinearLayout>
 
-                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
-                        <TextView
-                            android:id="@+id/accountProfileCollectedPlaylistsValue"
-                            style="@style/Widget.Pm.AccountProfile.StatValue" />
-                        <TextView
-                            style="@style/Widget.Pm.AccountProfile.StatLabel"
-                            android:text="@string/account_profile_stat_collected_playlists" />
+                    <LinearLayout
+                        style="@style/Widget.Pm.AccountProfile.StatCard"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_mine_card_amber">
+                        <ImageView
+                            style="@style/Widget.Pm.AccountProfile.StatCardIconBox"
+                            android:background="@drawable/bg_mine_icon_amber"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_mine_card_playlist_star_24"
+                            app:tint="@android:color/white" />
+                        <LinearLayout style="@style/Widget.Pm.AccountProfile.StatCardMeta">
+                            <TextView
+                                android:id="@+id/accountProfileCollectedPlaylistsValue"
+                                style="@style/Widget.Pm.AccountProfile.StatCardValue" />
+                            <TextView
+                                style="@style/Widget.Pm.AccountProfile.StatCardLabel"
+                                android:text="@string/account_profile_stat_collected_playlists" />
+                        </LinearLayout>
                     </LinearLayout>
 
-                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
-                        <TextView
-                            android:id="@+id/accountProfileLocalPlaylistsValue"
-                            style="@style/Widget.Pm.AccountProfile.StatValue" />
-                        <TextView
-                            style="@style/Widget.Pm.AccountProfile.StatLabel"
-                            android:text="@string/account_profile_stat_local_playlists" />
+                    <LinearLayout
+                        style="@style/Widget.Pm.AccountProfile.StatCard"
+                        android:background="@drawable/bg_mine_card_sky">
+                        <ImageView
+                            style="@style/Widget.Pm.AccountProfile.StatCardIconBox"
+                            android:background="@drawable/bg_mine_icon_sky"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_mine_card_music_24"
+                            app:tint="@android:color/white" />
+                        <LinearLayout style="@style/Widget.Pm.AccountProfile.StatCardMeta">
+                            <TextView
+                                android:id="@+id/accountProfileLocalPlaylistsValue"
+                                style="@style/Widget.Pm.AccountProfile.StatCardValue" />
+                            <TextView
+                                style="@style/Widget.Pm.AccountProfile.StatCardLabel"
+                                android:text="@string/account_profile_stat_local_playlists" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
-                <TextView
-                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
-                    android:accessibilityHeading="true"
-                    android:text="@string/account_profile_section_details" />
+                <LinearLayout
+                    style="@style/Widget.Pm.AccountProfile.SectionHeader"
+                    android:accessibilityHeading="true">
+                    <View
+                        style="@style/Widget.Pm.AccountProfile.SectionBar"
+                        android:background="@drawable/bg_search_section_bar_sky" />
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.SectionHeaderTitle"
+                        android:text="@string/account_profile_section_details" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/accountProfileUsernameRow"
@@ -134,6 +172,22 @@
                         android:text="@string/account_profile_label_username" />
                     <TextView
                         android:id="@+id/accountProfileUsernameValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileLoginNameRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        android:id="@+id/profileLoginNameLabel"
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_login_username" />
+                    <TextView
+                        android:id="@+id/accountProfileLoginNameValue"
                         style="@style/Widget.Pm.AccountProfile.RowValue" />
                     <ImageView
                         style="@style/Widget.Pm.AccountProfile.TrailingIcon"
@@ -204,10 +258,16 @@
                         android:saveEnabled="false" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <TextView
-                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
-                    android:accessibilityHeading="true"
-                    android:text="@string/account_profile_section_security" />
+                <LinearLayout
+                    style="@style/Widget.Pm.AccountProfile.SectionHeader"
+                    android:accessibilityHeading="true">
+                    <View
+                        style="@style/Widget.Pm.AccountProfile.SectionBar"
+                        android:background="@drawable/bg_section_bar_emerald" />
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.SectionHeaderTitle"
+                        android:text="@string/account_profile_section_security" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/accountProfileEmailRow"
@@ -253,10 +313,16 @@
                         android:src="@drawable/ic_chevron_right_24" />
                 </LinearLayout>
 
-                <TextView
-                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
-                    android:accessibilityHeading="true"
-                    android:text="@string/account_profile_section_account" />
+                <LinearLayout
+                    style="@style/Widget.Pm.AccountProfile.SectionHeader"
+                    android:accessibilityHeading="true">
+                    <View
+                        style="@style/Widget.Pm.AccountProfile.SectionBar"
+                        android:background="@drawable/bg_search_section_bar_violet" />
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.SectionHeaderTitle"
+                        android:text="@string/account_profile_section_account" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/accountProfileIdRow"

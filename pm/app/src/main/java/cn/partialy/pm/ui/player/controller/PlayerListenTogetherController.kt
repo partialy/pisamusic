@@ -138,7 +138,7 @@ internal class PlayerListenTogetherController(
         listenTogetherSheetBinding = sheetBinding
 
         val session = AccountSessionStore.read(activity)
-        val username = session.user.username.ifBlank { activity.getString(R.string.listen_together_default_me) }
+        val username = session.user.displayName.ifBlank { activity.getString(R.string.listen_together_default_me) }
         sheetBinding.listenTogetherRoomNameLayout.placeholderText = activity.getString(
             R.string.listen_together_default_room_name,
             username,

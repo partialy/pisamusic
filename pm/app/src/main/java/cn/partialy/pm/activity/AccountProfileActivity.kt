@@ -1,6 +1,7 @@
 package cn.partialy.pm.activity
 
-import android.app.DatePickerDialog
+import cn.partialy.pm.model.AccountUsernamePolicy
+import cn.partialy.pm.ui.dialog.PmDatePickerBottomSheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.isVisible
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
@@ -154,7 +156,8 @@ class AccountProfileActivity : BaseActivity() {
         views.back.setOnClickListener { leaveProfile() }
         views.avatar.setOnClickListener { showAvatarOptionsSheet() }
         views.avatarAction.setOnClickListener { showAvatarOptionsSheet() }
-        views.usernameRow.setOnClickListener { showEditUsernameDialog() }
+        views.usernameRow.setOnClickListener { showEditNicknameDialog() }
+        views.loginNameRow.setOnClickListener { showEditLoginUsernameDialog() }
         views.emailRow.setOnClickListener { showEditContactDialog(false) }
         views.phoneRow.setOnClickListener { showEditContactDialog(true) }
         views.genderRow.setOnClickListener { showGenderPicker() }
@@ -165,7 +168,7 @@ class AccountProfileActivity : BaseActivity() {
         views.save.setOnClickListener { saveProfile() }
         views.logout.setOnClickListener { confirmLogout() }
         refreshedView?.binding?.apply {
-            profileHeroNameRow.setOnClickListener { showEditUsernameDialog() }
+            profileHeroNameRow.setOnClickListener { showEditNicknameDialog() }
             profileDiscard.setOnClickListener {
                 draft = savedProfile
                 renderDraft()
@@ -250,7 +253,7 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun formatCount(value: Int, @StringRes unit: Int): String {
         val count = String.format(Locale.US, "%,d", value)
-        return if (refreshedView == null) "$count ${getString(unit)}" else count
+        return "$count ${getString(unit)}"
     }
 
     private fun formatDate(timestamp: Long): String {
@@ -345,12 +348,16 @@ class AccountProfileActivity : BaseActivity() {
         }
     }
 
-    private fun showEditUsernameDialog() {
+    private fun showEditNicknameDialog() {
         if (profileUpdateInProgress) return
         PmSlotDialog.Builder(this)
             .setContentLayout(R.layout.dialog_account_profile_edit_username) { view, _ ->
+                view.findViewById<TextView>(R.id.dialogTitle).setText(R.string.account_profile_edit_username_title)
+                view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.usernameInputLayout).hint =
+                    getString(R.string.account_profile_edit_username_hint)
+                view.findViewById<TextView>(R.id.usernameHelperText).isVisible = false
                 val input = view.findViewById<TextInputEditText>(R.id.usernameInput)
-                val initial = draft.username
+                val initial = draft.nickname
                 input.setText(initial)
                 input.setSelection(initial.length)
                 input.requestFocus()
@@ -367,7 +374,54 @@ class AccountProfileActivity : BaseActivity() {
                     PmMessage.warning(this@AccountProfileActivity, getString(R.string.account_profile_username_required))
                     return@setConfirmButton
                 }
-                draft = draft.copy(username = newName)
+                draft = draft.copy(nickname = newName)
+                renderDraft()
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun showEditLoginUsernameDialog() {
+        if (profileUpdateInProgress) return
+        val remaining = AccountSessionStore.read(this).user.usernameChangesRemainingToday.coerceIn(0, 5)
+        PmSlotDialog.Builder(this)
+            .setContentLayout(R.layout.dialog_account_profile_edit_username) { view, _ ->
+                view.findViewById<TextView>(R.id.dialogTitle).setText(R.string.account_profile_edit_login_username_title)
+                view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.usernameInputLayout).hint =
+                    getString(R.string.account_profile_edit_login_username_hint)
+                view.findViewById<TextView>(R.id.usernameHelperText).apply {
+                    isVisible = true
+                    text = buildString {
+                        append(getString(R.string.account_profile_login_username_rules))
+                        append('\n')
+                        append(getString(R.string.account_profile_login_username_remaining, remaining, 5))
+                    }
+                }
+                val input = view.findViewById<TextInputEditText>(R.id.usernameInput)
+                val initial = draft.username
+                input.setText(initial)
+                input.setSelection(initial.length)
+                input.requestFocus()
+            }
+            .setCancelButton(getString(R.string.account_profile_edit_cancel))
+            .setConfirmButton(
+                text = getString(R.string.account_profile_edit_confirm),
+                dismissOnConfirm = false,
+            ) { dialog ->
+                val input = dialog.findViewById<TextInputEditText>(R.id.usernameInput)
+                    ?: return@setConfirmButton
+                val newLoginName = input.text?.toString()?.trim().orEmpty()
+                if (newLoginName.isBlank()) {
+                    PmMessage.warning(this@AccountProfileActivity, getString(R.string.account_profile_login_username_required))
+                    return@setConfirmButton
+                }
+                if (newLoginName != draft.username) {
+                    AccountUsernamePolicy.validateLoginUsername(newLoginName)?.let { msg ->
+                        PmMessage.warning(this@AccountProfileActivity, msg)
+                        return@setConfirmButton
+                    }
+                }
+                draft = draft.copy(username = newLoginName)
                 renderDraft()
                 dialog.dismiss()
             }
@@ -465,24 +519,32 @@ class AccountProfileActivity : BaseActivity() {
     }
 
     private fun saveProfile() {
-        val username = draft.username.takeIf { it != savedProfile.username }
-        if (username?.isBlank() == true) {
+        val nickname = draft.nickname.trim().takeIf { it != savedProfile.nickname }
+        if (nickname?.isBlank() == true) {
             PmMessage.warning(this@AccountProfileActivity, getString(R.string.account_profile_username_required))
             return
         }
+        val username = draft.username.trim().takeIf { it != savedProfile.username }
+        if (username != null) {
+            AccountUsernamePolicy.validateLoginUsername(username)?.let { msg ->
+                PmMessage.warning(this@AccountProfileActivity, msg)
+                return
+            }
+        }
         val fields = draft.changesFrom(savedProfile)
-        if (username == null && fields.isEmpty()) return
+        if (nickname == null && username == null && fields.isEmpty()) return
         refreshedView?.binding?.profileBioInput?.let { input ->
             if (input.hasFocus()) {
                 WindowCompat.getInsetsController(window, input).hide(WindowInsetsCompat.Type.ime())
                 input.clearFocus()
             }
         }
-        commitProfile(username = username, profileFields = fields)
+        commitProfile(username = username, nickname = nickname, profileFields = fields)
     }
 
     private fun renderDraft() {
-        views.username.text = draft.username
+        views.username.text = draft.nickname
+        views.loginName.text = draft.username
         views.gender.setText(genderOptions[draft.gender] ?: R.string.account_profile_not_specified)
         views.birthday.text = draft.birthday ?: getString(R.string.account_profile_not_specified)
         views.classicBio?.profileEditValue?.text =
@@ -493,9 +555,10 @@ class AccountProfileActivity : BaseActivity() {
             val input = refreshed.binding.profileBioInput
             val bio = draft.bio.orEmpty()
             if (input.text?.toString() != bio) input.setText(bio)
-            refreshed.renderName(draft.username)
+            refreshed.renderName(draft.nickname.ifBlank { draft.username })
             refreshed.renderDraft(
-                usernameChanged = draft.username != savedProfile.username,
+                nicknameChanged = draft.nickname != savedProfile.nickname,
+                loginNameChanged = draft.username != savedProfile.username,
                 genderChanged = draft.gender != savedProfile.gender,
                 birthdayChanged = draft.birthday != savedProfile.birthday,
                 bioChanged = draft.normalizedBio != savedProfile.normalizedBio,
@@ -561,23 +624,29 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun showBirthdayPicker() {
         if (profileUpdateInProgress) return
-        val today = LocalDate.now(ZoneOffset.UTC)
-        val date = draft.birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: today.minusYears(20)
-        val dialog = DatePickerDialog(this, { _, year, month, day ->
-            draft = draft.copy(birthday = LocalDate.of(year, month + 1, day).toString())
-            renderDraft()
-        }, date.year, date.monthValue - 1, date.dayOfMonth)
-        dialog.datePicker.maxDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        dialog.setButton(DatePickerDialog.BUTTON_NEUTRAL, getString(R.string.account_profile_clear_birthday)) { _, _ ->
-            draft = draft.copy(birthday = null)
-            renderDraft()
-        }
-        dialog.show()
+        val currentBirthday = draft.birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        PmDatePickerBottomSheet.show(
+            context = this,
+            title = getString(R.string.account_profile_label_birthday),
+            initialDate = currentBirthday,
+            minDate = LocalDate.of(1900, 1, 1),
+            maxDate = LocalDate.now(),
+            defaultDate = LocalDate.of(2000, 1, 1),
+            showClearButton = currentBirthday != null,
+            onClear = {
+                draft = draft.copy(birthday = null)
+                renderDraft()
+            },
+            onConfirm = { chosen ->
+                draft = draft.copy(birthday = chosen.toString())
+                renderDraft()
+            },
+        )
     }
 
     private fun commitProfile(
         username: String? = null,
+        nickname: String? = null,
         email: String? = null,
         phone: String? = null,
         code: String? = null,
@@ -599,6 +668,7 @@ class AccountProfileActivity : BaseActivity() {
                     configManager.updateAccountProfile(
                         token = session.token,
                         username = username,
+                        nickname = nickname,
                         email = email,
                         phone = phone,
                         code = code,
@@ -631,7 +701,9 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun leaveProfile() {
         if (profileUpdateInProgress) return
-        if (refreshedView == null || (draft.username == savedProfile.username && draft.changesFrom(savedProfile).isEmpty())) {
+        if (refreshedView == null ||
+            (draft.nickname == savedProfile.nickname && draft.username == savedProfile.username && draft.changesFrom(savedProfile).isEmpty())
+        ) {
             finish()
             return
         }

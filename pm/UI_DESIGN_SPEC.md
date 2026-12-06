@@ -286,6 +286,7 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 | 评论区 | `评论区/comment-refactor.html` | 范式一中途吸顶标杆：磨砂+`16dp`羽化、滚动迷你歌曲栏、排序栏无缝融合并延续羽化、`//@` 过滤 |
 | 播放页 & 调参页 | `播放页/planet-progress-canvas.html`、`planet-progress-settings.html` | Canvas 星球粒子进度条、向右淡 U 型冲击波、相位累加器帧率控制 |
 | 定时关闭 BottomSheet | `播放页/sleep-timer-sheet.html` | 4 档触感胶囊 + 原位切换 4 档快捷配置、双步进器、三态实时倒计时卡 |
+| 我的资料 & 三列日期滚轮 Sheet | `我的资料/account-profile-redesign.html` | 3 列 64dp 语义渐变统计卡（无水印）、`3.5×14dp` 多彩分组竖线、以及复用 `PmBottomSheet` 24dp 顶圆角容器的 `PmDatePickerBottomSheet`（年/月/日三列 `NumberPicker` 联动，默认定位 `2000-01-01`，越界平滑夹紧、支持清除） |
 
 ---
 

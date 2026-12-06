@@ -235,7 +235,7 @@ class ShareDetailActivity : BaseActivity() {
             source = share.source,
             songCount = share.rawNumber("song_count").takeIf { it > 0 }?.toInt() ?: 0,
             info3Label = getString(R.string.share_detail_sharer),
-            info3 = share.sharer.username,
+            info3 = share.sharer.displayName,
             secondaryAction = PlaylistSecondaryAction.Favorite,
         )
     }

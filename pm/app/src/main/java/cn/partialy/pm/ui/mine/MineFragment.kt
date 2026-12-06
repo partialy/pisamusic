@@ -241,7 +241,7 @@ class MineFragment : Fragment(), MinePageHost {
     override fun refreshAccountHeader() {
         val b = _binding ?: return
         val session = AccountSessionStore.read(requireContext())
-        val username = session.user.username.ifBlank { getString(R.string.account_default_user) }
+        val username = session.user.displayName.ifBlank { getString(R.string.account_default_user) }
         if (session.loggedIn) {
             b.nicknameTextView.text = username
             b.subtitleTextView.text = session.user.email.ifBlank { getString(R.string.account_logged_in_sync_hint) }

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_profile_label_login_username">登录名</string>
+    <string name="account_profile_edit_login_username_title">修改登录名</string>
+    <string name="account_profile_edit_login_username_hint">请输入新登录名</string>
+    <string name="account_profile_login_username_rules">2-32 位中文、字母、数字、下划线或短横线；禁止包含 @ 与纯 11 位数字</string>
+    <string name="account_profile_login_username_remaining">今日还可修改 %1$d/%2$d 次</string>
+    <string name="account_profile_login_username_required">请输入登录名</string>
     <string name="account_profile_label_gender">性别</string>
     <string name="account_profile_label_birthday">生日</string>
     <string name="account_profile_label_bio">个性签名</string>
