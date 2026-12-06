@@ -34,7 +34,7 @@ import cn.partialy.pm.model.AccountPasswordResetRequest
 import cn.partialy.pm.model.AccountPasswordResetResponse
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
 import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
-import cn.partialy.pm.model.AccountProfileUpdateRequest
+import okhttp3.RequestBody
 import cn.partialy.pm.model.AccountRegisterRequest
 import cn.partialy.pm.model.DeviceReportRequest
 import cn.partialy.pm.model.DeviceReportResponse
@@ -302,7 +302,7 @@ interface SystemApiService {
     @PATCH("api/auth/profile")
     suspend fun updateAccountProfile(
         @Header("Authorization") authorization: String,
-        @Body body: AccountProfileUpdateRequest,
+        @Body body: RequestBody,
     ): AccountAuthResponse
 
     @GET("api/sync/changes")

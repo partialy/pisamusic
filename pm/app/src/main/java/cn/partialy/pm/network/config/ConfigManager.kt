@@ -22,7 +22,9 @@ import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
 import cn.partialy.pm.model.AccountPasswordLoginRequest
 import cn.partialy.pm.model.AccountPasswordResetRequest
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
-import cn.partialy.pm.model.AccountProfileUpdateRequest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import cn.partialy.pm.network.auth.formatAccountBanMessage
 import cn.partialy.pm.model.AccountRegisterRequest
 import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.model.AgreementInfo
@@ -258,10 +260,16 @@ class ConfigManager @Inject constructor(
             ?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() }
         val apiCode = parsed?.optInt("code", httpStatus) ?: httpStatus
         val apiMessage = parsed?.optString("msg").orEmpty()
-        val message = apiMessage.ifBlank {
+        val details = parsed?.optJSONObject("data")
+        val banned = httpStatus == 403 && details?.optString("reason") == "ACCOUNT_BANNED"
+        val restrictionMessage = if (banned && appContext != null) {
+            formatAccountBanMessage(appContext, details?.optLong("banExpiresAt")?.takeIf { it > 0 })
+        } else null
+        val message = restrictionMessage ?: apiMessage.ifBlank {
             message().takeIf { it.isNotBlank() } ?: fallbackMessage
         }
-        return ApiException(apiCode, message, httpStatus, parsed?.optString("errorKey").orEmpty(), parsed?.optInt("retryAfterSeconds") ?: 0)
+        val errorKey = if (banned) "ACCOUNT_BANNED" else parsed?.optString("errorKey").orEmpty()
+        return ApiException(apiCode, message, httpStatus, errorKey, parsed?.optInt("retryAfterSeconds") ?: 0)
     }
 
     suspend fun refreshServiceDiscovery(): ServiceDiscoverySnapshot = serviceDiscoveryManager.refresh()
@@ -731,7 +739,8 @@ class ConfigManager @Inject constructor(
         val refreshed = try {
             refreshAccountToken(current.token)
         } catch (error: Throwable) {
-            if (clearOnAuthExpired && error is ApiException && (error.code == 401 || error.httpStatus == 401)) {
+            if (error is ApiException && (error.errorKey == "ACCOUNT_BANNED" ||
+                    (clearOnAuthExpired && (error.code == 401 || error.httpStatus == 401)))) {
                 synchronized(AccountSessionStore.libraryBoundary) {
                     val latest = AccountSessionStore.read(context)
                     if (latest.token == current.token) {
@@ -854,18 +863,22 @@ class ConfigManager @Inject constructor(
         avatarKey: String?,
         phone: String? = null,
         avatarSessionId: String? = null,
+        profileFields: Map<String, String?> = emptyMap(),
     ): AccountAuthResult {
         val response = systemCall("资料更新失败") {
             systemApiService.updateAccountProfile(
                 authorization = "Bearer $token",
-                body = AccountProfileUpdateRequest(
-                    username = username,
-                    email = email,
-                    code = code,
-                    avatarKey = avatarKey,
-                    phone = phone,
-                    avatarSessionId = avatarSessionId,
-                ),
+                body = JSONObject().apply {
+                    put("username", username)
+                    put("email", email)
+                    put("code", code)
+                    put("avatarKey", avatarKey)
+                    put("phone", phone)
+                    put("avatarSessionId", avatarSessionId)
+                    for (key in listOf("gender", "birthday", "bio")) {
+                        if (profileFields.containsKey(key)) put(key, profileFields[key] ?: JSONObject.NULL)
+                    }
+                }.toString().toRequestBody("application/json; charset=utf-8".toMediaType()),
             )
         }
         if (!response.success || response.code != 0) {

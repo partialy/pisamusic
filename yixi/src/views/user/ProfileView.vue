@@ -32,6 +32,18 @@
           <span>账号邮箱</span>
           <strong>{{ userInfo.email }}</strong>
         </div>
+        <div class="info-item">
+          <span>性别</span>
+          <strong>{{ genderText }}</strong>
+        </div>
+        <div class="info-item">
+          <span>生日</span>
+          <strong>{{ userInfo.birthday || "未填写" }}</strong>
+        </div>
+        <div class="info-item">
+          <span>个性签名</span>
+          <strong class="profile-bio">{{ userInfo.bio || "未填写" }}</strong>
+        </div>
         <div v-if="accountVipActive" class="info-item vip-expiry-item">
           <span>特权到期时间</span>
           <strong>{{ vipExpiresAtText }}</strong>
@@ -55,7 +67,7 @@ import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
-import { isSystemVipActive } from "@/types/account";
+import { accountGenderOptions, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "UserProfileView" });
@@ -70,6 +82,7 @@ const { openAccountLogin: openLogin } = useAccountLoginDialog();
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
+const genderText = computed(() => accountGenderOptions.find(item => item.value === userInfo.value.gender)?.label ?? "未填写");
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const vipExpiresAtText = computed(() => formatTime(userInfo.value.vipExpiresAt ?? 0));
 
@@ -193,6 +206,10 @@ function formatTime(value: number) {
     font-size: 14px;
     word-break: break-all;
   }
+}
+
+.profile-bio {
+  white-space: pre-wrap;
 }
 
 .vip-expiry-item {

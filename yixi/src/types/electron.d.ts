@@ -282,6 +282,7 @@ type StartupServiceState = {
   localMode: boolean;
   reason: string;
   deviceId: string;
+  accountBanMessage?: string;
 };
 
 type UpdaterStatus =
@@ -444,12 +445,7 @@ type AccountAvatarUploadResult = {
   session: AccountSession;
 };
 
-type AccountProfileUpdatePayload = {
-  username?: string;
-  email?: string;
-  code?: string;
-  avatarKey?: string;
-};
+type AccountProfileUpdatePayload = import("./account").AccountProfileUpdatePayload;
 
 type AccountPasswordChangePayload = {
   currentPassword: string;
@@ -881,7 +877,7 @@ type ElectronIpcApi = {
   getBootstrapConfig: () => Promise<BootstrapConfig>;
   getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
-  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }>;
+  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
   onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;

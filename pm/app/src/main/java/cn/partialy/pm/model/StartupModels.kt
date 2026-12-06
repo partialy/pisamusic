@@ -30,6 +30,12 @@ data class StartupAgreementPayload(
 data class StartupAccountPayload(
     val status: String = "none",
     val session: AccountAuthResult? = null,
+    val restriction: AccountRestriction? = null,
+)
+
+data class AccountRestriction(
+    val reason: String,
+    val banExpiresAt: Long? = null,
 )
 
 data class AndroidStartupData(

@@ -201,7 +201,7 @@ export function setupSystemIpc() {
   );
   ipcMain.handle(
     "account:update-profile",
-    (_event, payload: { username?: string; email?: string; code?: string; avatarKey?: string }) =>
+    (_event, payload: Parameters<typeof updateAccountProfile>[0]) =>
       updateAccountProfile(payload).then(() => publicAccountSession())
   );
   ipcMain.handle("account:change-password", (_event, payload: { currentPassword: string; newPassword: string }) =>

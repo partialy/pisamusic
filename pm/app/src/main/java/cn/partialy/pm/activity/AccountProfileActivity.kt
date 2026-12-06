@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.appcompat.app.AlertDialog
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityAccountProfileBinding
@@ -47,6 +49,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
@@ -67,6 +72,20 @@ class AccountProfileActivity : BaseActivity() {
     private lateinit var binding: ActivityAccountProfileBinding
     private val avatarHttpClient = OkHttpClient()
     private var avatarUpdateJob: Job? = null
+    private var draftGender: String? = null
+    private var draftBirthday: String? = null
+    private var draftBio: String? = null
+    private var genderEdited = false
+    private var birthdayEdited = false
+    private var bioEdited = false
+    private val genderOptions = linkedMapOf(
+        null to R.string.account_profile_not_specified,
+        "male" to R.string.account_profile_gender_male,
+        "female" to R.string.account_profile_gender_female,
+        "non_binary" to R.string.account_profile_gender_non_binary,
+        "other" to R.string.account_profile_gender_other,
+        "prefer_not_to_say" to R.string.account_profile_gender_private,
+    )
 
     private val pickAvatarLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -111,6 +130,12 @@ class AccountProfileActivity : BaseActivity() {
         binding.accountProfileUsernameRow.setOnClickListener { showEditUsernameDialog() }
         binding.accountProfileEmailRow.setOnClickListener { showEditContactDialog(false) }
         binding.accountProfilePhoneRow.setOnClickListener { showEditContactDialog(true) }
+        binding.accountProfileGender.profileEditLabel.setText(R.string.account_profile_label_gender)
+        binding.accountProfileBirthday.profileEditLabel.setText(R.string.account_profile_label_birthday)
+        binding.accountProfileBio.profileEditLabel.setText(R.string.account_profile_label_bio)
+        binding.accountProfileGender.root.setOnClickListener { showGenderPicker() }
+        binding.accountProfileBirthday.root.setOnClickListener { showBirthdayPicker() }
+        binding.accountProfileBio.root.setOnClickListener { showBioEditor() }
         binding.accountProfileIdRow.setOnClickListener { copyUserIdToClipboard() }
         binding.accountProfileSaveButton.setOnClickListener { saveProfile() }
         binding.accountProfileLogoutButton.setOnClickListener { confirmLogout() }
@@ -131,9 +156,18 @@ class AccountProfileActivity : BaseActivity() {
         return session
     }
 
-    private fun renderProfile() {
+    private fun renderProfile(resetDetails: Boolean = true) {
         val session = currentSessionOrFinish() ?: return
         val user = session.user
+        if (resetDetails) {
+            genderEdited = false
+            birthdayEdited = false
+            bioEdited = false
+        }
+        if (!genderEdited) draftGender = user.gender
+        if (!birthdayEdited) draftBirthday = user.birthday
+        if (!bioEdited) draftBio = user.bio
+        renderProfileDetails()
         binding.accountProfileUsernameValue.text = user.username
         binding.accountProfileEmailValue.text = AccountContactFormatter.mask(user.email)
         binding.accountProfilePhoneValue.text = AccountContactFormatter.mask(user.phone)
@@ -412,8 +446,78 @@ class AccountProfileActivity : BaseActivity() {
         commitProfile(username = username, email = null, phone = null, code = null)
     }
 
+    private fun renderProfileDetails() {
+        binding.accountProfileGender.profileEditValue.setText(
+            genderOptions[draftGender] ?: R.string.account_profile_not_specified,
+        )
+        binding.accountProfileBirthday.profileEditValue.text =
+            draftBirthday ?: getString(R.string.account_profile_not_specified)
+        binding.accountProfileBio.profileEditValue.text =
+            draftBio ?: getString(R.string.account_profile_not_specified)
+    }
+
+    private fun showBioEditor() {
+        if (!binding.accountProfileSaveButton.isEnabled) return
+        PmSlotDialog.Builder(this)
+            .setContentLayout(R.layout.dialog_account_profile_edit_bio) { view, _ ->
+                val input = view.findViewById<TextInputEditText>(R.id.bioInput)
+                input.setText(draftBio.orEmpty())
+                input.setSelection(input.length())
+            }
+            .setCancelButton()
+            .setConfirmButton { dialog ->
+                val input = dialog.findViewById<TextInputEditText>(R.id.bioInput)
+                draftBio = input.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                bioEdited = true
+                renderProfileDetails()
+            }
+            .show()
+    }
+
+    private fun showGenderPicker() {
+        if (!binding.accountProfileSaveButton.isEnabled) return
+        val options = genderOptions.keys.toList()
+        val items = genderOptions.values.map { getString(it) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.account_profile_label_gender)
+            .setSingleChoiceItems(items, options.indexOf(draftGender)) { dialog, index ->
+                draftGender = options[index]
+                genderEdited = true
+                renderProfileDetails()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showBirthdayPicker() {
+        if (!binding.accountProfileSaveButton.isEnabled) return
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val date = draftBirthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: today.minusYears(20)
+        val dialog = DatePickerDialog(this, { _, year, month, day ->
+            draftBirthday = LocalDate.of(year, month + 1, day).toString()
+            birthdayEdited = true
+            renderProfileDetails()
+        }, date.year, date.monthValue - 1, date.dayOfMonth)
+        dialog.datePicker.maxDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        dialog.setButton(DatePickerDialog.BUTTON_NEUTRAL, getString(R.string.account_profile_clear_birthday)) { _, _ ->
+            draftBirthday = null
+            birthdayEdited = true
+            renderProfileDetails()
+        }
+        dialog.show()
+    }
+
     private fun commitProfile(username: String, email: String?, phone: String?, code: String?) {
+        if (!binding.accountProfileSaveButton.isEnabled || avatarUpdateJob?.isActive == true) return
         val session = currentSessionOrFinish() ?: return
+        val generation = AccountSessionStore.libraryGeneration
+        val profileFields = buildMap {
+            if (genderEdited && draftGender != session.user.gender) put("gender", draftGender)
+            if (birthdayEdited && draftBirthday != session.user.birthday) put("birthday", draftBirthday)
+            if (bioEdited && draftBio != session.user.bio) put("bio", draftBio)
+        }
         binding.accountProfileSaveButton.isEnabled = false
         lifecycleScope.launch {
             runCatching {
@@ -425,10 +529,14 @@ class AccountProfileActivity : BaseActivity() {
                         phone = phone,
                         code = code,
                         avatarKey = null,
+                        profileFields = profileFields,
                     )
                 }
             }.onSuccess { result ->
-                AccountSessionStore.save(this@AccountProfileActivity, result)
+                synchronized(AccountSessionStore.libraryBoundary) {
+                    if (AccountSessionStore.libraryGeneration != generation || result.user.id != session.user.id) return@onSuccess
+                    AccountSessionStore.save(this@AccountProfileActivity, result)
+                }
                 renderProfile()
                 PmMessage.success(this@AccountProfileActivity, getString(R.string.account_profile_save_success))
             }.onFailure {
@@ -481,7 +589,7 @@ class AccountProfileActivity : BaseActivity() {
                         if (AccountSessionStore.libraryGeneration != accountGeneration || result.user.id != session.user.id) return@launch
                         AccountSessionStore.save(this@AccountProfileActivity, result)
                     }
-                    renderProfile()
+                    renderProfile(resetDetails = false)
                     null
                 }
             } catch (cancelled: CancellationException) {
@@ -518,7 +626,7 @@ class AccountProfileActivity : BaseActivity() {
                 }
                 AccountSessionStore.save(this@AccountProfileActivity, result)
             }.onSuccess {
-                renderProfile()
+                renderProfile(resetDetails = false)
                 PmMessage.success(this@AccountProfileActivity, getString(R.string.account_profile_avatar_restored))
             }.onFailure {
                 PmMessage.error(this@AccountProfileActivity, it.message ?: getString(R.string.account_profile_avatar_restore_failed))

@@ -62,15 +62,6 @@ data class AccountPasswordResetResult(
     val updated: Boolean,
 )
 
-data class AccountProfileUpdateRequest(
-    val username: String? = null,
-    val email: String? = null,
-    val code: String? = null,
-    val avatarKey: String? = null,
-    val phone: String? = null,
-    val avatarSessionId: String? = null,
-)
-
 data class AccountAuthResponse(
     val msg: String,
     val code: Int,
@@ -138,4 +129,7 @@ data class AccountUser(
     val vip: Boolean = false,
     val vipExpiresAt: Long? = null,
     val vipLevel: Int = 1,
+    val gender: String? = null,
+    val birthday: String? = null,
+    val bio: String? = null,
 )

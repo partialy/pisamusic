@@ -500,6 +500,8 @@
 
 ## 账号范围、公开身份与导入接入
 
+- `ProfileView.vue` 和 `EditProfileView.vue` 展示并编辑本人的性别、生日和个性签名，经现有账号 IPC 保存，清空传 `null`。封禁响应按到期时间区分临时和永久状态，启动聚合发现封禁时清除会话并提示；H5 身份维持脱敏字段白名单。见[账号契约](../agents/CROSS_MODULE.md#账号权益与同步)。
+
 - `electron/account/accountIdentity.ts` 的 identityRevision 在 main 会话保存/清除时递增；账号异步登录/刷新/资料提交校验请求世代，过期响应不能覆盖新账号。JWT 仅保留于 main raw AccountSession，`account:*` IPC 返回 PublicAccountSession（公开用户/过期时间/identityRevision）；renderer 不再持有 token，一起听按公开世代重连。
 - `settings:get/set/delete` 在 `ipc/publicSettingsPolicy.ts` 拒绝 account/sync/auth/credential/token/secret/main/private、设备身份、Cookie 和发现私有前缀（含账号分区）。普通 app-theme/local-setting/audioState 等设置继续使用原 API。新增 main 私有设置须纳入保留命名空间，禁止通用设置伪造会话或游标。
 - `sync-state:<accountId>` 独立保存 seed/cursor/error/time；启动、切号和退出不搬移/删除其他账号 pending。seed 仅枚举捕获账号，保留已有 pending 删除/更新；空账号不联网。完整 protocol2 快照结束后才对账，pending/删除/快照均使用同一 LOCAL 逻辑 key；ACK 只删该账号本次 opId，push.version 不推进 pull，skipped 强制权威快照。

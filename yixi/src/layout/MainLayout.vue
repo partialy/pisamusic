@@ -259,6 +259,7 @@ function hotRefreshStartupFromHome() {
     try {
       const res = await electronAPI.refreshDesktopStartup?.();
       if (!res?.refreshed) return;
+      if (res.accountBanMessage) window.$message.error(res.accountBanMessage);
       await Promise.allSettled([
         sidebarMenuStore.load(false),
       ]);

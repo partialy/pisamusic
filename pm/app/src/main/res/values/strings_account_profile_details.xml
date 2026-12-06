@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_profile_label_gender">性别</string>
+    <string name="account_profile_label_birthday">生日</string>
+    <string name="account_profile_label_bio">个性签名</string>
+    <string name="account_profile_bio_hint">输入签名，留空可清除</string>
+    <string name="account_profile_not_specified">未填写</string>
+    <string name="account_profile_gender_male">男</string>
+    <string name="account_profile_gender_female">女</string>
+    <string name="account_profile_gender_non_binary">非二元</string>
+    <string name="account_profile_gender_other">其他</string>
+    <string name="account_profile_gender_private">不愿透露</string>
+    <string name="account_profile_clear_birthday">清除生日</string>
+    <string name="account_banned_permanent">该账号已被永久封禁</string>
+    <string name="account_banned_until">该账号已被封禁，解封时间：%1$s</string>
+</resources>

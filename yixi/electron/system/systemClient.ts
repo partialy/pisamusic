@@ -97,7 +97,7 @@ let startupServiceState: StartupServiceState = {
 let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
-let startupRefreshInFlight: Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }> | null = null;
+let startupRefreshInFlight: ReturnType<typeof refreshDesktopStartupFromUi> | null = null;
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
 let aboutInfoInFlight: Promise<AboutInfo> | null = null;
@@ -206,6 +206,7 @@ export async function refreshDesktopStartupFromUi(): Promise<{
   refreshed: boolean;
   skipped?: boolean;
   blocked?: boolean;
+  accountBanMessage?: string;
 }> {
   if (startupServiceState.localMode) {
     return { refreshed: false, skipped: true };
@@ -214,7 +215,7 @@ export async function refreshDesktopStartupFromUi(): Promise<{
   startupRefreshInFlight = (async () => {
     try {
       await executeDesktopStartup();
-      return { refreshed: true };
+      return { refreshed: true, accountBanMessage: startupServiceState.accountBanMessage };
     } catch (error) {
       if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
         onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
@@ -337,11 +338,15 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   persistBootstrapCache(nextBootstrap);
   deviceMessageToken = result.device.messageToken;
 
+  let accountBanMessage: string | undefined;
   if (revision === identityRevision() && attempt === currentAuthAttempt()) {
     if (result.account.status === "refreshed" && result.account.session) {
       skipNextIdentityPermissionRevision = identityRevision() + 1;
       saveAccountSession(result.account.session, { kind: "token-refresh" });
     } else if (result.account.status === "expired" && session.loggedIn) {
+      if (result.account.restriction?.reason === "ACCOUNT_BANNED") {
+        accountBanMessage = formatAccountBanMessage(result.account.restriction.banExpiresAt);
+      }
       skipNextIdentityPermissionRevision = identityRevision() + 1;
       clearAccountSession();
     }
@@ -366,6 +371,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     localMode: false,
     reason: "",
     deviceId: result.device.id,
+    accountBanMessage,
   };
   notifyRuntimeConfigChanged();
 
@@ -936,7 +942,7 @@ export async function sendProfileEmailCode(payload: { email: string }) {
   return unwrapVerificationSend(response);
 }
 
-export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string; avatarSessionId?: string }) {
+export async function updateAccountProfile(payload: import("../../src/types/account").AccountProfileUpdatePayload & { avatarSessionId?: string }) {
   const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
@@ -1364,6 +1370,7 @@ async function requestSystemResponse<T>(
     body = JSON.stringify(options.body);
   }
 
+  const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
     logDebugRequest({
@@ -1371,7 +1378,7 @@ async function requestSystemResponse<T>(
       method,
       url: url.toString(),
       headers: requestHeaders,
-      body: options.body,
+      body: sensitiveAccountBody ? undefined : options.body,
     });
     const response = await fetch(url, {
       method,
@@ -1388,7 +1395,7 @@ async function requestSystemResponse<T>(
         method,
         requestUrl: url.toString(),
         requestPath: url.pathname,
-        requestParams: options.body ?? Object.fromEntries(url.searchParams.entries()),
+        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         httpStatus: response.status,
         businessCode: parsed.code,
         response: safeParseRaw(raw, parsed.body),
@@ -1403,7 +1410,7 @@ async function requestSystemResponse<T>(
         method,
         requestUrl: url.toString(),
         requestPath: url.pathname,
-        requestParams: options.body ?? Object.fromEntries(url.searchParams.entries()),
+        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         response: null,
         errorMessage: toErrorMessage(error),
       });
@@ -1554,11 +1561,19 @@ function desktopLockedMessage(report: DesktopDeviceReportResult) {
   return `当前 PC 设备已被封禁，解封时间：${new Date(report.lockEndTime).toLocaleString()}`;
 }
 
+function formatAccountBanMessage(expiresAt: number | null): string {
+  return expiresAt === null ? "该账号已被永久封禁" : `该账号已被封禁，解封时间：${new Date(expiresAt).toLocaleString()}`;
+}
+
 export function unwrapResponse<T>(response: ApiResponse<T>): T {
   if (response.code === -233 && !response.success) {
     throw new SystemServiceBlockedError(response.msg || "当前服务暂不可用");
   }
   if (!response.success || response.code !== 0 || response.data === null) {
+    const details = response.data as { reason?: string; banExpiresAt?: number | null } | null;
+    if (response.code === 403 && details?.reason === "ACCOUNT_BANNED" && details.banExpiresAt !== undefined) {
+      throw new Error(formatAccountBanMessage(details.banExpiresAt));
+    }
     throw new Error(response.msg || "server request failed");
   }
   return response.data;

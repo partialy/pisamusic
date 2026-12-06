@@ -22,6 +22,17 @@
         <n-form-item label="昵称">
           <n-input v-model:value="form.username" maxlength="32" show-count placeholder="请输入昵称" />
         </n-form-item>
+        <n-form-item label="性别">
+          <n-select v-model:value="form.gender" :options="genderOptions" clearable placeholder="未填写" />
+        </n-form-item>
+        <n-form-item label="生日">
+          <n-date-picker v-model:formatted-value="form.birthday" type="date" value-format="yyyy-MM-dd"
+            :is-date-disabled="isFutureBirthday" clearable placeholder="未填写" class="birthday-picker" />
+        </n-form-item>
+        <n-form-item label="个性签名">
+          <n-input v-model:value="form.bio" type="textarea" maxlength="160" show-count
+            :autosize="{ minRows: 2, maxRows: 4 }" placeholder="未填写" />
+        </n-form-item>
         <n-form-item class="avatar-form-item" label="头像">
           <div class="avatar-editor">
             <n-avatar :src="avatarSrc" round :size="72" class="avatar-preview" />
@@ -54,10 +65,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { NAvatar, NButton, NForm, NFormItem, NInput } from "naive-ui";
+import { NAvatar, NButton, NDatePicker, NForm, NFormItem, NInput, NSelect } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useUserStore } from "@/store";
+import { accountGenderOptions, type AccountGender } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "EditUserProfileView" });
@@ -70,20 +82,43 @@ const saving = ref(false);
 const avatarSaving = ref(false);
 const form = reactive({
   username: "",
+  gender: null as AccountGender | null,
+  birthday: null as string | null,
+  bio: "",
 });
+const genderOptions = [...accountGenderOptions];
 
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
 
 watch(
-  () => userInfo.value.id,
-  () => resetForm(),
+  userInfo,
+  (user, previous) => {
+    if (!previous || user.id !== previous.id) {
+      resetForm();
+      return;
+    }
+    if (form.username === previous.username) form.username = user.username;
+    if (form.gender === (previous.gender ?? null)) form.gender = user.gender ?? null;
+    if (form.birthday === (previous.birthday ?? null)) form.birthday = user.birthday ?? null;
+    if (form.bio === (previous.bio ?? "")) form.bio = user.bio ?? "";
+  },
   { immediate: true },
 );
 
 function resetForm() {
   form.username = userInfo.value.username || "";
+  form.gender = userInfo.value.gender ?? null;
+  form.birthday = userInfo.value.birthday ?? null;
+  form.bio = userInfo.value.bio ?? "";
+}
+
+function isFutureBirthday(timestamp: number) {
+  const date = new Date(timestamp);
+  const dateAtUtcMidnight = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const todayAtUtcMidnight = Date.parse(new Date().toISOString().slice(0, 10));
+  return dateAtUtcMidnight > todayAtUtcMidnight;
 }
 
 async function saveProfile() {
@@ -144,6 +179,10 @@ async function restoreDefaultAvatar() {
 function buildPayload(username: string) {
   const payload: Parameters<typeof userStore.updateProfile>[0] = {};
   if (username !== userInfo.value.username) payload.username = username;
+  if (form.gender !== (userInfo.value.gender ?? null)) payload.gender = form.gender;
+  if (form.birthday !== (userInfo.value.birthday ?? null)) payload.birthday = form.birthday;
+  const bio = form.bio.trim() || null;
+  if (bio !== (userInfo.value.bio ?? null)) payload.bio = bio;
   return payload;
 }
 
@@ -164,6 +203,10 @@ function errorMessage(error: unknown, fallback: string) {
 </script>
 
 <style lang="scss" scoped>
+.birthday-picker {
+  width: 100%;
+}
+
 .edit-profile-page {
   min-height: 100%;
   padding: 28px;

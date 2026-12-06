@@ -395,6 +395,7 @@ async function bootstrapApp() {
     const startupServiceState = await electronAPI.getStartupServiceState?.();
     const isLocalMode = Boolean(startupServiceState?.localMode);
     directMessageOnline.value = !isLocalMode;
+    if (startupServiceState?.accountBanMessage) window.$message.error(startupServiceState.accountBanMessage);
     if (isLocalMode) {
       window.$notification.warning({
         title: "服务不可用",

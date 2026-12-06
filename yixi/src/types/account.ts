@@ -1,3 +1,23 @@
+export const accountGenderOptions = [
+  { value: "male", label: "男" },
+  { value: "female", label: "女" },
+  { value: "non_binary", label: "非二元" },
+  { value: "other", label: "其他" },
+  { value: "prefer_not_to_say", label: "不愿透露" },
+] as const;
+
+export type AccountGender = (typeof accountGenderOptions)[number]["value"];
+
+export type AccountProfileUpdatePayload = {
+  username?: string;
+  email?: string;
+  code?: string;
+  avatarKey?: string;
+  gender?: AccountGender | null;
+  birthday?: string | null;
+  bio?: string | null;
+};
+
 export type AccountUser = {
   id: string;
   username: string;
@@ -9,6 +29,9 @@ export type AccountUser = {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel?: number;
+  gender?: AccountGender | null;
+  birthday?: string | null;
+  bio?: string | null;
 };
 
 export type AccountAuthResult = {

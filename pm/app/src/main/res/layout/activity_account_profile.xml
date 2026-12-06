@@ -231,6 +231,27 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_account_profile_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="18dp">
+
+                <include
+                    android:id="@+id/accountProfileGender"
+                    layout="@layout/item_account_profile_edit_row" />
+
+                <include
+                    android:id="@+id/accountProfileBirthday"
+                    layout="@layout/item_account_profile_edit_row" />
+
+                <include
+                    android:id="@+id/accountProfileBio"
+                    layout="@layout/item_account_profile_edit_row" />
+            </LinearLayout>
+
             <!-- 卡片组 2：账号信息 -->
             <LinearLayout
                 android:layout_width="match_parent"

@@ -325,7 +325,7 @@ const accountIpc = {
     ipcRenderer.invoke("account:register", cloneIpcPayload(payload)),
   sendProfileEmailCode: (payload: { email: string }) =>
     ipcRenderer.invoke("account:profile-email-code", cloneIpcPayload(payload)),
-  updateAccountProfile: (payload: { username?: string; email?: string; code?: string; avatarKey?: string }) =>
+  updateAccountProfile: (payload: import("../src/types/account").AccountProfileUpdatePayload) =>
     ipcRenderer.invoke("account:update-profile", cloneIpcPayload(payload)),
   changeAccountPassword: (payload: { currentPassword: string; newPassword: string }) =>
     ipcRenderer.invoke("account:change-password", cloneIpcPayload(payload)),
