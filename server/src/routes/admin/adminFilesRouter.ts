@@ -16,6 +16,7 @@ const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "announcement-image",
   "app-share-icon",
   "sidebar-menu-icon",
+  "discover-image",
   "playlist-cover",
   "feedback-reply-image",
   "feedback-image",

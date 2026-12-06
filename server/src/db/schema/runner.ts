@@ -35,14 +35,17 @@ import { upgradeMysqlWebsiteAnalytics, upgradeSqliteWebsiteAnalytics } from "./w
 import { ensureInstallationSchema, markTransferIncomplete } from "../installationStore";
 import { createHash } from "node:crypto";
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28 } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29 } from "./mysql/tables";
 import { upgradeMysqlUserAccount, upgradeSqliteUserAccount } from "./userAccountMigration";
 import { upgradeMysqlUserProfileV29, upgradeSqliteUserProfileV29, userProfileV29SchemaVersion } from "./userAccountV29Migration";
+import { DISCOVER_NATIVE_SCHEMA_VERSION, upgradeMysqlDiscoverNative } from "./discoverNativeMigration";
+import { discoverNativeTableNames } from "./mysql/discoverNative";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = userProfileV29SchemaVersion;
+export const SCHEMA_VERSION = DISCOVER_NATIVE_SCHEMA_VERSION;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const schemaFingerprintV29 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V29, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV28 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V28, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV27 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V27, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const tablesV25 = MYSQL_TABLES_V27.filter(table => !fileMigrationTableNames.includes(table.name));
@@ -111,7 +114,7 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   for (const table of MYSQL_TABLES.filter(table => fileMigrationTableNames.includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
-  for (const table of MYSQL_TABLES.filter(table => table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
+  for (const table of MYSQL_TABLES.filter(table => table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || (discoverNativeTableNames as readonly string[]).includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
   await validatePlaylistCoverSchema(client);
@@ -297,7 +300,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       return;
     }
     if (transferTaskId) {
-      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27,28,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
+      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27,28,29,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
       if (tables.some(table=>table.name === "app_installation")) {
         const marker = await client.queryOne<{transfer_status:string;transfer_task_id:string|null}>("SELECT transfer_status,transfer_task_id FROM app_installation WHERE id=1");
         if (!marker || !["ready","incomplete"].includes(marker.transfer_status)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标安装标记无效");
@@ -426,12 +429,19 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       await upgradeMysqlUserAccount(client, schemaFingerprintV28, validateRecoveryTable, usersV28);
     }
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
-    if (row && ((Number(row.version) === 28 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+    if (row && ((Number(row.version) === 28 && row.status === "applied") || (Number(row.version) === userProfileV29SchemaVersion && row.status !== "applied"))) {
       if (Number(row.version) === 28 && row.fingerprint !== schemaFingerprintV28) {
         throw new DatabaseError("DB_SCHEMA_NOT_READY", "v28 Schema 指纹不匹配，禁止升级用户登录名与昵称分离");
       }
-      const users = MYSQL_TABLES.find(table => table.name === "users")!;
-      await upgradeMysqlUserProfileV29(client, schemaFingerprint, validateRecoveryTable, users);
+      const users = MYSQL_TABLES_V29.find(table => table.name === "users")!;
+      await upgradeMysqlUserProfileV29(client, schemaFingerprintV29, validateRecoveryTable, users);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 29 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+      if (Number(row.version) === 29 && row.fingerprint !== schemaFingerprintV29) {
+        throw new DatabaseError("DB_SCHEMA_NOT_READY", "v29 Schema 指纹不匹配，禁止升级发现页原生配置");
+      }
+      await upgradeMysqlDiscoverNative(client, schemaFingerprint, validateRecoveryTable);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

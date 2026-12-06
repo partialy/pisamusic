@@ -155,6 +155,12 @@
 - 公告协议版本由服务端管理，历史为 1，新建为 2。SQLite 与 MySQL 5.7 增量补齐公告协议及投放配置，保留公告 ID、图片引用和历史回执。
 - 公开 GET 和双端冷启动共用投放判断，按请求支持的公告协议上限、App 版本和平台过滤。管理端保存及升级规则见[公告 API](../apidoc/config/getAnnouncements.md)。
 
+## 发现页原生布局（Schema v30）
+
+- Schema v30 新增 `discover_native_config`（`id=1` 单行配置 JSON）与 `discover_image_uploads`（对象存储上传会话）两张表（SQLite `discoverNativeSchema.ts`、MySQL 5.7 `mysql/discoverNative.ts`、增量迁移 `discoverNativeMigration.ts`），同步纳入 `runner.ts` 与 `migrationEngine.ts` 复制/恢复校验。
+- 存储与业务边界：`db/discoverNativeStore.ts` → `services/discoverNativeService.ts` & `services/discoverImageService.ts` → `routes/adminDiscoverNative.ts`（`/api/admin/discover-layout*`）与 `routes/config.ts`（`GET /api/config/discover` 保留 `url`、`updatedAt`、`businessH5` 兼容旧端并追加 `nativeLayout`）。
+- 图片资产登记为 `file_records.usage_type='discover-image'`（七牛/R2 公开桶直传，前缀 `pisamusic/discover/{slot}/{uuid}.{ext}`，JPG/PNG/WebP 且 ≤10MB），受 `referenced_by` 删除保护；`PUT /api/admin/discover-layout` 保存后自动容错清理失去引用的旧图；`businessDomainReplaceService.ts` 的 `discover` 替换目标同步覆盖已持久化原生布局中的 `open_url` 动作。接口见 [GET /api/config/discover](../apidoc/config/getDiscover.md) 与 [Admin 发现页配置](../apidoc/admin/discoverLayout.md)。
+
 ### 音源凭据池基础（Schema v18）
 
 - KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。

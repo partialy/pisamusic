@@ -237,7 +237,7 @@ function normalizeBadgeMinute(value: unknown, label: string): number {
 }
 
 /** 校验 item 级定时红点规则；服务端只做存储校验与透传，不计算红点是否显示。 */
-function normalizeBadgeRule(raw: unknown): SidebarBadgeRule {
+export function normalizeBadgeRule(raw: unknown): SidebarBadgeRule {
   // 旧 Admin 未提交 badgeRule（字段缺失）时回落缺省规则：关闭，回退旧 badgeType 判定。
   if (raw === undefined || raw === null) return { ...DEFAULT_SIDEBAR_BADGE_RULE };
   const rule = requireObject(raw, "红点规则");

@@ -118,7 +118,7 @@ function normalizeStoredBadgeMinute(value: unknown): number {
 }
 
 // 兼容旧配置：字段缺失/非法时逐项回落缺省值，保证读出的每个 item 都有合法 badgeRule。
-function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
+export function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ...DEFAULT_SIDEBAR_BADGE_RULE };
   }

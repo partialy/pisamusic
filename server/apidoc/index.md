@@ -323,6 +323,7 @@
 | :--- | :--- | :--- | :--- |
 | 获取动态配置列表 | `GET` | `/api/admin/dynamic-configs` | [./admin/listDynamicConfigs.md](./admin/listDynamicConfigs.md) |
 | 获取/保存侧栏菜单与上传图标 | `GET/PUT/POST` | `/api/admin/sidebar-menu/*` | [./admin/sidebarMenu.md](./admin/sidebarMenu.md) |
+| 获取/保存发现页原生布局与上传图片 | `GET/PUT/POST` | `/api/admin/discover-layout/*` | [./admin/discoverLayout.md](./admin/discoverLayout.md) |
 | 创建动态配置 | `POST` | `/api/admin/dynamic-configs` | [./admin/createDynamicConfig.md](./admin/createDynamicConfig.md) |
 | 更新动态配置 | `PUT` | `/api/admin/dynamic-configs/:id` | [./admin/updateDynamicConfig.md](./admin/updateDynamicConfig.md) |
 | 删除动态配置 | `DELETE` | `/api/admin/dynamic-configs/:id` | [./admin/deleteDynamicConfig.md](./admin/deleteDynamicConfig.md) |

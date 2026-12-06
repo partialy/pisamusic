@@ -10,6 +10,11 @@ import {
   saveBusinessDomain,
 } from "./businessPagesService";
 import { readAdminSidebarMenu, saveManagedSidebarMenu } from "./sidebarMenuService";
+import {
+  hasStoredDiscoverNativeLayout,
+  readAdminDiscoverNativeLayout,
+  saveManagedDiscoverNativeLayout,
+} from "./discoverNativeService";
 
 export type BusinessDomainReplaceTarget = "sidebar" | "announcements" | "dynamic_configs" | "discover";
 
@@ -248,8 +253,9 @@ export async function runBusinessDomainReplace(
     }
   }
 
-  // 4. 准备发现页配置变更
+  // 4. 准备发现页配置变更（含旧 WebView URL 与已持久化的原生布局动作）
   let nextDiscoverUrl: string | null = null;
+  let nextDiscoverNativePayload: Awaited<ReturnType<typeof readAdminDiscoverNativeLayout>> | null = null;
   if (targets.includes("discover")) {
     const appCfg = await readAppConfig();
     const res = replaceUrlOrigin(appCfg.discover.url, oldOrigin, newOrigin, h5PathOnly);
@@ -264,6 +270,71 @@ export async function runBusinessDomainReplace(
         beforeUrl: appCfg.discover.url,
         afterUrl: res.nextUrl,
       });
+    }
+
+    if (await hasStoredDiscoverNativeLayout()) {
+      const discoverCfg = await readAdminDiscoverNativeLayout();
+      let nativeTouched = false;
+      const replaceDiscoverBinding = (
+        binding: ActionBinding,
+        location: string,
+        itemId: string,
+        title: string,
+      ): ActionBinding => {
+        const replaceUri = (uri: string, branch: string): string => {
+          const action = parseAction(uri);
+          if (action.operation !== "open_url") return uri;
+          const replaced = replaceUrlOrigin(action.params.url, oldOrigin, newOrigin, h5PathOnly);
+          if (!replaced.changed) return uri;
+          nativeTouched = true;
+          updatedCounts.discover += 1;
+          items.push({
+            module: "discover",
+            location: `${location} / ${branch}`,
+            itemId,
+            title,
+            beforeUrl: action.params.url,
+            afterUrl: replaced.nextUrl,
+          });
+          return buildAction("open_url", { ...action.params, url: replaced.nextUrl });
+        };
+        const parsed = parseBinding(binding);
+        return parseBinding({
+          default: replaceUri(parsed.default, "default"),
+          overrides: Object.fromEntries(
+            Object.entries(parsed.overrides ?? {}).map(([platform, uri]) => [
+              platform,
+              replaceUri(uri, platform),
+            ]),
+          ),
+        });
+      };
+
+      const notices = discoverCfg.notices.map((n) => ({
+        ...n,
+        action: replaceDiscoverBinding(n.action, "原生发现页 · 公告", n.id, n.title || n.id),
+      }));
+      const bannerItems = discoverCfg.banner.items.map((b) => ({
+        ...b,
+        action: replaceDiscoverBinding(b.action, "原生发现页 · 运营轮播", b.id, b.title || b.id),
+      }));
+      const serviceEntries = discoverCfg.serviceEntries.map((s) => ({
+        ...s,
+        action: replaceDiscoverBinding(s.action, "原生发现页 · 服务入口", s.id, s.title || s.id),
+      }));
+      const faqMoreAction = discoverCfg.faqMoreAction
+        ? replaceDiscoverBinding(discoverCfg.faqMoreAction, "原生发现页 · 常见问题全部", "faqMoreAction", "常见问题全部")
+        : null;
+
+      if (nativeTouched) {
+        nextDiscoverNativePayload = {
+          ...discoverCfg,
+          notices,
+          banner: { ...discoverCfg.banner, items: bannerItems },
+          serviceEntries,
+          faqMoreAction,
+        };
+      }
     }
   }
 
@@ -291,6 +362,9 @@ export async function runBusinessDomainReplace(
           updatedAt: Date.now(),
         },
       });
+    }
+    if (nextDiscoverNativePayload) {
+      await saveManagedDiscoverNativeLayout(nextDiscoverNativePayload);
     }
     if (alsoSaveDomain) {
       await saveBusinessDomain(newOrigin);

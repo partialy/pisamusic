@@ -35,6 +35,7 @@ import {
   type ExecuteStartupInput,
 } from "../services/startupService";
 import { parseSidebarMenuSchemaVersion, readPublicSidebarMenu } from "../services/sidebarMenuService";
+import { readPublicDiscoverNativeLayout } from "../services/discoverNativeService";
 import { isDiscoverBusinessH5Url, readH5NavConfig, verifyH5PreviewToken } from "../services/businessPagesService";
 import { fail, ok } from "../types/response";
 
@@ -267,7 +268,8 @@ configRouter.get("/discover", async (_req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url) }));
+    const nativeLayout = await readPublicDiscoverNativeLayout((url) => toAbsoluteUrl(url, _req));
+    res.json(ok({ ...cfg.discover, businessH5: isDiscoverBusinessH5Url(cfg.discover.url), nativeLayout }));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
