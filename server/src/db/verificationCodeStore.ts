@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
-import { toPublicUser, type PublicUser, type UserRecord } from "./userStore";
+import { toPublicUser, type PublicUser } from "./userStore";
 
 export type VerificationCodeChannel = "email" | "phone";
 export type VerificationCodePurpose = "register" | "login" | "profile_email" | "profile_phone" | "reset_password";
@@ -89,7 +89,7 @@ function normalizeText(value: unknown, max = 256): string {
 function mapRowToRecord(row: VerificationCodeRow): VerificationCodeRecord {
   let user: PublicUser | null = null;
   if (row.user_id && row.u_username) {
-    const userRecord: UserRecord = {
+    const userRecord: Parameters<typeof toPublicUser>[0] = {
       id: row.user_id,
       email: row.u_email || "",
       phone: row.u_phone || null,

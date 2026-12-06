@@ -22,5 +22,7 @@ import { tables3 } from './tables3';
 import { tables4 } from './tables4';
 import { tables5 } from './tables5';
 import { SchemaTable } from '../types';
+import { withUserAccountColumns } from '../userAccountMigration';
 /** 受控显式5.7建表定义；默认值保留SQLite原SQL字面量供迁移校验使用。 */
-export const MYSQL_TABLES: readonly SchemaTable[] = [...tables1, ...tables2, ...tables3, ...tables4, ...tables5, ...websiteAnalyticsTables, ...playlistCoverTables, ...songDownloadTables, ...sidebarMenuTables, ...userPermissionTables, ...checkinTables, musicLinkCacheTable, musicLinkCacheStatsTable, musicDownloadPlansTable, musicLinkCacheStatsHourlyTable, ...musicCredentialTables, ...scheduledTaskTables, ...songPlaybackTables, ...faqTables, ...authGuardTables, musicLinkLogsTable, storageUploadsTable, cloudDeletionTable, ...fileMigrationTables];
+export const MYSQL_TABLES_V27: readonly SchemaTable[] = [...tables1, ...tables2, ...tables3, ...tables4, ...tables5, ...websiteAnalyticsTables, ...playlistCoverTables, ...songDownloadTables, ...sidebarMenuTables, ...userPermissionTables, ...checkinTables, musicLinkCacheTable, musicLinkCacheStatsTable, musicDownloadPlansTable, musicLinkCacheStatsHourlyTable, ...musicCredentialTables, ...scheduledTaskTables, ...songPlaybackTables, ...faqTables, ...authGuardTables, musicLinkLogsTable, storageUploadsTable, cloudDeletionTable, ...fileMigrationTables];
+export const MYSQL_TABLES = MYSQL_TABLES_V27.map(table => table.name === "users" ? withUserAccountColumns(table) : table);

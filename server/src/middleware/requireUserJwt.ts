@@ -1,8 +1,9 @@
 import { readInstallation } from "../db/installationStore";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { readUserById, type PublicUser, toPublicUser } from "../db/userStore";
+import { readUserById, type PublicUser, type UserRecord, toAccountProfile, toPublicUser } from "../db/userStore";
 import { fail } from "../types/response";
+import { AccountBannedError, accountBannedResponse, isAccountBanned, type AccountProfile } from "../services/userAccountPolicy";
 
 export type UserJwtPayload = jwt.JwtPayload & {
   sub: string;
@@ -13,6 +14,7 @@ export type UserAuthedRequest = Request & {
   userAuth?: {
     userId: string;
     user: PublicUser;
+    profile: AccountProfile;
   };
 };
 
@@ -26,7 +28,9 @@ export function tokenFromRequest(req: Request): string {
   return raw.slice("Bearer ".length).trim();
 }
 
-export async function verifyUserToken(rawToken: string): Promise<PublicUser | null> {
+type VerifiedAccount = { user: UserRecord; ban: AccountBannedError | null };
+
+export async function verifyAccountSession(rawToken: string): Promise<VerifiedAccount | null> {
   if (!rawToken) return null;
   try {
     const payload = jwt.verify(rawToken, getUserJwtSecret()) as UserJwtPayload;
@@ -34,20 +38,31 @@ export async function verifyUserToken(rawToken: string): Promise<PublicUser | nu
     const installation = await readInstallation();
     if (!installation?.initialized_at || installation.transfer_status !== "ready") return null;
     if (!payload.installationId || payload.installationId !== installation.installation_id) return null;
-    const user = (await readUserById(payload.sub));
-    return user ? toPublicUser(user) : null;
+    const user = await readUserById(payload.sub);
+    if (!user) return null;
+    return { user, ban: isAccountBanned(user) ? new AccountBannedError(user.banExpiresAt) : null };
   } catch {
     return null;
   }
 }
 
+export async function verifyUserToken(rawToken: string): Promise<PublicUser | null> {
+  const session = await verifyAccountSession(rawToken);
+  return session && !session.ban ? toPublicUser(session.user) : null;
+}
+
 export async function requireUserJwt(req: UserAuthedRequest, res: Response, next: NextFunction): Promise<void> {
-  const user = (await verifyUserToken(tokenFromRequest(req)));
-  if (!user) {
+  const session = await verifyAccountSession(tokenFromRequest(req));
+  if (!session) {
     res.status(401).json(fail("账号登录已失效，请重新登录", 401));
     return;
   }
-  req.userAuth = { userId: user.id, user };
+  if (session.ban) {
+    res.status(403).json(accountBannedResponse(session.ban));
+    return;
+  }
+  const user = toPublicUser(session.user);
+  req.userAuth = { userId: user.id, user, profile: toAccountProfile(session.user) };
   next();
 }
 

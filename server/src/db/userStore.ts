@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type DbClient as DatabaseSync, type DbTransaction } from "./core/types";
 import { getAppDb } from "./appDb";
 import { buildUrl, isAccountAvatarObjectKey } from "../services/qiniuReleaseFiles";
+import type { AccountGender, AccountProfile, AccountRestriction } from "../services/userAccountPolicy";
 
-export type UserRecord = {
+export type UserRecord = AccountProfile & AccountRestriction & {
   id: string;
   email: string;
   phone: string | null;
@@ -36,6 +37,8 @@ export type PublicUser = {
   lastLoginAt: number | null;
 };
 
+export type OwnAccountUser = PublicUser & AccountProfile;
+
 export type CreateUserInput = {
   email: string;
   phone?: string | null;
@@ -60,13 +63,18 @@ type UserRow = {
   created_at: number;
   updated_at: number;
   last_login_at: number | null;
+  gender: AccountGender | null;
+  birthday: string | null;
+  bio: string | null;
+  account_status: AccountRestriction["accountStatus"];
+  ban_expires_at: number | null;
 };
 
 export const ACCOUNT_AVATAR_KEYS = ["default"] as const;
 
 export type AccountAvatarKey = typeof ACCOUNT_AVATAR_KEYS[number];
 
-export type UpdateUserProfileInput = {
+export type UpdateUserProfileInput = Partial<AccountProfile> & {
   username?: string;
   email?: string;
   phone?: string | null;
@@ -172,8 +180,11 @@ export async function userExistsForRegister(
 
 export async function updateUserProfile(id: string, input: UpdateUserProfileInput): Promise<UserRecord> {
   const db = getAppDb();
-  return await runInTransaction(db, async () => {
-    const current = await readUserById(id);
+  return await db.transaction(async tx => {
+    const row = await tx.queryOne<UserRow>(
+      "SELECT * FROM users WHERE id = ?" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [id],
+    );
+    const current = row ? mapUserRow(row) : null;
     if (!current) throw new Error("用户不存在");
     const nextEmail = input.email ?? current.email;
     const nextPhone = input.phone === undefined ? current.phone : input.phone;
@@ -185,21 +196,36 @@ export async function updateUserProfile(id: string, input: UpdateUserProfileInpu
     else if (nextAvatarKey === current.avatarKey && current.avatar.startsWith("/uploads/account-avatars/managed/")) nextAvatarUrl = current.avatar;
     else nextAvatarUrl = accountAvatarUrl(id, nextAvatarKey, now);
     if (input.avatarFileId) {
-      const row = await db.queryOne<{ id: string }>("SELECT id FROM file_records WHERE id=? AND owner_user_id=? AND object_key=? AND usage_type='account-avatar' AND status IN ('pending','uploaded')",
+      const row = await tx.queryOne<{ id: string }>("SELECT id FROM file_records WHERE id=? AND owner_user_id=? AND object_key=? AND usage_type='account-avatar' AND status IN ('pending','uploaded')",
         [input.avatarFileId, id, nextAvatarKey]);
       if (!row) throw new Error("头像文件无法使用");
-      await db.execute("UPDATE file_records SET status='uploaded' WHERE id=? AND status='pending'", [row.id]);
+      await tx.execute("UPDATE file_records SET status='uploaded' WHERE id=? AND status='pending'", [row.id]);
     }
-    await db.execute(
+    await tx.execute(
       `UPDATE users
-       SET email = ?, phone = ?, username = ?, avatar_key = ?, avatar = ?, updated_at = ?
+       SET email = ?, phone = ?, username = ?, avatar_key = ?, avatar = ?, gender = ?, birthday = ?, bio = ?, updated_at = ?
        WHERE id = ?`,
-      [nextEmail, nextPhone, nextUsername, nextAvatarKey, nextAvatarUrl, now, id],
+      [nextEmail, nextPhone, nextUsername, nextAvatarKey, nextAvatarUrl,
+        input.gender === undefined ? current.gender : input.gender,
+        input.birthday === undefined ? current.birthday : input.birthday,
+        input.bio === undefined ? current.bio : input.bio, now, id],
     );
-    const updated = await readUserById(id);
+    const updated = await tx.queryOne<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
     if (!updated) throw new Error("用户资料更新失败");
-    return updated;
+    return mapUserRow(updated);
   });
+}
+
+export async function writeUserAccountRestriction(id: string, restriction: AccountRestriction): Promise<void> {
+  await getAppDb().execute("UPDATE users SET account_status = ?, ban_expires_at = ?, updated_at = ? WHERE id = ?",
+    [restriction.accountStatus, restriction.banExpiresAt, Date.now(), id]);
+}
+
+export async function readUserAccountRestriction(id: string): Promise<AccountRestriction | null> {
+  const row = await getAppDb().queryOne<Pick<UserRow, "account_status" | "ban_expires_at">>(
+    "SELECT account_status, ban_expires_at FROM users WHERE id = ?", [id],
+  );
+  return row ? { accountStatus: row.account_status, banExpiresAt: row.ban_expires_at == null ? null : Number(row.ban_expires_at) } : null;
 }
 
 export async function updateUserPassword(id: string, passwordHash: string): Promise<UserRecord> {
@@ -296,7 +322,7 @@ export async function applyVipGrantInTx(
   return { vipEnabled: true, vipExpiresAt: nextExpiresAt, vipLevel: nextLevel };
 }
 
-export function toPublicUser(user: UserRecord): PublicUser {
+export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof AccountRestriction>): PublicUser {
   const avatarKey = normalizeAccountAvatarKey(user.id, user.avatarKey);
   const avatarUrl = avatarKey !== "default" && /^\/uploads\/account-avatars\/managed\/[a-f0-9-]{36}$/.test(user.avatar)
     ? user.avatar : accountAvatarUrl(user.id, avatarKey, user.updatedAt);
@@ -316,9 +342,22 @@ export function toPublicUser(user: UserRecord): PublicUser {
   };
 }
 
+export function toOwnAccountUser(user: UserRecord): OwnAccountUser {
+  return { ...toPublicUser(user), ...toAccountProfile(user) };
+}
+
+export function toAccountProfile(user: AccountProfile): AccountProfile {
+  return { gender: user.gender, birthday: user.birthday, bio: user.bio };
+}
+
 function mapUserRow(row: UserRow): UserRecord {
   return {
     id: row.id,
+    gender: row.gender ?? null,
+    birthday: row.birthday ?? null,
+    bio: row.bio ?? null,
+    accountStatus: row.account_status ?? "active",
+    banExpiresAt: row.ban_expires_at == null ? null : Number(row.ban_expires_at),
     email: row.email,
     phone: row.phone,
     username: row.username,

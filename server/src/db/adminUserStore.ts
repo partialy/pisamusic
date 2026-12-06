@@ -19,6 +19,7 @@ import { getAppDb } from "./appDb";
 import { listTrackStats } from "./listeningStore";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
+import { isAccountBanned, type AccountRestriction } from "../services/userAccountPolicy";
 
 export type AdminUserStats = {
   favoriteSongs: number;
@@ -28,7 +29,7 @@ export type AdminUserStats = {
   listeningTotalMs: number;
 };
 
-export type AdminUserListItem = {
+export type AdminUserListItem = AccountRestriction & {
   id: string;
   email: string;
   username: string;
@@ -133,6 +134,8 @@ type UserStatsRow = {
   created_at: number;
   updated_at: number;
   last_login_at: number | null;
+  account_status: AccountRestriction["accountStatus"];
+  ban_expires_at: number | null;
   favorite_songs: number;
   favorite_playlists: number;
   user_playlists: number;
@@ -172,6 +175,11 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
     id: row.id,
     email: row.email,
     phone: null,
+    gender: null,
+    birthday: null,
+    bio: null,
+    accountStatus: row.account_status ?? "active",
+    banExpiresAt: row.ban_expires_at == null ? null : Number(row.ban_expires_at),
     username: row.username,
     passwordHash: row.password_hash,
     avatar: row.avatar,
@@ -189,6 +197,7 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
 function mapUserRow(row: UserStatsRow): AdminUserListItem {
   const user = rowToUserRecord(row);
   const publicUser = toPublicUser(user);
+  const banned = isAccountBanned(user);
   return {
     id: user.id,
     email: user.email,
@@ -205,6 +214,8 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     lastLoginAt: user.lastLoginAt,
+    accountStatus: banned ? "banned" : "active",
+    banExpiresAt: banned ? user.banExpiresAt : null,
     stats: {
       favoriteSongs: Number(row.favorite_songs) || 0,
       favoritePlaylists: Number(row.favorite_playlists) || 0,
@@ -218,7 +229,7 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
 function userStatsSelect(whereSql: string): string {
   return `
     SELECT
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key,
+      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_song' THEN 1 ELSE 0 END), 0) AS favorite_songs,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_playlist' THEN 1 ELSE 0 END), 0) AS favorite_playlists,
@@ -229,7 +240,7 @@ function userStatsSelect(whereSql: string): string {
     LEFT JOIN user_sync_items s ON s.user_id = u.id AND s.deleted = 0
     ${whereSql}
     GROUP BY
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key,
+      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at
   `;
 }

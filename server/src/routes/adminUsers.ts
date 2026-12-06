@@ -16,6 +16,7 @@ import {
   type AdminUserUpdateInput,
 } from "../db/adminUserStore";
 import { fail, ok } from "../types/response";
+import { updateAdminUserRestriction } from "../services/adminUserRestrictionService";
 
 export const adminUsersRouter = Router();
 
@@ -285,6 +286,31 @@ adminUsersRouter.put("/:id", async (req, res) => {
       ? 400
       : 500;
     return res.status(status).json(fail(message, status));
+  }
+});
+
+adminUsersRouter.put("/:id/account-status", async (req, res) => {
+  try {
+    const id = normalizeUserId(req.params.id);
+    if (!id.ok) return res.status(400).json(fail(id.msg, 400));
+    if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
+    const { accountStatus, banExpiresAt } = req.body;
+    if (accountStatus !== "active" && accountStatus !== "banned") {
+      return res.status(400).json(fail("账号状态无效", 400));
+    }
+    if (accountStatus === "banned" && banExpiresAt !== null &&
+        (typeof banExpiresAt !== "number" || !Number.isSafeInteger(banExpiresAt) ||
+          banExpiresAt <= Date.now() || banExpiresAt > 8_640_000_000_000_000)) {
+      return res.status(400).json(fail("封禁到期时间必须晚于当前时间，或明确选择永久封禁", 400));
+    }
+    const updated = await updateAdminUserRestriction(id.value, {
+      accountStatus,
+      banExpiresAt: accountStatus === "banned" && typeof banExpiresAt === "number" ? banExpiresAt : null,
+    });
+    if (!updated) return res.status(404).json(fail("用户不存在", 404));
+    return res.json(ok(updated, accountStatus === "banned" ? "账号已封禁" : "账号已解封"));
+  } catch {
+    return res.status(500).json(fail("保存账号状态失败", 500));
   }
 });
 

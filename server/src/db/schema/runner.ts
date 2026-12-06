@@ -35,13 +35,15 @@ import { upgradeMysqlWebsiteAnalytics, upgradeSqliteWebsiteAnalytics } from "./w
 import { ensureInstallationSchema, markTransferIncomplete } from "../installationStore";
 import { createHash } from "node:crypto";
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27 } from "./mysql/tables";
+import { upgradeMysqlUserAccount, upgradeSqliteUserAccount, userAccountSchemaVersion } from "./userAccountMigration";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = userAccountSchemaVersion;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
-const tablesV25 = MYSQL_TABLES.filter(table => !fileMigrationTableNames.includes(table.name));
+const schemaFingerprintV27 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V27, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const tablesV25 = MYSQL_TABLES_V27.filter(table => !fileMigrationTableNames.includes(table.name));
 const schemaFingerprintV25 = createHash("sha256").update(JSON.stringify({ tables: tablesV25, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV26 = createHash("sha256")
   .update(JSON.stringify({ tables: [...tablesV25, ...fileMigrationTablesV26], archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
@@ -160,6 +162,7 @@ export async function initializeSqliteSchemaMetadata(client: DbClient): Promise<
       throw new DatabaseError("DB_SCHEMA_NOT_READY", "SQLite Schema 账本版本不匹配");
     }
     await upgradeSqliteFileMigrationAudit(tx);
+    await upgradeSqliteUserAccount(tx);
     if (!latest || Number(latest.version) < SCHEMA_VERSION) await tx.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at,completed_at) VALUES(?,?,?,?,?)", [SCHEMA_VERSION, schemaFingerprint, "applied", Date.now(), Date.now()]);
   });
 }
@@ -291,7 +294,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       return;
     }
     if (transferTaskId) {
-      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
+      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
       if (tables.some(table=>table.name === "app_installation")) {
         const marker = await client.queryOne<{transfer_status:string;transfer_task_id:string|null}>("SELECT transfer_status,transfer_task_id FROM app_installation WHERE id=1");
         if (!marker || !["ready","incomplete"].includes(marker.transfer_status)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标安装标记无效");
@@ -409,7 +412,15 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       if (Number(row.version) === 26 && ![schemaFingerprintV26, schemaFingerprintAuditedV26].includes(row.fingerprint)) {
         throw new DatabaseError("DB_SCHEMA_NOT_READY", "v26 Schema 指纹不匹配，禁止升级文件迁移审计");
       }
-      await upgradeMysqlFileMigrationAudit(client, schemaFingerprint, validateRecoveryTable);
+      await upgradeMysqlFileMigrationAudit(client, schemaFingerprintV27, validateRecoveryTable);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 27 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+      if (Number(row.version) === 27 && row.fingerprint !== schemaFingerprintV27) {
+        throw new DatabaseError("DB_SCHEMA_NOT_READY", "v27 Schema 指纹不匹配，禁止升级用户资料");
+      }
+      const users = MYSQL_TABLES.find(table => table.name === "users")!;
+      await upgradeMysqlUserAccount(client, schemaFingerprint, validateRecoveryTable, users);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

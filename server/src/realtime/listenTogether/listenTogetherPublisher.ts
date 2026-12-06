@@ -14,6 +14,14 @@ export function getListenTogetherPublisher(): Server | null {
   return publisherIo;
 }
 
+export function accountSocketRoom(userId: string): string {
+  return "account:" + userId;
+}
+
+export function disconnectAccountSockets(userId: string): void {
+  publisherIo?.in(accountSocketRoom(userId)).disconnectSockets(true);
+}
+
 export function publishBroadcast(message: ListenTogetherBroadcast): void {
   if (!publisherIo) return;
   publisherIo.to(listenRoomName(message.roomId)).emit(message.event, message);

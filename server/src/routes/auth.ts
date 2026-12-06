@@ -10,13 +10,13 @@ import {
   readUserById,
   readUserByIdentifier,
   readUserByUsername,
-  toPublicUser,
   touchUserLastLoginAt,
   touchUserLogin,
   updateUserPassword,
   updateUserProfile,
   userExistsForRegister,
-  type PublicUser,
+  type OwnAccountUser,
+  type UpdateUserProfileInput,
   type UserRecord,
 } from "../db/userStore";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
@@ -31,6 +31,7 @@ import { assertCanRegister, registerUserWithDevice } from "../services/registrat
 import { respondAuthGuardError } from "../services/authGuardError";
 import { authScopeKey } from "../db/authGuardLockStore";
 import { upsertUserDeviceRelation } from "../db/userDeviceStore";
+import { AccountBannedError, accountBannedResponse, assertAccountActive, parseAccountBio, parseAccountBirthday, parseAccountGender } from "../services/userAccountPolicy";
 
 import { fail, ok } from "../types/response";
 
@@ -121,18 +122,24 @@ function validatePassword(password: string): string | null {
   return null;
 }
 
-async function issueToken(user: UserRecord | PublicUser): Promise<AuthTokenResponse> {
+async function issueToken(user: UserRecord | OwnAccountUser): Promise<AuthTokenResponse> {
   return issueUserAuthToken(user);
 }
 
 async function loginResult(user: UserRecord, identity: DeviceMessageIdentity, ip: string): Promise<AuthTokenResponse> {
+  assertAccountActive(user);
   await upsertUserDeviceRelation({userId:user.id,identity,ip,login:true});
   (await touchUserLogin(user.id));
-  const updated = (await readUserByIdentifier(user.email)) ?? user;
+  const updated = await readUserById(user.id);
+  if (!updated) throw new Error("用户不存在");
   return issueToken(updated);
 }
 
 function handleError(res: Response, error: unknown, fallback: string): void {
+  if (error instanceof AccountBannedError) {
+    res.status(403).json(accountBannedResponse(error));
+    return;
+  }
   if (respondAuthGuardError(res,error)) return;
   const message = error instanceof Error ? error.message : fallback;
   res.status(400).json(fail(message, 400));
@@ -320,11 +327,12 @@ authRouter.post("/password/reset", async (req, res) => {
 authRouter.post("/refresh", requireUserJwt, async (req: UserAuthedRequest, res) => {
   const auth = getUserAuth(req);
   await touchUserLastLoginAt(auth.userId);
-  return res.json(ok(await issueToken(auth.user), "登录已刷新"));
+  return res.json(ok(await issueToken({ ...auth.user, ...auth.profile }), "登录已刷新"));
 });
 
 authRouter.get("/me", requireUserJwt, (req: UserAuthedRequest, res) => {
-  return res.json(ok(getUserAuth(req).user));
+  const { user, profile } = getUserAuth(req);
+  return res.json(ok({ ...user, ...profile }));
 });
 
 authRouter.post("/avatar/upload-token", requireUserJwt, async (req: UserAuthedRequest, res) => {
@@ -380,7 +388,10 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
     const current = (await readUserById(auth.userId));
     if (!current) return res.status(404).json(fail("用户不存在", 404));
 
-    const patch: { username?: string; email?: string; phone?: string; avatarKey?: string; avatarFileId?: string } = {};
+    const patch: UpdateUserProfileInput = {};
+    if ("gender" in req.body) patch.gender = parseAccountGender(req.body.gender);
+    if ("birthday" in req.body) patch.birthday = parseAccountBirthday(req.body.birthday);
+    if ("bio" in req.body) patch.bio = parseAccountBio(req.body.bio);
     if ("username" in req.body) {
       const username = normalizeText(req.body.username, 32);
       const usernameError = validateUsername(username);
@@ -432,7 +443,7 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
       }
     }
 
-    if (!("username" in patch) && !("email" in patch) && !("phone" in patch) && !("avatarKey" in patch)) {
+    if (!Object.keys(patch).length) {
       return res.json(ok(await issueToken(current), "资料未变化"));
     }
 

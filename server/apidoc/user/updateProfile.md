@@ -1,6 +1,6 @@
 # 更新用户资料
 
-修改当前登录用户的昵称、头像 Key、绑定邮箱或手机号。修改成功后自动签发并返回最新 User Token。
+修改当前登录用户的昵称、头像、性别、生日、个性签名、绑定邮箱或手机号。修改成功后自动签发并返回最新 User Token。
 
 - **请求方法**：`PATCH`
 - **请求路径**：`/api/auth/profile`
@@ -24,6 +24,9 @@
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
 | `username` | `string` | 否 | 新用户名，2-32 位中文、字母、数字、下划线或短横线 |
+| `gender` | `string \| null` | 否 | `male`、`female`、`non_binary`、`other`、`prefer_not_to_say`，或传 `null` 清除 |
+| `birthday` | `string \| null` | 否 | 有效公历日期 `YYYY-MM-DD`，不晚于当前 UTC 日期，或传 `null` 清除 |
+| `bio` | `string \| null` | 否 | 个性签名，最多 160 字。空白或 `null` 清除，省略保留 |
 | `avatarKey` | `string` | 否 | 新头像 Key，必须为 `default` 或通过 `/api/auth/avatar/upload-token` 分配的合法七牛对象 Key |
 | `email` | `string` | 否 | 待换绑的新邮箱（若修改邮箱则必须同时传递 `code`） |
 | `phone` | `string` | 否 | 待绑定的新手机号（若修改手机号则必须同时传递 `code`） |
@@ -34,7 +37,9 @@
 ```json
 {
   "username": "新昵称",
-  "avatarKey": "pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png"
+  "gender": "prefer_not_to_say",
+  "birthday": null,
+  "bio": "喜欢听歌"
 }
 ```
 
@@ -55,6 +60,9 @@
       "id": "u_abc123456",
       "email": "user@example.com",
       "username": "新昵称",
+      "gender": "prefer_not_to_say",
+      "birthday": null,
+      "bio": "喜欢听歌",
       "avatar": "pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",
       "avatarKey": "pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",
       "avatarUrl": "https://img.pisamusic.example.com/pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",
@@ -69,5 +77,7 @@
 ```
 
 ### 注意事项
+- 未提供的性别、生日和个性签名保留原值。这些字段仅通过本人资料与会话响应下发。
+- 账号封禁期间返回 HTTP 403，响应见[账号封禁](../admin/userAccountStatus.md)。
 - 当用户上传并更换新自定义头像后，服务端会自动异步清理并删除旧的七牛头像对象。
 - 若修改了邮箱且验证码正确，邮箱将被原子更新。

@@ -14,6 +14,7 @@
 - [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。
 - [音源凭据管理](./admin/musicCredentials.md)：KG/WY/QQ/咪咕/5sing/千千托管账号、Cookie 写入、删除及平台级配置。KG/WY/QQ 支持登录检测、用户资料测试和最近结果读取。
 - [用户投稿三方账号凭据](./musicCredentials/contribute.md)：`POST /api/music-credentials/contribute`，用户投稿 Cookie 入池（默认不启用）。
+- [用户账号状态与封禁](./admin/userAccountStatus.md) 说明临时封禁、永久封禁、解封及客户端响应。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
 - [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、对象存储图标上传与删除保护。
