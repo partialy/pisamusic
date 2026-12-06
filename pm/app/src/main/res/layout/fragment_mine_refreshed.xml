@@ -250,9 +250,9 @@
                                 android:layout_height="38dp"
                                 android:background="@drawable/bg_mine_quick_play_rose"
                                 android:contentDescription="@string/mine_refreshed_fav_play_cd"
-                                android:paddingStart="11dp"
+                                android:paddingStart="9dp"
                                 android:paddingTop="10dp"
-                                android:paddingEnd="9dp"
+                                android:paddingEnd="11dp"
                                 android:paddingBottom="10dp"
                                 android:scaleType="fitCenter"
                                 android:src="@drawable/ic_mine_card_play_24" />
