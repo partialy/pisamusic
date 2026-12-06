@@ -59,7 +59,17 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
     : raw;
   const musicService = isMusicServiceSource(source);
-  const requestOptions = musicService ? { method: "POST" as const, body, sendUpstreamKey: false } : {};
+  const requestOptions = musicService
+    ? { method: "POST" as const, body, sendUpstreamKey: false }
+    : source === "kg"
+      ? { bypassCache: true }
+      : {};
+  const attemptTarget = () => {
+    if (source !== "kg") return target;
+    const next = new URL(target.href);
+    next.searchParams.set("timestamp", String(Date.now()));
+    return next;
+  };
   let previous: MusicLinkResponse | undefined;
   for (const candidate of candidates.slice(0, MAX_ATTEMPTS)) {
     pool.markAttempt(source, candidate.id);
@@ -70,7 +80,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
     let reply;
     const started=Date.now();
-    try { reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(secret.cookie), fetcher }); }
+    try { reply = await requestProxyJson(attemptTarget(), signing, { ...requestOptions, cookie: makeCookie(secret.cookie), fetcher }); }
     catch (error) {
       observe?.({credentialId:candidate.id,outcome:'failure',durationMs:Date.now()-started});
       await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
@@ -96,7 +106,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
   // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
   const started=Date.now();
   try {
-    const reply = await requestProxyJson(target, signing, { ...requestOptions, cookie: makeCookie(), fetcher });
+    const reply = await requestProxyJson(attemptTarget(), signing, { ...requestOptions, cookie: makeCookie(), fetcher });
     observe?.({credentialId:null,outcome:outcome(source,reply),status:reply.status,durationMs:Date.now()-started});
     return { status: reply.status, body: publicProxyBody(reply.body) };
   } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }

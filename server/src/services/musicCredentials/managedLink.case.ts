@@ -103,3 +103,39 @@ test("QQ 取链使用独立账号池与签名 POST，保留其他音源配置兼
     else process.env.MUSIC_CREDENTIALS_KEY = previous;
   }
 });
+
+test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", async () => {
+  const previous = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "d".repeat(64);
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  const signing = { secret: "test", as: "test" };
+  const url = new URL("https://example.test/kg-service/song/url?hash=abc&quality=high");
+  const seen: Array<{ timestamp: string | null; bypass: string | null }> = [];
+  try {
+    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
+    const store = new MusicCredentialStore(db);
+    const id = await store.create({ source: "kg", name: "酷狗账号", cookie: "token=t1; userid=100", priority: 1 });
+    const fetcher: typeof fetch = async (target, init) => {
+      const headers = new Headers(init?.headers);
+      seen.push({
+        timestamp: new URL(String(target)).searchParams.get("timestamp"),
+        bypass: headers.get("x-apicache-bypass"),
+      });
+      return new Response(JSON.stringify({ status: 1, url: ["https://fs.kugou.com/a.mp3"] }), { headers: { "content-type": "application/json" } });
+    };
+    assert.equal((await fetchManagedMusicLink(db, "kg", url, signing, fetcher)).credentialId, id);
+    assert.equal(await store.updateAccount(id, 1, { name: "酷狗账号", enabled: false, priority: 1 }), true);
+    assert.equal((await fetchManagedMusicLink(db, "kg", url, signing, fetcher)).credentialId, undefined);
+    assert.equal(seen.length, 2);
+    for (const item of seen) {
+      assert.ok(item.timestamp && /^\d+$/.test(item.timestamp));
+      assert.equal(item.bypass, "1");
+    }
+    assert.equal(url.searchParams.has("timestamp"), false);
+  } finally {
+    await db.close();
+    if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = previous;
+  }
+});
