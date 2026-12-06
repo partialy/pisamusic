@@ -112,14 +112,14 @@ class LoginActivity : BaseActivity() {
             isAppearanceLightStatusBars = !isNight
             isAppearanceLightNavigationBars = !isNight
         }
-        ViewCompat.setOnApplyWindowInsetsListener(binding.accountLoginRoot) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.accountLoginScroll) { view, insets ->
             val top = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             view.setPadding(0, top, 0, maxOf(navigationBar.bottom, ime.bottom))
             insets
         }
-        ViewCompat.requestApplyInsets(binding.accountLoginRoot)
+        ViewCompat.requestApplyInsets(binding.accountLoginScroll)
     }
 
     private fun bindActions() {
