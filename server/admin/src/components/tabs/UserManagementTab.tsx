@@ -17,6 +17,7 @@ import {
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
+  SafetyOutlined,
   ReloadOutlined,
   SearchOutlined,
   UserOutlined,
@@ -43,6 +44,7 @@ type Props = {
   onRefresh: () => void;
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
+  onChangeRestriction: (user: AdminUserListItem) => void;
   onDelete: (user: AdminUserListItem) => void;
   onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
@@ -63,6 +65,7 @@ export default function UserManagementTab({
   onRefresh,
   onView,
   onEdit,
+  onChangeRestriction,
   onDelete,
   onMessage,
   onBatchVip,
@@ -173,6 +176,22 @@ export default function UserManagementTab({
       },
     },
     {
+      title: "账号状态",
+      key: "accountStatus",
+      width: 155,
+      render: (_, record) => {
+        if (record.accountStatus !== "banned" || (record.banExpiresAt !== null && record.banExpiresAt <= Date.now())) {
+          return <Tag color="green">正常</Tag>;
+        }
+        return record.banExpiresAt === null ? <Tag color="red">永久封禁</Tag> : (
+          <div className="space-y-0.5">
+            <Tag color="orange">临时封禁</Tag>
+            <div className="pisa-mono pisa-text-tertiary">至 {formatTimestamp(record.banExpiresAt)}</div>
+          </div>
+        );
+      },
+    },
+    {
       title: "同步版本",
       dataIndex: "syncVersion",
       key: "syncVersion",
@@ -227,7 +246,7 @@ export default function UserManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 144,
+      width: 173,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
@@ -263,6 +282,10 @@ export default function UserManagementTab({
               icon={<EditOutlined />}
               onClick={() => onEdit(record)}
             />
+          </Tooltip>
+          <Tooltip title="账号状态">
+            <Button type="link" size="small" aria-label="账号状态" icon={<SafetyOutlined />}
+              onClick={() => onChangeRestriction(record)} />
           </Tooltip>
           <Tooltip title="删除用户">
             <Popconfirm
@@ -361,7 +384,7 @@ export default function UserManagementTab({
             dataSource={users}
             loading={loading}
             size="middle"
-            scroll={{ x: 1520 }}
+            scroll={{ x: 1704 }}
             bordered
             rowSelection={{
               selectedRowKeys: selectedUsers.map((user) => user.id),

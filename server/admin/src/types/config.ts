@@ -412,7 +412,9 @@ export type AdminUserStats = {
   listeningTotalMs?: number;
 };
 
-export type AdminUserListItem = {
+export type AdminUserRestriction = { accountStatus: "active" | "banned"; banExpiresAt: number | null };
+
+export type AdminUserListItem = AdminUserRestriction & {
   id: string;
   email: string;
   username: string;
