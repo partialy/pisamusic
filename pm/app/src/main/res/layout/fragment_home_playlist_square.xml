@@ -5,19 +5,24 @@
     android:layout_height="match_parent"
     android:background="@color/home_page_bg">
 
-    <LinearLayout
-        android:id="@+id/playlistSourceBar"
+    <FrameLayout
+        android:id="@+id/topFilterContainer"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="@dimen/pm_page_content_start"
-        android:paddingTop="6dp"
-        android:paddingEnd="@dimen/pm_page_content_start"
-        android:paddingBottom="6dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:id="@+id/playlistSourceBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/pm_page_content_start"
+            android:paddingTop="6dp"
+            android:paddingEnd="@dimen/pm_page_content_start"
+            android:paddingBottom="6dp">
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/playlistSourceButton"
@@ -105,7 +110,77 @@
                     app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-    </LinearLayout>
+        </LinearLayout>
+
+        <!-- 焕新歌单页顶部：无框彩色点音源胶囊横滑（右缘羽化） + 最右侧分类选择器 -->
+        <LinearLayout
+            android:id="@+id/refreshedFilterBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView
+                android:id="@+id/refreshedSourceScrollView"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingEnd="14dp"
+                android:requiresFadingEdge="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/refreshedSourceContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView>
+
+            <LinearLayout
+                android:id="@+id/refreshedCategoryButton"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_playlist_cat_anchor_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/refreshedCategoryLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:maxWidth="96dp"
+                    android:text="@string/music_service_playlist_recommended"
+                    android:textColor="@color/playlist_cat_anchor_inactive_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/refreshedCategoryArrow"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_marginStart="3dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_expand_more_24"
+                    app:tint="@color/playlist_cat_anchor_inactive_text" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefreshLayout"
@@ -114,9 +189,9 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/playlistSourceBar">
+        app:layout_constraintTop_toBottomOf="@id/topFilterContainer">
 
-        <androidx.recyclerview.widget.RecyclerView
+        <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
             android:id="@+id/playlistRecyclerView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"

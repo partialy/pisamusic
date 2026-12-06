@@ -1,36 +1,48 @@
 package cn.partialy.pm.ui.home.fragments
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
 import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.R
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.databinding.FragmentHomePlaylistSquareBinding
+import cn.partialy.pm.databinding.ItemPlaylistCategoryAnchorBinding
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
+import cn.partialy.pm.ui.home.refreshed.HomeRefreshedAppearanceObserver
+import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistSquareViewModel
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import dagger.hilt.android.AndroidEntryPoint
 import cn.partialy.pm.ui.widget.pmPageFailureKind
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class HomePlaylistSquareFragment : Fragment() {
+class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
 
     private var _binding: FragmentHomePlaylistSquareBinding? = null
     private val binding get() = _binding!!
@@ -39,6 +51,10 @@ class HomePlaylistSquareFragment : Fragment() {
     private lateinit var adapter: HomePlaylistGridAdapter
     private var sourcePopup: PmAnchoredPopupHandle? = null
     private var categoryPopup: PmAnchoredPopupHandle? = null
+    private val refreshedSourcePills = linkedMapOf<SongType, ItemPlaylistCategoryAnchorBinding>()
+
+    private val isRefreshedHost: Boolean
+        get() = parentFragment is HomeRefreshedTabHost
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -51,6 +67,7 @@ class HomePlaylistSquareFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        setupRefreshedHostIfNeeded()
         setupRecyclerView()
         setupRefresh()
         setupSourcePicker()
@@ -59,7 +76,41 @@ class HomePlaylistSquareFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        if (isRefreshedHost) {
+            binding.playlistRecyclerView.applyAppearanceFromPrefs()
+            renderRefreshedSourcePills()
+        }
         viewModel.ensureInitialLoaded()
+    }
+
+    override fun onHostAppearanceSettingsChanged() {
+        if (_binding == null || !isRefreshedHost) return
+        binding.playlistRecyclerView.applyAppearanceFromPrefs()
+    }
+
+    private fun setupRefreshedHostIfNeeded() {
+        val host = parentFragment as? HomeRefreshedTabHost
+        if (host == null) {
+            binding.playlistSourceBar.isVisible = true
+            binding.refreshedFilterBar.isVisible = false
+            binding.playlistRecyclerView.isVerticalFadingEdgeEnabled = false
+            return
+        }
+        binding.playlistSourceBar.isVisible = false
+        binding.refreshedFilterBar.isVisible = true
+        val density = resources.displayMetrics.density
+        val baseTopPx = (6f * density).roundToInt()
+        val bottomPadPx = (128f * density).roundToInt()
+        binding.root.setBackgroundColor(Color.TRANSPARENT)
+        binding.playlistRecyclerView.updatePadding(bottom = bottomPadPx)
+        binding.playlistRecyclerView.applyAppearanceFromPrefs()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                host.topChromeInsetFlow.collectLatest { inset ->
+                    binding.refreshedFilterBar.updatePadding(top = inset + baseTopPx)
+                }
+            }
+        }
     }
 
     private fun setupRefresh() {
@@ -126,51 +177,129 @@ class HomePlaylistSquareFragment : Fragment() {
             )
         }
         binding.playlistCategoryButton.setOnClickListener { anchor ->
-            sourcePopup?.dismissImmediate()
-            val current = viewModel.source.value
-            val rows = viewModel.categories.value
-            val options = buildList {
-                if (viewModel.recommendedAllowed(current)) {
-                    add(
-                        PmAnchoredSelectOption(
-                            value = "",
-                            label = getString(R.string.music_service_playlist_recommended),
-                        ),
-                    )
-                }
-                rows.forEach { row ->
-                    add(
-                        PmAnchoredSelectOption(
-                            value = row.id,
-                            label = row.name.ifBlank { row.id },
-                        ),
-                    )
-                }
-            }
-            if (options.isEmpty()) return@setOnClickListener
-            categoryPopup = PmAnchoredSelect.show(
-                anchor = anchor,
-                options = options,
-                selectedValue = viewModel.selectedCategory.value.orEmpty(),
-                arrowView = binding.playlistCategoryArrow,
-                minWidthDp = 124,
-                maxWidthDp = 210,
-                horizontalAlign = PmAnchoredHorizontalAlign.START,
-                topOffsetDp = 40,
-                maxHeightDp = 320,
-                onSelected = { id -> viewModel.selectCategory(id.ifEmpty { null }) },
-            )
+            showCategoryPicker(anchor, binding.playlistCategoryArrow, PmAnchoredHorizontalAlign.START)
         }
+        binding.refreshedCategoryButton.setOnClickListener { anchor ->
+            showCategoryPicker(anchor, binding.refreshedCategoryArrow, PmAnchoredHorizontalAlign.END)
+        }
+
+        if (isRefreshedHost) {
+            renderRefreshedSourcePills()
+        }
+
         fun updatePicker() {
             val current = viewModel.source.value
-            binding.playlistSourceLabel.text = current.name
-            binding.playlistCategoryButton.isVisible = viewModel.categoriesAllowed(current)
-            binding.playlistCategoryLabel.text = viewModel.categories.value.firstOrNull { it.id == viewModel.selectedCategory.value }?.name
+            val categoriesVisible = viewModel.categoriesAllowed(current)
+            val categoryLabel = viewModel.categories.value
+                .firstOrNull { it.id == viewModel.selectedCategory.value }?.name
                 ?: getString(R.string.music_service_playlist_recommended)
+
+            binding.playlistSourceLabel.text = current.name
+            binding.playlistCategoryButton.isVisible = categoriesVisible
+            binding.playlistCategoryLabel.text = categoryLabel
+
+            if (isRefreshedHost) {
+                renderRefreshedSourcePills()
+                binding.refreshedCategoryButton.isVisible = categoriesVisible
+                binding.refreshedCategoryLabel.text = categoryLabel
+            }
         }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.source.collectLatest { updatePicker() } }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.categories.collectLatest { updatePicker() } }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.selectedCategory.collectLatest { updatePicker() } }
+    }
+
+    private fun showCategoryPicker(
+        anchor: View,
+        arrowView: View,
+        align: PmAnchoredHorizontalAlign,
+    ) {
+        sourcePopup?.dismissImmediate()
+        val current = viewModel.source.value
+        val rows = viewModel.categories.value
+        val options = buildList {
+            if (viewModel.recommendedAllowed(current)) {
+                add(
+                    PmAnchoredSelectOption(
+                        value = "",
+                        label = getString(R.string.music_service_playlist_recommended),
+                    ),
+                )
+            }
+            rows.forEach { row ->
+                add(
+                    PmAnchoredSelectOption(
+                        value = row.id,
+                        label = row.name.ifBlank { row.id },
+                    ),
+                )
+            }
+        }
+        if (options.isEmpty()) return
+        categoryPopup = PmAnchoredSelect.show(
+            anchor = anchor,
+            options = options,
+            selectedValue = viewModel.selectedCategory.value.orEmpty(),
+            arrowView = arrowView,
+            minWidthDp = 124,
+            maxWidthDp = 210,
+            horizontalAlign = align,
+            topOffsetDp = 40,
+            maxHeightDp = 320,
+            onSelected = { id -> viewModel.selectCategory(id.ifEmpty { null }) },
+        )
+    }
+
+    private fun renderRefreshedSourcePills() {
+        val b = _binding ?: return
+        val ctx = requireContext()
+        val sources = viewModel.supportedSources()
+        val activeSource = viewModel.source.value
+
+        if (refreshedSourcePills.keys.toList() != sources) {
+            b.refreshedSourceContainer.removeAllViews()
+            refreshedSourcePills.clear()
+            sources.forEach { source ->
+                val itemBinding = ItemPlaylistCategoryAnchorBinding.inflate(
+                    layoutInflater,
+                    b.refreshedSourceContainer,
+                    false,
+                )
+                itemBinding.anchorLabelTextView.text = source.name
+                itemBinding.anchorDotView.backgroundTintList = ColorStateList.valueOf(
+                    SongSourceTagBinder.dotColor(ctx, source),
+                )
+                itemBinding.root.setOnClickListener {
+                    viewModel.selectSource(source)
+                }
+                refreshedSourcePills[source] = itemBinding
+                b.refreshedSourceContainer.addView(itemBinding.root)
+            }
+        }
+
+        val activeTextColor = ContextCompat.getColor(ctx, R.color.playlist_cat_anchor_active_text)
+        val inactiveTextColor = ContextCompat.getColor(ctx, R.color.playlist_cat_anchor_inactive_text)
+        refreshedSourcePills.forEach { (source, itemBinding) ->
+            val active = source == activeSource
+            val padStart = itemBinding.root.paddingStart
+            val padTop = itemBinding.root.paddingTop
+            val padEnd = itemBinding.root.paddingEnd
+            val padBottom = itemBinding.root.paddingBottom
+            itemBinding.root.setBackgroundResource(
+                if (active) R.drawable.bg_playlist_cat_anchor_active
+                else R.drawable.bg_playlist_cat_anchor_inactive,
+            )
+            itemBinding.root.setPaddingRelative(padStart, padTop, padEnd, padBottom)
+            itemBinding.anchorLabelTextView.setTextColor(if (active) activeTextColor else inactiveTextColor)
+        }
+
+        refreshedSourcePills[activeSource]?.root?.let { target ->
+            b.refreshedSourceScrollView.post {
+                val sv = _binding?.refreshedSourceScrollView ?: return@post
+                val targetX = (target.left + target.width / 2 - sv.width / 2).coerceAtLeast(0)
+                sv.smoothScrollTo(targetX, 0)
+            }
+        }
     }
 
     private fun observeViewModel() {
@@ -215,6 +344,7 @@ class HomePlaylistSquareFragment : Fragment() {
         sourcePopup = null
         categoryPopup?.dismissImmediate()
         categoryPopup = null
+        refreshedSourcePills.clear()
         super.onDestroyView()
         _binding = null
     }
