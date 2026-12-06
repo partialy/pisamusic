@@ -368,7 +368,7 @@ const musicApiIpc = {
     pageSize?: number;
     searchRoute?: "legacy" | "music-service";
   }) => ipcRenderer.invoke("music:search", cloneIpcPayload(payload)),
-  searchSuggest: (payload: { source?: "wy"; keywords: string }) =>
+  searchSuggest: (payload: import("./music/types").MusicSuggestParams) =>
     ipcRenderer.invoke("music:search-suggest", cloneIpcPayload(payload)),
   searchPlaylists: (payload: {
     source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;

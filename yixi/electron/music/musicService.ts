@@ -163,14 +163,34 @@ async function searchQianqianWithEmptyProbe(keywords: string, page: number, page
   };
 }
 
-export async function searchSuggest(params: MusicSuggestParams) {
+type KgSearchSuggestResponse = {
+  status: number;
+  error_code: number;
+  data?: {
+    LableName?: string;
+    RecordDatas?: { HintInfo?: string }[];
+  }[] | {
+    lists?: { SongName?: string; songname_suffix?: string }[];
+  };
+};
+
+export async function searchSuggest(params: MusicSuggestParams): Promise<string[]> {
+  const keywords = typeof params?.keywords === "string" ? params.keywords.trim() : "";
+  const localMode = Boolean(getStartupServiceState().localMode);
+  if (!keywords || !canMusicSource("kg", "search", getCachedBootstrapSync(), localMode)) return [];
+
   const endpoints = await getRuntimeEndpointsCached();
-  return requestMusicGateway(
-    "wy",
-    buildUrl(endpoints.wyServer, "/search/suggest", {
-      keywords: params.keywords,
-    })
+  const response = await requestSignedGateway<KgSearchSuggestResponse>(
+    buildUrl(endpoints.kgServer, "/search/suggest", { keywords })
   );
+  if (response?.status !== 1 || response.error_code !== 0) throw new Error("酷狗搜索联想请求失败");
+
+  const data = response.data;
+  const labels = Array.isArray(data)
+    ? data.filter(group => !group?.LableName?.trim())
+      .flatMap(group => (group?.RecordDatas ?? []).map(item => item?.HintInfo ?? ""))
+    : (data?.lists ?? []).map(song => song?.SongName ? song.SongName + (song.songname_suffix?.trim() ?? "") : "");
+  return [...new Set(labels.map(label => label.trim()).filter(Boolean))];
 }
 
 export async function resolveMusicUrl(params: MusicUrlParams) {

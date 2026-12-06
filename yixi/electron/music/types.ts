@@ -12,7 +12,6 @@ export type MusicSearchParams = {
 };
 
 export type MusicSuggestParams = {
-  source?: "wy";
   keywords: string;
 };
 

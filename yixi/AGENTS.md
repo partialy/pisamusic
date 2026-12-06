@@ -177,6 +177,7 @@
 
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
+- 顶栏搜索联想经 `music:search-suggest` 请求运行时 KG 的 `/search/suggest`，由 main 签名并统一返回提示文本。新版读取未命名分组的 `HintInfo`，旧版读取 `data.lists` 曲名。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。

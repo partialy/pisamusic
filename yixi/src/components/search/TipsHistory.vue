@@ -2,8 +2,8 @@
   <n-card class="tips-history">
     <template #header>
       <div class="tips-header">
-        <div class="tips-title">搜索历史</div>
-        <n-button @click="clearHistory">清空</n-button>
+        <div class="tips-title">{{ showHistory ? "搜索历史" : "搜索联想" }}</div>
+        <n-button v-if="showHistory" @click="clearHistory">清空</n-button>
       </div>
     </template>
     <template #default v-if="showHistory">
@@ -16,10 +16,9 @@
     </template>
     <template #default v-else>
       <div class="tips-content">
-        <div class="tips-item" v-for="t in props.tips" :key="t.key" @click="handleClick(t.name)">
-          <div class="tips-info" >
-            <span class="tips-text">{{ t.name }} - </span>
-            <span class="tips-singer">{{ t.singer }}</span>
+        <div class="tips-item" v-for="tip in props.tips" :key="tip" @click="handleClick(tip)">
+          <div class="tips-info">
+            <span class="tips-text">{{ tip }}</span>
           </div>
           <div class="tips-delete">🔥</div>
         </div>
@@ -44,11 +43,7 @@ const { searchHistory: history } = storeToRefs(libraryStore);
 
 const props = withDefaults(
   defineProps<{
-    tips: {
-      key: string;
-      name: string;
-      singer: string;
-    }[];
+    tips: string[];
     keywords: string;
   }>(),
   {
@@ -165,11 +160,6 @@ onMounted(async () => {
         .tips-text {
           font-size: 16px;
           font-weight: 600;
-        }
-        .tips-singer {
-          font-size: 14px;
-          font-weight: 400;
-          color: var(--color-text-secondary);
         }
       }
       .tips-delete {

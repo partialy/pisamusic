@@ -10,7 +10,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import TipsHistory from "./TipsHistory.vue";
 
-defineProps<{ show: boolean; tips: { key: string; name: string; singer: string }[]; keywords: string }>();
+defineProps<{ show: boolean; tips: string[]; keywords: string }>();
 const emit = defineEmits<{ search: [text: string] }>();
 const content = ref<HTMLElement | null>(null);
 const contentHeight = ref(0);

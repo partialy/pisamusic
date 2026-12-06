@@ -25,9 +25,9 @@ export async function searchMusic<T = any>(payload: MusicSearchPayload): Promise
   return invokeMusicApi("searchMusic", payload, () => window.electronAPI.searchMusic<T>(payload));
 }
 
-export async function searchSuggest<T = any>(keywords: string): Promise<T> {
-  const payload = { source: "wy" as const, keywords };
-  return invokeMusicApi("searchSuggest", payload, () => window.electronAPI.searchSuggest<T>(payload));
+export async function searchSuggest(keywords: string): Promise<string[]> {
+  const payload = { keywords };
+  return invokeMusicApi("searchSuggest", payload, () => window.electronAPI.searchSuggest(payload));
 }
 
 export async function searchPlaylists<T = any>(payload: PlaylistSearchPayload): Promise<T> {

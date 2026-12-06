@@ -556,7 +556,6 @@ type MusicSearchParams = {
 };
 
 type MusicSuggestParams = {
-  source?: "wy";
   keywords: string;
 };
 
@@ -927,7 +926,7 @@ type ElectronIpcApi = {
     callback: (invite: ExternalShareInvite) => void
   ) => () => void;
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
-  searchSuggest: <T = any>(payload: MusicSuggestParams) => Promise<T>;
+  searchSuggest: (payload: MusicSuggestParams) => Promise<string[]>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
   parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
