@@ -393,4 +393,13 @@
     <!-- 焕新首页 · 每日推荐无边框磨砂日期方块底色 -->
     <color name=home_daily_date_glass_tint>#1FFFFFFF</color>
     <color name=home_daily_date_glass_fallback>#2BFFFFFF</color>
+
+    <!-- 通用 BottomSheet 语义色（深色） -->
+    <color name="pm_sheet_surface">#1A1D24</color>
+    <color name="pm_sheet_border">#14FFFFFF</color>
+    <color name="pm_sheet_handle">#526A7282</color>
+    <color name="pm_sheet_secondary_button_bg">#1E222B</color>
+    <color name="pm_sheet_secondary_button_text">#9AA3B2</color>
+    <color name="pm_sheet_primary_button_start">#38BDF8</color>
+    <color name="pm_sheet_primary_button_end">@color/blue_selected</color>
 </resources>
