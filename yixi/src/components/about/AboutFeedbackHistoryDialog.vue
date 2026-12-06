@@ -173,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { ref, watch } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NImageGroup, NModal, NSpin, NTag } from "naive-ui";
 import { ArrowLeft, RefreshCw } from "lucide-vue-next";
@@ -237,7 +238,7 @@ async function loadList(reset: boolean) {
     items.value = reset ? res.list : [...items.value, ...res.list];
     hasMore.value = Boolean(res.hasMore);
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "加载反馈记录失败";
+    const message = getUserErrorMessage(cause);
     if (reset) {
       error.value = message;
     } else {
@@ -262,7 +263,7 @@ async function openDetail(item: FeedbackItem) {
     }
   } catch (cause) {
     if (activeDetailId === item.id) {
-      detailError.value = cause instanceof Error ? cause.message : "加载反馈详情失败";
+      detailError.value = getUserErrorMessage(cause);
     }
   } finally {
     if (activeDetailId === item.id) {

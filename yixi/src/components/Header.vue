@@ -66,8 +66,8 @@
       >
         <div class="user">
           <n-avatar :src="avatar" round :size="34" class="avatar" />
-          <span class="username" :title="userInfo.username || '-'">
-            {{ userInfo.username || "-" }}
+          <span class="username" :title="displayName || '-'">
+            {{ displayName || "-" }}
           </span>
           <span v-if="accountVipActive" class="vip-mark" title="VIP" aria-label="VIP">V</span>
         </div>
@@ -147,6 +147,7 @@ import {
   type DropdownOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
+import { getAccountDisplayName } from "@/types/account";
 import {
   AboutIcon,
   BackIcon,
@@ -186,6 +187,7 @@ const { isLogin, userInfo } = storeToRefs(userStore);
 const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
 
 const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
+const displayName = computed(() => getAccountDisplayName(userInfo.value));
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const router = useRouter();
 const route = useRoute();
@@ -243,45 +245,21 @@ const keywords = ref("");
 const searchInput = ref<HTMLInputElement>();
 const source = ref("kg");
 
-const tips = ref<
-  {
-    key: string;
-    name: string;
-    singer: string;
-  }[]
->([
-  //   {
-  //   key:"12",
-  //   name:"13",
-  //   singer:"155"
-  // },{
-  //   key:"13",
-  //   name:"16",
-  //   singer:"175"
-  // }
-]);
+const tips = ref<string[]>([]);
 let suggestRequestId = 0;
 const showTips = async () => {
-  if (searchText.value) {
-    const requestId = ++suggestRequestId;
-    const res: any = await searchSuggest(searchText.value);
-    if (requestId !== suggestRequestId) return;
-    const l = res?.result.songs.map((s: any) => {
-      return {
-        key: s.id.toString(),
-        name: s.name,
-        singer: s.artists.map((item: any) => item.name).join(","),
-      };
-    });
-    tips.value = l || [];
-  } else {
-    suggestRequestId++;
-    tips.value = [];
-  }
+  const requestId = ++suggestRequestId;
+  const query = searchText.value.trim();
+  tips.value = [];
+  if (!query) return;
+  const suggestions = await searchSuggest(query).catch(() => []);
+  if (requestId === suggestRequestId) tips.value = suggestions;
 };
 const mouseInTips = ref(false);
 const handleSearch = () => {
   if (!searchText.value) return;
+  suggestRequestId++;
+  tips.value = [];
   keywords.value = searchText.value;
   searchInput.value?.blur();
   router.push({
@@ -332,6 +310,7 @@ const disposeListeningSummaryListener = electronAPI.onListeningSummaryUpdated?.(
   }
 });
 onUnmounted(() => {
+  suggestRequestId++;
   disposeListeningSummaryListener?.();
 });
 

@@ -14,7 +14,7 @@
           <p>{{ subtitle || '暂无描述' }}</p>
           <div v-if="shareRecord" class="detail-sharer">
             <n-avatar round :size="24" :src="shareRecord.sharer.avatarUrl || undefined" />
-            <span>{{ shareRecord.sharer.username || 'PisaMusic 用户' }} 分享</span>
+            <span>{{ shareRecord.sharer.nickname?.trim() || shareRecord.sharer.username || 'PisaMusic 用户' }} 分享</span>
           </div>
         </div>
       </div>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -165,7 +166,7 @@ async function loadDetail() {
       if (share.type === 'song') song.value = songFromSharePayload({ ...share.rawJson, cover: share.coverUrl });
       else playlist.value = playlistFromSharePayload({ ...share.rawJson, cover: share.coverUrl });
     } catch (err) {
-      if (version === requestVersion) error.value = (err instanceof Error ? err.message.replace(/^(?:Error:\s*)+/, '') : '') || '分享不存在或已失效';
+      if (version === requestVersion) error.value = getUserErrorMessage(err);
     } finally {
       if (version === requestVersion) loading.value = false;
     }

@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.addCallback
-import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -13,18 +11,23 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityLocalPlaylistManagementBinding
+import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.ui.dialog.PlaylistDeleteConfirmation
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
-import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.mine.LocalPlaylistManagementAdapter
+import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.batchselection.PmBatchDirectActionStyle
+import cn.partialy.pm.ui.widget.batchselection.PmBatchPlaylistAdapter
+import cn.partialy.pm.ui.widget.batchselection.PmBatchPlaylistItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionConfig
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionController
+import cn.partialy.pm.ui.widget.batchselection.PmBatchThirdActionMode
+import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -36,26 +39,46 @@ class LocalPlaylistManagementActivity : BaseActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
-    private lateinit var binding: ActivityLocalPlaylistManagementBinding
-    private lateinit var adapter: LocalPlaylistManagementAdapter
+    private lateinit var binding: LayoutPmBatchSelectionBinding
+    private lateinit var batchController: PmBatchSelectionController
+    private lateinit var adapter: PmBatchPlaylistAdapter
+
     private val selectedIds = linkedSetOf<String>()
     private var sourcePlaylists: List<CollectedPlaylist> = emptyList()
     private var filteredPlaylists: List<CollectedPlaylist> = emptyList()
     private var renderedCount = PAGE_SIZE
     private var filterJob: Job? = null
     private var hasFlowSnapshot = false
+    private var hasLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityLocalPlaylistManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        enableEdgeToEdgeSystemBars()
-        applyInsets()
-        setupHeader()
+        batchController = PmBatchSelectionController(
+            binding = binding,
+            config = PmBatchSelectionConfig(
+                title = getString(R.string.local_playlist_management_title),
+                searchHint = getString(R.string.local_playlist_management_search_hint),
+                thirdActionMode = PmBatchThirdActionMode.DirectAction(
+                    iconRes = R.drawable.ic_delete_24,
+                    baseLabel = getString(R.string.pm_batch_action_delete),
+                    countLabelFormatRes = R.string.pm_batch_action_delete_count,
+                    style = PmBatchDirectActionStyle.DANGER,
+                ),
+            ),
+        )
+        batchController.attachSystemBars(this)
+        batchController.setBackListener { finish() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
+
+        savedInstanceState?.getStringArrayList(STATE_SELECTED_IDS)?.let { selectedIds.addAll(it) }
+        batchController.setSearchTextSilently(savedInstanceState?.getString(STATE_QUERY).orEmpty())
+
         setupList()
-        setupActions()
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        setupInteractions()
+        render()
 
         lifecycleScope.launch {
             val initial = withContext(Dispatchers.IO) {
@@ -74,18 +97,31 @@ class LocalPlaylistManagementActivity : BaseActivity() {
         }
     }
 
-    private fun setupHeader() {
-        binding.backButton.setOnClickListener { finishAnimated() }
-        binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
-        binding.searchInput.doAfterTextChanged { editable ->
-            binding.clearSearchButton.isVisible = !editable.isNullOrEmpty()
-            scheduleFilter()
-        }
+    override fun onResume() {
+        super.onResume()
+        batchController.onResume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(STATE_SELECTED_IDS, ArrayList(selectedIds))
+        outState.putString(STATE_QUERY, batchController.currentQuery())
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        filterJob?.cancel()
+        batchController.dispose()
+        super.onDestroy()
     }
 
     private fun setupList() {
-        adapter = LocalPlaylistManagementAdapter(::updateSelection)
-        binding.playlistRecyclerView.apply {
+        adapter = PmBatchPlaylistAdapter { item ->
+            if (!selectedIds.remove(item.stableKey)) {
+                selectedIds.add(item.stableKey)
+            }
+            render()
+        }
+        binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LocalPlaylistManagementActivity)
             adapter = this@LocalPlaylistManagementActivity.adapter
             itemAnimator = null
@@ -103,44 +139,55 @@ class LocalPlaylistManagementActivity : BaseActivity() {
         }
     }
 
-    private fun setupActions() {
-        binding.allAction.setOnClickListener {
-            selectedIds.addAll(filteredPlaylists.map(CollectedPlaylist::id))
-            render()
+    private fun setupInteractions() {
+        batchController.bindSearch(scope = lifecycleScope, debounceMs = FILTER_DEBOUNCE_MS) {
+            runFilter()
         }
-        binding.invertAction.setOnClickListener {
-            filteredPlaylists.forEach { playlist ->
-                if (!selectedIds.add(playlist.id)) selectedIds.remove(playlist.id)
-            }
-            render()
-        }
-        binding.deleteAction.setOnClickListener {
-            PlaylistDeleteConfirmation.showLocalBatch(
-                this,
-                selectedPlaylists(),
-                playlistCollectionManager,
-            ) { _, _ ->
-                // 不乐观移除行；等待 playlistsFlow 的权威快照更新。
-            }
-        }
+        batchController.setBottomActionListeners(
+            onSelectAll = {
+                selectedIds.addAll(filteredPlaylists.map(CollectedPlaylist::id))
+                render()
+            },
+            onInvert = {
+                filteredPlaylists.forEach { playlist ->
+                    if (!selectedIds.add(playlist.id)) selectedIds.remove(playlist.id)
+                }
+                render()
+            },
+            onThirdAction = {
+                val targets = selectedPlaylists()
+                if (targets.isEmpty()) return@setBottomActionListeners
+                PlaylistDeleteConfirmation.showLocalBatch(
+                    this,
+                    targets,
+                    playlistCollectionManager,
+                ) { _, _ ->
+                    // 不乐观移除行；等待 playlistsFlow 的权威快照更新。
+                }
+            },
+        )
     }
 
     private fun updateSource(playlists: List<CollectedPlaylist>) {
+        hasLoaded = true
         sourcePlaylists = playlists
         selectedIds.retainAll(sourcePlaylists.mapTo(mutableSetOf(), CollectedPlaylist::id))
-        scheduleFilter()
+        runFilter()
     }
 
-    /** 在 Default 线程防抖并取消上一次未完成的查询。 */
-    private fun scheduleFilter() {
+    private fun runFilter() {
         filterJob?.cancel()
-        val query = binding.searchInput.text?.toString().orEmpty().trim()
+        val query = batchController.currentQuery().trim()
         val sourceSnapshot = sourcePlaylists
         filterJob = lifecycleScope.launch {
-            delay(FILTER_DEBOUNCE_MS)
             val filtered = withContext(Dispatchers.Default) {
-                if (query.isBlank()) sourceSnapshot else sourceSnapshot.filter { playlist ->
-                    playlist.name.contains(query, ignoreCase = true)
+                if (query.isBlank()) {
+                    sourceSnapshot
+                } else {
+                    sourceSnapshot.filter { playlist ->
+                        playlist.name.contains(query, ignoreCase = true) ||
+                            playlist.intro.contains(query, ignoreCase = true)
+                    }
                 }
             }
             filteredPlaylists = filtered
@@ -155,53 +202,60 @@ class LocalPlaylistManagementActivity : BaseActivity() {
         render()
     }
 
-    private fun updateSelection(playlist: CollectedPlaylist, selected: Boolean) {
-        if (selected) selectedIds.add(playlist.id) else selectedIds.remove(playlist.id)
-        render()
-    }
-
     /** 删除始终从完整来源快照解析，不能只取当前渲染的 40 条。 */
     private fun selectedPlaylists(): List<CollectedPlaylist> =
         sourcePlaylists.filter { it.id in selectedIds }
 
     private fun render() {
         val rendered = filteredPlaylists.take(renderedCount)
-        adapter.submit(rendered, selectedIds)
-        binding.selectionCounterTextView.text = getString(
-            R.string.local_playlist_management_selection_count,
-            selectedIds.size,
-            sourcePlaylists.size,
-        )
-        binding.playlistRecyclerView.isVisible = rendered.isNotEmpty()
-        binding.emptyView.isVisible = filteredPlaylists.isEmpty()
-        binding.deleteAction.isEnabled = selectedIds.isNotEmpty()
-        binding.deleteAction.alpha = if (selectedIds.isEmpty()) DISABLED_ACTION_ALPHA else 1f
-    }
-
-    private fun applyInsets() {
-        binding.root.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
-                height = insets.top
+        val fallbackCover = MinePlaylistCoverResolver.defaultLocalCoverRes()
+        val items = rendered.map { playlist ->
+            val countText = getString(R.string.mine_playlist_track_count, playlist.count.coerceAtLeast(0))
+            val intro = playlist.intro.trim()
+            val localRes = MinePlaylistCoverResolver.localTemplateRes(playlist.cover)
+            val localFile = if (localRes == null) MinePlaylistCoverResolver.localFileForCover(playlist.cover) else null
+            val remoteUrl = if (localRes == null && localFile == null) {
+                SongCoverUrl.getRemoteCover("", playlist.cover, SongCoverUrl.SIZE_MEDIUM)
+            } else {
+                null
             }
-            binding.actionSurface.setPadding(0, 0, 0, insets.bottom)
+            PmBatchPlaylistItem(
+                stableKey = playlist.id,
+                title = playlist.name,
+                metaText = if (intro.isNotEmpty()) "$countText · $intro" else countText,
+                sourceType = null,
+                coverLocalRes = localRes,
+                coverFile = localFile,
+                coverUrl = remoteUrl,
+                fallbackCoverRes = fallbackCover,
+                selected = playlist.id in selectedIds,
+                enabled = true,
+            )
         }
-    }
+        adapter.submitList(items)
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
-    override fun onDestroy() {
-        filterJob?.cancel()
-        super.onDestroy()
+        val hasQuery = batchController.currentQuery().isNotBlank()
+        batchController.renderEmpty(
+            visible = hasLoaded && filteredPlaylists.isEmpty(),
+            kind = if (hasQuery) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY,
+            message = getString(
+                if (hasQuery) R.string.third_party_import_empty_search else R.string.local_playlist_management_empty,
+            ),
+        )
+        batchController.renderSelection(
+            selectedCount = selectedIds.size,
+            totalSelectable = sourcePlaylists.size,
+            unitText = getString(R.string.pm_batch_unit_playlist),
+            hasVisibleSelectable = filteredPlaylists.isNotEmpty(),
+        )
     }
 
     companion object {
         private const val PAGE_SIZE = 40
         private const val LOAD_MORE_THRESHOLD = 8
         private const val FILTER_DEBOUNCE_MS = 150L
-        private const val DISABLED_ACTION_ALPHA = 0.45f
+        private const val STATE_SELECTED_IDS = "local_playlist_selected_ids"
+        private const val STATE_QUERY = "local_playlist_query"
 
         fun start(context: Context) {
             context.startActivity(Intent(context, LocalPlaylistManagementActivity::class.java))

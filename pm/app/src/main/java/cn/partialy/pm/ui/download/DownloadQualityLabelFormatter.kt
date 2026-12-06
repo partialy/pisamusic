@@ -13,19 +13,31 @@ object DownloadQualityLabelFormatter {
     }
 
     private fun legacyLabel(context: Context, key: String): String = when (key) {
-        "wy-br:128000", "kg:128", "wy-level:standard", "kw:standard" -> "128"
+        "wy-br:128000", "kg:128", "wy-level:standard", "kw:standard", "qq:standard" -> "128"
         "wy-br:192000", "wy-level:higher" -> "192"
-        "wy-br:320000", "kg:320", "wy-level:exhigh", "kw:exhigh" -> "320"
+        "wy-br:320000", "kg:320", "wy-level:exhigh", "kw:exhigh", "qq:high" -> "320"
         "kg:flac" -> "FLAC"
         "kg:high" -> "HIGH"
         "kg:viper_atmos" -> "ATMOS"
         "kg:viper_clear" -> "CLEAR"
-        "wy-level:lossless", "kw:lossless" -> "LOSSLESS"
+        "wy-level:lossless", "kw:lossless", "qq:lossless" -> "LOSSLESS"
         "wy-level:hires" -> "HI-RES"
         "wy-level:jyeffect" -> "SURROUND"
         "wy-level:sky" -> "SKY"
-        "wy-level:dolby" -> "DOLBY"
-        "wy-level:jymaster" -> "MASTER"
+        "wy-level:dolby", "qq:dolby" -> "DOLBY"
+        "wy-level:jymaster", "qq:master" -> "MASTER"
+        "qq:ultra" -> "OGG 640K"
+        "qq:ogg_320" -> "OGG 320K"
+        "qq:ogg_192" -> "OGG 192K"
+        "qq:ogg_96" -> "OGG 96K"
+        "qq:aac_192" -> "AAC 192K"
+        "qq:aac_96" -> "AAC 96K"
+        "qq:aac_48" -> "AAC 48K"
+        "qq:atmos" -> "臻品 2.0"
+        "qq:atmos_51" -> "全景声 5.1"
+        "qq:atmos_71" -> "全景声 7.1"
+        "qq:dts_x" -> "DTS:X"
+        "qq:nac" -> "AI Codec"
         "wy-br:999000", "wy-br:max", "br:max" -> context.getString(R.string.download_row_quality_max)
         "cloud:default" -> context.getString(R.string.download_row_quality_default)
         else -> context.getString(R.string.download_row_quality_unknown)

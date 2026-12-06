@@ -224,6 +224,7 @@ export type StartupServiceState = {
   localMode: boolean;
   reason: string;
   deviceId: string;
+  accountBanMessage?: string;
 };
 
 export type DesktopReleaseInfo = {
@@ -256,6 +257,7 @@ export type DesktopStartupResult = {
   account: {
     status: "none" | "refreshed" | "expired";
     session: AccountAuthResult | null;
+    restriction?: { reason: "ACCOUNT_BANNED"; banExpiresAt: number | null };
   };
   unreadMessages: DirectMessageUnreadPage;
   unreadFeedbackReplies?: UnreadFeedbackReplies;

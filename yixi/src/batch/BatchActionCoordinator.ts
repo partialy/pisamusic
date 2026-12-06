@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 export type BatchItemOutcome = "succeeded" | "skipped";
 export type BatchResult = {
   total: number; attempted: number; succeeded: number; skipped: number; failed: number; unexecuted: number;
@@ -19,7 +20,7 @@ export async function runBatchAction<T extends { source: string; id: string; nam
     catch (error) {
       result.failed++;
       result.errors.push({ key: `${song.source}:${song.id}`, name: song.name,
-        message: error instanceof Error ? error.message : String(error) });
+        message: getUserErrorMessage(error) });
     }
     options.onProgress?.({ ...result, errors: [...result.errors] });
   }

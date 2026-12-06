@@ -51,24 +51,20 @@ data class AccountPasswordResetRequest(
     val phone: String? = null,
 )
 
-data class AccountPasswordResetResponse(
+data class AccountPasswordChangeRequest(
+    val currentPassword: String,
+    val newPassword: String,
+)
+
+data class AccountPasswordUpdateResponse(
     val msg: String,
     val code: Int,
     val success: Boolean = true,
-    val data: AccountPasswordResetResult,
+    val data: AccountPasswordUpdateResult,
 )
 
-data class AccountPasswordResetResult(
+data class AccountPasswordUpdateResult(
     val updated: Boolean,
-)
-
-data class AccountProfileUpdateRequest(
-    val username: String? = null,
-    val email: String? = null,
-    val code: String? = null,
-    val avatarKey: String? = null,
-    val phone: String? = null,
-    val avatarSessionId: String? = null,
 )
 
 data class AccountAuthResponse(
@@ -128,6 +124,7 @@ data class AccountAuthResult(
 data class AccountUser(
     val id: String,
     val username: String,
+    val nickname: String = "",
     val email: String,
     val phone: String? = null,
     val avatar: String = "",
@@ -138,4 +135,26 @@ data class AccountUser(
     val vip: Boolean = false,
     val vipExpiresAt: Long? = null,
     val vipLevel: Int = 1,
-)
+    val isContributor: Boolean = false,
+    val gender: String? = null,
+    val birthday: String? = null,
+    val bio: String? = null,
+    val usernameChangesRemainingToday: Int = 5,
+) {
+    val displayName: String
+        get() = nickname.trim().ifBlank { username.trim() }
+}
+
+object AccountUsernamePolicy {
+    private val pattern = Regex("^[A-Za-z0-9_\\-\\u4e00-\\u9fa5]{2,32}$")
+    private val elevenDigits = Regex("^\\d{11}$")
+
+    fun validateLoginUsername(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return "登录名不能为空"
+        if (value.contains('@')) return "登录名不能包含 @ 符号"
+        if (elevenDigits.matches(value)) return "登录名不能为纯 11 位数字"
+        if (!pattern.matches(value)) return "登录名需为 2-32 位中文、字母、数字、下划线或短横线"
+        return null
+    }
+}

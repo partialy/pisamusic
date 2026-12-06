@@ -1,5 +1,6 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
+import { getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
 import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
 import {
@@ -201,7 +202,7 @@ export function setupSystemIpc() {
   );
   ipcMain.handle(
     "account:update-profile",
-    (_event, payload: { username?: string; email?: string; code?: string; avatarKey?: string }) =>
+    (_event, payload: Parameters<typeof updateAccountProfile>[0]) =>
       updateAccountProfile(payload).then(() => publicAccountSession())
   );
   ipcMain.handle("account:change-password", (_event, payload: { currentPassword: string; newPassword: string }) =>
@@ -209,5 +210,11 @@ export function setupSystemIpc() {
   );
   ipcMain.handle("account:reset-password", (_event, payload: { email: string; code: string; newPassword: string }) =>
     resetAccountPassword(payload)
+  );
+
+  ipcMain.handle("checkin:get-status", () => getCheckinStatus());
+  ipcMain.handle("checkin:submit", () => submitCheckin());
+  ipcMain.handle("checkin:get-history", (_event, payload?: { offset?: number; limit?: number }) =>
+    getCheckinHistory(payload?.offset ?? 0, payload?.limit ?? 20)
   );
 }

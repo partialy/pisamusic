@@ -82,7 +82,8 @@ export default function AdminUserPicker({
       key: "user",
       render: (_value, user) => (
         <div className="min-w-0">
-          <div className="truncate font-medium pisa-text-primary">{user.username || "未命名用户"}</div>
+          <div className="truncate font-medium pisa-text-primary">{user.nickname?.trim() || user.username || "未命名用户"}</div>
+          <div className="truncate text-xs pisa-text-secondary">登录名：{user.username || "-"}</div>
           <div className="truncate pisa-mono pisa-text-tertiary">{user.id}</div>
         </div>
       ),
@@ -123,7 +124,7 @@ export default function AdminUserPicker({
       <Input
         allowClear
         prefix={<SearchOutlined className="pisa-text-tertiary" />}
-        placeholder="搜索用户名、邮箱或用户 ID（支持跨页勾选）"
+        placeholder="搜索昵称、登录名、邮箱或用户 ID（支持跨页勾选）"
         value={keyword}
         onChange={(event) => setKeyword(event.target.value)}
       />
@@ -178,7 +179,7 @@ export default function AdminUserPicker({
                 style={{ marginInlineEnd: 0 }}
                 onClose={() => onChange(selected.filter((item) => item.id !== user.id))}
               >
-                {user.username || user.email || user.id}
+                {user.nickname?.trim() || user.username || user.email || user.id}
               </Tag>
             ))}
           </Space>

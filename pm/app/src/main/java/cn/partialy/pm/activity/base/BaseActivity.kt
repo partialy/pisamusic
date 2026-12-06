@@ -1,6 +1,7 @@
 package cn.partialy.pm.activity.base
 
 import android.os.Bundle
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -17,12 +18,14 @@ import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isCurrentlyLocked
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isServiceUnavailable
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
+import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,14 +44,65 @@ open class BaseActivity : AppCompatActivity() {
     @Inject
     lateinit var runtimeConfigManager: ConfigManager
 
+    internal var miniPlayerPage: MiniPlayerPageTransition? = null
+        private set
+    private var miniPlayerPageId: String? = null
+    private var restoredActivity = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoredActivity = savedInstanceState != null
+        miniPlayerPageId = savedInstanceState?.getString(STATE_MINI_PLAYER_PAGE)
         observePlaybackUiEvents()
+    }
+
+    internal fun bindMiniPlayerPage(
+        card: View,
+        companionsProvider: () -> List<MiniPlayerPageTransition.CompanionTarget> = { emptyList() },
+        bounceOnEnter: Boolean = true,
+    ): MiniPlayerPageTransition {
+        val pageId = miniPlayerPageId ?: UUID.randomUUID().toString().also { miniPlayerPageId = it }
+        return MiniPlayerPageTransition(
+            activity = this,
+            card = card,
+            pageId = pageId,
+            restored = restoredActivity,
+            companionsProvider = companionsProvider,
+            bounceOnEnter = bounceOnEnter,
+        ).also {
+            miniPlayerPage = it
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        miniPlayerPageId?.let { outState.putString(STATE_MINI_PLAYER_PAGE, it) }
     }
 
     override fun onResume() {
         super.onResume()
         revalidateRestoredRuntimeIfNeeded()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        miniPlayerPage?.onResumed()
+    }
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        miniPlayerPage?.onWindowEntered()
+    }
+
+    override fun onPause() {
+        miniPlayerPage?.onPaused()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        miniPlayerPage?.release()
+        miniPlayerPage = null
+        super.onDestroy()
     }
 
     private fun revalidateRestoredRuntimeIfNeeded() {
@@ -103,6 +157,10 @@ open class BaseActivity : AppCompatActivity() {
                     when (event) {
                         is PlaybackUiEvent.NetworkPoorPaused -> showNetworkPoorPausedDialog()
                         is PlaybackUiEvent.AutoSwitched -> showAutoSwitchedDialog(event)
+                        is PlaybackUiEvent.NoAvailableSource -> cn.partialy.pm.ui.message.PmMessage.error(
+                            this@BaseActivity,
+                            event.message,
+                        )
                     }
                 }
             }
@@ -136,10 +194,21 @@ open class BaseActivity : AppCompatActivity() {
     protected open val defaultActivityTransitionEnabled: Boolean = true
 
     override fun finish() {
+        if (miniPlayerPage?.finish(::finishWithTransition) != true) finishWithTransition()
+    }
+
+    private fun finishWithTransition() {
         super.finish()
+        applyFinishTransition()
+    }
+
+    protected open fun applyFinishTransition() {
         if (defaultActivityTransitionEnabled) {
             AppActivityTransitions.applyBack(this)
         }
     }
 
+    private companion object {
+        const val STATE_MINI_PLAYER_PAGE = "cn.partialy.pm.state.MINI_PLAYER_PAGE"
+    }
 }

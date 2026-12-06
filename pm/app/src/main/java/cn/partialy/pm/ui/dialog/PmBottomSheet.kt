@@ -1,0 +1,134 @@
+package cn.partialy.pm.ui.dialog
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import cn.partialy.pm.R
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlin.math.roundToInt
+
+/**
+ * 全站 BottomSheet 通用辅助封装：
+ * 统一 24dp 顶部圆角容器主题、展开行为、底部导航栏安全区与 44dp 主/次胶囊按钮创建。
+ */
+object PmBottomSheet {
+
+    enum class ButtonStyle {
+        PRIMARY,
+        SECONDARY,
+        WEAK,
+    }
+
+    fun createDialog(
+        context: Context,
+        cancelable: Boolean = true,
+        draggable: Boolean = cancelable,
+    ): BottomSheetDialog = BottomSheetDialog(
+        context,
+        R.style.ThemeOverlay_Pm_BottomSheetDialog,
+    ).apply {
+        setCancelable(cancelable)
+        setCanceledOnTouchOutside(cancelable)
+        behavior.apply {
+            skipCollapsed = true
+            isHideable = cancelable
+            isDraggable = draggable
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
+    fun configureExpanded(
+        dialog: BottomSheetDialog,
+        maxHeightFraction: Float? = null,
+        fixedHeightFraction: Float? = null,
+    ) {
+        val bottomSheet = dialog.findViewById<FrameLayout>(
+            com.google.android.material.R.id.design_bottom_sheet,
+        ) ?: return
+        bottomSheet.setBackgroundColor(Color.TRANSPARENT)
+        val screenHeight = dialog.context.resources.displayMetrics.heightPixels
+        if (fixedHeightFraction != null) {
+            val fixedHeight = (screenHeight * fixedHeightFraction).roundToInt()
+            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
+                height = fixedHeight
+            }
+        }
+        val effectiveMaxHeight = (fixedHeightFraction ?: maxHeightFraction)?.let { fraction ->
+            (screenHeight * fraction).roundToInt()
+        }
+        BottomSheetBehavior.from(bottomSheet).apply {
+            skipCollapsed = true
+            if (effectiveMaxHeight != null) {
+                maxHeight = effectiveMaxHeight
+            }
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
+    fun applyNavigationBarInsetPadding(target: View) {
+        val baseBottom = target.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(target) { view, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            view.updatePadding(bottom = baseBottom + navBottom)
+            insets
+        }
+        if (target.isAttachedToWindow) {
+            ViewCompat.requestApplyInsets(target)
+        }
+    }
+
+    fun createActionButton(
+        context: Context,
+        text: CharSequence,
+        style: ButtonStyle,
+        enabled: Boolean = true,
+        onClick: () -> Unit,
+    ): TextView {
+        val density = context.resources.displayMetrics.density
+        val horizontalPadding = (16f * density).roundToInt()
+        val heightPx = (44f * density).roundToInt()
+        return AppCompatTextView(context).apply {
+            this.text = text
+            this.isEnabled = enabled
+            this.isClickable = true
+            this.isFocusable = true
+            this.gravity = Gravity.CENTER
+            this.minHeight = heightPx
+            this.setPadding(horizontalPadding, 0, horizontalPadding, 0)
+            this.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            this.setTypeface(typeface, Typeface.BOLD)
+            this.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                heightPx,
+            )
+            when (style) {
+                ButtonStyle.PRIMARY -> {
+                    setBackgroundResource(R.drawable.bg_pm_sheet_primary_button)
+                    setTextColor(Color.WHITE)
+                }
+                ButtonStyle.SECONDARY -> {
+                    setBackgroundResource(R.drawable.bg_pm_sheet_secondary_button)
+                    setTextColor(ContextCompat.getColor(context, R.color.pm_sheet_secondary_button_text))
+                }
+                ButtonStyle.WEAK -> {
+                    setBackgroundResource(R.drawable.bg_pm_sheet_secondary_button)
+                    setTextColor(ContextCompat.getColor(context, R.color.home_mini_player_subtitle))
+                }
+            }
+            alpha = if (enabled) 1f else 0.55f
+            setOnClickListener { onClick() }
+        }
+    }
+}

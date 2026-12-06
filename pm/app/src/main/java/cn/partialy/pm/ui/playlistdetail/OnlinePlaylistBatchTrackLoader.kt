@@ -69,9 +69,9 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                             kgRepository.getPlaylistTrackAll(playlistId, page, PAGE_SIZE).getOrThrow().data
                         } ?: error("Missing playlist data")
                         total = response.count
-                        val raw = response.info ?: error("Missing playlist rows")
+                        val raw = response.tracks ?: error("Missing playlist rows")
                         rawSize = raw.size
-                        fingerprint = fingerprint(raw.map { it.hash })
+                        fingerprint = fingerprint(raw.map { it.pageKey() })
                         rows = raw.map { it.toSongInfoOrNull() }
                     }
                     SongType.WY -> {

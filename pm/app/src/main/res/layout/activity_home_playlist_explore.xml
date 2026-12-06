@@ -90,25 +90,25 @@
                     android:padding="10dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_search_24"
-                    app:tint="@color/playlist_cat_text_primary" />
+                    app:tint="@color/search_text_secondary" />
             </LinearLayout>
 
             <!-- 动画下拉 / 收回分类搜索区 -->
             <FrameLayout
                 android:id="@+id/searchDrawerContainer"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:layout_height="wrap_content"
                 android:clipChildren="true"
                 android:clipToPadding="true"
                 android:paddingHorizontal="16dp"
+                android:paddingBottom="10dp"
                 android:visibility="gone">
 
                 <LinearLayout
                     android:id="@+id/searchBox"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:layout_marginBottom="10dp"
-                    android:background="@drawable/bg_playlist_cat_search_box"
+                    android:background="@drawable/bg_pm_search_inline"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="12dp"
@@ -119,7 +119,7 @@
                         android:layout_height="16dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_search_24"
-                        app:tint="@color/playlist_cat_text_tertiary" />
+                        app:tint="@color/search_text_secondary" />
 
                     <EditText
                         android:id="@+id/categorySearchInput"
@@ -132,33 +132,35 @@
                         android:importantForAutofill="no"
                         android:inputType="text"
                         android:maxLines="1"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="4dp"
-                        android:textColor="@color/playlist_cat_text_primary"
-                        android:textColorHint="@color/playlist_cat_text_tertiary"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:textColor="@color/search_text_primary"
+                        android:textColorHint="@color/search_text_tertiary"
                         android:textSize="13.5sp" />
 
                     <ImageButton
                         android:id="@+id/clearSearchButton"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/search_clear_input_cd"
-                        android:padding="5dp"
+                        android:padding="6dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_close_24dp"
                         android:visibility="gone"
-                        app:tint="@color/playlist_cat_text_tertiary" />
+                        app:tint="@color/search_text_secondary" />
 
                     <TextView
                         android:id="@+id/collapseSearchButton"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center"
                         android:paddingHorizontal="8dp"
                         android:text="@string/playlist_categories_search_collapse"
-                        android:textColor="@color/playlist_cat_brand"
+                        android:textColor="@color/search_brand"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -213,17 +215,21 @@
                     android:orientation="vertical" />
             </cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView>
 
-            <TextView
+            <cn.partialy.pm.ui.widget.PmStateMessageView
                 android:id="@+id/emptyStateTextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:gravity="center"
                 android:paddingHorizontal="24dp"
-                android:textColor="@color/playlist_cat_text_tertiary"
-                android:textSize="13.5sp"
                 android:visibility="gone"
-                tools:text="没有找到包含「粤语」的分类" />
+                tools:text="没有找到包含「粤语」的分类"
+                app:pmStateKind="listEmpty" />
+
+            <cn.partialy.pm.ui.widget.PmPageErrorView
+                android:id="@+id/errorView"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
             <ProgressBar
                 android:id="@+id/progressBar"

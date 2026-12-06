@@ -43,14 +43,11 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
+        <cn.partialy.pm.ui.widget.PmStateIllustrationView
             android:id="@+id/emptyImage"
-            android:layout_width="148dp"
-            android:layout_height="148dp"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:scaleType="fitCenter"
-            android:src="@drawable/img_lyric_match_empty" />
+            android:layout_width="@dimen/pm_state_illustration_size"
+            android:layout_height="@dimen/pm_state_illustration_size"
+            app:pmStateKind="searchEmpty" />
 
         <TextView
             android:id="@+id/emptyText"

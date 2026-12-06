@@ -14,4 +14,15 @@ class QqWebLoginPolicyTest {
    assertNull(QqWebLoginPolicy.pick("qm_keyst=x"))
    assertNull(QqWebLoginPolicy.pick("uin=123; qm_keyst=bad value"))
  }
+
+ @Test fun usesTheLoginTypesIdentityAndDecodesTheHomepageIdOnce() {
+   val cookie = "uin=o000123; wxuin=o000456; qm_keyst=example; euin=Ab%2BC%2F9%3D"
+   assertEquals("123", QqWebLoginPolicy.pick(cookie)?.userId)
+   val wechat = QqWebLoginPolicy.pick("$cookie; login_type=2")
+   assertEquals("456", wechat?.userId)
+   assertEquals("Ab+C/9=", wechat?.encryptedUserId)
+   assertNull(QqWebLoginPolicy.pick("$cookie; login_type=2; musicid=123"))
+   assertEquals("456", QqWebLoginPolicy.pick("musicid=456; musickey=example")?.userId)
+   assertEquals("Ab+C/9=", QqWebLoginPolicy.pick("musicid=456; musickey=example; euin=%; encuin=Ab+C%2F9%3D")?.encryptedUserId)
+ }
 }

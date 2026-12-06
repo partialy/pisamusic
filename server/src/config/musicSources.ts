@@ -1,3 +1,4 @@
+import { QQ_QUALITY_PRESET_MAP } from "../services/musicLinks/qq";
 import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
 import {
   effectiveMusicQualityCatalog, isMusicQualityValueEditable, MUSIC_QUALITY_CATALOG, parseCustomMusicQualitySlot,
@@ -277,7 +278,8 @@ function normalizeQualityOverrides(input: unknown): MusicQualityOverrides | unde
       || (value !== entry?.value && ((entry && !isMusicQualityValueEditable(entry)) || value === "preview"))
       || ((key.startsWith("wy-br:") || custom?.row === "wy-br")
         && (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647))
-      || ((key.startsWith("wy-level:") || custom?.row === "wy-level") && !/^[a-z]/.test(value))) {
+      || ((key.startsWith("wy-level:") || custom?.row === "wy-level") && !/^[a-z]/.test(value))
+      || ((key.startsWith("qq:") || custom?.row === "qq") && !QQ_QUALITY_PRESET_MAP.has(value))) {
       throw new MusicSourcesValidationError(`${key} 音质取值无效`);
     }
     if (label !== entry?.label || value !== entry?.value) {

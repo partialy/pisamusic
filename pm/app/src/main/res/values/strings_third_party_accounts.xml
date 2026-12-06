@@ -36,10 +36,21 @@
     <string name="qq_web_login_missing">请先在 QQ音乐官网完成登录，再点击导入 Cookie</string>
     <string name="web_music_login_missing">请先在%1$s官网完成登录，再点击导入 Cookie</string>
     <string name="qq_web_login_saved">登录凭据已安全保存，待校验</string>
+    <string name="qq_web_login_checking">正在校验 QQ 音乐登录并获取资料…</string>
+    <string name="qq_web_login_verified">QQ 音乐登录已验证</string>
+    <string name="qq_web_login_profile_unavailable">QQ 音乐登录已验证，部分资料暂未获取</string>
+    <string name="qq_web_login_expired">QQ 音乐登录已过期，请重新登录后再导入</string>
+    <string name="qq_web_login_check_failed">QQ 音乐登录校验失败，请重试</string>
+    <string name="qq_web_login_session_changed">QQ 音乐登录会话已变更，请重新打开登录页</string>
     <string name="qq_web_login_save_failed">保存登录凭据失败，请重试</string>
     <string name="qq_web_login_saved_status">凭据已保存，待校验</string>
     <string name="qq_web_login_again">重新登录</string>
-    <string name="third_party_accounts_contribute">投稿</string>
+    <string name="third_party_accounts_contribute">获取下载次数</string>
+    <string name="third_party_accounts_vip" translatable="false">VIP</string>
+    <string name="third_party_accounts_vip_invite">检测到您登录了VIP账号，是否参与投稿计划？</string>
+    <string name="third_party_accounts_confirm_contribute">确认参与</string>
+    <string name="third_party_accounts_contribute_dialog_title">参与计划</string>
+    <string name="third_party_accounts_contribute_dialog_message">参与萤火计划，每日得额外下载次数，凭据加密存储，联系作者或失效自动退出</string>
     <string name="third_party_accounts_contributing">正在检查账号并投稿...</string>
     <string name="third_party_accounts_contribute_login_required">请先登录账号后再投稿</string>
     <string name="third_party_accounts_contribute_success">投稿成功，感谢您的贡献，奖励会审核通过后下发。</string>

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scanFilterSheetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp"
+    android:paddingTop="0dp"
+    android:paddingBottom="22dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="@string/local_music_scan_filter_settings"
+        android:textColor="@color/search_text_primary"
+        android:textSize="16.5sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/scanFilterRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_local_scan_sheet_row"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="13dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/local_music_scan_filter_short"
+                android:textColor="@color/search_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:lineSpacingMultiplier="1.25"
+                android:text="@string/local_music_scan_filter_short_desc"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.widget.PmSwitch
+            android:id="@+id/filterShortSwitch"
+            style="@style/Widget.Pm.SettingsSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:lineSpacingMultiplier="1.35"
+        android:paddingHorizontal="4dp"
+        android:text="@string/local_music_scan_filter_hint"
+        android:textColor="@color/search_text_tertiary"
+        android:textSize="11.5sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/scanFilterCancelButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="@string/cancel" />
+
+        <View
+            android:layout_width="10dp"
+            android:layout_height="1dp" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/scanFilterConfirmButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="@string/local_music_scan_filter_save" />
+    </LinearLayout>
+</LinearLayout>

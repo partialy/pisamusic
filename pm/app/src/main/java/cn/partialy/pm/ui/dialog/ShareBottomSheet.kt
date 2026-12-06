@@ -4,8 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -80,10 +78,7 @@ object ShareBottomSheet {
             return
         }
 
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val root = activity.layoutInflater.inflate(R.layout.bottom_sheet_share, null)
         bindHeader(root, title, description, cover)
 
@@ -98,21 +93,11 @@ object ShareBottomSheet {
             if (currentLink.isBlank()) return@setEndIconOnClickListener
             copyLink(activity, currentLink)
         }
-        root.findViewById<ImageButton>(R.id.shareSheetCloseButton).setOnClickListener {
-            dialog.dismiss()
-        }
 
         dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<View>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            val maxHeight = (dialog.context.resources.displayMetrics.heightPixels * 0.82f).roundToInt()
-            BottomSheetBehavior.from(bottomSheet as ViewGroup).apply {
-                skipCollapsed = true
-                this.maxHeight = maxHeight
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
         }
         dialog.show()
         PmMessage.register(dialog)

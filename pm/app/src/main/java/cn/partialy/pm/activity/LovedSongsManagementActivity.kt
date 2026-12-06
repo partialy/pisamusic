@@ -1,14 +1,10 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.message.PmMessage
-
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.addCallback
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -16,22 +12,31 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
-import cn.partialy.pm.databinding.ActivityLocalPlaylistSongManagementBinding
+import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
-import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.mine.LocalPlaylistSongManagementAdapter
+import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator
 import cn.partialy.pm.ui.mine.filterPlaylistSongs
 import cn.partialy.pm.ui.mine.invertPlaylistSongs
 import cn.partialy.pm.ui.mine.playlistSongKey
 import cn.partialy.pm.ui.mine.resolveSelectedPlaylistSongs
 import cn.partialy.pm.ui.mine.selectAllPlaylistSongs
-import cn.partialy.pm.utils.loveUtil.LoveManager
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionConfig
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSelectionController
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongAdapter
+import cn.partialy.pm.ui.widget.batchselection.PmBatchSongItem
+import cn.partialy.pm.ui.widget.batchselection.PmBatchThirdActionMode
+import cn.partialy.pm.utils.SongCoverUrl
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -40,34 +45,53 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class LovedSongsManagementActivity : BaseDownloadActivity() {
 
-    @Inject lateinit var playlistCollectionManager: cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
 
-    private lateinit var binding: ActivityLocalPlaylistSongManagementBinding
-    private lateinit var adapter: LocalPlaylistSongManagementAdapter
+    private lateinit var binding: LayoutPmBatchSelectionBinding
+    private lateinit var batchController: PmBatchSelectionController
+    private lateinit var coverLoader: LocalCoverLoader
+    private lateinit var adapter: PmBatchSongAdapter
+
     private val selectedKeys = linkedSetOf<String>()
     private var pendingInitialScrollKey: String? = null
     private var sourceSongs: List<SongInfo> = emptyList()
     private var filteredSongs: List<SongInfo> = emptyList()
     private var renderedCount = PAGE_SIZE
     private var filterJob: Job? = null
+    private var hasLoaded = false
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityLocalPlaylistSongManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        selectedKeys.addAll(savedInstanceState?.getStringArrayList(SAVED_SELECTION)
-            ?: listOfNotNull(intent.getStringExtra(EXTRA_INITIAL_SELECTED)))
-        pendingInitialScrollKey = if (savedInstanceState != null) savedInstanceState.getString(SAVED_SCROLL)
-            else intent.getStringExtra(EXTRA_INITIAL_SELECTED)
-        enableEdgeToEdgeSystemBars()
-        applyInsets()
-        setupHeader()
-        binding.searchInput.setText(savedInstanceState?.getString(SAVED_QUERY).orEmpty())
+        selectedKeys.addAll(
+            savedInstanceState?.getStringArrayList(SAVED_SELECTION)
+                ?: listOfNotNull(intent.getStringExtra(EXTRA_INITIAL_SELECTED)),
+        )
+        pendingInitialScrollKey = if (savedInstanceState != null) {
+            savedInstanceState.getString(SAVED_SCROLL)
+        } else {
+            intent.getStringExtra(EXTRA_INITIAL_SELECTED)
+        }
+
+        batchController = PmBatchSelectionController(
+            binding = binding,
+            config = PmBatchSelectionConfig(
+                title = getString(R.string.loved_songs_management_title),
+                searchHint = getString(R.string.loved_songs_management_search_hint),
+                thirdActionMode = PmBatchThirdActionMode.OperationsMenu,
+            ),
+        )
+        batchController.attachSystemBars(this)
+        batchController.setBackListener { finish() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
+        batchController.setSearchTextSilently(savedInstanceState?.getString(SAVED_QUERY).orEmpty())
+
         setupList()
-        setupActions()
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        setupInteractions()
+        render()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -78,21 +102,35 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         }
     }
 
-    private fun setupHeader() {
-        binding.titleTextView.setText(R.string.loved_songs_management_title)
-        binding.searchInput.setHint(R.string.loved_songs_management_search_hint)
-        binding.emptyView.setText(R.string.loved_songs_management_empty)
-        binding.backButton.setOnClickListener { finishAnimated() }
-        binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
-        binding.searchInput.doAfterTextChanged { editable ->
-            binding.clearSearchButton.isVisible = !editable.isNullOrEmpty()
-            scheduleFilter()
-        }
+    override fun onResume() {
+        super.onResume()
+        batchController.onResume()
+    }
+
+    override fun onDestroy() {
+        filterJob?.cancel()
+        coverLoader.clear()
+        batchController.dispose()
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(SAVED_SELECTION, ArrayList(selectedKeys))
+        outState.putString(SAVED_SCROLL, pendingInitialScrollKey)
+        outState.putString(SAVED_QUERY, batchController.currentQuery())
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupList() {
-        adapter = LocalPlaylistSongManagementAdapter(::updateSelection)
-        binding.songRecyclerView.apply {
+        coverLoader = LocalCoverLoader(applicationContext, lifecycleScope)
+        adapter = PmBatchSongAdapter(localCoverLoader = coverLoader) { item ->
+            if (busy) return@PmBatchSongAdapter
+            if (!selectedKeys.remove(item.stableKey)) {
+                selectedKeys.add(item.stableKey)
+            }
+            render()
+        }
+        binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LovedSongsManagementActivity)
             adapter = this@LovedSongsManagementActivity.adapter
             itemAnimator = null
@@ -110,39 +148,51 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         }
     }
 
-    private fun setupActions() {
-        binding.allAction.setOnClickListener {
-            if (busy) return@setOnClickListener
-            val allKeys = selectAllPlaylistSongs(filteredSongs, selectedKeys)
-            selectedKeys.clear()
-            selectedKeys.addAll(allKeys)
-            render()
+    private fun setupInteractions() {
+        batchController.bindSearch(scope = lifecycleScope, debounceMs = FILTER_DEBOUNCE_MS) {
+            runFilter()
         }
-        binding.invertAction.setOnClickListener {
-            if (busy) return@setOnClickListener
-            val nextSelected = invertPlaylistSongs(filteredSongs, selectedKeys)
-            selectedKeys.clear()
-            selectedKeys.addAll(nextSelected)
-            render()
-        }
-        binding.operationAction.setOnClickListener { showOperations() }
+        batchController.setBottomActionListeners(
+            onSelectAll = {
+                if (busy) return@setBottomActionListeners
+                val allKeys = selectAllPlaylistSongs(filteredSongs, selectedKeys)
+                selectedKeys.clear()
+                selectedKeys.addAll(allKeys)
+                render()
+            },
+            onInvert = {
+                if (busy) return@setBottomActionListeners
+                val nextSelected = invertPlaylistSongs(filteredSongs, selectedKeys)
+                selectedKeys.clear()
+                selectedKeys.addAll(nextSelected)
+                render()
+            },
+            onThirdAction = { showOperations() },
+        )
     }
 
     private fun showOperations() {
         if (busy) return
         val songs = resolveSelectedPlaylistSongs(sourceSongs, selectedKeys)
         if (songs.isEmpty()) return
-        cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.show(this, songs, listOf(
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_delete_24, getString(R.string.delete), R.color.pm_dialog_danger,
-            ) { confirmDeleteSelected() },
-            cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.createBatchDownloadMenuItem(this) {
-                downloadSelected()
-            },
-            cn.partialy.pm.ui.dialog.ActionMenuItem(
-                R.drawable.ic_add_to_playlist_24, getString(R.string.online_batch_add),
-            ) { addSelected() },
-        ))
+        batchController.showOperationsMenu(
+            listOf(
+                PlaylistBatchActionCoordinator.createAnchoredBatchDownloadMenuItem(this) {
+                    downloadSelected()
+                },
+                PmAnchoredMenuItem(
+                    title = getString(R.string.online_batch_add),
+                    iconRes = R.drawable.ic_add_to_playlist_24,
+                    onClick = { addSelected() },
+                ),
+                PmAnchoredMenuItem(
+                    title = getString(R.string.delete),
+                    iconRes = R.drawable.ic_delete_24,
+                    danger = true,
+                    onClick = { confirmDeleteSelected() },
+                ),
+            ),
+        )
     }
 
     private fun downloadSelected() {
@@ -151,7 +201,8 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         if (songs.isEmpty()) return
         busy = true
         render()
-        startPlaylistBatchDownloadFlow(songs,
+        startPlaylistBatchDownloadFlow(
+            songs,
             onHandled = { keys ->
                 selectedKeys.removeAll(keys)
                 if (!isDestroyed) render()
@@ -159,7 +210,8 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
             onFinished = {
                 busy = false
                 if (!isDestroyed) render()
-            })
+            },
+        )
     }
 
     private fun addSelected() {
@@ -168,8 +220,11 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         if (songs.isEmpty()) return
         busy = true
         render()
-        cn.partialy.pm.ui.mine.PlaylistBatchActionCoordinator.addSelected(
-            this, songs, musicController, playlistCollectionManager,
+        PlaylistBatchActionCoordinator.addSelected(
+            this,
+            songs,
+            musicController,
+            playlistCollectionManager,
             onHandled = { keys ->
                 selectedKeys.removeAll(keys)
                 if (!isDestroyed) render()
@@ -207,12 +262,14 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
                             }
                             selectedKeys.removeAll(removedKeys)
                             if (removedKeys.isNotEmpty()) {
-                                PmMessage.success(this@LovedSongsManagementActivity,
-                                    getString(R.string.loved_songs_management_unlove_success, removedKeys.size))
+                                PmMessage.success(
+                                    this@LovedSongsManagementActivity,
+                                    getString(R.string.loved_songs_management_unlove_success, removedKeys.size),
+                                )
                             } else {
                                 PmMessage.warning(this@LovedSongsManagementActivity, R.string.playlist_batch_remove_failed)
                             }
-                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {
                             PmMessage.error(this@LovedSongsManagementActivity, R.string.playlist_batch_remove_failed)
@@ -227,17 +284,17 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
     }
 
     private fun updateSource(songs: List<SongInfo>) {
+        hasLoaded = true
         sourceSongs = songs
         selectedKeys.retainAll(sourceSongs.mapTo(mutableSetOf(), ::playlistSongKey))
-        scheduleFilter()
+        runFilter()
     }
 
-    private fun scheduleFilter() {
+    private fun runFilter() {
         filterJob?.cancel()
-        val query = binding.searchInput.text?.toString().orEmpty().trim()
+        val query = batchController.currentQuery().trim()
         val sourceSnapshot = sourceSongs
         filterJob = lifecycleScope.launch {
-            delay(FILTER_DEBOUNCE_MS)
             val filtered = withContext(Dispatchers.Default) {
                 filterPlaylistSongs(sourceSnapshot, query)
             }
@@ -253,14 +310,7 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         render()
     }
 
-    private fun updateSelection(song: SongInfo, selected: Boolean) {
-        val key = playlistSongKey(song)
-        if (selected) selectedKeys.add(key) else selectedKeys.remove(key)
-        render()
-    }
-
     private fun render() {
-        val rendered = filteredSongs.take(renderedCount)
         val initialIndex = pendingInitialScrollKey?.let { key ->
             filteredSongs.indexOfFirst { playlistSongKey(it) == key }.takeIf { it >= 0 }
         }
@@ -268,52 +318,46 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
             renderedCount = maxOf(renderedCount, initialIndex + 1)
             pendingInitialScrollKey = null
         }
-        adapter.submit(filteredSongs.take(renderedCount), selectedKeys)
-        if (initialIndex != null) {
-            binding.songRecyclerView.post {
-                (binding.songRecyclerView.layoutManager as? LinearLayoutManager)
+
+        val unknownArtist = getString(R.string.local_music_scan_unknown_artist)
+        val items = filteredSongs.take(renderedCount).map { song ->
+            val key = playlistSongKey(song)
+            val useLocalCover = song.type == SongType.LOCAL && song.playable
+            PmBatchSongItem(
+                stableKey = key,
+                title = song.name,
+                artist = song.artist.ifBlank { unknownArtist },
+                sourceType = song.type,
+                sourcePlayable = song.playable,
+                coverModel = if (useLocalCover) null else SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
+                localCoverReference = if (useLocalCover) song.id else null,
+                selected = key in selectedKeys,
+                enabled = !busy,
+            )
+        }
+        adapter.submitList(items) {
+            if (initialIndex != null) {
+                (binding.batchRecyclerView.layoutManager as? LinearLayoutManager)
                     ?.scrollToPositionWithOffset(initialIndex, 0)
             }
         }
-        binding.selectionCounterTextView.text = getString(
-            R.string.local_playlist_song_management_selection_count,
-            selectedKeys.size,
-            sourceSongs.size,
+
+        batchController.setSearchEnabled(!busy)
+        val hasQuery = batchController.currentQuery().isNotBlank()
+        batchController.renderEmpty(
+            visible = hasLoaded && filteredSongs.isEmpty(),
+            kind = if (hasQuery) PmStateKind.SEARCH_EMPTY else PmStateKind.FAVORITE_EMPTY,
+            message = getString(
+                if (hasQuery) R.string.pm_batch_search_empty else R.string.loved_songs_management_empty,
+            ),
         )
-        binding.songRecyclerView.isVisible = rendered.isNotEmpty()
-        binding.emptyView.isVisible = filteredSongs.isEmpty()
-        binding.operationAction.isEnabled = selectedKeys.isNotEmpty() && !busy
-        binding.operationAction.alpha = if (binding.operationAction.isEnabled) 1f else DISABLED_ACTION_ALPHA
-        listOf(binding.allAction, binding.invertAction).forEach {
-            it.isEnabled = !busy && filteredSongs.isNotEmpty()
-            it.alpha = if (it.isEnabled) 1f else DISABLED_ACTION_ALPHA
-        }
-    }
-
-    private fun applyInsets() {
-        binding.root.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.statusBarSpacer.layoutParams = binding.statusBarSpacer.layoutParams.apply {
-                height = insets.top
-            }
-            binding.actionSurface.setPadding(0, 0, 0, insets.bottom)
-        }
-    }
-
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
-    override fun onDestroy() {
-        filterJob?.cancel()
-        super.onDestroy()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putStringArrayList(SAVED_SELECTION, ArrayList(selectedKeys))
-        outState.putString(SAVED_SCROLL, pendingInitialScrollKey)
-        outState.putString(SAVED_QUERY, binding.searchInput.text?.toString().orEmpty())
-        super.onSaveInstanceState(outState)
+        batchController.renderSelection(
+            selectedCount = selectedKeys.size,
+            totalSelectable = sourceSongs.size,
+            unitText = getString(R.string.pm_batch_unit_song),
+            hasVisibleSelectable = filteredSongs.isNotEmpty(),
+            busy = busy,
+        )
     }
 
     companion object {
@@ -324,7 +368,6 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         private const val PAGE_SIZE = 40
         private const val LOAD_MORE_THRESHOLD = 8
         private const val FILTER_DEBOUNCE_MS = 150L
-        private const val DISABLED_ACTION_ALPHA = 0.45f
 
         fun start(context: Context, initialSelectedKey: String? = null) {
             val intent = Intent(context, LovedSongsManagementActivity::class.java).apply {

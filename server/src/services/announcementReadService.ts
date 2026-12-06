@@ -93,6 +93,7 @@ function publicUserSnapshot(user: PublicUser | null): Record<string, unknown> | 
   return {
     id: user.id,
     username: user.username,
+    nickname: user.nickname || user.username,
     email: user.email,
     phone: user.phone ?? null,
     avatarKey: user.avatarKey,

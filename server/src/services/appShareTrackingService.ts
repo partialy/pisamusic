@@ -129,7 +129,7 @@ export async function getIdentityAppShare(req: Request) {
     deviceKind: identity.kind,
     deviceId: identity.deviceId,
     userId: user?.id ?? null,
-    userName: user?.username ?? "游客",
+    userName: user ? (user.nickname || user.username) : "游客",
     deviceName: (await readTrackingDeviceName(identity.deviceId, identity.kind)),
   }));
   let url: URL;

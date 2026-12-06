@@ -27,12 +27,13 @@ import type {
 
 export async function createUserUploadSession(
   input: CloudMusicUploadSessionRequest,
-  user: { id: string; username: string; email: string },
+  user: { id: string; username: string; nickname?: string; email: string },
 ): Promise<CloudMusicUploadSession> {
+  const displayName = user.nickname?.trim() || user.username;
   return await createUploadSessionInternal(input, {
     type: "user",
     userId: user.id,
-    snapshot: { userId: user.id, username: user.username, email: user.email },
+    snapshot: { userId: user.id, username: user.username, nickname: displayName, displayName, email: user.email },
   }, "user:" + user.id);
 }
 
@@ -78,7 +79,7 @@ export async function removeUserManualCover(
 export async function saveUserSubmission(
   uuid: string,
   input: CloudMusicUserSubmitInput,
-  user: { id: string; username: string; email: string },
+  user: { id: string; username: string; nickname?: string; email: string },
 ): Promise<CloudMusicTrackDto> {
   await checkUserTrackOwnership(uuid, user.id);
   const track = await readCloudMusicTrack(uuid);
@@ -112,7 +113,7 @@ export async function saveUserSubmission(
     album,
     durationMs,
     status: "pending_review",
-    statusReason: `用户 ${user.username} 投稿，等待审核`,
+    statusReason: `用户 ${user.nickname?.trim() || user.username} 投稿，等待审核`,
   });
 
   const updated = await readCloudMusicTrack(uuid);
@@ -152,7 +153,7 @@ export async function getUserSubmissionHistoryV2(
 export async function resubmitUserTrack(
   uuid: string,
   input: CloudMusicUserSubmitInput,
-  user: { id: string; username: string; email: string },
+  user: { id: string; username: string; nickname?: string; email: string },
 ): Promise<CloudMusicTrackDto> {
   await checkUserTrackOwnership(uuid, user.id);
   const track = await readCloudMusicTrack(uuid, true);
@@ -190,7 +191,7 @@ export async function resubmitUserTrack(
     album,
     durationMs,
     status: "pending_review",
-    statusReason: `用户 ${user.username} 修改后重新提审`,
+    statusReason: `用户 ${user.nickname?.trim() || user.username} 修改后重新提审`,
   });
 
   const updated = await readCloudMusicTrack(uuid);

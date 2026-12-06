@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -271,6 +273,10 @@ class CloudMusicSubmissionActivity : BaseActivity() {
 
         binding.submissionHistoryFullState.isVisible = !hasItems
         binding.submissionHistoryLoadingIndicator.isVisible = firstPageLoading
+        binding.submissionHistoryIllustration.stateKind = if (firstPageError) {
+            pmPageFailureKind(this, state.historyFailureCause)
+        } else PmStateKind.LIST_EMPTY
+        binding.submissionHistoryIllustration.isVisible = firstPageError || empty
         binding.submissionHistoryStateText.isVisible = !firstPageLoading
         binding.submissionHistoryStateText.text = when {
             firstPageError -> state.historyError

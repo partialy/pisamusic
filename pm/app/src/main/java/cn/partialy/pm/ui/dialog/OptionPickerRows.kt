@@ -3,6 +3,7 @@ package cn.partialy.pm.ui.dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
@@ -10,17 +11,17 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
+import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.model.DownloadQualityOption
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
+import kotlin.math.roundToInt
 
 internal class OptionPickerRows private constructor(
     private val rows: List<Row>,
     private val selectedBackgroundColor: Int,
-    private val selectedTextColor: Int,
+    private val brandColor: Int,
     private val normalTextColor: Int,
     private val summaryTextColor: Int,
     private val disabledTextColor: Int,
@@ -40,14 +41,15 @@ internal class OptionPickerRows private constructor(
             row.label.setTextColor(
                 when {
                     !row.enabled -> disabledTextColor
-                    selected -> selectedTextColor
+                    selected -> brandColor
                     else -> normalTextColor
                 },
             )
+            row.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
             row.summary.setTextColor(if (row.enabled) summaryTextColor else disabledTextColor)
             ImageViewCompat.setImageTintList(
                 row.check,
-                ColorStateList.valueOf(if (row.enabled) selectedTextColor else disabledTextColor),
+                ColorStateList.valueOf(if (row.enabled) brandColor else disabledTextColor),
             )
             row.label.alpha = if (row.enabled) ENABLED_ALPHA else DISABLED_ALPHA
             row.summary.alpha = if (row.enabled) ENABLED_ALPHA else DISABLED_ALPHA
@@ -73,13 +75,15 @@ internal class OptionPickerRows private constructor(
 
     companion object {
         private const val ENABLED_ALPHA = 1f
-        private const val DISABLED_ALPHA = 0.38f
+        private const val DISABLED_ALPHA = 0.42f
 
         fun bind(
             context: Context,
             container: LinearLayout,
             labels: List<CharSequence>,
             selectedIndex: Int,
+            allowNoSelection: Boolean = false,
+            onOptionClick: ((index: Int, alreadySelected: Boolean) -> Unit)? = null,
         ): OptionPickerRows = bindOptions(
             context = context,
             container = container,
@@ -87,6 +91,8 @@ internal class OptionPickerRows private constructor(
                 SettingsOption(id = index.toString(), label = label.toString())
             },
             selectedIndex = selectedIndex,
+            allowNoSelection = allowNoSelection,
+            onOptionClick = onOptionClick,
         )
 
         fun bindQualityOptions(
@@ -94,6 +100,8 @@ internal class OptionPickerRows private constructor(
             container: LinearLayout,
             options: List<DownloadQualityOption>,
             selectedIndex: Int,
+            allowNoSelection: Boolean = false,
+            onOptionClick: ((index: Int, alreadySelected: Boolean) -> Unit)? = null,
             onDisabledOptionClick: ((DownloadQualityOption) -> Unit)? = null,
         ): OptionPickerRows = bindRows(
             context = context,
@@ -106,6 +114,8 @@ internal class OptionPickerRows private constructor(
                 )
             },
             selectedIndex = selectedIndex,
+            allowNoSelection = allowNoSelection,
+            onOptionClick = onOptionClick,
             onDisabledOptionClick = onDisabledOptionClick?.let { callback ->
                 { index -> callback(options[index]) }
             },
@@ -116,6 +126,8 @@ internal class OptionPickerRows private constructor(
             container: LinearLayout,
             options: List<SettingsOption>,
             selectedIndex: Int,
+            allowNoSelection: Boolean = false,
+            onOptionClick: ((index: Int, alreadySelected: Boolean) -> Unit)? = null,
             onDisabledOptionClick: ((SettingsOption) -> Unit)? = null,
         ): OptionPickerRows = bindRows(
             context = context,
@@ -129,6 +141,8 @@ internal class OptionPickerRows private constructor(
                 )
             },
             selectedIndex = selectedIndex,
+            allowNoSelection = allowNoSelection,
+            onOptionClick = onOptionClick,
             onDisabledOptionClick = onDisabledOptionClick?.let { callback ->
                 { index -> callback(options[index]) }
             },
@@ -139,25 +153,20 @@ internal class OptionPickerRows private constructor(
             container: LinearLayout,
             options: List<PickerOption>,
             selectedIndex: Int,
-            onDisabledOptionClick: ((Int) -> Unit)? = null,
+            allowNoSelection: Boolean,
+            onOptionClick: ((index: Int, alreadySelected: Boolean) -> Unit)?,
+            onDisabledOptionClick: ((Int) -> Unit)?,
         ): OptionPickerRows {
-            val primaryColor = MaterialColors.getColor(
-                container,
-                com.google.android.material.R.attr.colorPrimary,
-                Color.BLUE,
-            )
-            val normalTextColor = MaterialColors.getColor(
-                container,
-                com.google.android.material.R.attr.colorOnSurface,
-                Color.BLACK,
-            )
-            val summaryTextColor = MaterialColors.getColor(
-                container,
-                com.google.android.material.R.attr.colorOnSurfaceVariant,
-                normalTextColor,
-            )
+            val brandColor = ContextCompat.getColor(context, R.color.search_brand)
+            val selectedBgColor = ContextCompat.getColor(context, R.color.search_brand_soft)
+            val normalTextColor = ContextCompat.getColor(context, R.color.search_text_primary)
+            val summaryTextColor = ContextCompat.getColor(context, R.color.search_text_secondary)
             val disabledTextColor = summaryTextColor
-            val rows = options.map { option ->
+            val mutedBadgeBgColor = ContextCompat.getColor(context, R.color.pm_sheet_secondary_button_bg)
+            val mutedBadgeTextColor = ContextCompat.getColor(context, R.color.pm_sheet_secondary_button_text)
+            val rowGapPx = (2f * context.resources.displayMetrics.density).roundToInt()
+
+            val rows = options.mapIndexed { index, option ->
                 val card = LayoutInflater.from(context).inflate(
                     R.layout.item_settings_option_sheet_row,
                     container,
@@ -167,26 +176,27 @@ internal class OptionPickerRows private constructor(
                 val summary = card.findViewById<TextView>(R.id.optionSummary)
                 val badge = card.findViewById<TextView>(R.id.optionBadge)
                 val check = card.findViewById<ImageView>(R.id.optionCheck)
+
                 label.text = option.label
+                label.setTextColor(if (option.enabled) normalTextColor else disabledTextColor)
+                label.setTypeface(null, Typeface.NORMAL)
+                label.alpha = if (option.enabled) ENABLED_ALPHA else DISABLED_ALPHA
+
                 summary.text = option.summary.orEmpty()
                 summary.visibility = if (option.summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+                summary.setTextColor(if (option.enabled) summaryTextColor else disabledTextColor)
+                summary.alpha = if (option.enabled) ENABLED_ALPHA else DISABLED_ALPHA
+
                 badge.text = option.badge.orEmpty()
                 badge.visibility = if (option.badge.isNullOrEmpty()) View.GONE else View.VISIBLE
-                badge.setTextColor(primaryColor)
+                badge.setTextColor(if (option.enabled) brandColor else mutedBadgeTextColor)
                 badge.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 12f * context.resources.displayMetrics.density
-                    setColor(ColorUtils.setAlphaComponent(primaryColor, 24))
+                    cornerRadius = 999f
+                    setColor(if (option.enabled) selectedBgColor else mutedBadgeBgColor)
                 }
-                if (!option.enabled && option.badge == context.getString(R.string.playback_quality_only_download)) {
-                    badge.setTextColor(disabledTextColor)
-                    badge.background = null
-                    badge.setPadding(0, 0, 0, 0)
-                    badge.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
-                    badge.gravity = android.view.Gravity.CENTER_VERTICAL
-                    badge.compoundDrawablePadding = 0
-                }
-                ImageViewCompat.setImageTintList(check, ColorStateList.valueOf(primaryColor))
+
+                ImageViewCompat.setImageTintList(check, ColorStateList.valueOf(brandColor))
                 val handlesClick = option.enabled || onDisabledOptionClick != null
                 card.isClickable = handlesClick
                 card.isFocusable = handlesClick
@@ -194,26 +204,36 @@ internal class OptionPickerRows private constructor(
                 card.layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
+                ).apply {
+                    if (index > 0) topMargin = rowGapPx
+                }
                 container.addView(card)
                 Row(card, label, summary, check, option.enabled)
             }
-            val fallbackIndex = rows.indexOfFirst { it.enabled }
+
+            val fallbackIndex = if (allowNoSelection) -1 else rows.indexOfFirst { it.enabled }
             val initialIndex = selectedIndex
                 .takeIf { it in rows.indices && rows[it].enabled }
                 ?: fallbackIndex
             val selection = OptionPickerRows(
                 rows = rows,
-                selectedBackgroundColor = ColorUtils.setAlphaComponent(primaryColor, 24),
-                selectedTextColor = primaryColor,
+                selectedBackgroundColor = selectedBgColor,
+                brandColor = brandColor,
                 normalTextColor = normalTextColor,
                 summaryTextColor = summaryTextColor,
                 disabledTextColor = disabledTextColor,
                 selectedIndex = initialIndex,
             )
+
             rows.forEachIndexed { index, row ->
                 if (row.enabled) {
-                    row.card.setOnClickListener { selection.select(index) }
+                    row.card.setOnClickListener {
+                        val alreadySelected = index == selection.selectedIndex
+                        if (!alreadySelected) {
+                            selection.select(index)
+                        }
+                        onOptionClick?.invoke(index, alreadySelected)
+                    }
                 } else if (onDisabledOptionClick != null) {
                     row.card.setOnClickListener { onDisabledOptionClick(index) }
                 }

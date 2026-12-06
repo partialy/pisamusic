@@ -70,12 +70,10 @@ object ColorPickerBottomSheet {
         title: String? = null,
         onConfirm: (Int) -> Unit,
     ) {
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetColorPickerBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         @Suppress("DEPRECATION")
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         PmMessage.register(dialog)
@@ -294,20 +292,11 @@ object ColorPickerBottomSheet {
 
         syncAllControls(updateHex = true)
 
-        binding.colorPickerClose.setOnClickListener { dialog.dismiss() }
         binding.colorPickerCancel.setOnClickListener { dialog.dismiss() }
         binding.colorPickerConfirm.setOnClickListener { tryCommit() }
 
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            )
-            bottomSheet?.let { sheet ->
-                BottomSheetBehavior.from(sheet).apply {
-                    skipCollapsed = true
-                    state = BottomSheetBehavior.STATE_EXPANDED
-                }
-            }
+            PmBottomSheet.configureExpanded(dialog)
         }
         dialog.show()
     }

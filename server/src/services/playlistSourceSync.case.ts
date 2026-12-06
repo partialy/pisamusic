@@ -17,16 +17,29 @@ const track: SyncChangeInput = {
   opId: "test-op", itemType: "playlist_track", itemKey: "playlist-1|migu:123",
   action: "upsert", payload: { id: "123", source: "migu", sortOrder: 2, musicServiceExtra: { content_id: "ABC123", copyright_id: "C1" } },
 };
-test("Migu playlist track identity fields are validated and retained on update", () => {
+test("QQ and Migu playlist track identity fields are validated and retained on update", () => {
   assert.doesNotThrow(() => validateSyncPayload(track));
   const merged = mergeSyncPayload({ ...track, payload: { id: "123", source: "migu", name: "renamed" } }, track.payload);
   assert.deepEqual(merged.musicServiceExtra, { content_id: "ABC123", copyright_id: "C1" });
   assert.equal(merged.sortOrder, 2);
   assert.deepEqual(mergeSyncPayload({ ...track, action: "delete" }, track.payload), {});
+
+  const qqExtra = { songmid: "001yS0N33yPm1B", media_mid: "002MX8Ea4e5RDS", song_type: "0", song_id: "4835784", album_mid: "002qcJuX3lO3EZ" };
+  const qqTrack: SyncChangeInput = {
+    opId: "test-qq-op", itemType: "playlist_track", itemKey: "playlist-1|qq:001yS0N33yPm1B",
+    action: "upsert", payload: {
+      id: "001yS0N33yPm1B", source: "qq", sortOrder: 1,
+      musicServiceExtra: qqExtra,
+    },
+  };
+  assert.doesNotThrow(() => validateSyncPayload(qqTrack));
+  const mergedQq = mergeSyncPayload({ ...qqTrack, payload: { id: "001yS0N33yPm1B", source: "qq", name: "海阔天空" } }, qqTrack.payload);
+  assert.deepEqual(mergedQq.musicServiceExtra, qqExtra);
 });
-test("playlist track extras reject wrong identity, non-Migu sources and private fields", () => {
+test("playlist track extras reject wrong identity, unsupported sources and private fields", () => {
   assert.throws(() => validateSyncPayload({ ...track, itemKey: "playlist-1|migu:456" }));
-  assert.throws(() => validateSyncPayload({ ...track, payload: { id: "123", source: "qq", musicServiceExtra: { content_id: "ABC" } } }));
+  assert.throws(() => validateSyncPayload({ ...track, payload: { id: "001yS0N33yPm1B", source: "qq", musicServiceExtra: { content_id: "ABC" } } }));
+  assert.throws(() => validateSyncPayload({ ...track, itemKey: "playlist-1|qq:001yS0N33yPm1B", payload: { id: "001yS0N33yPm1B", source: "qq", musicServiceExtra: { vkey: "secret" } } }));
   assert.throws(() => validateSyncPayload({ ...track, payload: { id: "123", source: "migu", musicServiceExtra: { cookie: "secret" } } }));
   assert.throws(() => validateSyncPayload({ ...track, payload: { id: "123", source: "migu", musicServiceExtra: { content_id: "https://example.com/token" } } }));
 });

@@ -30,11 +30,12 @@ import cn.partialy.pm.model.AccountEmailCodeResponse
 import cn.partialy.pm.model.AccountPhoneCodeRequest
 import cn.partialy.pm.model.AccountMeResponse
 import cn.partialy.pm.model.AccountPasswordLoginRequest
+import cn.partialy.pm.model.AccountPasswordChangeRequest
 import cn.partialy.pm.model.AccountPasswordResetRequest
-import cn.partialy.pm.model.AccountPasswordResetResponse
+import cn.partialy.pm.model.AccountPasswordUpdateResponse
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
 import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
-import cn.partialy.pm.model.AccountProfileUpdateRequest
+import okhttp3.RequestBody
 import cn.partialy.pm.model.AccountRegisterRequest
 import cn.partialy.pm.model.DeviceReportRequest
 import cn.partialy.pm.model.DeviceReportResponse
@@ -64,6 +65,10 @@ import cn.partialy.pm.network.cloudmusic.CloudMusicUploadSessionRequest
 import cn.partialy.pm.listening.ListeningBatchRequest
 import cn.partialy.pm.listening.ListeningBatchResponse
 import cn.partialy.pm.listening.ListeningSummaryResponse
+import cn.partialy.pm.listening.ListeningTracksResponse
+import cn.partialy.pm.network.checkin.CheckinHistoryResponse
+import cn.partialy.pm.network.checkin.CheckinStatusResponse
+import cn.partialy.pm.network.checkin.CheckinSubmitResponse
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -271,7 +276,13 @@ interface SystemApiService {
     suspend fun loginAccountByCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountCodeLoginRequest): AccountAuthResponse
 
     @POST("api/auth/password/reset")
-    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
+    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordUpdateResponse
+
+    @POST("api/auth/password/change")
+    suspend fun changeAccountPassword(
+        @Header("Authorization") authorization: String,
+        @Body body: AccountPasswordChangeRequest,
+    ): AccountPasswordUpdateResponse
 
     @POST("api/auth/refresh")
     suspend fun refreshAccountToken(@Header("Authorization") authorization: String): AccountAuthResponse
@@ -302,7 +313,7 @@ interface SystemApiService {
     @PATCH("api/auth/profile")
     suspend fun updateAccountProfile(
         @Header("Authorization") authorization: String,
-        @Body body: AccountProfileUpdateRequest,
+        @Body body: RequestBody,
     ): AccountAuthResponse
 
     @GET("api/sync/changes")
@@ -333,6 +344,33 @@ interface SystemApiService {
     suspend fun getListeningSummary(
         @Header("Authorization") authorization: String,
     ): ListeningSummaryResponse
+
+    @GET("api/listening/tracks")
+    suspend fun getListeningTracks(
+        @Header("Authorization") authorization: String,
+        @Query("sort") sort: String = "listenedMs",
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): ListeningTracksResponse
+
+    @GET("api/checkin/status")
+    suspend fun getCheckinStatus(
+        @Header("Authorization") authorization: String?,
+    ): CheckinStatusResponse
+
+    @POST("api/checkin")
+    suspend fun submitCheckin(
+        @Header("Authorization") authorization: String,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: Map<String, String> = emptyMap(),
+    ): CheckinSubmitResponse
+
+    @GET("api/checkin/history")
+    suspend fun getCheckinHistory(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): CheckinHistoryResponse
 
     @POST("api/listen-together/rooms")
     suspend fun createListenTogetherRoom(
@@ -435,6 +473,25 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
+    @GET("api/music-credentials/mine")
+    suspend fun getMyMusicContributions(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): MusicContributionListResponse
+
+    @POST("api/music-credentials/{id}/withdraw")
+    suspend fun withdrawMusicContribution(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<MusicCredentialContributeResponse>
+
+    @POST("api/music-credentials/precheck")
+    suspend fun precheckMusicCredential(
+        @Header("Authorization") authorization: String,
+        @Body body: MusicCredentialContributeRequest,
+    ): Response<MusicCredentialContributeResponse>
+
     @POST("api/music-credentials/contribute")
     suspend fun contributeMusicCredential(
         @Header("Authorization") authorization: String,
@@ -446,10 +503,66 @@ data class MusicCredentialContributeRequest(
     val source: String,
     val cookie: String,
     val accountId: String? = null,
+    val idempotencyKey: String? = null,
+    val updateCredentialId: String? = null,
 )
 
 data class MusicCredentialContributeResponse(
     val msg: String = "",
     val code: Int = 0,
     val success: Boolean = false,
+    val data: MusicCredentialDecision? = null,
+)
+
+data class MusicCredentialDecision(
+    val status: String? = null,
+    val decision: String? = null,
+    val reason: String? = null,
+    val credentialId: String? = null,
+    val submissionId: String? = null,
+    val enabled: Boolean = false,
+)
+
+data class MusicContributionListResponse(
+    val success: Boolean = false,
+    val msg: String = "",
+    val data: MusicContributionList? = null,
+)
+data class MusicContributionList(
+    val list: List<MusicContributionAccount> = emptyList(),
+    val submissions: List<MusicContributionSubmission> = emptyList(),
+    val rewards: List<MusicContributionReward> = emptyList(),
+    val summary: MusicContributionSummary? = null,
+    val hasMore: Boolean = false,
+)
+data class MusicContributionSummary(
+    val isContributor: Boolean = false,
+    val activeAccountCount: Int = 0,
+    val totalDownloadsEarned: Long = 0,
+)
+data class MusicContributionAccount(
+    val id: String,
+    val source: String,
+    val enabled: Int,
+    @com.google.gson.annotations.SerializedName("review_status") val reviewStatus: String? = null,
+    @com.google.gson.annotations.SerializedName("check_status") val checkStatus: String? = null,
+    @com.google.gson.annotations.SerializedName("valid_until") val validUntil: Long? = null,
+    @com.google.gson.annotations.SerializedName("next_check_at") val nextCheckAt: Long? = null,
+    @com.google.gson.annotations.SerializedName("withdrawn_at") val withdrawnAt: Long? = null,
+    val todayCount: Long = 0,
+)
+data class MusicContributionSubmission(
+    val submissionId: String,
+    val source: String,
+    val decision: String,
+    val reason: String? = null,
+)
+data class MusicContributionReward(
+    @com.google.gson.annotations.SerializedName("credential_id") val credentialId: String = "",
+    val source: String = "",
+    @com.google.gson.annotations.SerializedName("day_key") val dayKey: String = "",
+    @com.google.gson.annotations.SerializedName("eligible_count") val eligibleCount: Long = 0,
+    @com.google.gson.annotations.SerializedName("ratio_bps") val ratioBps: Int = 0,
+    val amount: Long = 0,
+    val status: String = "",
 )

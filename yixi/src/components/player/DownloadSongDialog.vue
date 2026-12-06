@@ -50,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import { computed, onBeforeUnmount, ref } from "vue";
@@ -211,7 +212,7 @@ async function confirmDownload() {
     window.$message.success(`已加入 ${result.added} 个下载任务`);
     show.value = false;
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "创建下载任务失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     submitting.value = false;
   }

@@ -4,7 +4,7 @@ import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import type { AppConfigJson } from "../types/config";
 import { useSystemSettingsEditor } from "./useSystemSettingsEditor";
 
-type Basics = Pick<AppConfigJson, "availability" | "email" | "discover"> & {
+type Basics = Pick<AppConfigJson, "availability" | "email"> & {
   bootstrap: Pick<AppConfigJson["bootstrap"], "version" | "updatedAt" | "updater">;
 };
 
@@ -12,7 +12,6 @@ const sections = {
   availability: { route: "systemAvailability", label: "应用可用性" },
   email: { route: "systemEmail", label: "邮件服务" },
   bootstrap: { route: "systemBootstrap", label: "启动与更新" },
-  discover: { route: "systemDiscover", label: "发现页配置" },
 } as const;
 
 function pickSection<K extends keyof Basics>(config: AppConfigJson, section: K): Basics[K] {

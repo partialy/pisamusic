@@ -25,6 +25,24 @@ data class BootstrapConfigData(
     val batchDownload: BootstrapBatchDownloadConfig? = null,
     val userPermissions: BootstrapUserPermissions? = null,
     val playbackQuality: BootstrapPlaybackQuality? = null,
+    val playbackSourceFallback: BootstrapPlaybackSourceFallback? = null,
+)
+
+data class BootstrapPlaybackSourceFallback(
+    val schemaVersion: Int? = null,
+    val revision: Int? = null,
+    val rules: Map<String, BootstrapPlaybackSourceFallbackRule>? = null,
+)
+
+data class BootstrapPlaybackSourceFallbackRule(
+    val enabled: Boolean? = null,
+    val mode: String? = null,
+    val sources: List<String>? = null,
+    val minMatchScore: Double? = null,
+    val maxDurationDiffSec: Int? = null,
+    val searchLimit: Int? = null,
+    val matchCacheTtlSec: Int? = null,
+    val negativeCacheTtlSec: Int? = null,
 )
 
 
@@ -120,6 +138,7 @@ data class DiscoverInfo(
     val url: String,
     val updatedAt: Long,
     val businessH5: Boolean = false,
+    val nativeLayout: DiscoverNativeLayoutDto? = null,
 )
 
 data class UpdateInfo(

@@ -1,6 +1,7 @@
 const PLAYBACK_DOWNLOAD_SETTINGS = new Set([
   "songPlayback.guestTotalLimit", "songPlayback.guestLimitMessage",
   "songPlayback.nonVipQualityCount", "songPlayback.lowestQualityRouteEnabled", "songPlayback.wyRealIp",
+  "songPlayback.sourceFallbackPolicy",
   "songDownload.guestDailyLimit", "songDownload.guestWeeklyLimit", "songDownload.guestMonthlyLimit", "songDownload.guestTotalLimit",
   "songDownload.standardDailyLimit", "songDownload.standardWeeklyLimit", "songDownload.standardMonthlyLimit", "songDownload.standardTotalLimit",
   "songDownload.registerGiftExtraCount", "songDownload.standardBatchLimit", "songDownload.vipBatchLimits",

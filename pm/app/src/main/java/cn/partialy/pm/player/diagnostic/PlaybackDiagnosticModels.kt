@@ -14,6 +14,7 @@ enum class PlaybackDiagnosticEventType {
     SESSION_PLAYER_REPLACED,
     SERVICE_LIFECYCLE,
     SESSION_HEALTH,
+    SOURCE_FALLBACK,
 }
 
 enum class PlaybackControlSource {

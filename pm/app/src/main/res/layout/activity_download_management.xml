@@ -1,236 +1,493 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/downloadManagementRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/home_page_bg"
+    android:background="@color/pm_local_music_canvas"
     android:fitsSystemWindows="false">
 
-    <View
-        android:id="@+id/downloadManagementStatusBarSpacer"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="@color/home_header_bg"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="300dp" />
 
     <LinearLayout
-        android:id="@+id/downloadManagementHeader"
-        android:layout_width="0dp"
-        android:layout_height="56dp"
-        android:background="@color/home_header_bg"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingEnd="8dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/downloadManagementStatusBarSpacer">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical">
 
-        <ImageButton
-            android:id="@+id/backButton"
-            style="@style/Widget.Pm.PageLeadingAction"
-            android:contentDescription="@string/download_management_title"
-            android:src="@drawable/ic_back_24"
-            app:tint="?attr/colorOnSurface" />
+        <View
+            android:id="@+id/downloadManagementStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
 
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1">
+        <!-- 范式二：顶栏 + 双页工具栏 + 折叠搜索整体固定透明不磨砂、无底线 -->
+        <LinearLayout
+            android:id="@+id/downloadManagementTopChrome"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:orientation="vertical">
 
             <LinearLayout
-                android:id="@+id/headerTabs"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:id="@+id/downloadManagementHeader"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingEnd="8dp">
+
+                <ImageButton
+                    android:id="@+id/backButton"
+                    style="@style/Widget.Pm.PageLeadingAction"
+                    android:contentDescription="@string/cd_back"
+                    android:src="@drawable/ic_back_24"
+                    app:tint="@color/search_text_primary" />
+
+                <!-- 浏览态：靠左紧跟返回的一级双 Tab（由 PmAnimatedTextTabs 驱动） -->
+                <LinearLayout
+                    android:id="@+id/primaryTabs"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+
+                <!-- 编辑态：原位切换标题 + 胶囊选中计数 -->
+                <LinearLayout
+                    android:id="@+id/editHeaderWrap"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/editTitleTextView"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="17.5sp"
+                        android:textStyle="bold"
+                        tools:text="编辑已完成" />
+
+                    <TextView
+                        android:id="@+id/selectedCountTextView"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="4dp"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="已选 2 项" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/moreButton"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/more"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_more_vert_24"
+                    app:tint="@color/search_text_primary" />
 
                 <TextView
-                    android:id="@+id/downloadingTab"
+                    android:id="@+id/doneButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:gravity="center"
-                    android:minWidth="80dp"
-                    android:text="@string/download_management_downloading_tab"
-                    android:textColor="@color/primary"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/completedTab"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="12dp"
-                    android:alpha="0.5"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:gravity="center"
-                    android:minWidth="80dp"
-                    android:text="@string/download_management_completed_tab"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="18sp" />
+                    android:minWidth="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/download_management_done"
+                    android:textColor="@color/search_brand"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/selectedCountTextView"
+            <!-- 下载中：轻量队列状态子栏 -->
+            <LinearLayout
+                android:id="@+id/queueSubbar"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
-                android:textColor="?attr/colorOnSurface"
-                android:visibility="gone" />
-        </FrameLayout>
+                android:layout_height="44dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp"
+                android:visibility="gone"
+                tools:visibility="visible">
 
-        <ImageButton
-            android:id="@+id/moreButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/more"
-            android:padding="12dp"
-            android:src="@drawable/ic_more_vert_24"
-            app:tint="?attr/colorOnSurface" />
+                <View
+                    android:id="@+id/queueLiveDot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="7dp" />
 
-        <TextView
-            android:id="@+id/doneButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:gravity="center"
-            android:text="@string/download_management_done"
-            android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
-            android:textColor="@color/primary"
-            android:visibility="gone" />
-    </LinearLayout>
+                <TextView
+                    android:id="@+id/queueSummaryTextView"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="12.5sp"
+                    tools:text="进行中 2 · 暂停 1" />
 
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/taskPager"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        app:layout_constraintTop_toBottomOf="@id/downloadManagementHeader"
-        app:layout_constraintBottom_toTopOf="@id/actionSurface"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+                <LinearLayout
+                    android:id="@+id/queueToggleAllButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_download_queue_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
 
-    <LinearLayout
-        android:id="@+id/actionSurface"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_bottom_radius_sheet"
-        android:elevation="8dp"
-        android:orientation="horizontal"
-        android:paddingTop="10dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+                    <ImageView
+                        android:id="@+id/queueToggleAllIcon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_pause_24"
+                        app:tint="@color/search_brand" />
 
-        <LinearLayout
-            android:id="@+id/selectAllAction"
-            android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/queueToggleAllLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="@string/download_ui_pause_all"
+                        android:textColor="@color/search_brand"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_select_all_24"
-                app:tint="?attr/colorOnSurface" />
+                <ImageButton
+                    android:id="@+id/activeBatchButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="2dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/download_management_edit"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_list_check_24"
+                    app:tint="@color/search_text_secondary" />
+            </LinearLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
+            <!-- 已完成：对齐本地音乐「全部」工具栏（播放全部 + 折叠搜索 + 多选） -->
+            <LinearLayout
+                android:id="@+id/completedToolbar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/playAllArea"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:contentDescription="@string/play_all"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingEnd="8dp">
+
+                    <ImageButton
+                        style="@style/Widget.Pm.GradientPlayAction"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:importantForAccessibility="no" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/play_all"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/completedSearchButton"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@color/search_text_secondary" />
+
+                <ImageButton
+                    android:id="@+id/completedBatchButton"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/download_management_edit"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_list_check_24"
+                    app:tint="@color/search_text_secondary" />
+            </LinearLayout>
+
+            <!-- 折叠动画搜索区（由 PmSearchExpandController 驱动展开与收回） -->
+            <LinearLayout
+                android:id="@+id/completedSearchBarLayout"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/download_management_select_all"
-                android:textAppearance="@style/TextAppearance.Material3.LabelMedium" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="10dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/searchField"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_pm_search_inline"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="6dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_search_24"
+                        app:tint="@color/search_text_secondary" />
+
+                    <EditText
+                        android:id="@+id/searchInput"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="@string/download_management_search_hint"
+                        android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
+                        android:saveEnabled="false"
+                        android:singleLine="true"
+                        android:textColor="@color/search_text_primary"
+                        android:textColorHint="@color/search_text_tertiary"
+                        android:textSize="13.5sp" />
+
+                    <ImageButton
+                        android:id="@+id/clearSearchButton"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/loved_songs_search_clear_cd"
+                        android:padding="6dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close_24dp"
+                        android:visibility="gone"
+                        app:tint="@color/search_text_secondary" />
+
+                    <TextView
+                        android:id="@+id/searchCancelButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/mine_refreshed_search_collapse"
+                        android:textColor="@color/search_brand"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
 
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/taskPager"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <!-- 统一多选底部 3 键栏（下载中：全选/反选/删除(N)；已完成：全选/反选/操作↑） -->
         <LinearLayout
-            android:id="@+id/invertAction"
-            android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_list_check_24"
-                app:tint="?attr/colorOnSurface" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/download_management_invert"
-                android:textAppearance="@style/TextAppearance.Material3.LabelMedium" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/repairAction"
-            android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
+            android:id="@+id/actionSurface"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pm_batch_bottom_bar"
+            android:elevation="8dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_edit_24"
-                app:tint="?attr/colorOnSurface" />
+            <LinearLayout
+                android:id="@+id/selectAllAction"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pm_batch_bottom_action"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/download_management_repair_action"
-                android:textAppearance="@style/TextAppearance.Material3.LabelMedium" />
-        </LinearLayout>
+                <ImageView
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_select_all_24"
+                    app:tint="@color/search_text_primary" />
 
-        <LinearLayout
-            android:id="@+id/deleteAction"
-            android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/download_management_select_all"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_delete_24"
-                app:tint="@color/pm_dialog_danger" />
+            <LinearLayout
+                android:id="@+id/invertAction"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_marginHorizontal="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pm_batch_bottom_action"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/delete"
-                android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
-                android:textColor="@color/pm_dialog_danger" />
+                <ImageView
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_list_check_24"
+                    app:tint="@color/search_text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/download_management_invert"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/thirdAction"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pm_batch_bottom_action"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <ImageView
+                        android:id="@+id/thirdActionIcon"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
+                        android:layout_gravity="center"
+                        android:layout_marginHorizontal="10dp"
+                        android:layout_marginTop="2dp"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_batch_operations_24"
+                        app:tint="@color/search_text_primary" />
+
+                    <TextView
+                        android:id="@+id/thirdActionBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="16dp"
+                        android:layout_gravity="top|end"
+                        android:background="@drawable/bg_pm_batch_badge_dot"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:minWidth="16dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="@android:color/white"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        tools:text="3"
+                        tools:visibility="visible" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/thirdActionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/pm_batch_action_operations"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-</androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- 浏览态底部悬浮胶囊 MiniPlayer（编辑态自动隐藏） -->
+    <FrameLayout
+        android:id="@+id/miniPlayerHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <include
+            android:id="@+id/homeMiniPlayer"
+            layout="@layout/home_mini_player"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_mini_player_height"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+    </FrameLayout>
+</FrameLayout>

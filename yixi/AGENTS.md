@@ -77,6 +77,7 @@
 - 详情弹窗的分享态不展示或强调音源：歌曲展示歌手、歌名、专辑、时长和访问次数；歌单展示描述、分享人和访问次数。本地 payload 详情仍可保留来源及本地统计信息。
 - 详情弹窗同时承载本地歌曲/歌单与接收分享，保留播放、收藏、下载和分享操作；请求结果按打开代次隔离，关闭后不接受迟到响应。本地元信息可点击复制。歌单详情（含在线与自建）头部统一使用胶囊分段按钮组，默认显示文字：播放全部（主色背景）、多选（整组胶囊平滑变形为批量操作栏）、更多（下拉菜单统一容纳收藏/取消收藏、转换/编辑/删除、详情、分享，菜单项左侧配对应图标，收藏状态统一使用红心/灰心 `CollectIcon`）。
 - 歌单歌曲分页拉取统一使用 `src/utils/playlistTracks.ts` 的 `resolveDynamicBatchSize(totalCount)` 动态计算单批大小（平摊约 3 批并限制在 `[50, 200]` 区间：`total <= 150` 取 50，`301` 取 101，`>= 600` 取 200）。歌单详情首屏以计算出的 `batchSize` 直接拉取第 1 页，无重复数据；流式后台加载与全量拉取全过程必须保持同一恒定 `pageSize`，尾页不缩小，规避酷狗服务端分页偏移错位。
+- `fetchPlaylistTrackPageResult` 兼容 KG 曲目的新版 `data.songs` 与旧版 `data.info`，校验显式的 `begin_idx` 或 `page`，并将响应 `count` 用作展示及进度提示。分页以实际短页或空页结束，已知加载失败的 KG 部分曲目不可转存。
 - Electron 外部扫码动作由 main 侧协调器缓冲冷启动/二次启动参数：一起听继续投递 `listen-together:invite`，音乐分享投递 `share:invite`，renderer 只消费只读事件并打开详情弹窗。
 
 ## 服务端地址与冷启动聚合规则补充
@@ -169,13 +170,15 @@
 - `requestSystem()` 的账号鉴权统一使用 `RequestOptions.token` 或当前 `account-session` 自动注入；业务调用不得在 `headers` 中手写 `Authorization`。基础 Header 与调用方 Header 必须按名称大小写不敏感地合并，避免 Fetch 把 `authorization` / `Authorization` 拼成非法的逗号分隔 JWT。
 - system API 请求需要对齐手机端 PM 的加解密规则：main 侧统一添加 `x-pm-random`、`x-pm-enc-ver`，JSON 请求体使用 `{ isEnc, encData }` 信封，响应如果返回加密信封必须在 main 侧解密后再交给 renderer。
 - renderer 不要在页面、store 或 API 工具中直接向 `server` 获取 baseURL，也不要持有 AES 派生逻辑、网关签名密钥或真实音源端点；音源请求统一走 main 侧 `music:*` IPC。
-- 发现页从 `/api/config/discover` 收到 `businessH5=true` 后，由 `discoverIpc.ts` 使用 WebHost 准入和分区，自动附带 `platform=pc` 并复用桥接。普通网址和本地模板仍走独立的发现页分区。
+- 发现页已重构为纯原生 9 积木架构（`src/views/Discover.vue` + `src/components/discover/*` + `src/store/discover.ts`）：移除 `<webview>`，通过 `discover:get-layout` 请求 `/api/config/discover` 下发的 `nativeLayout` 并保留进程内存缓存与默认骨架兜底；补齐原生签到（`checkin:*`）、只读下载配额（`download:get-quota`）、听歌曲目统计（`listening:tracks`）与酷狗热搜（`music:kg-hot-search`）IPC；全部发现页组件严格使用 `THEME.md` 语义 CSS 变量，新歌播放全部走 `playbackCommands.ts`，右键与更多菜单复用 `ContextMenu.vue`。（旧 `discover:get-page` 仅作历史保留）。
+- 发现页「跨源新歌速递」与首页「推荐音乐」共用 `HomeSectionTitle`、`HomeSongGrid` 和歌曲卡片，沿用歌曲来源短标。发现页保留音源筛选、单击按当前筛选列表播放、播放全部及右键下载。
 - 系统账号 `LoginCard.vue` 顶部通过 `loginNoticeService.ts` 读取公开动态配置 `login_page_notice`，展示最多三行的只读可滚动通知。第一条有效 `title="1"` 文案用于左上角标题，默认「登录通知」。
 
 ## 当前补充规则
 
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
+- 顶栏搜索联想经 `music:search-suggest` 请求运行时 KG 的 `/search/suggest`，由 main 签名并统一返回提示文本。新版读取未命名分组的 `HintInfo`，旧版读取 `data.lists` 曲名。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
@@ -183,6 +186,11 @@
 - Naive UI `2.42.0` 中 `n-tabs` 仅作分段切换且无面板内容时，必须使用 `<n-tab>` 插槽文本，禁止使用自闭合 `<n-tab-pane tab="..." />`（会触发 `normalizeSlots(undefined)` 导致标签文字消失）。
 - Electron 主进程网络请求失败统一写入 SQLite `network_error_records`，当前覆盖 `systemClient.ts` 内的系统接口、反馈提交和签名网关请求；默认只保留最近 1000 条。`electron/faultReport/` 为正式故障上报边界，负责递归脱敏、DTO 映射、最多 300 条批次提交和按 `client_log_id` 精确回写；上报使用 `scene=desktop_network` 的加密 `/api/fault-reports`，不得上传完整应用日志、Cookie、本地文件或主机名，上报请求自身失败也不得再次写入错误记录。
 - “高级设置”在开发和打包环境都显示，故障汇总与上报入口始终可用；Cookie 调试、原始网络错误列表、详情和导出只允许未打包环境展示。`debug:network-errors:*` 除 renderer 条件渲染外，还必须由 main IPC 检查 `app.isPackaged` 并拒绝正式版调用；正式 IPC 只允许 `fault-report:stats` 和 `fault-report:submit-pending`，不得向 renderer 暴露原始错误明细。
+
+## 用户错误提示
+
+- Electron 调用失败时，普通界面通过 `src/utils/userErrorMessage.ts` 读取业务消息并移除 IPC 方法名及异常前缀。无可展示消息时统一提示「发生未知错误，请前往设置-高级设置上报！」，调试日志和故障记录保留原始错误。
+- PisaMusic 邮箱验证码限流沿用服务端等待时间。酷狗短信发送按上游 `status` 确认发送成功，HTTP 或业务失败显示响应中的错误文案，发送失败不启动成功倒计时。
 
 ## 设置与目录选择规则补充
 
@@ -398,6 +406,7 @@
 
 ## 歌词背景与主播放界面设置规则补充
 
+- 主播放界面使用文档全屏，按钮状态随 `fullscreenchange` 同步。进入后提示 F11，F11 退出全屏并保留歌词页。右上角关闭与底部收起共用 `commonStore.hidePlayer()`，等退出全屏再返回主界面；隐藏歌词也退出全屏。
 - 主播放界面（`MainPlayer.vue`）在右侧垂直居中位置配备毛玻璃圆形齿轮按钮（`Settings` 图标），随鼠标活动状态（`isMouseActive`）平滑淡入淡出，点击唤起紧凑型歌词设置弹窗（`LyricSettingModal.vue`）。
 - `LyricSetting.vue` 按“主播放器 / 桌面歌词 / 底栏歌词”切换。主播放器设置由 `setting/lyric/MainPlayerSettings.vue` 组合歌词样式、通用文字/排版、背景；外层连续展示，`LyricSettingModal.vue` 在 720px `AppModal` 中按“歌词样式 / 通用设置 / 背景”切换，默认打开歌词样式。样式选择器下以手风琴展示当前样式专属参数。字段、文案、适用条件、字体列表、图片库、取色与控件范围只维护一份；复用 `SettingSection`、`LyricSettingRow` 与 `SettingAdjustment`，不得复制表单或保存监听。弹窗无 footer，关闭动画结束前保留内容。
 - `src/utils/lyricSettings.ts` 统一 `LyricSetting`、默认值与归一规则。主播放器所有设置沿用 localStorage `pisa-lyric-setting`，通过 `lyricStore.updateSetting(patch)` 立即保存；不是 SQLite `lyric-setting`。旧字段按默认值合并，损坏 JSON 回退默认并报告错误；主播放器设置与应用背景、桌面歌词持久化独立。
@@ -499,6 +508,8 @@
 
 ## 账号范围、公开身份与导入接入
 
+- `ProfileView.vue` 和 `EditProfileView.vue` 展示并编辑本人的性别、生日和个性签名，经现有账号 IPC 保存，清空传 `null`。封禁响应按到期时间区分临时和永久状态，启动聚合发现封禁时清除会话并提示；H5 身份维持脱敏字段白名单。见[账号契约](../agents/CROSS_MODULE.md#账号权益与同步)。
+
 - `electron/account/accountIdentity.ts` 的 identityRevision 在 main 会话保存/清除时递增；账号异步登录/刷新/资料提交校验请求世代，过期响应不能覆盖新账号。JWT 仅保留于 main raw AccountSession，`account:*` IPC 返回 PublicAccountSession（公开用户/过期时间/identityRevision）；renderer 不再持有 token，一起听按公开世代重连。
 - `settings:get/set/delete` 在 `ipc/publicSettingsPolicy.ts` 拒绝 account/sync/auth/credential/token/secret/main/private、设备身份、Cookie 和发现私有前缀（含账号分区）。普通 app-theme/local-setting/audioState 等设置继续使用原 API。新增 main 私有设置须纳入保留命名空间，禁止通用设置伪造会话或游标。
 - `sync-state:<accountId>` 独立保存 seed/cursor/error/time；启动、切号和退出不搬移/删除其他账号 pending。seed 仅枚举捕获账号，保留已有 pending 删除/更新；空账号不联网。完整 protocol2 快照结束后才对账，pending/删除/快照均使用同一 LOCAL 逻辑 key；ACK 只删该账号本次 opId，push.version 不推进 pull，skipped 强制权威快照。
@@ -581,3 +592,8 @@
 
 - `musicSourceRuntime.canShareOnlineSong` / runtimeConfig `canShareSong` 统一单曲分享判定：实际实现的在线源、有 ID、整体启用、在线模式，独立于旧 share 能力开关或试运行标签；歌单分享保持原规则。`shareModels` 保留咪咕白名单取链字段。
 - `LISTEN_TOGETHER_ALLOWED_SOURCES` 从实际已实现在线源集合派生（13 个，排除 LOCAL 与未实现 Spotify）；协议 `ListenTogetherSongSource` 与 Server/PM 对齐，`listenTogetherSong` 双向恢复源和必要咪咕参数，不传真实 URL、本地路径或凭据。原有取链、音质及房间权限不变。
+
+## 投稿人身份与三方账号投稿（2026-12-06）
+
+- `AccountUser.isContributor` 仅作纯身份展示（不修改 VIP 权限或下载配额），`ProfileView.vue` 展示「投稿人」徽章与身份说明。
+- `cookieService.ts` 在 Electron main 进程完成 KG/WY 预查、UUID 幂等投稿、查询及撤回（Cookie 不进入 renderer）；renderer 通过 `useCookieContribution` 与 `CookieContributionModal.vue` 在「我的 → 账号」（`MineAccountCards.vue`）和「设置 → 三方账号」（`AllAccount.vue`）统一提供投稿、撤回及近期奖励记录查看（不开放 QQ 投稿）。

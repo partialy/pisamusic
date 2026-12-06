@@ -43,12 +43,9 @@ object LyricSettingsSheet {
 
     fun show(activity: ComponentActivity, onChanged: () -> Unit) {
         val binding = BottomSheetLyricSettingsBinding.inflate(activity.layoutInflater)
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
-        binding.root.setBackgroundResource(R.drawable.bg_lyric_settings_sheet)
+        val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         dialog.setContentView(binding.root)
+        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.installLyricComposeOwners()
 
         val preview = LyricPreviewController(

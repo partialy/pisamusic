@@ -111,8 +111,6 @@ class WebContentActivity : BaseActivity() {
         errorOverlayController = WebPageErrorOverlayController(
             contentContainer = binding.webContentContainer,
             contentWebView = wv,
-            hasNativeHeaderBar = true,
-            isDarkModeProvider = { currentIsDarkMode() },
             onRetryRequest = { targetUrl ->
                 if (!isFinishing && !isDestroyed) {
                     wv.loadUrl(targetUrl)

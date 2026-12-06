@@ -7,9 +7,9 @@ test("酷狗刷新请求对齐 PM：签名前带 token、userid、x-key、res-de
   const previous = process.env.MUSIC_PROXY_UPSTREAM_KEY;
   delete process.env.MUSIC_PROXY_UPSTREAM_KEY;
   try {
-    const req = buildCredentialRefreshRequest("kg", "token=old; userid=12; unknown=x=y; vip_type=3; vip_token=abc", new URL("https://example.test/kg-service"), settings);
+    const req = buildCredentialRefreshRequest("kg", "token=old; userid=12; unknown=x=y; vip_type=3; vip_token=abc", new URL("https://example.test/kg-service"), settings, 123456);
     assert.equal(req.target.pathname, "/kg-service/login/token");
-    assert.deepEqual(Object.fromEntries(req.target.searchParams), { token: "old", userid: "12", "x-key": "partialy", "res-dec": "1" });
+    assert.deepEqual(Object.fromEntries(req.target.searchParams), { token: "old", userid: "12", "x-key": "partialy", "res-dec": "1", timestamp: "123456" });
     assert.equal(req.cookie, "KUGOU_API_PLATFORM=undefined; token=old; userid=12; vip_type=3; vip_token=abc");
     process.env.MUSIC_PROXY_UPSTREAM_KEY = "configured-key";
     assert.equal(buildCredentialRefreshRequest("kg", "token=old; userid=12", new URL("https://example.test/kg-service"), settings).target.searchParams.get("x-key"), "configured-key");

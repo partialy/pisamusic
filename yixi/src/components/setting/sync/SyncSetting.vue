@@ -5,7 +5,7 @@
       <div class="account-main">
         <n-avatar :src="userInfo.avatar || avatarImg" round :size="48" />
         <div class="account-text">
-          <div class="account-name">{{ isLogin ? userInfo.username : "未登录账号" }}</div>
+          <div class="account-name">{{ isLogin ? getAccountDisplayName(userInfo) : "未登录账号" }}</div>
           <div class="account-desc">{{ accountDesc }}</div>
         </div>
       </div>
@@ -38,7 +38,7 @@
     <div v-if="state.lastError" class="setting-item error-item">
       <div class="setting-info">
         <div class="setting-title">账号同步错误</div>
-        <div class="setting-desc">{{ state.lastError }}</div>
+        <div class="setting-desc">{{ getUserErrorMessage(state.lastError) }}</div>
       </div>
     </div>
     </SettingSection>
@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import ImportUnassociatedLibrary from "./ImportUnassociatedLibrary.vue";
 import SettingSection from "../SettingSection.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -53,6 +54,7 @@ import { NAvatar, NButton, NSpace } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useUserStore } from "@/store";
+import { getAccountDisplayName } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 type SyncState = Awaited<ReturnType<typeof window.electronAPI.getSyncState>>;
@@ -123,7 +125,7 @@ async function handleLogout() {
     applyState(await window.electronAPI.getSyncState());
     window.$message.success("已退出登录");
   } catch (error) {
-    window.$message.error(errorMessage(error, "退出登录失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     logoutLoading.value = false;
   }
@@ -147,7 +149,7 @@ async function runSyncAction(action: () => Promise<void>) {
   try {
     await action();
   } catch (error) {
-    window.$message.error(errorMessage(error, "账号同步操作失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -159,10 +161,6 @@ function formatTime(value: string) {
   return date.toLocaleString();
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
 </script>
 
 <style lang="scss" scoped>

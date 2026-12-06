@@ -4,9 +4,11 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_radius_sheet"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:paddingTop="20dp">
+    android:paddingTop="0dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -317,15 +319,11 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="16dp">
 
-        <com.google.android.material.button.MaterialButton
+        <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/detailCloseButton"
-            style="@style/Widget.Material3.Button"
+            style="@style/Widget.Pm.SheetButton.Secondary"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/feedback_detail_close"
-            android:textColor="@color/action_secondary_text"
-            android:textStyle="bold"
-            app:backgroundTint="@color/action_secondary_background"
-            app:cornerRadius="24dp" />
+            android:layout_height="44dp"
+            android:text="@string/feedback_detail_close" />
     </LinearLayout>
 </LinearLayout>

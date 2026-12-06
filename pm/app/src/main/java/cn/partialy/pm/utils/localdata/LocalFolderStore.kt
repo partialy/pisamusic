@@ -18,21 +18,26 @@ data class LocalMusicFolder(
 internal class LocalFolderStore(context: Context) {
     private val helper = LocalMusicDbOpenHelper.shared(context)
 
-    fun foldersByTrack(): Map<String, List<LocalMusicFolder>> = helper.readableDatabase.rawQuery(
-        """
-        SELECT t.record_id, f.tree_uri, f.document_id, f.name, f.path
-        FROM local_music_folder_tracks t JOIN local_music_folders f
-        ON f.folder_id = t.folder_id AND f.tree_uri = t.tree_uri
-        ORDER BY f.path, f.tree_uri
-        """.trimIndent(), null,
-    ).use { cursor ->
-        val result = mutableMapOf<String, MutableList<LocalMusicFolder>>()
-        while (cursor.moveToNext()) {
-            result.getOrPut(cursor.getString(0)) { mutableListOf() }.add(
-                LocalMusicFolder(Uri.parse(cursor.getString(1)), cursor.getString(2), cursor.getString(3), cursor.getString(4)),
-            )
+    fun foldersByTrack(recordIds: List<String>? = null): Map<String, List<LocalMusicFolder>> {
+        if (recordIds != null && recordIds.isEmpty()) return emptyMap()
+        val where = if (recordIds == null) "" else "WHERE t.record_id IN (${recordIds.joinToString(",") { "?" }})"
+        return helper.readableDatabase.rawQuery(
+            """
+            SELECT t.record_id, f.tree_uri, f.document_id, f.name, f.path
+            FROM local_music_folder_tracks t JOIN local_music_folders f
+            ON f.folder_id = t.folder_id AND f.tree_uri = t.tree_uri
+            $where
+            ORDER BY f.path, f.tree_uri
+            """.trimIndent(), recordIds?.toTypedArray(),
+        ).use { cursor ->
+            val result = mutableMapOf<String, MutableList<LocalMusicFolder>>()
+            while (cursor.moveToNext()) {
+                result.getOrPut(cursor.getString(0)) { mutableListOf() }.add(
+                    LocalMusicFolder(Uri.parse(cursor.getString(1)), cursor.getString(2), cursor.getString(3), cursor.getString(4)),
+                )
+            }
+            result
         }
-        result
     }
 
     fun knownParents(reference: String): List<Pair<Uri, String>> = helper.readableDatabase.rawQuery(
@@ -114,12 +119,6 @@ internal class LocalFolderStore(context: Context) {
                 CREATE TABLE IF NOT EXISTS local_music_folder_exclusions (
                     folder_id TEXT NOT NULL, reference_key TEXT NOT NULL,
                     PRIMARY KEY (folder_id, reference_key)
-                )
-            """.trimIndent())
-            db.execSQL("""
-                CREATE TABLE IF NOT EXISTS local_music_audio_profiles (
-                    reference TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL,
-                    modified INTEGER NOT NULL, grade TEXT NOT NULL
                 )
             """.trimIndent())
         }

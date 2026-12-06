@@ -8,6 +8,7 @@ import { probeMusicMediaHealth } from "../musicLinks/mediaProbe";
 import { resolveFreshMusicLink } from "../musicLinks/service";
 import type { LinkSource, MusicLinkRequest } from "../musicLinks/types";
 import type { TaskHandler, TaskType } from "./types";
+import { contributionCheckHandler, contributionRewardHandler } from "../musicCredentials/contributionJobs";
 
 interface ProbeRow {
   id: string; task_id: string; source: LinkSource; credential_id: string | null; url_encrypted: string;
@@ -18,6 +19,8 @@ interface ProbeRow {
 }
 export function taskHandlers(db: DbClient): Record<TaskType, TaskHandler> {
   return {
+    CREDENTIAL_VIP_CHECK: contributionCheckHandler(db),
+    CREDENTIAL_REWARD_SETTLEMENT: contributionRewardHandler(db),
     COOKIE_REFRESH: async (task, signal) => {
       const { credentialId } = JSON.parse(task.config_json) as { credentialId: string };
       const { bootstrap } = await readAppConfig();

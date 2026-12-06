@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * - 滚离顶端（> 4dp）时，顶部按当前「外观设置 → 边缘羽化 / 羽化程度（10–40dp）」渐隐收口；
  *   底缘始终不启用淡出，避免影响底部悬浮 MiniPlayer 视觉。
  */
-class PmTopFadingRecyclerView @JvmOverloads constructor(
+open class PmTopFadingRecyclerView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -49,6 +49,21 @@ class PmTopFadingRecyclerView @JvmOverloads constructor(
         setFadingEdgeLength(lengthPx)
         invalidate()
     }
+
+    override fun isPaddingOffsetRequired(): Boolean =
+        PmFadingEdgePaddingPolicy.isPaddingOffsetRequired(clipToPadding)
+
+    override fun getTopPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveTopPaddingOffset(clipToPadding, paddingTop)
+
+    override fun getBottomPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveBottomPaddingOffset(clipToPadding, paddingBottom)
+
+    override fun getLeftPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveLeftPaddingOffset(clipToPadding, paddingLeft)
+
+    override fun getRightPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveRightPaddingOffset(clipToPadding, paddingRight)
 
     override fun getTopFadingEdgeStrength(): Float {
         if (!edgeFeatherEnabled) return 0f

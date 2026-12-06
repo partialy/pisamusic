@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
-import { toPublicUser, type PublicUser, type UserRecord } from "./userStore";
+import { toPublicUser, type PublicUser } from "./userStore";
 
 export type VerificationCodeChannel = "email" | "phone";
 export type VerificationCodePurpose = "register" | "login" | "profile_email" | "profile_phone" | "reset_password";
@@ -72,6 +72,7 @@ type VerificationCodeRow = {
   u_email: string | null;
   u_phone: string | null;
   u_username: string | null;
+  u_display_name: string | null;
   u_avatar: string | null;
   u_avatar_key: string | null;
   u_vip_enabled: number | null;
@@ -89,11 +90,12 @@ function normalizeText(value: unknown, max = 256): string {
 function mapRowToRecord(row: VerificationCodeRow): VerificationCodeRecord {
   let user: PublicUser | null = null;
   if (row.user_id && row.u_username) {
-    const userRecord: UserRecord = {
+    const userRecord: Parameters<typeof toPublicUser>[0] = {
       id: row.user_id,
       email: row.u_email || "",
       phone: row.u_phone || null,
       username: row.u_username,
+      nickname: row.u_display_name?.trim() || row.u_username,
       passwordHash: "",
       avatar: row.u_avatar || "",
       avatarKey: (row.u_avatar_key as any) || "default",
@@ -208,9 +210,9 @@ export async function listVerificationCodeRecords(query: VerificationCodeQuery):
   if (query.keyword) {
     const term = `%${query.keyword.trim()}%`;
     conditions.push(
-      "(v.target LIKE ? OR v.device_id LIKE ? OR v.client_ip LIKE ? OR u.username LIKE ? OR u.id LIKE ?)",
+      "(v.target LIKE ? OR v.device_id LIKE ? OR v.client_ip LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR u.id LIKE ?)",
     );
-    params.push(term, term, term, term, term);
+    params.push(term, term, term, term, term, term);
   }
 
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -222,7 +224,7 @@ export async function listVerificationCodeRecords(query: VerificationCodeQuery):
 
   const rows = (await db.query(`SELECT
        v.*,
-       u.email AS u_email, u.phone AS u_phone, u.username AS u_username,
+       u.email AS u_email, u.phone AS u_phone, u.username AS u_username, u.display_name AS u_display_name,
        u.avatar AS u_avatar, u.avatar_key AS u_avatar_key,
        u.vip_enabled AS u_vip_enabled, u.vip_expires_at AS u_vip_expires_at,
        u.sync_version AS u_sync_version, u.created_at AS u_created_at,

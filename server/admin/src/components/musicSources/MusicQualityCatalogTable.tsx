@@ -1,4 +1,4 @@
-import { Input, Table } from "antd";
+import { Input, Space, Switch, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   musicQualityRowIds,
@@ -7,11 +7,13 @@ import {
   type MusicQualityOverrides,
   type MusicQualityRowId,
   type MusicQualitySlot,
+  type QqQualityPreset,
 } from "../../types/musicSources";
 
 type Props = {
   defaults: MusicQualityDefaults;
   overrides?: MusicQualityOverrides;
+  qqPresets?: QqQualityPreset[];
   onChange: (overrides: MusicQualityOverrides) => void;
 };
 
@@ -57,7 +59,7 @@ function getSlotFieldError(
     : undefined;
 }
 
-export default function MusicQualityCatalogTable({ defaults, overrides, onChange }: Props) {
+export default function MusicQualityCatalogTable({ defaults, overrides, qqPresets, onChange }: Props) {
   const rows: MusicQualityRowId[] = [...musicQualityRowIds];
   const slotCount = Math.max(0, ...rows.map((row) => defaults[row]?.length ?? 0));
 
@@ -68,6 +70,50 @@ export default function MusicQualityCatalogTable({ defaults, overrides, onChange
     else entry[field] = text;
     if (Object.keys(entry).length) next[slot.key] = entry;
     else delete next[slot.key];
+    onChange(next);
+  };
+
+  const setQqPresetEnabled = (preset: QqQualityPreset, enabled: boolean) => {
+    const next = { ...overrides };
+    if (preset.value === "standard") {
+      delete next["qq:standard"];
+      onChange(next);
+      return;
+    }
+    const existingEntries = Object.entries(next);
+    const matchingKey = existingEntries.find(([key, ov]) =>
+      (key.startsWith("qq:") || key.startsWith("qq#")) &&
+      (ov.value ?? defaults.qq?.find((s) => s.key === key)?.value) === preset.value,
+    )?.[0];
+
+    if (!enabled) {
+      if (matchingKey) {
+        if (matchingKey.startsWith("qq#")) {
+          delete next[matchingKey];
+        } else {
+          next[matchingKey] = { ...next[matchingKey], label: "", value: "" };
+        }
+      }
+      onChange(next);
+      return;
+    }
+
+    if (matchingKey) {
+      const currentLabel = next[matchingKey]?.label?.trim() || preset.label;
+      next[matchingKey] = { ...next[matchingKey], label: currentLabel, value: preset.value };
+      onChange(next);
+      return;
+    }
+
+    const usedSlots = new Set(
+      existingEntries
+        .map(([key]) => /^qq#([1-9]\d*)$/.exec(key)?.[1])
+        .filter((v): v is string => Boolean(v))
+        .map(Number),
+    );
+    let slotNum = 2;
+    while (usedSlots.has(slotNum)) slotNum++;
+    next[`qq#${slotNum}`] = { label: preset.label, value: preset.value };
     onChange(next);
   };
 
@@ -127,8 +173,20 @@ export default function MusicQualityCatalogTable({ defaults, overrides, onChange
     }),
   ];
 
+  const activeQqValues = new Set<string>(
+    [
+      defaults.qq?.[0]?.value ?? "standard",
+      ...Object.entries(overrides ?? {}).flatMap(([key, ov]) => {
+        if (!key.startsWith("qq:") && !key.startsWith("qq#")) return [];
+        const val = (ov.value ?? defaults.qq?.find((s) => s.key === key)?.value ?? "").trim();
+        const lbl = (ov.label ?? defaults.qq?.find((s) => s.key === key)?.label ?? "").trim();
+        return val && lbl ? [val] : [];
+      }),
+    ],
+  );
+
   return (
-    <section className="pisa-panel">
+    <section className="pisa-panel space-y-4">
       <div className="pisa-panel-head">
         <div>
           <h2 className="pisa-panel-title">音质目录</h2>
@@ -138,7 +196,7 @@ export default function MusicQualityCatalogTable({ defaults, overrides, onChange
         </span>
       </div>
 
-      <div className="pisa-panel-body space-y-3">
+      <div className="pisa-panel-body space-y-4">
         <p className="text-xs pisa-text-secondary m-0">
           填入空白档位的显示名称和取值可新增档位，清空两项可移除。保存后跟随顶部「保存音源配置」一并生效。
         </p>
@@ -151,6 +209,60 @@ export default function MusicQualityCatalogTable({ defaults, overrides, onChange
           columns={columns}
           scroll={{ x: 148 + slotCount * 246 }}
         />
+
+        {qqPresets && qqPresets.length > 0 ? (
+          <div
+            className="rounded-lg p-3.5 space-y-3"
+            style={{
+              border: "1px solid var(--pisa-page-line)",
+              background: "var(--pisa-page-subtle)",
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-medium pisa-text-primary">
+                QQ 音乐 17 档按需开放下发
+              </div>
+              <span className="text-xs pisa-text-tertiary">
+                默认仅开放标准档；开启后随保存下发给客户端，音效类精确取链不参与普通降档
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {qqPresets.map((preset) => {
+                const isDefaultStandard = preset.value === "standard";
+                const checked = isDefaultStandard || activeQqValues.has(preset.value);
+                return (
+                  <div
+                    key={preset.value}
+                    className="flex items-center justify-between rounded-md px-3 py-2"
+                    style={{
+                      border: "1px solid var(--pisa-page-line)",
+                      background: "var(--pisa-page-bg, #fff)",
+                    }}
+                  >
+                    <Space size={6} wrap>
+                      <span className="text-xs font-medium pisa-text-primary">
+                        {preset.label}
+                      </span>
+                      <Tag style={{ marginInlineEnd: 0 }}>{preset.ext.toUpperCase()}</Tag>
+                      {preset.spatial ? (
+                        <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                          精确档
+                        </Tag>
+                      ) : null}
+                    </Space>
+                    <Switch
+                      size="small"
+                      aria-label={`开放 QQ 音质 ${preset.label}`}
+                      checked={checked}
+                      disabled={isDefaultStandard}
+                      onChange={(nextChecked) => setQqPresetEnabled(preset, nextChecked)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -35,6 +35,7 @@
   </AppModal>
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onUnmounted, reactive, ref } from "vue";
 import { NButton, NInput, NTag } from "naive-ui";
 import { ListMusic } from "lucide-vue-next";
@@ -95,7 +96,7 @@ async function chooseCover() {
     const selected = await selectPlaylistCover();
     if (request !== generation || !show.value || !isCurrentLibraryRevision(revision)) return;
     if (selected) { selectedPreview.value = selected.preview; coverChoice.value = { kind: "local", assetId: selected.assetId }; }
-  } catch (error) { if (request === generation) window.$message.error(error instanceof Error ? error.message : "封面选择失败"); }
+  } catch (error) { if (request === generation) window.$message.error(getUserErrorMessage(error)); }
   finally { if (request === generation) selecting.value = false; }
 }
 function addTag() {
@@ -108,7 +109,7 @@ async function retryCover() {
   if (!playlistId.value) return;
   const request = generation; retrying.value = true;
   try { await store.retryPlaylistCover(playlistId.value, revision); }
-  catch (error) { if (request === generation && isCurrentLibraryRevision(revision)) window.$message.error(error instanceof Error ? error.message : "封面重试失败"); }
+  catch (error) { if (request === generation && isCurrentLibraryRevision(revision)) window.$message.error(getUserErrorMessage(error)); }
   finally { if (request === generation) retrying.value = false; }
 }
 async function submit() {
@@ -119,7 +120,7 @@ async function submit() {
     const playlist = await store.savePlaylistEdit({ playlistId: playlistId.value, identityRevision: revision, name: form.name, desc: form.desc, tags: form.tags.map(tag => ({ ...tag })), coverChoice: { ...coverChoice.value } });
     if (request !== generation || !isCurrentLibraryRevision(revision)) return;
     emit("saved", playlist); window.$message.success(playlistId.value ? "歌单已保存" : "歌单创建成功"); close();
-  } catch (error) { if (request === generation && isCurrentLibraryRevision(revision)) window.$message.error(error instanceof Error ? error.message : "歌单保存失败"); }
+  } catch (error) { if (request === generation && isCurrentLibraryRevision(revision)) window.$message.error(getUserErrorMessage(error)); }
   finally { if (request === generation) submitting.value = false; }
 }
 const stopIdentity = onLibraryIdentityChanged(close);

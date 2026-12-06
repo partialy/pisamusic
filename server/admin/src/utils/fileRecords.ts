@@ -10,6 +10,7 @@ export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "playlist-cover") return "歌单封面";
   if (file.usageType === "app-share-icon") return "App分享图标";
   if (file.usageType === "sidebar-menu-icon") return "侧栏菜单图标";
+  if (file.usageType === "discover-image") return "发现页图片";
   if (file.usageType === "desktop-update") return "PC 自动更新文件";
   if (file.usageType === "cloud-music") return "网盘音乐";
   if (file.usageType === "announcement-image") return "公告图片";
@@ -27,5 +28,7 @@ export function fileAssetTypeText(file: FileRecordInfo): string {
   if (file.assetType === "cover-uploaded") return "手动封面";
   if (file.assetType === "cover-extracted") return "内嵌封面";
   if (file.assetType === "lyrics") return "歌词";
+  if (file.assetType === "banner-bg") return "轮播背景图";
+  if (file.assetType === "banner-thumb") return "轮播小图";
   return file.assetType || "-";
 }

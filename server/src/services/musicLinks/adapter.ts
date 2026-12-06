@@ -1,6 +1,7 @@
 import { validWyRealIp } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
+import { buildQqLinkTarget, isValidQqSongId, isValidQqSongMid, QQ_QUALITY_PRESET_MAP, sanitizeQqExtra } from "./qq";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
 
 const MIGU_FIELDS = ["album_id", "content_id", "copyright_id", "format_type", "resource_type", "song_id"];
@@ -16,31 +17,38 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
   const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
   const mayOmitQuality = source !== "kg" && source !== "wy";
-  if (typeof id !== "string" || !idPattern.test(id) ||
-      !(typeof value === "string" && qualityPattern.test(value)) && !(mayOmitQuality && (value === undefined || value === "")) ||
+  const validId = typeof id === "string" && (
+    source === "qq" ? (isValidQqSongMid(id) || isValidQqSongId(id)) : idPattern.test(id)
+  );
+  const validQuality = (typeof value === "string" && qualityPattern.test(value) && (source !== "qq" || QQ_QUALITY_PRESET_MAP.has(value)))
+    || (mayOmitQuality && (value === undefined || value === ""));
+  if (!validId || !validQuality ||
       (options.realIp !== undefined && options.realIp !== "" && (source !== "wy" || !validWyRealIp(options.realIp)))) {
     throw new MusicLinkError(400, "歌曲标识或音质参数无效");
   }
   const extra = objectValue(options.extra);
-  const picked: Record<string, string> = {};
+  let picked: Record<string, string> | undefined;
   if (source === "migu") {
+    const miguPicked: Record<string, string> = {};
     for (const key of MIGU_FIELDS) {
-      const value = extra[key];
-      if (typeof value === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(value)) picked[key] = value;
+      const val = extra[key];
+      if (typeof val === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(val)) miguPicked[key] = val;
     }
+    if (Object.keys(miguPicked).length) picked = miguPicked;
+  } else if (source === "qq") {
+    picked = sanitizeQqExtra(extra);
   }
   return {
     source, variant, id: source === "kg" ? id.toLowerCase() : id,
     value: typeof value === "string" ? value : "",
     realIp: typeof options.realIp === "string" ? options.realIp : undefined,
-    extra: Object.keys(picked).length ? picked : undefined,
+    extra: picked,
   };
 }
 
 function musicServiceExtra(request: MusicLinkRequest): Record<string, string> | undefined {
   const { id, source } = request;
   switch (source) {
-    case "qq": return { songmid: id };
     case "jamendo": return { track_id: id };
     case "joox": return { songid: id };
     case "soda": return { track_id: id };
@@ -70,15 +78,16 @@ export function buildMusicCredentialBase(source: "kg" | "wy", bootstrap: Bootstr
   return trustedMusicEndpoint(bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"], bootstrap);
 }
 
-export function buildKgRegistrationTarget(bootstrap: BootstrapConfig) {
+export function buildKgRegistrationTarget(bootstrap: BootstrapConfig): { url: URL; method: "GET"; body: "" } {
   const base = trustedMusicEndpoint(bootstrap.endpoints.kgBaseUrl, bootstrap);
   if (!base.pathname.endsWith("/")) base.pathname += "/";
   return { url: new URL("register/dev", base), method: "GET", body: "" };
 }
 
-export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: BootstrapConfig, kgDfid?: string) {
+export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: BootstrapConfig, kgDfid?: string): { url: URL; method: "GET" | "POST"; body: string } {
   const { source, variant, value, id } = request;
   if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
+  if (source === "qq") return buildQqLinkTarget(request, bootstrap);
   const legacy = source === "kg" || source === "wy";
   const location = legacy
     ? bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"]

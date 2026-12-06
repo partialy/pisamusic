@@ -1,0 +1,43 @@
+import { createHash } from "node:crypto";
+import { readAppConfig } from "../../db/configStore";
+import { nextDailyRunAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import type { CheckStatus } from "../../db/musicContributionStore";
+import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
+import { resolveCredentialFingerprint } from "./fingerprint";
+import type { CredentialSource } from "./pool";
+
+export type ContributionCheck = {
+  status: Exclude<CheckStatus, "manual">; accountId?: string; expiresAt?: number; reason?: string;
+  detail?: Record<string, unknown>;
+};
+
+export async function validateContribution(source: CredentialSource, cookie: string, signal?: AbortSignal): Promise<ContributionCheck> {
+  const started = Date.now();
+  if (!isDiagnosticSource(source)) return { status: "unknown", reason: "此音源需要人工审核", detail: { durationMs: Date.now() - started, diagnosticStatus: "unsupported" } };
+  const { bootstrap } = await readAppConfig();
+  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal });
+  const baseDetail: Record<string, unknown> = {
+    durationMs: Date.now() - started,
+    diagnosticStatus: diagnostic.status,
+    httpStatus: diagnostic.httpStatus ?? null,
+    ...(diagnostic.profile?.detail ?? {}),
+  };
+  if (diagnostic.status === "expired" || diagnostic.status === "invalid") {
+    return { status: "expired", reason: diagnostic.message, detail: baseDetail };
+  }
+  const profile = diagnostic.profile;
+  if (!profile || profile.isVip === null) return { status: "unknown", accountId: profile?.accountId, reason: "暂时无法确认会员状态", detail: baseDetail };
+  if (!profile.isVip) return { status: "no_vip", accountId: profile.accountId, reason: "检查到该账号未开通VIP，请更换，如有问题请反馈或联系作者。", detail: baseDetail };
+  const expiresAt = profile.vipExpiresAt;
+  if (expiresAt && expiresAt <= Date.now()) return { status: "expired", accountId: profile.accountId, reason: "音乐会员已到期", detail: baseDetail };
+  return { status: "passed", accountId: profile.accountId, expiresAt, detail: baseDetail };
+}
+
+export function contributionFingerprint(source: CredentialSource, cookie: string, verifiedAccountId?: string) {
+  if (verifiedAccountId && isDiagnosticSource(source)) return createHash("sha256").update(source + ":uid:" + verifiedAccountId).digest("hex");
+  return resolveCredentialFingerprint(source, cookie) ?? createHash("sha256").update(source + ":raw:" + cookie).digest("hex");
+}
+
+export function checkWindow(policy: ContributionPolicy, check: ContributionCheck, now: number) {
+  return { validUntil: check.expiresAt ?? null, nextCheckAt: nextDailyRunAt(now, policy.recheckHour) };
+}

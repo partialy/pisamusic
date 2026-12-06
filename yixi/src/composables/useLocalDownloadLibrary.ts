@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { useLocalLibraryStore } from "@/store";
@@ -28,9 +29,6 @@ import {
 } from "@/utils/api/downloadAPI";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error || "操作失败");
-}
 
 const downloadedSongs = ref<Song[]>([]);
 const downloadTasks = ref<DownloadTaskSnapshot[]>([]);
@@ -117,7 +115,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
   const localStatusText = computed(() => {
     const status = localLibrary.status;
     if (status.scanning) return "正在扫描本地音乐…";
-    if (status.lastError) return `扫描失败：${status.lastError}`;
+    if (status.lastError) return getUserErrorMessage(status.lastError);
     return `共 ${mergedLocalSongs.value.length} 首`;
   });
 
@@ -138,7 +136,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
         downloadFiles.value = files;
         loadError.value = "";
       } catch (error) {
-        loadError.value = errorText(error);
+        loadError.value = getUserErrorMessage(error);
       } finally {
         pendingReload = undefined;
       }
@@ -156,7 +154,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       refreshing.value = false;
     }
@@ -181,7 +179,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       actionBusy.value = "";
     }
@@ -197,7 +195,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       actionBusy.value = "";
     }
@@ -213,7 +211,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       if (hasFile) await revealDownloadFile(target);
       else await openDownloadDirectory(target);
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     }
   }
 
@@ -263,7 +261,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       repairing.value = false;
     }
@@ -281,7 +279,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       repairing.value = false;
     }
@@ -305,7 +303,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       deleteAll.value = all;
       deleteShown.value = true;
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       previewing.value = false;
     }
@@ -350,7 +348,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       deleteAll.value = false;
       deleteShown.value = true;
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       previewing.value = false;
     }
@@ -370,7 +368,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       deleteAll.value = false;
       deleteShown.value = true;
     } catch (error) {
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       previewing.value = false;
     }
@@ -435,7 +433,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
             status: "failed",
             recordsRemoved: 0,
             filesDeleted: 0,
-            message: `${path}：${errorText(error)}`,
+            message: `${path}：${getUserErrorMessage(error)}`,
           });
         }
       }
@@ -448,9 +446,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
       await pendingReload;
       await reloadDownloadData();
     } catch (error) {
-      window.$message.error(
-        `${errorText(error)}；如预览已失效，请关闭后重新预览`
-      );
+      window.$message.error(getUserErrorMessage(error));
     } finally {
       deleting.value = false;
     }
@@ -470,7 +466,7 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
     libraryInitialized = true;
     void localLibrary.init().catch((error) => {
       libraryInitialized = false;
-      window.$message.error(errorText(error));
+      window.$message.error(getUserErrorMessage(error));
     });
   }
 

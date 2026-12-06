@@ -5,12 +5,14 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import cn.partialy.pm.ui.message.PmMessage
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import cn.partialy.pm.model.AnnouncementItem
-import com.google.android.material.bottomsheet.BottomSheetBehavior
+import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
+import kotlin.math.roundToInt
 
 /**
  * 首页与设置页共用的公告详情 Sheet。
@@ -26,15 +28,21 @@ object AnnouncementDetailBottomSheet {
         onConfirmed: () -> Unit = {},
         onCancelled: () -> Unit = {},
     ): BottomSheetDialog {
-        val sheet = BottomSheetDialog(
+        val sheet = PmBottomSheet.createDialog(
             activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
+            cancelable = !automatic,
+            draggable = !automatic,
         )
-        sheet.setContentView(R.layout.layout_announcement_bottom_sheet)
-        sheet.behavior.isHideable = !automatic
-        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        sheet.setCancelable(!automatic)
-        sheet.setCanceledOnTouchOutside(!automatic)
+        val root = activity.layoutInflater.inflate(R.layout.layout_announcement_bottom_sheet, null)
+        sheet.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
+
+        val handle = root.findViewById<View>(R.id.announcementDragHandle)
+        handle?.isVisible = !automatic
+        if (automatic) {
+            val topPadding = (20f * activity.resources.displayMetrics.density).roundToInt()
+            root.findViewById<View>(R.id.announcementHeader)?.updatePadding(top = topPadding)
+        }
 
         var confirmed = false
         fun confirm() {
@@ -69,7 +77,7 @@ object AnnouncementDetailBottomSheet {
             )
         }
 
-        val confirmButton = sheet.findViewById<MaterialButton>(R.id.confirmButton)
+        val confirmButton = sheet.findViewById<TextView>(R.id.confirmButton)
         val confirmText = item.confirmText.ifBlank {
             activity.getString(R.string.announcement_confirm_default)
         }
@@ -77,11 +85,12 @@ object AnnouncementDetailBottomSheet {
         var unlockAt = 0L
         confirmButton?.text = confirmText
         confirmButton?.isEnabled = waitMilliseconds == 0L
+        confirmButton?.alpha = if (waitMilliseconds == 0L) 1f else 0.55f
         confirmButton?.setOnClickListener {
             if (SystemClock.elapsedRealtime() >= unlockAt) confirm()
         }
 
-        val gotoButton = sheet.findViewById<MaterialButton>(R.id.gotoButton)
+        val gotoButton = sheet.findViewById<TextView>(R.id.gotoButton)
         val buttonSpacer = sheet.findViewById<View>(R.id.buttonSpacer)
         val gotoAction = item.gotoAction
         val showGoto = item.showGotoButton && announcementOperation(gotoAction) != null
@@ -99,6 +108,7 @@ object AnnouncementDetailBottomSheet {
                 if (!sheet.isShowing) return
                 val remainingMs = (unlockAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 button.isEnabled = remainingMs == 0L
+                button.alpha = if (remainingMs == 0L) 1f else 0.55f
                 button.text = if (remainingMs == 0L) confirmText else {
                     activity.getString(R.string.announcement_confirm_countdown, confirmText, (remainingMs + 999L) / 1_000L)
                 }

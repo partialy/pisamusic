@@ -3,10 +3,12 @@ package cn.partialy.pm.ui.local.viewModels
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cn.partialy.pm.lyric.LyricRepository
-import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
+import cn.partialy.pm.ui.local.adapters.LocalSongRow
+import cn.partialy.pm.ui.widget.SongListPaging
 import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
 import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
@@ -17,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -77,13 +80,18 @@ internal data class LocalMusicLibrary(
     }
 }
 
+internal data class LocalMusicPage(
+    val rows: List<LocalSongRow> = emptyList(),
+    val loading: Boolean = false,
+    val hasMore: Boolean = false,
+)
+
 @HiltViewModel
 class LocalMusicViewModel @Inject constructor(
     private val saved: SavedStateHandle,
     private val songStore: LocalSongStore,
     private val metadata: LocalTrackMetadata,
-    private val lyrics: LyricRepository,
-    manualMatches: cn.partialy.pm.lyric.LocalLyricMatchRepository,
+    private val manualMatches: LocalLyricMatchRepository,
 ) : ViewModel() {
     private val mutableLibrary = MutableStateFlow(LocalMusicLibrary.Empty)
     internal val library = mutableLibrary.asStateFlow()
@@ -93,9 +101,24 @@ class LocalMusicViewModel @Inject constructor(
     val loading = mutableLoading.asStateFlow()
     private val mutableLoadFailed = MutableStateFlow(false)
     val loadFailed = mutableLoadFailed.asStateFlow()
-    private var loadJob: Job? = null
-    private var badgeJob: Job? = null
-    private val collator = Collator.getInstance(Locale.CHINESE)
+    private data class Query(val text: String, val sort: PlaylistSortOrder)
+
+    private val mutableAllPage = MutableStateFlow(LocalMusicPage())
+    internal val allPage = mutableAllPage.asStateFlow()
+    private val mutableTotal = MutableStateFlow<Int?>(null)
+    val total = mutableTotal.asStateFlow()
+    private var pageJob: Job? = null
+    private var countJob: Job? = null
+    private var groupJob: Job? = null
+    private var pageQuery: Query? = null
+    private var nextOffset = 0
+    private var seen = emptySet<String>()
+    private var filteredTracks: List<LocalLibraryTrack>? = null
+    private var groupReady = false
+    private var groupsRequested = false
+    val groupsReady: Boolean get() = groupReady
+    internal val allLibraryAvailable: Boolean
+        get() = (total.value ?: 0) > 0 || (pageQuery?.text.isNullOrEmpty() && allPage.value.rows.isNotEmpty())
 
     var cloud: Boolean
         get() = saved["cloud"] ?: false
@@ -126,75 +149,252 @@ class LocalMusicViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            var seen = emptyMap<String, Long>()
+            var seenVersions = manualMatches.versions.value
             manualMatches.versions.collectLatest { versions ->
-                val changed = versions.filter { (key, version) -> seen[key] != version }.keys
-                seen = versions
-                if (changed.isNotEmpty()) readBadges(mutableLibrary.value.tracks, changed)
+                if (versions != seenVersions) {
+                    seenVersions = versions
+                    refreshBadges()
+                }
             }
         }
     }
 
-    internal fun visibleTracks(group: LocalMusicGroup? = null): List<LocalLibraryTrack> {
-        val tracks = group?.tracks ?: mutableLibrary.value.tracks
-        val wanted = search.trim()
-        val filtered = if (wanted.isEmpty()) tracks else tracks.filter {
-            it.song.name.contains(wanted, true) || it.song.artist.contains(wanted, true)
-        }
-        return when (sort) {
-            PlaylistSortOrder.DEFAULT -> filtered
-            PlaylistSortOrder.TITLE_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.name, b.song.name) }
-            PlaylistSortOrder.ARTIST_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.artist, b.song.artist) }
+    internal fun visibleTracks(group: LocalMusicGroup): List<LocalLibraryTrack> =
+        applyQuery(group.tracks, Query(search.trim(), sort))
+
+    internal suspend fun playbackTracks(group: LocalMusicGroup?): List<LocalLibraryTrack> {
+        val query = Query(search.trim(), sort)
+        val filtered = filteredTracks.takeIf { pageQuery == query }
+        return withContext(Dispatchers.IO) {
+            when {
+                group != null -> applyQuery(group.tracks, query)
+                filtered != null -> filtered
+                else -> applyQuery(songStore.queryTrackList(), query)
+            }
         }
     }
 
-    fun reload() {
-        loadJob?.cancel()
-        badgeJob?.cancel()
-        mutableLoading.value = true
-        loadJob = viewModelScope.launch {
+    private fun applyQuery(tracks: List<LocalLibraryTrack>, query: Query): List<LocalLibraryTrack> {
+        val filtered = if (query.text.isEmpty()) tracks else tracks.filter {
+            it.song.name.contains(query.text, true) || it.song.artist.contains(query.text, true)
+        }
+        if (query.sort == PlaylistSortOrder.DEFAULT) return filtered
+        val collator = Collator.getInstance(Locale.CHINESE)
+        return when (query.sort) {
+            PlaylistSortOrder.TITLE_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.name, b.song.name) }
+            PlaylistSortOrder.ARTIST_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.artist, b.song.artist) }
+            PlaylistSortOrder.DEFAULT -> filtered
+        }
+    }
+
+    internal fun ensureAllPage() {
+        if (cloud || localTab != LocalMusicTab.ALL || groupKey != null) return
+        val query = Query(search.trim(), sort)
+        if (pageQuery == query) return
+        val debounce = pageQuery != null && query.text.isNotEmpty()
+        pageJob?.cancel()
+        pageQuery = query
+        nextOffset = 0
+        seen = emptySet()
+        filteredTracks = null
+        mutableAllPage.value = LocalMusicPage(loading = true)
+        loadPage(query, debounce)
+    }
+
+    internal fun loadMore() {
+        val query = pageQuery ?: return
+        if (pageJob?.isActive == true || !allPage.value.hasMore) return
+        loadPage(query)
+    }
+
+    private fun loadPage(query: Query, debounce: Boolean = false) {
+        val offset = nextOffset
+        val previous = allPage.value.rows
+        val identities = seen
+        val cached = filteredTracks
+        pageJob = viewModelScope.launch {
             try {
-                val next = withContext(Dispatchers.IO) { LocalMusicLibrary.from(songStore.queryLibrary()) }
-                mutableBadges.value = emptyMap()
+                if (debounce) delay(150)
+                val size = SongListPaging.PAGE_SIZE
+                val loaded = withContext(Dispatchers.IO) {
+                    if (query.text.isEmpty() && query.sort == PlaylistSortOrder.DEFAULT) {
+                        val page = songStore.queryTrackPage(size, offset, identities)
+                        PageResult(makeRows(page.items), page.nextOffset, page.identities)
+                    } else {
+                        val tracks = cached ?: applyQuery(songStore.queryTrackList(), query)
+                        val end = (offset + size).coerceAtMost(tracks.size)
+                        PageResult(makeRows(tracks.subList(offset, end)), end.takeIf { it < tracks.size }, filtered = tracks)
+                    }
+                }
+                nextOffset = loaded.nextOffset ?: 0
+                seen = loaded.identities
+                filteredTracks = loaded.filtered
+                mutableAllPage.value = LocalMusicPage(allPage.value.rows + loaded.rows, hasMore = loaded.nextOffset != null)
+                ensureTotal()
+                backfillPage(loaded.rows)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableAllPage.value = LocalMusicPage(previous, hasMore = previous.isNotEmpty())
+                mutableLoadFailed.value = true
+            }
+        }
+    }
+
+    private data class PageResult(
+        val rows: List<LocalSongRow>,
+        val nextOffset: Int?,
+        val identities: Set<String> = emptySet(),
+        val filtered: List<LocalLibraryTrack>? = null,
+    )
+
+    private suspend fun makeRows(tracks: List<LocalLibraryTrack>): List<LocalSongRow> {
+        val matched = manualMatches.matchedKeys(tracks.map { LocalMediaIndexDbStore.mediaKey(it.song.type, it.song.id) })
+        val patches = legacyBadges.value
+        return tracks.map {
+            val patched = withLegacyBadge(it, patches)
+            LocalSongRow(patched, badge(patched, matched))
+        }
+    }
+
+    private fun ensureTotal() {
+        if (total.value != null || countJob?.isActive == true) return
+        countJob = viewModelScope.launch {
+            try {
+                mutableTotal.value = withContext(Dispatchers.IO) { songStore.queryTrackCount() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A count failure leaves the tab label usable.
+            }
+        }
+    }
+
+    internal fun ensureGroups() {
+        if (cloud || localTab == LocalMusicTab.ALL || groupsRequested) return
+        groupsRequested = true
+        mutableLoading.value = true
+        groupJob = viewModelScope.launch {
+            try {
+                val (next, badges) = withContext(Dispatchers.IO) {
+                    val tracks = songStore.queryLibrary()
+                    LocalMusicLibrary.from(tracks) to buildBadgesFromSnapshot(tracks, manualMatches.matchedKeys())
+                }
+                groupReady = true
+                mutableBadges.value = badges
                 mutableLibrary.value = next
-                readBadges(next.tracks)
+                mutableTotal.value = next.tracks.size
+                backfillGroupBadges(next.tracks)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 mutableLoadFailed.value = true
             } finally {
-                if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isCancelled != true) {
-                    mutableLoading.value = false
-                }
+                if (coroutineContext[Job]?.isCancelled != true) mutableLoading.value = false
             }
         }
+    }
+
+    private val badgeJobs = mutableSetOf<Job>()
+    private val legacyBadges = MutableStateFlow<Map<String, LocalTrackMetadata.BackfillResult>>(emptyMap())
+
+    fun reload() {
+        pageJob?.cancel()
+        countJob?.cancel()
+        groupJob?.cancel()
+        badgeJobs.toList().forEach { it.cancel() }
+        countJob = null
+        groupJob = null
+        pageQuery = null
+        groupReady = false
+        groupsRequested = false
+        mutableTotal.value = null
+        mutableLibrary.value = LocalMusicLibrary.Empty
+        mutableBadges.value = emptyMap()
+        legacyBadges.value = emptyMap()
+        mutableLoading.value = false
+        mutableAllPage.value = LocalMusicPage()
+        ensureGroups()
+        ensureAllPage()
     }
 
     fun acknowledgeLoadFailure() {
         mutableLoadFailed.value = false
     }
 
-    private fun readBadges(tracks: List<LocalLibraryTrack>, changedReferences: Set<String>? = null) {
-        badgeJob?.cancel()
-        badgeJob = viewModelScope.launch(Dispatchers.IO) {
-            val next = if (changedReferences == null) mutableMapOf() else mutableBadges.value.toMutableMap()
-            var publishAt = 16
-            tracks.forEachIndexed { index, track ->
-                ensureActive()
-                val key = LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id)
-                if (changedReferences == null || key in changedReferences || track.song.id !in next) {
-                    val profile = metadata.read(track)
-                    val hasLyrics = profile.readable && runCatching { lyrics.loadLyrics(track.song).hasLyrics }.getOrDefault(false)
-                    ensureActive()
-                    next[track.song.id] = LocalTrackBadges(profile.grade, hasLyrics, profile.readable)
-                }
-                if (index + 1 == publishAt) {
-                    mutableBadges.value = next.toMap()
-                    publishAt *= 2
-                }
+    private suspend fun refreshBadges() {
+        val rows = allPage.value.rows
+        val tracks = library.value.tracks
+        try {
+            val (updated, groupBadges) = withContext(Dispatchers.IO) {
+                val patches = legacyBadges.value
+                makeRows(rows.map { it.track }) to buildBadgesFromSnapshot(
+                    tracks.map { withLegacyBadge(it, patches) }, manualMatches.matchedKeys(),
+                )
             }
-            ensureActive()
-            mutableBadges.value = next.toMap()
+            if (allPage.value.rows === rows) mutableAllPage.value = allPage.value.copy(rows = updated)
+            if (library.value.tracks === tracks) mutableBadges.value = groupBadges
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep badges from the last successful read.
         }
+    }
+
+    private fun backfillPage(rows: List<LocalSongRow>) {
+        val legacy = rows.map { it.track }.filter { it.hasLyrics < 0 && it.recordId.isNotBlank() }
+        backfill(legacy, attachFolders = true)
+    }
+
+    private fun backfillGroupBadges(tracks: List<LocalLibraryTrack>) {
+        backfill(tracks.filter { it.hasLyrics < 0 && it.recordId.isNotBlank() }, attachFolders = false)
+    }
+
+    private fun backfill(tracks: List<LocalLibraryTrack>, attachFolders: Boolean) {
+        if (tracks.isEmpty()) return
+        val job = viewModelScope.launch {
+            try {
+                val updates = withContext(Dispatchers.IO) {
+                    val inputs = if (attachFolders) songStore.withFolders(tracks) else tracks
+                    val computed = metadata.backfillLegacyBatch(inputs) { ensureActive() }
+                    ensureActive()
+                    songStore.updateBadgeSnapshots(computed)
+                    computed
+                }
+                if (updates.isEmpty()) return@launch
+                legacyBadges.value = legacyBadges.value + updates
+                refreshBadges()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Failure to enrich legacy rows must not block the list.
+            } finally {
+                coroutineContext[Job]?.let(badgeJobs::remove)
+            }
+        }
+        if (job.isActive) badgeJobs.add(job)
+    }
+
+    private fun withLegacyBadge(
+        track: LocalLibraryTrack,
+        patches: Map<String, LocalTrackMetadata.BackfillResult>,
+    ): LocalLibraryTrack {
+        val patch = patches[track.recordId] ?: return track
+        return track.copy(audioGrade = patch.gradeName, hasLyrics = patch.hasLyrics)
+    }
+
+    companion object {
+        private fun badge(track: LocalLibraryTrack, matchedKeys: Set<String>): LocalTrackBadges =
+            LocalTrackBadges(
+                grade = LocalAudioGrade.fromStorage(track.audioGrade),
+                hasLyrics = track.hasLyrics == 1 ||
+                    LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id) in matchedKeys,
+                readable = true,
+            )
+
+        internal fun buildBadgesFromSnapshot(
+            tracks: List<LocalLibraryTrack>,
+            matchedKeys: Set<String>,
+        ): Map<String, LocalTrackBadges> = tracks.associate { it.song.id to badge(it, matchedKeys) }
     }
 }

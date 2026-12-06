@@ -32,6 +32,7 @@ import { feedbackRouter } from "./routes/feedback";
 import { accountAvatarRedirect } from "./services/accountAvatarStorage";
 import { feedbackImageRedirect, legacyFeedbackImageRedirect } from "./services/feedbackImageService";
 import { faultReportsRouter } from "./routes/faultReports";
+import { playbackSourceTracesRouter } from "./routes/playbackSourceTraces";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
 import { messagesRouter } from "./routes/messages";
@@ -40,6 +41,7 @@ import { musicLinksRouter } from "./routes/musicLinks";
 import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/cache";
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
 import { startMusicLinkLogCleanup, stopMusicLinkLogCleanup } from "./services/musicLinks/logAdmin";
+import { startPlaybackSourceTraceCleanup, stopPlaybackSourceTraceCleanup } from "./services/playbackSourceTraceCleanup";
 import { startMusicLinkStatsFlusher } from "./services/musicLinks/stats";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
@@ -53,6 +55,7 @@ import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
 import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
 import { startFileMigrationWorker, stopFileMigrationWorker } from "./services/storage/fileMigrationWorker";
 import { taskHandlers } from "./services/scheduledTasks/handlers";
+import { ensureContributionTasks } from "./services/musicCredentials/contributionJobs";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
 import { installationGate } from "./middleware/installation";
@@ -149,7 +152,12 @@ app.use(
   "/api/fault-reports",
   express.json({ limit: faultReportBodyLimit }),
 );
+app.use(
+  "/api/playback-source-traces",
+  express.json({ limit: faultReportBodyLimit }),
+);
 app.use(express.json({ limit: jsonBodyLimit }));
+app.use(createIpRateLimitMiddleware({ group: "playback-source-traces", getPolicy: () => ({ paths: ["/api/playback-source-traces"], windowSeconds: 60, maxRequests: 30 }) }));
 app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
@@ -253,6 +261,7 @@ app.use("/api/admin", adminRouter);
 app.use("/api/feedback", feedbackRouter);
 app.use("/api/storage/uploads", requireUserJwt, createStorageUploadsRouter(req => "user:" + getUserAuth(req).userId));
 app.use("/api/fault-reports", faultReportsRouter);
+app.use("/api/playback-source-traces", playbackSourceTracesRouter);
 app.use("/api/device", deviceRouter);
 app.use("/api/sync", syncRouter);
 app.use("/api/playlist-covers", playlistCoverRouter);
@@ -369,6 +378,7 @@ async function bootstrap(): Promise<void> {
     invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
+    await ensureContributionTasks(db);
     scheduler.start();
     startFaqImageCleanup();
     startFileMigrationWorker();
@@ -383,6 +393,8 @@ async function bootstrap(): Promise<void> {
   startMusicLinkStatsFlusher();
   startMusicLinkLogCleanup();
   httpServer.once("close", stopMusicLinkLogCleanup);
+  startPlaybackSourceTraceCleanup();
+  httpServer.once("close", stopPlaybackSourceTraceCleanup);
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {

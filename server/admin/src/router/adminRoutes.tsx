@@ -13,8 +13,10 @@ export type AdminRouteKey =
   | "devices"
   | "musicSources"
   | "musicCredentials"
+  | "musicCredentialPool"
   | "musicCache"
   | "musicLinkLogs"
+  | "playbackSourceTraces"
   | "cloudMusic"
   | "files"
   | "shares"
@@ -219,6 +221,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "musicCredentialPool",
+    path: "/music-credential-pool",
+    title: "号池配置",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
     key: "musicCache",
     path: "/music-cache",
     title: "缓存管理",
@@ -232,6 +244,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "musicLinkLogs",
     path: "/music-link-logs",
     title: "取链日志",
+    groupKey: "content_group",
+    subGroupKey: "content_assets",
+    groupTitle: GROUP_TITLE_MAP.content_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.content_assets,
+    hideGlobalActions: true,
+  },
+  {
+    key: "playbackSourceTraces",
+    path: "/playback-source-traces",
+    title: "换源日志",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,
@@ -316,6 +338,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "businessPages",
     path: "/business-pages",
     title: "H5配置",
+    groupKey: "operation_group",
+    subGroupKey: "operation_display",
+    groupTitle: GROUP_TITLE_MAP.operation_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.operation_display,
+    hideGlobalActions: true,
+  },
+  {
+    key: "systemDiscover",
+    path: "/discover-config",
+    title: "发现页配置",
     groupKey: "operation_group",
     subGroupKey: "operation_display",
     groupTitle: GROUP_TITLE_MAP.operation_group,

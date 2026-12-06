@@ -50,10 +50,10 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
     private var shouldRequestInitialFocus = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         shouldRequestInitialFocus = savedInstanceState == null
         binding = ActivityLovedSongsSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         applyInsets()
@@ -69,7 +69,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         setupHeader()
         setupResults()
 
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
@@ -98,7 +98,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
     }
 
     private fun setupHeader() {
-        binding.cancelButton.setOnClickListener { finishAnimated() }
+        binding.cancelButton.setOnClickListener { finish() }
         binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
         binding.searchInput.doAfterTextChanged { editable ->
             query = editable?.toString().orEmpty().trim()
@@ -196,11 +196,6 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         }
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
@@ -209,9 +204,9 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context, songs: List<SongInfo>, title: String = "", sourceId: String? = null) {
-            PlaylistSearchSessionStore.setSession(songs, title, sourceId)
-            context.startActivity(Intent(context, PlaylistSongsSearchActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, PlaylistSongsSearchActivity::class.java)) {
+                PlaylistSearchSessionStore.setSession(songs, title, sourceId)
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ import { deleteFaqImageFile } from "./faqImageService";
 import { readUserById } from "../db/userStore";
 import { readAppShareConfig } from "../db/appShareStore";
 import { deletingAppShareIcons } from "./appShareIconLifecycle";
+import { deletingDiscoverImages } from "./discoverImageService";
 import { deletingSidebarMenuIcons } from "./sidebarMenuService";
 import { readCloudMusicByFileRecordId } from "../db/cloudMusicStore";
 import {
@@ -60,6 +61,17 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
       return await deleteFileRecordAndCleanupReferences(id);
     } finally {
       deletingSidebarMenuIcons.delete(id);
+    }
+  }
+  if (file.usageType === "discover-image") {
+    if (file.referencedBy.length > 0) throw new Error("发现页图片仍被发现页配置引用，不能直接删除");
+    if (deletingDiscoverImages.has(id)) throw new Error("图片正在删除，请稍后重试");
+    deletingDiscoverImages.add(id);
+    try {
+      if (file.status !== "deleted") await deleteStorageObject(file);
+      return await deleteFileRecordAndCleanupReferences(id);
+    } finally {
+      deletingDiscoverImages.delete(id);
     }
   }
   if (file.usageType === "account-avatar" && file.ownerUserId && (await readUserById(file.ownerUserId))?.avatarKey === file.objectKey) {

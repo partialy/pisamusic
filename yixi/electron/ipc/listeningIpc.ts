@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import { getListeningManager } from "../listening";
+import { fetchListeningTracks } from "../listening/listeningClient";
 import type { ListeningPlaybackObservation } from "../../src/types/listening";
 
 let registered = false;
@@ -19,5 +20,9 @@ export function setupListeningIpc() {
 
   ipcMain.handle("listening:summary", async (_event, options?: { forceRefresh?: boolean }) => {
     return getListeningManager().getCurrentSummary(options);
+  });
+
+  ipcMain.handle("listening:tracks", (_event, params?: { offset?: number; limit?: number }) => {
+    return fetchListeningTracks(params);
   });
 }

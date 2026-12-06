@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class MineFragment : Fragment() {
+class MineFragment : Fragment(), MinePageHost {
 
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listeningManager: ListeningManager
@@ -67,7 +67,7 @@ class MineFragment : Fragment() {
         uri?.let { backgroundController?.importImage(it) }
     }
 
-    fun refreshProfileBackground() {
+    override fun refreshProfileBackground() {
         backgroundController?.refresh()
     }
 
@@ -222,7 +222,7 @@ class MineFragment : Fragment() {
     }
 
     /** MainActivity 确认「我的」为当前顶层页后，按当前折叠进度恢复状态栏图标颜色。 */
-    fun restoreSystemBarStyleForCurrentHeader() {
+    override fun restoreSystemBarStyleForCurrentHeader() {
         if (_binding == null || view == null) return
         applyStatusBarIconStyle(currentHeaderAlpha)
     }
@@ -238,10 +238,10 @@ class MineFragment : Fragment() {
     }
 
     /** 两处账号入口共用同一份系统账号快照。 */
-    fun refreshAccountHeader() {
+    override fun refreshAccountHeader() {
         val b = _binding ?: return
         val session = AccountSessionStore.read(requireContext())
-        val username = session.user.username.ifBlank { getString(R.string.account_default_user) }
+        val username = session.user.displayName.ifBlank { getString(R.string.account_default_user) }
         if (session.loggedIn) {
             b.nicknameTextView.text = username
             b.subtitleTextView.text = session.user.email.ifBlank { getString(R.string.account_logged_in_sync_hint) }
@@ -279,6 +279,7 @@ class MineFragment : Fragment() {
             b.vipExpiryTextView.contentDescription = null
             b.vipExpiryTextView.isVisible = false
         }
+        b.contributorBadge.isVisible = session.loggedIn && session.user.isContributor
         applyListeningSummary()
     }
 

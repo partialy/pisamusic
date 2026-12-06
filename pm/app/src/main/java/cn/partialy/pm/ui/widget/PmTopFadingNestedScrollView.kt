@@ -51,6 +51,21 @@ class PmTopFadingNestedScrollView @JvmOverloads constructor(
         invalidate()
     }
 
+    override fun isPaddingOffsetRequired(): Boolean =
+        PmFadingEdgePaddingPolicy.isPaddingOffsetRequired(clipToPadding)
+
+    override fun getTopPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveTopPaddingOffset(clipToPadding, paddingTop)
+
+    override fun getBottomPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveBottomPaddingOffset(clipToPadding, paddingBottom)
+
+    override fun getLeftPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveLeftPaddingOffset(clipToPadding, paddingLeft)
+
+    override fun getRightPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveRightPaddingOffset(clipToPadding, paddingRight)
+
     override fun getTopFadingEdgeStrength(): Float {
         if (!edgeFeatherEnabled) return 0f
         return SearchHeaderScrollPolicy.resolveParadigmTwoTopFeatherStrength(

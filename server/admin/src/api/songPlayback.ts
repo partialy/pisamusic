@@ -22,3 +22,48 @@ async function qualityRequest(policy?: PlaybackQualityPolicy): Promise<PlaybackQ
 }
 export const fetchPlaybackQualityPolicy = () => qualityRequest();
 export const savePlaybackQualityPolicy = (policy: PlaybackQualityPolicy) => qualityRequest(policy);
+
+export type PlaybackSourceFallbackMode = "prefer" | "failure";
+export type PlaybackFallbackCandidateSource = "kw" | "wy" | "qq";
+
+export type PlaybackSourceFallbackRule = {
+  enabled: boolean;
+  mode: PlaybackSourceFallbackMode;
+  sources: PlaybackFallbackCandidateSource[];
+  minMatchScore: number;
+  maxDurationDiffSec: number;
+  searchLimit: number;
+  matchCacheTtlSec: number;
+  negativeCacheTtlSec: number;
+};
+
+export type PlaybackSourceFallbackPolicy = {
+  schemaVersion: 1;
+  revision: number;
+  rules: {
+    kg: PlaybackSourceFallbackRule;
+  };
+};
+
+async function sourceFallbackRequest(
+  policy?: PlaybackSourceFallbackPolicy,
+): Promise<PlaybackSourceFallbackPolicy> {
+  const res = await fetchWithAuth(
+    "/api/admin/song-playback/source-fallback-policy",
+    policy
+      ? {
+          method: "PUT",
+          body: JSON.stringify({ rules: policy.rules }),
+        }
+      : undefined,
+  );
+  const body = await parseJson<PlaybackSourceFallbackPolicy>(res);
+  if (!res.ok || !body.success || !body.data) {
+    throw new Error(body.msg || "自动换源策略请求失败");
+  }
+  return body.data;
+}
+
+export const fetchSourceFallbackPolicy = () => sourceFallbackRequest();
+export const saveSourceFallbackPolicy = (policy: PlaybackSourceFallbackPolicy) =>
+  sourceFallbackRequest(policy);

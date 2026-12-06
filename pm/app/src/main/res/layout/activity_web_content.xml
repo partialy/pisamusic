@@ -39,5 +39,18 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@android:color/transparent" />
+
+        <cn.partialy.pm.ui.widget.PmStateMessageView
+            android:id="@+id/settingsEmptyView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingHorizontal="24dp"
+            android:visibility="gone" />
+
+        <cn.partialy.pm.ui.widget.PmPageErrorView
+            android:id="@+id/settingsErrorView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

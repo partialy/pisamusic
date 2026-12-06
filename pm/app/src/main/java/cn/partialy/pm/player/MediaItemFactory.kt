@@ -15,7 +15,12 @@ import cn.partialy.pm.model.matchesSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
+import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.player.source.PlaybackSourceResolveRequest
+import cn.partialy.pm.player.source.PlaybackSourceResolver
+import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 
@@ -27,6 +32,8 @@ class MediaItemFactory(
     private val context: Context,
     private val playbackMediaCache: PlaybackMediaCache,
     private val playUrlGetter: PlayUrlGetter,
+    private val playbackSourceResolver: PlaybackSourceResolver? = null,
+    private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
 ) {
 
     companion object {
@@ -46,6 +53,7 @@ class MediaItemFactory(
     fun playbackQualityKeyOf(song: SongInfo): String {
         if (song.type == SongType.LOCAL) return "local"
         if (song.type == SongType.CLOUD) return "cloud:default"
+        if (song.isPersonalCloud) return "personal_cloud:${song.personalCloudPlatform?.sourceKey ?: song.type.name}"
         val quality = savedPlaybackQualityChoice(song)?.toPlaybackQualityKey() ?: "auto"
         return playUrlGetter.cacheQualityKey(song, quality)
     }
@@ -76,8 +84,49 @@ class MediaItemFactory(
         return playbackMediaCache.mediaItem(song, key)
     }
 
-    suspend fun createMediaItem(song: SongInfo): MediaItem {
+    internal fun shouldUseSourceFallback(song: SongInfo): Boolean =
+        playbackSourceResolver != null &&
+            song.type != SongType.LOCAL &&
+            song.type != SongType.CLOUD &&
+            !song.isPersonalCloud &&
+            !playbackSourceStateStore.isListenTogetherActive &&
+            MusicSourceRuntime.playbackSourceFallback().isEnabledFor(song.type)
+
+    internal fun isPlayableWithFallback(song: SongInfo): Boolean =
+        song.availableForPlayback && (playUrlGetter.isSourceEnabled(song.type) || shouldUseSourceFallback(song))
+
+    suspend fun createMediaItem(
+        song: SongInfo,
+        allowNetwork: Boolean = true,
+        excludedCandidates: Set<String> = emptySet(),
+    ): MediaItem {
+        if (shouldUseSourceFallback(song)) {
+            require(song.availableForPlayback) { "song is disabled" }
+            val resolver = requireNotNull(playbackSourceResolver)
+            val resolved = resolver.resolve(
+                PlaybackSourceResolveRequest(
+                    song = song,
+                    originalChoice = savedPlaybackQualityChoice(song),
+                    accountGeneration = AccountSessionStore.libraryGeneration,
+                    listenTogetherActive = playbackSourceStateStore.isListenTogetherActive,
+                    excludedCandidates = excludedCandidates,
+                    allowNetwork = allowNetwork,
+                ),
+            )
+            return playbackMediaCache.mediaItemForActualSource(
+                displaySong = song,
+                actualSong = resolved.actualSong,
+                actualQualityKey = resolved.actualQualityKey,
+                preResolvedUrl = resolved.url.takeIf { it.isNotBlank() },
+                allowSameSourceFallback = !resolved.isSwitched,
+                policyRevision = resolved.policyRevision,
+                fromCache = resolved.fromPhysicalCache,
+            )
+        }
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
+        if (song.isPersonalCloud) {
+            return buildCloudMediaItem(song, DownloadQualityChoice.CloudDefault)
+        }
         val choice = savedPlaybackQualityChoice(song)
         val quality = choice?.toPlaybackQualityKey() ?: "auto"
         val qualityKey = playUrlGetter.cacheQualityKey(song, quality)
@@ -90,17 +139,31 @@ class MediaItemFactory(
     }
 
     internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return true
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return true
+        if (isPlaceholderMediaItem(item)) return false
+        val switched = playbackMediaCache.switchedMediaInfoOf(item)
+        if (shouldUseSourceFallback(song)) {
+            if (switched == null) return false
+            if (switched.policyRevision != MusicSourceRuntime.playbackSourceFallback().revision) return false
+            return if (switched.isSwitched) {
+                switched.actualSong?.let { playUrlGetter.isPlaybackCacheKeyAllowed(it, switched.qualityKey) } == true
+            } else {
+                playUrlGetter.isPlaybackCacheKeyAllowed(song, switched.qualityKey)
+            }
+        }
+        if (switched?.isSwitched == true) return false
         val key = playbackMediaCache.qualityKeyOf(song, item) ?: return false
         return playUrlGetter.isPlaybackCacheKeyAllowed(song, key)
     }
 
     internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
 
-    /** 云盘和试运行音源先登记占位项，在实际播放时刷新地址或检查音源开关。 */
+    /** 云盘、试运行音源和启用换源的歌曲先登记占位项，在实际播放时按需解析地址或复用缓存。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.type.isPlaybackTrial || !isSourceEnabled(song)) {
+        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type.isPlaybackTrial ||
+            shouldUseSourceFallback(song) || !isSourceEnabled(song)
+        ) {
             createPlaceholderMediaItem(song)
         } else {
             createMediaItem(song)
@@ -130,7 +193,7 @@ class MediaItemFactory(
 
     internal fun effectiveCacheKeyForSelection(song: SongInfo, choice: DownloadQualityChoice): String? {
         if (song.type == SongType.LOCAL) return "local"
-        if (song.type == SongType.CLOUD) return "cloud:default"
+        if (song.type == SongType.CLOUD || song.isPersonalCloud) return playbackQualityKeyOf(song)
         val session = AccountSessionStore.read(context)
         val access = MusicQualityAccessState(session.loggedIn, session.vipActive)
         val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: return null

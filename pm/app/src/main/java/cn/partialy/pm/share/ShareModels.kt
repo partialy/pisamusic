@@ -53,8 +53,11 @@ data class SharePublicData(
 data class SharePublicSharer(
     val id: String = "",
     val username: String = "",
+    val nickname: String = "",
     val avatarUrl: String = "",
-)
+) {
+    val displayName: String get() = nickname.trim().ifBlank { username.trim() }
+}
 
 class ShareApiException(
     val apiCode: Int,

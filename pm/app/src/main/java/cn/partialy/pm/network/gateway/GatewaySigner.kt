@@ -6,6 +6,10 @@ import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import okhttp3.HttpUrl
+import okhttp3.RequestBody
+import okio.HashingSink
+import okio.blackholeSink
+import okio.buffer
 
 internal object GatewaySigner {
     private val reservedQueryKeys = setOf("s", "t", "n", "enc")
@@ -18,15 +22,35 @@ internal object GatewaySigner {
         nonce: String,
         asValue: String,
         secret: String,
+    ): String = buildSignatureWithBodyHash(
+        method = method,
+        url = url,
+        bodySha256Base64 = sha256Base64(bodyBytes),
+        timestamp = timestamp,
+        nonce = nonce,
+        asValue = asValue,
+        secret = secret,
+    )
+
+    fun buildSignatureWithBodyHash(
+        method: String,
+        url: HttpUrl,
+        bodySha256Base64: String,
+        timestamp: String,
+        nonce: String,
+        asValue: String,
+        secret: String,
     ): String {
-        val canonical = buildCanonicalString(
-            method = method,
-            url = url,
-            bodyBytes = bodyBytes,
-            timestamp = timestamp,
-            nonce = nonce,
-            asValue = asValue,
-        )
+        val canonical = listOf(
+            "v2",
+            method.uppercase(),
+            url.encodedPath,
+            canonicalQuery(url),
+            bodySha256Base64,
+            timestamp,
+            nonce,
+            asValue,
+        ).joinToString("\n")
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
         return Base64.getEncoder().encodeToString(
@@ -51,6 +75,17 @@ internal object GatewaySigner {
         nonce,
         asValue,
     ).joinToString("\n")
+
+    fun sha256Base64(body: RequestBody): String {
+        val length = body.contentLength()
+        if (length == 0L) return ""
+        val hashingSink = HashingSink.sha256(blackholeSink())
+        val buffered = hashingSink.buffer()
+        body.writeTo(buffered)
+        buffered.flush()
+        val digest = hashingSink.hash.toByteArray()
+        return if (digest.isEmpty()) "" else Base64.getEncoder().encodeToString(digest)
+    }
 
     fun canonicalQuery(url: HttpUrl): String {
         if (url.querySize == 0) return ""

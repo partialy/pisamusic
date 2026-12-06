@@ -4,7 +4,10 @@
       <div class="profile-hero">
         <n-avatar :src="avatarSrc" round :size="88" class="profile-avatar" />
         <div class="profile-title">
-          <h1>{{ userInfo.username }}</h1>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <h1>{{ displayName }}</h1>
+            <n-tag v-if="userInfo.isContributor" type="info" round size="small" :bordered="false">投稿人</n-tag>
+          </div>
           <p>{{ userInfo.email }}</p>
         </div>
         <div class="profile-actions">
@@ -16,6 +19,14 @@
       </div>
 
       <div class="profile-grid">
+        <div class="info-item">
+          <span>昵称</span>
+          <strong>{{ displayName }}</strong>
+        </div>
+        <div class="info-item">
+          <span>登录名</span>
+          <strong>{{ userInfo.username }}</strong>
+        </div>
         <div class="info-item">
           <span>用户 UUID</span>
           <strong>{{ userInfo.id }}</strong>
@@ -32,9 +43,25 @@
           <span>账号邮箱</span>
           <strong>{{ userInfo.email }}</strong>
         </div>
+        <div class="info-item">
+          <span>性别</span>
+          <strong>{{ genderText }}</strong>
+        </div>
+        <div class="info-item">
+          <span>生日</span>
+          <strong>{{ userInfo.birthday || "未填写" }}</strong>
+        </div>
+        <div class="info-item">
+          <span>个性签名</span>
+          <strong class="profile-bio">{{ userInfo.bio || "未填写" }}</strong>
+        </div>
         <div v-if="accountVipActive" class="info-item vip-expiry-item">
           <span>特权到期时间</span>
           <strong>{{ vipExpiresAtText }}</strong>
+        </div>
+        <div v-if="userInfo.isContributor" class="info-item">
+          <span>投稿人身份</span>
+          <strong>有效（按日瓜分额外下载次数）</strong>
         </div>
       </div>
     </section>
@@ -50,12 +77,12 @@
 <script setup lang="ts">
 import { computed, h } from "vue";
 import { useRouter } from "vue-router";
-import { NAvatar, NButton } from "naive-ui";
+import { NAvatar, NButton, NTag } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
-import { isSystemVipActive } from "@/types/account";
+import { accountGenderOptions, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "UserProfileView" });
@@ -67,9 +94,11 @@ const userStore = useUserStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { openAccountLogin: openLogin } = useAccountLoginDialog();
 
+const displayName = computed(() => getAccountDisplayName(userInfo.value));
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
+const genderText = computed(() => accountGenderOptions.find(item => item.value === userInfo.value.gender)?.label ?? "未填写");
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const vipExpiresAtText = computed(() => formatTime(userInfo.value.vipExpiresAt ?? 0));
 
@@ -193,6 +222,10 @@ function formatTime(value: number) {
     font-size: 14px;
     word-break: break-all;
   }
+}
+
+.profile-bio {
+  white-space: pre-wrap;
 }
 
 .vip-expiry-item {

@@ -81,6 +81,7 @@
             </template>
             刷新
           </n-button>
+          <n-button v-if="item.profile.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">获取下载次数</n-button>
           <n-button
             type="error"
             secondary
@@ -99,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, reactive } from "vue";
 import { LogIn, LogOut, RefreshCw } from "lucide-vue-next";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
@@ -108,6 +110,7 @@ import { KGIcon, NeteaseIcon } from "@/icons";
 import { renderIcon } from "@/utils/common";
 import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
+import { useCookieContribution } from "@/composables/useCookieContribution";
 import { useMineLibraryStore } from "@/store";
 import {
   clearUserCookie,
@@ -117,6 +120,10 @@ import {
 } from "@/utils/api/cookieMusicAPI";
 
 const mineLibrary = useMineLibraryStore();
+const {
+  contributionLoading,
+  confirmContribution,
+} = useCookieContribution();
 const {
   accounts,
   refreshState,
@@ -228,7 +235,7 @@ async function refreshAccount(source: CookieSource) {
     }
 
     if (!result.success) {
-      window.$message.warning(result.message || `${accountMeta[source].name} 登录已过期，请重新登录`);
+      window.$message.warning(getUserErrorMessage(result.message));
       if (accounts[source].validity === "expired" || !accounts[source].hasCookie) {
         openLogin(source);
       }
@@ -238,7 +245,7 @@ async function refreshAccount(source: CookieSource) {
     syncAfterThirdPartyLogin(source);
     window.$message.success(result.message || `${accountMeta[source].name} Cookie 刷新成功`);
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "账号 Cookie 刷新失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     actionLoading[source] = false;
   }
@@ -249,7 +256,7 @@ async function handleToggleAutoRefresh(enabled: boolean) {
     await setCookieAutoRefreshState(enabled);
     window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "设置保存失败");
+    window.$message.error(getUserErrorMessage(error));
   }
 }
 
@@ -270,7 +277,7 @@ async function handleRefreshAll() {
       window.$message.warning(`部分账号刷新失败（${failed}），请检查或重新登录`);
     }
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "批量刷新失败");
+    window.$message.error(getUserErrorMessage(error));
   }
 }
 
@@ -278,7 +285,7 @@ async function logout(source: CookieSource) {
   try {
     await clearUserCookie(source);
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "退出登录失败");
+    window.$message.error(getUserErrorMessage(error));
     return;
   }
   resetCookieAccountStatus(source);

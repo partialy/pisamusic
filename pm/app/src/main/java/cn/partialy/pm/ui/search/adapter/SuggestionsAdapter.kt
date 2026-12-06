@@ -14,12 +14,10 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSearchSuggestionBinding
 import cn.partialy.pm.databinding.ItemSearchSuggestionDirectBinding
-import cn.partialy.pm.model.SearchSongInfo
 
 sealed class SearchSuggestionRow {
     data class Direct(val keyword: String) : SearchSuggestionRow()
     data class Suggestion(
-        val stableId: String,
         val label: String,
         val queryKeyword: String,
     ) : SearchSuggestionRow()
@@ -30,7 +28,7 @@ class SuggestionsAdapter(
     private val onFillClick: (String) -> Unit = {},
 ) : ListAdapter<SearchSuggestionRow, RecyclerView.ViewHolder>(SuggestionRowDiffCallback) {
 
-    fun submitSuggestions(keyword: String, items: List<SearchSongInfo>) {
+    fun submitSuggestions(keyword: String, items: List<String>) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) {
             submitList(emptyList())
@@ -38,17 +36,8 @@ class SuggestionsAdapter(
         }
         val rows = ArrayList<SearchSuggestionRow>(items.size + 1)
         rows += SearchSuggestionRow.Direct(trimmed)
-        val seenLabels = HashSet<String>()
-        items.forEach { song ->
-            val label = song.displayTitle().ifBlank { song.songName }.trim()
-            if (label.isNotEmpty() && seenLabels.add(label)) {
-                val id = song.playHash().ifEmpty { label }
-                rows += SearchSuggestionRow.Suggestion(
-                    stableId = id,
-                    label = label,
-                    queryKeyword = trimmed,
-                )
-            }
+        items.forEach { label ->
+            rows += SearchSuggestionRow.Suggestion(label = label, queryKeyword = trimmed)
         }
         submitList(rows)
     }
@@ -107,7 +96,7 @@ class SuggestionsAdapter(
             when {
                 oldItem is SearchSuggestionRow.Direct && newItem is SearchSuggestionRow.Direct -> true
                 oldItem is SearchSuggestionRow.Suggestion && newItem is SearchSuggestionRow.Suggestion ->
-                    oldItem.stableId == newItem.stableId
+                    oldItem.label == newItem.label
                 else -> false
             }
 

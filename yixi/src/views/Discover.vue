@@ -1,219 +1,197 @@
 <template>
-  <section class="discover-page" aria-label="发现" :aria-busy="loading || retrying">
-    <webview
-      v-if="source"
-      :key="source"
-      ref="page"
-      class="discover-webview"
-      :class="{ 'is-loading': loading || failed }"
-      :src="source"
-      :partition="isBusinessH5 ? 'pisa-webhost' : 'pisa-discover'" />
+  <section class="discover-native-page" aria-label="发现">
+    <div class="discover-inner">
+      <header class="discover-header">
+        <div class="header-title-wrap">
+          <h2 class="header-title">发现</h2>
+          <span class="header-sub">精选活动 · 每日签到 · 跨源趋势</span>
+        </div>
+        <n-button
+          size="small"
+          secondary
+          :loading="discoverStore.refreshing || discoverStore.loading"
+          @click="handleRefresh">
+          <template #icon>
+            <RefreshCw :size="14" />
+          </template>
+          刷新
+        </n-button>
+      </header>
 
-    <div v-if="loading && !failed" class="discover-status" role="status">
-      <n-spin size="small" />
-      <span>正在加载发现页</span>
+      <div v-if="discoverStore.loading && !discoverStore.initialized" class="discover-loading">
+        <n-spin size="medium" />
+        <span>正在加载发现页内容…</span>
+      </div>
+
+      <div v-else class="discover-blocks">
+        <template v-for="mod in enabledModules" :key="mod.id">
+          <DiscoverCheckinBar
+            v-if="mod.id === 'checkin_quota'"
+            :is-logged-in="userStore.isLogin"
+            :status="discoverStore.checkinStatus"
+            :quota="discoverStore.quota"
+            :submitting="discoverStore.checkinSubmitting"
+            @checkin="handleCheckin" />
+
+          <DiscoverNoticeStrip
+            v-else-if="mod.id === 'notice_strip' && discoverStore.layout.notices.length > 0"
+            :notices="discoverStore.layout.notices" />
+
+          <DiscoverBannerCarousel
+            v-else-if="mod.id === 'admin_banner' && discoverStore.layout.banner.items.length > 0"
+            :banner="discoverStore.layout.banner" />
+
+          <DiscoverListeningDigest
+            v-else-if="mod.id === 'listening_digest'"
+            :is-logged-in="userStore.isLogin"
+            :summary="discoverStore.listeningSummary"
+            :tracks="discoverStore.listeningTracks" />
+
+          <DiscoverListenTogetherCard
+            v-else-if="mod.id === 'listen_together'" />
+
+          <DiscoverServiceGrid
+            v-else-if="mod.id === 'service_grid' && discoverStore.layout.serviceEntries.length > 0"
+            :entries="discoverStore.layout.serviceEntries" />
+
+          <DiscoverHotKeywords
+            v-else-if="mod.id === 'hot_keywords' && discoverStore.hotKeywords.length > 0"
+            :keywords="discoverStore.hotKeywords" />
+
+          <DiscoverNewSongs
+            v-else-if="mod.id === 'new_songs' && discoverStore.newSongs.length > 0"
+            :songs="discoverStore.newSongs"
+            :selected-source="discoverStore.selectedNewSongSource"
+            @select-source="discoverStore.setNewSongSource($event)" />
+
+          <DiscoverFaqQuick
+            v-else-if="mod.id === 'faq_quick' && discoverStore.layout.faqs.length > 0"
+            :faqs="discoverStore.layout.faqs"
+            :expanded-id="discoverStore.expandedFaqId"
+            :more-action="discoverStore.layout.faqMoreAction"
+            @toggle="discoverStore.toggleFaq($event)" />
+        </template>
+      </div>
     </div>
-
-    <WebViewErrorOverlay
-      v-if="failed"
-      :title="failureInfo.title"
-      :detail="failureInfo.detail"
-      :retrying="retrying"
-      @retry="retryPage" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { NSpin } from "naive-ui";
-import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import WebViewErrorOverlay from "@/components/common/WebViewErrorOverlay.vue";
-import { describeWebViewFailure, type WebViewFailureInfo } from "@/utils/webViewError";
-
-type DiscoverWebviewElement = HTMLElement & {
-  reload?: () => void;
-  loadURL?: (url: string) => Promise<void>;
-};
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { NButton, NSpin } from "naive-ui";
+import { RefreshCw } from "lucide-vue-next";
+import DiscoverBannerCarousel from "@/components/discover/DiscoverBannerCarousel.vue";
+import DiscoverCheckinBar from "@/components/discover/DiscoverCheckinBar.vue";
+import DiscoverFaqQuick from "@/components/discover/DiscoverFaqQuick.vue";
+import DiscoverHotKeywords from "@/components/discover/DiscoverHotKeywords.vue";
+import DiscoverListeningDigest from "@/components/discover/DiscoverListeningDigest.vue";
+import DiscoverListenTogetherCard from "@/components/discover/DiscoverListenTogetherCard.vue";
+import DiscoverNewSongs from "@/components/discover/DiscoverNewSongs.vue";
+import DiscoverNoticeStrip from "@/components/discover/DiscoverNoticeStrip.vue";
+import DiscoverServiceGrid from "@/components/discover/DiscoverServiceGrid.vue";
+import { useDiscoverStore, useUserStore } from "@/store";
 
 defineOptions({ name: "Discover" });
 
-const page = useTemplateRef<DiscoverWebviewElement>("page");
-const route = useRoute();
-const router = useRouter();
-const source = ref("");
-const isBusinessH5 = ref(false);
-const loading = ref(true);
-const failed = ref(false);
-const retrying = ref(false);
-const crashed = ref(false);
-const pendingAttemptFailed = ref(false);
-const failureInfo = ref<WebViewFailureInfo>(describeWebViewFailure({}));
-let loadGeneration = 0;
-let activeLoadTimeout: number | null = null;
-let stopNavigateBack: (() => void) | undefined;
+const discoverStore = useDiscoverStore();
+const userStore = useUserStore();
 
-function clearActiveTimeout() {
-  if (activeLoadTimeout !== null) {
-    window.clearTimeout(activeLoadTimeout);
-    activeLoadTimeout = null;
-  }
+const enabledModules = computed(() =>
+  [...discoverStore.layout.modules]
+    .filter((mod) => mod.enabled)
+    .sort((a, b) => a.sortOrder - b.sortOrder),
+);
+
+function handleRefresh() {
+  void discoverStore.loadAll({ silent: discoverStore.initialized });
 }
 
-function armLoadTimeout(generation: number) {
-  clearActiveTimeout();
-  activeLoadTimeout = window.setTimeout(() => {
-    if (generation !== loadGeneration) return;
-    showError({ kind: "timeout" });
-  }, 20_000);
-}
-
-async function loadPage(keepOverlayForRetry = false) {
-  const generation = ++loadGeneration;
-  clearActiveTimeout();
-  pendingAttemptFailed.value = false;
-  if (!keepOverlayForRetry) {
-    source.value = "";
-    failed.value = false;
-    retrying.value = false;
-    loading.value = true;
-  }
-  try {
-    const prepared = await window.electronAPI.getDiscoverPage();
-    if (generation !== loadGeneration) return;
-    crashed.value = false;
-    isBusinessH5.value = prepared.trustedHost;
-    source.value = prepared.url;
-    armLoadTimeout(generation);
-  } catch (error) {
-    if (generation === loadGeneration) {
-      showError({
-        kind: "prepare",
-        message: error instanceof Error ? error.message : "发现页加载失败",
-      });
-    }
-  }
-}
-
-async function retryPage() {
-  if (retrying.value) return;
-  const webview = page.value;
-  if (webview && source.value && !crashed.value) {
-    const generation = ++loadGeneration;
-    retrying.value = true;
-    pendingAttemptFailed.value = false;
-    armLoadTimeout(generation);
-    try {
-      if (typeof webview.loadURL === "function") {
-        await webview.loadURL(source.value);
-      } else {
-        webview.reload?.();
-      }
-      return;
-    } catch {
-      // 原位重载失败时回退到重新拉取地址
-    }
-  }
-
-  retrying.value = true;
-  source.value = "";
-  await nextTick();
-  await loadPage(true);
-}
-
-function showError(input: Parameters<typeof describeWebViewFailure>[0]) {
-  clearActiveTimeout();
-  pendingAttemptFailed.value = true;
-  failureInfo.value = describeWebViewFailure(input);
-  failed.value = true;
-  retrying.value = false;
-  loading.value = false;
-  if (input.kind === "crash") {
-    crashed.value = true;
-    source.value = "";
-  }
-}
-
-watch(page, (webview, _, onCleanup) => {
-  if (!webview) return;
-  const handlers = new AbortController();
-  const options = { signal: handlers.signal };
-  webview.addEventListener("did-finish-load", () => {
-    clearActiveTimeout();
-    if (!pendingAttemptFailed.value) {
-      failed.value = false;
-      retrying.value = false;
-      loading.value = false;
-    }
-  }, options);
-  webview.addEventListener("did-fail-load", (event) => {
-    const { isMainFrame, errorCode, errorDescription } = event as Event & {
-      isMainFrame: boolean;
-      errorCode: number;
-      errorDescription?: string;
-    };
-    if (isMainFrame && errorCode !== -3) {
-      showError({ kind: "network", errorCode, errorDescription });
-    }
-  }, options);
-  webview.addEventListener("did-navigate", (event) => {
-    const code = (event as Event & { httpResponseCode: number }).httpResponseCode;
-    if (code >= 400) {
-      showError({ kind: "http", httpStatusCode: code });
-    }
-  }, options);
-  webview.addEventListener("render-process-gone", () => {
-    showError({ kind: "crash" });
-  }, options);
-  onCleanup(() => {
-    clearActiveTimeout();
-    handlers.abort();
+function handleCheckin() {
+  void discoverStore.performCheckin().catch(() => {
+    // 错误提示已在 store 内统一处理
   });
-});
+}
+
+function handleWindowFocus() {
+  discoverStore.refreshBadgeClock();
+}
+
+watch(
+  () => [userStore.isLogin, userStore.userInfo?.id ?? ""],
+  () => {
+    if (discoverStore.initialized) {
+      void discoverStore.refreshAccountScoped();
+    }
+  },
+);
 
 onMounted(() => {
-  stopNavigateBack = window.electronAPI.onWebHostNavigateBack(() => {
-    if (route.path === "/discover" && isBusinessH5.value) void router.push("/");
-  });
-  void loadPage();
+  window.addEventListener("focus", handleWindowFocus);
+  void discoverStore.loadAll({ silent: discoverStore.initialized });
 });
+
 onBeforeUnmount(() => {
-  loadGeneration += 1;
-  clearActiveTimeout();
-  stopNavigateBack?.();
+  window.removeEventListener("focus", handleWindowFocus);
 });
 </script>
 
 <style scoped>
-.discover-page {
-  position: relative;
-  display: grid;
+.discover-native-page {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   width: 100%;
-  overflow: hidden;
-  background: var(--surface-card);
-  border-radius: var(--radius-control);
+  overflow-y: auto;
+  padding: 20px 24px 36px;
+  box-sizing: border-box;
 }
 
-.discover-webview {
+.discover-inner {
+  max-width: 1180px;
+  margin: 0 auto;
   display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.discover-webview.is-loading {
-  visibility: hidden;
+.discover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.discover-status {
-  position: absolute;
-  inset: 0;
+.header-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.header-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.header-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.discover-loading {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 80px 0;
   color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.discover-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 </style>

@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -102,6 +104,7 @@ class ShareDetailActivity : BaseActivity() {
                         getString(R.string.share_detail_invalid),
                         error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.share_detail_invalid_message),
                         true,
+                        pmPageFailureKind(this@ShareDetailActivity, error),
                     )
                 }
         }
@@ -113,7 +116,8 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailErrorGroup.isVisible = false
     }
 
-    private fun showError(title: String, message: String, retry: Boolean) {
+    private fun showError(title: String, message: String, retry: Boolean, kind: PmStateKind = PmStateKind.ERROR) {
+        binding.shareDetailErrorIllustration.stateKind = kind
         binding.shareDetailLoading.isVisible = false
         binding.shareDetailContent.isVisible = false
         binding.shareDetailErrorGroup.isVisible = true
@@ -231,7 +235,7 @@ class ShareDetailActivity : BaseActivity() {
             source = share.source,
             songCount = share.rawNumber("song_count").takeIf { it > 0 }?.toInt() ?: 0,
             info3Label = getString(R.string.share_detail_sharer),
-            info3 = share.sharer.username,
+            info3 = share.sharer.displayName,
             secondaryAction = PlaylistSecondaryAction.Favorite,
         )
     }

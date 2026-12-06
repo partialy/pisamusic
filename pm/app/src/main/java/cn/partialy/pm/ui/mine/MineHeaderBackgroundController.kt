@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LifecycleOwner
@@ -18,6 +19,7 @@ import cn.partialy.pm.network.cookie.WyCookieRepository
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmLoadingDialog
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.message.PmMessage
 import coil.imageLoader
 import coil.load
@@ -41,6 +43,8 @@ internal class MineHeaderBackgroundController(
     private val imageView: ImageView,
     private val accounts: ThirdPartyAccountsRepository,
     private val wyRepository: WyCookieRepository,
+    private val allowAmbientDefault: Boolean = false,
+    private val onPhotoModeChanged: ((hasPhoto: Boolean) -> Unit)? = null,
 ) {
     private val store = MineHeaderBackgroundStore(activity.applicationContext)
     private var menu: BottomSheetDialog? = null
@@ -48,11 +52,25 @@ internal class MineHeaderBackgroundController(
     private var imageRequest: Disposable? = null
     private var displayedSource: Any? = null
     private var closed = false
+    private var lastReportedHasPhoto: Boolean? = null
 
     private data class BackgroundUpdate(val source: Any, val drawable: Drawable)
 
+    val hasPhotoBackground: Boolean
+        get() = !(allowAmbientDefault && store.isAmbientDefault())
+
     fun refresh() {
         if (closed || updateJob?.isActive == true) return
+        val hasPhoto = hasPhotoBackground
+        notifyPhotoModeIfNeeded(hasPhoto)
+        if (!hasPhoto) {
+            if (displayedSource == AMBIENT_SENTINEL) return
+            displayedSource = AMBIENT_SENTINEL
+            imageRequest?.dispose()
+            imageRequest = null
+            imageView.setImageDrawable(null)
+            return
+        }
         val source = currentSource()
         if (source == displayedSource) return
         displayedSource = source
@@ -78,13 +96,23 @@ internal class MineHeaderBackgroundController(
             add(ActionMenuItem(R.drawable.ic_image_24, activity.getText(R.string.mine_background_upload)) {
                 if (!closed) pickImage()
             })
+            if (allowAmbientDefault && hasPhotoBackground) {
+                add(ActionMenuItem(R.drawable.ic_refresh_24, activity.getText(R.string.mine_background_reset_ambient)) {
+                    useAmbientDefault()
+                })
+            }
         }
         menu = ActionMenuBottomSheet.show(
             activity = activity,
             items = items,
             bindHeader = { root ->
                 val cover = root.findViewById<ImageView>(R.id.songInfoCoverView)
-                cover.setImageDrawable(imageView.drawable?.constantState?.newDrawable(cover.resources)?.mutate())
+                val drawable = imageView.drawable?.constantState?.newDrawable(cover.resources)?.mutate()
+                if (drawable != null) {
+                    cover.setImageDrawable(drawable)
+                } else {
+                    cover.setImageResource(R.drawable.bg_mine_header)
+                }
                 root.findViewById<TextView>(R.id.songInfoTitleView).setText(R.string.mine_background_change)
                 root.findViewById<TextView>(R.id.songInfoArtistView).isVisible = false
             },
@@ -92,7 +120,20 @@ internal class MineHeaderBackgroundController(
         )
     }
 
-    fun importImage(uri: Uri) = update {
+    private fun useAmbientDefault() {
+        if (closed || updateJob?.isActive == true) return
+        store.useAmbientDefault()
+        refresh()
+        PmMessage.success(activity, R.string.mine_background_ambient_updated)
+    }
+
+    private fun notifyPhotoModeIfNeeded(hasPhoto: Boolean) {
+        if (lastReportedHasPhoto == hasPhoto) return
+        lastReportedHasPhoto = hasPhoto
+        onPhotoModeChanged?.invoke(hasPhoto)
+    }
+
+    fun importImage(uri: Uri) = update(R.string.image_upload_processing) {
         val bitmap = store.importImage(uri)
         val image = store.customImage() ?: throw MineBackgroundException(R.string.mine_background_failed)
         BackgroundUpdate(image, BitmapDrawable(imageView.resources, bitmap))
@@ -117,37 +158,43 @@ internal class MineHeaderBackgroundController(
         BackgroundUpdate(url, result.drawable)
     }
 
-    private fun update(change: suspend () -> BackgroundUpdate) {
+    private fun update(
+        @StringRes loadingMessage: Int = R.string.mine_background_loading,
+        change: suspend () -> BackgroundUpdate,
+    ) {
         if (closed || activity.isFinishing || activity.isDestroyed || updateJob?.isActive == true) return
         updateJob = owner.lifecycleScope.launch {
             val loading = PmLoadingDialog.show(
                 activity = activity,
-                message = activity.getText(R.string.mine_background_loading),
+                message = activity.getText(loadingMessage),
                 timeoutMs = null,
                 useBrandAnimation = true,
             )
-            val failure = try {
+            val error = try {
                 val result = withTimeoutOrNull(90_000L) { change() }
                     ?: throw MineBackgroundException(R.string.mine_background_timeout)
                 if (result.source == currentSource()) {
                     imageRequest?.dispose()
                     imageView.setImageDrawable(result.drawable)
                     displayedSource = result.source
+                    notifyPhotoModeIfNeeded(hasPhotoBackground)
                 }
                 null
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: MineBackgroundException) {
-                activity.getString(error.messageRes)
-            } catch (_: Exception) {
-                activity.getString(R.string.mine_background_failed)
+            } catch (failure: Exception) {
+                failure
             } finally {
                 loading.dismiss()
                 updateJob = null
                 refresh()
             }
-            if (failure == null) PmMessage.success(activity, R.string.mine_background_updated)
-            else PmMessage.error(activity, failure)
+            when (error) {
+                null -> PmMessage.success(activity, R.string.mine_background_updated)
+                is ImageUploadController.ProcessingException -> PmMessage.error(activity, error.message, durationMs = 4_000L)
+                is MineBackgroundException -> PmMessage.error(activity, error.messageRes)
+                else -> PmMessage.error(activity, R.string.mine_background_failed)
+            }
         }
     }
 
@@ -171,5 +218,9 @@ internal class MineHeaderBackgroundController(
         return if (!url.isHttps && url.host.endsWith(".music.126.net")) {
             url.newBuilder().scheme("https").build().toString()
         } else url.toString()
+    }
+
+    private companion object {
+        val AMBIENT_SENTINEL = Any()
     }
 }

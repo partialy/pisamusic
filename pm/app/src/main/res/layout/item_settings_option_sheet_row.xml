@@ -7,9 +7,8 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    android:minHeight="56dp"
     app:cardBackgroundColor="@color/transparent"
-    app:cardCornerRadius="0dp"
+    app:cardCornerRadius="13dp"
     app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
@@ -18,8 +17,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="24dp"
-        android:paddingVertical="14dp">
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -27,49 +26,73 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/optionLabel"
+            <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="16sp"
-                tools:text="所有场景" />
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/optionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold"
+                    app:layout_constrainedWidth="true"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/optionBadge"
+                    app:layout_constraintHorizontal_bias="0"
+                    app:layout_constraintHorizontal_chainStyle="packed"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    tools:text="焕新布局（推荐）" />
+
+                <TextView
+                    android:id="@+id/optionBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:includeFontPadding="false"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
+                    android:singleLine="true"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="@id/optionLabel"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@id/optionLabel"
+                    app:layout_constraintTop_toTopOf="@id/optionLabel"
+                    app:layout_goneMarginStart="0dp"
+                    tools:text="默认"
+                    tools:visibility="visible" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
 
             <TextView
                 android:id="@+id/optionSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
+                android:lineSpacingMultiplier="1.3"
                 android:maxLines="2"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp"
                 android:visibility="gone"
-                tools:text="游戏、影音、直播、短视频等"
+                tools:text="淡蓝白氛围渐变 + 清透磨砂羽化 + 轻盈留白"
                 tools:visibility="visible" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/optionBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
-            android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="需登录"
-            tools:visibility="visible" />
-
         <ImageView
             android:id="@+id/optionCheck"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginStart="12dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="10dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_settings_option_check"
-            android:visibility="gone" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_batch_check_14"
+            android:visibility="gone"
+            tools:visibility="visible" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -7,7 +7,7 @@ import {
   type BootstrapConfig,
   type ReleaseInfo,
 } from "../db/configStore";
-import { verifyUserToken } from "../middleware/requireUserJwt";
+import { verifyAccountSession } from "../middleware/requireUserJwt";
 import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
@@ -51,6 +51,7 @@ export type StartupAgreementPayload = {
 export type StartupAccountPayload = {
   status: "none" | "refreshed" | "expired";
   session: UserAuthTokenResult | null;
+  restriction?: { reason: "ACCOUNT_BANNED"; banExpiresAt: number | null };
 };
 
 export type AndroidStartupResult = {
@@ -154,19 +155,20 @@ async function executeStartupCommon<TDevice extends DeviceReportResult>(params: 
   }
 
   const rawToken = params.input.bearerToken.trim();
-  const [device, authedUser, announcements] = await Promise.all([
+  const [device, auth, announcements] = await Promise.all([
     params.reportDevice(body.device, params.input.clientIp),
-    rawToken ? verifyUserToken(rawToken) : Promise.resolve(null),
+    rawToken ? verifyAccountSession(rawToken) : Promise.resolve(null),
     readPublicAnnouncements({
       announcementVersion: body.announcementVersion,
       appVersion: asObject(body.device).appVersion,
       type: params.deviceKind === "android" ? "mobile" : "pc",
     }, true),
   ]);
+  const authedUser = auth && !auth.ban ? auth.user : null;
 
   if (authedUser) await associateReportedDevice(device,authedUser.id,params.input.clientIp);
   const [account, unreadMessages, userPermissions, unreadFeedbackReplies] = await Promise.all([
-    resolveAccountPayload(rawToken, authedUser),
+    resolveAccountPayload(rawToken, auth),
     listUnreadForIdentity(
       {
         userId: authedUser?.id ?? null,
@@ -273,17 +275,20 @@ export async function executeDesktopStartup(
 
 async function resolveAccountPayload(
   rawToken: string,
-  authedUser: Awaited<ReturnType<typeof verifyUserToken>>,
+  auth: Awaited<ReturnType<typeof verifyAccountSession>>,
 ): Promise<StartupAccountPayload> {
   if (!rawToken) {
     return { status: "none", session: null };
   }
-  if (!authedUser) {
+  if (!auth) {
     return { status: "expired", session: null };
   }
+  if (auth.ban) {
+    return { status: "expired", session: null, restriction: { reason: "ACCOUNT_BANNED", banExpiresAt: auth.ban.banExpiresAt } };
+  }
   const [, session] = await Promise.all([
-    touchUserLastLoginAt(authedUser.id),
-    issueUserAuthToken(authedUser),
+    touchUserLastLoginAt(auth.user.id),
+    issueUserAuthToken(auth.user),
   ]);
   return { status: "refreshed", session };
 }

@@ -2,7 +2,9 @@ package cn.partialy.pm.activity.setting
 
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPlainTextContentBinding
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
@@ -25,6 +27,7 @@ abstract class BaseSettingPlainTextActivity : BaseActivity() {
                 height = insets.top
             }
             binding.plainTextScrollView.updatePadding(bottom = 24 + insets.bottom)
+            binding.plainTextErrorView.updatePadding(bottom = insets.bottom)
         }
 
         setSupportActionBar(binding.toolbar)
@@ -42,9 +45,16 @@ abstract class BaseSettingPlainTextActivity : BaseActivity() {
     protected fun setPlainText(title: String, content: String) {
         supportActionBar?.title = title.ifBlank { headerTitle() }
         binding.plainTextContent.text = content
+        binding.plainTextErrorView.isVisible = false
+        binding.plainTextScrollView.isVisible = true
     }
 
-    protected fun showPlainTextError(message: String) {
-        binding.plainTextContent.text = message
+    protected fun showPlainTextError(message: String, error: Throwable, onRetry: () -> Unit) {
+        binding.plainTextScrollView.isVisible = false
+        binding.plainTextErrorView.setActions(onRetry = {
+            binding.plainTextErrorView.setRetrying()
+            onRetry()
+        })
+        binding.plainTextErrorView.showFailure(pmPageFailureKind(this, error), message)
     }
 }

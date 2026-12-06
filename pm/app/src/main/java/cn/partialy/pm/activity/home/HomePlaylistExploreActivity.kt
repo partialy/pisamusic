@@ -1,8 +1,8 @@
 package cn.partialy.pm.activity.home
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
+import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -16,7 +16,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.GridLayout
@@ -59,7 +58,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
     private var allSections: List<PlaylistParentTagUi> = emptyList()
     private var currentQuery: String = ""
     private var searchOpen: Boolean = false
-    private var searchDrawerAnimator: ValueAnimator? = null
+    private var searchExpandController: PmSearchExpandController? = null
 
     private val anchorBindings = linkedMapOf<Int, ItemPlaylistCategoryAnchorBinding>()
     private val sectionViews = linkedMapOf<Int, View>()
@@ -69,9 +68,9 @@ class HomePlaylistExploreActivity : BaseActivity() {
     private val unlockAnchorRunnable = Runnable { lockedAnchorId = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityHomePlaylistExploreBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -93,8 +92,8 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        searchDrawerAnimator?.cancel()
-        searchDrawerAnimator = null
+        searchExpandController?.dispose()
+        searchExpandController = null
         if (::binding.isInitialized) {
             binding.categoryScrollView.removeCallbacks(unlockAnchorRunnable)
         }
@@ -109,6 +108,8 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     private fun setupHeaderAndSearch() {
+        searchExpandController = PmSearchExpandController(binding.searchDrawerContainer)
+        updateSearchToggleButtonStyle(active = false)
         binding.backButton.setOnClickListener { finish() }
         binding.toggleSearchButton.setOnClickListener {
             setSearchDrawerOpen(!searchOpen)
@@ -199,6 +200,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     private fun observeViewModel() {
+        binding.errorView.setActions(onRetry = viewModel::loadInitial)
         lifecycleScope.launch {
             viewModel.parentTags.collectLatest { list ->
                 allSections = list.filter { it.children.isNotEmpty() }
@@ -210,9 +212,7 @@ class HomePlaylistExploreActivity : BaseActivity() {
         lifecycleScope.launch {
             viewModel.isLoading.collectLatest { loading ->
                 binding.progressBar.isVisible = loading
-                if (loading) {
-                    binding.emptyStateTextView.isVisible = false
-                }
+                renderSections()
             }
         }
     }
@@ -310,10 +310,17 @@ class HomePlaylistExploreActivity : BaseActivity() {
         binding.categorySectionContainer.removeAllViews()
         sectionViews.clear()
 
+        val error = viewModel.loadError.takeIf { allSections.isEmpty() && !viewModel.isLoading.value }
+        if (error != null) {
+            binding.errorView.showFailure(pmPageFailureKind(this, error))
+        } else {
+            binding.errorView.isVisible = false
+        }
         if (filtered.isEmpty()) {
             val loading = viewModel.isLoading.value
-            binding.emptyStateTextView.isVisible = !loading
-            if (!loading) {
+            binding.emptyStateTextView.isVisible = !loading && error == null
+            if (!loading && error == null) {
+                binding.emptyStateTextView.stateKind = if (isFiltering) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
                 binding.emptyStateTextView.text = if (isFiltering) {
                     getString(R.string.playlist_categories_search_empty, currentQuery.trim())
                 } else {
@@ -456,69 +463,28 @@ class HomePlaylistExploreActivity : BaseActivity() {
         if (searchOpen == open) return
         searchOpen = open
         updateSearchToggleButtonStyle(open)
-
-        val drawer = binding.searchDrawerContainer
-        val box = binding.searchBox
-        val targetHeight = dp(48)
-        searchDrawerAnimator?.cancel()
-
-        val startHeight = if (drawer.isVisible) drawer.layoutParams.height.coerceAtLeast(0) else 0
-        val endHeight = if (open) targetHeight else 0
-        val slideOffset = -dp(10).toFloat()
-
-        if (open) {
-            drawer.isVisible = true
-            drawer.alpha = 0f
-            box.translationY = slideOffset
-        } else {
+        if (!open) {
             hideKeyboard()
             binding.categorySearchInput.clearFocus()
             if (currentQuery.isNotEmpty()) {
                 binding.categorySearchInput.setText("")
             }
         }
-
-        val interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
-        searchDrawerAnimator = ValueAnimator.ofInt(startHeight, endHeight).apply {
-            duration = SEARCH_DRAWER_ANIM_MS
-            this.interpolator = interpolator
-            addUpdateListener { anim ->
-                val h = anim.animatedValue as Int
-                drawer.updateLayoutParams { height = h }
-                val progress = if (targetHeight > 0) (h.toFloat() / targetHeight).coerceIn(0f, 1f) else 0f
-                drawer.alpha = progress
-                box.translationY = slideOffset * (1f - progress)
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (!open) {
-                        drawer.isVisible = false
-                        drawer.alpha = 0f
-                        drawer.updateLayoutParams { height = 0 }
-                    } else {
-                        drawer.alpha = 1f
-                        box.translationY = 0f
-                        showKeyboardForSearch()
-                    }
-                }
-            })
-            start()
+        searchExpandController?.show(open, animate = true)
+        if (open) {
+            binding.categorySearchInput.postDelayed({
+                if (searchOpen) showKeyboardForSearch()
+            }, 140L)
         }
     }
 
     private fun updateSearchToggleButtonStyle(active: Boolean) {
         val tintColor = ContextCompat.getColor(
             this,
-            if (active) R.color.playlist_cat_brand else R.color.playlist_cat_text_primary,
+            if (active) R.color.search_brand else R.color.search_text_secondary,
         )
+        binding.toggleSearchButton.isSelected = active
         binding.toggleSearchButton.imageTintList = ColorStateList.valueOf(tintColor)
-        if (active) {
-            binding.toggleSearchButton.setBackgroundResource(R.drawable.bg_playlist_cat_search_btn_active)
-        } else {
-            val outValue = TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
-            binding.toggleSearchButton.setBackgroundResource(outValue.resourceId)
-        }
     }
 
     private fun showKeyboardForSearch() {
@@ -570,7 +536,6 @@ class HomePlaylistExploreActivity : BaseActivity() {
 
     companion object {
         private const val GRID_COLUMN_COUNT = 3
-        private const val SEARCH_DRAWER_ANIM_MS = 260L
         private const val ANCHOR_LOCK_TIMEOUT_MS = 450L
 
         fun start(context: Context) {

@@ -1,5 +1,8 @@
 import { PLAYLIST_COVER_SQL } from "./schema/playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "./schema/sidebarMenuSchema";
+import { DISCOVER_NATIVE_SQL } from "./schema/discoverNativeSchema";
+import { CONTRIBUTION_SQL } from "./schema/contributionSchema";
+import { PLAYBACK_SOURCE_TRACES_SQL } from "./schema/playbackSourceTracesSchema";
 import { SONG_DOWNLOAD_SQL } from "./schema/songDownloadSchema";
 import { USER_PERMISSION_SQL } from "./schema/userPermissionSchema";
 import { CHECKIN_SQL } from "./schema/checkinSchema";
@@ -397,10 +400,19 @@ CREATE TABLE IF NOT EXISTS users (
     sync_log_floor  INTEGER NOT NULL DEFAULT 0,
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL,
-    last_login_at   INTEGER
+    last_login_at   INTEGER,
+    gender          TEXT,
+    birthday        TEXT,
+    display_name    TEXT,
+    bio             TEXT,
+    account_status  TEXT    NOT NULL DEFAULT 'active',
+    ban_expires_at  INTEGER,
+    username_change_day   TEXT,
+    username_change_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_lower ON users (LOWER(username));
 
 CREATE TABLE IF NOT EXISTS announcement_reads (
     id                    TEXT PRIMARY KEY,
@@ -751,7 +763,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

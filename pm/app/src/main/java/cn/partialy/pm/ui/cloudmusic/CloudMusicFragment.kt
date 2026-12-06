@@ -1,13 +1,16 @@
 package cn.partialy.pm.ui.cloudmusic
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.message.PmMessage
 import android.app.Activity
+import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -25,6 +28,7 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.cloudmusic.submission.CloudMusicSubmissionSection
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
 import cn.partialy.pm.ui.widget.SongListItemActions
 import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
@@ -38,6 +42,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -78,6 +83,7 @@ class CloudMusicFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        setupRefreshedHostIfNeeded()
         setupActions()
         viewLifecycleOwner.observeSongListPlaybackState(
             musicController,
@@ -94,6 +100,41 @@ class CloudMusicFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         viewModel.ensureLoaded(includeSummary = true)
+    }
+
+    private fun setupRefreshedHostIfNeeded() {
+        val host = parentFragment as? HomeRefreshedTabHost ?: return
+        val density = resources.displayMetrics.density
+        val baseTopPx = (12f * density).roundToInt()
+        val fallbackBottomPadPx = (128f * density).roundToInt()
+        binding.cloudMusicSwipeRefresh.setBackgroundColor(Color.TRANSPARENT)
+        binding.cloudMusicScrollView.updatePadding(bottom = fallbackBottomPadPx)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    host.topChromeInsetFlow.collectLatest { inset ->
+                        binding.cloudMusicScrollView.updatePadding(
+                            top = inset + baseTopPx,
+                        )
+                        binding.cloudMusicSwipeRefresh.setProgressViewOffset(
+                            false,
+                            inset,
+                            inset + (48f * density).roundToInt(),
+                        )
+                    }
+                }
+                launch {
+                    host.bottomChromeInsetFlow.collectLatest { inset ->
+                        binding.cloudMusicScrollView.updatePadding(
+                            bottom = if (inset > 0) inset else fallbackBottomPadPx,
+                        )
+                    }
+                }
+            }
+        }
+        binding.cloudMusicScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            host.onTabScrolled(1, scrollY)
+        }
     }
 
     private fun setupActions() = with(binding) {
@@ -172,6 +213,7 @@ class CloudMusicFragment : Fragment() {
 
         cloudMusicRecentProgress.isVisible = state.initialLoading && recentList.isEmpty()
         cloudMusicRecentErrorLayout.isVisible = state.error != null && recentList.isEmpty()
+        state.error?.let { cloudMusicRecentErrorText.stateKind = pmPageFailureKind(root.context, it.cause) }
         cloudMusicRecentEmptyText.isVisible = !state.initialLoading && state.error == null && recentList.isEmpty()
         cloudMusicRecentSongsContainer.isVisible = recentList.isNotEmpty()
 

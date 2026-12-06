@@ -1,5 +1,8 @@
 package cn.partialy.pm.model
 
+import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
+import cn.partialy.pm.network.qq.qqPlaybackFields
+
 /**
  * 与桌面端 Song 字段保持一致的歌曲快照。
  *
@@ -126,7 +129,12 @@ fun SongInfo.toCanonicalSong(): CanonicalSong =
         playable = playable,
         durationMs = durationMs,
         localSyncId = localSyncId,
-        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { type == SongType.MIGU },
+        musicServiceExtra = when (type) {
+            SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
+            SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
+            SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()
+            else -> null
+        },
         kgMixSongId = kgMixSongId?.takeIf { type == SongType.KG },
     )
 
@@ -142,7 +150,12 @@ fun CanonicalSong.toSongInfo(): SongInfo =
         playable = if (source == "local" && cn.partialy.pm.sync.LocalSyncTrackStore.isSyncId(id)) false else playable ?: true,
         durationMs = durationMs,
         localSyncId = localSyncId,
-        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { source == "migu" },
+        musicServiceExtra = when (source) {
+            "qq" -> musicServiceExtra?.qqPlaybackFields()
+            "migu" -> musicServiceExtra?.miguPlaybackFields()
+            "kg", "wy" -> musicServiceExtra?.personalCloudPlaybackFields()
+            else -> null
+        },
         kgMixSongId = kgMixSongId?.takeIf { source == "kg" },
     )
 

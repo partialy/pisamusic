@@ -19,6 +19,8 @@
 
 ## 管理功能约束
 
+- 用户管理（`/users`）在列表显示实际生效的账号状态。每行「账号状态」支持选择正常、临时封禁或永久封禁，经独立状态接口保存。临时封禁必须选择未来的到期时间，手动解封可立即恢复访问。见[账号状态接口](../apidoc/admin/userAccountStatus.md)。
+
 - 「系统与安全 → 应用基础 → 对象存储」（`/system/storage`）分别设置新上传的大文件、小文件供应商，并分组保存签名链接有效期和上传大小上限。沿用运行配置接口，七项字段的唯一编辑入口是对象存储页。文件管理提供跳转，旧运行策略链接按分组重定向。发布、云盘及后台图片复用 `utils/storageUpload.ts` 直传。PC 同批更新文件一次申请凭证，文件配齐并校验 latest.yml 后再激活。文件管理按实际供应商筛选，新旧对象混合展示。
 
 - 菜单采用「业务分组 → 可折叠子组 → 页面」，概览包含仪表盘、接口文档和任务中心。`src/layouts/AdminSidebar.tsx` 从 `src/router/adminRoutes.tsx` 生成菜单，星标常用保存在当前浏览器。新增页面同步路由元数据与 `src/App.tsx` 的路由挂载。
@@ -28,10 +30,10 @@
 - 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（播放与下载 `/download-quota`，内置播放与下载配置、下载权限、概览与排行、下载流水、配额用量明细五个同级 Tab）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 文件管理支持七牛和 R2 双向迁移。后台复制校验通过后自动切换，原仓副本默认保留。App 验证后可在迁移记录整批回滚，或单个、批量提交删原仓。批量操作只处理已切换且原仓仍保留的文件，跳过已取消等状态。详情抽屉用 Ant Design Image 展示图片，点击可查看大图。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
-- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab））；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
+- 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab）、发现页配置 `/discover-config`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
 - 数据与监测：访问与推广（官网记录 `/website-records`、分享记录 `/app-share-records`，内置分享记录、App分享两个 Tab）；反馈与故障（反馈管理 `/feedback`、故障管理 `/fault-reports`）。
-- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、发现页配置、数据同步五个 Tab；对象存储 `/system/storage`、数据迁移 `/database-migration`、动态配置 `/dynamic-configs`）和安全配置（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；认证配置 `/system/auth`、官网限流 `/system/website-rate-limit`、加密白名单 `/encryption`）。定时任务 `/scheduled-tasks` 提升为概览区一级入口，与任务中心同级。
-- 基础配置的四个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新、发现页沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
+- 系统与安全包括应用基础（基础配置 `/system/basic`，内置应用可用性、邮件服务、启动与更新、数据同步四个 Tab；对象存储 `/system/storage`、数据迁移 `/database-migration`、动态配置 `/dynamic-configs`）和安全配置（网关与端点 `/system/gateway`，内置网关与端点及加解密工具两个 Tab；认证配置 `/system/auth`、官网限流 `/system/website-rate-limit`、加密白名单 `/encryption`）。定时任务 `/scheduled-tasks` 提升为概览区一级入口，与任务中心同级。
+- 基础配置的三个子页及反馈管理的配置子页通过 `SystemSettingsPage.tsx` 和 `useSystemSettingsEditor.ts` 独立读取、保存，并在工作区内存保留草稿。搜索可定位各页的表单分组。可用性、邮件、启动与更新沿用应用配置的分段保存接口。启动与更新页拥有 `bootstrap.version`、`bootstrap.updatedAt`、`bootstrap.updater`，保存时保留网关签名与端点的草稿。反馈类型和限制沿用独立的 `/api/admin/feedback-form` 接口。
 - 「网关与安全」包含网关与端点（含加解密工具 Tab）和加密白名单。网关与端点页只保存 `bootstrap.gatewaySign`，密钥默认遮盖，音源端点跳转到音源配置。H5 请求代理沿用 `/api/admin/system/h5-api-proxy` 的版本校验，冲突时保留草稿。加密白名单沿用 `/api/admin/encryption-config`，保存后按后端返回的完整路径回显。三个编辑页使用 `useSystemSettingsEditor.ts`，按标签保留草稿。
 - 动态配置通过 `/api/admin/dynamic-configs` 独立读取和逐条编辑，弹窗关闭前确认放弃未保存的修改，数组表单草稿随标签恢复。`feedback_form` 在 Admin 由反馈表单配置页统一编辑。全局配置工作区负责应用配置和公告，动态配置、加密白名单各自处理读取失败。
 - 任务中心 `/tasks` 提供「上传与发布」和「文件迁移」两个页签。上传发布队列和右下角悬浮状态条共用原 Context。「文件迁移」读取服务端分页记录，展示方向、复制校验、自动切换和删源状态，点开单项可查看明细并整批回滚或删原仓。私信中心为零后端方案：选择用户或设备目标后查询现有私信，不新增全量消息接口。原 `/system`、`/user-permissions` 路由已废弃，不做重定向。
@@ -75,8 +77,9 @@
 
 ## 契约维护与验证
 
-- 「系统与安全 → 应用基础 → 基础配置 → 发现页配置」可从业务页面清单选取 H5，正式客户端使用 HTTPS。自定义 H5 域名先在「运营与增长 → 客户端展示 → H5配置 → 业务页面」保存。
+- 「运营与增长 → 客户端展示 → 发现页配置」（`/discover-config`，页面 `DiscoverConfigPage.tsx` + `useDiscoverWorkspace.ts`）为独立工作区，不再保留旧版 WebView 兜底配置；原生编排支持 9 模块显隐排序、公告管理导入（0–2 条）、运营轮播（胶囊/渐变或七牛/R2 `discover-image` 直传背景/可选小图/自动轮播）、4 个服务入口（含 `badgeRule`）、FAQ 纯文本摘要导入（1–3 条）及统一 `ActionBinding`，右侧 `DiscoverNativePreview.tsx` 提供手机端/桌面端与签到三态实时预览。
 - 动态配置的「快速添加」在 `constants/dynamicConfig.ts` 维护现用配置的名称和预置值，仅列出后台尚未保存的条目。选择后预填新增弹窗，确认保存才发布。
+- 「VIP 账号投稿邀请」快速添加项使用 `ask_for_vip_account`，类型为字符串，内容为含 `text` 与 `show` 的 JSON 对象。默认文案为「检测到您登录了VIP账号，是否参与投稿计划？」。`show` 为 `1` 时开启，改为 `0` 关闭。
 - 音源服务地址的批量替换统一从「音源管理」发起。系统与安全 → 网关与安全 → 网关与端点仍提供通用端点的单项编辑。
 
 - 涉及账号、分享、消息、发布、云盘等公共行为时，按需阅读[跨模块契约](../../agents/CROSS_MODULE.md)对应章节。
@@ -94,6 +97,8 @@
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
 
 - 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；概览 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+- KG/WY/QQ 账号行的「检测」弹窗读取当前凭据版本的上次结果。底部「立即测试」校验登录状态，「测试用户信息」同时显示可用的昵称、头像和音源 VIP，「关闭」退出弹窗。停用的账号也可检测，检测结果不改变账号池状态。
+- 「账号检测」弹窗按上次检测时间显示每条上游原始响应，记录 HTTP 状态、响应头和可选中的原始正文，默认展开 HTTP 失败步骤。关闭弹窗清除当前的原始响应内容。
 
 - 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
 
@@ -101,6 +106,8 @@
 
 - 「播放与下载」页面的「播放音质策略」支持设置非会员可用档位（`1~5` 档，其中 `5` 为不锁定）、全局最低档播放路由开关（`lowestQualityRouteEnabled`，全音源生效，`cloud`/`spotify` 除外，VIP 与下载不受影响）及网易云统一 `wyRealIp`（默认 `116.25.146.177`，可留空）。
 - 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。
+- 「播放与下载」页面包含「酷狗自动换源策略」卡片（`PlaybackSourceFallbackSection`），支持总开关、`fallback` / `prefer` 模式及候选音源（`kw` / `wy` / `qq`）排序与增删；API `GET/PUT /api/admin/song-playback/source-fallback-policy`。
+- 「号池配置」页面的「运行策略」配置每日定点巡检时间（默认 4:00）、异常复试等待（默认 10 分钟）、奖励比例、每账号日保底（`dailyMin`）与日上限（`dailyCap`）；「任务记录」只展示统一的「号池每日巡检与奖励结算」任务，执行明细与校验日志均为中文呈现。
 
 - 「运营与增长 → 发布与内容 → 常见问题」管理 FAQ 文字/图文、排序、显隐、编辑版本与安全预览；图片直传三阶段和取消回收复用 file_records，文件管理支持 faq-image 且引用中禁止删除。H5 业务页面 FAQ 的查看接口使用既有 Manifest 快捷授权。
 
@@ -142,3 +149,8 @@
 - 侧栏菜单的客户端实时预览复用站点主题变量（背景、文字、边框、强调色）和标准面板，不再维护独立深浅色状态。
 
 - 分享记录保留统计与 App分享配置两个 Tab；播放与下载平铺原歌曲下载三个 Tab，并保留独立配置及下载权限 Tab。两组聚合复用现有工作区状态、刷新与脏态机制，原独立页面地址继续兼容。
+
+## 号池配置、凭据来源与投稿人展示（2026-12-06）
+
+- 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
+- `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。

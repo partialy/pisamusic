@@ -4,6 +4,10 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
+internal const val DOWNLOAD_HISTORY_WHERE = "status IN ('COMPLETED','FAILED','CANCELLED')"
+internal const val DOWNLOAD_HISTORY_TIME = "COALESCE(completed_at, updated_at)"
+internal const val DOWNLOAD_HISTORY_ORDER = "$DOWNLOAD_HISTORY_TIME DESC, id DESC"
+
 internal class DownloadTaskDbOpenHelper(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
@@ -50,6 +54,7 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_download_tasks_updated ON download_tasks(updated_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_download_tasks_status ON download_tasks(status, updated_at DESC)")
         createStorageJournals(db)
+        createHistoryIndex(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -81,6 +86,13 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
             ).forEach { db.execSQL("ALTER TABLE download_tasks ADD COLUMN $it") }
             createStorageJournals(db)
         }
+        if (oldVersion < 7) createHistoryIndex(db)
+    }
+
+    private fun createHistoryIndex(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_download_history_order ON download_tasks($DOWNLOAD_HISTORY_ORDER) WHERE $DOWNLOAD_HISTORY_WHERE",
+        )
     }
 
     private fun createStorageJournals(db: SQLiteDatabase) {
@@ -118,6 +130,6 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
 
     companion object {
         private const val DB_NAME = "pm_download_tasks.db"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
     }
 }

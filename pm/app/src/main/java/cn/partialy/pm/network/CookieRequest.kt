@@ -5,11 +5,15 @@ import cn.partialy.pm.network.gateway.GatewaySigner
 import cn.partialy.pm.network.config.ConfigManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -37,6 +41,12 @@ object CookieRequest {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    private val uploadClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .build()
 
     /**
@@ -68,6 +78,80 @@ object CookieRequest {
         extraHeaders: Map<String, String> = emptyMap(),
         mergeResponseSetCookie: Boolean = true,
         runtimeState: ConfigManager.RuntimeBootstrapState? = null,
+    ): CookieHttpResult = executeRequest(
+        httpClient = client,
+        method = "GET",
+        url = url,
+        params = params,
+        cookie = cookie,
+        extraHeaders = extraHeaders,
+        mergeResponseSetCookie = mergeResponseSetCookie,
+        runtimeState = runtimeState,
+        bodySha256Supplier = { "" },
+        requestBodySupplier = { null },
+    )
+
+    fun postBlocking(
+        url: String,
+        params: Map<String, String?> = emptyMap(),
+        bodyBytes: ByteArray = ByteArray(0),
+        contentType: String? = null,
+        cookie: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+        mergeResponseSetCookie: Boolean = false,
+        runtimeState: ConfigManager.RuntimeBootstrapState? = null,
+    ): CookieHttpResult {
+        val mediaType = contentType?.toMediaTypeOrNull()
+        val body = bodyBytes.toRequestBody(mediaType)
+        return executeRequest(
+            httpClient = client,
+            method = "POST",
+            url = url,
+            params = params,
+            cookie = cookie,
+            extraHeaders = extraHeaders,
+            mergeResponseSetCookie = mergeResponseSetCookie,
+            runtimeState = runtimeState,
+            bodySha256Supplier = { GatewaySigner.sha256Base64(bodyBytes) },
+            requestBodySupplier = { body },
+        )
+    }
+
+    fun postBodyBlocking(
+        url: String,
+        params: Map<String, String?> = emptyMap(),
+        bodyFactory: (emitProgress: Boolean) -> RequestBody,
+        cookie: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+        mergeResponseSetCookie: Boolean = false,
+        runtimeState: ConfigManager.RuntimeBootstrapState? = null,
+        onCallCreated: ((Call) -> Unit)? = null,
+    ): CookieHttpResult = executeRequest(
+        httpClient = uploadClient,
+        method = "POST",
+        url = url,
+        params = params,
+        cookie = cookie,
+        extraHeaders = extraHeaders,
+        mergeResponseSetCookie = mergeResponseSetCookie,
+        runtimeState = runtimeState,
+        bodySha256Supplier = { GatewaySigner.sha256Base64(bodyFactory(false)) },
+        requestBodySupplier = { bodyFactory(true) },
+        onCallCreated = onCallCreated,
+    )
+
+    private inline fun executeRequest(
+        httpClient: OkHttpClient,
+        method: String,
+        url: String,
+        params: Map<String, String?>,
+        cookie: String?,
+        extraHeaders: Map<String, String>,
+        mergeResponseSetCookie: Boolean,
+        runtimeState: ConfigManager.RuntimeBootstrapState?,
+        bodySha256Supplier: () -> String,
+        requestBodySupplier: () -> RequestBody?,
+        noinline onCallCreated: ((Call) -> Unit)? = null,
     ): CookieHttpResult {
         val httpUrl = url.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Invalid url: $url")
@@ -77,22 +161,29 @@ object CookieRequest {
         }
         val unsignedUrl = urlBuilder.build()
         val runtimeSnapshot = runtimeState ?: GatewaySignRuntime.snapshot()
-        val finalUrl = if (GatewaySignRuntime.shouldSign(unsignedUrl, runtimeSnapshot)) {
+        val shouldSign = GatewaySignRuntime.shouldSign(unsignedUrl, runtimeSnapshot)
+        val finalUrl = if (shouldSign) {
             unsignedUrl.newBuilder()
                 .setQueryParameter("res-dec", "1")
                 .build()
         } else {
             unsignedUrl
         }
-        val reqBuilder = Request.Builder().url(finalUrl).get()
-        if (GatewaySignRuntime.shouldSign(finalUrl, runtimeSnapshot)) {
+        val reqBuilder = Request.Builder().url(finalUrl)
+        val body = requestBodySupplier()
+        if (method.equals("POST", ignoreCase = true)) {
+            reqBuilder.post(body ?: ByteArray(0).toRequestBody(null))
+        } else {
+            reqBuilder.get()
+        }
+        if (shouldSign && GatewaySignRuntime.shouldSign(finalUrl, runtimeSnapshot)) {
             val timestamp = System.currentTimeMillis().toString()
             val nonce = UUID.randomUUID().toString().replace("-", "")
             val signConfig = GatewaySignRuntime.current(runtimeSnapshot)
-            val signature = GatewaySigner.buildSignature(
-                method = "GET",
+            val signature = GatewaySigner.buildSignatureWithBodyHash(
+                method = method,
                 url = finalUrl,
-                bodyBytes = ByteArray(0),
+                bodySha256Base64 = bodySha256Supplier(),
                 timestamp = timestamp,
                 nonce = nonce,
                 asValue = signConfig.asValue,
@@ -106,8 +197,9 @@ object CookieRequest {
         for ((k, v) in extraHeaders) {
             if (k.isNotBlank() && v.isNotBlank()) reqBuilder.header(k, v)
         }
-        val request = reqBuilder.build()
-        client.newCall(request).execute().use { response ->
+        val call = httpClient.newCall(reqBuilder.build())
+        onCallCreated?.invoke(call)
+        call.execute().use { response ->
             val bodyStr = response.body?.string().orEmpty()
             val nextCookie = if (mergeResponseSetCookie) {
                 mergeWithSetCookieExtendedExpiry(

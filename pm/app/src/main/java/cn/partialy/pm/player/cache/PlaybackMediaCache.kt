@@ -4,6 +4,17 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.MediaSource
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+
+data class PlaybackSwitchedMediaInfo(
+    val actualSource: SongType,
+    val actualSongId: String,
+    val qualityKey: String,
+    val isSwitched: Boolean,
+    val policyRevision: Int = 0,
+    val fromCache: Boolean = false,
+    val actualSong: SongInfo? = null,
+)
 
 /**
  * 播放器、缓存管理和自动回退共同依赖的唯一缓存边界。
@@ -13,6 +24,20 @@ import cn.partialy.pm.model.SongInfo
 @UnstableApi
 interface PlaybackMediaCache {
     fun mediaItem(song: SongInfo, qualityKey: String): MediaItem
+
+    fun mediaItemForActualSource(
+        displaySong: SongInfo,
+        actualSong: SongInfo,
+        actualQualityKey: String,
+        preResolvedUrl: String? = null,
+        allowSameSourceFallback: Boolean = true,
+        policyRevision: Int = 0,
+        fromCache: Boolean = false,
+    ): MediaItem = mediaItem(actualSong, actualQualityKey)
+
+    fun isPhysicalCacheReady(actualSong: SongInfo, actualQualityKey: String): Boolean = false
+
+    fun switchedMediaInfoOf(mediaItem: MediaItem): PlaybackSwitchedMediaInfo? = null
 
     /** 确认指定档位的源站地址，复用进程内短期地址注册表。 */
     suspend fun prepareOrigin(song: SongInfo, qualityKey: String)

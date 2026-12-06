@@ -244,6 +244,7 @@ class PlaylistImportActivity : BaseActivity() {
                 val cookieHeader = resp.cookieHeaderForNextRequest()
                 kugouCookieRepository.finalizeKgLoginSession(cookieHeader, token, userid, nickname, pic)
                     .onSuccess {
+                        markKugouLoginSuccess()
                         PmMessage.success(this@PlaylistImportActivity, R.string.playlist_import_cookie_saved)
                     }
                     .onFailure { e ->
@@ -364,6 +365,7 @@ class PlaylistImportActivity : BaseActivity() {
                     val cookieHeader = cookieForNext.orEmpty()
                     val fin = kugouCookieRepository.finalizeKgLoginSession(cookieHeader, token, userid, nickname, pic)
                     fin.onSuccess {
+                        markKugouLoginSuccess()
                         PmMessage.success(this@PlaylistImportActivity, R.string.playlist_import_cookie_saved)
                         applyKugouQrLoggedInUi(b)
                     }
@@ -520,6 +522,10 @@ class PlaylistImportActivity : BaseActivity() {
         styleTab(binding.kgLogin.kgTabQr, !phoneSelected)
     }
 
+    private fun markKugouLoginSuccess() {
+        setResult(RESULT_OK, Intent().putExtra(ThirdPartyAccountsActivity.EXTRA_LOGGED_IN_SOURCE, "kg"))
+    }
+
     override fun finish() {
         super.finish()
         PlaylistLoginNavTransitions.applyCloseAfterFinish(this)
@@ -540,14 +546,15 @@ class PlaylistImportActivity : BaseActivity() {
         fun start(context: Context, type: SongType) {
             when (type) {
                 SongType.KG -> {
-                    context.startActivity(
-                        Intent(context, PlaylistImportActivity::class.java).putExtra(EXTRA_SOURCE, type.name),
-                    )
+                    context.startActivity(kugouLoginIntent(context))
                     PlaylistLoginNavTransitions.applyOpenFromCaller(context)
                 }
                 SongType.WY -> WyPlaylistLoginActivity.start(context)
                 else -> error("Unsupported import source: $type")
             }
         }
+
+        internal fun kugouLoginIntent(context: Context): Intent =
+            Intent(context, PlaylistImportActivity::class.java).putExtra(EXTRA_SOURCE, SongType.KG.name)
     }
 }

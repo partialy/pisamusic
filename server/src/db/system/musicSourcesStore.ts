@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { QQ_QUALITY_PRESETS } from "../../services/musicLinks/qq";
 import { getMusicQualityDefaults } from "../../config/musicQualityCatalog";
 import type { DbTransaction } from "../core/types";
 import { isMusicServiceBaseUrl, parseMusicServiceEnabledSources, type MusicServiceConfig } from "../../config/musicServiceConfig";
@@ -56,6 +57,7 @@ export function describeMusicSources(config: MusicSourcesConfig) {
   return {
     config, revision, supported: MUSIC_SOURCE_CAPABILITIES,
     qualityDefaults: getMusicQualityDefaults(config.qualityOverrides), effective: effectiveMusicSources(config),
+    qqQualityPresets: QQ_QUALITY_PRESETS,
   };
 }
 

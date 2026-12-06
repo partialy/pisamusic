@@ -44,6 +44,8 @@ class PlaylistDetailInteractionController private constructor(
         (200f * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     private val surfaceIconColor = ContextCompat.getColor(activity, R.color.colorOnBgNormal)
     private val expandedIconColor = ContextCompat.getColor(activity, android.R.color.white)
+    private val searchActiveIconColor = ContextCompat.getColor(activity, R.color.search_brand)
+    private var currentIconColor = expandedIconColor
     private val appBarOffsetListener = AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
         applyChromeState(verticalOffset)
     }
@@ -84,7 +86,13 @@ class PlaylistDetailInteractionController private constructor(
             true
         }
         binding.searchButton.setOnClickListener {
-            onSearchRequested?.invoke() ?: openSearch()
+            if (onSearchRequested != null) {
+                onSearchRequested.invoke()
+            } else if (headerController.state.searchExpanded) {
+                closeSearchIfOpen()
+            } else {
+                openSearch()
+            }
         }
         binding.stickyPlayAllBar.stickyPlayAllRow.setOnClickListener { }
         binding.stickyPlayAllBar.btnPlayAllSticky.setOnClickListener { onPlayAll() }
@@ -149,6 +157,7 @@ class PlaylistDetailInteractionController private constructor(
         binding.playlistTitleHeaderTextView.text = state.title
         binding.stickyPlayAllBar.trackCountTextViewSticky.text = state.trackCountText
         binding.searchButton.isVisible = state.searchEnabled || onSearchRequested != null
+        applySearchButtonTint()
     }
 
     private fun setupInsets() {
@@ -195,11 +204,18 @@ class PlaylistDetailInteractionController private constructor(
         updatePlayAllBarBackground(verticalOffset)
 
         val iconColor = if (chrome.useSurfaceIcons) surfaceIconColor else expandedIconColor
+        currentIconColor = iconColor
         binding.backButton.setColorFilter(iconColor)
-        binding.searchButton.setColorFilter(iconColor)
+        applySearchButtonTint()
         binding.shareButton.setColorFilter(iconColor)
         binding.moreButton.setColorFilter(iconColor)
         insetsController.isAppearanceLightStatusBars = !isDarkMode && chrome.useSurfaceIcons
+    }
+
+    private fun applySearchButtonTint() {
+        val active = onSearchRequested == null && headerController.state.searchExpanded
+        binding.searchButton.isSelected = active
+        binding.searchButton.setColorFilter(if (active) searchActiveIconColor else currentIconColor)
     }
 
     private fun updatePlayAllBarBackground(verticalOffset: Int) {

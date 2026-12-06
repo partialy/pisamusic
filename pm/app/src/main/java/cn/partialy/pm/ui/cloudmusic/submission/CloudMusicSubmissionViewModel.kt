@@ -533,6 +533,7 @@ class CloudMusicSubmissionViewModel @Inject constructor(
                 historyLoading = true,
                 historyLoadingMore = false,
                 historyError = null,
+                historyFailureCause = null,
                 historyRefreshError = null,
                 historyLoadMoreError = null,
             )
@@ -568,7 +569,7 @@ class CloudMusicSubmissionViewModel @Inject constructor(
                         if (hadItems) {
                             it.copy(historyLoading = false, historyRefreshError = message)
                         } else {
-                            it.copy(historyLoading = false, historyError = message)
+                            it.copy(historyLoading = false, historyError = message, historyFailureCause = error)
                         }
                     }
                 }

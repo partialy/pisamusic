@@ -112,7 +112,7 @@ export default function UserAssetsPage() {
         setUsers(
           result.list.map((user) => ({
             value: user.id,
-            label: `${user.username || "未命名账号"}${user.email ? ` · ${user.email}` : ""}`,
+            label: `${user.nickname?.trim() || user.username || "未命名账号"} (@${user.username})${user.email ? ` · ${user.email}` : ""}`,
           })),
         ),
       )
@@ -345,8 +345,11 @@ export default function UserAssetsPage() {
               size="small"
               column={{ xxl: 4, xl: 4, lg: 2, md: 2, sm: 1, xs: 1 }}
             >
-              <Descriptions.Item label="用户名">
-                <Text strong>{detail.username || "未命名账号"}</Text>
+              <Descriptions.Item label="昵称">
+                <Text strong>{detail.nickname?.trim() || detail.username || "未命名账号"}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="登录名">
+                <span className="pisa-mono">{detail.username || "-"}</span>
               </Descriptions.Item>
               <Descriptions.Item label="邮箱">
                 <span className="pisa-mono">{detail.email || "-"}</span>

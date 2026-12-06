@@ -45,7 +45,6 @@ internal class LyricSettingsSheetWindow(
 
     fun show() {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        binding.lyricSettingsClose.setOnClickListener { dialog.dismiss() }
         activity.lifecycle.addObserver(this)
         dialog.setOnShowListener {
             bottomSheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet)

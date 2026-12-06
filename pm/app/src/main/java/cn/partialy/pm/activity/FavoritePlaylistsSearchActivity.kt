@@ -44,17 +44,17 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
     private var shouldRequestInitialFocus = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         shouldRequestInitialFocus = savedInstanceState == null
         binding = ActivityFavoritePlaylistsSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         applyInsets()
         setupHeader()
         setupResults()
 
-        onBackPressedDispatcher.addCallback(this) { finishAnimated() }
+        onBackPressedDispatcher.addCallback(this) { finish() }
 
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
@@ -85,7 +85,7 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
     }
 
     private fun setupHeader() {
-        binding.cancelButton.setOnClickListener { finishAnimated() }
+        binding.cancelButton.setOnClickListener { finish() }
         binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
         binding.searchInput.doAfterTextChanged { editable ->
             query = editable?.toString().orEmpty().trim()
@@ -182,11 +182,6 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
         }
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     override fun onDestroy() {
         miniPlayerBinder?.onDestroy()
         miniPlayerBinder = null
@@ -195,8 +190,7 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, FavoritePlaylistsSearchActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, FavoritePlaylistsSearchActivity::class.java))
         }
     }
 }

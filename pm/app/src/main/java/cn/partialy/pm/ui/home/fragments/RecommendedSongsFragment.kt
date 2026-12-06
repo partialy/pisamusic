@@ -9,6 +9,7 @@ import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import androidx.core.view.isVisible
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.fragment.app.viewModels
@@ -37,7 +38,7 @@ import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.viewModels.RecommendedSongsViewModel
 import cn.partialy.pm.ui.home.viewModels.TopCardSectionState
-import cn.partialy.pm.ui.web.LocalGenericErrorWebViewController
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -77,7 +78,6 @@ class RecommendedSongsFragment : BaseSongFragment() {
     @Inject lateinit var configManager: ConfigManager
     private val viewModel: RecommendedSongsViewModel by viewModels()
 
-    private var errorWebController: LocalGenericErrorWebViewController? = null
     private var pullRefreshing = false
     private var topCardsRequested = false
     private var playbackSuccessNotifier: SongPlaybackSuccessNotifier? = null
@@ -104,13 +104,11 @@ class RecommendedSongsFragment : BaseSongFragment() {
             topCardsRequested = false
             viewModel.refresh()
         }
-        errorWebController = LocalGenericErrorWebViewController(
-            binding.recommendErrorWebView,
+        binding.recommendErrorView.setActions(
             onRetry = { viewModel.refresh() },
-            onFeedback = {
-                FeedbackActivity.start(requireContext())
-            },
-        ).also { it.attach() }
+            secondaryLabel = R.string.drawer_feedback,
+            onSecondary = { FeedbackActivity.start(requireContext()) },
+        )
         super.onViewCreated(view, savedInstanceState)
     }
 
@@ -228,13 +226,18 @@ class RecommendedSongsFragment : BaseSongFragment() {
             }.collectLatest { state ->
                 binding.progressBar.visibility = View.GONE
                 binding.recommendSwipeRefreshLayout.isRefreshing = state.loading && pullRefreshing
-                val fatalError = !state.loading && state.failed && state.songs.isEmpty()
-                binding.recommendErrorWebView.visibility = if (fatalError) View.VISIBLE else View.GONE
+                val fatalError = !state.loading && state.failed && state.songs.isEmpty() && state.playlists == 0
+                val emptySongs = !state.loading && viewModel.recommendationsLoaded && state.songs.isEmpty()
+                binding.dailySongsEmptyView.isVisible = emptySongs
+                binding.homeDailySongsRecyclerView.isVisible = !emptySongs
+                binding.btnPlayAllDaily.isVisible = !emptySongs
+                if (fatalError) {
+                    binding.recommendErrorView.showFailure(pmPageFailureKind(requireContext(), viewModel.recommendError))
+                } else {
+                    binding.recommendErrorView.isVisible = false
+                }
                 binding.recommendScrollView.visibility = if (fatalError) View.INVISIBLE else View.VISIBLE
                 renderMainSectionsSkeleton(state.loading, state.songs.isEmpty(), state.playlists == 0)
-                if (state.loading || fatalError) {
-                    errorWebController?.resetRetryUi()
-                }
                 if (!state.loading) {
                     pullRefreshing = false
                     binding.recommendSwipeRefreshLayout.isRefreshing = false
@@ -291,14 +294,6 @@ class RecommendedSongsFragment : BaseSongFragment() {
     override fun onDestroyView() {
         playbackSuccessNotifier?.cancelPending()
         playbackSuccessNotifier = null
-        errorWebController?.detach()
-        errorWebController = null
-        val wv = binding.recommendErrorWebView
-        (wv.parent as? ViewGroup)?.removeView(wv)
-        wv.stopLoading()
-        wv.loadUrl("about:blank")
-        wv.removeAllViews()
-        wv.destroy()
         topCardAdapters.clear()
         topCardsRequested = false
         super.onDestroyView()

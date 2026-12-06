@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -59,6 +60,8 @@ class FavoritePlaylistsActivity : BaseActivity() {
     }
 
     private fun setupHeader() {
+        binding.emptyView.stateKind = PmStateKind.FAVORITE_EMPTY
+        binding.emptyView.setText(R.string.mine_playlists_empty)
         binding.titleTextView.setText(R.string.my_favorite_playlists)
         binding.backButton.setOnClickListener { finish() }
         playlistMenu = FavoritePlaylistMenu(
@@ -78,7 +81,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
         binding.swipeRefreshLayout.isEnabled = false
         binding.progressBar.isVisible = false
         binding.loadMoreProgressBar.isVisible = false
-        binding.errorWebView.isVisible = false
+        binding.errorView.isVisible = false
     }
 
     private fun setupList() {

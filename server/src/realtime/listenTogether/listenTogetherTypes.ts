@@ -200,7 +200,7 @@ export function userFromPublicUser(user: PublicUser): ListenTogetherSocketUser {
   return {
     userId: user.id,
     username: user.username,
-    nickname: user.username,
+    nickname: user.nickname || user.username,
     avatarUrl: user.avatarUrl || user.avatar,
   };
 }

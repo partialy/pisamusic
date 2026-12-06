@@ -60,6 +60,8 @@ class FullscreenWebContentActivity : BaseActivity() {
     lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
 
     private lateinit var binding: ActivityFullscreenWebContentBinding
+    private var overlayTopInset = 0
+    private var overlayBottomInset = 0
     private var errorOverlayController: WebPageErrorOverlayController? = null
     private var statusBarCssPx: Float = 0f
     private var navigationBarCssPx: Float = 0f
@@ -88,7 +90,9 @@ class FullscreenWebContentActivity : BaseActivity() {
             statusBarCssPx = insets.top / density
             navigationBarCssPx = insets.bottom / density
             injectSafeAreaCssVariables()
-            errorOverlayController?.syncSafeAreaCssVariables()
+            overlayTopInset = insets.top
+            overlayBottomInset = insets.bottom
+            errorOverlayController?.updateInsets(overlayTopInset, overlayBottomInset)
         }
 
         onBackPressedDispatcher.addCallback(
@@ -112,10 +116,6 @@ class FullscreenWebContentActivity : BaseActivity() {
         errorOverlayController = WebPageErrorOverlayController(
             contentContainer = binding.fullscreenWebRoot,
             contentWebView = wv,
-            hasNativeHeaderBar = false,
-            isDarkModeProvider = { currentIsDarkMode() },
-            statusBarCssPxProvider = { statusBarCssPx },
-            navigationBarCssPxProvider = { navigationBarCssPx },
             onRetryRequest = { targetUrl ->
                 if (!isFinishing && !isDestroyed) {
                     wv.loadUrl(targetUrl)
@@ -126,7 +126,7 @@ class FullscreenWebContentActivity : BaseActivity() {
                     finish()
                 }
             },
-        )
+        ).also { it.updateInsets(overlayTopInset, overlayBottomInset) }
 
         CookieManager.getInstance().setAcceptCookie(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {

@@ -1,0 +1,390 @@
+package cn.partialy.pm.ui.home
+
+import android.animation.ValueAnimator
+import android.content.Intent
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.View
+import android.view.animation.PathInterpolator
+import androidx.core.animation.doOnEnd
+import androidx.core.view.OneShotPreDrawListener
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.ui.widget.PmFeatheredGlassView
+import java.lang.ref.WeakReference
+
+/** 只串联同一任务内通过播放器页面入口前进和返回的两张卡片。 */
+internal class MiniPlayerPageTransition(
+    private val activity: BaseActivity,
+    private val card: View,
+    private val pageId: String,
+    restored: Boolean,
+    private val companionsProvider: () -> List<CompanionTarget> = { emptyList() },
+    private val bounceOnEnter: Boolean = true,
+) {
+    internal data class CompanionTarget(
+        val view: View,
+        val direction: Direction,
+    ) {
+        enum class Direction { DOWN, UP }
+    }
+
+    private data class TrackedCompanion(
+        val view: View,
+        val direction: CompanionTarget.Direction,
+        val restingY: Float,
+    )
+
+    private enum class Phase { IDLE, WAITING, ENTERING, EXITING, EXITED }
+
+    private val restingY = card.translationY
+    private val cardGlassView: PmFeatheredGlassView? by lazy(LazyThreadSafetyMode.NONE) {
+        card.findViewById(R.id.miniPlayerGlassView)
+    }
+    private var activeCompanions: List<TrackedCompanion> = emptyList()
+    private var phase = Phase.IDLE
+    private var resumed = false
+    private var windowEntered = false
+    private var returningTo: WeakReference<MiniPlayerPageTransition>? = null
+    private var returningFromPage: String? = null
+    private var returnWindowReadyAt = 0L
+    private var motion: ValueAnimator? = null
+    private var entryDraw: OneShotPreDrawListener? = null
+    private val checkEntry = Runnable { enterWhenReady() }
+    private val restoreIfCallbackMissing = Runnable {
+        if (phase == Phase.WAITING) {
+            if (returningFromPage != null) onWindowEntered() else reset()
+        }
+    }
+
+    init {
+        hosts[pageId] = WeakReference(this)
+        if (!restored && activity.intent.getBooleanExtra(EXTRA_ANIMATE_ENTRY, false) &&
+            previousHost() != null && ValueAnimator.areAnimatorsEnabled()
+        ) {
+            prepareEntry()
+        }
+    }
+
+    val acceptsClicks: Boolean get() = phase == Phase.IDLE
+
+    fun start(intent: Intent, launch: () -> Unit) {
+        if (isLeavingForeground()) return
+        if (!canExit()) {
+            launch()
+            return
+        }
+        intent.putExtra(EXTRA_PREVIOUS_PAGE, pageId)
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            intent.putExtra(EXTRA_ANIMATE_ENTRY, true)
+            exit(launch)
+        } else {
+            launch()
+        }
+    }
+
+    fun finish(close: () -> Unit): Boolean {
+        if (isLeavingForeground()) return true
+        val previous = previousHost() ?: return false
+        if (!canExit() || !ValueAnimator.areAnimatorsEnabled()) return false
+        exit {
+            previous.prepareEntry(returningFrom = pageId)
+            returningTo = WeakReference(previous)
+            try {
+                close()
+            } finally {
+                if (!activity.isFinishing) {
+                    returningTo = null
+                    previous.reset()
+                    reset()
+                }
+            }
+        }
+        return true
+    }
+
+    fun onResumed() {
+        resumed = true
+        if (phase == Phase.EXITING || phase == Phase.EXITED) reset()
+        if (phase != Phase.WAITING) return
+        val windowScale = windowAnimationScale()
+        if (windowScale == 0f) windowEntered = true
+        val callbackTimeout = if (returningFromPage != null) {
+            (RETURN_WINDOW_DURATION_MS * windowScale).toLong() + 100L
+        } else {
+            (1_000 * windowScale.coerceAtLeast(1f)).toLong()
+        }
+        card.postDelayed(restoreIfCallbackMissing, callbackTimeout)
+        enterWhenReady()
+    }
+
+    fun onWindowEntered() {
+        if (phase != Phase.WAITING) return
+        windowEntered = true
+        enterWhenReady()
+    }
+
+    fun onPaused() {
+        resumed = false
+        if (phase != Phase.EXITING && phase != Phase.EXITED) reset()
+    }
+
+    fun release() {
+        returningTo?.get()?.let { previous ->
+            if (previous.returningFromPage == pageId) previous.onWindowEntered()
+        }
+        returningTo = null
+        reset()
+        if (hosts[pageId]?.get() === this) hosts.remove(pageId)
+    }
+
+    private fun previousHost(): MiniPlayerPageTransition? =
+        activity.intent.getStringExtra(EXTRA_PREVIOUS_PAGE)?.let { hosts[it]?.get() }?.takeIf {
+            it !== this && it.activity.taskId == activity.taskId &&
+                !it.activity.isFinishing && !it.activity.isDestroyed
+        }
+
+    private fun canExit(): Boolean = resumed && !activity.isFinishing && card.isShown &&
+        card.isAttachedToWindow && card.height > 0
+
+    private fun isLeavingForeground(): Boolean = resumed && (phase == Phase.EXITING || phase == Phase.EXITED)
+
+    private fun prepareEntry(returningFrom: String? = null) {
+        reset()
+        phase = Phase.WAITING
+        windowEntered = false
+        returningFromPage = returningFrom
+        if (returningFrom != null) {
+            val scale = windowAnimationScale()
+            // 部分系统返回时只结束旧 Activity，不通知恢复的 Activity 入场完成。
+            if (scale > 0f) returnWindowReadyAt =
+                SystemClock.uptimeMillis() + (RETURN_WINDOW_DURATION_MS * scale).toLong() + 32L
+        }
+        activeCompanions = captureActiveCompanions()
+        card.visibility = View.INVISIBLE
+        activeCompanions.forEach { it.view.visibility = View.INVISIBLE }
+    }
+
+    private fun windowAnimationScale(): Float = Settings.Global.getFloat(
+        activity.contentResolver,
+        Settings.Global.TRANSITION_ANIMATION_SCALE,
+        1f,
+    )
+
+    private fun enterWhenReady() {
+        if (!resumed || !windowEntered || entryDraw != null) return
+        card.removeCallbacks(checkEntry)
+        val delay = returnWindowReadyAt - SystemClock.uptimeMillis()
+        if (delay > 0L) {
+            card.postDelayed(checkEntry, delay)
+            return
+        }
+        entryDraw = OneShotPreDrawListener.add(card) {
+            entryDraw = null
+            if (phase != Phase.WAITING || !resumed) return@add
+            card.removeCallbacks(restoreIfCallbackMissing)
+            if (!ValueAnimator.areAnimatorsEnabled() || (card.parent as? View)?.isShown != true) {
+                reset()
+                return@add
+            }
+            phase = Phase.ENTERING
+            val bottomDelta = bottomOffscreenDelta()
+            val topDelta = topOffscreenDelta()
+            card.translationY = restingY + bottomDelta
+            card.alpha = 1f
+            card.visibility = View.VISIBLE
+            cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+            activeCompanions.forEach { companion ->
+                companion.view.translationY = when (companion.direction) {
+                    CompanionTarget.Direction.DOWN -> companion.restingY + bottomDelta
+                    CompanionTarget.Direction.UP -> companion.restingY - topDelta
+                }
+                companion.view.alpha = 1f
+                companion.view.visibility = View.VISIBLE
+            }
+            animateGroup(
+                cardTargetY = restingY,
+                companionTargetY = { it.restingY },
+                targetAlpha = 1f,
+                timeMs = 500L,
+                curve = if (bounceOnEnter) enterBounceCurve else enterSmoothCurve,
+                onEnd = ::reset,
+            )
+        }
+        // 播放暂停时封面不会驱动绘制，主动请求一帧来执行预绘制回调。
+        activity.window.decorView.postInvalidateOnAnimation()
+    }
+
+    private fun exit(action: () -> Unit) {
+        phase = Phase.EXITING
+        activeCompanions = captureActiveCompanions()
+        val bottomDelta = bottomOffscreenDelta()
+        val topDelta = topOffscreenDelta()
+        animateGroup(
+            cardTargetY = restingY + bottomDelta,
+            companionTargetY = { companion ->
+                when (companion.direction) {
+                    CompanionTarget.Direction.DOWN -> companion.restingY + bottomDelta
+                    CompanionTarget.Direction.UP -> companion.restingY - topDelta
+                }
+            },
+            targetAlpha = 0f,
+            timeMs = 170L,
+            curve = exitCurve,
+        ) {
+            phase = Phase.EXITED
+            card.visibility = View.INVISIBLE
+            activeCompanions.forEach { it.view.visibility = View.INVISIBLE }
+        }
+        try {
+            action()
+        } catch (error: RuntimeException) {
+            reset()
+            throw error
+        }
+    }
+
+    private fun captureActiveCompanions(): List<TrackedCompanion> {
+        val seen = LinkedHashSet<View>()
+        val result = mutableListOf<TrackedCompanion>()
+        companionsProvider().forEach { target ->
+            val v = target.view
+            if (v !== card &&
+                v.visibility == View.VISIBLE &&
+                v.isAttachedToWindow &&
+                v.height > 0 &&
+                seen.add(v)
+            ) {
+                result.add(TrackedCompanion(v, target.direction, v.translationY))
+            }
+        }
+        return result
+    }
+
+    private fun bottomOffscreenDelta(): Float {
+        val position = IntArray(2)
+        val decor = activity.window.decorView
+        decor.getLocationInWindow(position)
+        val decorBottom = position[1] + decor.height
+
+        fun restingTop(view: View, viewRestingY: Float): Float {
+            view.getLocationInWindow(position)
+            return position[1] - (view.translationY - viewRestingY)
+        }
+
+        var minTop = restingTop(card, restingY)
+        var maxHeight = card.height
+        activeCompanions.forEach { companion ->
+            if (companion.direction == CompanionTarget.Direction.DOWN) {
+                minTop = minOf(minTop, restingTop(companion.view, companion.restingY))
+                maxHeight = maxOf(maxHeight, companion.view.height)
+            }
+        }
+        return (decorBottom - minTop).coerceAtLeast(maxHeight.toFloat()) + card.elevation
+    }
+
+    private fun topOffscreenDelta(): Float {
+        val topCompanions = activeCompanions.filter { it.direction == CompanionTarget.Direction.UP }
+        if (topCompanions.isEmpty()) return 0f
+        val position = IntArray(2)
+        val decor = activity.window.decorView
+        decor.getLocationInWindow(position)
+        val decorTop = position[1].toFloat()
+
+        var maxBottom = Float.NEGATIVE_INFINITY
+        var maxHeight = 0
+        topCompanions.forEach { companion ->
+            companion.view.getLocationInWindow(position)
+            val restingTop = position[1] - (companion.view.translationY - companion.restingY)
+            maxBottom = maxOf(maxBottom, restingTop + companion.view.height)
+            maxHeight = maxOf(maxHeight, companion.view.height)
+        }
+        return (maxBottom - decorTop).coerceAtLeast(maxHeight.toFloat())
+    }
+
+    private fun animateGroup(
+        cardTargetY: Float,
+        companionTargetY: (TrackedCompanion) -> Float,
+        targetAlpha: Float,
+        timeMs: Long,
+        curve: PathInterpolator,
+        onEnd: () -> Unit,
+    ) {
+        cancelMotion()
+        val fromCardY = card.translationY
+        val fromCardAlpha = card.alpha
+        val companionStarts = activeCompanions.map { companion ->
+            Triple(companion, companion.view.translationY, companionTargetY(companion))
+        }
+        val companionAlphas = activeCompanions.map { it.view.alpha }
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = timeMs
+            interpolator = curve
+            addUpdateListener {
+                val fraction = it.animatedFraction
+                val clamped = fraction.coerceIn(0f, 1f)
+                card.translationY = fromCardY + (cardTargetY - fromCardY) * fraction
+                card.alpha = fromCardAlpha + (targetAlpha - fromCardAlpha) * clamped
+                cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+                companionStarts.forEachIndexed { index, (companion, fromY, toY) ->
+                    companion.view.translationY = fromY + (toY - fromY) * fraction
+                    val startAlpha = companionAlphas[index]
+                    companion.view.alpha = startAlpha + (targetAlpha - startAlpha) * clamped
+                }
+            }
+            doOnEnd {
+                if (motion === it) {
+                    motion = null
+                    onEnd()
+                }
+            }
+        }
+        motion = animator
+        animator.start()
+    }
+
+    private fun cancelMotion() {
+        val active = motion
+        motion = null
+        active?.cancel()
+    }
+
+    private fun reset() {
+        if (phase == Phase.IDLE) return
+        phase = Phase.IDLE
+        cancelMotion()
+        entryDraw?.removeListener()
+        entryDraw = null
+        card.removeCallbacks(checkEntry)
+        card.removeCallbacks(restoreIfCallbackMissing)
+        returningFromPage = null
+        returnWindowReadyAt = 0L
+        card.translationY = restingY
+        card.alpha = 1f
+        card.visibility = View.VISIBLE
+        cardGlassView?.let { glass ->
+            glass.samplingTranslationYOffset = 0f
+            glass.notifyBackdropChanged()
+        }
+        activeCompanions.forEach { companion ->
+            val v = companion.view
+            if (v.isAttachedToWindow) {
+                v.translationY = companion.restingY
+                v.alpha = 1f
+                v.visibility = View.VISIBLE
+                (v as? PmFeatheredGlassView)?.notifyBackdropChanged()
+            }
+        }
+        activeCompanions = emptyList()
+    }
+
+    private companion object {
+        const val EXTRA_PREVIOUS_PAGE = "cn.partialy.pm.extra.MINI_PLAYER_PREVIOUS_PAGE"
+        const val EXTRA_ANIMATE_ENTRY = "cn.partialy.pm.extra.MINI_PLAYER_ANIMATE_ENTRY"
+        const val RETURN_WINDOW_DURATION_MS = 400L // slide_to_right.xml
+        val hosts = mutableMapOf<String, WeakReference<MiniPlayerPageTransition>>()
+        val exitCurve = PathInterpolator(0.4f, 0f, 1f, 1f)
+        val enterSmoothCurve = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+        val enterBounceCurve = PathInterpolator(0.22f, 0.78f, 0.28f, 1.26f)
+    }
+}

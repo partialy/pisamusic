@@ -24,12 +24,17 @@ export async function loadOnlinePlaylist(source: Source, id: string, options: Lo
   if (!raw || String(source === "wy" ? raw.id : raw.global_collection_id) !== id) throw new Error("歌单身份不匹配");
   const playlist = source === "wy" ? convertor.WY.convertWYPlaylist(raw) : convertor.KG.convertKGPlaylist(raw, "detail");
   const count = Number(source === "wy" ? raw.trackCount : raw.count) || 0;
+  let totalHint = count;
   const result = await traversePlaylistPages({
     pageSize: resolveDynamicBatchSize(count),
-    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(id, source, offset, size),
+    fetchPage: async (offset, size) => {
+      const result = await fetchPlaylistTrackPageResult(id, source, offset, size);
+      totalHint = result.totalHint ?? totalHint;
+      return result;
+    },
     key: song => song.id && song.source === source ? source + ":" + song.id : undefined,
     signal: options.signal,
-    onPage: (_items, read) => options.onProgress?.(read, Math.max(count, read)),
+    onPage: (_items, read) => options.onProgress?.(read, Math.max(totalHint, read)),
   });
   checkCancelled(options.signal);
   return { playlist: { ...playlist, song_count: result.items.length }, songs: result.items, warning: result.warning };

@@ -19,6 +19,7 @@ import { getAppDb } from "./appDb";
 import { listTrackStats } from "./listeningStore";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
+import { UsernameConflictError, isAccountBanned, type AccountRestriction } from "../services/userAccountPolicy";
 
 export type AdminUserStats = {
   favoriteSongs: number;
@@ -28,10 +29,11 @@ export type AdminUserStats = {
   listeningTotalMs: number;
 };
 
-export type AdminUserListItem = {
+export type AdminUserListItem = AccountRestriction & {
   id: string;
   email: string;
   username: string;
+  nickname: string;
   avatar: string;
   avatarKey: string;
   avatarUrl: string;
@@ -39,6 +41,8 @@ export type AdminUserListItem = {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel: number;
+  isContributor?: boolean;
+  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number };
   syncVersion: number;
   syncLogFloor: number;
   createdAt: number;
@@ -101,6 +105,7 @@ export type AdminUserListResult = PaginatedListData<AdminUserListItem>;
 
 export type AdminUserUpdateInput = {
   username?: string;
+  nickname?: string;
   email?: string;
   avatarKey?: AccountAvatarKey;
   vipEnabled?: boolean;
@@ -111,6 +116,7 @@ export type AdminUserUpdateInput = {
 export type AdminVipResolvedUser = {
   id: string;
   username: string;
+  nickname: string;
   email: string;
   vipEnabled: boolean;
   vip: boolean;
@@ -122,6 +128,7 @@ type UserStatsRow = {
   id: string;
   email: string;
   username: string;
+  display_name: string | null;
   password_hash: string;
   avatar: string;
   avatar_key: string;
@@ -133,6 +140,8 @@ type UserStatsRow = {
   created_at: number;
   updated_at: number;
   last_login_at: number | null;
+  account_status: AccountRestriction["accountStatus"];
+  ban_expires_at: number | null;
   favorite_songs: number;
   favorite_playlists: number;
   user_playlists: number;
@@ -172,7 +181,13 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
     id: row.id,
     email: row.email,
     phone: null,
+    gender: null,
+    birthday: null,
+    bio: null,
+    accountStatus: row.account_status ?? "active",
+    banExpiresAt: row.ban_expires_at == null ? null : Number(row.ban_expires_at),
     username: row.username,
+    nickname: row.display_name?.trim() || row.username,
     passwordHash: row.password_hash,
     avatar: row.avatar,
     avatarKey: row.avatar_key || "default",
@@ -183,16 +198,20 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastLoginAt: row.last_login_at,
+    usernameChangeDay: null,
+    usernameChangeCount: 0,
   };
 }
 
 function mapUserRow(row: UserStatsRow): AdminUserListItem {
   const user = rowToUserRecord(row);
   const publicUser = toPublicUser(user);
+  const banned = isAccountBanned(user);
   return {
     id: user.id,
     email: user.email,
     username: user.username,
+    nickname: publicUser.nickname,
     avatar: publicUser.avatar,
     avatarKey: publicUser.avatarKey,
     avatarUrl: publicUser.avatarUrl,
@@ -205,6 +224,8 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     lastLoginAt: user.lastLoginAt,
+    accountStatus: banned ? "banned" : "active",
+    banExpiresAt: banned ? user.banExpiresAt : null,
     stats: {
       favoriteSongs: Number(row.favorite_songs) || 0,
       favoritePlaylists: Number(row.favorite_playlists) || 0,
@@ -218,7 +239,7 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
 function userStatsSelect(whereSql: string): string {
   return `
     SELECT
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key,
+      u.id, u.email, u.username, u.display_name, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_song' THEN 1 ELSE 0 END), 0) AS favorite_songs,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_playlist' THEN 1 ELSE 0 END), 0) AS favorite_playlists,
@@ -229,7 +250,7 @@ function userStatsSelect(whereSql: string): string {
     LEFT JOIN user_sync_items s ON s.user_id = u.id AND s.deleted = 0
     ${whereSql}
     GROUP BY
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key,
+      u.id, u.email, u.username, u.display_name, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at
   `;
 }
@@ -238,9 +259,44 @@ function buildUserWhere(keyword: string): { sql: string; params: string[] } {
   if (!keyword) return { sql: "", params: [] };
   const term = `%${keyword}%`;
   return {
-    sql: "WHERE u.id LIKE ? OR u.email LIKE ? OR u.username LIKE ?",
-    params: [term, term, term],
+    sql: "WHERE u.id LIKE ? OR u.email LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ?",
+    params: [term, term, term, term],
   };
+}
+
+async function attachContributorMeta(db: DatabaseSync, items: AdminUserListItem[]): Promise<AdminUserListItem[]> {
+  if (!items.length) return items;
+  const ids = items.map(item => item.id);
+  const slots = ids.map(() => "?").join(",");
+  const now = Date.now();
+  const [contributors, activeRows] = await Promise.all([
+    db.query<{ user_id: string; account_count: number; total_downloads_earned: number }>(
+      `SELECT user_id,account_count,total_downloads_earned FROM music_contributors WHERE user_id IN (${slots})`, ids,
+    ),
+    db.query<{ user_id: string; total: number }>(
+      `SELECT c.user_id,COUNT(*) total FROM music_credential_contributions c JOIN music_source_credentials m ON m.id=c.credential_id
+       WHERE c.user_id IN (${slots}) AND c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL AND m.enabled=1 AND m.status<>'invalid'
+       GROUP BY c.user_id`, ids,
+    ),
+  ]);
+  const summaryMap = new Map(contributors.map(row => [row.user_id, {
+    accountCount: Number(row.account_count ?? 0),
+    totalDownloadsEarned: Number(row.total_downloads_earned ?? 0),
+  }]));
+  const activeMap = new Map(activeRows.map(row => [row.user_id, Number(row.total ?? 0)]));
+  return items.map(item => {
+    const activeAccountCount = activeMap.get(item.id) ?? 0;
+    const summary = summaryMap.get(item.id);
+    return {
+      ...item,
+      isContributor: activeAccountCount > 0,
+      contributorSummary: {
+        activeAccountCount,
+        accountCount: summary?.accountCount ?? 0,
+        totalDownloadsEarned: summary?.totalDownloadsEarned ?? 0,
+      },
+    };
+  });
 }
 
 export async function listAdminUsers(rawKeyword: unknown, rawOffset: unknown, rawLimit: unknown): Promise<AdminUserListResult> {
@@ -250,14 +306,16 @@ export async function listAdminUsers(rawKeyword: unknown, rawOffset: unknown, ra
   const where = buildUserWhere(keyword);
   const totalRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM users u ${where.sql}`, [...where.params])) as { total: number };
   const rows = (await db.query(`${userStatsSelect(where.sql)} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`, [...where.params, limit, offset])) as UserStatsRow[];
-  return buildPaginatedList(rows.map(mapUserRow), totalRow.total, offset, limit);
+  const list = await attachContributorMeta(db, rows.map(mapUserRow));
+  return buildPaginatedList(list, totalRow.total, offset, limit);
 }
 
 export async function readAdminUserDetail(id: string): Promise<AdminUserDetail | null> {
   const db = getAppDb();
   const row = (await db.queryOne(`${userStatsSelect("WHERE u.id = ?")} LIMIT 1`, [id])) as UserStatsRow | undefined;
   if (!row) return null;
-  return mapUserRow(row);
+  const [enriched] = await attachContributorMeta(db, [mapUserRow(row)]);
+  return enriched ?? null;
 }
 
 export async function listAdminUserLibraryItems(
@@ -382,9 +440,9 @@ export async function updateAdminUser(id: string, input: AdminUserUpdateInput): 
   }
   if (input.username && input.username !== current.username) {
     const existing = (await readUserByUsername(input.username));
-    if (existing && existing.id !== id) throw new Error("该用户名已被使用");
+    if (existing && existing.id !== id) throw new UsernameConflictError("该登录名已被使用");
   }
-  const hasProfileUpdate = input.username !== undefined || input.email !== undefined || input.avatarKey !== undefined;
+  const hasProfileUpdate = input.username !== undefined || input.nickname !== undefined || input.email !== undefined || input.avatarKey !== undefined;
   const hasVipUpdate =
     input.vipEnabled !== undefined || input.vipExpiresAt !== undefined || input.vipLevel !== undefined;
   if (hasProfileUpdate) {
@@ -429,6 +487,7 @@ export async function resolveAdminUsersByIdentifiers(
       matchedMap.set(user.id, {
         id: user.id,
         username: user.username,
+        nickname: user.nickname,
         email: user.email.endsWith("@phone.invalid") ? "" : user.email,
         vipEnabled: user.vipEnabled,
         vip: user.vipEnabled && user.vipExpiresAt !== null && user.vipExpiresAt > now,

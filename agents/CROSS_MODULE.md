@@ -11,12 +11,14 @@
 - Server管理员与用户JWT均绑定当前数据库的 `installationId`。独立安装的数据库隔离登录态，完整复制保留源身份；升级前不带该字段的旧token需要重新登录，用户DTO与同步协议不变。未安装或复制未完成时业务HTTP/Socket返回不可用，安装流程仅由Admin处理，见[首次安装](../server/apidoc/system/setup.md)。
 
 - 手机端与桌面端账号由外层 `server/` 的 `/api/auth/*` 提供服务，支持邮箱/手机号验证码注册、用户名/邮箱/手机号密码登录、邮箱/手机号验证码登录和 7 天 token 刷新。收藏/歌单同步由 `/api/sync/*` 提供服务，使用账号 `Authorization: Bearer <userToken>` 鉴权并按用户隔离数据；两端同步入口均基于账号登录，账号切换时同步游标必须按账号隔离并重新 seed 本地 outbox；旧同步码绑定空间流程已废弃，不要恢复 `/api/sync/spaces*`。
-- 账号资料由 `/api/auth/profile*` 提供服务，支持修改昵称、头像 key 和经新邮箱验证码确认后的邮箱；公开用户字段包含 `id`、`username`、`email`、`avatarKey`、`avatarUrl`、`vip`、`vipExpiresAt`、`createdAt`。`vip` 与 `vipExpiresAt` 主要用于客户端内部音质/功能权益判断；允许的前端展示仅包括 Android“我的”页为有效 VIP 在邮箱下显示金色纯到期时间标签，以及 PC Header 昵称尾部的金色斜体方块 `V` 和用户资料页“特权到期时间”，不得扩展展示 VIP 等级、会员名称或其他标识。默认头像固定使用 `server/static/account-avatars/default.jpg`；自定义头像通过 `/api/auth/avatar/upload-token` 获取七牛 token 后由客户端直传到 `QINIU_PUBLIC_IMAGE_BUCKET` 公开图片空间，用户表 `avatar_key` 记录七牛对象 key，`avatarUrl` 直接返回公开直链；旧的多张内置头像自选功能已废弃，不要恢复。
+- 账号资料由 `/api/auth/profile*` 提供服务，支持修改登录名（`username`）、昵称（`nickname`，对应 DB `display_name`）、头像 key 和经新邮箱验证码确认后的邮箱；公开用户字段包含 `id`、`username`、`nickname`、`email`、`avatarKey`、`avatarUrl`、`vip`、`vipExpiresAt`、`createdAt`。登录名与昵称完全解耦：注册时仅填登录名并自动同步初始化 `nickname = username`；登录名全库不区分大小写唯一、禁止含 `@` 与纯 11 位数字，用户自助修改每自然日（UTC+8 00:00 重置）最多 5 次（同值不计次、仅改大小写计次，超限返回 429），管理员修改豁免 5 次限制；本人会话额外下发 `usernameChangesRemainingToday`（公开脱敏 DTO 不下发）；昵称允许重复，各端对外展示优先使用 `nickname` 并兜底 `username`。`vip` 与 `vipExpiresAt` 主要用于客户端内部音质/功能权益判断；允许的前端展示仅包括 Android“我的”页为有效 VIP 在邮箱下显示金色纯到期时间标签，以及 PC Header 昵称尾部的金色斜体方块 `V` 和用户资料页“特权到期时间”，不得扩展展示 VIP 等级、会员名称或其他标识。默认头像固定使用 `server/static/account-avatars/default.jpg`；自定义头像通过 `/api/auth/avatar/upload-token` 获取七牛 token 后由客户端直传到 `QINIU_PUBLIC_IMAGE_BUCKET` 公开图片空间，用户表 `avatar_key` 记录七牛对象 key，`avatarUrl` 直接返回公开直链；旧的多张内置头像自选功能已废弃，不要恢复。
 - PisaMusic 系统账号 VIP 与 KG / WY 第三方音乐账号 VIP 完全分离。系统权益仅存 `users.vip_enabled`、`users.vip_expires_at`：有效 VIP 必须同时启用且到期毫秒时间戳晚于当前时间，公开 DTO 的 `vip` 由服务端实时计算并保留 `vipExpiresAt` 原值；不支持永久 VIP。后台仅可通过 `PUT /api/admin/users/:id` 以 `vipEnabled` 与未来的 `vipExpiresAt` 设置，关闭时必须写入 `0 / NULL`，不要把第三方 Cookie、VIP 字段或展示逻辑混入系统账号。
 - 手机端和桌面端启动时如果外层服务不可用、没网或后台关闭 `appAvailable`，应进入本地模式并在主界面给非阻塞提示；设备被封禁仍然阻止进入。
 - 桌面端设备上报使用服务端 `desktop_device_info` 表和 `/api/device/desktop/report`，不要复用 Android 的 `device_info` 表；后台通过 `/api/admin/desktop-device/*` 管理 PC 设备。
 - 服务协议与隐私政策统一为纯文本，正文中的换行由 Android 原生页面、PC 弹窗和官网按原文显示；服务协议/隐私政策返回 `version`，标题或正文实际修改时递增，重复保存不递增。Android 启动协议接受状态必须绑定版本，PC 启动协议状态同样绑定版本。
 - 账号接口：`/api/auth/email-code` 与 `/api/auth/phone-code` 发送注册/登录/重置密码验证码；`/api/auth/register` 支持邮箱或手机号注册；`/api/auth/login/password` 支持用户名/邮箱/手机号+密码登录；`/api/auth/login/code` 支持邮箱或手机号验证码登录，未注册联系人校验成功后自动注册；`/api/auth/password/change` 登录态修改密码；`/api/auth/password/reset` 支持邮箱或手机号验证码重置密码；`/api/auth/refresh` 刷新 7 天 token；`/api/auth/me` 获取当前账号；`/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 和 `PATCH /api/auth/profile` 修改资料或绑定手机号。
+- 本人资料和账号会话响应包含可空的 `gender`、`birthday`、`bio`。资料更新保留省略字段，显式传 `null` 清除，分享、一起听公开身份和 H5 脱敏资料均不下发。枚举、日期和签名校验见[更新资料](../server/apidoc/user/updateProfile.md)。PM 与 yixi 的改密表单验证两次新密码相同后提交旧密码和新密码，成功后退出当前客户端的登录态。见[修改密码](../server/apidoc/user/changePassword.md)。
+- Admin 管理账号临时封禁、永久封禁和解封。账号鉴权按状态及到期时间实时判定。登录和受保护接口返回 `403 / ACCOUNT_BANNED`；启动聚合保留旧客户端可识别的 `account.status=expired`，可选 `account.restriction` 告知原因和到期时间。见[账号状态](../server/apidoc/admin/userAccountStatus.md)。
 - 同步接口：`/api/sync/changes` 通过账号 token 拉取/推送增量，DTO 以 PC 端 `Song` / `CommonPlaylist` 字段为准；旧同步码创建、加入、重置和解绑设备接口已移除。
 - 歌单同步扩展统一使用 `sortOrder?:number|null`、`coverResource?:{resourceId:string}|null`、`coverPreset?:string|null`；缺字段保留、null清除，基础字段仍覆盖，delete不合并。排序同位按外层权威version再trackKey；封面类型切换显式清互斥字段，旧端仍读取cover。服务端在同步同一用户事务内校验资源本人归属、ready状态与对象可引用性，将cover规范化为权威公共URL并更新共享引用；失败整批回滚。
 - 用户歌单封面使用 `/api/playlist-covers/upload-token`、`/complete`、`/:resourceId`，仅本人JWT访问。会话绑定用户/歌单/编辑代次，真实JPG/PNG/WebP不超过5MiB，完成先核验对象和图像信息，只产生资源、不提前改歌单。`file_records`为唯一对象账本，资源/引用见Server Schema v5；最后解除引用或未引用完成满七天且上传Token过期后才认领回收。deleting不可重新引用，失败留账重试；Admin删除与账号硬删除不得绕过引用和保护期。接口DTO见[封面契约](../server/apidoc/playlistCovers/overview.md)。
@@ -36,8 +38,8 @@
 
 - PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放；新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 同源注册路由和 Manifest，Admin 支持枚举选择和手动填写；Manifest 不自动授权，已有接口不迁移。H5 页面 Manifest v2 的 `apiCalls` 登记实际调用的精确方法、路径及固定查询限制；Admin「业务页面 → 查看接口」用 Server 清单确定推荐鉴权，使用版本化白名单保存机制快捷授权当前正式 HTTPS 业务域名。
 
-- Admin 通过「系统配置 → 发现页配置」保存页面 URL，业务 H5 与「运营与发布 → 业务页面」保存的 origin 对齐。未配置业务域名时，官方站点下的 `/h5` 可作为默认业务来源。
-- [发现页接口](../server/apidoc/config/getDiscover.md)通过 `businessH5` 标识可接宿主的配置。PM 用来源限定的 WebMessage 通道，yixi 用桌面 WebHost。普通网页和本地模板沿用发现页各自的加载路径。生产客户端仅给 HTTPS 业务页面提供桥接。
+- Admin 通过「运营与增长 → 客户端展示 → 发现页配置」发布 PM 与 yixi 共用的原生布局，包含 9 个模块的显隐和排序、运营内容，以及[统一动作和红点配置](../server/apidoc/admin/discoverLayout.md)。两端读取 [发现页接口](../server/apidoc/config/getDiscover.md)的 `nativeLayout`，配置不可用时使用内置布局。
+- `url`、`updatedAt`、`businessH5` 继续供旧版 WebView 发现页消费。`businessH5` 标识可接宿主的 HTTPS 业务页面，PM 使用来源限定的 WebMessage，yixi 使用桌面 WebHost。业务域名与 Admin「H5 配置 → 业务页面」的配置对齐，未配置时可使用官方站点的 `/h5`。
 
 ## 公告与专属消息
 

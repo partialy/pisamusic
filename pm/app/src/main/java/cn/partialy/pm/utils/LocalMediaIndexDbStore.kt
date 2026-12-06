@@ -177,6 +177,26 @@ class LocalMediaIndexDbStore(context: Context) {
         helper.writableDatabase.delete("local_lyric_match", "song_key = ?", arrayOf(song.mediaKey()))
     }
 
+    fun getAllLocalLyricMatchKeys(keys: List<String>? = null): Set<String> {
+        if (keys != null && keys.isEmpty()) return emptySet()
+        return helper.readableDatabase.query(
+            "local_lyric_match",
+            arrayOf("song_key"),
+            keys?.joinToString(",", "song_key IN (", ")") { "?" },
+            keys?.toTypedArray(),
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) {
+                    val key = cursor.getString(0).orEmpty()
+                    if (key.isNotBlank()) add(key)
+                }
+            }
+        }
+    }
+
     fun clearLyrics() {
         helper.writableDatabase.delete("lyric_index", null, null)
         helper.writableDatabase.delete("word_lyric_index", null, null)

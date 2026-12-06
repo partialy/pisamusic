@@ -1,57 +1,180 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:minHeight="56dp" android:paddingTop="4dp" android:paddingBottom="4dp"
-    android:paddingStart="@dimen/pm_page_content_start" android:paddingEnd="4dp"
-    android:gravity="center_vertical" android:orientation="horizontal"
-    android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
-    <com.google.android.material.checkbox.MaterialCheckBox
-        android:id="@+id/selectionCheckBox" android:layout_width="48dp" android:layout_height="48dp"
-        android:visibility="gone" android:contentDescription="@string/download_management_select_task" />
-    <FrameLayout android:layout_width="40dp" android:layout_height="40dp">
-        <com.google.android.material.imageview.ShapeableImageView android:id="@+id/coverImageView"
-            android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"
-            android:contentDescription="@null" app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-        <com.google.android.material.imageview.ShapeableImageView android:id="@+id/currentSongCoverMask"
-            android:layout_width="match_parent" android:layout_height="match_parent" android:src="@android:color/black"
-            android:alpha="0.4" android:visibility="gone" app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
-        <cn.partialy.pm.ui.widget.PlayingSpectrumView android:id="@+id/playingSpectrumView"
-            android:layout_width="18dp" android:layout_height="22dp" android:layout_gravity="center" android:visibility="gone" />
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/downloadTaskRowRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginVertical="1dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="@drawable/bg_pm_batch_row_normal"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="7dp">
+
+    <FrameLayout
+        android:id="@+id/checkboxBox"
+        android:layout_width="21dp"
+        android:layout_height="21dp"
+        android:layout_marginEnd="11dp"
+        android:background="@drawable/bg_pm_batch_checkbox_unchecked"
+        android:contentDescription="@string/download_management_select_task"
+        android:importantForAccessibility="noHideDescendants"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/checkboxTick"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_batch_check_14"
+            android:visibility="gone" />
     </FrameLayout>
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-        android:layout_marginStart="10dp" android:orientation="vertical">
-        <androidx.constraintlayout.widget.ConstraintLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-            <TextView android:id="@+id/titleTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textSize="14sp" android:textColor="?android:textColorPrimary" android:maxLines="1" android:ellipsize="end"
-                app:layout_constrainedWidth="true" app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/statusTagTextView" app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintHorizontal_chainStyle="packed" app:layout_constraintHorizontal_bias="0" />
-            <TextView android:id="@+id/statusTagTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="4dp" android:maxLines="1" android:visibility="gone"
-                app:layout_constraintStart_toEndOf="@id/titleTextView" app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/titleTextView" app:layout_constraintBottom_toBottomOf="@id/titleTextView" />
+
+    <FrameLayout
+        android:id="@+id/coverContainer"
+        android:layout_width="46dp"
+        android:layout_height="46dp">
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/coverImageView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:src="@drawable/default_music_cover"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/currentSongCoverMask"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.42"
+            android:clickable="false"
+            android:focusable="false"
+            android:scaleType="fitXY"
+            android:src="@android:color/black"
+            android:visibility="gone"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
+
+        <cn.partialy.pm.ui.widget.PlayingSpectrumView
+            android:id="@+id/playingSpectrumView"
+            android:layout_width="18dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="11dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/titleTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/search_text_primary"
+                android:textSize="14.5sp"
+                android:textStyle="bold"
+                app:layout_constrainedWidth="true"
+                app:layout_constraintEnd_toStartOf="@id/statusTagTextView"
+                app:layout_constraintHorizontal_bias="0"
+                app:layout_constraintHorizontal_chainStyle="packed"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                tools:text="晴天" />
+
+            <TextView
+                android:id="@+id/statusTagTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:maxLines="1"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="@id/titleTextView"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@id/titleTextView"
+                app:layout_constraintTop_toTopOf="@id/titleTextView"
+                tools:text="待修复"
+                tools:visibility="visible" />
         </androidx.constraintlayout.widget.ConstraintLayout>
-        <androidx.constraintlayout.widget.ConstraintLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-            <TextView android:id="@+id/subtitleTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textSize="12sp" android:textColor="?android:textColorSecondary" android:maxLines="1" android:ellipsize="end"
-                app:layout_constrainedWidth="true" app:layout_constraintStart_toStartOf="parent" app:layout_constraintEnd_toStartOf="@id/sourceTagTextView"
-                app:layout_constraintTop_toTopOf="parent" app:layout_constraintHorizontal_chainStyle="packed" app:layout_constraintHorizontal_bias="0" />
-            <TextView android:id="@+id/sourceTagTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="3dp" app:layout_constraintStart_toEndOf="@id/subtitleTextView"
-                app:layout_constraintEnd_toStartOf="@id/qualityTagTextView" app:layout_constraintTop_toTopOf="@id/subtitleTextView"
-                app:layout_constraintBottom_toBottomOf="@id/subtitleTextView" />
-            <TextView android:id="@+id/qualityTagTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="3dp" android:maxLines="1" app:layout_constraintStart_toEndOf="@id/sourceTagTextView"
-                app:layout_constraintEnd_toStartOf="@id/statusTextView" app:layout_constraintTop_toTopOf="@id/subtitleTextView"
-                app:layout_constraintBottom_toBottomOf="@id/subtitleTextView" />
-            <TextView android:id="@+id/statusTextView" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="6dp" android:textSize="11sp" android:textColor="?attr/colorOnSurfaceVariant"
-                android:maxLines="1" android:fontFeatureSettings="tnum" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toTopOf="@id/subtitleTextView"
-                app:layout_constraintBottom_toBottomOf="@id/subtitleTextView" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- 2B 方案：[音源] [音质] + 歌手名 + 右侧等宽实时阶段/百分比 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/sourceTagTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                tools:text="K" />
+
+            <TextView
+                android:id="@+id/qualityTagTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:maxLines="1"
+                tools:text="FLAC" />
+
+            <TextView
+                android:id="@+id/subtitleTextView"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp"
+                tools:text="周杰伦" />
+
+            <TextView
+                android:id="@+id/statusTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:text="64%"
+                tools:visibility="visible" />
+        </LinearLayout>
     </LinearLayout>
-    <ImageButton android:id="@+id/btnMore" android:layout_width="48dp" android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp"
-        android:contentDescription="@string/more" android:src="@drawable/ic_more_vert_24" app:tint="@color/home_tab_unselected" />
+
+    <ImageButton
+        android:id="@+id/btnMore"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:layout_marginStart="2dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/more"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_more_vert_24"
+        app:tint="@color/search_text_tertiary" />
 </LinearLayout>

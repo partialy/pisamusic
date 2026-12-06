@@ -8,6 +8,8 @@ import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
 import cn.partialy.pm.model.BootstrapMusicService
 import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.model.BootstrapPlaybackQuality
+import cn.partialy.pm.model.BootstrapPlaybackSourceFallback
 import cn.partialy.pm.model.BootstrapUserPermissions
 import com.google.gson.Gson
 import org.json.JSONArray
@@ -96,6 +98,16 @@ class BootstrapRuntimePrefs private constructor(
                         downloadEnabled = obj.optBoolean("downloadEnabled", true),
                     )
                 },
+                playbackQuality = root.optJSONObject("playbackQuality")?.let { obj ->
+                    runCatching {
+                        Gson().fromJson(obj.toString(), BootstrapPlaybackQuality::class.java)
+                    }.getOrNull()
+                },
+                playbackSourceFallback = root.optJSONObject("playbackSourceFallback")?.let { obj ->
+                    runCatching {
+                        Gson().fromJson(obj.toString(), BootstrapPlaybackSourceFallback::class.java)
+                    }.getOrNull()
+                },
             )
         }.getOrNull()
     }
@@ -143,6 +155,12 @@ class BootstrapRuntimePrefs private constructor(
                     "userPermissions",
                     JSONObject().put("downloadEnabled", permissions.downloadEnabled),
                 )
+            }
+            data.playbackQuality?.let { quality ->
+                put("playbackQuality", JSONObject(Gson().toJson(quality)))
+            }
+            data.playbackSourceFallback?.let { fallback ->
+                put("playbackSourceFallback", JSONObject(Gson().toJson(fallback)))
             }
             put(
                 "gatewaySign",

@@ -23,21 +23,21 @@
 
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_search_field"
+            android:background="@drawable/bg_pm_search_inline"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginStart="12dp"
-                android:alpha="0.55"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_search_24"
-                app:tint="@color/home_tab_unselected" />
+                app:tint="@color/search_text_secondary" />
 
             <EditText
                 android:id="@+id/searchInput"
@@ -50,23 +50,23 @@
                 android:importantForAutofill="no"
                 android:inputType="text"
                 android:maxLines="1"
-                android:paddingStart="8dp"
-                android:paddingEnd="4dp"
+                android:paddingHorizontal="8dp"
                 android:singleLine="true"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?android:attr/textColorSecondary"
-                android:textSize="16sp" />
+                android:textColor="@color/search_text_primary"
+                android:textColorHint="@color/search_text_tertiary"
+                android:textSize="13.5sp" />
 
             <ImageButton
                 android:id="@+id/clearSearchButton"
-                android:layout_width="36dp"
-                android:layout_height="40dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/loved_songs_search_clear_cd"
-                android:padding="8dp"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_close_24dp"
                 android:visibility="gone"
-                app:tint="?attr/colorOnSurfaceVariant" />
+                app:tint="@color/search_text_secondary" />
         </LinearLayout>
 
         <ImageButton
@@ -106,17 +106,16 @@
         app:layout_constraintEnd_toEndOf="parent"
         tools:listitem="@layout/item_mine_playlist_row" />
 
-    <TextView
+    <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyTextView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:paddingHorizontal="24dp"
         android:text="@string/mine_playlists_empty"
-        android:textColor="?android:textColorSecondary"
-        android:textSize="15sp"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/playlistToolbar"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent"
+        app:pmStateKind="favoriteEmpty" />
 </androidx.constraintlayout.widget.ConstraintLayout>

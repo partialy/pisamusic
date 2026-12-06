@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import cn.partialy.pm.download.DownloadFileLocks
+import cn.partialy.pm.lyric.LyricParser
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -17,6 +18,7 @@ data class LocalAudioMetadata(
     val artist: String? = null,
     val album: String? = null,
     val durationMs: Long? = null,
+    val hasEmbeddedLyrics: Boolean = false,
 ) {
     val durationSeconds: Int?
         get() = durationMs?.div(1000)?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
@@ -26,6 +28,7 @@ data class LocalAudioMetadata(
         artist ?: other.artist,
         album ?: other.album,
         durationMs ?: other.durationMs,
+        hasEmbeddedLyrics || other.hasEmbeddedLyrics,
     )
 
     internal val isComplete: Boolean
@@ -59,6 +62,9 @@ object LocalAudioMetadataReader {
 
     private fun fromAudio(audio: AudioFile): LocalAudioMetadata {
         fun field(key: FieldKey) = runCatching { cleanText(audio.tag?.getFirst(key)) }.getOrNull()
+        val embeddedLyrics = runCatching { audio.tag?.getFirst(FieldKey.LYRICS)?.trim().orEmpty() }.getOrDefault("")
+        val hasEmbeddedLyrics = embeddedLyrics.isNotEmpty() &&
+            runCatching { LyricParser.parseBest(embeddedLyrics, source = "embedded").hasLyrics }.getOrDefault(false)
         return LocalAudioMetadata(
             title = field(FieldKey.TITLE),
             artist = field(FieldKey.ARTIST),
@@ -67,6 +73,7 @@ object LocalAudioMetadataReader {
                 audio.audioHeader?.preciseTrackLength?.takeIf { it.isFinite() && it > 0 }
                     ?.times(1000)?.roundToLong()
             }.getOrNull(),
+            hasEmbeddedLyrics = hasEmbeddedLyrics,
         )
     }
 

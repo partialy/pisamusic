@@ -32,12 +32,10 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         >
-        <ImageView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/no_data"
-            android:src="@drawable/ic_empty_128"
-            app:tint="@color/KG" />
+        <cn.partialy.pm.ui.widget.PmStateIllustrationView
+            android:layout_width="@dimen/pm_state_illustration_size"
+            android:layout_height="@dimen/pm_state_illustration_size"
+            app:pmStateKind="listEmpty" />
 
         <TextView
             android:layout_width="wrap_content"

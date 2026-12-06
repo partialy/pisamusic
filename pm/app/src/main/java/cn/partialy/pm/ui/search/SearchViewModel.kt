@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
-import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.model.SongType
@@ -51,8 +50,8 @@ class SearchViewModel @Inject constructor(
     private val _searchPlaylistResults = MutableLiveData<List<SearchPlaylistInfo>>()
     val searchPlaylistResults: LiveData<List<SearchPlaylistInfo>> = _searchPlaylistResults
 
-    private val _suggestions = MutableLiveData<List<SearchSongInfo>>()
-    val suggestions: LiveData<List<SearchSongInfo>> = _suggestions
+    private val _suggestions = MutableLiveData<List<String>>()
+    val suggestions: LiveData<List<String>> = _suggestions
 
     private val _hotSearchKeywords = MutableLiveData<List<HotSearchInfo>>()
     val hotSearchKeywords: LiveData<List<HotSearchInfo>> = _hotSearchKeywords
@@ -73,6 +72,8 @@ class SearchViewModel @Inject constructor(
 
     private val _searchFailed = MutableLiveData(false)
     val searchFailed: LiveData<Boolean> = _searchFailed
+    var trackSearchError: Throwable? = null
+        private set
 
     private val _isPlaylistLoading = MutableLiveData(false)
     val isPlaylistLoading: LiveData<Boolean> = _isPlaylistLoading
@@ -82,6 +83,8 @@ class SearchViewModel @Inject constructor(
 
     private val _playlistSearchFailed = MutableLiveData(false)
     val playlistSearchFailed: LiveData<Boolean> = _playlistSearchFailed
+    var playlistSearchError: Throwable? = null
+        private set
 
     private val _searchHistory = MutableLiveData<List<String>>()
     val searchHistory: LiveData<List<String>> = _searchHistory
@@ -235,8 +238,8 @@ class SearchViewModel @Inject constructor(
         _suggestions.value = emptyList()
         suggestionJob = viewModelScope.launch {
             val result = kgRepository.getLinkKeyword(keyword)
-            result.onSuccess { response ->
-                _suggestions.value = response.lists
+            result.onSuccess { keywords ->
+                _suggestions.value = keywords
             }
         }
     }
@@ -265,6 +268,7 @@ class SearchViewModel @Inject constructor(
             }
         }
 
+        trackSearchError = null
         val firstLoad = isNewSearch || _searchResults.value.isNullOrEmpty()
         _isLoading.value = firstLoad
         _isLoadingMore.value = !firstLoad
@@ -284,8 +288,9 @@ class SearchViewModel @Inject constructor(
                 _searchFailed.value = !success
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 ensureActive()
+                trackSearchError = error
                 _searchFailed.value = true
             } finally {
                 if (generation == searchGeneration) {
@@ -338,17 +343,20 @@ class SearchViewModel @Inject constructor(
         val lastProbePage = if (source == MusicServiceSource.QIANQIAN) {
             (page + 2).coerceAtMost(MUSIC_SERVICE_MAX_SEARCH_PAGE)
         } else page
-        var rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, page, SEARCH_PAGE_SIZE, runtime).rows
+        var pageResult = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, page, SEARCH_PAGE_SIZE, runtime)
+        var rows = pageResult.rows
         while (rows.isEmpty() && page < lastProbePage) {
-            rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, ++page, SEARCH_PAGE_SIZE, runtime).rows
+            pageResult = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, ++page, SEARCH_PAGE_SIZE, runtime)
+            rows = pageResult.rows
         }
         coroutineContext.ensureActive()
         musicSearchRuntime = runtime
         val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
-        _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        val merged = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        _searchResults.value = merged
         songPage = page + 1
-        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() ||
-            (source == MusicServiceSource.KUWO && _searchResults.value.orEmpty().size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || !pageResult.hasMore ||
+            ((source == MusicServiceSource.KUWO || source == MusicServiceSource.QQ) && merged.size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 
@@ -396,8 +404,15 @@ class SearchViewModel @Inject constructor(
         playlistMoreLoading = false
         _isPlaylistLoading.value = false
         _isPlaylistLoadingMore.value = false
+        playlistSearchError = null
         _playlistSearchFailed.value = false
         _searchPlaylistResults.value = emptyList()
+    }
+
+    fun hasPlaylistSearch(): Boolean = playlistKeyword.isNotBlank()
+
+    fun ensurePlaylistSearch(keyword: String) {
+        if (keyword.isNotBlank() && playlistKeyword != keyword) searchPlaylist(keyword)
     }
 
     fun searchPlaylist(keyword: String, isNewSearch: Boolean = true) {
@@ -445,6 +460,7 @@ class SearchViewModel @Inject constructor(
                     }
                 }
                 ensureActive()
+                playlistSearchError = null
                 if (result == null) {
                     playlistLastPage = true
                     if (isNewSearch) {
@@ -465,11 +481,15 @@ class SearchViewModel @Inject constructor(
                         (playlistTotal > 0 && newList.size >= playlistTotal)
                     _playlistSearchFailed.value = false
                 }
-                result.onFailure { _playlistSearchFailed.value = true }
+                result.onFailure {
+                    playlistSearchError = it
+                    _playlistSearchFailed.value = true
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 ensureActive()
+                playlistSearchError = error
                 _playlistSearchFailed.value = true
             } finally {
                 if (generation == playlistSearchGeneration) {

@@ -6,6 +6,7 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.network.search.SearchSource
+import cn.partialy.pm.ui.widget.PmStateKind
 
 internal data class LyricMatchTimedLine(
     val timeText: String,
@@ -24,6 +25,7 @@ internal data class LyricMatchCardItem(
 internal sealed interface LyricMatchDeckState {
     data object Loading : LyricMatchDeckState
     data object Empty : LyricMatchDeckState
+    data class Failed(val kind: PmStateKind) : LyricMatchDeckState
     data class Ready(val cards: List<LyricMatchCardItem>) : LyricMatchDeckState
 }
 

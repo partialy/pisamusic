@@ -15,6 +15,12 @@ export const DYNAMIC_CONFIG_PRESETS: readonly DynamicConfigPreset[] = [
     ]),
   },
   {
+    name: "VIP 账号投稿邀请",
+    id: "ask_for_vip_account",
+    type: "string",
+    content: JSON.stringify({ text: "检测到您登录了VIP账号，是否参与投稿计划？", show: 1 }),
+  },
+  {
     name: "联系我们",
     id: "pm-contact-us",
     type: "html",

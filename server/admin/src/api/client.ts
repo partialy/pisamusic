@@ -27,6 +27,7 @@ import type {
   AdminUserLibraryPage,
   AdminUserLibraryStatus,
   AdminUserListItem,
+  AdminUserRestriction,
   AdminUserListResponse,
   AdminUserSyncLogFilter,
   AdminUserSyncLogsPage,
@@ -885,6 +886,16 @@ export async function deleteAdminUser(id: string): Promise<void> {
   if (!res.ok || !body.success) {
     throw new Error(body.msg || `HTTP ${res.status}`);
   }
+}
+
+export async function updateAdminUserRestriction(id: string, payload: AdminUserRestriction): Promise<AdminUserListItem> {
+  const res = await fetchWithAuth(`/api/admin/users/${encodeURIComponent(id)}/account-status`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  const body = await parseJson<AdminUserListItem>(res);
+  if (!res.ok || !body.success || body.data == null) throw new Error(body.msg || `HTTP ${res.status}`);
+  return body.data;
 }
 
 export async function batchAssignAdminUserVip(

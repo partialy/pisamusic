@@ -1,10 +1,12 @@
 <template>
   <div class="home-section-title">
     <h2>{{ title }}</h2>
-    <n-button v-if="showMore" text type="primary" class="more-btn" @click="emit('more')">
-      <span>查看更多</span>
-      <n-icon class="more-icon" :component="ChevronRight" />
-    </n-button>
+    <slot name="actions">
+      <n-button v-if="showMore" text type="primary" class="more-btn" @click="emit('more')">
+        <span>查看更多</span>
+        <n-icon class="more-icon" :component="ChevronRight" />
+      </n-button>
+    </slot>
   </div>
 </template>
 

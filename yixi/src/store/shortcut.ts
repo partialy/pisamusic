@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { defineStore } from "pinia";
 import { computed, ref, toRaw } from "vue";
 import electronAPI from "@/utils/electron";
@@ -112,7 +113,7 @@ export const useShortcutStore = defineStore("shortcut", () => {
         scope: "shortcut",
         action: "applyShortcutSetting",
       });
-      window.$message?.error(error?.message || "快捷键注册失败");
+      window.$message?.error(getUserErrorMessage(error));
     }
   }
 

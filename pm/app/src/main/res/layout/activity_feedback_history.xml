@@ -73,19 +73,10 @@
             android:paddingHorizontal="32dp"
             android:visibility="gone">
 
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/bg_feedback_history_placeholder">
-
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/settings_ic_feedback"
-                    app:tint="@color/feedback_history_placeholder_icon" />
-            </FrameLayout>
+            <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                android:layout_width="@dimen/pm_state_illustration_size"
+                android:layout_height="@dimen/pm_state_illustration_size"
+                app:pmStateKind="listEmpty" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -114,6 +105,12 @@
             android:orientation="vertical"
             android:paddingHorizontal="32dp"
             android:visibility="gone">
+
+            <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                android:id="@+id/feedbackHistoryFailureIllustration"
+                android:layout_width="@dimen/pm_state_illustration_size"
+                android:layout_height="@dimen/pm_state_illustration_size"
+                app:pmStateKind="error" />
 
             <TextView
                 android:id="@+id/feedbackHistoryErrorText"

@@ -76,21 +76,20 @@
             android:paddingBottom="20dp" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <TextView
+    <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/home_playlist_list_empty"
-        android:textColor="@color/text_secondary"
-        android:textSize="15sp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/swipeRefreshLayout"
         app:layout_constraintEnd_toEndOf="@id/swipeRefreshLayout"
         app:layout_constraintStart_toStartOf="@id/swipeRefreshLayout"
-        app:layout_constraintTop_toTopOf="@id/swipeRefreshLayout" />
+        app:layout_constraintTop_toTopOf="@id/swipeRefreshLayout"
+        app:pmStateKind="listEmpty" />
 
-    <android.webkit.WebView
-        android:id="@+id/errorWebView"
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/errorView"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:visibility="gone"

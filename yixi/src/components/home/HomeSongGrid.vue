@@ -16,9 +16,10 @@
     <template v-else>
       <KGRecommendSong
         v-for="song in songs"
-        :key="song.id"
+        :key="`${song.source}:${song.id}`"
         :song="song"
         :collected="isCollected(song)"
+        :play-on-click="playOnClick"
         @play="emit('play', $event)"
         @collect="emit('collect', $event)"
         @more="openSongMenu"
@@ -27,9 +28,11 @@
     </template>
     <ContextMenu
       ref="contextMenuRef"
-      :show-download="false"
-      @add-to-playlist="handleAddToPlaylist" />
+      :show-download="showDownload"
+      @add-to-playlist="handleAddToPlaylist"
+      @download-song="handleDownloadSong" />
     <AddToPlaylistDialog ref="addToPlaylistDialogRef" />
+    <DownloadSongDialog v-if="showDownload" ref="downloadSongDialogRef" />
   </div>
 </template>
 
@@ -39,6 +42,7 @@ import { useTemplateRef } from "vue";
 import KGRecommendSong from "@/components/playList/KGRecommendSong.vue";
 import ContextMenu from "@/components/common/ContextMenu.vue";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
+import DownloadSongDialog from "@/components/player/DownloadSongDialog.vue";
 import type { Song } from "@/types/song";
 
 defineOptions({ name: "HomeSongGrid" });
@@ -48,6 +52,8 @@ const props = withDefaults(defineProps<{
   loading?: boolean;
   skeletonCount?: number;
   isCollected?: (song: Song) => boolean;
+  playOnClick?: boolean;
+  showDownload?: boolean;
 }>(), {
   loading: false,
   skeletonCount: 9,
@@ -61,6 +67,7 @@ const emit = defineEmits<{
 
 const contextMenuRef = useTemplateRef("contextMenuRef");
 const addToPlaylistDialogRef = useTemplateRef("addToPlaylistDialogRef");
+const downloadSongDialogRef = useTemplateRef("downloadSongDialogRef");
 
 function isCollected(song: Song) {
   return props.isCollected(song);
@@ -72,6 +79,10 @@ function openSongMenu(event: MouseEvent, song: Song) {
 
 function handleAddToPlaylist(song: Song) {
   addToPlaylistDialogRef.value?.open(song);
+}
+
+function handleDownloadSong(song: Song) {
+  void downloadSongDialogRef.value?.open(song);
 }
 </script>
 

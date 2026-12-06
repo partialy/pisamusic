@@ -12,6 +12,7 @@ import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.miguPlaybackFields
+import cn.partialy.pm.network.qq.qqPlaybackFields
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
@@ -23,9 +24,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,7 +41,7 @@ import org.json.JSONObject
 class DownloadTaskRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val helper = DownloadTaskDbOpenHelper(context)
+    private val helper = DownloadTaskDbOpenHelper(context).apply { setWriteAheadLoggingEnabled(true) }
     internal val saveJournal = SqliteDownloadSaveJournal(helper)
     internal val repairJournal = UriRepairJournal(helper)
     internal fun uncommittedDownloadArtifacts() = saveJournal.uncommittedEntries()
@@ -53,8 +59,52 @@ class DownloadTaskRepository @Inject constructor(
             else -> -1
         }
     }
-    private val _tasks = MutableStateFlow(loadInitialTasks())
-    val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
+    private val taskSnapshot = MutableStateFlow<List<DownloadTask>>(emptyList())
+    private val publishedTasks = taskSnapshot.asStateFlow()
+    @Volatile internal var hasTaskSnapshot = false
+        private set
+    private val initialization = scope.async {
+        taskSnapshot.value = loadInitialTasks()
+        hasTaskSnapshot = true
+    }
+    private val _tasks: MutableStateFlow<List<DownloadTask>>
+        get() {
+            ensureTaskSnapshot()
+            return taskSnapshot
+        }
+    val tasks: StateFlow<List<DownloadTask>>
+        get() {
+            ensureTaskSnapshot()
+            return publishedTasks
+        }
+
+    private fun ensureTaskSnapshot() {
+        // Synchronous queue callers must not mutate a partially restored task list.
+        if (!hasTaskSnapshot) runBlocking { awaitTaskSnapshot() }
+    }
+
+    internal suspend fun awaitTaskSnapshot() = initialization.await()
+
+    internal fun observeTaskSnapshot() = flow {
+        awaitTaskSnapshot()
+        emitAll(publishedTasks)
+    }
+
+    internal suspend fun readCompletedPreview(limit: Int, after: DownloadTask?): List<DownloadTask> =
+        withContext(Dispatchers.IO) {
+            if (after == null && hasTaskSnapshot) {
+                return@withContext taskSnapshot.value.asSequence().filter { it.status.isTerminal }.take(limit).toList()
+            }
+            val time = after?.let { (it.completedAt ?: it.updatedAt).toString() }
+            val condition = if (after == null) DOWNLOAD_HISTORY_WHERE else
+                "$DOWNLOAD_HISTORY_WHERE AND ($DOWNLOAD_HISTORY_TIME, id) < (CAST(? AS INTEGER), ?)"
+            val args = if (after == null) null else arrayOf(requireNotNull(time), after.id)
+            helper.readableDatabase.query(
+                "download_tasks", null, condition, args, null, null, DOWNLOAD_HISTORY_ORDER, limit.toString(),
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toDownloadTask()) }
+            }
+        }
 
     internal var stopExecution: (String) -> Unit = {}
     internal var awaitExecution: suspend (String) -> Unit = {}
@@ -97,7 +147,11 @@ class DownloadTaskRepository @Inject constructor(
             createdAt = now,
             updatedAt = now,
             completedAt = null,
-            musicServiceExtra = song.musicServiceExtra?.miguPlaybackFields()?.takeIf { song.type == SongType.MIGU },
+            musicServiceExtra = when (song.type) {
+                SongType.QQ -> song.musicServiceExtra?.qqPlaybackFields()
+                SongType.MIGU -> song.musicServiceExtra?.miguPlaybackFields()
+                else -> null
+            },
             serverDownloadBatchId = serverBatchId,
             destinationSnapshotJson = destination?.encode(),
         )
@@ -1139,12 +1193,13 @@ class DownloadTaskRepository @Inject constructor(
             val array = JSONArray(getString(getColumnIndexOrThrow("sidecar_paths_json")))
             buildList { repeat(array.length()) { add(array.getString(it)) } }
         }.getOrDefault(emptyList())
+        val taskSource = runCatching {
+            SongType.valueOf(getString(getColumnIndexOrThrow("source")))
+        }.getOrDefault(SongType.KG)
         return DownloadTask(
             id = getString(getColumnIndexOrThrow("id")),
             songId = getString(getColumnIndexOrThrow("song_id")),
-            source = runCatching {
-                SongType.valueOf(getString(getColumnIndexOrThrow("source")))
-            }.getOrDefault(SongType.KG),
+            source = taskSource,
             title = getString(getColumnIndexOrThrow("title")),
             artist = getString(getColumnIndexOrThrow("artist")),
             album = getNullableString("album"),
@@ -1186,7 +1241,12 @@ class DownloadTaskRepository @Inject constructor(
             musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
                 runCatching {
                     val data = JSONObject(raw)
-                    data.keys().asSequence().associateWith { data.getString(it) }.miguPlaybackFields()
+                    val map = data.keys().asSequence().associateWith { data.getString(it) }
+                    when (taskSource) {
+                        SongType.QQ -> map.qqPlaybackFields()
+                        SongType.MIGU -> map.miguPlaybackFields()
+                        else -> null
+                    }
                 }.getOrNull()
             },
         )

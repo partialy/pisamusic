@@ -11,10 +11,26 @@ export type CredentialSettings = {
   wyOs: string;
   wyAppver: string;
 };
+export interface CredentialContributionInfo {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  reviewStatus: string | null;
+  reviewMode: string | null;
+  checkStatus: string | null;
+  validUntil: number | null;
+  nextCheckAt: number | null;
+  checkedAt: number | null;
+  checkFailures: number;
+  manualDisabled: boolean;
+  withdrawnAt: number | null;
+  todayCount: number;
+}
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
   submitted_by_user_id?: string | null;
+  contribution?: CredentialContributionInfo | null;
 }
 const base = "/api/admin/music-credentials";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -23,8 +39,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !result.success || result.data == null) throw new Error(result.msg || "音源凭据操作失败");
   return result.data;
 }
-export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal) =>
-  request<PaginatedListData<CredentialRow>>("?source=" + source + "&offset=" + offset + "&limit=" + limit, { signal });
+export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all") =>
+  request<PaginatedListData<CredentialRow>>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin, { signal });
 export const getCredentialSettings = (signal?: AbortSignal) => request<CredentialSettings>("/settings", { signal });
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });
@@ -32,6 +48,23 @@ export const updateCredential = (id: string, body: unknown) => request<Credentia
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
+
+export type CredentialDiagnosticMode = "login" | "profile";
+export interface CredentialDiagnosticResult {
+  mode: CredentialDiagnosticMode;
+  status: "valid" | "expired" | "invalid" | "partial" | "unavailable";
+  message: string;
+  checkedAt: number;
+  httpStatus?: number;
+  profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
+}
+export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
+  request<{ lastResult: CredentialDiagnosticResult | null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
+  request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
+export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
+export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, signal?: AbortSignal) =>
+  request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
 
 export interface RefreshRun {
   id: string; task_id: string; started_at: number; finished_at: number | null;
@@ -49,3 +82,37 @@ export const getRefreshStatus = (id: string, ticket: RefreshTicket, signal?: Abo
 };
 export const getRefreshResponse = (id: string, runId: string, signal?: AbortSignal) =>
   request<RefreshRawResponse>("/" + encodeURIComponent(id) + "/refresh-history/" + encodeURIComponent(runId) + "/response", {signal, cache:"no-store"});
+
+export type PoolPolicy = {
+  autoApprove: boolean; recheckEnabled: boolean; rewardsEnabled: boolean; autoSources: string[];
+  recheckHour: number; retryMinutes: number;
+  ratioBps: number; dailyMin: number | null; dailyCap: number | null;
+  precheckCooldownSec: number; precheckDailyLimit: number;
+};
+export type PoolView = "submissions" | "validation-logs" | "reward-logs" | "contributors";
+export type PoolRecord = {
+  id?: string; credential_id?: string; user_id: string; username?: string | null; display_name?: string | null;
+  source?: string; decision?: string; result?: string;
+  reason?: string; trigger_type?: string; actor?: string; detail_json?: string | null;
+  day_key?: string; eligible_count?: number; ratio_bps?: number;
+  amount?: number; status?: string; error_code?: string; created_at?: number; updated_at?: number;
+  became_at?: number; account_count?: number; active_account_count?: number; total_downloads_earned?: number;
+};
+export type ValidationLogDetail = PoolRecord & { detail?: Record<string, unknown> | null };
+export type PoolTaskRun = { id: string; task_id: string; started_at: number; finished_at: number | null; outcome: string; detail_json: string | null };
+export type PoolTaskItem = {
+  id: string; type: string; name: string; enabled: boolean; status: string;
+  lastRunAt: number | null; nextRunAt: number | null; updatedAt: number; runs: PoolTaskRun[];
+};
+export const getPoolPolicy = () => request<PoolPolicy>("/pool-settings");
+export const savePoolPolicy = (body: PoolPolicy) => request<PoolPolicy>("/pool-settings", {method:"PUT",body:JSON.stringify(body)});
+export const getPoolRecords = (view: PoolView, query: URLSearchParams) => request<PaginatedListData<PoolRecord>>("/"+view+"?"+query.toString());
+export const getValidationLogDetail = (id: string) => request<ValidationLogDetail>("/validation-logs/" + encodeURIComponent(id));
+export const getPoolTasks = () => request<{ list: PoolTaskItem[] }>("/pool-tasks");
+export const runPoolTask = (kind: "check" | "settlement") => request<{ queued: boolean; message: string; taskId: string }>("/pool-tasks/" + kind + "/run", { method: "POST" });
+export const reviewPoolSubmission = (id: string, decision: "approved" | "rejected", reason: string) =>
+  request<unknown>("/submissions/"+encodeURIComponent(id)+"/review",{method:"POST",body:JSON.stringify({decision,reason})});
+export const retryPoolReward = (id: string, day: string) =>
+  request<unknown>("/reward-logs/"+encodeURIComponent(id)+"/"+encodeURIComponent(day)+"/retry",{method:"POST"});
+export const recheckPoolCredential = (id: string, resume = false) =>
+  request<{status:string;reason?:string}>("/"+encodeURIComponent(id)+"/validate",{method:"POST",body:JSON.stringify({resume})});

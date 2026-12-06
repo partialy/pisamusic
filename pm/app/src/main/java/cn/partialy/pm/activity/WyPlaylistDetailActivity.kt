@@ -98,10 +98,10 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
         conversionCoordinator = OnlinePlaylistToLocalCoordinator(this, conversionViewModel)
 
         if (!parseIntentArgs()) return
@@ -148,14 +148,14 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (::interactionController.isInitialized && interactionController.closeSearchIfOpen()) return
-                finishAnimated()
+                finish()
             }
         })
     }
 
     /** 顶栏按钮点击 */
     private fun setupHeaderBar() {
-        binding.backButton.setOnClickListener { finishAnimated() }
+        binding.backButton.setOnClickListener { finish() }
         binding.shareButton.setOnClickListener {
             ShareBottomSheet.showPlaylist(
                 this,
@@ -170,7 +170,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 playlist = playlist.toCanonicalPlaylist(),
                 deleteTarget = deleteTarget,
                 manager = playlistCollectionManager,
-                onDeleted = { finishAnimated() },
+                onDeleted = { finish() },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildWyCollectedPlaylistForStorage().toCanonicalPlaylist(),
                         contentAdapter.currentSongs)
@@ -307,11 +307,6 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         syncPlaylistCollectButton()
     }
 
-    private fun finishAnimated() {
-        finish()
-        AppActivityTransitions.applyBack(this)
-    }
-
     private fun openSongMoreMenu(song: SongInfo) {
         SongMoreMenu.show(
             this,
@@ -344,17 +339,18 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private suspend fun loadPlaylistInitial(playlistId: String) {
-        val first = withContext(Dispatchers.IO) {
+        val firstResult = withContext(Dispatchers.IO) {
             wyCookieRepository.getPlaylistTrackAll(
                 id = playlistId,
                 limit = FIRST_PAGE_SIZE,
                 offset = 0,
-            ).getOrNull()
+            )
         }
+        val first = firstResult.getOrNull()
         withContext(Dispatchers.Main) {
             if (first == null || first.songs == null || (first.code != null && first.code != 200)) {
                 if (contentAdapter.visibleSongCount == 0) {
-                    contentAdapter.setFirstPageFailed()
+                    contentAdapter.setFirstPageFailed(firstResult.exceptionOrNull())
                 } else {
                     cn.partialy.pm.ui.message.PmMessage.warning(this@WyPlaylistDetailActivity, R.string.playlist_partial_load_warning)
                 }
@@ -465,8 +461,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_STORAGE_TYPE, storageType.name)
             }
-            context.startActivity(i)
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(context, i)
         }
     }
 }

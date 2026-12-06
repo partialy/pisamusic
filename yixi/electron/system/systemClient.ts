@@ -97,7 +97,7 @@ let startupServiceState: StartupServiceState = {
 let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
-let startupRefreshInFlight: Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }> | null = null;
+let startupRefreshInFlight: ReturnType<typeof refreshDesktopStartupFromUi> | null = null;
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
 let aboutInfoInFlight: Promise<AboutInfo> | null = null;
@@ -206,6 +206,7 @@ export async function refreshDesktopStartupFromUi(): Promise<{
   refreshed: boolean;
   skipped?: boolean;
   blocked?: boolean;
+  accountBanMessage?: string;
 }> {
   if (startupServiceState.localMode) {
     return { refreshed: false, skipped: true };
@@ -214,7 +215,7 @@ export async function refreshDesktopStartupFromUi(): Promise<{
   startupRefreshInFlight = (async () => {
     try {
       await executeDesktopStartup();
-      return { refreshed: true };
+      return { refreshed: true, accountBanMessage: startupServiceState.accountBanMessage };
     } catch (error) {
       if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
         onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
@@ -337,11 +338,15 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   persistBootstrapCache(nextBootstrap);
   deviceMessageToken = result.device.messageToken;
 
+  let accountBanMessage: string | undefined;
   if (revision === identityRevision() && attempt === currentAuthAttempt()) {
     if (result.account.status === "refreshed" && result.account.session) {
       skipNextIdentityPermissionRevision = identityRevision() + 1;
       saveAccountSession(result.account.session, { kind: "token-refresh" });
     } else if (result.account.status === "expired" && session.loggedIn) {
+      if (result.account.restriction?.reason === "ACCOUNT_BANNED") {
+        accountBanMessage = formatAccountBanMessage(result.account.restriction.banExpiresAt);
+      }
       skipNextIdentityPermissionRevision = identityRevision() + 1;
       clearAccountSession();
     }
@@ -366,6 +371,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     localMode: false,
     reason: "",
     deviceId: result.device.id,
+    accountBanMessage,
   };
   notifyRuntimeConfigChanged();
 
@@ -763,6 +769,7 @@ export type PublicShareRecord = {
   sharer: {
     id: string;
     username: string;
+    nickname?: string;
     avatarUrl: string;
   };
   createdAt: number;
@@ -936,7 +943,7 @@ export async function sendProfileEmailCode(payload: { email: string }) {
   return unwrapVerificationSend(response);
 }
 
-export async function updateAccountProfile(payload: { username?: string; email?: string; code?: string; avatarKey?: string; avatarSessionId?: string }) {
+export async function updateAccountProfile(payload: import("../../src/types/account").AccountProfileUpdatePayload & { avatarSessionId?: string }) {
   const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
@@ -994,7 +1001,7 @@ export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> 
 
 export async function changeAccountPassword(payload: { currentPassword: string; newPassword: string }) {
   const session = getAccountSession();
-  if (!session.loggedIn) throw new Error("璇峰厛鐧诲綍璐﹀彿");
+  if (!session.loggedIn) throw new Error("请先登录账号");
   const response = await requestSystem<{ updated: boolean }>("/api/auth/password/change", {
     method: "POST",
     token: session.token,
@@ -1136,7 +1143,7 @@ export async function pushSyncChanges(token: string, changes: SyncChangeInput[])
 
 export async function requestSignedGateway<T>(
   rawUrl: string,
-  options: Omit<RequestOptions, "encrypted"> = {}
+  options: Omit<RequestOptions, "encrypted"> & { bypassCache?: boolean } = {}
 ) {
   const bootstrap = cachedBootstrap ?? (await ensureBootstrap());
   const signConfig = bootstrap.gatewaySign ?? DEFAULT_GATEWAY_SIGN;
@@ -1149,6 +1156,7 @@ export async function requestSignedGateway<T>(
     const requestHeaders = {
       ...signed.headers,
       ...(body ? { "content-type": "application/json" } : {}),
+      ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
     };
     logDebugRequest({
       scope: "gateway",
@@ -1164,6 +1172,12 @@ export async function requestSignedGateway<T>(
     });
     const raw = await response.text();
     if (!response.ok) {
+      let message = "";
+      try {
+        message = getGatewayErrorMessage(parseGatewayResponseRaw(response, raw));
+      } catch {
+        // 网关可能返回 HTML 或无效响应，HTTP 状态和原始响应留在日志。
+      }
       recorded = true;
       recordNetworkError({
         requestScope: "gateway",
@@ -1173,12 +1187,9 @@ export async function requestSignedGateway<T>(
         requestParams: options.body ?? Object.fromEntries(requestUrl.searchParams.entries()),
         httpStatus: response.status,
         response: safeParseRaw(raw, raw || null),
-        errorMessage: response.statusText || `gateway request failed: ${response.status}`,
+        errorMessage: message || response.statusText || `gateway request failed: ${response.status}`,
       });
-      throw Object.assign(
-        new Error(response.statusText || `gateway request failed: ${response.status}`),
-        { status: response.status },
-      );
+      throw Object.assign(new Error(message), { status: response.status });
     }
     const parsed = parseGatewayResponseRaw<T>(response, raw);
     const businessError = getExplicitGatewayBusinessError(parsed);
@@ -1364,6 +1375,7 @@ async function requestSystemResponse<T>(
     body = JSON.stringify(options.body);
   }
 
+  const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
     logDebugRequest({
@@ -1371,7 +1383,7 @@ async function requestSystemResponse<T>(
       method,
       url: url.toString(),
       headers: requestHeaders,
-      body: options.body,
+      body: sensitiveAccountBody ? undefined : options.body,
     });
     const response = await fetch(url, {
       method,
@@ -1388,7 +1400,7 @@ async function requestSystemResponse<T>(
         method,
         requestUrl: url.toString(),
         requestPath: url.pathname,
-        requestParams: options.body ?? Object.fromEntries(url.searchParams.entries()),
+        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         httpStatus: response.status,
         businessCode: parsed.code,
         response: safeParseRaw(raw, parsed.body),
@@ -1403,7 +1415,7 @@ async function requestSystemResponse<T>(
         method,
         requestUrl: url.toString(),
         requestPath: url.pathname,
-        requestParams: options.body ?? Object.fromEntries(url.searchParams.entries()),
+        requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         response: null,
         errorMessage: toErrorMessage(error),
       });
@@ -1421,7 +1433,7 @@ function applyEncryptionHeaders(headers: Record<string, string>) {
 
 function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
   if (!raw) {
-    return { success: response.ok, code: response.status, msg: response.statusText, data: null };
+    return { success: response.ok, code: response.status, msg: "", data: null };
   }
 
   const parsed = JSON.parse(raw) as ApiResponse<T> | { isEnc?: boolean; encData?: string };
@@ -1434,9 +1446,6 @@ function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
 }
 
 function parseGatewayResponseRaw<T>(response: Response, raw: string): T {
-  if (!response.ok) {
-    throw new Error(response.statusText || `gateway request failed: ${response.status}`);
-  }
   if (!raw) {
     return null as T;
   }
@@ -1460,16 +1469,20 @@ function isSystemEnvelopeSuccess(response: ApiResponse<unknown>) {
   return response.success === true && response.code === 0 && response.data !== null;
 }
 
+function getGatewayErrorMessage(response: unknown): string {
+  if (!response || typeof response !== "object") return "";
+  const { msg, message, error } = response as Record<string, unknown>;
+  return [msg, message, error].find((value): value is string =>
+    typeof value === "string" && Boolean(value.trim())
+  )?.trim() ?? "";
+}
+
 function getExplicitGatewayBusinessError(response: unknown) {
   if (!response || typeof response !== "object") return null;
   const value = response as Record<string, unknown>;
   const code = typeof value.code === "number" || typeof value.code === "string" ? value.code : null;
   const status = typeof value.status === "number" || typeof value.status === "string" ? value.status : null;
-  const message = typeof value.message === "string"
-    ? value.message
-    : typeof value.error === "string"
-      ? value.error
-      : "";
+  const message = getGatewayErrorMessage(value);
 
   if (value.success === false) {
     return { code, message: message || "gateway success=false" };
@@ -1554,11 +1567,19 @@ function desktopLockedMessage(report: DesktopDeviceReportResult) {
   return `当前 PC 设备已被封禁，解封时间：${new Date(report.lockEndTime).toLocaleString()}`;
 }
 
+function formatAccountBanMessage(expiresAt: number | null): string {
+  return expiresAt === null ? "该账号已被永久封禁" : `该账号已被封禁，解封时间：${new Date(expiresAt).toLocaleString()}`;
+}
+
 export function unwrapResponse<T>(response: ApiResponse<T>): T {
   if (response.code === -233 && !response.success) {
     throw new SystemServiceBlockedError(response.msg || "当前服务暂不可用");
   }
   if (!response.success || response.code !== 0 || response.data === null) {
+    const details = response.data as { reason?: string; banExpiresAt?: number | null } | null;
+    if (response.code === 403 && details?.reason === "ACCOUNT_BANNED" && details.banExpiresAt !== undefined) {
+      throw new Error(formatAccountBanMessage(details.banExpiresAt));
+    }
     throw new Error(response.msg || "server request failed");
   }
   return response.data;
@@ -1572,6 +1593,7 @@ function emptyAccountSession(): AccountSession {
     user: {
       id: "",
       username: "",
+      nickname: "",
       email: "",
       avatar: "",
       avatarKey: "default",
@@ -1580,6 +1602,7 @@ function emptyAccountSession(): AccountSession {
       vip: false,
       vipExpiresAt: null,
       vipLevel: 1,
+      usernameChangesRemainingToday: 5,
     },
   };
 }
@@ -1595,13 +1618,19 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       : null;
   const rawVipLevel = Number(user.vipLevel);
   const vipLevel = Number.isInteger(rawVipLevel) && rawVipLevel >= 1 ? rawVipLevel : 1;
+  const rawRemaining = Number(user.usernameChangesRemainingToday);
+  const usernameChangesRemainingToday =
+    Number.isInteger(rawRemaining) && rawRemaining >= 0 && rawRemaining <= 5 ? rawRemaining : 5;
+  const username = user.username || "";
+  const nickname = (typeof user.nickname === "string" ? user.nickname.trim() : "") || username;
 
   return {
     ...result,
     user: {
       ...user,
       id: user.id || "",
-      username: user.username || "",
+      username,
+      nickname,
       email: user.email || "",
       avatarKey: user.avatarKey || "default",
       avatarUrl: normalizedAvatarUrl,
@@ -1610,6 +1639,7 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       vip: isVip,
       vipExpiresAt,
       vipLevel,
+      usernameChangesRemainingToday,
     },
   };
 }

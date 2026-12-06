@@ -50,7 +50,8 @@
                     android:id="@+id/headerTabsScroll"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginStart="@dimen/home_header_tabs_margin_start"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:overScrollMode="never"
                     android:scrollbars="none">
@@ -66,7 +67,7 @@
                             android:id="@+id/tabRecommendContainer"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="20dp"
+                            android:layout_marginEnd="@dimen/home_header_tab_spacing"
                             android:background="@android:color/transparent"
                             android:clickable="true"
                             android:focusable="true"
@@ -95,7 +96,7 @@
                             android:id="@+id/tabFavoriteContainer"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="20dp"
+                            android:layout_marginEnd="@dimen/home_header_tab_spacing"
                             android:background="@android:color/transparent"
                             android:clickable="true"
                             android:focusable="true"
@@ -124,7 +125,7 @@
                             android:id="@+id/tabPodcastContainer"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="20dp"
+                            android:layout_marginEnd="@dimen/home_header_tab_spacing"
                             android:background="@android:color/transparent"
                             android:clickable="true"
                             android:focusable="true"
@@ -153,7 +154,7 @@
                             android:id="@+id/tabAudiobookContainer"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="20dp"
+                            android:layout_marginEnd="@dimen/home_header_tab_spacing"
                             android:background="@android:color/transparent"
                             android:clickable="true"
                             android:focusable="true"
@@ -251,34 +252,40 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/headerBar" />
 
-            <androidx.fragment.app.FragmentContainerView
-                android:id="@+id/mineContainer"
+            <cn.partialy.pm.ui.widget.PmBackdropObservingLayout
+                android:id="@+id/mainContentBackdrop"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:visibility="gone"
                 app:layout_constraintBottom_toTopOf="@id/navigationBar"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                app:layout_constraintTop_toTopOf="parent">
 
-            <androidx.fragment.app.FragmentContainerView
-                android:id="@+id/discoverContainer"
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/homeRefreshedContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/mineContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/discoverContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+            </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
+
+            <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+                android:id="@+id/bottomNavGlassView"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
+                android:layout_height="100dp"
                 android:visibility="gone"
-                app:layout_constraintBottom_toTopOf="@id/navigationBar"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-
-            <include
-                android:id="@+id/homeMiniPlayer"
-                layout="@layout/home_mini_player"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/home_mini_player_height"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="0dp"
-                app:layout_constraintBottom_toTopOf="@id/navigationBar"
+                app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent" />
 
@@ -394,6 +401,17 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+
+            <include
+                android:id="@+id/homeMiniPlayer"
+                layout="@layout/home_mini_player"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/home_mini_player_height"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginBottom="0dp"
+                app:layout_constraintBottom_toTopOf="@id/navigationBar"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <View

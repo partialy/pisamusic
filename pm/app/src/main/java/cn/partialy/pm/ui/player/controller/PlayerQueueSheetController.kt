@@ -1,16 +1,21 @@
 package cn.partialy.pm.ui.player.controller
 
+import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.view.isGone
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
@@ -35,6 +40,8 @@ internal class PlayerQueueSheetController(
 ) {
     private lateinit var bottomSheetBehavior: BottomSheetBehavior<FrameLayout>
     private lateinit var adapter: PlayerQueueAdapter
+    private var searchMotion: PmSearchExpandController? = null
+    private var searchOpen: Boolean = false
     private var allPlaylistSongs: List<SongInfo> = emptyList()
 
     fun setup() {
@@ -108,6 +115,8 @@ internal class PlayerQueueSheetController(
     }
 
     fun release() {
+        searchMotion?.dispose()
+        searchMotion = null
         hideSoftKeyboard()
     }
 
@@ -134,6 +143,7 @@ internal class PlayerQueueSheetController(
         binding.playlistBottomSheet.clearPlayList.isEnabled = !togetherEnabled
         binding.playlistBottomSheet.clearPlayList.alpha = if (togetherEnabled) 0.36f else 1f
         if (songs.isEmpty()) {
+            binding.playlistBottomSheet.playlistEmptyText.stateKind = if (keyword.isNotEmpty()) PmStateKind.SEARCH_EMPTY else PmStateKind.LIST_EMPTY
             binding.playlistBottomSheet.playlistEmptyText.visibility = View.VISIBLE
             binding.playlistBottomSheet.playlistRecyclerView.visibility = View.GONE
         } else {
@@ -208,6 +218,7 @@ internal class PlayerQueueSheetController(
             override fun onStateChanged(bottomSheet: View, newState: Int) {
                 when (newState) {
                     BottomSheetBehavior.STATE_HIDDEN -> {
+                        if (searchOpen) hidePlaylistSearch(animate = false)
                         binding.dimOverlay.animate()
                             .alpha(0f)
                             .setDuration(200)
@@ -238,37 +249,77 @@ internal class PlayerQueueSheetController(
         val searchButton = binding.playlistBottomSheet.searchPlaylistButton
         val searchBar = binding.playlistBottomSheet.searchBarLayout
         val searchInput = binding.playlistBottomSheet.searchInput
+        val clearButton = binding.playlistBottomSheet.searchClearButton
         val cancelText = binding.playlistBottomSheet.searchCancelText
+        searchMotion = PmSearchExpandController(searchBar)
+        updateSearchButtonTint(active = false)
 
         searchButton.setOnClickListener {
-            if (searchBar.isGone) {
-                searchBar.visibility = View.VISIBLE
-                searchInput.requestFocus()
-                showSoftKeyboard(searchInput)
+            if (!searchOpen) {
+                setPlaylistSearchOpen(open = true, animate = true)
             } else {
-                hidePlaylistSearch()
+                hidePlaylistSearch(animate = true)
             }
         }
 
+        clearButton.setOnClickListener {
+            searchInput.text?.clear()
+            searchInput.requestFocus()
+        }
+
         cancelText.setOnClickListener {
-            hidePlaylistSearch()
+            hidePlaylistSearch(animate = true)
         }
 
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                applyPlaylistSearchFilter(s?.toString().orEmpty())
+                val query = s?.toString().orEmpty()
+                clearButton.isVisible = query.isNotEmpty()
+                applyPlaylistSearchFilter(query)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            searchInput.clearFocus()
+            hideSoftKeyboard()
+            true
+        }
     }
 
-    private fun hidePlaylistSearch() {
-        binding.playlistBottomSheet.searchBarLayout.visibility = View.GONE
+    private fun setPlaylistSearchOpen(open: Boolean, animate: Boolean) {
+        searchOpen = open
+        updateSearchButtonTint(active = open)
+        searchMotion?.show(open, animate = animate)
+        if (open) {
+            val searchInput = binding.playlistBottomSheet.searchInput
+            searchInput.post {
+                if (!searchOpen) return@post
+                searchInput.requestFocus()
+                showSoftKeyboard(searchInput)
+            }
+        }
+    }
+
+    private fun hidePlaylistSearch(animate: Boolean = false) {
+        searchOpen = false
+        updateSearchButtonTint(active = false)
+        searchMotion?.show(false, animate = animate)
         binding.playlistBottomSheet.searchInput.text?.clear()
         binding.playlistBottomSheet.searchInput.clearFocus()
+        binding.playlistBottomSheet.searchClearButton.isVisible = false
         hideSoftKeyboard()
         applyPlaylistSearchFilter("")
+    }
+
+    private fun updateSearchButtonTint(active: Boolean) {
+        val tintColor = ContextCompat.getColor(
+            activity,
+            if (active) R.color.search_brand else R.color.search_text_secondary,
+        )
+        binding.playlistBottomSheet.searchPlaylistButton.isSelected = active
+        binding.playlistBottomSheet.searchPlaylistButton.imageTintList = ColorStateList.valueOf(tintColor)
     }
 
     private fun applyPlaylistSearchFilter(keyword: String) {

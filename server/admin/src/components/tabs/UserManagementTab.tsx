@@ -17,6 +17,7 @@ import {
   EditOutlined,
   EyeOutlined,
   MessageOutlined,
+  SafetyOutlined,
   ReloadOutlined,
   SearchOutlined,
   UserOutlined,
@@ -43,6 +44,7 @@ type Props = {
   onRefresh: () => void;
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
+  onChangeRestriction: (user: AdminUserListItem) => void;
   onDelete: (user: AdminUserListItem) => void;
   onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
@@ -63,6 +65,7 @@ export default function UserManagementTab({
   onRefresh,
   onView,
   onEdit,
+  onChangeRestriction,
   onDelete,
   onMessage,
   onBatchVip,
@@ -106,6 +109,7 @@ export default function UserManagementTab({
       width: 248,
       render: (_, record) => {
         const avatarSrc = record.avatarUrl || record.avatar;
+        const displayName = record.nickname?.trim() || record.username || "未命名用户";
         return (
           <Space size={10} align="center" className="min-w-0">
             <Avatar
@@ -115,11 +119,14 @@ export default function UserManagementTab({
               className="shrink-0"
               style={{ border: "1px solid var(--pisa-page-line)" }}
             >
-              {!avatarSrc ? (record.username || "?").slice(0, 1).toUpperCase() : undefined}
+              {!avatarSrc ? displayName.slice(0, 1).toUpperCase() : undefined}
             </Avatar>
             <div className="min-w-0 flex-1">
-              <Text strong ellipsis className="block max-w-[172px]" title={record.username}>
-                {record.username || "未命名用户"}
+              <Text strong ellipsis className="block max-w-[172px]" title={displayName}>
+                {displayName}
+              </Text>
+              <Text type="secondary" ellipsis className="block max-w-[172px] text-xs" title={record.username}>
+                登录名：{record.username || "-"}
               </Text>
               <Tooltip title={record.id}>
                 <Text type="secondary" className="pisa-mono block truncate max-w-[172px]">
@@ -155,19 +162,43 @@ export default function UserManagementTab({
           record.vip ||
             (record.vipEnabled && record.vipExpiresAt && record.vipExpiresAt > Date.now()),
         );
-        if (!isVip) {
-          return <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>;
-        }
         return (
           <div className="min-w-0 space-y-0.5">
-            <Tag color="gold" style={{ marginInlineEnd: 0 }}>
-              VIP Lv{record.vipLevel ?? 1}
-            </Tag>
-            {record.vipExpiresAt ? (
-              <div className="pisa-mono pisa-text-tertiary">
-                至 {formatTimestamp(record.vipExpiresAt)}
-              </div>
+            {isVip ? (
+              <>
+                <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+                  VIP Lv{record.vipLevel ?? 1}
+                </Tag>
+                {record.vipExpiresAt ? (
+                  <div className="pisa-mono pisa-text-tertiary">
+                    至 {formatTimestamp(record.vipExpiresAt)}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>
+            )}
+            {record.isContributor ? (
+              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载`}>
+                <Tag color="cyan" style={{ marginInlineEnd: 0 }}>投稿人</Tag>
+              </Tooltip>
             ) : null}
+          </div>
+        );
+      },
+    },
+    {
+      title: "账号状态",
+      key: "accountStatus",
+      width: 155,
+      render: (_, record) => {
+        if (record.accountStatus !== "banned" || (record.banExpiresAt !== null && record.banExpiresAt <= Date.now())) {
+          return <Tag color="green">正常</Tag>;
+        }
+        return record.banExpiresAt === null ? <Tag color="red">永久封禁</Tag> : (
+          <div className="space-y-0.5">
+            <Tag color="orange">临时封禁</Tag>
+            <div className="pisa-mono pisa-text-tertiary">至 {formatTimestamp(record.banExpiresAt)}</div>
           </div>
         );
       },
@@ -227,7 +258,7 @@ export default function UserManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 144,
+      width: 173,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
@@ -250,7 +281,7 @@ export default function UserManagementTab({
                 onMessage({
                   kind: "user",
                   id: record.id,
-                  label: record.username || record.id,
+                  label: record.nickname?.trim() || record.username || record.id,
                 })
               }
             />
@@ -264,10 +295,14 @@ export default function UserManagementTab({
               onClick={() => onEdit(record)}
             />
           </Tooltip>
+          <Tooltip title="账号状态">
+            <Button type="link" size="small" aria-label="账号状态" icon={<SafetyOutlined />}
+              onClick={() => onChangeRestriction(record)} />
+          </Tooltip>
           <Tooltip title="删除用户">
             <Popconfirm
               title="确认删除该用户？"
-              description={`确定删除 "${record.username}" 吗？该账号的收藏与歌单数据将被级联删除。`}
+              description={`确定删除 "${record.nickname?.trim() || record.username}"（登录名：${record.username}）吗？该账号的收藏与歌单数据将被级联删除。`}
               onConfirm={() => onDelete(record)}
               okText="确定删除"
               cancelText="取消"
@@ -320,7 +355,7 @@ export default function UserManagementTab({
           <div className="pisa-toolbar">
             <div className="pisa-toolbar-filters">
               <Input
-                placeholder="搜索用户 ID、邮箱或用户名"
+                placeholder="搜索用户 ID、邮箱、登录名或昵称"
                 prefix={<SearchOutlined className="pisa-text-tertiary" />}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -361,7 +396,7 @@ export default function UserManagementTab({
             dataSource={users}
             loading={loading}
             size="middle"
-            scroll={{ x: 1520 }}
+            scroll={{ x: 1704 }}
             bordered
             rowSelection={{
               selectedRowKeys: selectedUsers.map((user) => user.id),

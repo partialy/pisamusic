@@ -8,10 +8,13 @@ import android.os.CancellationSignal
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import cn.partialy.pm.download.storage.DownloadReadAccess
+import cn.partialy.pm.lyric.LocalLyricFileAccess
+import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.utils.localdata.LocalMusicFolder
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.Locale
 
 internal object LocalMusicTreeAccess {
     fun picker(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
@@ -36,7 +39,12 @@ internal object LocalMusicTreeAccess {
 
 internal class LocalMusicTreeLimitException : IllegalStateException()
 
-data class LocalMusicScanProgress(val folder: String?, val found: Int)
+data class LocalMusicScanProgress(
+    val folder: String?,
+    val found: Int,
+    val matchedLyrics: Int = 0,
+    val filteredShort: Int = 0,
+)
 
 internal class LocalMusicTreeScanner(private val context: Context) {
     private val resolver get() = context.contentResolver
@@ -56,6 +64,8 @@ internal class LocalMusicTreeScanner(private val context: Context) {
         val candidates = mutableListOf<LocalSongScanCandidate>()
         var files = 0
         var found = 0
+        var matchedLyrics = 0
+        var filteredShort = 0
         while (pending.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val parent = pending.removeFirst()
@@ -67,6 +77,20 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                         if (size >= MAX_FILES + MAX_DIRECTORIES) throw LocalMusicTreeLimitException()
                         if (!cursor.isNull(0) && !cursor.isNull(1)) add(cursor.toDocument())
                     }
+                }
+            }
+            val lyricSiblings = mutableMapOf<String, MutableList<Pair<String, String>>>()
+            for (child in children) {
+                if (child.name.isBlank() || child.name.startsWith('.') ||
+                    child.mime == Document.MIME_TYPE_DIR ||
+                    child.flags and Document.FLAG_VIRTUAL_DOCUMENT != 0
+                ) continue
+                val ext = child.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (!LocalLyricFileAccess.isLyricExtension(ext)) continue
+                val base = child.name.substringBeforeLast('.', "").lowercase(Locale.ROOT)
+                if (base.isNotEmpty()) {
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, child.id).toString()
+                    lyricSiblings.getOrPut(base) { mutableListOf() }.add(ext to docUri)
                 }
             }
             for (child in children) {
@@ -91,6 +115,16 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                 val filtered = filterShort && audio.durationMs?.let { it < 60_000L } == true
                 val inode = DownloadReadAccess.physicalKey(context, reference)
                 if (inode != null && !physical.add(inode)) continue
+                val gradeName = if (filtered) "" else {
+                    LocalTrackMetadata.probeGrade(context, reference, child.mime).grade?.name.orEmpty()
+                }
+                val hasLyrics = if (filtered) -1 else {
+                    val base = child.name.substringBeforeLast('.', "").lowercase(Locale.ROOT)
+                    val foundLyric = audio.hasEmbeddedLyrics || lyricSiblings[base].orEmpty().any { (ext, lyricUri) ->
+                        LocalLyricFileAccess.hasValidLyricContent(context, lyricUri, ext)
+                    }
+                    if (foundLyric) 1 else 0
+                }
                 candidates.add(LocalSongScanCandidate(
                     scanKey = key, origin = LocalSongStore.ORIGIN_FOLDER, mediaStoreId = null,
                     contentUri = reference, filePath = "",
@@ -98,9 +132,15 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                     artist = audio.artist.orEmpty(), duration = audio.durationMs,
                     size = child.size, mimeType = child.mime, displayName = child.name,
                     isExisting = false, album = audio.album, folder = parent, physicalKey = inode,
-                    filteredOut = filtered,
+                    filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics,
                 ))
-                if (!filtered) onProgress(LocalMusicScanProgress(parent.path, ++found))
+                if (filtered) {
+                    filteredShort++
+                } else {
+                    found++
+                    if (hasLyrics == 1) matchedLyrics++
+                }
+                onProgress(LocalMusicScanProgress(parent.path, found, matchedLyrics, filteredShort))
             }
         }
         currentCoroutineContext().ensureActive()

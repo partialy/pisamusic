@@ -119,44 +119,79 @@
             app:rippleColor="#1A000000" />
     </LinearLayout>
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/playlistSearchBarLayout"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:paddingHorizontal="@dimen/pm_page_content_start"
-        android:paddingVertical="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/headerButtonsContainer">
 
-        <EditText
-            android:id="@+id/playlistSearchInput"
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_listen_together_create_card"
-            android:hint="@string/playlist_search_hint"
-            android:imeOptions="actionDone"
-            android:inputType="text"
-            android:maxLines="1"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_pm_search_inline"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="8dp"
-            android:singleLine="true" />
+            android:paddingEnd="6dp">
 
-        <TextView
-            android:id="@+id/playlistSearchCancelText"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/cancel"
-            android:textColor="@color/blue_selected" />
-    </LinearLayout>
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search_24"
+                app:tint="@color/search_text_secondary" />
+
+            <EditText
+                android:id="@+id/playlistSearchInput"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="@string/playlist_search_hint"
+                android:imeOptions="actionSearch"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingHorizontal="8dp"
+                android:singleLine="true"
+                android:textColor="@color/search_text_primary"
+                android:textColorHint="@color/search_text_tertiary"
+                android:textSize="13.5sp" />
+
+            <ImageButton
+                android:id="@+id/playlistSearchClearButton"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/loved_songs_search_clear_cd"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close_24dp"
+                android:visibility="gone"
+                app:tint="@color/search_text_secondary" />
+
+            <TextView
+                android:id="@+id/playlistSearchCancelText"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:text="@string/mine_refreshed_search_collapse"
+                android:textColor="@color/search_brand"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 
     <View
         android:id="@+id/headerBottomSpacer"

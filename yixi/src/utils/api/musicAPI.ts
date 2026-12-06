@@ -25,9 +25,9 @@ export async function searchMusic<T = any>(payload: MusicSearchPayload): Promise
   return invokeMusicApi("searchMusic", payload, () => window.electronAPI.searchMusic<T>(payload));
 }
 
-export async function searchSuggest<T = any>(keywords: string): Promise<T> {
-  const payload = { source: "wy" as const, keywords };
-  return invokeMusicApi("searchSuggest", payload, () => window.electronAPI.searchSuggest<T>(payload));
+export async function searchSuggest(keywords: string): Promise<string[]> {
+  const payload = { keywords };
+  return invokeMusicApi("searchSuggest", payload, () => window.electronAPI.searchSuggest(payload));
 }
 
 export async function searchPlaylists<T = any>(payload: PlaylistSearchPayload): Promise<T> {
@@ -55,6 +55,10 @@ export async function getTopPlaylists<T = any>(payload: {
 
 export async function getTopSongs<T = any>(payload: { source: "kg" } = { source: "kg" }): Promise<T> {
   return invokeMusicApi("getTopSongs", payload, () => window.electronAPI.getTopSongs<T>(payload));
+}
+
+export async function getKgHotSearch<T = any>(): Promise<T> {
+  return invokeMusicApi("getKgHotSearch", {}, () => window.electronAPI.getKgHotSearch() as Promise<T>);
 }
 
 export async function getWyPersonalizedPlaylists<T = any>(payload: { limit?: number } = {}): Promise<T> {

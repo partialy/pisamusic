@@ -43,6 +43,7 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
     query.set("userid", userid);
     query.set("x-key", process.env.MUSIC_PROXY_UPSTREAM_KEY || "partialy");
     query.set("res-dec", "1");
+    query.set("timestamp", String(now));
     // 与 PM 的 buildSyntheticCookie 相同，仅刷新请求使用合成 Cookie；持久化仍保留完整原始字段。
     cookie = kugouRefreshFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "")
       .map(item => item.name + "=" + item.value).join("; ");
@@ -97,7 +98,7 @@ export async function refreshMusicCredential(db: DbClient, id: string, targetFor
       if (!signing?.secret) throw new Error("音源签名未配置");
       const settings = await readCredentialSettings(db);
       const { target, cookie } = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings);
-      const reply = await requestProxyJson(target, signing, { cookie, ...options });
+      const reply = await requestProxyJson(target, signing, { cookie, bypassCache: true, ...options });
       next = refreshCookieFromReply(source, secret.cookie, reply);
     }
     if (options.signal?.aborted) return { success: false, reason: "刷新已取消" };

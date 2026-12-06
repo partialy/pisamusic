@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.model.AccountUsernamePolicy
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityAccountAssistBinding
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
@@ -188,6 +189,10 @@ class AccountAssistActivity : BaseActivity() {
         }
         if (username.isBlank()) {
             PmMessage.warning(this@AccountAssistActivity, R.string.account_assist_username_required)
+            return
+        }
+        AccountUsernamePolicy.validateLoginUsername(username)?.let { message ->
+            PmMessage.warning(this@AccountAssistActivity, message)
             return
         }
         if (password.isBlank()) {

@@ -5,7 +5,15 @@ import { getTaskDetail, getTaskRuns, type TaskRow, type TaskRun, type ProbeSessi
 
 const labels: Record<string, string> = { waiting: "等待中", running: "执行中", paused: "已暂停", completed: "已结束", failed: "异常结束", stopped: "已停止", success: "成功", failure: "失败", interrupted: "中断", unavailable: "链接不可用", probe_error: "连续探测异常", manual_stop: "手动停止" };
 const colors: Record<string, string> = { running: "processing", paused: "warning", completed: "success", failed: "error", stopped: "default", success: "success", failure: "error", interrupted: "warning" };
-export const taskTypeName = (v: string) => v === "COOKIE_REFRESH" ? "Cookie 刷新" : v === "LINK_HEALTH_CHECK" ? "链接健康检测" : "未知任务类型";
+export const taskTypeName = (v: string) => v === "COOKIE_REFRESH"
+  ? "Cookie 刷新"
+  : v === "LINK_HEALTH_CHECK"
+    ? "链接健康检测"
+    : v === "CREDENTIAL_VIP_CHECK"
+      ? "号池每日巡检与奖励结算"
+      : v === "CREDENTIAL_REWARD_SETTLEMENT"
+        ? "投稿下载次数结算（历史任务）"
+        : "未知任务类型";
 export const taskStatusTag = (v: string) => <Tag color={colors[v] || "default"}>{labels[v] || "未知状态"}</Tag>;
 export const formatTaskDate = (v: number | null) => v == null ? "—" : new Date(Number(v)).toLocaleString("zh-CN", { hour12: false });
 function countGaps(value: string) {

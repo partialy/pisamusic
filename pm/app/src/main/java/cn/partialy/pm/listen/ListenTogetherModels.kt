@@ -4,6 +4,7 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.miguPlaybackFields
+import cn.partialy.pm.network.qq.qqPlaybackFields
 
 data class ListenTogetherConfigResponse(
     val msg: String = "",
@@ -271,22 +272,31 @@ fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong 
         cover = coverUrl,
         url = "",
         duration = durationMs?.takeIf { it > 0L } ?: this.durationMs?.takeIf { it > 0L } ?: ((duration ?: 0).coerceAtLeast(0).toLong() * 1000L),
-        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { type == SongType.MIGU },
+        musicServiceExtra = when (type) {
+            SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
+            SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
+            else -> null
+        },
     )
 }
 
 fun ListenTogetherSong.toSongInfo(): SongInfo? {
     if (!supportsListenTogether()) return null
+    val resolvedType = listenTogetherSource(source) ?: return null
     return SongInfo(
         id = id.ifBlank { urlParam },
-        type = listenTogetherSource(source) ?: return null,
+        type = resolvedType,
         name = name,
         artist = singer,
         coverUrl = resolvedCoverUrl(),
         album = album,
         duration = (duration / 1000L).coerceAtLeast(0L).toInt(),
         durationMs = duration.takeIf { it > 0L },
-        musicServiceExtra = musicServiceExtra?.miguPlaybackFields()?.takeIf { source.equals("migu", ignoreCase = true) },
+        musicServiceExtra = when (resolvedType) {
+            SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
+            SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
+            else -> null
+        },
     )
 }
 

@@ -85,7 +85,7 @@ function providerTag(provider: FileRecordInfo["provider"]) {
 function usageColor(usageType: FileRecordInfo["usageType"]): string {
   if (usageType === "desktop-update" || usageType === "release-package") return "blue";
   if (usageType === "cloud-music") return "purple";
-  if (usageType === "faq-image" || usageType === "announcement-image") return "geekblue";
+  if (usageType === "faq-image" || usageType === "announcement-image" || usageType === "discover-image") return "geekblue";
   return "cyan";
 }
 
@@ -372,6 +372,7 @@ export default function FileManagementTab({
                   { label: "网盘音乐", value: "cloud-music" },
                   { label: "App分享图标", value: "app-share-icon" },
                   { label: "侧栏菜单图标", value: "sidebar-menu-icon" },
+                  { label: "发现页图片", value: "discover-image" },
                   { label: "歌单封面", value: "playlist-cover" },
                   { label: "公告图片", value: "announcement-image" },
                   { label: "反馈回复图片", value: "feedback-reply-image" },

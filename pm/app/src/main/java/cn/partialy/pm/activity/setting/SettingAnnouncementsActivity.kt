@@ -4,12 +4,12 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import androidx.lifecycle.lifecycleScope
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.announcement.AnnouncementDetailBottomSheet
 import cn.partialy.pm.model.AnnouncementItem
 import cn.partialy.pm.network.repository.SystemRepository
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,16 +36,29 @@ class SettingAnnouncementsActivity : BaseSettingWebActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding.webContentWebView.addJavascriptInterface(AnnouncementsBridge(), "AndroidAnnouncementHost")
+        loadPageData()
+    }
+
+    private fun loadPageData() {
         lifecycleScope.launch {
             val response = systemRepository.getAnnouncements().getOrElse {
-                showPageError(getString(R.string.page_announcement_load_failed))
+                if (it is CancellationException) throw it
+                showContentFailure(getString(R.string.page_announcement_load_failed), it, ::loadPageData)
                 return@launch
             }
             if (!response.success || response.code != 0) {
-                showPageError(response.msg.ifBlank { getString(R.string.page_announcement_load_failed) })
+                showContentFailure(
+                    response.msg.ifBlank { getString(R.string.page_announcement_load_failed) },
+                    onRetry = ::loadPageData,
+                )
                 return@launch
             }
             announcements = response.data
+            if (announcements.isEmpty()) {
+                showContentEmpty(R.string.announcement_empty)
+                return@launch
+            }
+            showWebContent()
             renderPageState()
         }
     }
@@ -73,18 +86,6 @@ class SettingAnnouncementsActivity : BaseSettingWebActivity() {
         }
         binding.webContentWebView.evaluateJavascript(
             "window.PM_ANNOUNCEMENTS && window.PM_ANNOUNCEMENTS.render($payload);",
-            null,
-        )
-    }
-
-    private fun showPageError(message: String) {
-        if (!pageReady) {
-            PmMessage.error(this, message)
-            return
-        }
-        val msg = JSONObject.quote(message)
-        binding.webContentWebView.evaluateJavascript(
-            "window.PM_ANNOUNCEMENTS && window.PM_ANNOUNCEMENTS.setError($msg);",
             null,
         )
     }

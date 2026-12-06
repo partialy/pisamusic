@@ -14,7 +14,7 @@ export type TrackingFilters = {
   limit: number;
 };
 const JOIN = ` FROM app_share_records r LEFT JOIN users u ON u.id=r.user_id LEFT JOIN device_info d ON r.device_kind='android' AND d.id=r.device_id LEFT JOIN desktop_device_info dd ON r.device_kind='desktop' AND dd.id=r.device_id`;
-const SELECT = `SELECT r.*,u.username AS live_user_name,COALESCE(d.device_name,dd.device_name) AS live_device_name,COALESCE((SELECT SUM(visit_uv) FROM app_share_daily_stats s WHERE s.share_record_key=r.id AND s.platform_bucket='all'),0) AS visit_uv`;
+const SELECT = `SELECT r.*,COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS live_user_name,COALESCE(d.device_name,dd.device_name) AS live_device_name,COALESCE((SELECT SUM(visit_uv) FROM app_share_daily_stats s WHERE s.share_record_key=r.id AND s.platform_bucket='all'),0) AS visit_uv`;
 type AdminRow = TrackingRow & {
   live_user_name: string | null;
   live_device_name: string | null;
@@ -58,10 +58,10 @@ function where(f: TrackingFilters) {
   }
   if (f.keyword) {
     clauses.push(
-      "(r.code LIKE ? ESCAPE '\\' OR r.user_id LIKE ? ESCAPE '\\' OR r.device_id LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR r.user_snapshot_json LIKE ? ESCAPE '\\' OR COALESCE(d.device_name,dd.device_name) LIKE ? ESCAPE '\\' OR r.device_snapshot_json LIKE ? ESCAPE '\\')",
+      "(r.code LIKE ? ESCAPE '\\' OR r.user_id LIKE ? ESCAPE '\\' OR r.device_id LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR COALESCE(u.display_name, '') LIKE ? ESCAPE '\\' OR r.user_snapshot_json LIKE ? ESCAPE '\\' OR COALESCE(d.device_name,dd.device_name) LIKE ? ESCAPE '\\' OR r.device_snapshot_json LIKE ? ESCAPE '\\')",
     );
     const q = `%${f.keyword.replace(/[\\%_]/g, "\\$&")}%`;
-    args.push(q, q, q, q, q, q, q);
+    args.push(q, q, q, q, q, q, q, q);
   }
   const column = {
     createdAt: "r.created_at",

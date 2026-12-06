@@ -77,6 +77,16 @@ class DownloadUrlResolver @Inject constructor(
     private fun musicServiceExtension(url: okhttp3.HttpUrl, choice: DownloadQualityChoice.MusicService): String {
         // B 站的 m4s 为可独立播放的 MPEG-4 音轨。
         if (choice.type == SongType.BILIBILI) return "m4a"
+        if (choice.type == SongType.QQ) {
+            return when (choice.quality) {
+                "master", "atmos", "atmos_51", "lossless" -> "flac"
+                "atmos_71", "ultra", "ogg_320", "ogg_192", "ogg_96" -> "ogg"
+                "dolby", "dts_x", "aac_192", "aac_96", "aac_48" -> "m4a"
+                "nac" -> "nac"
+                "high", "standard" -> "mp3"
+                else -> "mp3"
+            }
+        }
         val pathFormat = url.pathSegments.lastOrNull().orEmpty().substringAfterLast('.', "")
         for (hint in listOf(url.queryParameter("format"), pathFormat)) {
             val format = hint?.lowercase()
@@ -94,5 +104,5 @@ class DownloadUrlResolver @Inject constructor(
     }
 
     private fun safeAudioExtension(raw: String?): String? =
-        raw?.lowercase()?.removePrefix(".")?.takeIf { it in setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff") }
+        raw?.lowercase()?.removePrefix(".")?.takeIf { it in setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff", "nac") }
 }

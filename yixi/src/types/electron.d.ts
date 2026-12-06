@@ -282,6 +282,7 @@ type StartupServiceState = {
   localMode: boolean;
   reason: string;
   deviceId: string;
+  accountBanMessage?: string;
 };
 
 type UpdaterStatus =
@@ -444,12 +445,7 @@ type AccountAvatarUploadResult = {
   session: AccountSession;
 };
 
-type AccountProfileUpdatePayload = {
-  username?: string;
-  email?: string;
-  code?: string;
-  avatarKey?: string;
-};
+type AccountProfileUpdatePayload = import("./account").AccountProfileUpdatePayload;
 
 type AccountPasswordChangePayload = {
   currentPassword: string;
@@ -560,7 +556,6 @@ type MusicSearchParams = {
 };
 
 type MusicSuggestParams = {
-  source?: "wy";
   keywords: string;
 };
 
@@ -775,6 +770,7 @@ type SharePublicRecord = {
   sharer: {
     id: string;
     username: string;
+    nickname?: string;
     avatarUrl: string;
   };
   createdAt: number;
@@ -822,6 +818,12 @@ type ElectronIpcApi = {
   openUrl: (payload: OpenUrlParams) => Promise<boolean>;
   executeWindowAction: (uri:string) => Promise<boolean>;
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
+  getDiscoverLayout: () => Promise<import("./discoverNative").DiscoverNativeLayout>;
+  getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
+  submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;
+  getCheckinHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").CheckinHistoryPage>;
+  getSongDownloadQuota: () => Promise<import("./download").SongDownloadQuotaSnapshot>;
+  getKgHotSearch: () => Promise<any>;
   prepareWebHostPage: (url: string) => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   syncWebHostTheme: (theme: boolean | import("./sidebarMenu").WebHostThemeState) => Promise<boolean>;
   resolveWebHostH5Url: (routePath: string) => Promise<string>;
@@ -881,7 +883,7 @@ type ElectronIpcApi = {
   getBootstrapConfig: () => Promise<BootstrapConfig>;
   getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
-  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean }>;
+  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
   onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
@@ -924,7 +926,7 @@ type ElectronIpcApi = {
     callback: (invite: ExternalShareInvite) => void
   ) => () => void;
   searchMusic: <T = any>(payload: MusicSearchParams) => Promise<T>;
-  searchSuggest: <T = any>(payload: MusicSuggestParams) => Promise<T>;
+  searchSuggest: (payload: MusicSuggestParams) => Promise<string[]>;
   searchPlaylists: <T = any>(payload: PlaylistSearchParams) => Promise<T>;
   parseOnlinePlaylist: (payload: { source: import("../musicQuality/musicSourceRuntime").MusicServiceSource; link: string }) => Promise<{ playlist: import("./song").CommonPlaylist; songs: import("./song").Song[] }>;
   getKgPlaylistTags: <T = any>() => Promise<T>;
@@ -964,6 +966,9 @@ type ElectronIpcApi = {
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
+  contributeCookieAccount: (source: CookieSource) => Promise<{decision?:string;credentialId?:string;submissionId?:string;message:string}>;
+  listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number}}>;
+  withdrawCookieContribution: (id:string,userId:string) => Promise<{withdrawn:boolean}>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
   refreshCookieAccount: (payload: { source: CookieSource }) => Promise<CookieRefreshResult>;
   getCookieRefreshState: () => Promise<CookieAutoRefreshState>;
@@ -1159,6 +1164,7 @@ type ElectronIpcApi = {
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
   getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
+  getListeningTracks: (payload?: { offset?: number; limit?: number }) => Promise<import("./listening").ListeningTracksPage>;
   onListeningSummaryUpdated?: (
     callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
   ) => () => void;

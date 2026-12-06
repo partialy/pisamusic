@@ -39,7 +39,9 @@ const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
 const ScheduledTasksPage = lazy(() => import("./pages/ScheduledTasksPage"));
 const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
+const MusicCredentialPoolPage = lazy(() => import("./pages/MusicCredentialPoolPage"));
 const MusicLinkLogsPage = lazy(() => import("./pages/MusicLinkLogsPage"));
+const PlaybackSourceTracesPage = lazy(() => import("./pages/PlaybackSourceTracesPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
@@ -47,6 +49,7 @@ const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsMana
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
+const DiscoverConfigPage = lazy(() => import("./pages/DiscoverConfigPage"));
 const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
 const PlaybackDownloadPage = lazy(() => import("./pages/users/PlaybackDownloadPage"));
 const RedemptionCodesPage = lazy(() => import("./pages/RedemptionCodesPage"));
@@ -143,8 +146,10 @@ export default function App() {
               <Route path="/music-sources" element={<MusicSourcesPage />} />
               <Route path="/scheduled-tasks" element={<ScheduledTasksPage />} />
               <Route path="/music-credentials" element={<MusicCredentialsPage />} />
+              <Route path="/music-credential-pool" element={<MusicCredentialPoolPage />} />
               <Route path="/music-cache" element={<MusicCacheManagementPage />} />
               <Route path="/music-link-logs" element={<MusicLinkLogsPage />} />
+              <Route path="/playback-source-traces" element={<PlaybackSourceTracesPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
@@ -156,6 +161,8 @@ export default function App() {
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
               <Route path="/business-pages" element={<H5ConfigPage />} />
+              <Route path="/discover-config" element={<DiscoverConfigPage />} />
+              <Route path="/system/discover" element={<Navigate to="/discover-config" replace />} />
               <Route path="/redemption-codes" element={<RedemptionCodesPage />} />
               <Route path="/checkin" element={<CheckinManagementPage />} />
 

@@ -53,6 +53,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -113,7 +116,6 @@ class LocalLyricMatchBottomSheet private constructor(
     }
 
     private fun setupWindowAndBehavior() {
-        binding.root.setBackgroundResource(R.drawable.bg_lyric_settings_sheet)
         dialog.setContentView(binding.root)
         dialog.behavior.apply {
             state = BottomSheetBehavior.STATE_EXPANDED
@@ -359,17 +361,14 @@ class LocalLyricMatchBottomSheet private constructor(
         loadJob = sheetScope.launch {
             val resultState = fetchSourceCandidates(source, keyword)
             ensureActive()
-            if (resultState != null) {
+            if (resultState !is LyricMatchDeckState.Failed) {
                 cache[keyword to source] = resultState
-                binding.cardDeckView.render(resultState, isSaving)
-            } else {
-                // 网络错误/超时不写缓存，切换数据源回来可重新请求
-                binding.cardDeckView.render(LyricMatchDeckState.Empty, isSaving)
             }
+            binding.cardDeckView.render(resultState, isSaving)
         }
     }
 
-    private suspend fun fetchSourceCandidates(source: SearchSource, keyword: String): LyricMatchDeckState? {
+    private suspend fun fetchSourceCandidates(source: SearchSource, keyword: String): LyricMatchDeckState {
         return try {
             val page = withTimeout(15_000L) {
                 songSearch.page(source, keyword, 1, 3, preview = true)
@@ -411,10 +410,12 @@ class LocalLyricMatchBottomSheet private constructor(
             }
 
             if (cards.isEmpty()) LyricMatchDeckState.Empty else LyricMatchDeckState.Ready(cards)
+        } catch (_: TimeoutCancellationException) {
+            LyricMatchDeckState.Failed(PmStateKind.NETWORK)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            null
+        } catch (error: Exception) {
+            LyricMatchDeckState.Failed(pmPageFailureKind(activity, error))
         }
     }
 

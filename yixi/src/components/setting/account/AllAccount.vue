@@ -71,6 +71,9 @@
           </template>
           刷新
         </n-button>
+        <n-button v-if="item.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">
+          获取下载次数
+        </n-button>
         <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
           <template #icon>
             <n-icon :component="LogOutOutline" />
@@ -97,8 +100,10 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useRuntimeConfigStore } from "@/store";
+import { useCookieContribution } from "@/composables/useCookieContribution";
 import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
@@ -117,6 +122,10 @@ import {
 } from "@/utils/api/cookieMusicAPI";
 
 const runtimeConfig = useRuntimeConfigStore();
+const {
+  contributionLoading,
+  confirmContribution,
+} = useCookieContribution();
 const qqLoginEnabled = computed(() => runtimeConfig.can("qq", "accountLogin"));
 const qqStatus = ref({ hasCookie: false, userId: "" });
 const qqBusy = ref(false);
@@ -134,12 +143,12 @@ async function loginQq() {
     if (revision !== qqRevision) return;
     qqStatus.value = result;
     if (result.saved) window.$message.success("QQ 音乐凭据已安全保存，待校验");
-  } catch { window.$message.error("QQ 音乐网页登录失败，请重试"); }
+  } catch (error) { window.$message.error(getUserErrorMessage(error)); }
   finally { qqBusy.value = false; }
 }
 async function logoutQq() {
   try { qqStatus.value = await window.electronAPI.qqClearWebLogin(); window.$message.success("QQ 音乐登录凭据已清除"); }
-  catch { window.$message.error("清除登录凭据失败"); }
+  catch (error) { window.$message.error(getUserErrorMessage(error)); }
 }
 const stopQqIdentity = onLibraryIdentityChanged(() => { qqStatus.value = { hasCookie: false, userId: "" }; void loadQqStatus(); });
 onUnmounted(stopQqIdentity);
@@ -245,7 +254,7 @@ async function loadProfile(source: CookieSource, force = false) {
       window.$message.info(`${item.name}暂未登录`);
     }
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "账号信息刷新失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     item.loading = false;
   }
@@ -269,13 +278,13 @@ async function refreshAccount(source: CookieSource) {
     if (result.success) {
       window.$message.success(result.message || `${item.name} Cookie 刷新成功`);
     } else {
-      window.$message.warning(result.message || `${item.name} 登录已过期，请重新登录`);
+      window.$message.warning(getUserErrorMessage(result.message));
       if (item.validity === "expired" || !item.hasCookie) {
         openLogin(source);
       }
     }
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "账号 Cookie 刷新失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     item.loading = false;
   }
@@ -286,7 +295,7 @@ async function handleToggleAutoRefresh(enabled: boolean) {
     await setCookieAutoRefreshState(enabled);
     window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "设置保存失败");
+    window.$message.error(getUserErrorMessage(error));
   }
 }
 
@@ -307,7 +316,7 @@ async function handleRefreshAll() {
       window.$message.warning(`部分账号刷新失败（${failed}），请检查或重新登录`);
     }
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "批量刷新失败");
+    window.$message.error(getUserErrorMessage(error));
   }
 }
 

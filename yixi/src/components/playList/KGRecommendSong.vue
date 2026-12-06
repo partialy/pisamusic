@@ -1,7 +1,8 @@
 <template>
   <div
     class="kg-recommend-song"
-    @dblclick="handlePlay"
+    @click="playOnClick && handlePlay()"
+    @dblclick="!playOnClick && handlePlay()"
     @contextmenu="emit('contextmenu', $event, song)">
     <div class="image">
       <n-image preview-disabled :src="cover" lazy />
@@ -35,6 +36,7 @@ import { computed } from "vue";
 const props = defineProps<{
   song: Song;
   collected: boolean;
+  playOnClick?: boolean;
 }>();
 
 const emit = defineEmits<{

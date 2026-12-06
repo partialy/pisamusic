@@ -7,7 +7,7 @@
           <n-image class="detail-cover" :src="coverUrl" :fallback-src="defaultCover" :width="76" :height="76" object-fit="cover" />
           <div class="heading-main"><h3><SongTitle :name="detail.task.name || detail.task.songId" :song="detail.task" /></h3><p>{{ detail.file?.payload.singer || detail.task.singer || '未知歌手' }}</p>{{ statusLabel(detail.task.status) }}</div>
         </div>
-        <n-alert v-if="detail.file && !detail.stat.exists" type="warning" :bordered="false">文件不存在或不可读取：{{ detail.stat.error }}</n-alert>
+        <n-alert v-if="detail.file && !detail.stat.exists" type="warning" :bordered="false">{{ getUserErrorMessage(detail.stat.error) }}</n-alert>
         <dl class="detail-fields"><template v-for="field in fields" :key="field.label"><dt>{{ field.label }}</dt><dd><button class="copy-field" :title="'点击复制' + field.label" @click="copy(field.value)">{{ field.value }}</button></dd></template></dl>
         <p class="detail-note">点击有效字段可复制。修复仅补缺，保留已有有效内容；播放占用时无法修复。</p>
         <n-alert v-if="repairMessage" :type="repairFailed ? 'error' : 'info'" :bordered="false">{{ repairMessage }}</n-alert>
@@ -22,6 +22,7 @@
   </AppModal>
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NSpin } from "naive-ui";
@@ -53,7 +54,9 @@ const fields = computed(() => {
     ["文件大小", file ? formatBytes(value.stat.exists ? value.stat.size : file.size) : ""],
     ["完整路径", file?.filePath], ["下载目录", value.task.directory], ["创建时间", formatDate(value.task.createdAt)],
     ["完成时间", file ? formatDate(file.completedAt) : ""], ["更新时间", formatDate(value.task.updatedAt)],
-    ["元数据状态", metadataLabel(file?.metadataStatus)], ["元数据说明", file?.message], ["错误", value.task.error], ["恢复提示", value.task.pauseReason],
+    ["元数据状态", metadataLabel(file?.metadataStatus)],
+    ["元数据说明", file?.message && getUserErrorMessage(file.message)],
+    ["错误", value.task.error && getUserErrorMessage(value.task.error)], ["恢复提示", value.task.pauseReason],
     ["歌词文件", file?.lyricPaths.join("\n")], ["标签侧车", file?.metadataJsonPath],
   ];
   return fields.filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1].trim()).map(([label, value]) => ({ label, value }));
@@ -63,19 +66,27 @@ async function load() {
   if (!props.target || !props.show || repairing.value) return;
   const current = ++generation, target = { ...props.target }; loading.value = true; error.value = "";
   try { const result = await getDownloadFileDetail(target); if (current === generation) detail.value = result; }
-  catch (cause) { if (current === generation) error.value = cause instanceof Error ? cause.message : "读取详情失败"; }
+  catch (cause) { if (current === generation) error.value = getUserErrorMessage(cause); }
   finally { if (current === generation) loading.value = false; }
 }
 async function locate() {
   if (!detail.value || !props.target) return;
   try { if (detail.value.file) await revealDownloadFile({ ...props.target }); else await openDownloadDirectory({ ...props.target }); }
-  catch (cause) { window.$message.error(cause instanceof Error ? cause.message : "打开失败"); }
+  catch (cause) { window.$message.error(getUserErrorMessage(cause)); }
 }
 async function repair() {
   const fileId = detail.value?.file?.fileId; if (!fileId || repairing.value) return;
   const current = generation; repairing.value = true; repairMessage.value = "";
-  try { const result = await repairDownloadFile({ fileId }); if (current !== generation) return; detail.value = result; repairFailed.value = result.file?.metadataStatus === "failed"; repairMessage.value = result.file?.message || (repairFailed.value ? "修复未完成，请查看错误后重试" : "信息补缺已完成"); emit("changed"); }
-  catch (cause) { if (current === generation) { repairFailed.value = true; repairMessage.value = cause instanceof Error ? cause.message : "修复失败，原文件保留"; } }
+  try {
+    const result = await repairDownloadFile({ fileId });
+    if (current !== generation) return;
+    detail.value = result;
+    repairFailed.value = result.file?.metadataStatus === "failed";
+    const message = result.file?.message;
+    repairMessage.value = repairFailed.value ? getUserErrorMessage(message) : message || "信息补缺已完成";
+    emit("changed");
+  }
+  catch (cause) { if (current === generation) { repairFailed.value = true; repairMessage.value = getUserErrorMessage(cause); } }
   finally { repairing.value = false; }
 }
 async function copy(value: string) { try { await navigator.clipboard.writeText(value); window.$message.success("已复制"); } catch { window.$message.error("复制失败"); } }

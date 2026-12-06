@@ -4,34 +4,40 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_lyric_settings_sheet"
-    android:paddingTop="16dp">
+    android:background="@drawable/bg_bottom_sheet"
+    android:paddingTop="0dp">
 
     <LinearLayout
         android:id="@+id/backgroundSettingsHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingBottom="12dp">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1"
-            android:text="@string/dynamic_background_settings_title"
-            android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
-            android:textColor="?attr/colorOnSurface"
-            android:textStyle="bold" />
-        <ImageButton
-            android:id="@+id/restoreDefaults"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/dynamic_background_restore"
-            android:padding="8dp"
-            android:src="@drawable/ic_refresh_24"
-            app:tint="?attr/colorOnSurfaceVariant" />
+        <include layout="@layout/include_pm_bottom_sheet_handle" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:text="@string/dynamic_background_settings_title"
+                android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
+            <ImageButton
+                android:id="@+id/restoreDefaults"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/dynamic_background_restore"
+                android:padding="8dp"
+                android:src="@drawable/ic_refresh_24"
+                app:tint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
     </LinearLayout>
 
     <FrameLayout
@@ -341,31 +347,21 @@
         android:paddingHorizontal="16dp"
         android:paddingTop="8dp"
         android:paddingBottom="16dp">
-        <com.google.android.material.button.MaterialButton
+        <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/cancelButton"
-            style="@style/Widget.Material3.Button"
+            style="@style/Widget.Pm.SheetButton.Secondary"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="50dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:text="@string/cancel"
-            android:textAllCaps="false"
-            android:textColor="@color/action_secondary_text"
-            app:backgroundTint="@color/action_secondary_background"
-            app:cornerRadius="25dp" />
-        <com.google.android.material.button.MaterialButton
+            android:layout_marginEnd="5dp"
+            android:text="@string/cancel" />
+        <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/saveButton"
-            style="@style/Widget.Material3.Button"
+            style="@style/Widget.Pm.SheetButton.Primary"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="50dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:text="@string/dynamic_background_save"
-            android:textAllCaps="false"
-            android:textColor="@color/action_primary_text"
-            app:backgroundTint="?attr/colorPrimary"
-            app:cornerRadius="25dp" />
+            android:layout_marginStart="5dp"
+            android:text="@string/dynamic_background_save" />
     </LinearLayout>
 </LinearLayout>

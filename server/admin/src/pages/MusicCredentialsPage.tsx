@@ -22,6 +22,7 @@ import {
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
+  ExperimentOutlined,
   EyeOutlined,
   HistoryOutlined,
   KeyOutlined,
@@ -32,6 +33,7 @@ import {
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
+import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
   createCredential,
@@ -42,6 +44,7 @@ import {
   getRefreshHistory,
   getRefreshResponse,
   getRefreshStatus,
+  recheckPoolCredential,
   refreshCredential,
   replaceCredentialCookie,
   saveCredentialSettings,
@@ -53,6 +56,7 @@ import {
   type RefreshRun,
   type RefreshTicket,
 } from "../api/musicCredentials";
+import { buildCredentialContributionColumns } from "../components/musicCredentials/credentialContributionColumns";
 
 type Editor = { kind: "create" } | { kind: "edit" | "cookie"; row: CredentialRow };
 type Fields = { name?: string; priority?: number; cookie?: string };
@@ -107,6 +111,8 @@ export default function MusicCredentialsPage() {
   const savedState = getTabState<MusicCredentialsTabState>("musicCredentials");
 
   const [source, setSource] = useState<CredentialSource>(() => savedState?.source ?? "kg");
+  const [origin, setOrigin] = useState<"all" | "contributed" | "admin">("all");
+  const [recheckingId, setRecheckingId] = useState<string>();
   const [page, setPage] = useState(() => savedState?.page ?? 1);
   const [pageSize, setPageSize] = useState(() => savedState?.pageSize ?? 20);
   const [total, setTotal] = useState(0);
@@ -137,6 +143,7 @@ export default function MusicCredentialsPage() {
   const [viewError, setViewError] = useState("");
   const [togglingId, setTogglingId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
+  const [diagnostic, setDiagnostic] = useState<CredentialRow>();
 
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
@@ -159,7 +166,7 @@ export default function MusicCredentialsPage() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal)
+    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin)
       .then((data) => {
         if (!controller.signal.aborted) {
           setRows(data.list);
@@ -174,7 +181,7 @@ export default function MusicCredentialsPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [source, page, pageSize, reload]);
+  }, [source, origin, page, pageSize, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -425,6 +432,20 @@ export default function MusicCredentialsPage() {
     }
   }
 
+  async function handleRecheckContribution(row: CredentialRow) {
+    if (recheckingId) return;
+    setRecheckingId(row.id);
+    try {
+      const res = await recheckPoolCredential(row.id, true);
+      msg.success(`校验完成：${res.status}${res.reason ? `（${res.reason}）` : ""}`);
+      setReload((v) => v + 1);
+    } catch (err) {
+      msg.error(err instanceof Error ? err.message : "重新校验失败");
+    } finally {
+      setRecheckingId(undefined);
+    }
+  }
+
   async function saveSettings() {
     if (!settings || saving) return;
     setSaving(true);
@@ -576,13 +597,27 @@ export default function MusicCredentialsPage() {
                   setRows([]);
                 }}
               />
+              <Segmented<"all" | "contributed" | "admin">
+                aria-label="筛选凭据来源"
+                options={[
+                  { label: "全部", value: "all" },
+                  { label: "用户投稿", value: "contributed" },
+                  { label: "管理员", value: "admin" },
+                ]}
+                value={origin}
+                onChange={(nextOrigin) => {
+                  setOrigin(nextOrigin);
+                  setPage(1);
+                  setRows([]);
+                }}
+              />
             </div>
           </div>
 
           <Alert
             type="info"
             showIcon
-            message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿默认不启用，需手动开启。"
+            message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿凭据按号池策略自动或人工审核生效。"
           />
 
           <Table<CredentialRow>
@@ -611,6 +646,7 @@ export default function MusicCredentialsPage() {
                   <span className="font-medium pisa-text-primary">{name}</span>
                 ),
               },
+              ...buildCredentialContributionColumns(),
               {
                 title: "启用",
                 width: 76,
@@ -688,7 +724,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 196,
+                width: 224,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -702,6 +738,24 @@ export default function MusicCredentialsPage() {
                         onClick={() => open({ kind: "edit", row: r })}
                       />
                     </Tooltip>
+                    {refreshableSources.has(r.source) && (
+                      <Tooltip title="检测">
+                        <Button type="link" size="small" aria-label="检测" icon={<ExperimentOutlined />} onClick={() => setDiagnostic(r)} />
+                      </Tooltip>
+                    )}
+                    {r.submitted_by_user_id ? (
+                      <Tooltip title="投稿会员重检">
+                        <Button
+                          type="link"
+                          size="small"
+                          aria-label="投稿会员重检"
+                          loading={recheckingId === r.id}
+                          onClick={() => void handleRecheckContribution(r)}
+                        >
+                          重检
+                        </Button>
+                      </Tooltip>
+                    ) : null}
                     <Tooltip
                       title={
                         refreshableSources.has(r.source)
@@ -779,6 +833,8 @@ export default function MusicCredentialsPage() {
           />
         </div>
       </section>
+
+      {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal
         open={!!history}

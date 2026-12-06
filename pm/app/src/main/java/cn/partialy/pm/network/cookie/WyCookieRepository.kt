@@ -99,6 +99,24 @@ class WyCookieRepository @Inject constructor(
         )
     }
 
+    internal suspend fun getMusicVip(session: MusicSessionSnapshot, uid: Long): Boolean = withContext(Dispatchers.IO) {
+        requireValidWyCookie(session)
+        val response = http.getBlocking(
+            target = configManager.wyApiTarget("vip/info/v2"),
+            params = ThirdPartyCookiePolicy.withTimestamp(mapOf("uid" to uid.toString())),
+            session = session,
+            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
+        )
+        check(response.isSuccessful) { "网易会员查询失败" }
+        val json = org.json.JSONObject(response.body)
+        val data = json.optJSONObject("data") ?: error("网易会员资料为空")
+        check(json.optInt("code", -1) == 200) { "网易会员响应无效" }
+        val now = data.optLong("now").takeIf { it > 0 } ?: System.currentTimeMillis()
+        listOf("associator", "musicPackage", "redplus").any {
+            (data.optJSONObject(it)?.optLong("expireTime") ?: 0L) > now
+        }
+    }
+
     /** 只接收响应正文中的 MUSIC_U，忽略响应头及 Cookie 属性。 */
     internal suspend fun refreshCookie(session: MusicSessionSnapshot): String = withContext(Dispatchers.IO) {
         requireValidWyCookie(session)

@@ -584,6 +584,8 @@ export function getMaskedHostUserProfile() {
     isLoggedIn: loggedIn,
     userId: loggedIn ? user.id : "",
     username: loggedIn ? user.username : "",
+    nickname: loggedIn ? (user.nickname?.trim() || user.username) : "",
+    displayName: loggedIn ? (user.nickname?.trim() || user.username) : "",
     maskedEmail: loggedIn ? maskEmail(user.email) : "",
     maskedPhone: loggedIn ? maskPhone(phone) : "",
     avatarUrl: loggedIn ? (user.avatarUrl || user.avatar || "") : "",

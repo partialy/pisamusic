@@ -4,11 +4,26 @@
 
 | Method | 路径（/api/admin/music-credentials） | 参数 |
 |---|---|---|
-| GET | / | source=kg/wy/qq/migu/fivesing/qianqian，offset，limit |
+| GET | / | source=kg/wy/qq/migu/fivesing/qianqian，offset，limit，origin=all/contributed/admin（可选） |
+| GET | /pool-settings | 读取号池自动审核、复检、奖励与预查限流策略 |
+| PUT | /pool-settings | 更新号池策略（奖励比例变更从下一北京时间自然日起生效） |
+| GET | /submissions | 分页查询用户投稿审核记录（userId、source、status） |
+| POST | /submissions/:id/review | 人工审核待审投稿（decision: approved/rejected, reason） |
+| GET | /validation-logs | 分页查询校验日志（userId、source、status、trigger） |
+| GET | /validation-logs/:id | 查询单条校验日志详情与脱敏快照 |
+| GET | /reward-logs | 分页查询奖励发放记录（userId、source、status、day） |
+| POST | /reward-logs/:id/:day/retry | 重试发放失败的奖励记录 |
+| GET | /contributors | 分页查询投稿人汇总列表（userId） |
+| GET | /pool-tasks | 查询投稿复检与每日结算系统任务及近期执行记录 |
+| POST | /pool-tasks/:kind/run | 手动触发系统任务（kind: check / settlement） |
+| POST | /:id/validate | 管理员触发指定投稿账号重新校验（可传 `{ "resume": true }`） |
 | POST | / | source、name、cookie、priority（可选）；旧 JSON 导入用 legacy:{cookies:[{name,value}]} 代替 cookie |
 | PATCH | /:id | revision、name、enabled、priority |
 | PUT | /:id/cookie | revision、cookie |
 | DELETE | /:id | 无，删除账号并清理关联定时任务与日志 |
+| GET | /:id/diagnostic | 返回 `data.lastResult`，当前凭据版本未测试时为 `null` |
+| POST | /:id/diagnostic | `{ "mode": "login" }` 检测登录，`{ "mode": "profile" }` 检测登录并读取用户信息 |
+| GET | /:id/diagnostic/response | `checkedAt` 为当前检测结果的时间戳，返回 `data.steps` 原始响应步骤 |
 | POST | /:id/refresh | 无，仅 kg/wy/qq 支持，返回 success/reason/taskId/taskRevision/runId（可选） |
 | GET | /:id/refresh-status | taskId、taskRevision、runId（可选） |
 | GET | /:id/refresh-history | offset、limit |
@@ -21,6 +36,16 @@
 设置默认各音源调度模式均为 `round-robin`，wyOs=android，wyAppver=9.6.22；模式支持 `priority`。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 
 已接入 KG/WY/QQ 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），Admin 自动查询本次任务执行结果；也可在账号刷新历史中查看手动及定时刷新记录。
+
+### 账号检测
+
+KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读取该行现有凭据，通过签名网关查询本人。QQ 使用 music-service 的 `/qq/login/check_expired`、`/qq/user/get_vip_info` 和本人主页，主页资料不足时尝试读取本人歌单的创建者资料。KG 会员状态使用 `kg-service/user/vip/detail`，昵称和头像优先使用 `music-service/kg/user/info`，必要时兼容已提供 `/user/info` 的旧端点。WY 使用 `user/account` 与 `vip/info/v2`。检测不刷新 Cookie，不修改账号池启用状态、健康状态或取链统计。
+
+测试摘要返回 `mode`、`status`、`message`、`checkedAt`，以及可用时的 `httpStatus` 和 `profile`。`status` 支持 `valid`、`expired`、`invalid`、`partial`、`unavailable`。`profile` 只含 `accountId`、`nickname`、`avatarUrl`、`isVip`，无法确认的昵称、头像、会员状态为 `null`。源站异常及旧版 QQ 过期接口的歧义响应归为 `unavailable`。
+
+原始响应接口按检测时间关联最近记录。每步包含请求路径（无查询参数）、HTTP 状态、响应头和正文，连接失败时保留失败步骤。每步原始正文保存最多 64 KiB，超过时显示截断标记。原始响应复用凭据密钥加密，按账号、凭据版本和检测时间绑定，不进入摘要或普通日志。旧检测记录无原始响应时返回空数组，检测时间不匹配返回 `409`。
+
+每账号保留最近一份检测结果。记录绑定凭据版本，编辑或换 Cookie 后需重新检测。测试中账号版本改变或被删除返回 `409`，旧结果不会写回。结果随账号删除清除，无需升级 Schema。
 
 ### 上游刷新协议（对齐 PM 三方账号管理）
 
@@ -40,7 +65,12 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 
 凭据新增或替换时，缺少 MUSIC_CREDENTIALS_KEY 或格式错误返回 503 并明确提示对应配置；数据库 Schema 未就绪也返回 503。密钥应为 64 位十六进制字符，首次部署生成一次，重启服务生效。已有密文时不可直接更换密钥，否则无法解密。服务端异常日志仅记录安全错误标识，不记录 SQL、Cookie 或密钥。
 
-### 刷新历史与敏感内容查看
+## 号池自动审核、复检与贡献奖励（Schema v31）
+
+- 支持 KG / WY / QQ 自动校验会员身份及到期时间，其他音源保持人工审核；命中已过期或非 VIP 立即拒绝或停用，异常状态按策略重试。
+- 审核通过后授予用户独立投稿人身份（`PublicUser.isContributor`），不修改付费 VIP 等级与到期时间；任一投稿账号有效即保留身份，全部撤回或失效后自动撤销。
+- 仅统计业务真实回源成功且非试听/片段的调用，通过 `music_credential_usage_events` 去重并按北京时间每日结算永久额外下载次数（`sourceType: "credential_contribution"`）。
+- 复检失效或连续异常暂停时发送确定性 ID 系统私信通知，区分「仍有其他有效投稿账号」与「全部失效」。
 
 刷新状态按 taskRevision 或 runId 关联本次执行，返回 waiting/running/success/failure/interrupted。历史按账号分页，包括开始和结束时间、结果、原因以及是否有原始响应。历史沿用任务执行记录，保留 30 天，无需升级 Schema。旧记录仍可查看结果，但不能补录未保存的原始响应。
 

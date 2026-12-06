@@ -23,6 +23,8 @@ object WebHostAccountQuotaBridge {
             put("isLoggedIn", loggedIn)
             put("userId", if (loggedIn) user.id else "")
             put("username", if (loggedIn) user.username else "")
+            put("nickname", if (loggedIn) user.nickname else "")
+            put("displayName", if (loggedIn) user.displayName else "")
             put("maskedEmail", if (loggedIn) maskEmail(user.email) else "")
             put("maskedPhone", if (loggedIn) maskPhone(user.phone) else "")
             put("avatarUrl", if (loggedIn) user.avatarUrl.ifBlank { user.avatar } else "")

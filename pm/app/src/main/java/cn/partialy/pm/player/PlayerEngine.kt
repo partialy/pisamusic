@@ -32,11 +32,17 @@ import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.player.cache.MUSIC_SERVICE_CACHE_SEPARATOR
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.player.source.ActivePlaybackSourceState
+import cn.partialy.pm.player.source.NoAvailableSourceException
+import cn.partialy.pm.player.source.PlaybackSourceErrorClassifier
+import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.player.diagnostic.Media3ReasonNames
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticEvent
@@ -91,6 +97,7 @@ class PlayerEngine(
     private val onSongEnded: () -> Boolean,
     private val isSongFavorite: (SongInfo) -> Boolean,
     private val toggleSongFavorite: (SongInfo) -> Boolean,
+    private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
 ) {
     var exoPlayer: ExoPlayer? = null
         private set
@@ -142,6 +149,10 @@ class PlayerEngine(
     private var commentVoiceBlocked = false
     private var qualitySwitchPending = false
     private var lastQualityRebind: Pair<String, Long>? = null
+    private var fallbackAttemptSongKey: String? = null
+    private val failedFallbackCandidates = LinkedHashSet<String>()
+    private var fallbackContinuationCount = 0
+    private var currentSourceStateGeneration = 0L
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
 
@@ -446,6 +457,11 @@ class PlayerEngine(
             val previousIndex = playlistManager.currentIndex.value
             syncPlaybackCacheAt(previousIndex)
             val newIndex = player.currentMediaItemIndex
+            val newSong = playlistManager.playList.value.getOrNull(newIndex)
+            val newSongKey = newSong?.let(factory::keyOf)
+            if (newSongKey != fallbackAttemptSongKey) {
+                resetSourceFallbackAttempt(newSongKey)
+            }
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
             if (songEndedNaturally && onSongEnded()) {
@@ -606,6 +622,10 @@ class PlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             cancelCommentVoice()
             super.onPlayerError(error)
+            NoAvailableSourceException.find(error)?.let { noSource ->
+                handleNoAvailableSource(noSource)
+                return
+            }
             if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
                 exoPlayer?.pause()
                 return
@@ -613,11 +633,12 @@ class PlayerEngine(
             if (recoverEffectiveQuality(error)) return
             val player = exoPlayer
             val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
-            if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) &&
+            if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) && !song.isPersonalCloud &&
                 player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it) } == true) {
                 ensurePlayableAtIndex(player.currentMediaItemIndex, player.playWhenReady)
                 return
             }
+            if (recoverWithSourceFallbackContinuation(error)) return
             val summary = buildPlaybackErrorSummary(error)
             recordPlaybackFailure(error, summary)
             logPlaybackFailure(summary)
@@ -642,6 +663,7 @@ class PlayerEngine(
             }
             if (playbackState == Player.STATE_READY) {
                 _isPlaying.value = exoPlayer?.isPlaying == true
+                publishActiveSourceStateIfReady()
             }
             val endedAfterRecentSeek = SystemClock.elapsedRealtime() - lastSeekDiscontinuityAtMs <
                 MANUAL_END_SEEK_GUARD_MS
@@ -696,7 +718,7 @@ class PlayerEngine(
     private fun recordPlaybackFailure(error: PlaybackException, summary: PlaybackErrorSummary?) {
         val player = exoPlayer ?: return
         val song = playlistManager.playList.value.getOrNull(player.currentMediaItemIndex) ?: return
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
         val currentMediaItem = player.currentMediaItem
         val resolvedUrl = currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
         val quality = currentMediaItem
@@ -1433,7 +1455,7 @@ class PlayerEngine(
         val player = exoPlayer ?: return false
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
-        if (!song.playable || song.type == SongType.LOCAL || index !in 0 until player.mediaItemCount) return false
+        if (!song.playable || song.type == SongType.LOCAL || song.isPersonalCloud || index !in 0 until player.mediaItemCount) return false
 
         val refreshToken = mediaRefreshGate.next()
         val requestedPauseRevision = hardPauseRevision
@@ -1447,6 +1469,19 @@ class PlayerEngine(
 
         return try {
             val currentMediaItem = player.currentMediaItem
+            val switchedInfo = currentMediaItem?.let(playbackMediaCache::switchedMediaInfoOf)
+            if (switchedInfo?.isSwitched == true) {
+                val access = cn.partialy.pm.model.MusicQualityAccessState(
+                    cn.partialy.pm.network.auth.AccountSessionStore.read(context).loggedIn,
+                    cn.partialy.pm.network.auth.AccountSessionStore.read(context).vipActive,
+                )
+                if (!cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackSelectionAllowed(song.type, choice, access)) {
+                    return false
+                }
+                SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
+                persistState(force = true)
+                return true
+            }
             val currentCacheQualityKey = currentMediaItem?.let { playbackMediaCache.qualityKeyOf(song, it) }
             val targetCacheQualityKey = factory.effectiveCacheKeyForSelection(song, choice)
             if (currentCacheQualityKey != null && targetCacheQualityKey != null && currentCacheQualityKey == targetCacheQualityKey) {
@@ -1565,6 +1600,9 @@ class PlayerEngine(
             val expectedSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
             if (!expectedSong.playable || index !in 0 until expectedPlayer.mediaItemCount) return@launch
             val expectedKey = factory.keyOf(expectedSong)
+            if (expectedKey != fallbackAttemptSongKey) {
+                resetSourceFallbackAttempt(expectedKey)
+            }
             val startPositionMs = if (expectedPlayer.currentMediaItemIndex == index) {
                 expectedPlayer.currentPosition.coerceAtLeast(0L)
             } else {
@@ -1572,7 +1610,7 @@ class PlayerEngine(
             }
 
             try {
-                if (!factory.isSourceEnabled(expectedSong)) {
+                if (!factory.isPlayableWithFallback(expectedSong)) {
                     if (expectedPlayer.currentMediaItemIndex == index) expectedPlayer.pause()
                     if (autoPlay) handlePlaybackRequestFailure()
                     return@launch
@@ -1618,6 +1656,7 @@ class PlayerEngine(
                     performPreparedSeek(activePlayer, index, startPositionMs)
                 }
                 activePlayer.prepare()
+                publishActiveSourceStateIfReady()
                 if (!mediaRefreshGate.isLatest(token)) {
                     recordAsyncDropForSong(
                         song = expectedSong,
@@ -1650,6 +1689,10 @@ class PlayerEngine(
                 throw error
             } catch (error: Throwable) {
                 if (!mediaRefreshGate.isLatest(token)) return@launch
+                NoAvailableSourceException.find(error)?.let { noSource ->
+                    handleNoAvailableSource(noSource)
+                    return@launch
+                }
                 if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
                     exoPlayer?.pause()
                     return@launch
@@ -1675,7 +1718,7 @@ class PlayerEngine(
     private fun needsDeferredRefreshAt(player: ExoPlayer, index: Int): Boolean {
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
         if (index !in 0 until player.mediaItemCount) return false
-        return song.type == SongType.CLOUD || !factory.isSourceEnabled(song) ||
+        return song.type == SongType.CLOUD || song.isPersonalCloud || !factory.isPlayableWithFallback(song) ||
             !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index))
     }
 
@@ -1976,16 +2019,168 @@ class PlayerEngine(
 
     private fun syncPlaybackCacheAt(index: Int) {
         val song = playlistManager.playList.value.getOrNull(index) ?: return
-        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD) return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
         val player = exoPlayer ?: return
         if (index !in 0 until player.mediaItemCount) return
-        val qualityKey = playbackMediaCache.qualityKeyOf(song, player.getMediaItemAt(index)) ?: return
+        val mediaItem = player.getMediaItemAt(index)
+        val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
+        if (switched?.isSwitched == true && switched.actualSong != null) {
+            cacheSyncScope.launch {
+                runCatching { playbackMediaCache.syncEntry(switched.actualSong, switched.qualityKey) }
+                    .onFailure { error ->
+                        Log.w(TAG, "Failed to synchronize switched playback cache catalog", error)
+                    }
+            }
+            return
+        }
+        val qualityKey = playbackMediaCache.qualityKeyOf(song, mediaItem) ?: return
         cacheSyncScope.launch {
             runCatching { playbackMediaCache.syncEntry(song, qualityKey) }
                 .onFailure { error ->
                     Log.w(TAG, "Failed to synchronize playback cache catalog", error)
                 }
         }
+    }
+
+    private fun resetSourceFallbackAttempt(songKey: String?) {
+        fallbackAttemptSongKey = songKey
+        failedFallbackCandidates.clear()
+        fallbackContinuationCount = 0
+        currentSourceStateGeneration = playbackSourceStateStore.clearForSongChange()
+    }
+
+    private fun publishActiveSourceStateIfReady() {
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return
+        if (index !in 0 until player.mediaItemCount) return
+        val item = player.getMediaItemAt(index)
+        if (factory.isPlaceholderMediaItem(item)) return
+        val mediaId = factory.keyOf(song)
+        val switched = playbackMediaCache.switchedMediaInfoOf(item)
+        if (switched != null) {
+            playbackSourceStateStore.commit(
+                ActivePlaybackSourceState(
+                    mediaId = mediaId,
+                    generation = currentSourceStateGeneration,
+                    originalSource = song.type,
+                    actualSource = switched.actualSource,
+                    actualQualityKey = switched.qualityKey,
+                    isSwitched = switched.isSwitched,
+                    policyRevision = switched.policyRevision,
+                    fromCache = switched.fromCache,
+                ),
+            )
+        } else {
+            playbackSourceStateStore.commit(
+                ActivePlaybackSourceState(
+                    mediaId = mediaId,
+                    generation = currentSourceStateGeneration,
+                    originalSource = song.type,
+                    actualSource = song.type,
+                    actualQualityKey = "",
+                    isSwitched = false,
+                ),
+            )
+        }
+    }
+
+    fun handleNoAvailableSource(error: NoAvailableSourceException) {
+        playbackSourceStateStore.clear()
+        exoPlayer?.pause()
+        persistState(force = true)
+        recordDiagnostic(
+            eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
+            action = "exhausted",
+            reason = "no_available_source",
+            controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
+            details = mapOf("attempt_count" to error.attempts.size.toString()),
+        )
+        val message = error.message?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.playback_no_available_source)
+        onPlaybackEvent(PlaybackUiEvent.NoAvailableSource(message))
+    }
+
+    private fun recoverWithSourceFallbackContinuation(error: PlaybackException): Boolean {
+        if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) return false
+        val player = exoPlayer ?: return false
+        if (!player.playWhenReady) return false
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return false
+        if (!factory.shouldUseSourceFallback(song)) return false
+        val songKey = factory.keyOf(song)
+        if (songKey != fallbackAttemptSongKey) {
+            resetSourceFallbackAttempt(songKey)
+        }
+        if (fallbackContinuationCount >= MAX_FALLBACK_CONTINUATION) return false
+
+        val currentItem = player.currentMediaItem
+        val currentSwitched = currentItem?.let(playbackMediaCache::switchedMediaInfoOf)
+        val failedKey = if (currentSwitched?.isSwitched == true) {
+            "${currentSwitched.actualSource.toCanonicalSource()}_${currentSwitched.actualSongId}"
+        } else {
+            "${song.type.toCanonicalSource()}_${song.id}"
+        }
+        if (!failedFallbackCandidates.add(failedKey) && fallbackContinuationCount > 0) return false
+        fallbackContinuationCount += 1
+
+        val token = mediaRefreshGate.next()
+        val pauseRevision = hardPauseRevision
+        val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        val excludedSnapshot = failedFallbackCandidates.toSet()
+        mediaRefreshJob?.cancel()
+        mediaRefreshJob = engineScope.launch {
+            try {
+                val item = withContext(Dispatchers.IO) {
+                    factory.createMediaItem(
+                        song = song,
+                        allowNetwork = true,
+                        excludedCandidates = excludedSnapshot,
+                    )
+                }
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
+                    player.currentMediaItemIndex != index ||
+                    playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
+                    accountGen != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+                ) {
+                    return@launch
+                }
+                replaceMediaItemAndRefreshCurrent(index, item, 0L)
+                player.seekTo(index, 0L)
+                player.prepare()
+                publishActiveSourceStateIfReady()
+                if (pauseRevision == hardPauseRevision) {
+                    player.play()
+                } else {
+                    player.pause()
+                }
+                val switchedNext = playbackMediaCache.switchedMediaInfoOf(item)
+                recordDiagnostic(
+                    eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
+                    action = "continuation_recovered",
+                    controlSource = PlaybackControlSource.PLAYBACK_FAILURE,
+                    details = mapOf(
+                        "actual_source" to (switchedNext?.actualSource?.name ?: song.type.name),
+                        "continuation_count" to fallbackContinuationCount.toString(),
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer) return@launch
+                NoAvailableSourceException.find(failure)?.let { noSource ->
+                    handleNoAvailableSource(noSource)
+                    return@launch
+                }
+                if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(failure)) {
+                    player.pause()
+                    return@launch
+                }
+                val summary = buildPlaybackErrorSummary(failure)
+                handlePlaybackFailureAndSkip(failure, summary)
+            }
+        }
+        return true
     }
 
     private fun replaceMediaItemAndRefreshCurrent(
@@ -2061,7 +2256,12 @@ class PlayerEngine(
                     val candidateIndex = (prepared.currentIndex + offset) % prepared.values.size
                     val candidateSong = prepared.values[candidateIndex]
                     val candidateItem = if (factory.isPlaceholderMediaItem(restoredItems[candidateIndex])) {
-                        runCatching { factory.createMediaItem(candidateSong) }.getOrNull()
+                        runCatching {
+                            factory.createMediaItem(
+                                song = candidateSong,
+                                allowNetwork = !factory.shouldUseSourceFallback(candidateSong),
+                            )
+                        }.getOrNull()
                     } else {
                         restoredItems[candidateIndex]
                     }
@@ -2132,9 +2332,11 @@ class PlayerEngine(
         mediaSession = null
         player?.release()
         playbackMediaCache.shutdown()
+        playbackSourceStateStore.clear()
     }
 
     private companion object {
+        private const val MAX_FALLBACK_CONTINUATION = 3
         private const val TAG = "PlayerEngine"
         private const val SESSION_ID = "PisamusicMusicSession"
         private const val CONTROL_CONTEXT_TTL_MS = 2_000L

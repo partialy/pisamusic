@@ -1,4 +1,9 @@
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
+import {
+  createDefaultPlaybackSourceFallbackPolicy,
+  parseStoredPlaybackSourceFallbackPolicy,
+  validateStoredPlaybackSourceFallbackPolicy,
+} from "./playbackSourcePolicy";
 import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
@@ -523,6 +528,18 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     defaultValue: "登录后可无限畅听，游客仅能播放{limit}首。",
     adminVisible: false,
     validate: (v) => typeof v === "string" && v.trim().length > 0 && v.length <= 500 ? null : "提示文案必须为 1~500 字符",
+  },
+  {
+    key: "songPlayback.sourceFallbackPolicy",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "自动换源策略",
+    type: "json",
+    defaultValue: createDefaultPlaybackSourceFallbackPolicy() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "song-playback",
+    parse: (v) => parseStoredPlaybackSourceFallbackPolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredPlaybackSourceFallbackPolicy,
   },
   {
     key: "songDownload.guestTotalLimit",

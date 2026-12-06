@@ -45,8 +45,8 @@ class SongSearchRepository @Inject constructor(
             else -> {
                 val service = requireNotNull(source.musicServiceSource)
                 val active = runtime ?: requireNotNull(music.runtimeFor(service, MusicCapability.SEARCH))
-                val rows = music.search(service, keyword, page, limit, active, preview = preview)
-                Page(rows, rows.isNotEmpty())
+                val (rows, hasMore) = music.searchPage(service, keyword, page, limit, active, preview = preview)
+                Page(rows, hasMore)
             }
         }
         coroutineContext.ensureActive()

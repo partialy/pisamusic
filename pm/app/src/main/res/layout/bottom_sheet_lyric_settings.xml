@@ -8,8 +8,8 @@
     android:orientation="vertical"
     android:focusable="true"
     android:focusableInTouchMode="true"
-    android:background="@drawable/bg_lyric_settings_sheet"
-    android:paddingTop="16dp">
+    android:background="@drawable/bg_bottom_sheet"
+    android:paddingTop="0dp">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -17,29 +17,14 @@
         android:id="@+id/lyricSettingsHeader"
         android:paddingHorizontal="16dp"
         android:paddingBottom="12dp">
-        <LinearLayout
+        <include layout="@layout/include_pm_bottom_sheet_handle" />
+        <TextView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:text="@string/lyric_settings_title"
-                android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
-                android:textColor="?attr/colorOnSurface"
-                android:textStyle="bold" />
-            <ImageButton
-                android:id="@+id/lyricSettingsClose"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/lyric_settings_close"
-                android:padding="8dp"
-                android:src="@drawable/ic_close_24dp"
-                app:tint="?attr/colorOnSurfaceVariant" />
-        </LinearLayout>
+            android:layout_height="40dp"
+            android:text="@string/lyric_settings_title"
+            android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
+            android:textColor="?attr/colorOnSurface"
+            android:textStyle="bold" />
     </LinearLayout>
     <include
         android:id="@+id/lyricSettingsPreview"

@@ -12,8 +12,9 @@
 - [对象存储、直传及反馈附件](./storage/overview.md)
 
 - [服务端定时任务](./admin/scheduledTasks.md)：凭据刷新、链接健康检测及执行报告。
-- [音源凭据管理](./admin/musicCredentials.md)：KG/WY/QQ/咪咕/5sing/千千托管账号、Cookie 写入、删除及平台级配置。
+- [音源凭据管理](./admin/musicCredentials.md)：KG/WY/QQ/咪咕/5sing/千千托管账号、Cookie 写入、删除及平台级配置。KG/WY/QQ 支持登录检测、用户资料测试和最近结果读取。
 - [用户投稿三方账号凭据](./musicCredentials/contribute.md)：`POST /api/music-credentials/contribute`，用户投稿 Cookie 入池（默认不启用）。
+- [用户账号状态与封禁](./admin/userAccountStatus.md) 说明临时封禁、永久封禁、解封及客户端响应。
 - [首次安装](./system/setup.md)：`GET /api/setup/status`、`POST /api/setup/complete`，当前库安装状态、首管创建与安装令牌。
 - [独立数据库部署与双向复制](./databaseMigration/overview.md)：SQLite/MySQL 5.7 独立部署、双向全量覆盖、维护模式、源/目标备份与恢复。
 - [App 分享配置与图标上传](./appShare/config.md)：兼容读取配置、设备/账号专属短码、管理保存、对象存储图标上传与删除保护。
@@ -23,6 +24,7 @@
 - [H5 通用宿主 API 代理](./config/h5ApiProxy.md)：动态授权规则、宿主请求协议及发布顺序。
 - [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
 - [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及对象存储图片生命周期。
+- [自动换源流程追踪](./playbackSourceTraces/overview.md)：客户端批量上报、后台多维筛选与详情、30 天留存清理（Schema v32）。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)
@@ -258,6 +260,7 @@
 | 读取音源配置及能力矩阵 | `GET` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 取链日志查询、详情、保留策略与清理 | `GET/PUT/POST` | `/api/admin/music-link-logs` | [./admin/musicLinkLogs.md](./admin/musicLinkLogs.md) |
+| 换源流程日志上报、查询、详情与清理 | `POST/GET/DELETE` | `/api/playback-source-traces`、`/api/admin/playback-source-traces` | [./playbackSourceTraces/overview.md](./playbackSourceTraces/overview.md) |
 | 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
@@ -322,6 +325,7 @@
 | :--- | :--- | :--- | :--- |
 | 获取动态配置列表 | `GET` | `/api/admin/dynamic-configs` | [./admin/listDynamicConfigs.md](./admin/listDynamicConfigs.md) |
 | 获取/保存侧栏菜单与上传图标 | `GET/PUT/POST` | `/api/admin/sidebar-menu/*` | [./admin/sidebarMenu.md](./admin/sidebarMenu.md) |
+| 获取/保存发现页原生布局与上传图片 | `GET/PUT/POST` | `/api/admin/discover-layout/*` | [./admin/discoverLayout.md](./admin/discoverLayout.md) |
 | 创建动态配置 | `POST` | `/api/admin/dynamic-configs` | [./admin/createDynamicConfig.md](./admin/createDynamicConfig.md) |
 | 更新动态配置 | `PUT` | `/api/admin/dynamic-configs/:id` | [./admin/updateDynamicConfig.md](./admin/updateDynamicConfig.md) |
 | 删除动态配置 | `DELETE` | `/api/admin/dynamic-configs/:id` | [./admin/deleteDynamicConfig.md](./admin/deleteDynamicConfig.md) |

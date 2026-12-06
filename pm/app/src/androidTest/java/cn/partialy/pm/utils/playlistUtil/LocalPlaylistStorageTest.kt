@@ -91,4 +91,64 @@ class LocalPlaylistStorageTest {
         }
     }
 
+    @Test fun migrationV21MovesAudioGradesAndDropsOldProfileTable() {
+        SQLiteDatabase.create(null).use { db ->
+            val helper = LocalMusicDbOpenHelper(context)
+            helper.onCreate(db)
+            // 模拟 V20 时的 local_songs（无 audio_grade/has_lyrics）及旧表 local_music_audio_profiles。
+            db.execSQL("DROP TABLE local_songs")
+            db.execSQL(
+                """
+                CREATE TABLE local_songs (
+                    id TEXT PRIMARY KEY,
+                    origin TEXT NOT NULL,
+                    media_store_id INTEGER,
+                    content_uri TEXT NOT NULL DEFAULT '',
+                    file_path TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL DEFAULT '',
+                    artist TEXT NOT NULL DEFAULT '',
+                    album TEXT NOT NULL DEFAULT '',
+                    duration INTEGER,
+                    size INTEGER,
+                    mime_type TEXT NOT NULL DEFAULT '',
+                    display_name TEXT NOT NULL DEFAULT '',
+                    is_deleted INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE local_music_audio_profiles (
+                    reference TEXT PRIMARY KEY NOT NULL,
+                    size INTEGER NOT NULL,
+                    modified INTEGER NOT NULL,
+                    grade TEXT NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("INSERT INTO local_songs VALUES ('r1','folder',NULL,'content://tree/doc1','','晴天','周杰伦','',240000,1000,'audio/flac','晴天.flac',0,1,1)")
+            db.execSQL("INSERT INTO local_songs VALUES ('r2','media_store',NULL,'','/music/b.mp3','红豆','王菲','',200000,500,'audio/mpeg','b.mp3',0,1,1)")
+            db.execSQL("INSERT INTO local_music_audio_profiles VALUES ('content://tree/doc1',1000,99,'HI_RES')")
+            db.execSQL("INSERT INTO local_music_audio_profiles VALUES ('/music/b.mp3',500,88,'MP3')")
+
+            helper.onUpgrade(db, 20, 21)
+
+            db.rawQuery("SELECT id, audio_grade, has_lyrics FROM local_songs ORDER BY id ASC", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("r1", cursor.getString(0))
+                assertEquals("HI_RES", cursor.getString(1))
+                assertEquals(-1, cursor.getInt(2))
+                assertTrue(cursor.moveToNext())
+                assertEquals("r2", cursor.getString(0))
+                assertEquals("MP3", cursor.getString(1))
+                assertEquals(-1, cursor.getInt(2))
+            }
+            db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_music_audio_profiles'", null).use {
+                assertFalse(it.moveToFirst())
+            }
+        }
+    }
+
 }

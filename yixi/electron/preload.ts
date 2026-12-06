@@ -50,6 +50,7 @@ const windowIpc = {
     ipcRenderer.invoke("window:open-url", cloneIpcPayload(payload)),
   executeWindowAction: (uri:string) => ipcRenderer.invoke("window:execute-action", uri),
   getDiscoverPage: () => ipcRenderer.invoke("discover:get-page"),
+  getDiscoverLayout: () => ipcRenderer.invoke("discover:get-layout"),
   prepareWebHostPage: (url: string) => ipcRenderer.invoke("webhost:prepare-page", url),
   syncWebHostTheme: (theme: boolean | import("../src/types/sidebarMenu").WebHostThemeState) =>
     ipcRenderer.invoke("webhost:sync-theme", cloneIpcPayload(theme)),
@@ -307,6 +308,10 @@ const systemIpc = {
     ipcRenderer.invoke("system:mark-feedback-replies-read", cloneIpcPayload(payload ?? { all: true })),
   takeUnreadFeedbackReplies: (consume = false) =>
     ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
+  getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
+  submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
+  getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>
+    ipcRenderer.invoke("checkin:get-history", cloneIpcPayload(payload ?? {})),
 };
 
 const accountIpc = {
@@ -325,7 +330,7 @@ const accountIpc = {
     ipcRenderer.invoke("account:register", cloneIpcPayload(payload)),
   sendProfileEmailCode: (payload: { email: string }) =>
     ipcRenderer.invoke("account:profile-email-code", cloneIpcPayload(payload)),
-  updateAccountProfile: (payload: { username?: string; email?: string; code?: string; avatarKey?: string }) =>
+  updateAccountProfile: (payload: import("../src/types/account").AccountProfileUpdatePayload) =>
     ipcRenderer.invoke("account:update-profile", cloneIpcPayload(payload)),
   changeAccountPassword: (payload: { currentPassword: string; newPassword: string }) =>
     ipcRenderer.invoke("account:change-password", cloneIpcPayload(payload)),
@@ -363,7 +368,7 @@ const musicApiIpc = {
     pageSize?: number;
     searchRoute?: "legacy" | "music-service";
   }) => ipcRenderer.invoke("music:search", cloneIpcPayload(payload)),
-  searchSuggest: (payload: { source?: "wy"; keywords: string }) =>
+  searchSuggest: (payload: import("./music/types").MusicSuggestParams) =>
     ipcRenderer.invoke("music:search-suggest", cloneIpcPayload(payload)),
   searchPlaylists: (payload: {
     source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
@@ -385,6 +390,7 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:top-playlists", cloneIpcPayload(payload)),
   getTopSongs: (payload: { source: "kg" }) =>
     ipcRenderer.invoke("music:top-songs", cloneIpcPayload(payload)),
+  getKgHotSearch: () => ipcRenderer.invoke("music:kg-hot-search"),
   listSongComments: (payload: import("../src/types/songComments").CommentRequest) => ipcRenderer.invoke("music:comments", payload),
   resolveKgCommentId: (payload: import("../src/types/songComments").KgCommentIdentity) => ipcRenderer.invoke("music:kg-comment-id", payload),
   getWyPersonalizedPlaylists: (payload?: { limit?: number }) =>
@@ -431,6 +437,9 @@ const cookieApiIpc = {
   qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
+  contributeCookieAccount: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:contribute", source),
+  listMyCookieContributions: (offset:number) => ipcRenderer.invoke("cookie:contributions", offset),
+  withdrawCookieContribution: (id:string,userId:string) => ipcRenderer.invoke("cookie:withdraw-contribution", id,userId),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
   clearUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:clear-cookie", source),
   kgSendCaptcha: (payload: { mobile: string }) =>
@@ -490,6 +499,7 @@ const downloadApiIpc = {
   listDownloadTasks: () => ipcRenderer.invoke("download:tasks"),
   listDownloadRecords: () => ipcRenderer.invoke("download:records"),
   listDownloadedSongs: () => ipcRenderer.invoke("download:songs"),
+  getSongDownloadQuota: () => ipcRenderer.invoke("download:get-quota"),
 };
 
 function normalizeError(error: unknown, context?: Record<string, unknown>) {
@@ -592,6 +602,8 @@ const listeningIpc = {
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
   getListeningSummary: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
+  getListeningTracks: (payload?: { offset?: number; limit?: number }) =>
+    ipcRenderer.invoke("listening:tracks", cloneIpcPayload(payload ?? {})),
   onListeningSummaryUpdated: (
     callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,
   ) => on("listening:summary-updated", callback),

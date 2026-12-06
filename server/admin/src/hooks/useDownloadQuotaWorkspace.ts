@@ -1,7 +1,16 @@
 import { useCallback, useEffect } from "react";
 import { message } from "antd";
-import { fetchGuestPlaybackPolicy, fetchPlaybackQualityPolicy, saveGuestPlaybackPolicy, savePlaybackQualityPolicy,
-  type GuestPlaybackPolicy, type PlaybackQualityPolicy } from "../api/songPlayback";
+import {
+  fetchGuestPlaybackPolicy,
+  fetchPlaybackQualityPolicy,
+  fetchSourceFallbackPolicy,
+  saveGuestPlaybackPolicy,
+  savePlaybackQualityPolicy,
+  saveSourceFallbackPolicy,
+  type GuestPlaybackPolicy,
+  type PlaybackQualityPolicy,
+  type PlaybackSourceFallbackPolicy,
+} from "../api/songPlayback";
 import { fetchTierPolicies, saveTierPolicies } from "../api/songDownloads";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import type { AdminTierPoliciesPayload } from "../types/songDownloads";
@@ -10,6 +19,7 @@ import { useAdminWorkspaceStore } from "./useAdminWorkspaceStore";
 type Sections = {
   guest: GuestPlaybackPolicy;
   quality: PlaybackQualityPolicy;
+  sourceFallback: PlaybackSourceFallbackPolicy;
   tiers: AdminTierPoliciesPayload;
 };
 type SectionKey = keyof Sections;
@@ -25,6 +35,7 @@ export type DownloadPolicyEditor<T> = SectionState<T> & {
 const endpoints: { [K in SectionKey]: { name: string; load: () => Promise<Sections[K]>; save: (draft: Sections[K]) => Promise<Sections[K]> } } = {
   guest: { name: "游客播放策略", load: fetchGuestPlaybackPolicy, save: saveGuestPlaybackPolicy },
   quality: { name: "播放音质策略", load: fetchPlaybackQualityPolicy, save: savePlaybackQualityPolicy },
+  sourceFallback: { name: "自动换源策略", load: fetchSourceFallbackPolicy, save: saveSourceFallbackPolicy },
   tiers: { name: "下载配额策略", load: fetchTierPolicies, save: saveTierPolicies },
 };
 const sectionKeys = Object.keys(endpoints) as SectionKey[];
@@ -35,13 +46,21 @@ function isDirty<T>({ baseline, draft }: SectionState<T>) {
 
 export function useDownloadQuotaWorkspace() {
   const { setTabDirty } = useAdminLayout();
-  const { snapshot, read, update } = useAdminWorkspaceStore<WorkspaceState>("downloadQuota", { guest: {}, quality: {}, tiers: {} });
+  const { snapshot, read, update } = useAdminWorkspaceStore<WorkspaceState>("downloadQuota", {
+    guest: {},
+    quality: {},
+    sourceFallback: {},
+    tiers: {},
+  });
 
   const publish = useCallback(<K extends SectionKey,>(key: K, patch: SectionState<Sections[K]>) => {
     const current = read();
     const next = { ...current, [key]: { ...current[key], ...patch } };
     if (!update(next)) return false;
-    setTabDirty("downloadQuota", isDirty(next.guest) || isDirty(next.quality) || isDirty(next.tiers));
+    setTabDirty(
+      "downloadQuota",
+      isDirty(next.guest) || isDirty(next.quality) || isDirty(next.sourceFallback) || isDirty(next.tiers),
+    );
     return true;
   }, [read, setTabDirty, update]);
 
@@ -60,9 +79,10 @@ export function useDownloadQuotaWorkspace() {
   }, [publish, read]);
 
   useEffect(() => {
-    const { guest, quality, tiers } = read();
+    const { guest, quality, sourceFallback, tiers } = read();
     if (!isDirty(guest)) void reload("guest");
     if (!isDirty(quality)) void reload("quality");
+    if (!isDirty(sourceFallback)) void reload("sourceFallback");
     if (!isDirty(tiers)) void reload("tiers");
   }, [read, reload]);
 
@@ -97,5 +117,11 @@ export function useDownloadQuotaWorkspace() {
     };
   }
 
-  return { guest: editor("guest"), quality: editor("quality"), tiers: editor("tiers"), refreshAll };
+  return {
+    guest: editor("guest"),
+    quality: editor("quality"),
+    sourceFallback: editor("sourceFallback"),
+    tiers: editor("tiers"),
+    refreshAll,
+  };
 }

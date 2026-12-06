@@ -1,5 +1,10 @@
 import { ipcMain, session, type BrowserWindow, type WebContents } from "electron";
 import discoverHtml from "../../../pm/app/src/main/assets/discover/index.html?raw";
+import {
+  createDefaultDiscoverNativeLayout,
+  normalizeDiscoverNativeLayout,
+  type DiscoverNativeLayout,
+} from "../../src/types/discoverNative";
 import { requestSystem, unwrapResponse } from "../system/systemClient";
 import { prepareWebHostUrl, registerTrustedH5OriginFromUrl } from "../webHost/webHostService";
 
@@ -7,6 +12,7 @@ export const DISCOVER_PARTITION = "pisa-discover";
 const LOCAL_DISCOVER_URL = `data:text/html;charset=utf-8,${encodeURIComponent(discoverHtml)}`;
 const approvedSources = new WeakMap<WebContents, string>();
 const requests = new WeakMap<WebContents, AbortController>();
+let cachedDiscoverNativeLayout: DiscoverNativeLayout | null = null;
 
 function normalizeWebUrl(raw: string): string | null {
   try {
@@ -20,6 +26,33 @@ function normalizeWebUrl(raw: string): string | null {
 }
 
 export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
+  ipcMain.handle("discover:get-layout", async (event) => {
+    if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error("发现页配置只能从主窗口读取");
+    }
+    try {
+      const data = unwrapResponse(
+        await requestSystem<{ url?: string; updatedAt?: number; nativeLayout?: unknown }>(
+          "/api/config/discover",
+          {
+            token: null,
+            encrypted: false,
+            signal: AbortSignal.timeout(10_000),
+            recordFailure: false,
+          },
+        ),
+      );
+      if (data?.nativeLayout) {
+        const normalized = normalizeDiscoverNativeLayout(data.nativeLayout);
+        cachedDiscoverNativeLayout = normalized;
+        return normalized;
+      }
+    } catch {
+      // 网络失败时回退内存缓存或默认骨架
+    }
+    return cachedDiscoverNativeLayout ?? createDefaultDiscoverNativeLayout();
+  });
+
   ipcMain.handle("discover:get-page", async (event) => {
     if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) {
       throw new Error("发现页只能从主窗口打开");

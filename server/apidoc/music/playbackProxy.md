@@ -26,6 +26,7 @@ KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动
 - 并发取链先事务预占，成功提交，失败释放；超时预占 120 秒后可回收。已用次数不会因登录、退出或重启而清零。
 - 配额耗尽 HTTP 403，统一响应 `success=false`，`msg` 为配置提示，`data` 包含 `reason=GUEST_PLAYBACK_QUOTA_EXCEEDED`、`limit`、`used`、`remaining`。预占导致暂时无名额时返回 409，`reason=GUEST_PLAYBACK_QUOTA_BUSY`，客户端提示稍后重试而非引导登录；两者均不触发音质降级或自动切歌。
 - Admin JWT：`GET/PUT /api/admin/song-playback/policy`。PUT JSON 字段 `guestTotalLimit`（整数，-1 为不限且暂停计次，0 为禁止游客取链）、`guestLimitMessage`（非空提示，支持 `{limit}` 占位符）；GET 与 PUT 成功返回同一策略结构。配置动态生效，修改限额不清空历史使用量。
+- Admin JWT：`GET/PUT /api/admin/song-playback/source-fallback-policy`。PUT JSON 仅提交 `rules`（及可选 `schemaVersion: 1`，禁止客户端传 `revision`），支持维护 `rules.kg` 的 `enabled`（默认 `false`）、`mode`（`prefer` / `failure`）、`sources`（`kw`/`wy`/`qq` 去重数组，开启时至少 1 项）、`minMatchScore`（`0.70~1.00`）、`maxDurationDiffSec`（`0~15`）、`searchLimit`（`1~20`）、`matchCacheTtlSec`（`60~604800`）、`negativeCacheTtlSec`（`0~3600`）。保存变更时服务端自动递增 `revision` 并即时失效 Bootstrap 缓存，随客户端下次启动配置刷新生效。
 - 建议 Server 与 PM、Yixi 同步发布，否则旧客户端可能把新错误当作普通播放失败。
 
 ## 新版下载计次

@@ -56,6 +56,10 @@ class RecommendedSongsViewModel @Inject constructor(
 
     private val _recommendLoadFailed = MutableStateFlow(false)
     val recommendLoadFailed: StateFlow<Boolean> = _recommendLoadFailed
+    var recommendationsLoaded = false
+        private set
+    var recommendError: Throwable? = null
+        private set
 
     private val _topCardSections = MutableStateFlow(topCardIds.map { TopCardSectionState(cardId = it) })
     val topCardSections = _topCardSections.asStateFlow()
@@ -98,6 +102,7 @@ class RecommendedSongsViewModel @Inject constructor(
         recommendationsJob?.cancel()
         recommendationsJob = viewModelScope.launch {
             _isLoading.value = true
+            recommendError = null
             _recommendLoadFailed.value = false
             try {
                 coroutineScope {
@@ -130,17 +135,22 @@ class RecommendedSongsViewModel @Inject constructor(
                             emptyList()
                         },
                     ).orEmpty()
-                    val wyNewSongs = wyNewSongsDef.await()?.getOrEmptyWithLog().orEmpty()
+                    val wyNewSongsResult = wyNewSongsDef.await()
+                    val wyNewSongs = wyNewSongsResult?.getOrEmptyWithLog().orEmpty()
                     ensureActive()
                     val mergedSongs = interleave(kgSongs, wyNewSongs)
                     _recommendedSongs.value = mergedSongs
                     _dailyRecommendSongs.value = mergedSongs.take(30)
-                    _recommendLoadFailed.value = mergedSongs.isEmpty()
+                    recommendError = kgSongsResult?.exceptionOrNull() ?: wyNewSongsResult?.exceptionOrNull()
+                    val anySucceeded = kgSongsResult?.isSuccess == true || wyNewSongsResult?.isSuccess == true
+                    recommendationsLoaded = anySucceeded
+                    _recommendLoadFailed.value = mergedSongs.isEmpty() && !anySucceeded && recommendError != null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 e.printStackTrace()
+                recommendError = e
                 _recommendLoadFailed.value = true
             } finally {
                 if (isActive) _isLoading.value = false

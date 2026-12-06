@@ -96,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
@@ -171,8 +172,8 @@ async function load(feed: Feed, parent?: SongComment) {
     feed.cursor = result.cursor;
     feed.page++;
     if (!parent) total.value = result.total;
-  } catch {
-    if (revision === requestRevision) feed.error = "加载失败，点击重试";
+  } catch (error) {
+    if (revision === requestRevision) feed.error = getUserErrorMessage(error);
   } finally {
     if (revision === requestRevision) feed.loading = false;
   }

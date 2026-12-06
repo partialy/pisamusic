@@ -1,0 +1,67 @@
+package cn.partialy.pm.network.qq
+
+import cn.partialy.pm.network.config.ConfigManager
+import retrofit2.http.GET
+import retrofit2.http.Path
+import retrofit2.http.Query
+import retrofit2.http.Tag
+
+interface QqApiService {
+    @GET("qq/search/search_by_type")
+    suspend fun searchSongs(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("keyword") keyword: String,
+        @Query("search_type") searchType: Int = 0,
+        @Query("page") page: Int = 1,
+        @Query("num") num: Int = 20,
+        @Query("highlight") highlight: Boolean = false,
+    ): QqApiResponse<QqSongSearchData>
+
+    @GET("qq/search/search_by_type")
+    suspend fun searchPlaylists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("keyword") keyword: String,
+        @Query("search_type") searchType: Int = 3,
+        @Query("page") page: Int = 1,
+        @Query("num") num: Int = 20,
+        @Query("highlight") highlight: Boolean = false,
+    ): QqApiResponse<QqPlaylistSearchData>
+
+    @GET("qq/song/{mid}/detail")
+    suspend fun getSongDetail(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("mid") mid: String,
+    ): QqApiResponse<QqSongDetailData>
+
+    @GET("qq/song/query_song")
+    suspend fun querySong(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("value") value: String,
+        @Query("song_type") songType: Int? = null,
+    ): QqApiResponse<QqSongQueryData>
+
+    @GET("qq/song/{mid}/lyric")
+    suspend fun getLyric(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("mid") mid: String,
+        @Query("qrc") qrc: Boolean = true,
+        @Query("trans") trans: Boolean = true,
+        @Query("roma") roma: Boolean = true,
+        @Query("song_type") songType: Int? = null,
+    ): QqApiResponse<QqLyricData>
+
+    @GET("qq/songlist/{id}/detail")
+    suspend fun getPlaylistDetail(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("id") id: String,
+        @Query("page") page: Int = 1,
+        @Query("num") num: Int = 100,
+    ): QqApiResponse<QqPlaylistDetailData>
+
+    @GET("qq/recommend/get_recommend_songlist")
+    suspend fun getRecommendedPlaylists(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Query("page") page: Int = 1,
+        @Query("num") num: Int = 20,
+    ): QqApiResponse<QqRecommendPlaylistData>
+}

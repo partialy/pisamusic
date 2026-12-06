@@ -9,6 +9,7 @@ function emptyUser(): PMUserInfo {
   return {
     id: "",
     username: "",
+    nickname: "",
     email: "",
     avatar: "",
     avatarKey: "default",
@@ -17,6 +18,7 @@ function emptyUser(): PMUserInfo {
     vip: false,
     vipExpiresAt: null,
     vipLevel: 1,
+    usernameChangesRemainingToday: 5,
   };
 }
 

@@ -17,6 +17,13 @@ import java.io.File
  */
 object AudioEmbeddedArtReader {
 
+    fun readEmbeddedCoverBytes(context: Context, reference: String): ByteArray? =
+        when {
+            reference.startsWith("content://") || reference.startsWith("file://") ->
+                readEmbeddedCoverBytes(context, Uri.parse(reference))
+            else -> File(reference).takeIf { it.isAbsolute }?.let { readEmbeddedCoverBytes(context, it) }
+        }
+
     /** 与 pmNative `MediaLibraryScanner.applyDataSource` 相同策略。 */
     fun readEmbeddedCoverBytes(context: Context, uri: Uri): ByteArray? {
         val app = context.applicationContext

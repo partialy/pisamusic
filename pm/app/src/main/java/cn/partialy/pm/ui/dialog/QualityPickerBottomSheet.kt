@@ -1,16 +1,13 @@
 package cn.partialy.pm.ui.dialog
 
-import android.app.Dialog
 import android.content.Context
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.view.View
 import android.widget.LinearLayout
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.FeedbackActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.databinding.LayoutBottomRadiusOptionsSheetBinding
+import cn.partialy.pm.databinding.LayoutDownloadQualityBottomSheetBinding
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.DownloadQualityOption
 import cn.partialy.pm.model.MusicQualityAccessPolicy
@@ -21,10 +18,9 @@ import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.color.MaterialColors
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -107,13 +103,14 @@ suspend fun showDefaultDownloadQualityPicker(
     return showBottomQualitySheet(
         context = context,
         title = title,
-        confirmText = null,
-        bindSelection = { dialog, container ->
+        bindSelection = { dialog, container, onOptionClick ->
             OptionPickerRows.bindOptions(
                 context = context,
                 container = container,
                 options = sheetOptions,
                 selectedIndex = initialIndex,
+                allowNoSelection = false,
+                onOptionClick = onOptionClick,
                 onDisabledOptionClick = onRestrictedOptionClick?.let { action ->
                     { picked ->
                         val optionIndex = sheetOptions.indexOf(picked) - 1
@@ -155,13 +152,14 @@ suspend fun showDownloadQualityPicker(
     return showBottomQualitySheet(
         context = context,
         title = title ?: context.getString(R.string.playback_quality),
-        confirmText = confirmText,
-        bindSelection = { dialog, container ->
+        bindSelection = { dialog, container, onOptionClick ->
             OptionPickerRows.bindQualityOptions(
                 context = context,
                 container = container,
                 options = options,
                 selectedIndex = initialIndex,
+                allowNoSelection = initialIndex !in options.indices,
+                onOptionClick = onOptionClick,
                 onDisabledOptionClick = onRestrictedOptionClick?.let { action ->
                     { option ->
                         dialog.dismiss()
@@ -179,45 +177,29 @@ suspend fun showDownloadQualityPicker(
 private suspend fun <T> showBottomQualitySheet(
     context: Context,
     title: CharSequence,
-    confirmText: CharSequence?,
-    bindSelection: (BottomSheetDialog, LinearLayout) -> OptionPickerRows,
+    bindSelection: (BottomSheetDialog, LinearLayout, (Int, Boolean) -> Unit) -> OptionPickerRows,
     resolveConfirmed: (Int) -> T?,
 ): T? = suspendCancellableCoroutine { cont ->
-    val dialog = BottomSheetDialog(
-        context,
-        R.style.ThemeOverlay_Pm_BottomSheetDialog,
-    )
+    val dialog = PmBottomSheet.createDialog(context)
     val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
     binding.bottomRadiusOptionsSheetTitle.text = title
-    val selection = bindSelection(dialog, binding.bottomRadiusOptionsSheetContainer)
     var confirmed = false
-    binding.bottomRadiusOptionsSheetCancel.setOnClickListener {
-        dialog.dismiss()
-    }
-    binding.bottomRadiusOptionsSheetConfirm.apply {
-        text = confirmText ?: context.getString(R.string.dialog_ok)
-        setOnClickListener {
-            val result = resolveConfirmed(selection.selectedIndex) ?: return@setOnClickListener
-            confirmed = true
-            if (cont.isActive) cont.resume(result)
+    bindSelection(dialog, binding.bottomRadiusOptionsSheetContainer) { index, alreadySelected ->
+        if (alreadySelected) {
             dialog.dismiss()
+            return@bindSelection
         }
+        val result = resolveConfirmed(index) ?: return@bindSelection
+        confirmed = true
+        if (cont.isActive) cont.resume(result)
+        dialog.dismiss()
     }
 
     dialog.setContentView(binding.root)
+    PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
     dialog.setOnShowListener {
-        val bottomSheet = dialog.findViewById<FrameLayout>(
-            com.google.android.material.R.id.design_bottom_sheet,
-        ) ?: return@setOnShowListener
-        val maxH = (context.resources.displayMetrics.heightPixels * 0.6f).roundToInt()
-        bottomSheet.layoutParams = bottomSheet.layoutParams.apply { height = maxH }
-        BottomSheetBehavior.from(bottomSheet).apply {
-            skipCollapsed = true
-            this.maxHeight = maxH
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
+        PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
     }
-    dialog.setCancelable(true)
     dialog.setOnDismissListener {
         if (cont.isActive && !confirmed) cont.resume(null)
     }
@@ -236,45 +218,26 @@ suspend fun showDownloadQualityConfirmDialog(
 ): DownloadQualityOption? {
     if (options.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
-        val inflater = LayoutInflater.from(context)
-        val header = inflater.inflate(
-            R.layout.include_song_info_header,
-            null,
-            false,
-        )
-        val headerMarginHorizontal = (20f * context.resources.displayMetrics.density).roundToInt()
-        val headerMarginTop = (22f * context.resources.displayMetrics.density).roundToInt()
-        header.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            leftMargin = headerMarginHorizontal
-            rightMargin = headerMarginHorizontal
-            topMargin = headerMarginTop
-        }
+        val dialog = PmBottomSheet.createDialog(context)
+        val binding = LayoutDownloadQualityBottomSheetBinding.inflate(dialog.layoutInflater)
         SongInfoHeaderBinder.bind(
-            root = header,
+            root = binding.downloadQualityHeader,
             song = song,
             fallbackTitle = context.getString(R.string.download_current_song),
             fallbackSubtitle = songSubtitle,
         )
 
-        val content = inflater.inflate(
-            R.layout.dialog_download_quality_picker,
-            null,
-            false,
-        )
-        val container = content.findViewById<LinearLayout>(R.id.downloadQualityOptionsContainer)
         val initialIndex = options.indexOfFirst {
             it.choice.toPlaybackQualityKey() == selectedQualityKey
         }
-        lateinit var dialog: Dialog
         val restrictedAction = onRestrictedOptionClick
         val selection = OptionPickerRows.bindQualityOptions(
             context = context,
-            container = container,
+            container = binding.downloadQualityOptionsContainer,
             options = options,
             selectedIndex = initialIndex,
+            allowNoSelection = false,
+            onOptionClick = null,
             onDisabledOptionClick = if (restrictedAction == null) null else {
                 { option ->
                     dialog.dismiss()
@@ -282,34 +245,46 @@ suspend fun showDownloadQualityConfirmDialog(
                 }
             },
         )
-        val primaryColor = MaterialColors.getColor(
-            content,
-            com.google.android.material.R.attr.colorPrimary,
-            0,
-        )
 
         var confirmed = false
-        dialog = PmSlotDialog.Builder(context)
-            .setHeaderView(header)
-            .setContentView(content)
-            .setCancelButton(context.getString(R.string.cancel))
-            .setConfirmButton(
-                text = context.getString(R.string.dialog_ok),
-                textColor = primaryColor,
-                dismissOnConfirm = false,
-            ) { slotDialog ->
-                val selected = options.getOrNull(selection.selectedIndex)
-                    ?.takeIf { it.enabled }
-                    ?: return@setConfirmButton
-                confirmed = true
-                if (cont.isActive) cont.resume(selected)
-                slotDialog.dismiss()
-            }
-            .show()
+        binding.downloadQualityCancelButton.setOnClickListener {
+            dialog.dismiss()
+        }
+        binding.downloadQualityConfirmButton.setOnClickListener {
+            val selected = options.getOrNull(selection.selectedIndex)
+                ?.takeIf { it.enabled }
+                ?: return@setOnClickListener
+            confirmed = true
+            if (cont.isActive) cont.resume(selected)
+            dialog.dismiss()
+        }
 
+        dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        dialog.setOnShowListener {
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+            binding.root.post {
+                val maxSheetHeight = (context.resources.displayMetrics.heightPixels * 0.78f).roundToInt()
+                val headerHeight = binding.downloadQualityHeader.measuredHeight
+                val footerHeight = binding.downloadQualityFooter.measuredHeight
+                val dragHandleHeight = binding.root.findViewById<View>(R.id.pmSheetDragHandle)?.let {
+                    it.measuredHeight + (22f * context.resources.displayMetrics.density).roundToInt()
+                } ?: 0
+                val fixedHeight = headerHeight + footerHeight + dragHandleHeight +
+                    binding.root.paddingTop + binding.root.paddingBottom
+                val maxScrollHeight = (maxSheetHeight - fixedHeight).coerceAtLeast(1)
+                if (binding.downloadQualityScroll.measuredHeight > maxScrollHeight) {
+                    binding.downloadQualityScroll.layoutParams = binding.downloadQualityScroll.layoutParams.apply {
+                        height = maxScrollHeight
+                    }
+                }
+            }
+        }
         dialog.setOnDismissListener {
             if (cont.isActive && !confirmed) cont.resume(null)
         }
         cont.invokeOnCancellation { dialog.dismiss() }
+        dialog.show()
+        PmMessage.register(dialog)
     }
 }

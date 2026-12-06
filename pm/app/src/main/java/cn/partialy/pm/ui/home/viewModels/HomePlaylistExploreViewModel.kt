@@ -32,12 +32,19 @@ class HomePlaylistExploreViewModel @Inject constructor(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
+    var loadError: Throwable? = null
+        private set
 
     fun loadInitial() {
+        if (_isLoading.value) return
+        _isLoading.value = true
+        loadError = null
         viewModelScope.launch {
-            _isLoading.value = true
             try {
-                val tags = kgRepository.getPlaylistTags().getOrElse { emptyList() }
+                val tags = kgRepository.getPlaylistTags().getOrElse {
+                    loadError = it
+                    return@launch
+                }
                 val mapped = tags.map { it.toUi() }
                 _parentTags.value = mapped
             } finally {

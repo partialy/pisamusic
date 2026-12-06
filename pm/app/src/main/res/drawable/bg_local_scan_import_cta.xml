@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/local_scan_btn_disabled_bg" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/bg_pm_local_music_gradient_pill" />
+</selector>

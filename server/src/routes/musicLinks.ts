@@ -71,7 +71,7 @@ function linkRoute(variant?: LinkVariant) {
       }
       trace.effective(effective.quality ?? null);
       trace.setStage('quota');
-      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request,'play',trace),trace);
+      const result = await resolvePlaybackWithQuota(identity, source, () => resolveMusicLink(effective.request, "play", trace, identity.user ? {} : undefined), trace);
       resultStatus=result.status>=200 && result.status<300 && Boolean(extractMediaUrl(source,result.body))?'success':'failed';
 
       if (effective.quality) res.set("x-pm-playback-quality", effective.quality);

@@ -186,7 +186,8 @@
 | 歌单封面（方形网格 / 列表行） | 圆角 `14dp` | 列表行封面 `54dp`，网格 3 列 `aspect-ratio: 1/1` |
 | 单曲封面 | 圆角 `11–12dp` | 常规列表 `46–48dp` |
 | 功能卡内小图标底块 | 圆角 `9–11dp` | 3 列横排 `28–30dp`，2 列 `34dp`，Hero 卡 `44–46dp` |
-| 筛选胶囊 / 搜索框 / MiniPlayer | 圆角 `999dp`（全圆角） | 悬浮 MiniPlayer 高 `48dp`，左右边距 `16dp` |
+| 筛选胶囊 / 顶部药丸搜索框 / MiniPlayer | 圆角 `999dp`（全圆角） | 顶部大搜索框高 `40dp`（`bg_search_pill`）；悬浮 MiniPlayer 高 `48dp`，左右边距 `16dp` |
+| 页内小搜索框 / 批量页筛选胶囊 | 圆角 `12dp`，高 `38dp` | `1dp` 描边（`bg_pm_search_inline`，吸顶融合态 `bg_pm_search_inline_stuck`） |
 
 ### 4.2 排版字号层级
 
@@ -210,13 +211,16 @@
    - **「我的」页滚动联动**：列表滚过名片区（`> 48dp`）时，左上角「我的」上移淡出，原地平滑浮出 `26dp 圆形头像 + 昵称`（点击可平滑回顶）。
    - **二级页**：左放返回箭头 + 标题，右放单个高频操作（如动画搜索钮或重置钮）。
 2. **16px 单层多彩入口卡**
-   - **宽幅 Hero 卡**（高 `88–92dp`）：左 `44–46dp` 渐变圆角图标 + 标题（带计数/日期胶囊）与副标题，右侧 `38dp` 同色渐变圆形一键播放按钮，右下角极淡同色大水印。
-   - **3 列 / 2 列横排卡**（高 `60–66dp`）：内部**必须为左右布局**——左 `28–34dp` 渐变图标，右侧**上下文字（上标题加粗主色，下计数/短描述为次要灰且小一号）**，单行省略不换行。
+   - **宽幅 Hero 卡**（高 `88–92dp`）：左 `44–46dp` 渐变圆角图标 + 标题（带计数/日期胶囊）与副标题，右侧 `38dp` 同色渐变圆形一键播放按钮，右下角可保留极淡同色大水印（如「我的收藏」）。
+   - **3 列 / 2 列横排卡**（高 `60–66dp`）：内部**必须为左右布局**——左 `28–34dp` 渐变图标，右侧**上下文字（上标题加粗主色，下计数/短描述为次要灰且小一号）**，单行省略不换行；**禁止放置右下角虚化水印图标**，保持紧凑卡面干净通透。
    - **排布优先级**：优先使用「1+3」或「1+2」焦点阵列突出最高频入口（我的收藏 / 今日推荐），其次使用 2×2 或 3 列均排。
 3. **区块标题头**
    - 左侧 `3.5×14–15dp` 圆角语义色竖标 + `15–16.5sp` 加粗标题；右侧为极简文字+右箭头（「查看更多 ›」）或浅蓝胶囊按钮（「▶ 播放全部」）。
-4. **动画下拉/收回搜索区**
-   - 歌单栏、所有分类、云盘等页内检索不常驻占高；点击放大镜后使用 `grid-template-rows: 0fr ↔ 1fr` + `opacity` + `translateY(-10px) scale(0.98) → 0`（`0.28s cubic-bezier(0.22, 1, 0.36, 1)`）平滑下滑展开并聚焦，点击放大镜或「收起」按钮平滑收回并清空筛选。
+4. **搜索框双规范与动画下拉/收回搜索区**
+   - 全站搜索输入框仅收口为两套，**均必带左侧放大镜图标**（`ic_search_24`，着色次要色 `@color/search_text_secondary`）与无底清除 `×`（`28dp` 无底波纹 + `@color/search_text_secondary`）：
+     - **页内小框（`12dp` 圆角，`38dp` 高，`bg_pm_search_inline` / 吸顶融合态 `bg_pm_search_inline_stuck`）**：歌单栏、所有分类、本地/云盘、下载管理、歌单详情、播放队列、歌词匹配、本地扫描、批量管理、上传队列等页内检索统一使用；可折叠场景默认折叠，点击放大镜由 `PmSearchExpandController` 驱动平滑展开并聚焦（支持 `LinearLayout` 与 `ConstraintLayout`），框内右侧嵌 `12sp` bold `@color/search_brand`「收起」（歌词匹配内嵌「搜索」，常驻页内框隐藏右侧动作文字），点击放大镜或「收起」平滑收回并清空筛选。
+     - **顶部大框（`999dp` 药丸，`40dp` 高，`bg_search_pill` / 滚动融合态 `bg_search_pill_scrolled`）**：仅用于独立搜索页顶栏（全局搜索、收藏歌单搜索、喜欢歌曲/云盘搜索），框外右侧放「搜索」或「取消」动作。
+   - **工具栏搜索图标高亮规则**：所有点击展开页内搜索框的工具栏搜索按钮，高亮态**不加圆形或胶囊背景底板**，仅通过图标着色区分（常态 `@color/search_text_secondary` → 展开高亮 `@color/search_brand`），对齐「我的音乐 - 本地」。
 5. **右侧揭露式侧拉栏动效**
    - 点击右上角 `≡` 或手势左滑时，主页面左移并等比缩小（`1.0 → 0.855`），始终保持 `20dp` 可见圆角，最终在左边露出 `42dp`。右侧栏以自身中心等比缩放（`0.84 → 1.0`），四边均匀外扩；自动开合约 `500ms`，使用前快后慢的贝塞尔曲线，系统状态栏保持固定。点击功能入口时直接切回收起状态，然后执行对应动作。
    - 侧栏使用浅色 `#F6F7FB` 和深色 `#212227`，头像区域固定，右侧提供扫一扫胶囊。动态宫格固定每行四列，圆形底色上居中显示图标，下方显示名称，宫格随列表滚动。
@@ -238,11 +242,14 @@
    - **API 31+（Android 12+）**：后向实时采样层（`RenderNode` + `RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)`，`blurRadius ≈ 12dp`）叠加中性 `75%` 半透明底色（浅色 `#BFFFFFFF` / 深色 `#BF111318`），**向下多延伸当前配置的羽化高度（默认 `16dp`，支持 `10–40dp`）并通过 `LinearGradient` Alpha 遮罩（`#FF → #00`）羽化收尾**，不画硬底边与颗粒噪点；中途吸顶融合时由顶栏与吸顶块共享同一模糊区域，羽化仅落在最底缘。
    - **API 26–30 降级**：使用垂直渐变遮罩（顶部 `90%` 画布同色 → 顶栏下缘 `86%` → 向下延伸羽化高度渐隐至 `0%`），同样实现无硬边柔和过渡。
    - **禁止使用 `elevation` 强生硬黑线**分隔顶栏与二级栏。
-3. **外观设置三项强制联动（所有后续适配页面必接）**：
-   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 3 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
-     1. **磨砂玻璃**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
-     2. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘与范式二滚动列表顶部衔接处；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、底缘/顶缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
-     3. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
+3. **外观设置四项强制联动（所有后续适配页面必接）**：
+   - 后续按本规范新建或改造的所有 Android 原生页面，均**必须**响应「设置 → 外观设置」（`AppearanceSettingsActivity` / `SettingsPrefs`）中的以下 4 个配置项，并在页面 `onResume()` 时热同步刷新（返回页面即时生效，无需重启 App）：
+     1. **布局模式**（`SettingsPrefs.getLayoutMode` / `SettingsPrefs.LayoutMode`，枚举：`Classic` 经典、`Refreshed` 焕新，默认 `Refreshed` 焕新）：所有既有页面的焕新改造均**必须保留原经典实现**、**新建独立焕新实现**（禁止在单一布局或类内用大量条件分支混写两套 UI），由宿主入口按当前 `LayoutMode` 动态路由并在 `onResume()` 检测变更后即时热切换（免重启）。经典版保持原有视觉与交互零回归，焕新版严格按本规范落地。
+     2. **顶栏磨砂**（`SettingsPrefs.isHeaderFrostedGlassEnabled`，默认开启）：仅作用于范式一顶栏；开启时呈现清透实时磨砂玻璃，**关闭时自动释放模糊资源并改为 `100%` 纯色画布底**（浅色 `#FBFBFD` / 深色 `#111318`）。
+     3. **底栏磨砂**（`SettingsPrefs.isBottomNavFrostedGlassEnabled`，默认开启）：仅作用于焕新布局模式下的主界面原生页面（首页 / 我的）底部 4-Tab 导航栏（`PmFeatheredGlassView(FeatherEdge.TOP)`）；开启时呈现官网同款清透实时磨砂玻璃，关闭时释放模糊资源并回退纯色画布底（仍响应「边缘羽化」向上渐隐）；「发现」WebView 与经典模式保留底栏纯色不穿透。
+     4. **悬浮播放器磨砂**（`SettingsPrefs.isMiniPlayerFrostedGlassEnabled`，默认开启）：作用于全站底部悬浮迷你播放器（`PmFeatheredGlassView(FeatherEdge.NONE)`）；开启时呈现无羽化实时清透磨砂胶囊（`1dp` 玻璃细描边、去底影），关闭时恢复原实底卡片与阴影。
+     5. **边缘羽化**（`SettingsPrefs.isHeaderEdgeFeatherEnabled`，默认开启）：同时作用于范式一顶栏下缘、范式二滚动列表顶部衔接处以及焕新底栏上缘；开启时呈现平滑羽化渐隐，**关闭时取消羽化延展、边缘平整收口**（磨砂关闭 + 羽化开启时仍保留纯色到透明的边缘羽化）。
+     6. **羽化程度**（`SettingsPrefs.getHeaderFeatherHeightDp`，范围 `10–40dp`，默认 `16dp`）：控制范式一顶栏底部与焕新底栏顶部羽化延展高度（`PmFeatheredGlassView.applyAppearanceFromPrefs()` / `applyBottomNavAppearanceFromPrefs()` 自动同步并据此重算高度）以及范式二列表顶部 `fadingEdgeLength`（`isHeaderEdgeFeatherEnabled` 为 `false` 时关闭 `verticalFadingEdge`）。
 4. **单层 16dp 渐变入口**：
    - 直接使用 `LinearLayout` / `ConstraintLayout` + XML `<shape>`（`gradient angle="315"` + `corners radius="16dp"` + `stroke width="1dp"`），**禁止外包 `CardView` 叠白底**，减少 GPU Overdraw。
 5. **高刷 Canvas 动画限帧**（播放页星球进度条、歌词动效等）：
@@ -283,6 +290,7 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 | 评论区 | `评论区/comment-refactor.html` | 范式一中途吸顶标杆：磨砂+`16dp`羽化、滚动迷你歌曲栏、排序栏无缝融合并延续羽化、`//@` 过滤 |
 | 播放页 & 调参页 | `播放页/planet-progress-canvas.html`、`planet-progress-settings.html` | Canvas 星球粒子进度条、向右淡 U 型冲击波、相位累加器帧率控制 |
 | 定时关闭 BottomSheet | `播放页/sleep-timer-sheet.html` | 4 档触感胶囊 + 原位切换 4 档快捷配置、双步进器、三态实时倒计时卡 |
+| 我的资料 & 三列日期滚轮 Sheet | `我的资料/account-profile-redesign.html` | 3 列 64dp 语义渐变统计卡（无水印）、`3.5×14dp` 多彩分组竖线、以及复用 `PmBottomSheet` 24dp 顶圆角容器的 `PmDatePickerBottomSheet`（年/月/日三列 `NumberPicker` 联动，默认定位 `2000-01-01`，越界平滑夹紧、支持清除） |
 
 ---
 
@@ -295,8 +303,8 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 - [ ] **淡蓝白顶底**：顶部铺设通透淡蓝白氛围渐变，与画布自然融合无硬边。
 - [ ] **顶栏范式选型正确**：纯单行顶栏/中途吸顶页走范式一（悬浮清透磨砂 + 底部羽化渐隐）；含常驻筛选/分类/锚点/预览条页走范式二（顶部整体固定不磨砂 + 下方列表独立滚动）。
 - [ ] **滚动边界无硬线**：范式一顶部磨砂向下延伸羽化（默认 `16dp`，中途吸顶融合时中间零缝隙，羽化延续至最底缘）；范式二顶部不加底部分割线，列表滚离顶部（`> 4dp`）仅呈现顶部羽化渐隐。
-- [ ] **外观设置三项联动（Android 原生必接）**：已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
-- [ ] **16px 单层入口**：功能入口统一 `16dp` 圆角与对应语义渐变，2/3 列横排卡内部采用「左图标 + 右上下文字（上粗下细次要色）」。
+- [ ] **外观设置四项联动（Android 原生必接）**：既有页面改造已保留经典版并独立新建焕新版、按 `SettingsPrefs.getLayoutMode` 路由支持热切换；且已通过 `SettingsPrefs` / `PmFeatheredGlassView.applyAppearanceFromPrefs()` 完整支持「磨砂玻璃」开关、「边缘羽化」开关与 `10–40dp`「羽化程度」设置，并在 `onResume()` 热刷新生效。
+- [ ] **16px 单层入口**：功能入口统一 `16dp` 圆角与对应语义渐变，2/3 列横排卡内部采用「左图标 + 右上下文字（上粗下细次要色）」且**不加右下角虚化水印图标**（仅宽幅 Hero 卡按需保留）。
 - [ ] **顶栏布局对称**：主 Tab 页左标题/Tab + 右搜索与三条杠；二级页左返回与标题 + 右单操作。
-- [ ] **搜索按需动画**：页内搜索区默认折叠，点击放大镜平滑下拉展开与收回，不常驻占高。
+- [ ] **搜索双规范与图标高亮**：搜索框仅使用页内小框（`12dp` 圆角 `bg_pm_search_inline`）或顶部大框（`999dp` 药丸 `bg_search_pill`），必带左侧次要色图标与无底 `×`；页内可折叠搜索由 `PmSearchExpandController` 动画展开/收回，工具栏搜索图标仅高亮着色、不带背景底板。
 - [ ] **HTML 原型接入**：已引入 `../_shared/pm-design-kit.js` 并为返回、搜索、菜单、MiniPlayer 与底部导航配置 `data-nav` 跨页跳转。

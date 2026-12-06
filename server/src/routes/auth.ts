@@ -10,13 +10,13 @@ import {
   readUserById,
   readUserByIdentifier,
   readUserByUsername,
-  toPublicUser,
   touchUserLastLoginAt,
   touchUserLogin,
   updateUserPassword,
   updateUserProfile,
   userExistsForRegister,
-  type PublicUser,
+  type OwnAccountUser,
+  type UpdateUserProfileInput,
   type UserRecord,
 } from "../db/userStore";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
@@ -31,6 +31,17 @@ import { assertCanRegister, registerUserWithDevice } from "../services/registrat
 import { respondAuthGuardError } from "../services/authGuardError";
 import { authScopeKey } from "../db/authGuardLockStore";
 import { upsertUserDeviceRelation } from "../db/userDeviceStore";
+import {
+  AccountBannedError,
+  UsernameChangeLimitError,
+  accountBannedResponse,
+  assertAccountActive,
+  parseAccountBio,
+  parseAccountBirthday,
+  parseAccountGender,
+  parseAccountNickname,
+  validateLoginUsername,
+} from "../services/userAccountPolicy";
 
 import { fail, ok } from "../types/response";
 
@@ -38,7 +49,6 @@ export const authRouter = Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^1\d{10}$/;
-const USERNAME_RE = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{2,32}$/;
 
 type AuthTokenResponse = UserAuthTokenResult;
 
@@ -99,19 +109,14 @@ function storageEmail(contact: Contact): string {
 async function autoUsername(contact: Contact): Promise<string> {
   const raw = contact.email ? contact.email.split("@")[0] : `用户${contact.phone?.slice(-4) ?? ""}`;
   const cleaned = raw.replace(/[^A-Za-z0-9_\-\u4e00-\u9fa5]/g, "").slice(0, 24) || "用户";
-  const base = cleaned.length >= 2 ? cleaned : `${cleaned}用户`;
+  const prefixed = /^\d{11}$/.test(cleaned) ? `u_${cleaned.slice(0, 22)}` : cleaned;
+  const base = prefixed.length >= 2 ? prefixed : `${prefixed}用户`;
   let candidate = base;
   for (let index = 0; (await readUserByUsername(candidate)); index += 1) {
     const suffix = index === 0 ? randomUUID().replace(/-/g, "").slice(0, 6) : String(index);
     candidate = `${base.slice(0, 32 - suffix.length)}${suffix}`;
   }
   return candidate;
-}
-
-function validateUsername(username: string): string | null {
-  if (!username) return "用户名不能为空";
-  if (!USERNAME_RE.test(username)) return "用户名需为 2-32 位中文、字母、数字、下划线或短横线";
-  return null;
 }
 
 function validatePassword(password: string): string | null {
@@ -121,18 +126,33 @@ function validatePassword(password: string): string | null {
   return null;
 }
 
-async function issueToken(user: UserRecord | PublicUser): Promise<AuthTokenResponse> {
+async function issueToken(user: UserRecord | OwnAccountUser): Promise<AuthTokenResponse> {
   return issueUserAuthToken(user);
 }
 
 async function loginResult(user: UserRecord, identity: DeviceMessageIdentity, ip: string): Promise<AuthTokenResponse> {
+  assertAccountActive(user);
   await upsertUserDeviceRelation({userId:user.id,identity,ip,login:true});
   (await touchUserLogin(user.id));
-  const updated = (await readUserByIdentifier(user.email)) ?? user;
+  const updated = await readUserById(user.id);
+  if (!updated) throw new Error("用户不存在");
   return issueToken(updated);
 }
 
 function handleError(res: Response, error: unknown, fallback: string): void {
+  if (error instanceof AccountBannedError) {
+    res.status(403).json(accountBannedResponse(error));
+    return;
+  }
+  if (error instanceof UsernameChangeLimitError) {
+    res.status(429).json({
+      code: 429,
+      msg: error.message,
+      data: { limit: error.limit, remaining: error.remaining },
+      success: false,
+    });
+    return;
+  }
   if (respondAuthGuardError(res,error)) return;
   const message = error instanceof Error ? error.message : fallback;
   res.status(400).json(fail(message, 400));
@@ -207,7 +227,7 @@ authRouter.post("/register", async (req, res) => {
     const password = typeof req.body.password === "string" ? req.body.password : "";
     const code = normalizeText(req.body.code, 16);
 
-    const usernameError = validateUsername(username);
+    const usernameError = validateLoginUsername(username);
     const passwordError = validatePassword(password);
     if (usernameError) return res.status(400).json(fail(usernameError, 400));
     if (passwordError) return res.status(400).json(fail(passwordError, 400));
@@ -216,7 +236,7 @@ authRouter.post("/register", async (req, res) => {
     const exists = (await userExistsForRegister(contact.email ?? null, contact.phone ?? null, username));
     if (exists.emailExists) return res.status(400).json(fail("该邮箱已注册", 400));
     if (exists.phoneExists) return res.status(400).json(fail("该手机号已注册", 400));
-    if (exists.usernameExists) return res.status(400).json(fail("该用户名已被使用", 400));
+    if (exists.usernameExists) return res.status(400).json(fail("该登录名已被使用", 400));
     const identity = await requireAuthDevice(req);
     const user = await registerUserWithDevice(identity,getClientIp(req),{
       email:storageEmail(contact),phone:contact.phone,username,passwordHash:bcrypt.hashSync(password,10),
@@ -320,11 +340,12 @@ authRouter.post("/password/reset", async (req, res) => {
 authRouter.post("/refresh", requireUserJwt, async (req: UserAuthedRequest, res) => {
   const auth = getUserAuth(req);
   await touchUserLastLoginAt(auth.userId);
-  return res.json(ok(await issueToken(auth.user), "登录已刷新"));
+  return res.json(ok(await issueToken({ ...auth.user, ...auth.profile }), "登录已刷新"));
 });
 
 authRouter.get("/me", requireUserJwt, (req: UserAuthedRequest, res) => {
-  return res.json(ok(getUserAuth(req).user));
+  const { user, profile } = getUserAuth(req);
+  return res.json(ok({ ...user, ...profile }));
 });
 
 authRouter.post("/avatar/upload-token", requireUserJwt, async (req: UserAuthedRequest, res) => {
@@ -380,14 +401,23 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
     const current = (await readUserById(auth.userId));
     if (!current) return res.status(404).json(fail("用户不存在", 404));
 
-    const patch: { username?: string; email?: string; phone?: string; avatarKey?: string; avatarFileId?: string } = {};
+    const patch: UpdateUserProfileInput = {};
+    if ("gender" in req.body) patch.gender = parseAccountGender(req.body.gender);
+    if ("birthday" in req.body) patch.birthday = parseAccountBirthday(req.body.birthday);
+    if ("bio" in req.body) patch.bio = parseAccountBio(req.body.bio);
+    if ("nickname" in req.body) {
+      patch.nickname = parseAccountNickname(req.body.nickname);
+    }
     if ("username" in req.body) {
       const username = normalizeText(req.body.username, 32);
-      const usernameError = validateUsername(username);
+      const usernameError = validateLoginUsername(username);
       if (usernameError) return res.status(400).json(fail(usernameError, 400));
-      const existing = (await readUserByUsername(username));
-      if (existing && existing.id !== current.id) return res.status(400).json(fail("该用户名已被使用", 400));
-      patch.username = username;
+      if (username !== current.username) {
+        const existing = (await readUserByUsername(username));
+        if (existing && existing.id !== current.id) return res.status(400).json(fail("该登录名已被使用", 400));
+        patch.username = username;
+        patch.enforceUsernameDailyLimit = true;
+      }
     }
 
     if ("avatarKey" in req.body) {
@@ -432,7 +462,7 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
       }
     }
 
-    if (!("username" in patch) && !("email" in patch) && !("phone" in patch) && !("avatarKey" in patch)) {
+    if (!Object.keys(patch).length) {
       return res.json(ok(await issueToken(current), "资料未变化"));
     }
 

@@ -51,12 +51,10 @@ internal object LyricStyleParamsBottomSheet {
             return
         }
 
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetLyricStyleParamsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
+        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
 
         val isAccompanist = styleId == LyricEffectStyleId.ACCOMPANIST
         if (isAccompanist) {
@@ -589,7 +587,6 @@ internal object LyricStyleParamsBottomSheet {
             rebuildControls()
             PmMessage.success(activity, activity.getString(R.string.lyric_settings_style_params_restored, styleName))
         }
-        binding.styleParamsClose.setOnClickListener { dialog.dismiss() }
 
         var disposed = false
         val observer = object : DefaultLifecycleObserver {

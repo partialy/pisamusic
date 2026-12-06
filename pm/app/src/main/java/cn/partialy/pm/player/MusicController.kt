@@ -13,6 +13,10 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticRecorder
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.player.source.ActivePlaybackSourceState
+import cn.partialy.pm.player.source.NoAvailableSourceException
+import cn.partialy.pm.player.source.PlaybackSourceResolver
+import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.fault.PlaybackFaultRecorder
@@ -36,6 +40,7 @@ import javax.inject.Singleton
 sealed class PlaybackUiEvent {
     data class NetworkPoorPaused(val summary: PlaybackErrorSummary? = null) : PlaybackUiEvent()
     data class AutoSwitched(val mode: SettingsPrefs.AutoSwitchListMode) : PlaybackUiEvent()
+    data class NoAvailableSource(val message: String) : PlaybackUiEvent()
 }
 
 data class PlaybackErrorSummary(
@@ -64,8 +69,16 @@ class MusicController @Inject constructor(
     audioEffectsManager: AudioEffectsManager,
     loveManager: LoveManager,
     private val serviceCoordinator: PlaybackServiceCoordinator,
+    playbackSourceResolver: PlaybackSourceResolver,
+    private val playbackSourceStateStore: PlaybackSourceStateStore,
 ) {
-    private val factory = MediaItemFactory(context, playbackMediaCache, playUrlGetter)
+    private val factory = MediaItemFactory(
+        context = context,
+        playbackMediaCache = playbackMediaCache,
+        playUrlGetter = playUrlGetter,
+        playbackSourceResolver = playbackSourceResolver,
+        playbackSourceStateStore = playbackSourceStateStore,
+    )
     private val playlistManager = PlaylistManager(factory)
     private val engine: PlayerEngine
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -105,6 +118,7 @@ class MusicController @Inject constructor(
             onSongEnded = { songEndedInterceptor?.invoke() == true },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
+            playbackSourceStateStore = playbackSourceStateStore,
         )
         engine.init()
         playbackScope.launch {
@@ -143,6 +157,11 @@ class MusicController @Inject constructor(
     val playNextQueue: StateFlow<List<SongInfo>> get() = playlistManager.playNextQueue
     val playbackEvents: SharedFlow<PlaybackUiEvent> get() = _playbackEvents
     val playerEvents: SharedFlow<ExoPlayer> get() = _playerEvents
+    val activePlaybackSource: StateFlow<ActivePlaybackSourceState?> get() = playbackSourceStateStore.activeSource
+
+    fun setListenTogetherActive(active: Boolean) {
+        playbackSourceStateStore.setListenTogetherActive(active)
+    }
 
     // ==================== 播放控制 ====================
 
@@ -303,6 +322,10 @@ class MusicController @Inject constructor(
             throw error
         } catch (error: Throwable) {
             error.printStackTrace()
+            NoAvailableSourceException.find(error)?.let { noSource ->
+                engine.handleNoAvailableSource(noSource)
+                return false
+            }
             if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
             false
         } finally {
@@ -314,7 +337,7 @@ class MusicController @Inject constructor(
 
     /** 下一首播放：添加到插播队列（FIFO） */
     fun addPlayNext(songInfo: SongInfo) {
-        if (songInfo.availableForPlayback && MusicSourceRuntime.can(songInfo.type, MusicCapability.PLAY)) {
+        if (factory.isPlayableWithFallback(songInfo)) {
             playlistManager.addPlayNext(songInfo)
         }
     }

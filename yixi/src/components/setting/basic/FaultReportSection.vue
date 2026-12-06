@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
 import { computed, onMounted, ref } from "vue";
 import { NButton, NIcon, NPopconfirm } from "naive-ui";
@@ -92,7 +93,7 @@ async function loadStats() {
   try {
     stats.value = await window.electronAPI.getFaultReportStats();
   } catch (error) {
-    loadError.value = errorMessage(error, "故障统计读取失败");
+    loadError.value = getUserErrorMessage(error);
   } finally {
     loading.value = false;
   }
@@ -112,7 +113,7 @@ async function submitReport() {
     });
     await loadStats();
   } catch (error) {
-    window.$message.error(errorMessage(error, "故障信息上报失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     submitting.value = false;
   }
@@ -127,10 +128,6 @@ function formatDateTime(value?: number | null, compact = false) {
     : { hour12: false });
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (!(error instanceof Error) || !error.message) return fallback;
-  return error.message.replace(/^Error invoking remote method '[^']+':\s*/i, "");
-}
 </script>
 
 <style lang="scss" scoped>

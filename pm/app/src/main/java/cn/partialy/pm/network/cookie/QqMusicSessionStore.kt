@@ -6,6 +6,9 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import cn.partialy.pm.network.auth.AccountSessionStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -21,7 +24,27 @@ import javax.inject.Singleton
 @Singleton
 class QqMusicSessionStore @Inject constructor(@ApplicationContext private val context: Context) {
     private var revision = 0L
-    internal data class Attempt(val generation: Long, val revision: Long)
+    private val mutableChanges = MutableStateFlow(0L)
+    internal val changes = mutableChanges.asStateFlow()
+    internal data class Attempt(val generation: Long, val revision: Long) {
+        val sessionKey: String get() = "$generation:$revision"
+    }
+
+    init {
+        AccountSessionStore.onLibraryAccountChanged { mutableChanges.update { it + 1 } }
+    }
+
+    internal fun sessionKey(): String = synchronized(AccountSessionStore.libraryBoundary) {
+        Attempt(AccountSessionStore.libraryGeneration, revision).sessionKey
+    }
+
+    internal fun snapshot(): Pair<Attempt, QqMusicSession?> = synchronized(AccountSessionStore.libraryBoundary) {
+        Attempt(AccountSessionStore.libraryGeneration, revision) to read()
+    }
+
+    internal fun <T> withCurrent(attempt: Attempt, action: () -> T): T? = synchronized(AccountSessionStore.libraryBoundary) {
+        if (isCurrent(attempt)) action() else null
+    }
 
     internal fun begin(): Attempt = synchronized(AccountSessionStore.libraryBoundary) {
         Attempt(AccountSessionStore.libraryGeneration, ++revision)
@@ -71,6 +94,7 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
             throw error
         }
         revision++
+        mutableChanges.update { it + 1 }
         true
     }
     internal fun read(): QqMusicSession? = synchronized(AccountSessionStore.libraryBoundary) {
@@ -87,6 +111,7 @@ class QqMusicSessionStore @Inject constructor(@ApplicationContext private val co
     fun clear() = synchronized(AccountSessionStore.libraryBoundary) {
         revision++
         file().delete()
+        mutableChanges.update { it + 1 }
     }
     private companion object { const val ALIAS = "pisa.qq.music.session.v1" }
 }

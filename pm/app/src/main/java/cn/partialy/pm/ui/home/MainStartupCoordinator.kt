@@ -20,6 +20,7 @@ import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AnnouncementItem
 import cn.partialy.pm.model.DeviceReportResult
 import cn.partialy.pm.model.StartupAccountPayload
+import cn.partialy.pm.network.auth.formatAccountBanMessage
 import cn.partialy.pm.model.UpdateInfo
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
@@ -261,6 +262,9 @@ class MainStartupCoordinator(
                     AccountSessionStore.clear(activity)
                     FeedbackUnreadStore.clear()
                     feedbackReplyCoordinator.reset()
+                    account.restriction?.takeIf { it.reason == "ACCOUNT_BANNED" }?.let {
+                        PmMessage.error(activity, formatAccountBanMessage(activity, it.banExpiresAt))
+                    }
                 }
             }
         }

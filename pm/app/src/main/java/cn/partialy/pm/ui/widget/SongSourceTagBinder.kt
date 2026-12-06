@@ -32,6 +32,7 @@ object SongSourceTagBinder {
         surface: Surface = Surface.LIST,
         active: Boolean = true,
         showKuwoMusicServiceLabel: Boolean = false,
+        personalCloud: Boolean = false,
     ) {
         val ctx = tagView.context
         val inactive = ContextCompat.getColor(ctx, R.color.text_secondary)
@@ -40,8 +41,14 @@ object SongSourceTagBinder {
         )
         tagView.visibility = View.VISIBLE
         val wideKuwoLabel = type == SongType.KW && showKuwoMusicServiceLabel
-        val sourceLabel = if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
-        val trialLabel = MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
+        val personalCloudLabel = when {
+            !personalCloud -> null
+            type == SongType.KG -> "KC"
+            type == SongType.WY -> "YC"
+            else -> null
+        }
+        val sourceLabel = personalCloudLabel ?: if (wideKuwoLabel) ctx.getString(R.string.source_tag_kw_music_service) else label(ctx, type)
+        val trialLabel = if (personalCloudLabel != null) null else MusicSourceRuntime.trialLabel(type, ctx.getString(R.string.music_source_trial_default))
         tagView.text = if (trialLabel != null) ctx.getString(R.string.music_source_trial_tag, sourceLabel, trialLabel) else sourceLabel
         tagView.setTextColor(text)
         tagView.includeFontPadding = false
@@ -50,7 +57,7 @@ object SongSourceTagBinder {
         val padH = dp(ctx, 3f).toInt()
         val padV = dp(ctx, 0.5f).toInt().coerceAtLeast(1)
         tagView.minimumHeight = 0
-        if (wideKuwoLabel || trialLabel != null) {
+        if (personalCloudLabel != null || wideKuwoLabel || trialLabel != null) {
             tagView.setPadding(padH, padV, padH, padV)
             tagView.gravity = Gravity.CENTER
             tagView.minimumHeight = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()
@@ -74,9 +81,49 @@ object SongSourceTagBinder {
         }
     }
 
+    fun bindSwitchTag(
+        tagView: TextView,
+        surface: Surface = Surface.ON_DARK,
+    ) {
+        val ctx = tagView.context
+        val primary = com.google.android.material.color.MaterialColors.getColor(
+            tagView,
+            com.google.android.material.R.attr.colorPrimary,
+            ContextCompat.getColor(ctx, R.color.song_tag_kg_text_dark),
+        )
+        val textColor = if (surface == Surface.ON_DARK) {
+            ColorUtils.blendARGB(primary, android.graphics.Color.WHITE, 0.35f)
+        } else {
+            primary
+        }
+        val borderColor = ColorUtils.setAlphaComponent(textColor, 190)
+        val fillColor = ColorUtils.setAlphaComponent(textColor, 46)
+
+        tagView.visibility = View.VISIBLE
+        tagView.text = ctx.getString(R.string.source_tag_switched)
+        tagView.setTextColor(textColor)
+        tagView.includeFontPadding = false
+        val sizePx = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()
+        tagView.setPadding(0, 0, 0, 0)
+        tagView.gravity = Gravity.CENTER
+        tagView.minimumHeight = 0
+        tagView.updateSize(sizePx, sizePx)
+        tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        tagView.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(ctx, 1.5f)
+            setStroke(dp(ctx, 0.5f).toInt().coerceAtLeast(1), borderColor)
+            setColor(fillColor)
+        }
+    }
+
     fun hide(tagView: TextView) {
         tagView.visibility = View.GONE
     }
+
+    /** 返回音源在浅/深色普通表面下的标识色，供胶囊圆点等复用。 */
+    fun dotColor(context: android.content.Context, type: SongType): Int =
+        colors(context, type, Surface.LIST).third
 
     private fun label(context: android.content.Context, type: SongType): String = context.getString(
         when (type) {

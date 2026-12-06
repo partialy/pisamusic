@@ -20,9 +20,12 @@ import cn.partialy.pm.model.AccountEmailCodeRequest
 import cn.partialy.pm.model.AccountPhoneCodeRequest
 import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
 import cn.partialy.pm.model.AccountPasswordLoginRequest
+import cn.partialy.pm.model.AccountPasswordChangeRequest
 import cn.partialy.pm.model.AccountPasswordResetRequest
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
-import cn.partialy.pm.model.AccountProfileUpdateRequest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import cn.partialy.pm.network.auth.formatAccountBanMessage
 import cn.partialy.pm.model.AccountRegisterRequest
 import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.model.AgreementInfo
@@ -53,6 +56,7 @@ import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.player.source.PlaybackSourcePolicySnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -132,6 +136,7 @@ class ConfigManager @Inject constructor(
         val nonVipQualityCount: Int = 1,
         val lowestQualityRouteEnabled: Boolean = false,
         val wyRealIp: String = cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
+        val playbackSourceFallback: PlaybackSourcePolicySnapshot = PlaybackSourcePolicySnapshot.DISABLED,
     )
 
     internal data class RuntimeUrlTarget(
@@ -258,10 +263,16 @@ class ConfigManager @Inject constructor(
             ?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() }
         val apiCode = parsed?.optInt("code", httpStatus) ?: httpStatus
         val apiMessage = parsed?.optString("msg").orEmpty()
-        val message = apiMessage.ifBlank {
+        val details = parsed?.optJSONObject("data")
+        val banned = httpStatus == 403 && details?.optString("reason") == "ACCOUNT_BANNED"
+        val restrictionMessage = if (banned && appContext != null) {
+            formatAccountBanMessage(appContext, details?.optLong("banExpiresAt")?.takeIf { it > 0 })
+        } else null
+        val message = restrictionMessage ?: apiMessage.ifBlank {
             message().takeIf { it.isNotBlank() } ?: fallbackMessage
         }
-        return ApiException(apiCode, message, httpStatus, parsed?.optString("errorKey").orEmpty(), parsed?.optInt("retryAfterSeconds") ?: 0)
+        val errorKey = if (banned) "ACCOUNT_BANNED" else parsed?.optString("errorKey").orEmpty()
+        return ApiException(apiCode, message, httpStatus, errorKey, parsed?.optInt("retryAfterSeconds") ?: 0)
     }
 
     suspend fun refreshServiceDiscovery(): ServiceDiscoverySnapshot = serviceDiscoveryManager.refresh()
@@ -576,6 +587,7 @@ class ConfigManager @Inject constructor(
             nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: 1,
             lowestQualityRouteEnabled = playbackQuality?.lowestQualityRouteEnabled ?: false,
             wyRealIp = playbackQuality?.wyRealIp?.trim() ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
+            playbackSourceFallback = PlaybackSourcePolicySnapshot.fromDto(playbackSourceFallback),
         )
     }
 
@@ -692,6 +704,13 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "密码重置失败" })
     }
 
+    suspend fun changeAccountPassword(token: String, currentPassword: String, newPassword: String) {
+        val response = systemCall("密码修改失败") {
+            systemApiService.changeAccountPassword("Bearer $token", AccountPasswordChangeRequest(currentPassword, newPassword))
+        }
+        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "密码修改失败" })
+    }
+
     suspend fun refreshAccountToken(token: String): AccountAuthResult {
         val response = systemCall("刷新登录失败") {
             systemApiService.refreshAccountToken("Bearer $token")
@@ -731,7 +750,8 @@ class ConfigManager @Inject constructor(
         val refreshed = try {
             refreshAccountToken(current.token)
         } catch (error: Throwable) {
-            if (clearOnAuthExpired && error is ApiException && (error.code == 401 || error.httpStatus == 401)) {
+            if (error is ApiException && (error.errorKey == "ACCOUNT_BANNED" ||
+                    (clearOnAuthExpired && (error.code == 401 || error.httpStatus == 401)))) {
                 synchronized(AccountSessionStore.libraryBoundary) {
                     val latest = AccountSessionStore.read(context)
                     if (latest.token == current.token) {
@@ -854,18 +874,24 @@ class ConfigManager @Inject constructor(
         avatarKey: String?,
         phone: String? = null,
         avatarSessionId: String? = null,
+        profileFields: Map<String, String?> = emptyMap(),
+        nickname: String? = null,
     ): AccountAuthResult {
         val response = systemCall("资料更新失败") {
             systemApiService.updateAccountProfile(
                 authorization = "Bearer $token",
-                body = AccountProfileUpdateRequest(
-                    username = username,
-                    email = email,
-                    code = code,
-                    avatarKey = avatarKey,
-                    phone = phone,
-                    avatarSessionId = avatarSessionId,
-                ),
+                body = JSONObject().apply {
+                    put("username", username)
+                    put("nickname", nickname)
+                    put("email", email)
+                    put("code", code)
+                    put("avatarKey", avatarKey)
+                    put("phone", phone)
+                    put("avatarSessionId", avatarSessionId)
+                    for (key in listOf("gender", "birthday", "bio")) {
+                        if (profileFields.containsKey(key)) put(key, profileFields[key] ?: JSONObject.NULL)
+                    }
+                }.toString().toRequestBody("application/json; charset=utf-8".toMediaType()),
             )
         }
         if (!response.success || response.code != 0) {

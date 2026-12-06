@@ -119,10 +119,12 @@ export async function toCloudMusicTrackDto(track: StoreTrack): Promise<CloudMusi
   if (audioAsset) {
     const file = await readFileRecordById(audioAsset.fileRecordId);
     if (file && file.ownerType === "user" && file.ownerUserId) {
-      const displayName = typeof file.ownerSnapshot?.username === "string" && file.ownerSnapshot.username.trim()
-        ? file.ownerSnapshot.username.trim()
+      const displayName = typeof file.ownerSnapshot?.nickname === "string" && file.ownerSnapshot.nickname.trim()
+        ? file.ownerSnapshot.nickname.trim()
         : typeof file.ownerSnapshot?.displayName === "string" && file.ownerSnapshot.displayName.trim()
         ? file.ownerSnapshot.displayName.trim()
+        : typeof file.ownerSnapshot?.username === "string" && file.ownerSnapshot.username.trim()
+        ? file.ownerSnapshot.username.trim()
         : `用户${file.ownerUserId}`;
       owner = {
         type: "user",

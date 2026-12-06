@@ -29,12 +29,26 @@ type Props = {
 };
 
 type FormValues = {
+  nickname: string;
   username: string;
   email: string;
   vipEnabled: boolean;
   vipLevel: number;
   vipExpiresAt?: dayjs.Dayjs | null;
 };
+
+const LOGIN_USERNAME_RE = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{2,32}$/;
+
+function validateAdminLoginUsername(_: unknown, value: string): Promise<void> {
+  const trimmed = (value || "").trim();
+  if (!trimmed) return Promise.reject(new Error("请输入登录名"));
+  if (trimmed.includes("@")) return Promise.reject(new Error("登录名不能包含 @ 符号"));
+  if (/^\d{11}$/.test(trimmed)) return Promise.reject(new Error("登录名不能为纯 11 位数字"));
+  if (!LOGIN_USERNAME_RE.test(trimmed)) {
+    return Promise.reject(new Error("登录名需为 2-32 位中文、字母、数字、下划线或短横线"));
+  }
+  return Promise.resolve();
+}
 
 export default function UserEditModal({ user, saving, onClose, onSave }: Props) {
   const [form] = Form.useForm<FormValues>();
@@ -49,6 +63,7 @@ export default function UserEditModal({ user, saving, onClose, onSave }: Props) 
 
   useEffect(() => {
     form.setFieldsValue({
+      nickname: user.nickname?.trim() || user.username,
       username: user.username,
       email: user.email,
       vipEnabled: user.vipEnabled,
@@ -73,6 +88,7 @@ export default function UserEditModal({ user, saving, onClose, onSave }: Props) 
     }
 
     onSave({
+      nickname: values.nickname.trim(),
       username: values.username.trim(),
       email: values.email.trim(),
       vipEnabled: Boolean(values.vipEnabled),
@@ -114,14 +130,24 @@ export default function UserEditModal({ user, saving, onClose, onSave }: Props) 
         className="pt-2 max-h-[calc(85vh-120px)] overflow-y-auto pr-1"
       >
         <Form.Item
-          label="用户名"
-          name="username"
+          label="昵称"
+          name="nickname"
+          extra="对外展示名称，允许重复"
           rules={[
-            { required: true, message: "请输入用户名" },
-            { max: 32, message: "用户名长度不能超过 32 位" },
+            { required: true, whitespace: true, message: "请输入昵称" },
+            { max: 32, message: "昵称长度不能超过 32 位" },
           ]}
         >
-          <Input placeholder="请输入用户名" allowClear />
+          <Input placeholder="请输入昵称" maxLength={32} allowClear />
+        </Form.Item>
+
+        <Form.Item
+          label="登录名"
+          name="username"
+          extra="全库不区分大小写唯一；禁止包含 @ 或纯 11 位数字；管理员修改不受每日 5 次限制"
+          rules={[{ validator: validateAdminLoginUsername }]}
+        >
+          <Input placeholder="请输入登录名" maxLength={32} allowClear />
         </Form.Item>
 
         <Form.Item

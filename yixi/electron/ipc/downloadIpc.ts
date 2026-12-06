@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 import { previewDownloadDelete, deleteDownloads, getDownloadFileDetail, revealDownloadFile, openDownloadDirectory } from "../download/downloadFileService";
 import { repairDownloadFile, repairDownloadFiles } from "../download/downloadRepairService";
 import type { DownloadFileTarget } from "../../src/types/download";
+import { getSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import {
   listDownloadedSongs, listDownloadRecords, listDownloadTasks, startDownloadTask,
   enqueueDownloads, pauseDownload, resumeDownload, pauseAllDownloads, resumeAllDownloads,
@@ -35,4 +36,5 @@ export function setupDownloadIpc() {
   ipcMain.handle("download:open-directory", (_event, target: DownloadFileTarget) => openDownloadDirectory(target));
   ipcMain.handle("download:repair", (_event, target: DownloadFileTarget) => repairDownloadFile(target));
   ipcMain.handle("download:repair-batch", (_event, targets: DownloadFileTarget[]) => repairDownloadFiles(targets));
+  ipcMain.handle("download:get-quota", () => getSongDownloadQuota());
 }

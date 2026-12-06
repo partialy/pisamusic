@@ -10,6 +10,7 @@ import cn.partialy.pm.model.fromCanonicalSource
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.model.payloadPlayableOrDefault
 import cn.partialy.pm.model.toCanonicalSong
+import cn.partialy.pm.network.qq.qqPlaybackFields
 import cn.partialy.pm.sync.SyncOutboxStore
 import cn.partialy.pm.sync.SyncPayloads
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
@@ -190,7 +191,11 @@ internal class FavoriteSongsDbStore(context: Context) {
             playable = payloadPlayableOrDefault(getOptionalString("payload_json")),
             localSyncId = metadata?.localSyncId,
             durationMs = metadata?.durationMs,
-            musicServiceExtra = metadata?.musicServiceExtra?.miguPlaybackFields()?.takeIf { type == SongType.MIGU },
+            musicServiceExtra = when (type) {
+                SongType.QQ -> metadata?.musicServiceExtra?.qqPlaybackFields()
+                SongType.MIGU -> metadata?.musicServiceExtra?.miguPlaybackFields()
+                else -> null
+            },
         )
     }
 

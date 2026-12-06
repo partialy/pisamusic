@@ -2,8 +2,10 @@ package cn.partialy.pm.ui.thirdparty
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.cookie.ThirdPartyAccountState
 import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
+import cn.partialy.pm.network.cookie.ThirdPartyLoginValidity
 import cn.partialy.pm.network.cookie.ThirdPartyRefreshResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -24,6 +26,8 @@ sealed interface ThirdPartyAccountsEvent {
     data object SETTINGS_FAILED : ThirdPartyAccountsEvent
 }
 
+data class VipContributionInvite(val source: String, val sessionKey: String, val text: String, val accountGeneration: Long)
+
 @HiltViewModel
 class ThirdPartyAccountsViewModel @Inject constructor(
     private val repository: ThirdPartyAccountsRepository,
@@ -34,12 +38,45 @@ class ThirdPartyAccountsViewModel @Inject constructor(
     val clearing = mutableClearing.asStateFlow()
     private val eventChannel = Channel<ThirdPartyAccountsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
+    private val mutableVipInvite = MutableStateFlow<VipContributionInvite?>(null)
+    val vipInvite = mutableVipInvite.asStateFlow()
+    private var inviteJob: Job? = null
+    private var recentlyLoggedIn: String? = null
     private var validationJob: Job? = null
     private var refreshJob: Job? = null
     private var validationRequested = false
     private var validationPending = false
     private var lastValidationSessions: List<String>? = null
     private var lastValidatedAtMs = 0L
+
+    fun onSourceLoggedIn(source: String, checkedSessionKey: String?) {
+        val expectedKey = repository.sessionKey(source)
+        if (checkedSessionKey != null && checkedSessionKey != expectedKey) return
+        val generation = AccountSessionStore.libraryGeneration
+        inviteJob?.cancel()
+        recentlyLoggedIn = source
+        mutableVipInvite.value = null
+        inviteJob = viewModelScope.launch {
+            val account = if (checkedSessionKey == null) {
+                repository.validateFreshLogin(source, expectedKey)
+            } else {
+                states.value.firstOrNull { state ->
+                    state.source == source && state.sessionKey == checkedSessionKey &&
+                        state.validity == ThirdPartyLoginValidity.VALID && state.profile?.isVip == true
+                }
+            } ?: return@launch
+            val text = repository.vipInviteText() ?: return@launch
+            val invite = VipContributionInvite(source, account.sessionKey, text, generation)
+            if (isInviteCurrent(invite)) mutableVipInvite.value = invite
+        }
+    }
+
+    fun isInviteCurrent(invite: VipContributionInvite): Boolean =
+        invite.accountGeneration == AccountSessionStore.libraryGeneration && repository.sessionKey(invite.source) == invite.sessionKey
+
+    fun dismissInvite(invite: VipContributionInvite) {
+        if (mutableVipInvite.value == invite) mutableVipInvite.value = null
+    }
 
     fun validateOnResume(recreated: Boolean) {
         val currentSessions = repository.sessionKeys()
@@ -65,8 +102,10 @@ class ThirdPartyAccountsViewModel @Inject constructor(
             do {
                 validationPending = false
                 lastValidationSessions = repository.sessionKeys()
+                val loginSource = recentlyLoggedIn
+                recentlyLoggedIn = null
                 try {
-                    val refreshResult = try {
+                    val refreshResult = if (loginSource != null || inviteJob?.isActive == true) ThirdPartyRefreshResult.SKIPPED else try {
                         repository.refresh(states.value, onlyIfDue = true)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -76,7 +115,7 @@ class ThirdPartyAccountsViewModel @Inject constructor(
                     when (refreshResult) {
                         is ThirdPartyRefreshResult.Failed -> eventChannel.send(ThirdPartyAccountsEvent.RefreshFailed(refreshResult.sources))
                         ThirdPartyRefreshResult.SKIPPED -> {
-                            val ok = repository.validateAll()
+                            val ok = repository.validateAll(skipSource = loginSource)
                             if (ok) {
                                 lastValidatedAtMs = android.os.SystemClock.elapsedRealtime()
                             } else {

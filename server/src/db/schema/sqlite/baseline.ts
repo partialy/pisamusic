@@ -1,5 +1,8 @@
 import { PLAYLIST_COVER_SQL } from "../playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "../sidebarMenuSchema";
+import { DISCOVER_NATIVE_SQL } from "../discoverNativeSchema";
+import { CONTRIBUTION_SQL } from "../contributionSchema";
+import { PLAYBACK_SOURCE_TRACES_SQL } from "../playbackSourceTracesSchema";
 import { SONG_DOWNLOAD_SQL } from "../songDownloadSchema";
 import { USER_PERMISSION_SQL } from "../userPermissionSchema";
 import { CHECKIN_SQL } from "../checkinSchema";
@@ -374,10 +377,19 @@ CREATE TABLE IF NOT EXISTS users (
     sync_log_floor  INTEGER NOT NULL DEFAULT 0,
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL,
-    last_login_at   INTEGER
+    last_login_at   INTEGER,
+    gender          TEXT,
+    birthday        TEXT,
+    display_name    TEXT,
+    bio             TEXT,
+    account_status  TEXT    NOT NULL DEFAULT 'active',
+    ban_expires_at  INTEGER,
+    username_change_day   TEXT,
+    username_change_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_lower ON users (LOWER(username));
 
 CREATE TABLE IF NOT EXISTS announcement_reads (
     id                    TEXT PRIMARY KEY,
@@ -776,4 +788,4 @@ CREATE TABLE IF NOT EXISTS app_share_daily_stats (
  PRIMARY KEY(day,scope,share_record_key,platform_bucket)
 );
 CREATE INDEX IF NOT EXISTS idx_app_share_daily_record ON app_share_daily_stats(share_record_key,day);
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;

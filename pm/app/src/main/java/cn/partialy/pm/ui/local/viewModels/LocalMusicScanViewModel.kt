@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cn.partialy.pm.ui.local.LocalScanResultFilter
 import cn.partialy.pm.utils.LocalMusicScanProgress
 import cn.partialy.pm.utils.LocalMusicTreeLimitException
 import cn.partialy.pm.utils.LocalSongImportResult
@@ -43,6 +44,7 @@ class LocalMusicScanViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
     val selectedKeys = mutableSetOf<String>()
     var query: String = ""
+    var resultFilter: LocalScanResultFilter = LocalScanResultFilter.ALL
     private var job: Job? = null
     private val generation = AtomicLong()
 
@@ -52,7 +54,8 @@ class LocalMusicScanViewModel @Inject constructor(
         val scanId = generation.incrementAndGet()
         selectedKeys.clear()
         query = ""
-        mutableState.value = State.Scanning(target, LocalMusicScanProgress(null, 0))
+        resultFilter = LocalScanResultFilter.ALL
+        mutableState.value = State.Scanning(target, LocalMusicScanProgress(null, 0, 0, 0))
         job = viewModelScope.launch {
             try {
                 val candidates = withContext(Dispatchers.IO) {
@@ -89,6 +92,7 @@ class LocalMusicScanViewModel @Inject constructor(
         if (mutableState.value is State.Importing) return
         generation.incrementAndGet()
         job?.cancel()
+        resultFilter = LocalScanResultFilter.ALL
         mutableState.value = State.Initial
     }
 

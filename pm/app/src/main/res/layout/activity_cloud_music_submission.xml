@@ -762,6 +762,13 @@
                     app:indicatorColor="?attr/colorPrimary"
                     app:trackColor="@color/cloud_music_summary_bg" />
 
+                <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                    android:id="@+id/submissionHistoryIllustration"
+                    android:layout_width="@dimen/pm_state_illustration_size"
+                    android:layout_height="@dimen/pm_state_illustration_size"
+                    android:visibility="gone"
+                    app:pmStateKind="listEmpty" />
+
                 <TextView
                     android:id="@+id/submissionHistoryStateText"
                     android:layout_width="match_parent"

@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
-import { CredentialContributeError, contributeUserCredential } from "../services/musicCredentials/contributeService";
+import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
+  readUserCredentialSubmission, withdrawUserCredential } from "../services/musicCredentials/contributeService";
 import { CredentialKeyError } from "../services/musicCredentials/secret";
 import { fail, ok } from "../types/response";
 
@@ -11,10 +12,10 @@ musicCredentialsRouter.use((_req, res, next) => {
   next();
 });
 
-musicCredentialsRouter.post("/contribute", requireUserJwt, async (req: UserAuthedRequest, res: Response) => {
+function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unknown>) {
+  return async (req: UserAuthedRequest, res: Response) => {
   try {
-    const data = await contributeUserCredential(getUserAuth(req).user, req.body);
-    return res.json(ok(data, "投稿成功，感谢您的贡献，奖励会审核通过后下发。"));
+    await handler(req, res);
   } catch (error) {
     if (error instanceof CredentialContributeError) {
       return res.status(error.status).json(fail(error.message, error.code));
@@ -25,9 +26,27 @@ musicCredentialsRouter.post("/contribute", requireUserJwt, async (req: UserAuthe
     const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
     const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
     console.warn("[music-credentials] 用户投稿失败", { code: known });
-    if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs)\b/.test(error.message))) {
+    if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies)\b/.test(error.message))) {
       return res.status(503).json(fail("音源凭据服务暂未就绪，请稍后再试", 503));
     }
-    return res.status(500).json(fail("投稿失败，请稍后重试", 500));
+    return res.status(500).json(fail("投稿操作失败，请稍后重试", 500));
   }
-});
+  };
+}
+
+musicCredentialsRouter.use(requireUserJwt);
+musicCredentialsRouter.post("/contribute", route(async (req, res) => {
+  const data = await contributeUserCredential(getUserAuth(req).user, req.body);
+  if (data.decision === "no_vip" || data.decision === "expired") {
+    return res.status(422).json({ ...fail(data.reason ?? "三方账号已失效，请重新登录后投稿", 422), data });
+  }
+  return res.json(ok(data, data.decision === "approved" ? (data.enabled ? "校验通过，投稿人身份已生效。" : data.reason ?? "校验通过，账号仍处于停用状态。") : "投稿成功，等待审核。"));
+}));
+musicCredentialsRouter.post("/precheck", route(async (req, res) =>
+  res.json(ok(await precheckUserCredential(getUserAuth(req).user.id, req.body)))));
+musicCredentialsRouter.get("/mine", route(async (req, res) =>
+  res.json(ok(await getUserContributions(getUserAuth(req).user.id, req.query.offset, req.query.limit)))));
+musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>
+  res.json(ok(await readUserCredentialSubmission(getUserAuth(req).user.id, String(req.params.id))))));
+musicCredentialsRouter.post("/:id/withdraw", route(async (req, res) =>
+  res.json(ok(await withdrawUserCredential(getUserAuth(req).user.id, String(req.params.id))))));

@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NButton, NSpin, NIcon } from "naive-ui";
 import { Share2, X, RefreshCw, Copy } from "lucide-vue-next";
@@ -63,7 +64,7 @@ async function load() {
     result.value = response;
     error.value = response.error;
   } catch (cause) {
-    if (props.show && request === generation) error.value = cause instanceof Error ? cause.message : "获取失败，请重新获取";
+    if (props.show && request === generation) error.value = getUserErrorMessage(cause);
   } finally {
     if (request === generation) loading.value = false;
   }

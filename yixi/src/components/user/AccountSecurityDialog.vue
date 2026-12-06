@@ -44,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { NButton, NForm, NFormItem, NInput } from "naive-ui";
 import { useUserStore } from "@/store";
@@ -105,12 +106,12 @@ async function sendCode() {
       : await window.electronAPI.sendAccountEmailCode({ email, purpose: "reset_password" });
     startCountdown(result.nextSendAt);
     if (result.rateLimited) {
-      window.$message.warning(result.message || "验证码发送过于频繁，请稍后再试");
+      window.$message.warning(getUserErrorMessage(result.message || "验证码发送过于频繁，请稍后再试"));
       return;
     }
     window.$message.success("验证码已发送");
   } catch (error) {
-    window.$message.error(errorMessage(error, "验证码发送失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     sending.value = false;
   }
@@ -148,7 +149,7 @@ async function submit() {
     await userStore.logout();
     emit("done");
   } catch (error) {
-    window.$message.error(errorMessage(error, "操作失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     submitting.value = false;
   }
@@ -188,10 +189,6 @@ function startCountdown(nextSendAt: number) {
   }, 1000);
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
 </script>
 
 <style lang="scss" scoped>

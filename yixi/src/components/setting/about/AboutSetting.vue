@@ -203,6 +203,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -399,7 +400,7 @@ async function openWebsite() {
   try {
     await electronAPI.openUrl({ url, mode: "external" });
   } catch (error) {
-    window.$message?.error(error instanceof Error ? error.message : "官网打开失败");
+    window.$message?.error(getUserErrorMessage(error));
   }
 }
 

@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.cloudmusic
 
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.StringRes
@@ -25,6 +27,7 @@ sealed interface CloudMusicRow {
     data class Status(
         val kind: CloudMusicStatusKind,
         @StringRes val messageResId: Int,
+        val cause: Throwable? = null,
     ) : CloudMusicRow
 }
 
@@ -117,6 +120,14 @@ class CloudMusicListAdapter(
                 row.kind == CloudMusicStatusKind.LOADING_MORE
             cloudMusicRetryButton.isVisible = row.kind == CloudMusicStatusKind.FIRST_PAGE_ERROR ||
                 row.kind == CloudMusicStatusKind.LOAD_MORE_ERROR
+            val illustration = when (row.kind) {
+                CloudMusicStatusKind.EMPTY -> PmStateKind.LIST_EMPTY
+                CloudMusicStatusKind.SEARCH_EMPTY -> PmStateKind.SEARCH_EMPTY
+                CloudMusicStatusKind.FIRST_PAGE_ERROR -> pmPageFailureKind(root.context, row.cause)
+                else -> null
+            }
+            cloudMusicStatusIllustration.isVisible = illustration != null
+            illustration?.let { cloudMusicStatusIllustration.stateKind = it }
             cloudMusicStatusText.setText(row.messageResId)
             cloudMusicRetryButton.setOnClickListener {
                 if (row.kind == CloudMusicStatusKind.LOAD_MORE_ERROR) {
@@ -141,6 +152,7 @@ class CloudMusicListAdapter(
         state.error?.phase == CloudMusicErrorPhase.FIRST_PAGE -> CloudMusicRow.Status(
             CloudMusicStatusKind.FIRST_PAGE_ERROR,
             state.error.messageResId,
+            state.error.cause,
         )
         state.items.isEmpty() && state.keyword.isNotBlank() -> CloudMusicRow.Status(
             CloudMusicStatusKind.SEARCH_EMPTY,

@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine
 
+import cn.partialy.pm.ui.widget.PmStateKind
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -135,6 +136,7 @@ class MinePlaylistsTabFragment : Fragment() {
             val current = _binding ?: return@launch
             adapter.submitAuthoritativeList(filtered)
             current.emptyTextView.isVisible = filtered.isEmpty()
+            current.emptyTextView.stateKind = if (search.isNotEmpty()) PmStateKind.SEARCH_EMPTY else PmStateKind.FAVORITE_EMPTY
             current.emptyTextView.setText(if (search.isEmpty()) R.string.mine_playlists_empty else R.string.third_party_import_empty_search)
         }
     }

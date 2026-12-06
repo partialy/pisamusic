@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { applyDirectApiEndpoints } from "@/utils/api/directAPI";
@@ -128,7 +129,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
           this.isDev = isDev;
           return endpoints;
         } catch (error) {
-          const message = error instanceof Error ? error.message : "服务端配置加载失败";
+          const message = getUserErrorMessage(error);
           this.error = message;
           return this.endpoints;
         } finally {

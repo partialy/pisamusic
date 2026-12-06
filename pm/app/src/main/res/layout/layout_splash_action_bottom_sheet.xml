@@ -5,12 +5,17 @@
     android:id="@+id/splashActionSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_radius_sheet"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:paddingTop="20dp">
+    android:paddingTop="0dp">
+
+    <include
+        android:id="@+id/splashActionDragHandle"
+        layout="@layout/include_pm_bottom_sheet_handle" />
 
     <!-- 顶部标题与副标题/时间 -->
     <LinearLayout
+        android:id="@+id/splashActionHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
