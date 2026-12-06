@@ -25,6 +25,7 @@ object AccountSessionStore {
     private const val KEY_AVATAR_KEY = "avatar_key"
     private const val KEY_AVATAR_URL = "avatar_url"
     private const val KEY_CREATED_AT = "created_at"
+    private const val KEY_LAST_LOGIN_AT = "last_login_at"
     private const val KEY_VIP = "vip"
     private const val KEY_VIP_EXPIRES_AT = "vip_expires_at"
     private const val KEY_VIP_LEVEL = "vip_level"
@@ -58,6 +59,7 @@ object AccountSessionStore {
                 avatarKey = sp.getString(KEY_AVATAR_KEY, "default").orEmpty().ifBlank { "default" },
                 avatarUrl = sp.getString(KEY_AVATAR_URL, "").orEmpty(),
                 createdAt = sp.getLong(KEY_CREATED_AT, 0L),
+                lastLoginAt = sp.getLong(KEY_LAST_LOGIN_AT, 0L).takeIf { it > 0L },
                 vip = sp.getBoolean(KEY_VIP, false),
                 vipExpiresAt = sp.getLong(KEY_VIP_EXPIRES_AT, 0L)
                     .takeIf { sp.contains(KEY_VIP_EXPIRES_AT) },
@@ -83,6 +85,7 @@ object AccountSessionStore {
             .putString(KEY_AVATAR_KEY, result.user.avatarKey.ifBlank { "default" })
             .putString(KEY_AVATAR_URL, result.user.avatarUrl.ifBlank { result.user.avatar })
             .putLong(KEY_CREATED_AT, result.user.createdAt)
+            .putLong(KEY_LAST_LOGIN_AT, result.user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, result.user.vip)
             .putInt(KEY_VIP_LEVEL, result.user.vipLevel.coerceAtLeast(1))
             .apply {
@@ -108,6 +111,7 @@ object AccountSessionStore {
             .putString(KEY_AVATAR_KEY, user.avatarKey.ifBlank { "default" })
             .putString(KEY_AVATAR_URL, user.avatarUrl.ifBlank { user.avatar })
             .putLong(KEY_CREATED_AT, user.createdAt)
+            .putLong(KEY_LAST_LOGIN_AT, user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, user.vip)
             .putInt(KEY_VIP_LEVEL, user.vipLevel.coerceAtLeast(1))
             .apply {
