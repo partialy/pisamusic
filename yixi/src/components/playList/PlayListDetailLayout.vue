@@ -373,6 +373,7 @@ const getSongList = async (batchSize: number, request: DetailRequest) => {
   const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize);
   if (!isCurrentDetailRequest(request)) return;
   initialRawCount = result.rawCount;
+  if ("totalHint" in result && result.totalHint !== undefined) page.value.total = result.totalHint;
   seenPlaylistPages.clear();
   if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
   if (!snapshot && result.rawCount > batchSize) throw new Error("分页响应异常");

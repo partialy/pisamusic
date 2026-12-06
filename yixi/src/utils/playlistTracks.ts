@@ -79,8 +79,14 @@ export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPl
     pageSize,
   });
 
-  const raw = source === "wy" ? res?.songs : res?.data?.info;
+  const kgData = source === "kg" ? res?.data : undefined;
+  const raw = source === "wy" ? res?.songs : (Array.isArray(kgData?.songs) ? kgData.songs : kgData?.info);
   if (!Array.isArray(raw) || (source === "wy" && res.code != null && res.code !== 200)) throw new Error("歌单曲目响应无效");
+  if (source === "kg") {
+    if (res.status !== 1 || res.error_code !== 0) throw new Error("歌单曲目响应无效");
+    const responseOffset = kgData.begin_idx ?? (kgData.page == null ? offset : (kgData.page - 1) * pageSize);
+    if (responseOffset !== offset) throw new Error("歌单曲目分页位置异常");
+  }
   const items: Song[] = [];
   for (const row of raw) {
     if (!row || typeof row !== "object") continue;
@@ -89,7 +95,14 @@ export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPl
       if (song?.id && song.source === source) items.push(song);
     } catch { /* 跳过无法识别的单条曲目，不改变原始游标 */ }
   }
-  return { items, rawCount: raw.length, fingerprint: JSON.stringify(raw.map(row => source === "wy" ? row?.id : row?.hash)) };
+  const count = kgData?.count;
+  const totalHint = Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+  return {
+    items,
+    rawCount: raw.length,
+    fingerprint: JSON.stringify(raw.map(row => source === "wy" ? row?.id : row?.hash || row?.fileid)),
+    totalHint,
+  };
 }
 
 function toPositiveNumber(value: unknown) {

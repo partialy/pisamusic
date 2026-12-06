@@ -67,6 +67,7 @@ async function convert() {
     });
     if (current !== generation || controller.signal.aborted) return;
     if (!isCurrentLibraryRevision(revision)) throw new Error("账号已变化，请重新确认转换。");
+    if (result.warning && playlist.source === "kg") throw new Error("歌单曲目读取不完整，请重试转换");
     if (result.warning) window.$message.warning("部分曲目读取失败，将保存已加载歌曲");
     if (!runtimeConfig.can(playlist.source, "playlist")) throw new Error("当前音源不允许加入本地歌单");
     const eligible = result.songs.filter(song => runtimeConfig.can(song.source, "playlist") && song.id);

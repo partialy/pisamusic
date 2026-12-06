@@ -1,6 +1,6 @@
 import { getUserErrorMessage } from "../utils/userErrorMessage";
 /** Upstream totals are hints; successful short/empty pages end the traversal. */
-export type PageResult<T> = { items: T[]; rawCount: number; fingerprint: string };
+export type PageResult<T> = { items: T[]; rawCount: number; fingerprint: string; totalHint?: number };
 export type PageTraversal<T> = { items: T[]; warning?: string };
 export async function traversePlaylistPages<T>(options: {
   pageSize: number;
