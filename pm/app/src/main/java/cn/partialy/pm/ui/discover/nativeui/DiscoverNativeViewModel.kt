@@ -171,7 +171,7 @@ class DiscoverNativeViewModel @Inject constructor(
             if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)) {
                 emptyList()
             } else {
-                wyRepository.getRecommendNewSongs(12).getOrNull().orEmpty().take(6).map { info ->
+                wyRepository.getRecommendNewSongs(12).getOrNull().orEmpty().take(NEW_SONGS_PER_SOURCE_LIMIT).map { info ->
                     DiscoverNewSongItem(
                         song = info.convertToSongInfo(),
                         sourceKey = "wy",
@@ -184,7 +184,7 @@ class DiscoverNativeViewModel @Inject constructor(
             if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY)) {
                 emptyList()
             } else {
-                kgRepository.getNewSongs().getOrNull().orEmpty().take(6).map { info ->
+                kgRepository.getNewSongs().getOrNull().orEmpty().take(NEW_SONGS_PER_SOURCE_LIMIT).map { info ->
                     val artist = info.author_name?.trim()?.takeIf { it.isNotBlank() }
                         ?: info.authors.orEmpty()
                             .joinToString(" / ") { it.author_name.trim() }
@@ -314,5 +314,9 @@ class DiscoverNativeViewModel @Inject constructor(
 
     fun recomputeBadges() {
         _uiState.update { it.copy(badgeRefreshEpoch = System.currentTimeMillis()) }
+    }
+
+    private companion object {
+        const val NEW_SONGS_PER_SOURCE_LIMIT = 8
     }
 }

@@ -26,6 +26,7 @@
     <dimen name="home_recommend_playlist_rv_height">300dp</dimen>
     <dimen name="home_daily_song_row_height">72dp</dimen>
     <dimen name="home_daily_songs_rv_height">420dp</dimen>
+    <dimen name="discover_new_songs_rv_height">288dp</dimen>
     <dimen name="home_recommend_bottom_padding">50dp</dimen>
     <dimen name="main_drawer_content_inset">56dp</dimen>
     <dimen name="main_drawer_header_actions_width">96dp</dimen>

@@ -26,6 +26,8 @@ import cn.partialy.pm.ui.discover.nativeui.holders.ListeningDigestHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.NewSongsHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.NoticeStripHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.ServiceGridHolder
+import cn.partialy.pm.ui.widget.SongListPlaybackState
+import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
 
 internal interface DiscoverBlockCallbacks {
     fun onLoginClick()
@@ -44,12 +46,20 @@ internal interface DiscoverBlockCallbacks {
     fun onNewSongSourceFilterClick(source: String)
     fun onPlayAllNewSongs(songs: List<SongInfo>)
     fun onPlayNewSong(song: SongInfo, queue: List<SongInfo>)
+    fun isNewSongLiked(song: SongInfo): Boolean
+    fun onToggleNewSongLove(song: SongInfo)
+    fun onDownloadNewSong(song: SongInfo)
+    fun onNewSongMoreClick(song: SongInfo)
     fun onToggleFaq(faqId: String)
 }
 
 internal class DiscoverNativeAdapter(
     private val callbacks: DiscoverBlockCallbacks,
-) : ListAdapter<DiscoverBlockItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
+) : ListAdapter<DiscoverBlockItem, RecyclerView.ViewHolder>(DIFF_CALLBACK),
+    SongListPlaybackStateTarget {
+
+    private var playbackState: SongListPlaybackState = SongListPlaybackState()
+    private var activeNewSongsHolder: NewSongsHolder? = null
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
         is DiscoverBlockItem.CheckinQuota -> TYPE_CHECKIN
@@ -103,9 +113,13 @@ internal class DiscoverNativeAdapter(
             )
             TYPE_NEW_SONGS -> NewSongsHolder(
                 ItemDiscoverNewSongsBinding.inflate(inflater, parent, false),
+                isLiked = callbacks::isNewSongLiked,
                 onSourceFilterClick = callbacks::onNewSongSourceFilterClick,
                 onPlayAllClick = callbacks::onPlayAllNewSongs,
                 onSongClick = callbacks::onPlayNewSong,
+                onDownloadClick = callbacks::onDownloadNewSong,
+                onLoveClick = callbacks::onToggleNewSongLove,
+                onMoreClick = callbacks::onNewSongMoreClick,
             )
             TYPE_FAQ -> FaqQuickHolder(
                 ItemDiscoverFaqBinding.inflate(inflater, parent, false),
@@ -125,7 +139,11 @@ internal class DiscoverNativeAdapter(
             is DiscoverBlockItem.ListenTogether -> (holder as ListenTogetherHolder).bind()
             is DiscoverBlockItem.ServiceGrid -> (holder as ServiceGridHolder).bind(item)
             is DiscoverBlockItem.HotKeywords -> (holder as HotKeywordsHolder).bind(item)
-            is DiscoverBlockItem.NewSongs -> (holder as NewSongsHolder).bind(item)
+            is DiscoverBlockItem.NewSongs -> {
+                val newSongsHolder = holder as NewSongsHolder
+                activeNewSongsHolder = newSongsHolder
+                newSongsHolder.bind(item, playbackState)
+            }
             is DiscoverBlockItem.FaqQuick -> (holder as FaqQuickHolder).bind(item)
         }
     }
@@ -135,6 +153,19 @@ internal class DiscoverNativeAdapter(
         if (holder is BannerCarouselHolder) {
             holder.unbind()
         }
+        if (holder === activeNewSongsHolder) {
+            activeNewSongsHolder = null
+        }
+    }
+
+    override fun updatePlaybackState(state: SongListPlaybackState) {
+        if (playbackState == state) return
+        playbackState = state
+        activeNewSongsHolder?.updatePlaybackState(state)
+    }
+
+    fun refreshNewSongsLoveStates() {
+        activeNewSongsHolder?.refreshLoveStates()
     }
 
     private companion object {

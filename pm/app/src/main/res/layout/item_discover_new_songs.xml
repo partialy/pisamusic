@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
     android:paddingBottom="14dp">
 
     <LinearLayout
@@ -12,7 +12,8 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
 
         <View
             android:id="@+id/newSongsSectionBar"
@@ -65,8 +66,10 @@
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="4dp"
+        android:clipToPadding="false"
         android:overScrollMode="never"
+        android:paddingHorizontal="16dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -76,9 +79,14 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <LinearLayout
-        android:id="@+id/newSongsListContainer"
+    <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+        android:id="@+id/newSongsRecycler"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical" />
+        android:layout_height="@dimen/discover_new_songs_rv_height"
+        android:clipToPadding="false"
+        android:nestedScrollingEnabled="false"
+        android:overScrollMode="never"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp"
+        tools:listitem="@layout/item_song_list" />
 </LinearLayout>

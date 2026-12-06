@@ -41,11 +41,16 @@ import cn.partialy.pm.ui.dialog.CheckinHistorySheet
 import cn.partialy.pm.ui.dialog.ListenTogetherBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.discover.DiscoverNativeRepository
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
+import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.loveUtil.LoveManager
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -61,6 +66,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
     private val viewModel: DiscoverNativeViewModel by viewModels()
 
     @Inject lateinit var musicController: MusicController
+    @Inject lateinit var loveManager: LoveManager
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var sidebarMenuRepository: SidebarMenuRepository
     @Inject lateinit var discoverRepository: DiscoverNativeRepository
@@ -98,6 +105,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
         setupHeaderActions()
         setupRecycler()
         observeState()
+        observeLoveStates()
         observeBottomInset()
         observeSidebarRedDot()
         observeListenTogetherEvents()
@@ -108,6 +116,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
     override fun onResume() {
         super.onResume()
         applyAppearanceSettings()
+        adapter?.refreshNewSongsLoveStates()
         viewModel.recomputeBadges()
         viewModel.refreshAll(initial = true)
     }
@@ -179,6 +188,10 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
                 syncHeaderGlass(notifyBackdrop = false)
             }
         })
+        viewLifecycleOwner.observeSongListPlaybackState(
+            musicController = musicController,
+            target = blockAdapter,
+        )
     }
 
     private fun observeState() {
@@ -188,6 +201,16 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
                     binding.discoverSwipeRefresh.isRefreshing = state.refreshing
                     val blocks = DiscoverBlockItem.buildBlocks(state)
                     adapter?.submitList(blocks)
+                }
+            }
+        }
+    }
+
+    private fun observeLoveStates() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                loveManager.loveListFlow.collectLatest {
+                    adapter?.refreshNewSongsLoveStates()
                 }
             }
         }
@@ -431,6 +454,38 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
             musicController.setPlayListLazy(queue, idx)
         }
         musicController.play(song, autoPlay = true)
+    }
+
+    override fun isNewSongLiked(song: SongInfo): Boolean = loveManager.isSongInLoveList(song)
+
+    override fun onToggleNewSongLove(song: SongInfo) {
+        loveManager.toggleLikeStatus(song)
+    }
+
+    override fun onDownloadNewSong(song: SongInfo) {
+        if (song.album == null) {
+            song.album = song.name
+        }
+        val act = activity
+        if (act is MainActivity) {
+            act.downloadSong(song)
+        } else {
+            PmMessage.error(this, R.string.download_failed_retry)
+        }
+    }
+
+    override fun onNewSongMoreClick(song: SongInfo) {
+        val act = activity ?: return
+        SongMoreMenu.show(
+            act,
+            song,
+            SongMoreMenuDependencies(
+                musicController = musicController,
+                loveManager = loveManager,
+                playlistCollectionManager = playlistCollectionManager,
+                onDownloadClick = { onDownloadNewSong(song) },
+            ),
+        )
     }
 
     override fun onToggleFaq(faqId: String) {

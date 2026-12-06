@@ -1,32 +1,55 @@
 package cn.partialy.pm.ui.discover.nativeui.holders
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ItemDiscoverNewSongRowBinding
 import cn.partialy.pm.databinding.ItemDiscoverNewSongsBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.discover.nativeui.DiscoverBlockItem
-import cn.partialy.pm.ui.discover.nativeui.DiscoverNewSongItem
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
-import cn.partialy.pm.utils.SongCoverUrl
-import coil.load
+import cn.partialy.pm.ui.home.adapters.HorizontalSongGridAdapter
+import cn.partialy.pm.ui.widget.SongListItemOptions
+import cn.partialy.pm.ui.widget.SongListPlaybackState
 
 internal class NewSongsHolder(
     private val binding: ItemDiscoverNewSongsBinding,
+    private val isLiked: (SongInfo) -> Boolean,
     private val onSourceFilterClick: (String) -> Unit,
     private val onPlayAllClick: (List<SongInfo>) -> Unit,
     private val onSongClick: (SongInfo, List<SongInfo>) -> Unit,
+    private val onDownloadClick: (SongInfo) -> Unit,
+    private val onLoveClick: (SongInfo) -> Unit,
+    private val onMoreClick: (SongInfo) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
-    fun bind(item: DiscoverBlockItem.NewSongs) {
+    private var currentQueue: List<SongInfo> = emptyList()
+    private var lastRenderedSource: String? = null
+
+    private val songGridAdapter = HorizontalSongGridAdapter.forSongs(
+        isLiked = isLiked,
+        onItemClick = { song, _ -> onSongClick(song, currentQueue) },
+        onDownloadClick = { song, _ -> onDownloadClick(song) },
+        onLoveClick = { song, _ -> onLoveClick(song) },
+        onMoreClick = { song, _ -> onMoreClick(song) },
+        itemOptions = SongListItemOptions(showDownload = false),
+        skeletonCount = GRID_ROW_COUNT * 2,
+    )
+
+    init {
+        binding.newSongsRecycler.apply {
+            layoutManager = GridLayoutManager(context, GRID_ROW_COUNT, RecyclerView.HORIZONTAL, false)
+            adapter = songGridAdapter
+            itemAnimator = null
+        }
+    }
+
+    fun bind(item: DiscoverBlockItem.NewSongs, playbackState: SongListPlaybackState) {
         val ctx = binding.root.context
         val density = ctx.resources.displayMetrics.density
         val brand = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand)
@@ -75,88 +98,38 @@ internal class NewSongsHolder(
             filterRow.addView(pill)
         }
 
-        val filteredItems = if (activeSource == "all") {
+        val filteredSongs = (if (activeSource == "all") {
             item.songs
         } else {
             item.songs.filter { it.sourceKey == activeSource }
-        }.take(10)
-        val filteredSongs = filteredItems.map { it.song }
+        }).map { it.song }
+        currentQueue = filteredSongs
 
         binding.btnPlayAllNewSongs.isVisible = filteredSongs.isNotEmpty()
         binding.btnPlayAllNewSongs.setOnClickListener {
             if (filteredSongs.isNotEmpty()) onPlayAllClick(filteredSongs)
         }
 
-        val listContainer = binding.newSongsListContainer
-        val inflater = LayoutInflater.from(ctx)
-        listContainer.removeAllViews()
-        filteredItems.forEachIndexed { idx, entry ->
-            val rowBinding = ItemDiscoverNewSongRowBinding.inflate(inflater, listContainer, false)
-            bindSongRow(rowBinding, entry, idx > 0, filteredSongs)
-            listContainer.addView(rowBinding.root)
+        val sourceChanged = lastRenderedSource != null && lastRenderedSource != activeSource
+        lastRenderedSource = activeSource
+
+        songGridAdapter.updatePlaybackState(playbackState)
+        songGridAdapter.submitList(filteredSongs) {
+            if (sourceChanged) {
+                binding.newSongsRecycler.scrollToPosition(0)
+            }
         }
     }
 
-    private fun bindSongRow(
-        row: ItemDiscoverNewSongRowBinding,
-        entry: DiscoverNewSongItem,
-        addTopMargin: Boolean,
-        queue: List<SongInfo>,
-    ) {
-        val ctx = row.root.context
-        val density = ctx.resources.displayMetrics.density
-        val song = entry.song
-        val surface = ContextCompat.getColor(ctx, R.color.mine_refreshed_surface_muted)
-        val border = ContextCompat.getColor(ctx, R.color.mine_refreshed_hairline)
+    fun updatePlaybackState(state: SongListPlaybackState) {
+        songGridAdapter.updatePlaybackState(state)
+    }
 
-        row.root.background = DiscoverSemanticPalette.pillBackground(
-            surface,
-            border,
-            (1f * density).toInt().coerceAtLeast(1),
-        ).apply {
-            cornerRadius = 14f * density
-        }
-        row.root.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            if (addTopMargin) topMargin = (8 * density).toInt()
-        }
+    fun refreshLoveStates() {
+        songGridAdapter.refreshLoveStates()
+    }
 
-        val coverData = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)
-        row.songCover.load(coverData) {
-            crossfade(true)
-            placeholder(R.drawable.default_music_cover)
-            error(R.drawable.default_music_cover)
-            fallback(R.drawable.default_music_cover)
-        }
-
-        row.songTitle.text = song.name
-        row.songArtist.text = song.artist.ifBlank { "未知歌手" }
-
-        val (tagBorder, tagFill, tagText) = if (entry.sourceKey == "wy") {
-            Triple(
-                ContextCompat.getColor(ctx, R.color.song_tag_wy_border),
-                ContextCompat.getColor(ctx, R.color.song_tag_wy_fill),
-                ContextCompat.getColor(ctx, R.color.song_tag_wy_text),
-            )
-        } else {
-            Triple(
-                ContextCompat.getColor(ctx, R.color.song_tag_kg_border),
-                ContextCompat.getColor(ctx, R.color.song_tag_kg_fill),
-                ContextCompat.getColor(ctx, R.color.song_tag_kg_text),
-            )
-        }
-        row.songSourceTag.text = entry.sourceLabel
-        row.songSourceTag.setTextColor(tagText)
-        row.songSourceTag.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 4f * density
-            setStroke((0.5f * density).toInt().coerceAtLeast(1), tagBorder)
-            setColor(tagFill)
-        }
-
-        row.root.setOnClickListener { onSongClick(song, queue) }
-        row.btnPlaySong.setOnClickListener { onSongClick(song, queue) }
+    private companion object {
+        const val GRID_ROW_COUNT = 4
     }
 }
