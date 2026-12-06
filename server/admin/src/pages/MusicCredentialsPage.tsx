@@ -22,6 +22,7 @@ import {
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
+  ExperimentOutlined,
   EyeOutlined,
   HistoryOutlined,
   KeyOutlined,
@@ -32,6 +33,7 @@ import {
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
+import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
   createCredential,
@@ -137,6 +139,7 @@ export default function MusicCredentialsPage() {
   const [viewError, setViewError] = useState("");
   const [togglingId, setTogglingId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
+  const [diagnostic, setDiagnostic] = useState<CredentialRow>();
 
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
@@ -688,7 +691,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 196,
+                width: 224,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -702,6 +705,11 @@ export default function MusicCredentialsPage() {
                         onClick={() => open({ kind: "edit", row: r })}
                       />
                     </Tooltip>
+                    {refreshableSources.has(r.source) && (
+                      <Tooltip title="检测">
+                        <Button type="link" size="small" aria-label="检测" icon={<ExperimentOutlined />} onClick={() => setDiagnostic(r)} />
+                      </Tooltip>
+                    )}
                     <Tooltip
                       title={
                         refreshableSources.has(r.source)
@@ -779,6 +787,8 @@ export default function MusicCredentialsPage() {
           />
         </div>
       </section>
+
+      {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal
         open={!!history}

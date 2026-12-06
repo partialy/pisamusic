@@ -5,6 +5,46 @@ import { SqliteClient } from "./core/sqliteClient";
 import { MusicCredentialStore } from "./musicCredentialStore";
 import { MUSIC_CREDENTIAL_SQL } from "./schema/musicCredentialSchema";
 import { musicCredentialTables } from "./schema/mysql/musicCredentials";
+import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
+
+test("账号检测可读取上次结果且旧账号版本不可覆盖", async () => {
+  const previous = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "b".repeat(64);
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  try {
+    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
+    raw.exec("CREATE TABLE scheduled_tasks (id TEXT PRIMARY KEY,resource_key TEXT)");
+    const store = new MusicCredentialStore(db);
+    const id = await store.create({ source: "qq", name: "检测账号", cookie: "uin=123; qm_keyst=old", enabled: false });
+    const result: CredentialDiagnosticResult = { mode: "profile", status: "valid", message: "已获取用户信息", checkedAt: Date.now(),
+      profile: { accountId: "123", nickname: "检测账号", avatarUrl: "https://q1.qlogo.cn/avatar", isVip: true } };
+    assert.deepEqual(await store.readDiagnostic(id), { source: "qq", lastResult: null });
+    assert.equal(await store.saveDiagnostic(id, 1, result), true);
+    assert.deepEqual(await store.readDiagnosticResponse(id, result.checkedAt), { steps: [] });
+    const steps: CredentialDiagnosticStep[] = [{ path: "/qq/user/get_vip_info", response: {
+      status: 200, headers: {}, setCookies: [], body: "private-response-sample", truncated: false,
+    } }];
+    assert.equal(await store.saveDiagnostic(id, 1, result, steps), true);
+    assert.equal(String(raw.prepare("SELECT value_json FROM runtime_configs").get()?.value_json).includes("private-response-sample"), false);
+    assert.deepEqual(await store.readDiagnosticResponse(id, result.checkedAt), { steps });
+    assert.deepEqual(await store.readDiagnosticResponse(id, result.checkedAt + 1), { steps: null });
+    assert.deepEqual(await store.readDiagnostic(id), { source: "qq", lastResult: result });
+    assert.equal((await store.read(id))?.status, "pending");
+    assert.equal((await store.read(id))?.request_count, 0);
+    assert.equal(await store.replaceCookie(id, 1, "uin=456; qm_keyst=new"), true);
+    assert.equal(await store.saveDiagnostic(id, 1, result), false);
+    assert.deepEqual(await store.readDiagnostic(id), { source: "qq", lastResult: null });
+    assert.deepEqual(await store.readDiagnosticResponse(id, result.checkedAt), { steps: null });
+    assert.equal(await store.deleteAccount(id), true);
+    assert.equal(await store.readDiagnostic(id), null);
+    assert.equal(Number(raw.prepare("SELECT COUNT(*) AS records FROM runtime_configs").get()?.records), 0);
+  } finally {
+    await db.close();
+    if (previous === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = previous;
+  }
+});
 
 test("SQLite 凭据持久化、脱敏、版本冲突及刷新成功时间", async () => {
   const previous = process.env.MUSIC_CREDENTIALS_KEY;

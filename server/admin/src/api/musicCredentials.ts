@@ -33,6 +33,23 @@ export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
+export type CredentialDiagnosticMode = "login" | "profile";
+export interface CredentialDiagnosticResult {
+  mode: CredentialDiagnosticMode;
+  status: "valid" | "expired" | "invalid" | "partial" | "unavailable";
+  message: string;
+  checkedAt: number;
+  httpStatus?: number;
+  profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
+}
+export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
+  request<{ lastResult: CredentialDiagnosticResult | null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
+  request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
+export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
+export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, signal?: AbortSignal) =>
+  request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
+
 export interface RefreshRun {
   id: string; task_id: string; started_at: number; finished_at: number | null;
   outcome: string; reason: string | null; hasResponse: boolean;

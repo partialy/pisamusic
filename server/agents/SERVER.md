@@ -160,6 +160,7 @@
 - KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。
 - 独立部署密钥 MUSIC_CREDENTIALS_KEY 必须为 64 位十六进制；不得明文回退或写入日志，跨实例及恢复必须使用原密钥。
 - db/musicCredentialStore.ts 负责持久化、脱敏与 revision CAS；services/musicCredentials/ 负责 Cookie 原文校验、请求字段覆盖、加密及账号选择。Admin 管理入口为 /api/admin/music-credentials；KG/WY Server 取链直接请求对应子服务并注入托管账号，官网试听共享 resolveMusicLink。其他业务直连不变；旧客户端和旧酷我依赖待清理，刷新及定时任务待接入。
+- Admin 凭据检测由 `services/musicCredentials/diagnosticUpstream.ts` 查询 KG/WY/QQ 本人登录状态及资料。KG 基础资料优先使用 music-service 的 `/kg/user/info`，QQ 使用 `/qq/` Python 直连。内部 `runtime_configs` 保存最近的脱敏摘要与独立加密的上游响应，绑定账号、凭据版本和检测时间，并随账号删除清除。原始响应仅由 Admin 检测结果接口读取。检测不参与取链计数、健康状态更新或投稿授权。
 - 上游若要求旧代理的 x-key，部署时配置 MUSIC_PROXY_UPSTREAM_KEY；该值只作为上游请求头发送，不下发客户端。托管媒体链接通过现有探测验证后共享缓存；无法匿名访问的链接不进入共享缓存。
 
 - QQ 托管账号复用现有凭据表，默认轮询（qqMode），仅 Server music-service 取链 POST 注入 Cookie；其他 QQ 接口维持原路由与客户端凭据。刷新逻辑位于 services/musicCredentials/qqRefresh.ts，按最新版 QQMusicApi 协议直接请求 QQ 音乐登录服务，更新 qm_keyst/qqmusic_key，失败保留原值。手动及定时刷新共用 CAS 与租约；无需新增服务或 Schema 版本。真实平台联调未执行。

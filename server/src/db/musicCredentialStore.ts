@@ -4,6 +4,7 @@ import { validateCookie } from "../services/musicCredentials/cookie";
 import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
+import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
 import { isCredentialSource, type CredentialSource, type CredentialStatus } from "../services/musicCredentials/pool";
 
 interface CredentialRow {
@@ -17,6 +18,9 @@ interface CredentialRow {
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
 const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
 const context = (source: CredentialSource, id: string) => "music-credential:" + source + ":" + id;
+const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
+const diagnosticContext = (id: string, revision: number, checkedAt: number) => `music-diagnostic:${id}:${revision}:${checkedAt}`;
+type StoredDiagnostic = { revision: number; result: CredentialDiagnosticResult; encryptedSteps?: string };
 type Event = "create" | "edit" | "refresh" | "check" | "status";
 type Result = "success" | "failure";
 async function log(tx: DbTransaction, row: { id: string; source: CredentialSource }, event: Event, result: Result, now: number) {
@@ -52,6 +56,49 @@ export class MusicCredentialStore {
     if (!found) return null;
     const { cookie_encrypted, ...row } = found;
     return { row, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
+  }
+
+  private async readDiagnosticRecord(id: string): Promise<{ source: CredentialSource; current: StoredDiagnostic | null } | null> {
+    const row = await this.db.queryOne<{ source: CredentialSource; revision: number; value_json: string | null }>(
+      "SELECT c.source,c.revision,r.value_json FROM music_source_credentials c LEFT JOIN runtime_configs r ON r.`key`=? WHERE c.id=?",
+      [diagnosticKey(id), id],
+    );
+    if (!row) return null;
+    const saved = row.value_json ? JSON.parse(row.value_json) as StoredDiagnostic : null;
+    return { source: row.source, current: saved?.revision === row.revision ? saved : null };
+  }
+
+  async readDiagnostic(id: string): Promise<{ source: CredentialSource; lastResult: CredentialDiagnosticResult | null } | null> {
+    const row = await this.readDiagnosticRecord(id);
+    return row && { source: row.source, lastResult: row.current?.result ?? null };
+  }
+
+  async readDiagnosticResponse(id: string, checkedAt: number): Promise<{ steps: CredentialDiagnosticStep[] | null } | null> {
+    const row = await this.readDiagnosticRecord(id);
+    if (!row) return null;
+    const { current } = row;
+    if (!current || current.result.checkedAt !== checkedAt) return { steps: null };
+    if (!current.encryptedSteps) return { steps: [] };
+    const raw = decryptCredential(current.encryptedSteps, diagnosticContext(id, current.revision, checkedAt));
+    return { steps: JSON.parse(raw) as CredentialDiagnosticStep[] };
+  }
+
+  async saveDiagnostic(id: string, expectedRevision: number, result: CredentialDiagnosticResult, steps: readonly CredentialDiagnosticStep[] = []): Promise<boolean> {
+    const record: StoredDiagnostic = { revision: expectedRevision, result };
+    if (steps.length) {
+      record.encryptedSteps = encryptCredential(JSON.stringify(steps), diagnosticContext(id, expectedRevision, result.checkedAt));
+    }
+    return this.db.transaction(async tx => {
+      const lock = tx.dialect === "mysql" ? " FOR UPDATE" : "";
+      const row = await tx.queryOne<{ revision: number }>("SELECT revision FROM music_source_credentials WHERE id=?" + lock, [id]);
+      if (!row || row.revision !== expectedRevision) return false;
+      const upsert = tx.dialect === "mysql"
+        ? " ON DUPLICATE KEY UPDATE value_json=VALUES(value_json),updated_at=VALUES(updated_at)"
+        : " ON CONFLICT(`key`) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at";
+      await tx.execute("INSERT INTO runtime_configs (`key`,name,value_json,updated_at) VALUES(?,?,?,?)" + upsert,
+        [diagnosticKey(id), "音源凭据最近检测", JSON.stringify(record), result.checkedAt]);
+      return true;
+    });
   }
 
   async create(input: {
@@ -117,6 +164,7 @@ export class MusicCredentialStore {
       }
       await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
       const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
+      if (result.affectedRows === 1) await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
       return result.affectedRows === 1;
     });
   }

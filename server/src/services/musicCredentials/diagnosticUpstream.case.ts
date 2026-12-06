@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { BootstrapConfig } from "../../db/configStore";
+import { diagnoseCredential } from "./diagnosticUpstream";
+import type { CredentialDiagnosticStep } from "./diagnosticTypes";
+
+const bootstrap: BootstrapConfig = {
+  version: "test", updatedAt: 0, musicService: { enabledSources: ["qq"] },
+  endpoints: { msBaseUrl: "https://example.test/music-service/", kgBaseUrl: "https://example.test/kg-service/", wyBaseUrl: "https://example.test/wy-service/" },
+  gatewaySign: { secret: "test", as: "test" },
+};
+
+test("QQ 个人检测走签名 Python 直连，资料兜底只读取本人歌单", async () => {
+  const cookie = "uin=123; qm_keyst=example-key";
+  const paths: string[] = [];
+  const result = await diagnoseCredential("qq", "profile", cookie, bootstrap, { fetcher: async (target, init) => {
+    const path = new URL(String(target)).pathname;
+    paths.push(path);
+    assert.equal(new Headers(init?.headers).get("Cookie"), cookie);
+    assert.ok(new Headers(init?.headers).get("s"));
+    assert.equal(init?.redirect, "manual");
+    if (path.endsWith("/login/check_expired")) return Response.json({ code: 0, data: { expired: false } });
+    if (path.endsWith("/get_vip_info")) return Response.json({ code: 0, data: { svip: 1, token: "private" } });
+    return Response.json({ code: 0, data: { playlists: [
+      { uin: "888", nick: "另一个用户", avatar: "https://q1.qlogo.cn/other" },
+      { uin: "123", nick: "测试账号", avatar: "https://q1.qlogo.cn/own" },
+    ] } });
+  } });
+  assert.deepEqual(paths, ["/music-service/qq/login/check_expired", "/music-service/qq/user/get_vip_info", "/music-service/qq/user/123/created_songlists"]);
+  assert.equal(result.status, "valid");
+  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://q1.qlogo.cn/own", isVip: true });
+  assert.ok(!JSON.stringify(result).includes("private"));
+});
+
+test("QQ 旧版布尔响应与 KG 网关失败均不能判过期", async () => {
+  const legacy = await diagnoseCredential("qq", "login", "uin=123; qm_keyst=example", bootstrap,
+    { fetcher: async () => Response.json({ code: -1, data: null }) });
+  assert.equal(legacy.status, "unavailable");
+  const failed = await diagnoseCredential("kg", "login", "userid=123; token=example", bootstrap, { fetcher: async (target, init) => {
+    assert.equal(new URL(String(target)).pathname, "/kg-service/user/vip/detail");
+    assert.equal(new Headers(init?.headers).get("x-apicache-bypass"), "1");
+    return Response.json({}, { status: 502 });
+  } });
+  assert.equal(failed.status, "unavailable");
+  assert.equal(failed.httpStatus, 502);
+});
+
+test("网易云资料检查使用已核对的本人 UID 查询会员期限", async () => {
+  const result = await diagnoseCredential("wy", "profile", "MUSIC_U=example", bootstrap, { fetcher: async target => {
+    const url = new URL(String(target));
+    if (url.pathname.endsWith("/user/account")) return Response.json({ code: 200, account: { id: 123 },
+      profile: { userId: 123, nickname: "测试账号", avatarUrl: "http://p1.music.126.net/avatar" } });
+    assert.equal(url.pathname, "/wy-service/vip/info/v2");
+    assert.equal(url.searchParams.get("uid"), "123");
+    return Response.json({ code: 200, data: { now: 100, musicPackage: { expireTime: 200 } } });
+  } });
+  assert.equal(result.status, "valid");
+  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true });
+});
+
+test("酷狗缺少会员接口 UID 时核对本人资料，拒绝其他账号的资料", async () => {
+  const result = await diagnoseCredential("kg", "profile", "userid=123; token=example", bootstrap, { fetcher: async target => {
+    const path = new URL(String(target)).pathname;
+    if (path.endsWith("/user/vip/detail")) return Response.json({ status: 1, error_code: 0, data: { is_vip: 1 } });
+    assert.equal(path, "/music-service/kg/user/info");
+    return Response.json({ status: 1, error_code: 0, data: { userid: 456, nickname: "其他账号" } });
+  } });
+  assert.equal(result.status, "invalid");
+  assert.equal(result.profile, undefined);
+});
+
+test("酷狗从 music-service 读取昵称头像和独立原始响应", async () => {
+  const steps: CredentialDiagnosticStep[] = [];
+  const result = await diagnoseCredential("kg", "profile", "userid=123; token=example", bootstrap, {
+    onStep: step => steps.push(step),
+    fetcher: async target => {
+      const path = new URL(String(target)).pathname;
+      if (path.endsWith("/user/vip/detail")) return Response.json({ status: 1, error_code: 0, data: { userid: 123, is_vip: 1 } });
+      assert.equal(path, "/music-service/kg/user/info");
+      return Response.json({ status: 1, error_code: 0, data: { userid: 123, nickname: "测试账号", pic: "https://imge.kugou.com/avatar", login_mobile: "test-private-value" } });
+    },
+  });
+  assert.equal(result.status, "valid");
+  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://imge.kugou.com/avatar", isVip: true });
+  assert.ok(!JSON.stringify(result).includes("test-private-value"));
+  assert.ok(steps[1]?.response?.body.includes("test-private-value"));
+});
+
+test("将资料接口的非 JSON 404 响应原样保留", async () => {
+  const steps: CredentialDiagnosticStep[] = [];
+  const raw = "<pre>Cannot GET /user/info</pre>";
+  const result = await diagnoseCredential("kg", "profile", "userid=123; token=example", bootstrap, {
+    onStep: step => steps.push(step),
+    fetcher: async target => new URL(String(target)).pathname.endsWith("/user/vip/detail")
+      ? Response.json({ status: 1, error_code: 0, data: { userid: 123, is_vip: 1 } })
+      : new Response(raw, { status: 404, headers: { "content-type": "text/html" } }),
+  });
+  assert.equal(result.status, "partial");
+  assert.equal(steps[1]?.response?.status, 404);
+  assert.equal(steps[1]?.response?.body, raw);
+  assert.equal(steps[2]?.path, "/kg-service/user/info");
+});

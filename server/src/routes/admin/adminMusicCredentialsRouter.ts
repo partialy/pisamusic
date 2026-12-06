@@ -4,8 +4,8 @@ import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHist
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
-import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialSettings, listAdminCredentials,
-  replaceAdminCredentialCookie, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
+import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
+  replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
 import { queueCredentialRefresh, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
@@ -35,6 +35,9 @@ adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.bod
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.delete("/:id", route(req => deleteAdminCredential(String(req.params.id))));
+adminMusicCredentialsRouter.get("/:id/diagnostic", route(req => getAdminCredentialDiagnostic(String(req.params.id))));
+adminMusicCredentialsRouter.get("/:id/diagnostic/response", route(req => getAdminCredentialDiagnosticResponse(String(req.params.id), req.query.checkedAt)));
+adminMusicCredentialsRouter.post("/:id/diagnostic", route(req => runAdminCredentialDiagnostic(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
 adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {
   const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));

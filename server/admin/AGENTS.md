@@ -94,6 +94,8 @@
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
 
 - 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；概览 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+- KG/WY/QQ 账号行的「检测」弹窗读取当前凭据版本的上次结果。底部「立即测试」校验登录状态，「测试用户信息」同时显示可用的昵称、头像和音源 VIP，「关闭」退出弹窗。停用的账号也可检测，检测结果不改变账号池状态。
+- 「账号检测」弹窗按上次检测时间显示每条上游原始响应，记录 HTTP 状态、响应头和可选中的原始正文，默认展开 HTTP 失败步骤。关闭弹窗清除当前的原始响应内容。
 
 - 酷我 W 搜索迁入 Pisa Server 后，音源配置不再提供 KW 旧 proxy 地址单项配置；W/WN 开关和 WN 服务地址仍保留。历史地址字段仅作兼容。
 

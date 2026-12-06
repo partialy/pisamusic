@@ -7,6 +7,8 @@ import { readCredentialSettings, validateCredentialSettings, writeCredentialSett
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
 import { validateCookie } from "./cookie";
 import { isCredentialSource, type CredentialSource } from "./pool";
+import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
+import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 
 export class CredentialAdminError extends Error {
   constructor(message: string, public readonly status = 400) { super(message); }
@@ -87,4 +89,36 @@ export async function saveAdminCredentialSettings(body: unknown) {
 export async function runAdminCredentialRefresh(id: string, signal?: AbortSignal) {
   const { bootstrap } = await readAppConfig();
   return refreshMusicCredential(getAppDb(), id, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal });
+}
+
+export async function getAdminCredentialDiagnostic(id: string) {
+  const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
+  if (!saved) throw new CredentialAdminError("账号不存在", 404);
+  if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
+  return { lastResult: saved.lastResult };
+}
+
+export async function getAdminCredentialDiagnosticResponse(id: string, input: unknown) {
+  const checkedAt = Number(input);
+  if (typeof input !== "string" || !Number.isSafeInteger(checkedAt) || checkedAt <= 0) throw new CredentialAdminError("检测时间无效");
+  const result = await new MusicCredentialStore(getAppDb()).readDiagnosticResponse(id, checkedAt);
+  if (!result) throw new CredentialAdminError("账号不存在", 404);
+  if (!result.steps) throw new CredentialAdminError("检测记录已变更，请重新打开弹窗", 409);
+  return result;
+}
+
+export async function runAdminCredentialDiagnostic(id: string, body: unknown) {
+  const mode = record(body).mode;
+  if (mode !== "login" && mode !== "profile") throw new CredentialAdminError("检测类型无效");
+  const store = new MusicCredentialStore(getAppDb());
+  const credential = await store.readSecret(id);
+  if (!credential) throw new CredentialAdminError("账号不存在", 404);
+  const { row, cookie } = credential;
+  if (!isDiagnosticSource(row.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
+  const { bootstrap } = await readAppConfig();
+  const steps: CredentialDiagnosticStep[] = [];
+  const outcome = await diagnoseCredential(row.source, mode, cookie, bootstrap, { onStep: step => steps.push(step) });
+  const result: CredentialDiagnosticResult = { ...outcome, mode, checkedAt: Date.now() };
+  if (!await store.saveDiagnostic(id, row.revision, result, steps)) throw new CredentialAdminError("账号已修改或删除，请重新检测", 409);
+  return result;
 }
