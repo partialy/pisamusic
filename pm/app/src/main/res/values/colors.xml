@@ -260,6 +260,14 @@
     <color name="splash_local_btn_bg">#B3F1F5F9</color>
     <color name="splash_local_btn_stroke">#80E2E8F0</color>
     <color name="splash_local_btn_text">#94A3B8</color>
+    <!-- 焕新启动页 -->
+    <color name="splash_refreshed_slogan_text">#8A14171F</color>
+    <color name="splash_refreshed_slogan_dash">#3A14171F</color>
+    <color name="splash_refreshed_capsule_bg">#B8FFFFFF</color>
+    <color name="splash_refreshed_capsule_stroke">#EBFFFFFF</color>
+    <color name="splash_refreshed_capsule_greet">#64748B</color>
+    <color name="splash_refreshed_capsule_nick">#0F172A</color>
+    <color name="splash_refreshed_footer_text">#5714171F</color>
     <color name="song_tag_soda_border">#63AC83</color>
     <color name="song_tag_soda_fill">#E5F4EB</color>
     <color name="song_tag_soda_text">#23714B</color>

@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
@@ -17,6 +18,7 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivitySplashBinding
+import cn.partialy.pm.databinding.ActivitySplashRefreshedBinding
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
@@ -26,8 +28,11 @@ import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.isServiceUnavaila
 import cn.partialy.pm.ui.home.MainStartupCoordinator.Companion.lockedMessage
 import cn.partialy.pm.ui.home.StartupAgreementPrefs
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.splash.RefreshedSplashViewController
+import cn.partialy.pm.ui.splash.SplashThemePalettes
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -50,7 +55,10 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class SplashActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivitySplashBinding
+    private var classicBinding: ActivitySplashBinding? = null
+    private var refreshedController: RefreshedSplashViewController? = null
+    private var isRefreshedMode = false
+    private var refreshedShownAtElapsedMs = 0L
     private var hasNavigated = false
     private var bootstrapRequested = false
     private var bootstrapJob: Job? = null
@@ -70,16 +78,12 @@ class SplashActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideStatusBar()
 
-        binding = ActivitySplashBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        binding.splashRoot.applySystemBarsInsets { insets ->
-            binding.splashRoot.updatePadding(bottom = insets.bottom)
+        isRefreshedMode = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
+        if (isRefreshedMode) {
+            setupRefreshedSplash()
+        } else {
+            setupClassicSplash()
         }
-        binding.btnEnterLocalMode.setOnClickListener {
-            enterLocalModeImmediately(getString(R.string.splash_local_mode_manual_reason))
-        }
-        playBrandEntranceAnimation()
 
         tryBootstrap()
 
@@ -88,13 +92,62 @@ class SplashActivity : AppCompatActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (intent.getBooleanExtra(EXTRA_RECONNECT, false)) {
-                        enterLocalModeImmediately(getString(R.string.splash_local_mode_manual_reason))
+                        enterLocalModeImmediately(
+                            localModeReason = getString(R.string.splash_local_mode_manual_reason),
+                            skipMinDisplay = true,
+                        )
                     } else {
                         finish()
                     }
                 }
             },
         )
+    }
+
+    private fun setupClassicSplash() {
+        val binding = ActivitySplashBinding.inflate(layoutInflater)
+        classicBinding = binding
+        setContentView(binding.root)
+
+        binding.splashRoot.applySystemBarsInsets { insets ->
+            binding.splashRoot.updatePadding(bottom = insets.bottom)
+        }
+        binding.btnEnterLocalMode.setOnClickListener {
+            enterLocalModeImmediately(
+                localModeReason = getString(R.string.splash_local_mode_manual_reason),
+                skipMinDisplay = true,
+            )
+        }
+        playBrandEntranceAnimation(binding)
+    }
+
+    private fun setupRefreshedSplash() {
+        refreshedShownAtElapsedMs = SystemClock.elapsedRealtime()
+        val binding = ActivitySplashRefreshedBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val scheme = SettingsPrefs.getSplashColorScheme(this)
+        val palette = SplashThemePalettes.forScheme(scheme)
+        val session = AccountSessionStore.read(this)
+        val avatarUrl = if (session.loggedIn) {
+            val raw = session.user.avatarUrl.ifBlank { session.user.avatar }.trim()
+            configManager.resolveSystemUrl(raw)
+        } else {
+            null
+        }
+        refreshedController = RefreshedSplashViewController(
+            binding = binding,
+            palette = palette,
+            isNight = isNightMode(),
+            session = session,
+            avatarUrl = avatarUrl,
+            onEnterLocalModeClick = {
+                enterLocalModeImmediately(
+                    localModeReason = getString(R.string.splash_local_mode_manual_reason),
+                    skipMinDisplay = true,
+                )
+            },
+        ).also { it.startAnimations() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -105,17 +158,22 @@ class SplashActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         localModeButtonJob?.cancel()
-        if (::binding.isInitialized) {
-            binding.splashBrandGroup.animate().cancel()
-            binding.splashLocalModeBox.animate().cancel()
+        classicBinding?.let {
+            it.splashBrandGroup.animate().cancel()
+            it.splashLocalModeBox.animate().cancel()
         }
+        refreshedController?.release()
+        refreshedController = null
+        classicBinding = null
         super.onDestroy()
     }
 
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
     private fun hideStatusBar() {
-        val isNight =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
+        val isNight = isNightMode()
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.statusBars())
             isAppearanceLightNavigationBars = !isNight
@@ -124,7 +182,7 @@ class SplashActivity : AppCompatActivity() {
         }
     }
 
-    private fun playBrandEntranceAnimation() {
+    private fun playBrandEntranceAnimation(binding: ActivitySplashBinding) {
         if (!ValueAnimator.areAnimatorsEnabled()) return
         val offsetPx = 20f * resources.displayMetrics.density
         binding.splashBrandGroup.alpha = 0f
@@ -226,8 +284,11 @@ class SplashActivity : AppCompatActivity() {
     }
 
     private fun showLocalModeBox(show: Boolean) {
-        if (!::binding.isInitialized) return
-        val box = binding.splashLocalModeBox
+        refreshedController?.let {
+            it.showLocalModeBox(show)
+            return
+        }
+        val box = classicBinding?.splashLocalModeBox ?: return
         box.animate().cancel()
         if (!show) {
             box.visibility = View.INVISIBLE
@@ -250,7 +311,10 @@ class SplashActivity : AppCompatActivity() {
             .start()
     }
 
-    private fun enterLocalModeImmediately(localModeReason: String) {
+    private fun enterLocalModeImmediately(
+        localModeReason: String,
+        skipMinDisplay: Boolean = false,
+    ) {
         if (hasNavigated) return
         hasNavigated = true
         cancelLocalModeButton()
@@ -258,7 +322,7 @@ class SplashActivity : AppCompatActivity() {
         configManager.enterLocalMode()
         bootstrapJob?.cancel()
         if (!isFinishing && !isDestroyed) {
-            startMainActivity(localModeReason)
+            startMainActivity(localModeReason, skipMinDisplay = skipMinDisplay)
         }
     }
 
@@ -279,7 +343,10 @@ class SplashActivity : AppCompatActivity() {
         intent?.dataString?.trim()?.takeIf { it.isNotEmpty() }?.let { pendingScanLink = it }
     }
 
-    private fun startMainActivity(localModeReason: String? = null) {
+    private fun startMainActivity(
+        localModeReason: String? = null,
+        skipMinDisplay: Boolean = false,
+    ) {
         if (openingMain) return
         openingMain = true
         lifecycleScope.launch {
@@ -292,6 +359,13 @@ class SplashActivity : AppCompatActivity() {
                 hasNavigated = false
                 showErrorDialog(e.message ?: "收藏数据读取失败")
                 return@launch
+            }
+            if (isRefreshedMode && !skipMinDisplay && ValueAnimator.areAnimatorsEnabled()) {
+                val elapsedMs = SystemClock.elapsedRealtime() - refreshedShownAtElapsedMs
+                val remainingMs = REFRESHED_MIN_DISPLAY_MS - elapsedMs
+                if (remainingMs > 0L) {
+                    delay(remainingMs)
+                }
             }
             MainActivity.start(
                 context = this@SplashActivity,
@@ -314,5 +388,6 @@ class SplashActivity : AppCompatActivity() {
 
         private const val LOCAL_MODE_BUTTON_DELAY_MS = 3_000L
         private const val SPLASH_BOOTSTRAP_TIMEOUT_MS = 10_000L
+        private const val REFRESHED_MIN_DISPLAY_MS = 1_400L
     }
 }

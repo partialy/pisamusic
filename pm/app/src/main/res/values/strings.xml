@@ -81,6 +81,14 @@
     <string name="splash_loading_label">加载中...</string>
     <string name="splash_slow_network_hint">网络较慢，请耐心等待....</string>
     <string name="splash_enter_local_mode_action">以本地模式启动</string>
+    <string name="splash_refreshed_slogan">聆听每一刻心动</string>
+    <string name="splash_refreshed_footer_brand">PisaMusic · Simple Pure</string>
+    <string name="splash_refreshed_greeting_morning">早上好，</string>
+    <string name="splash_refreshed_greeting_noon">中午好，</string>
+    <string name="splash_refreshed_greeting_afternoon">下午好，</string>
+    <string name="splash_refreshed_greeting_evening">晚上好，</string>
+    <string name="splash_refreshed_greeting_late_night">早点睡，</string>
+    <string name="splash_refreshed_default_nickname">音乐旅人</string>
     <string name="title_home">首页</string>
     <string name="title_mine">我的</string>
     <string name="toolbar_title">标题</string>
