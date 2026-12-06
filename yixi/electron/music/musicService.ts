@@ -345,6 +345,11 @@ export async function getTopSongs(_params: TopSongsParams = { source: "kg" }) {
   return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/top/song", {}));
 }
 
+export async function getKgHotSearch() {
+  const endpoints = await getRuntimeEndpointsCached();
+  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search/hot", {}));
+}
+
 export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistParams = {}) {
   const endpoints = await getRuntimeEndpointsCached();
   return requestMusicGateway(
@@ -363,11 +368,6 @@ export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongPar
       limit: params.limit ?? 12,
     })
   );
-}
-
-export async function getKgHotSearch() {
-  const endpoints = await getRuntimeEndpointsCached();
-  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search/hot", {}));
 }
 
 export async function getKgDailyRecommend(platform?: string) {
