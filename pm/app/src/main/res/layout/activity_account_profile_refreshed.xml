@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/accountProfileRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface"
+    android:focusableInTouchMode="true">
+
+    <FrameLayout
+        android:id="@+id/profileBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_glass_fallback_surface">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="284dp" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/accountProfileScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:id="@+id/profileContent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/pm_page_content_start"
+                android:paddingTop="16dp"
+                android:paddingBottom="24dp">
+
+                <FrameLayout
+                    android:id="@+id/accountProfileAvatarChip"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:layout_gravity="center_horizontal"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/account_profile_avatar_picker_title"
+                    android:focusable="true">
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/accountProfileAvatar"
+                        android:layout_width="88dp"
+                        android:layout_height="88dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_pm_icon"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Circular" />
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="end|bottom"
+                        android:background="@drawable/bg_account_profile_refreshed_pill"
+                        android:contentDescription="@null"
+                        android:padding="6dp"
+                        android:src="@drawable/ic_camera_24"
+                        app:tint="@color/action_primary_text" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:id="@+id/profileHeroNameRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp">
+
+                    <TextView
+                        android:id="@+id/profileHeroName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/account_profile_value"
+                        android:textSize="25sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginStart="8dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_edit_24"
+                        app:tint="?attr/colorPrimary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
+                        <TextView
+                            android:id="@+id/accountProfileLoveCountValue"
+                            style="@style/Widget.Pm.AccountProfile.StatValue" />
+                        <TextView
+                            style="@style/Widget.Pm.AccountProfile.StatLabel"
+                            android:text="@string/account_profile_stat_love_count" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
+                        <TextView
+                            android:id="@+id/accountProfileCollectedPlaylistsValue"
+                            style="@style/Widget.Pm.AccountProfile.StatValue" />
+                        <TextView
+                            style="@style/Widget.Pm.AccountProfile.StatLabel"
+                            android:text="@string/account_profile_stat_collected_playlists" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/Widget.Pm.AccountProfile.Stat">
+                        <TextView
+                            android:id="@+id/accountProfileLocalPlaylistsValue"
+                            style="@style/Widget.Pm.AccountProfile.StatValue" />
+                        <TextView
+                            style="@style/Widget.Pm.AccountProfile.StatLabel"
+                            android:text="@string/account_profile_stat_local_playlists" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
+                    android:accessibilityHeading="true"
+                    android:text="@string/account_profile_section_details" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileUsernameRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        android:id="@+id/profileUsernameLabel"
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_username" />
+                    <TextView
+                        android:id="@+id/accountProfileUsernameValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileGenderRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        android:id="@+id/profileGenderLabel"
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_gender" />
+                    <TextView
+                        android:id="@+id/accountProfileGenderValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileBirthdayRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        android:id="@+id/profileBirthdayLabel"
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_birthday" />
+                    <TextView
+                        android:id="@+id/accountProfileBirthdayValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/profileBioLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="8dp"
+                    android:labelFor="@id/profileBioInput"
+                    android:text="@string/account_profile_label_bio"
+                    android:textColor="@color/account_profile_value"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Pm.TextInput.Outlined.Material3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/account_profile_bio_hint"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="160"
+                    app:endIconMode="clear_text">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/profileBioInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="start|top"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:maxLength="160"
+                        android:maxLines="5"
+                        android:minLines="2"
+                        android:saveEnabled="false" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <TextView
+                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
+                    android:accessibilityHeading="true"
+                    android:text="@string/account_profile_section_security" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileEmailRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_email" />
+                    <TextView
+                        android:id="@+id/accountProfileEmailValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfilePhoneRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_phone" />
+                    <TextView
+                        android:id="@+id/accountProfilePhoneValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfilePasswordRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_change_password" />
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowValue"
+                        android:text="@string/account_profile_password_relogin_hint" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Widget.Pm.AccountProfile.SectionTitle"
+                    android:accessibilityHeading="true"
+                    android:text="@string/account_profile_section_account" />
+
+                <LinearLayout
+                    android:id="@+id/accountProfileIdRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_id" />
+                    <TextView
+                        android:id="@+id/accountProfileIdValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_copy_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    style="@style/Widget.Pm.AccountProfile.Row">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_created_at" />
+                    <TextView
+                        android:id="@+id/accountProfileCreatedAtValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+
+                <LinearLayout
+                    style="@style/Widget.Pm.AccountProfile.Row">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_last_login_title" />
+                    <TextView
+                        android:id="@+id/accountProfileLastLoginValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/profileDraftBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/profileDraftMessage"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/account_profile_label"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/profileDiscard"
+                        style="@style/Widget.Pm.AccountProfile.Action"
+                        android:minWidth="56dp"
+                        android:text="@string/account_profile_discard"
+                        android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/accountProfileLogoutButton"
+                    style="@style/Widget.Pm.AccountProfile.Action"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:minWidth="120dp"
+                    android:text="@string/account_profile_logout"
+                    android:textColor="@color/account_profile_logout_text" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </FrameLayout>
+
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/profileHeaderGlass"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:id="@+id/profileTopChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/accountProfileStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:paddingHorizontal="4dp">
+
+            <ImageButton
+                android:id="@+id/accountProfileBackButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:layout_gravity="start|center_vertical"
+                android:contentDescription="@string/account_profile_back"
+                android:src="@drawable/ic_back_24" />
+
+            <TextView
+                android:id="@+id/profileHeaderTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginHorizontal="82dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/account_profile_title"
+                android:textColor="@color/account_profile_value"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/profileHeaderIdentity"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:layout_marginHorizontal="82dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:visibility="invisible">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/profileHeaderAvatar"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_pm_icon"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Circular" />
+
+                <TextView
+                    android:id="@+id/profileHeaderName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="7dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/account_profile_value"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/accountProfileSaveButton"
+                android:layout_width="76dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/account_profile_save_short"
+                android:focusable="true"
+                android:visibility="invisible">
+
+                <TextView
+                    android:id="@+id/profileSaveLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_account_profile_refreshed_pill"
+                    android:duplicateParentState="true"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="11dp"
+                    android:text="@string/account_profile_save_short"
+                    android:textColor="@color/action_primary_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

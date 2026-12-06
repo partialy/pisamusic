@@ -21,6 +21,22 @@
     <string name="account_profile_gender_other">其他</string>
     <string name="account_profile_gender_private">不愿透露</string>
     <string name="account_profile_clear_birthday">清除生日</string>
+    <string name="account_profile_section_details">基本资料</string>
+    <string name="account_profile_section_security">账号与安全</string>
+    <string name="account_profile_section_account">账号信息</string>
+    <string name="account_profile_stat_love_count">收藏歌曲</string>
+    <string name="account_profile_stat_collected_playlists">收藏歌单</string>
+    <string name="account_profile_stat_local_playlists">自建歌单</string>
+    <string name="account_profile_last_login_title">上次登录时间</string>
+    <string name="account_profile_password_relogin_hint">修改后需重新登录</string>
+    <string name="account_profile_save_short">保存</string>
+    <string name="account_profile_saving">保存中</string>
+    <string name="account_profile_discard">撤销</string>
+    <string name="account_profile_unsaved_count">有 %1$d 项资料未保存</string>
+    <string name="account_profile_discard_exit">放弃修改</string>
+    <string name="account_profile_unsaved_exit">还有修改未保存，确定离开吗？</string>
+    <string name="account_profile_back_to_top">回到顶部，%1$s</string>
+    <string name="account_profile_contact_saved">绑定信息已更新</string>
     <string name="account_banned_permanent">该账号已被永久封禁</string>
     <string name="account_banned_until">该账号已被封禁，解封时间：%1$s</string>
 </resources>
