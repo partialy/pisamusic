@@ -38,10 +38,7 @@ object SleepTimerBottomSheet {
         activity: AppCompatActivity,
         sleepTimerManager: SleepTimerManager,
     ) {
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetSleepTimerBinding.inflate(dialog.layoutInflater)
         var updatingInputs = false
         val presetButtons = mutableListOf<Pair<Int, PresetButton>>()
@@ -195,7 +192,6 @@ object SleepTimerBottomSheet {
         binding.sleepTimerMinutesMinus.setOnClickListener { adjustMinutes(-1) }
         binding.sleepTimerMinutesPlus.setOnClickListener { adjustMinutes(1) }
 
-        binding.sleepTimerSheetClose.setOnClickListener { dialog.dismiss() }
         binding.sleepTimerDismiss.setOnClickListener { dialog.dismiss() }
         binding.sleepTimerCancelActive.setOnClickListener { sleepTimerManager.cancelTimer() }
         binding.sleepTimerConfirm.setOnClickListener {
@@ -233,19 +229,9 @@ object SleepTimerBottomSheet {
         }
 
         dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.82f).roundToInt()
-            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-            BottomSheetBehavior.from(bottomSheet).apply {
-                skipCollapsed = true
-                this.maxHeight = maxHeight
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
         }
         dialog.setOnDismissListener { observationJob.cancel() }
         dialog.setCancelable(true)

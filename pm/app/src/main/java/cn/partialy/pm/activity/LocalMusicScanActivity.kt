@@ -28,6 +28,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMusicScanBinding
 import cn.partialy.pm.databinding.SheetLocalMusicScanFilterBinding
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
@@ -500,7 +501,7 @@ class LocalMusicScanActivity : BaseActivity() {
 
     private fun showFilterDialog() {
         val sheetBinding = SheetLocalMusicScanFilterBinding.inflate(layoutInflater)
-        val dialog = BottomSheetDialog(this, R.style.ThemeOverlay_Pm_BottomSheetDialog)
+        val dialog = PmBottomSheet.createDialog(this)
         sheetBinding.filterShortSwitch.isChecked = filterShort
         sheetBinding.scanFilterRow.setOnClickListener { sheetBinding.filterShortSwitch.toggle() }
         sheetBinding.scanFilterSheetRoot.updatePadding(
@@ -525,11 +526,8 @@ class LocalMusicScanActivity : BaseActivity() {
             }
         }
         dialog.setContentView(sheetBinding.root)
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.setCancelable(true)
-        dialog.setCanceledOnTouchOutside(true)
         dialog.show()
+        PmMessage.register(dialog)
     }
 
     override fun finish() {

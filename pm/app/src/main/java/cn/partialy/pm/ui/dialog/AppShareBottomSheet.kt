@@ -42,8 +42,7 @@ object AppShareBottomSheet {
         val repository = EntryPointAccessors.fromApplication(
             activity.applicationContext, AppShareEntryPoint::class.java,
         ).appShareRepository()
-        val dialog = BottomSheetDialog(activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog)
+        val dialog = PmBottomSheet.createDialog(activity)
         val root = activity.layoutInflater.inflate(R.layout.bottom_sheet_app_share, null)
         val icon = root.findViewById<ImageView>(R.id.shareInfoCoverView)
         val qr = root.findViewById<ImageView>(R.id.appShareQrImage)
@@ -163,16 +162,10 @@ object AppShareBottomSheet {
             }
         }
         retry.setOnClickListener { load() }
-        root.findViewById<View>(R.id.appShareCloseButton).setOnClickListener { dialog.dismiss() }
         dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root.findViewById(R.id.appShareSheetRoot))
         dialog.setOnShowListener {
-            val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?: return@setOnShowListener
-            BottomSheetBehavior.from(sheet).apply {
-                skipCollapsed = true
-                maxHeight = (activity.resources.displayMetrics.heightPixels * 0.82f).roundToInt()
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
         }
         val lifecycleObserver = object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() }

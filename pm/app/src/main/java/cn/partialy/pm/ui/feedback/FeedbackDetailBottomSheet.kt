@@ -12,6 +12,7 @@ import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetFeedbackDetailBinding
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
@@ -33,12 +34,9 @@ object FeedbackDetailBottomSheet {
     ): BottomSheetDialog {
         val inflater = LayoutInflater.from(activity)
         val binding = BottomSheetFeedbackDetailBinding.inflate(inflater)
-        val sheet = BottomSheetDialog(activity, R.style.ThemeOverlay_Pm_BottomSheetDialog)
+        val sheet = PmBottomSheet.createDialog(activity)
         sheet.setContentView(binding.root)
-        sheet.behavior.skipCollapsed = true
-        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        sheet.setCancelable(true)
-        sheet.setCanceledOnTouchOutside(true)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
 
         val maxScrollHeight = (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
         binding.detailScrollView.post {

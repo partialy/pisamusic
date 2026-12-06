@@ -2,8 +2,6 @@ package cn.partialy.pm.ui.dialog
 
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -38,10 +36,7 @@ object ActionMenuBottomSheet {
         maxHeightFraction: Float = 0.72f,
         onDismiss: () -> Unit = {},
     ): BottomSheetDialog {
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(
             R.layout.layout_action_menu_bottom_sheet,
             null,
@@ -49,9 +44,6 @@ object ActionMenuBottomSheet {
         bindHeader(root)
 
         var selectedAction: (() -> Unit)? = null
-        root.findViewById<ImageButton>(R.id.actionMenuCloseButton).setOnClickListener {
-            dialog.dismiss()
-        }
         val container = root.findViewById<LinearLayout>(R.id.actionMenuItemsContainer)
         items.forEach { item ->
             val row = LayoutInflater.from(activity).inflate(
@@ -81,18 +73,9 @@ object ActionMenuBottomSheet {
         }
 
         dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<View>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            val maxHeight = (
-                dialog.context.resources.displayMetrics.heightPixels * maxHeightFraction
-                ).roundToInt()
-            BottomSheetBehavior.from(bottomSheet as ViewGroup).apply {
-                skipCollapsed = true
-                this.maxHeight = maxHeight
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = maxHeightFraction)
         }
         dialog.setOnDismissListener {
             val action = selectedAction

@@ -2,9 +2,6 @@ package cn.partialy.pm.ui.dialog
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -12,15 +9,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
-import androidx.annotation.AttrRes
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import cn.partialy.pm.ui.message.PmMessage
+import androidx.core.view.updatePadding
 import cn.partialy.pm.R
-import com.google.android.material.bottomsheet.BottomSheetBehavior
+import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
 import kotlin.math.roundToInt
 
 /**
@@ -51,8 +46,8 @@ object SplashActionBottomSheet {
 
     class Handle internal constructor(
         val dialog: BottomSheetDialog,
-        private val primaryButton: MaterialButton?,
-        private val allButtons: List<MaterialButton>,
+        private val primaryButton: TextView?,
+        private val allButtons: List<TextView>,
     ) {
         fun updateDownloadProgress(downloading: Boolean, progress: Int, customText: String = "") {
             primaryButton?.let { btn ->
@@ -99,16 +94,20 @@ object SplashActionBottomSheet {
         cancelable: Boolean = false,
         onDismiss: () -> Unit = {},
     ): Handle {
-        val dialog = BottomSheetDialog(
+        val dialog = PmBottomSheet.createDialog(
             activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
+            cancelable = cancelable,
+            draggable = cancelable,
         )
-        dialog.setContentView(R.layout.layout_splash_action_bottom_sheet)
-        dialog.behavior.isHideable = cancelable
-        dialog.behavior.isDraggable = cancelable
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.setCancelable(cancelable)
-        dialog.setCanceledOnTouchOutside(cancelable)
+        val root = activity.layoutInflater.inflate(R.layout.layout_splash_action_bottom_sheet, null)
+        dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
+
+        val dragHandle = root.findViewById<View>(R.id.splashActionDragHandle)
+        dragHandle?.isVisible = cancelable
+        if (!cancelable) {
+            root.findViewById<View>(R.id.splashActionHeader)?.updatePadding(top = 20.dp(activity))
+        }
 
         // 标题与时间
         val titleView = dialog.findViewById<TextView>(R.id.splashActionSheetTitle)
@@ -153,8 +152,8 @@ object SplashActionBottomSheet {
         val buttonContainer = dialog.findViewById<LinearLayout>(R.id.splashActionSheetButtonContainer)
         buttonContainer?.removeAllViews()
 
-        val buttonViews = mutableListOf<MaterialButton>()
-        var primaryBtn: MaterialButton? = null
+        val buttonViews = mutableListOf<TextView>()
+        var primaryBtn: TextView? = null
         var handleRef: Handle? = null
 
         val isHorizontal = actions.size == 2
@@ -165,7 +164,7 @@ object SplashActionBottomSheet {
             actions.forEachIndexed { index, action ->
                 if (index > 0) {
                     val spacer = Space(activity).apply {
-                        layoutParams = LinearLayout.LayoutParams(12.dp(activity), 1)
+                        layoutParams = LinearLayout.LayoutParams(10.dp(activity), 1)
                     }
                     buttonContainer?.addView(spacer)
                 }
@@ -174,7 +173,7 @@ object SplashActionBottomSheet {
                 }
                 btn.layoutParams = LinearLayout.LayoutParams(
                     0,
-                    48.dp(activity),
+                    44.dp(activity),
                     1f,
                 )
                 buttonViews.add(btn)
@@ -191,7 +190,7 @@ object SplashActionBottomSheet {
                 }
                 btn.layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    48.dp(activity),
+                    44.dp(activity),
                 ).apply {
                     if (index > 0) {
                         topMargin = 10.dp(activity)
@@ -331,40 +330,19 @@ object SplashActionBottomSheet {
         context: Context,
         action: Action,
         onClick: () -> Unit,
-    ): MaterialButton {
-        val btn = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonStyle)
-        btn.text = action.text
-        btn.isEnabled = action.isEnabled
-        btn.cornerRadius = 24.dp(context)
-        btn.insetTop = 0
-        btn.insetBottom = 0
-        btn.minHeight = 48.dp(context)
-        btn.setTypeface(btn.typeface, Typeface.BOLD)
-
-        when (action.style) {
-            ActionStyle.PRIMARY -> {
-                val primaryColor = resolveColorAttr(context, androidx.appcompat.R.attr.colorPrimary)
-                btn.backgroundTintList = ColorStateList.valueOf(primaryColor)
-                btn.setTextColor(ContextCompat.getColor(context, R.color.action_primary_text))
-            }
-            ActionStyle.SECONDARY -> {
-                btn.backgroundTintList = ContextCompat.getColorStateList(context, R.color.action_secondary_background)
-                btn.setTextColor(ContextCompat.getColor(context, R.color.action_secondary_text))
-            }
-            ActionStyle.WEAK -> {
-                btn.backgroundTintList = ContextCompat.getColorStateList(context, R.color.action_secondary_background)
-                btn.setTextColor(ContextCompat.getColor(context, R.color.home_mini_player_subtitle))
-            }
+    ): TextView {
+        val style = when (action.style) {
+            ActionStyle.PRIMARY -> PmBottomSheet.ButtonStyle.PRIMARY
+            ActionStyle.SECONDARY -> PmBottomSheet.ButtonStyle.SECONDARY
+            ActionStyle.WEAK -> PmBottomSheet.ButtonStyle.WEAK
         }
-
-        btn.setOnClickListener { onClick() }
-        return btn
-    }
-
-    private fun resolveColorAttr(context: Context, @AttrRes attr: Int): Int {
-        val typedValue = TypedValue()
-        context.theme.resolveAttribute(attr, typedValue, true)
-        return typedValue.data
+        return PmBottomSheet.createActionButton(
+            context = context,
+            text = action.text,
+            style = style,
+            enabled = action.isEnabled,
+            onClick = onClick,
+        )
     }
 
     @ColorInt

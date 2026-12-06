@@ -55,10 +55,7 @@ object AddToPlaylistBottomSheet {
         var finished = false
         fun finish() { if (!finished) { finished = true; onFinished() } }
         val report: (cn.partialy.pm.player.PlaylistAppendResult) -> Unit = { onResult(it); finish() }
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val root = LayoutInflater.from(activity).inflate(R.layout.layout_pick_local_playlist_bottom_sheet, null)
         val empty = root.findViewById<PmStateMessageView>(R.id.pickPlaylistEmptyView)
         val rv = root.findViewById<RecyclerView>(R.id.pickPlaylistRecyclerView)
@@ -131,13 +128,14 @@ object AddToPlaylistBottomSheet {
         }
 
         dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
         dialog.setOnDismissListener {
             queueCountJob?.cancel()
             queueCountJob = null
             next?.invoke() ?: finish()
         }
         dialog.setOnShowListener {
-            applyBottomSheetMaxBehavior(dialog, fraction = 0.5f)
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.5f)
         }
         dialog.show()
         PmMessage.register(dialog)

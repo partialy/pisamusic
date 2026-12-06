@@ -3,18 +3,13 @@
     android:id="@+id/scanFilterSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_local_scan_sheet"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
     android:paddingHorizontal="18dp"
-    android:paddingTop="10dp"
+    android:paddingTop="0dp"
     android:paddingBottom="22dp">
 
-    <View
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="14dp"
-        android:background="@drawable/bg_local_scan_sheet_handle" />
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
 
     <TextView
         android:layout_width="match_parent"
@@ -85,36 +80,24 @@
         android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
-        <TextView
+        <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/scanFilterCancelButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
             android:layout_width="0dp"
-            android:layout_height="42dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_local_scan_sheet_ghost_btn"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/cancel"
-            android:textColor="@color/search_text_secondary"
-            android:textSize="13.5sp"
-            android:textStyle="bold" />
+            android:text="@string/cancel" />
 
         <View
             android:layout_width="10dp"
             android:layout_height="1dp" />
 
-        <TextView
+        <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/scanFilterConfirmButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
             android:layout_width="0dp"
-            android:layout_height="42dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_pm_local_music_gradient_pill"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/local_music_scan_filter_save"
-            android:textColor="@android:color/white"
-            android:textSize="13.5sp"
-            android:textStyle="bold" />
+            android:text="@string/local_music_scan_filter_save" />
     </LinearLayout>
 </LinearLayout>

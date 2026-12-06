@@ -3,7 +3,6 @@ package cn.partialy.pm.ui.player
 import android.content.res.ColorStateList
 import android.util.TypedValue
 import android.view.Gravity
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Space
@@ -15,8 +14,8 @@ import androidx.fragment.app.FragmentActivity
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.comment.dp
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.SongInfoHeaderBinder
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.divider.MaterialDivider
@@ -31,10 +30,9 @@ object PlayerActionGrid {
     )
 
     fun show(activity: FragmentActivity, song: SongInfo, sections: List<List<Item>>): BottomSheetDialog {
-        val dialog = BottomSheetDialog(activity, R.style.ThemeOverlay_Pm_BottomSheetDialog)
+        val dialog = PmBottomSheet.createDialog(activity)
         val root = activity.layoutInflater.inflate(R.layout.layout_action_menu_bottom_sheet, null)
         SongInfoHeaderBinder.bind(root, song)
-        root.findViewById<ImageButton>(R.id.actionMenuCloseButton).setOnClickListener { dialog.dismiss() }
         val container = root.findViewById<LinearLayout>(R.id.actionMenuItemsContainer)
         val groups = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -85,9 +83,9 @@ object PlayerActionGrid {
             }
         }
         dialog.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
         dialog.setOnShowListener {
-            dialog.behavior.skipCollapsed = true
-            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            PmBottomSheet.configureExpanded(dialog)
             root.requestApplyInsets()
         }
         dialog.setOnDismissListener {

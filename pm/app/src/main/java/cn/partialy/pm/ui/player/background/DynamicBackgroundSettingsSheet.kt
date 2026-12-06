@@ -15,11 +15,10 @@ import java.util.Locale
 /** 所有编辑仅改变本次弹窗的草稿，保存之前不触碰运行配置。 */
 internal object DynamicBackgroundSettingsSheet {
     fun show(activity: ComponentActivity, song: SongInfo?, onSaved: () -> Unit) {
-        val dialog = BottomSheetDialog(
-            activity, R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetDynamicBackgroundSettingsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
+        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         var draft = SettingsPrefs.getPlayerFlowBackgroundConfig(activity)
         var syncing = false
         val preview = PlayerBackgroundController(

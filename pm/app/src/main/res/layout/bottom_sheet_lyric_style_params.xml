@@ -6,8 +6,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_lyric_settings_sheet"
-    android:paddingTop="16dp">
+    android:background="@drawable/bg_bottom_sheet"
+    android:paddingTop="0dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
 
     <LinearLayout
         android:id="@+id/styleParamsHeader"
@@ -37,15 +39,6 @@
             android:contentDescription="@string/lyric_settings_style_params_restore"
             android:padding="8dp"
             android:src="@drawable/ic_refresh_24"
-            app:tint="?attr/colorOnSurfaceVariant" />
-        <ImageButton
-            android:id="@+id/styleParamsClose"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/lyric_settings_close"
-            android:padding="8dp"
-            android:src="@drawable/ic_close_24dp"
             app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 

@@ -18,7 +18,6 @@
     <color name="local_scan_surface_elevated">#FFFFFF</color>
     <color name="local_scan_filter_dot_on">#10B981</color>
     <color name="local_scan_filter_dot_off">#959DAA</color>
-    <color name="local_scan_sheet_handle">#52959DAA</color>
     <color name="local_scan_btn_disabled_bg">#F2F4F8</color>
     <color name="local_scan_btn_disabled_text">#959DAA</color>
 

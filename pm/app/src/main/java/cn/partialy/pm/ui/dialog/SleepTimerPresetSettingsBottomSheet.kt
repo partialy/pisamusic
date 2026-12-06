@@ -20,10 +20,7 @@ object SleepTimerPresetSettingsBottomSheet {
         sleepTimerManager: SleepTimerManager,
         onSaved: () -> Unit,
     ) {
-        val dialog = BottomSheetDialog(
-            activity,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetSleepTimerPresetsBinding.inflate(dialog.layoutInflater)
         val inputLayouts: List<TextInputLayout> = listOf(
             binding.sleepTimerPresetSlot1Layout,
@@ -43,7 +40,6 @@ object SleepTimerPresetSettingsBottomSheet {
             inputs[index].setSelectAllOnFocus(true)
         }
 
-        binding.sleepTimerPresetClose.setOnClickListener { dialog.dismiss() }
         binding.sleepTimerPresetCancel.setOnClickListener { dialog.dismiss() }
         binding.sleepTimerPresetSave.setOnClickListener {
             val values = inputs.map { it.text?.toString()?.toIntOrNull() }
@@ -65,19 +61,9 @@ object SleepTimerPresetSettingsBottomSheet {
         }
 
         dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.78f).roundToInt()
-            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-            BottomSheetBehavior.from(bottomSheet).apply {
-                skipCollapsed = true
-                this.maxHeight = maxHeight
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.setCancelable(true)
         dialog.show()

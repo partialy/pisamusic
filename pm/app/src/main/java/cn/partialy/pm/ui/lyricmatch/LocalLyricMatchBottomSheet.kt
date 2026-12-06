@@ -116,7 +116,6 @@ class LocalLyricMatchBottomSheet private constructor(
     }
 
     private fun setupWindowAndBehavior() {
-        binding.root.setBackgroundResource(R.drawable.bg_lyric_settings_sheet)
         dialog.setContentView(binding.root)
         dialog.behavior.apply {
             state = BottomSheetBehavior.STATE_EXPANDED

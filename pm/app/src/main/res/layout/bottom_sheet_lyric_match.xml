@@ -5,14 +5,16 @@
     android:id="@+id/lyricMatchSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_lyric_settings_sheet"
+    android:background="@drawable/bg_bottom_sheet"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:orientation="vertical"
-    android:paddingTop="16dp"
+    android:paddingTop="0dp"
     android:paddingBottom="16dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
 
     <!-- 顶部标题栏：左侧「匹配歌词」，右侧音源选择 -->
     <LinearLayout

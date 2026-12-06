@@ -8,12 +8,14 @@
     android:orientation="vertical"
     android:paddingBottom="16dp">
 
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
     <TextView
         android:id="@+id/pickPlaylistTitleView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="4dp"
         android:text="@string/pick_local_playlist_title"
         android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
         android:textColor="?attr/colorOnSurface" />

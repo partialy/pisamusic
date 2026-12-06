@@ -131,8 +131,9 @@ internal class PlayerListenTogetherController(
     }
 
     fun showSheet() {
-        val dialog = BottomSheetDialog(activity, R.style.ThemeOverlay_Pm_BottomSheetDialog)
+        val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val sheetBinding = LayoutListenTogetherBottomSheetBinding.inflate(activity.layoutInflater)
+        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(sheetBinding.listenTogetherRoot)
         listenTogetherDialog = dialog
         listenTogetherSheetBinding = sheetBinding
 
@@ -184,7 +185,6 @@ internal class PlayerListenTogetherController(
             )
         }
 
-        sheetBinding.listenTogetherCloseButton.setOnClickListener { dialog.dismiss() }
         sheetBinding.listenTogetherCreateButton.setOnClickListener {
             val nameInput = sheetBinding.listenTogetherRoomNameInput.text?.toString()?.trim().orEmpty()
             val roomName = nameInput.ifBlank {
