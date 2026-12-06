@@ -65,6 +65,7 @@ import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.discover.DiscoverFragment
 import cn.partialy.pm.ui.home.HomeFragmentStateAdapter
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.mine.MineFragment
 import cn.partialy.pm.ui.mine.MinePageHost
 import cn.partialy.pm.ui.mine.MineRefreshedFragment
@@ -132,8 +133,10 @@ class MainActivity : BaseDownloadActivity() {
     @Inject
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
-    private lateinit var viewPager: ViewPager2
-    private lateinit var homeAdapter: HomeFragmentStateAdapter
+    private var viewPager: ViewPager2? = null
+    private var homeAdapter: HomeFragmentStateAdapter? = null
+    private var classicHeaderSetupDone = false
+    private var classicPageCallback: ViewPager2.OnPageChangeCallback? = null
     private val baseBottomNavPadding by lazy { (resources.displayMetrics.density * 8).toInt() }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var startupCoordinator: MainStartupCoordinator? = null
@@ -173,20 +176,7 @@ class MainActivity : BaseDownloadActivity() {
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
 
-        viewPager = binding.viewPager
-        homeAdapter = HomeFragmentStateAdapter(this)
-        viewPager.adapter = homeAdapter
-        setupViewPage(viewPager)
-        viewPager.offscreenPageLimit = 1
-
-        drawerBackCallback = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() {
-                binding.root.close()
-            }
-        }
-        onBackPressedDispatcher.addCallback(this, drawerBackCallback)
-
-        setupHeaderBar()
+        ensureHomeMountedForCurrentLayoutMode()
         setupBottomNavigationBar()
         setupMiniPlayer()
         setupMainDrawer()
@@ -318,21 +308,32 @@ class MainActivity : BaseDownloadActivity() {
         }
     }
 
+    private fun setupDrawerBackCallbackIfNeeded() {
+        if (::drawerBackCallback.isInitialized) return
+        drawerBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                binding.root.close()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, drawerBackCallback)
+    }
+
     private fun setupHeaderBar() {
+        if (classicHeaderSetupDone) return
+        classicHeaderSetupDone = true
         binding.menuButton.setOnClickListener { openMainDrawer() }
         binding.searchButton.setOnClickListener {
-            SearchActivity.start(this)
-            selectBottomNavigation(R.id.navSearchContainer)
+            openSearchFromHome()
         }
 
         binding.tabRecommendContainer.setOnClickListener {
-            viewPager.setCurrentItem(0, true)
+            viewPager?.setCurrentItem(0, true)
         }
         binding.tabFavoriteContainer.setOnClickListener {
-            viewPager.setCurrentItem(1, true)
+            viewPager?.setCurrentItem(1, true)
         }
         binding.tabPodcastContainer.setOnClickListener {
-            viewPager.setCurrentItem(2, true)
+            viewPager?.setCurrentItem(2, true)
         }
 
         val unsupportedTabContainers = listOf(
@@ -346,10 +347,70 @@ class MainActivity : BaseDownloadActivity() {
         }
     }
 
+    internal fun openSearchFromHome() {
+        SearchActivity.start(this)
+        selectBottomNavigation(R.id.navSearchContainer)
+    }
+
+    private fun ensureHomeMountedForCurrentLayoutMode() {
+        setupDrawerBackCallbackIfNeeded()
+        val mode = SettingsPrefs.getLayoutMode(this)
+        when (mode) {
+            SettingsPrefs.LayoutMode.Classic -> {
+                supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer)?.let { refreshed ->
+                    supportFragmentManager.beginTransaction()
+                        .remove(refreshed)
+                        .commitNowAllowingStateLoss()
+                }
+                if (homeAdapter == null) {
+                    val vp = binding.viewPager
+                    val adapter = HomeFragmentStateAdapter(this)
+                    viewPager = vp
+                    homeAdapter = adapter
+                    vp.adapter = adapter
+                    setupViewPage(vp)
+                    vp.offscreenPageLimit = 1
+                }
+                setupHeaderBar()
+            }
+            SettingsPrefs.LayoutMode.Refreshed -> {
+                classicPageCallback?.let { binding.viewPager.unregisterOnPageChangeCallback(it) }
+                classicPageCallback = null
+                binding.viewPager.adapter = null
+                homeAdapter = null
+                viewPager = null
+                val existing = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer)
+                if (existing !is HomeRefreshedFragment) {
+                    supportFragmentManager.beginTransaction()
+                        .replace(R.id.homeRefreshedContainer, HomeRefreshedFragment())
+                        .commitNowAllowingStateLoss()
+                }
+            }
+        }
+        applyTopLevelContainerVisibility(currentTopLevelDestination)
+    }
+
+    private fun syncHomeLayoutModeIfNeeded() {
+        ensureHomeMountedForCurrentLayoutMode()
+        val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
+        refreshed?.applyHeaderAppearanceSettings()
+    }
+
+    private fun selectHomeTab(position: Int, smoothScroll: Boolean = true) {
+        ensureHomeMountedForCurrentLayoutMode()
+        when (SettingsPrefs.getLayoutMode(this)) {
+            SettingsPrefs.LayoutMode.Classic -> viewPager?.setCurrentItem(position, smoothScroll)
+            SettingsPrefs.LayoutMode.Refreshed -> {
+                val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
+                refreshed?.selectTab(position, smoothScroll)
+            }
+        }
+    }
+
     private fun setupBottomNavigationBar() {
         binding.navHomeContainer.setOnClickListener {
             showHomeContent()
-            viewPager.setCurrentItem(0, true)
+            selectHomeTab(0, true)
         }
         binding.navSearchContainer.setOnClickListener {
             showHomeContent()
@@ -467,9 +528,11 @@ class MainActivity : BaseDownloadActivity() {
 
     private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
         val homeVisible = destination == MainTopLevelDestination.HOME
-        binding.statusBarSpacer.visibility = if (homeVisible) View.VISIBLE else View.GONE
-        binding.headerBar.visibility = if (homeVisible) View.VISIBLE else View.GONE
-        binding.viewPager.visibility = if (homeVisible) View.VISIBLE else View.GONE
+        val isRefreshedHome = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
+        binding.statusBarSpacer.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
+        binding.headerBar.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
+        binding.viewPager.visibility = if (homeVisible && !isRefreshedHome) View.VISIBLE else View.GONE
+        binding.homeRefreshedContainer.visibility = if (homeVisible && isRefreshedHome) View.VISIBLE else View.GONE
         binding.mineContainer.visibility =
             if (destination == MainTopLevelDestination.MINE) View.VISIBLE else View.GONE
         binding.discoverContainer.visibility =
@@ -501,6 +564,7 @@ class MainActivity : BaseDownloadActivity() {
         updateDrawerReconnectButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
         sidebarMenuRepository.recomputeForNow()
+        syncHomeLayoutModeIfNeeded()
         syncMineFragmentLayoutModeIfMounted()
     }
 
@@ -756,7 +820,8 @@ class MainActivity : BaseDownloadActivity() {
     }
 
     private fun setupViewPage(viewPager: ViewPager2) {
-        viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+        classicPageCallback?.let { viewPager.unregisterOnPageChangeCallback(it) }
+        val callback = object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
                 when (position) {
@@ -765,7 +830,9 @@ class MainActivity : BaseDownloadActivity() {
                     2 -> updateHeaderTabs(2)
                 }
             }
-        })
+        }
+        classicPageCallback = callback
+        viewPager.registerOnPageChangeCallback(callback)
         updateHeaderTabs(0)
     }
 
@@ -831,7 +898,7 @@ class MainActivity : BaseDownloadActivity() {
         return when (itemId) {
             R.id.nav_home -> {
                 selectBottomNavigation(R.id.navHomeContainer)
-                viewPager.setCurrentItem(0, true)
+                selectHomeTab(0, true)
                 true
             }
 
@@ -935,7 +1002,7 @@ class MainActivity : BaseDownloadActivity() {
     /** 从首页功能卡进入共享音乐空间。 */
     fun openHomeCloudTab() {
         showHomeContent()
-        viewPager.setCurrentItem(1, true)
+        selectHomeTab(1, true)
     }
 
     companion object {

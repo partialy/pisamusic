@@ -1,0 +1,632 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/recommendSwipeRefreshLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/recommendScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:overScrollMode="never"
+            android:paddingTop="84dp"
+            android:paddingBottom="128dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- 1 + 2 焦点入口阵列 -->
+                <LinearLayout
+                    android:id="@+id/featureArrayContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="4dp">
+
+                    <!-- 每日推荐宽幅 Lottie 动态卡片（800:250） -->
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/dailyCardContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <androidx.constraintlayout.widget.ConstraintLayout
+                            android:id="@+id/dailyRecommendCard"
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            app:layout_constraintDimensionRatio="800:250"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent">
+
+                            <com.airbnb.lottie.LottieAnimationView
+                                android:id="@+id/dailyLottieView"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter"
+                                app:layout_constraintBottom_toBottomOf="parent"
+                                app:layout_constraintEnd_toEndOf="parent"
+                                app:layout_constraintStart_toStartOf="parent"
+                                app:layout_constraintTop_toTopOf="parent"
+                                app:lottie_autoPlay="false"
+                                app:lottie_loop="true" />
+
+                            <androidx.constraintlayout.widget.Guideline
+                                android:id="@+id/dailyLeftGuideline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                app:layout_constraintGuide_percent="0.64" />
+
+                            <androidx.constraintlayout.widget.Guideline
+                                android:id="@+id/dailySplitGuideline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                app:layout_constraintGuide_percent="0.60" />
+
+                            <!-- 上 60%：无边框磨砂方形日期 + 标题与随日夜/星期变化的副标题 -->
+                            <LinearLayout
+                                android:id="@+id/dailyHeaderRow"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="15dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="6dp"
+                                app:layout_constraintBottom_toTopOf="@id/dailySplitGuideline"
+                                app:layout_constraintEnd_toStartOf="@id/dailyLeftGuideline"
+                                app:layout_constraintStart_toStartOf="parent"
+                                app:layout_constraintTop_toTopOf="parent">
+
+                                <!-- 无边框圆角磨砂日期方块 -->
+                                <FrameLayout
+                                    android:id="@+id/dailyDateBox"
+                                    android:layout_width="46dp"
+                                    android:layout_height="46dp">
+
+                                    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+                                        android:id="@+id/dailyDateGlassView"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent" />
+
+                                    <LinearLayout
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:gravity="center"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:id="@+id/dailyWeekText"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:includeFontPadding="false"
+                                            android:textSize="9.5sp"
+                                            android:textStyle="bold"
+                                            tools:text="周日" />
+
+                                        <TextView
+                                            android:id="@+id/dailyDayText"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="1dp"
+                                            android:includeFontPadding="false"
+                                            android:textSize="18sp"
+                                            android:textStyle="bold"
+                                            tools:text="06" />
+                                    </LinearLayout>
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="11dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/dailyTitleText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_daily_title"
+                                        android:textSize="16.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/dailySubtitleText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:textSize="11.5sp"
+                                        tools:text="把时光调成喜欢" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <!-- 下 40%：无框渐变药丸播放按钮 -->
+                            <FrameLayout
+                                android:id="@+id/dailyBottomRow"
+                                android:layout_width="0dp"
+                                android:layout_height="0dp"
+                                android:paddingStart="15dp"
+                                android:paddingEnd="6dp"
+                                android:paddingBottom="4dp"
+                                app:layout_constraintBottom_toBottomOf="parent"
+                                app:layout_constraintEnd_toStartOf="@id/dailyLeftGuideline"
+                                app:layout_constraintStart_toStartOf="parent"
+                                app:layout_constraintTop_toBottomOf="@id/dailySplitGuideline">
+
+                                <LinearLayout
+                                    android:id="@+id/dailyPlayButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:layout_gravity="center_vertical|start"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:paddingHorizontal="13dp">
+
+                                    <ImageView
+                                        android:id="@+id/dailyPlayIcon"
+                                        android:layout_width="11dp"
+                                        android:layout_height="11dp"
+                                        android:contentDescription="@null"
+                                        android:importantForAccessibility="no"
+                                        android:src="@drawable/ic_play_24" />
+
+                                    <TextView
+                                        android:id="@+id/dailyPlayLabel"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="5dp"
+                                        android:includeFontPadding="false"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold"
+                                        tools:text="静享时光" />
+                                </LinearLayout>
+                            </FrameLayout>
+                        </androidx.constraintlayout.widget.ConstraintLayout>
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <!-- 下方 2 列单层 16dp 语义渐变卡：音乐空间 + 雷达歌单 -->
+                    <LinearLayout
+                        android:id="@+id/subFeatureRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:id="@+id/cardCloudSpace"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_mine_card_sky"
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="52dp"
+                                android:layout_height="52dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-8dp"
+                                android:layout_marginBottom="-10dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_home_cloud_space_24"
+                                app:tint="@color/mine_card_sky_watermark" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="11dp"
+                                android:paddingEnd="10dp">
+
+                                <FrameLayout
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="@drawable/bg_home_icon_sky_11">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_home_cloud_space_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="9dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_cloud_title"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_cloud_desc"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </FrameLayout>
+
+                        <FrameLayout
+                            android:id="@+id/cardRadarPlaylist"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_marginStart="9dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_home_card_violet"
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="52dp"
+                                android:layout_height="52dp"
+                                android:layout_gravity="bottom|end"
+                                android:layout_marginEnd="-8dp"
+                                android:layout_marginBottom="-10dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_home_radar_24"
+                                app:tint="@color/home_card_violet_watermark" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="11dp"
+                                android:paddingEnd="10dp">
+
+                                <FrameLayout
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="@drawable/bg_home_icon_violet">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_home_radar_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="9dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_radar_title"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/home_refreshed_radar_desc"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 今日推荐歌单（2 行横滑网格） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="18dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="10dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/home_section_today_playlists"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/btnMorePlaylists"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="4dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/home_cd_expand_playlists"
+                            android:textColor="@color/mine_refreshed_text_secondary"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginStart="2dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="@color/mine_refreshed_text_secondary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                    android:id="@+id/homePlaylistRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/home_recommend_playlist_rv_height"
+                    android:clipToPadding="false"
+                    android:nestedScrollingEnabled="false"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="8dp"
+                    tools:listitem="@layout/item_home_recommend_playlist" />
+
+                <!-- 今日歌曲推荐（6 行横滑网格） -->
+                <LinearLayout
+                    android:id="@+id/dailySongsSectionHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="18dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="10dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/home_section_today_songs"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/btnPlayAllDaily"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:background="@drawable/bg_home_refreshed_play_all_pill"
+                        android:clickable="true"
+                        android:contentDescription="@string/home_cd_play_section"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_play_24"
+                            app:tint="@color/mine_refreshed_brand" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:includeFontPadding="false"
+                            android:text="@string/home_refreshed_play_all"
+                            android:textColor="@color/mine_refreshed_brand"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                    android:id="@+id/homeDailySongsRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/home_daily_songs_rv_height"
+                    android:clipToPadding="false"
+                    android:nestedScrollingEnabled="false"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="8dp"
+                    tools:listitem="@layout/item_song_list" />
+
+                <cn.partialy.pm.ui.widget.PmStateMessageView
+                    android:id="@+id/dailySongsEmptyView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/playlist_empty_hint"
+                    android:visibility="gone"
+                    app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
+
+                <LinearLayout
+                    android:id="@+id/topCardSection3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/topCardTitle3"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold"
+                        tools:text="热门好歌精选" />
+
+                    <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                        android:id="@+id/homeTopCardRecyclerView3"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/home_daily_songs_rv_height"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="8dp"
+                        tools:listitem="@layout/item_song_list" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/topCardSection4"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/topCardTitle4"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold"
+                        tools:text="小众宝藏佳作" />
+
+                    <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                        android:id="@+id/homeTopCardRecyclerView4"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/home_daily_songs_rv_height"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="8dp"
+                        tools:listitem="@layout/item_song_list" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/topCardSection5"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/topCardTitle5"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold"
+                        tools:text="新歌推荐" />
+
+                    <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                        android:id="@+id/homeTopCardRecyclerView5"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/home_daily_songs_rv_height"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="8dp"
+                        tools:listitem="@layout/item_song_list" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/topCardSection6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/topCardTitle6"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="8dp"
+                        android:textColor="@color/mine_refreshed_text_primary"
+                        android:textSize="16.5sp"
+                        android:textStyle="bold"
+                        tools:text="VIP专属推荐" />
+
+                    <cn.partialy.pm.ui.home.HomeHorizontalStripRecyclerView
+                        android:id="@+id/homeTopCardRecyclerView6"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/home_daily_songs_rv_height"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="8dp"
+                        tools:listitem="@layout/item_song_list" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <cn.partialy.pm.ui.widget.PmPageErrorView
+        android:id="@+id/recommendErrorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+</FrameLayout>

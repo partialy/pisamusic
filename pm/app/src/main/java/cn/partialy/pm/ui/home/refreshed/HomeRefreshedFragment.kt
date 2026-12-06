@@ -1,0 +1,248 @@
+package cn.partialy.pm.ui.home.refreshed
+
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.viewpager2.widget.ViewPager2
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.MainActivity
+import cn.partialy.pm.databinding.FragmentHomeRefreshedBinding
+import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
+import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * 焕新首页宿主：
+ * - 顶部淡蓝白氛围渐变 + 悬浮清透磨砂（推荐 / 云盘走范式一；歌单走范式二透明固定）
+ * - 左侧「推荐 / 云盘 / 歌单」渐变短线指示器 Tab + 右侧搜索与侧栏菜单
+ */
+@AndroidEntryPoint
+class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
+
+    @Inject
+    lateinit var sidebarMenuRepository: SidebarMenuRepository
+
+    private var _binding: FragmentHomeRefreshedBinding? = null
+    private val binding get() = _binding!!
+
+    private var animatedTabs: PmAnimatedTextTabs? = null
+    private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
+
+    private var statusBarTopPx = 0
+    private var topChromeHeightPx = 0
+    private var currentTabIndex = 0
+    private val tabScrollOffsets = IntArray(3)
+
+    private val _topChromeInsetFlow = MutableStateFlow(0)
+    override val topChromeInsetFlow: StateFlow<Int> = _topChromeInsetFlow.asStateFlow()
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        _binding = FragmentHomeRefreshedBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        currentTabIndex = savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
+        topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        _topChromeInsetFlow.value = topChromeHeightPx
+
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+
+        setupInsets(view)
+        setupHeaderActions()
+        setupTabsAndPager()
+        observeSidebarRedDot()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyHeaderAppearanceSettings()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_TAB_INDEX, currentTabIndex)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroyView() {
+        pageChangeCallback?.let(binding.homeRefreshedViewPager::unregisterOnPageChangeCallback)
+        pageChangeCallback = null
+        animatedTabs?.dispose()
+        animatedTabs = null
+        binding.headerGlassView.bindBackdropSource(null)
+        binding.homeRefreshedViewPager.adapter = null
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
+        super.onDestroyView()
+        _binding = null
+    }
+
+    override fun onTabScrolled(tabIndex: Int, scrollYPx: Int) {
+        if (tabIndex !in tabScrollOffsets.indices) return
+        tabScrollOffsets[tabIndex] = scrollYPx.coerceAtLeast(0)
+        if (tabIndex == currentTabIndex) {
+            syncHeaderGlass(notifyBackdrop = true)
+        }
+    }
+
+    override fun selectTab(position: Int, smoothScroll: Boolean) {
+        val target = position.coerceIn(0, 2)
+        if (_binding == null) return
+        if (binding.homeRefreshedViewPager.currentItem != target) {
+            binding.homeRefreshedViewPager.setCurrentItem(target, smoothScroll)
+        }
+    }
+
+    fun applyHeaderAppearanceSettings() {
+        val b = _binding ?: return
+        b.headerGlassView.applyAppearanceFromPrefs()
+        updateGlassBounds()
+        syncHeaderGlass(notifyBackdrop = true)
+        childFragmentManager.fragments.forEach { child ->
+            if (child is HomeRefreshedAppearanceObserver && child.isAdded) {
+                child.onHostAppearanceSettingsChanged()
+            }
+        }
+    }
+
+    private fun setupInsets(root: View) {
+        val baseHeaderHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            statusBarTopPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            topChromeHeightPx = statusBarTopPx + baseHeaderHeightPx
+            _topChromeInsetFlow.value = topChromeHeightPx
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = true)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun setupHeaderActions() {
+        binding.searchButton.setOnClickListener {
+            (activity as? MainActivity)?.openSearchFromHome()
+        }
+        binding.menuButton.setOnClickListener {
+            (activity as? MainActivity)?.openMainDrawer()
+        }
+    }
+
+    private fun setupTabsAndPager() {
+        val ctx = requireContext()
+        val indicator = (ContextCompat.getDrawable(ctx, R.drawable.bg_search_tab_indicator)?.mutate()
+            as? GradientDrawable) ?: GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_brand))
+        }
+        animatedTabs = PmAnimatedTextTabs(
+            strip = binding.homeTabStrip,
+            items = listOf(binding.tabRecommendContainer, binding.tabCloudContainer, binding.tabSquareContainer),
+            labels = listOf(binding.tabRecommendLabel, binding.tabCloudLabel, binding.tabSquareLabel),
+            selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
+            normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
+            normalScale = 16f / 20f,
+            indicatorWidth = dp(20),
+            indicatorHeight = dp(3),
+            indicatorBottom = dp(5),
+            indicator = indicator,
+            updateWeight = true,
+        )
+
+        binding.tabRecommendContainer.setOnClickListener { selectTab(0, true) }
+        binding.tabCloudContainer.setOnClickListener { selectTab(1, true) }
+        binding.tabSquareContainer.setOnClickListener { selectTab(2, true) }
+
+        val pagerAdapter = HomeRefreshedFragmentStateAdapter(this)
+        binding.homeRefreshedViewPager.adapter = pagerAdapter
+        binding.homeRefreshedViewPager.offscreenPageLimit = 1
+        binding.homeRefreshedViewPager.setCurrentItem(currentTabIndex, false)
+        animatedTabs?.setProgress(currentTabIndex.toFloat())
+
+        pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrolled(
+                position: Int,
+                positionOffset: Float,
+                positionOffsetPixels: Int,
+            ) {
+                animatedTabs?.setProgress(position + positionOffset)
+            }
+
+            override fun onPageSelected(position: Int) {
+                currentTabIndex = position
+                animatedTabs?.animateTo(position)
+                syncHeaderGlass(notifyBackdrop = true)
+            }
+        }.also(binding.homeRefreshedViewPager::registerOnPageChangeCallback)
+
+        syncHeaderGlass(notifyBackdrop = false)
+    }
+
+    private fun observeSidebarRedDot() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                sidebarMenuRepository.state.collect { state ->
+                    binding.menuRedDot.isVisible = state.hasUnreadOnceRedDot
+                }
+            }
+        }
+    }
+
+    private fun updateGlassBounds() {
+        val b = _binding ?: return
+        val featherPx = ceil(b.headerGlassView.effectiveFeatherHeightPx).toInt()
+        val totalHeight = (topChromeHeightPx + featherPx).coerceAtLeast(1)
+        if (b.headerGlassView.layoutParams.height != totalHeight) {
+            b.headerGlassView.updateLayoutParams { height = totalHeight }
+        }
+    }
+
+    private fun syncHeaderGlass(notifyBackdrop: Boolean) {
+        val b = _binding ?: return
+        if (currentTabIndex == TAB_SQUARE) {
+            // 范式二：歌单页顶栏固定透明，永不触发磨砂
+            b.headerGlassView.glassProgress = 0f
+            return
+        }
+        val state = SearchHeaderScrollPolicy.resolveParadigmOne(
+            scrollYPx = tabScrollOffsets[currentTabIndex].toFloat(),
+            density = resources.displayMetrics.density,
+        )
+        b.headerGlassView.activeSolidHeightPx = topChromeHeightPx.toFloat()
+        b.headerGlassView.glassProgress = state.glassProgress
+        if (notifyBackdrop && state.glassProgress > 0.001f) {
+            b.headerGlassView.notifyBackdropChanged()
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    private companion object {
+        const val STATE_TAB_INDEX = "home.refreshed.tab_index"
+        const val TAB_SQUARE = 2
+    }
+}
