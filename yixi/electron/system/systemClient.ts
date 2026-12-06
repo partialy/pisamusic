@@ -1000,7 +1000,7 @@ export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> 
 
 export async function changeAccountPassword(payload: { currentPassword: string; newPassword: string }) {
   const session = getAccountSession();
-  if (!session.loggedIn) throw new Error("璇峰厛鐧诲綍璐﹀彿");
+  if (!session.loggedIn) throw new Error("请先登录账号");
   const response = await requestSystem<{ updated: boolean }>("/api/auth/password/change", {
     method: "POST",
     token: session.token,
@@ -1170,6 +1170,12 @@ export async function requestSignedGateway<T>(
     });
     const raw = await response.text();
     if (!response.ok) {
+      let message = "";
+      try {
+        message = getGatewayErrorMessage(parseGatewayResponseRaw(response, raw));
+      } catch {
+        // 网关可能返回 HTML 或无效响应，HTTP 状态和原始响应留在日志。
+      }
       recorded = true;
       recordNetworkError({
         requestScope: "gateway",
@@ -1179,12 +1185,9 @@ export async function requestSignedGateway<T>(
         requestParams: options.body ?? Object.fromEntries(requestUrl.searchParams.entries()),
         httpStatus: response.status,
         response: safeParseRaw(raw, raw || null),
-        errorMessage: response.statusText || `gateway request failed: ${response.status}`,
+        errorMessage: message || response.statusText || `gateway request failed: ${response.status}`,
       });
-      throw Object.assign(
-        new Error(response.statusText || `gateway request failed: ${response.status}`),
-        { status: response.status },
-      );
+      throw Object.assign(new Error(message), { status: response.status });
     }
     const parsed = parseGatewayResponseRaw<T>(response, raw);
     const businessError = getExplicitGatewayBusinessError(parsed);
@@ -1428,7 +1431,7 @@ function applyEncryptionHeaders(headers: Record<string, string>) {
 
 function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
   if (!raw) {
-    return { success: response.ok, code: response.status, msg: response.statusText, data: null };
+    return { success: response.ok, code: response.status, msg: "", data: null };
   }
 
   const parsed = JSON.parse(raw) as ApiResponse<T> | { isEnc?: boolean; encData?: string };
@@ -1441,9 +1444,6 @@ function parseResponseRaw<T>(response: Response, raw: string): ApiResponse<T> {
 }
 
 function parseGatewayResponseRaw<T>(response: Response, raw: string): T {
-  if (!response.ok) {
-    throw new Error(response.statusText || `gateway request failed: ${response.status}`);
-  }
   if (!raw) {
     return null as T;
   }
@@ -1467,16 +1467,20 @@ function isSystemEnvelopeSuccess(response: ApiResponse<unknown>) {
   return response.success === true && response.code === 0 && response.data !== null;
 }
 
+function getGatewayErrorMessage(response: unknown): string {
+  if (!response || typeof response !== "object") return "";
+  const { msg, message, error } = response as Record<string, unknown>;
+  return [msg, message, error].find((value): value is string =>
+    typeof value === "string" && Boolean(value.trim())
+  )?.trim() ?? "";
+}
+
 function getExplicitGatewayBusinessError(response: unknown) {
   if (!response || typeof response !== "object") return null;
   const value = response as Record<string, unknown>;
   const code = typeof value.code === "number" || typeof value.code === "string" ? value.code : null;
   const status = typeof value.status === "number" || typeof value.status === "string" ? value.status : null;
-  const message = typeof value.message === "string"
-    ? value.message
-    : typeof value.error === "string"
-      ? value.error
-      : "";
+  const message = getGatewayErrorMessage(value);
 
   if (value.success === false) {
     return { code, message: message || "gateway success=false" };

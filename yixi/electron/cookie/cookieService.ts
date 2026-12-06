@@ -47,9 +47,11 @@ export function clearUserCookie(source: CookieSource) {
 export async function kgSendCaptcha(payload: { mobile: string }) {
   const mobile = normalizeMobile(payload.mobile);
   const endpoints = await getRuntimeEndpointsCached();
-  return requestSignedGateway<Record<string, unknown>>(
+  const response = await requestSignedGateway<KgEnvelope>(
     buildUrl(endpoints.kgServer, "/captcha/sent", { mobile })
   );
+  assertKgSuccess(response);
+  return response;
 }
 
 export async function kgLoginWithCode(payload: { mobile: string; code: string }) {
@@ -784,9 +786,9 @@ function normalizeMobile(mobile: string) {
   return value;
 }
 
-function assertKgSuccess(response: KgEnvelope | null, fallback: string) {
+function assertKgSuccess(response: KgEnvelope | null, fallback?: string) {
   if (!response || response.status !== 1) {
-    throw new Error(response?.msg || response?.message || fallback);
+    throw new Error(response?.msg?.trim() || response?.message?.trim() || fallback);
   }
 }
 
