@@ -118,14 +118,14 @@ class HomeMiniPlayerBinder internal constructor(
             musicController.currentSong.collect { song ->
                 coverReadJob?.cancel()
                 coverReadJob = null
+                coverRotationAnimator?.cancel()
+                coverRotationAnimator = null
+                mini.miniPlayerCover.rotation = 0f
                 if (song == null) {
                     mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
                     mini.miniPlayerCover.load(R.drawable.default_music_cover)
                 } else {
                     mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
-                    coverRotationAnimator?.cancel()
-                    coverRotationAnimator = null
-                    mini.miniPlayerCover.rotation = 0f
                     if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
                         mini.miniPlayerCover.dispose()
                         // 队列按需读取本地封面，切歌时取消未完成的旧请求。
@@ -145,6 +145,8 @@ class HomeMiniPlayerBinder internal constructor(
                         )
                     }
                 }
+                // A seamless track transition may not emit another playback-state event.
+                updateCoverRotation()
             }
         }
         owner.lifecycleScope.launch {
@@ -157,7 +159,7 @@ class HomeMiniPlayerBinder internal constructor(
                     mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(
                         ContextCompat.getColor(activity, R.color.home_mini_player_title),
                     )
-                    updateCoverRotation(isPlaying)
+                    updateCoverRotation()
                 }
         }
     }
@@ -224,8 +226,8 @@ class HomeMiniPlayerBinder internal constructor(
         }
     }
 
-    private fun updateCoverRotation(isPlaying: Boolean) {
-        if (isPlaying) {
+    private fun updateCoverRotation() {
+        if (musicController.currentSong.value != null && musicController.isPlaying.value) {
             if (coverRotationAnimator == null) {
                 coverRotationAnimator = ObjectAnimator.ofFloat(
                     mini.miniPlayerCover,
