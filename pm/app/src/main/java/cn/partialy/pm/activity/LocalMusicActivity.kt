@@ -228,9 +228,9 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityLocalMusicBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             model.cloud = intent.getIntExtra(EXTRA_INITIAL_TAB, TAB_LOCAL) == TAB_CLOUD
         }

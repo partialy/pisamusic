@@ -130,11 +130,11 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         val actionKeyword = intent.getStringExtra(EXTRA_ACTION_KEYWORD)?.takeIf { it.isNotBlank() }
         shouldRequestInitialSearchFocus = savedInstanceState == null && actionKeyword == null
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES

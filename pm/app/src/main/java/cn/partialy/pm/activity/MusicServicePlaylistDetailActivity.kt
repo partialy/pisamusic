@@ -54,9 +54,9 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
     private val sourceId get() = "${source.platform}:${playlist.id}"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
         source = MusicServiceSource.entries.firstOrNull { it.platform == intent.getStringExtra("source") }
             ?: run { finish(); return }
         val id = intent.getStringExtra("id").orEmpty()

@@ -65,10 +65,10 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = true)
 

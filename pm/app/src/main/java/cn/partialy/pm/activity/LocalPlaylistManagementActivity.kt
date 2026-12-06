@@ -52,9 +52,9 @@ class LocalPlaylistManagementActivity : BaseActivity() {
     private var hasLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         batchController = PmBatchSelectionController(
             binding = binding,

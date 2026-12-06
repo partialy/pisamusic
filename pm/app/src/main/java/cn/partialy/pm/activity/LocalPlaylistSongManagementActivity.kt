@@ -65,9 +65,9 @@ class LocalPlaylistSongManagementActivity : BaseDownloadActivity() {
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID).orEmpty()
         if (playlistId.isBlank()) {

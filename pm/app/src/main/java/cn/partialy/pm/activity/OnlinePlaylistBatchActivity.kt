@@ -70,9 +70,9 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
     private var loadJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         source = runCatching { SongType.valueOf(intent.getStringExtra(SOURCE).orEmpty()) }.getOrNull()
             ?.takeIf { it == SongType.KG || it == SongType.WY || MusicServiceSource.forSongType(it) != null }

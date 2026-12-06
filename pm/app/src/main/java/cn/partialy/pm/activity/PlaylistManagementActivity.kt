@@ -46,9 +46,9 @@ class PlaylistManagementActivity : BaseActivity() {
     private var deleteDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         batchController = PmBatchSelectionController(
             binding = binding,

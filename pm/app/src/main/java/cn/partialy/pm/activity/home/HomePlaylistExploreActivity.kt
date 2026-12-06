@@ -68,9 +68,9 @@ class HomePlaylistExploreActivity : BaseActivity() {
     private val unlockAnchorRunnable = Runnable { lockedAnchorId = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityHomePlaylistExploreBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES

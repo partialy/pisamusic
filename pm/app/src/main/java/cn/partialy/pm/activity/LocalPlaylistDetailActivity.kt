@@ -71,10 +71,10 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         playlistId = intent.getStringExtra(EXTRA_PLAYLIST_ID).orEmpty()
         if (playlistId.isBlank()) {

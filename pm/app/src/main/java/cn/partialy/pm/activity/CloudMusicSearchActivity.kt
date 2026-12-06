@@ -54,10 +54,10 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
     private var shouldRequestInitialFocus = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         shouldRequestInitialFocus = savedInstanceState == null
         binding = ActivityLovedSongsSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
         applyInsets()

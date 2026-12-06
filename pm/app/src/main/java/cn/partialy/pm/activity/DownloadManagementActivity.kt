@@ -145,9 +145,9 @@ class DownloadManagementActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityDownloadManagementBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_SHOW_COMPLETED, false)) {
             model.selectPage(1)

@@ -62,9 +62,9 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = LayoutPmBatchSelectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         selectedKeys.addAll(
             savedInstanceState?.getStringArrayList(SAVED_SELECTION)

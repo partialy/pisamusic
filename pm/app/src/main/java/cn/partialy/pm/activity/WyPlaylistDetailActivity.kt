@@ -98,10 +98,10 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityPlaylistDetailBinding.inflate(layoutInflater)
         headerController = PlaylistDetailHeaderController(binding.playlistHeader)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
         conversionCoordinator = OnlinePlaylistToLocalCoordinator(this, conversionViewModel)
 
         if (!parseIntentArgs()) return

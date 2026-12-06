@@ -86,9 +86,9 @@ class LocalMusicScanActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityLocalMusicScanBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         baseInitialPaddingBottom = binding.scanInitialInner.paddingBottom
         baseLoadingPaddingBottom = binding.scanLoadingContent.paddingBottom
