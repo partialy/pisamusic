@@ -771,6 +771,7 @@ type SharePublicRecord = {
   sharer: {
     id: string;
     username: string;
+    nickname?: string;
     avatarUrl: string;
   };
   createdAt: number;

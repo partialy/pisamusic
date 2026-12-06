@@ -66,8 +66,8 @@
       >
         <div class="user">
           <n-avatar :src="avatar" round :size="34" class="avatar" />
-          <span class="username" :title="userInfo.username || '-'">
-            {{ userInfo.username || "-" }}
+          <span class="username" :title="displayName || '-'">
+            {{ displayName || "-" }}
           </span>
           <span v-if="accountVipActive" class="vip-mark" title="VIP" aria-label="VIP">V</span>
         </div>
@@ -147,6 +147,7 @@ import {
   type DropdownOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
+import { getAccountDisplayName } from "@/types/account";
 import {
   AboutIcon,
   BackIcon,
@@ -186,6 +187,7 @@ const { isLogin, userInfo } = storeToRefs(userStore);
 const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
 
 const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
+const displayName = computed(() => getAccountDisplayName(userInfo.value));
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const router = useRouter();
 const route = useRoute();

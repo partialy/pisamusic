@@ -55,8 +55,11 @@
           <n-form-item label="邮箱">
             <n-input v-model:value="registerForm.email" placeholder="请输入邮箱" />
           </n-form-item>
-          <n-form-item label="用户名">
-            <n-input v-model:value="registerForm.username" placeholder="请输入用户名" />
+          <n-form-item label="登录名">
+            <n-input
+              v-model:value="registerForm.username"
+              maxlength="32"
+              placeholder="2-32 位，不可含 @ 或纯 11 位数字（注册后默认作初始昵称）" />
           </n-form-item>
           <n-form-item label="密码">
             <n-input
@@ -94,6 +97,7 @@ import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { NButton, NForm, NFormItem,  NInput, NTabPane, NTabs } from "naive-ui";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
+import { validateLoginUsername } from "@/types/account";
 
 type Purpose = "login" | "register";
 type AccountSession = Awaited<ReturnType<typeof window.electronAPI.getAccountSession>>;
@@ -192,8 +196,13 @@ async function register() {
   const email = registerForm.email.trim();
   const username = registerForm.username.trim();
   if (!assertEmail(email)) return;
-  if (!username || registerForm.password.length < 6) {
-    window.$message.warning("请输入用户名和至少 6 位密码");
+  const usernameError = validateLoginUsername(username);
+  if (usernameError) {
+    window.$message.warning(usernameError);
+    return;
+  }
+  if (registerForm.password.length < 6) {
+    window.$message.warning("密码至少 6 位");
     return;
   }
   if (registerForm.password !== registerForm.confirmPassword) {

@@ -769,6 +769,7 @@ export type PublicShareRecord = {
   sharer: {
     id: string;
     username: string;
+    nickname?: string;
     avatarUrl: string;
   };
   createdAt: number;
@@ -1591,6 +1592,7 @@ function emptyAccountSession(): AccountSession {
     user: {
       id: "",
       username: "",
+      nickname: "",
       email: "",
       avatar: "",
       avatarKey: "default",
@@ -1599,6 +1601,7 @@ function emptyAccountSession(): AccountSession {
       vip: false,
       vipExpiresAt: null,
       vipLevel: 1,
+      usernameChangesRemainingToday: 5,
     },
   };
 }
@@ -1614,13 +1617,19 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       : null;
   const rawVipLevel = Number(user.vipLevel);
   const vipLevel = Number.isInteger(rawVipLevel) && rawVipLevel >= 1 ? rawVipLevel : 1;
+  const rawRemaining = Number(user.usernameChangesRemainingToday);
+  const usernameChangesRemainingToday =
+    Number.isInteger(rawRemaining) && rawRemaining >= 0 && rawRemaining <= 5 ? rawRemaining : 5;
+  const username = user.username || "";
+  const nickname = (typeof user.nickname === "string" ? user.nickname.trim() : "") || username;
 
   return {
     ...result,
     user: {
       ...user,
       id: user.id || "",
-      username: user.username || "",
+      username,
+      nickname,
       email: user.email || "",
       avatarKey: user.avatarKey || "default",
       avatarUrl: normalizedAvatarUrl,
@@ -1629,6 +1638,7 @@ function normalizeAccountAuthResult(result: AccountAuthResult): AccountAuthResul
       vip: isVip,
       vipExpiresAt,
       vipLevel,
+      usernameChangesRemainingToday,
     },
   };
 }

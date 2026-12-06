@@ -14,7 +14,7 @@
           <p>{{ subtitle || '暂无描述' }}</p>
           <div v-if="shareRecord" class="detail-sharer">
             <n-avatar round :size="24" :src="shareRecord.sharer.avatarUrl || undefined" />
-            <span>{{ shareRecord.sharer.username || 'PisaMusic 用户' }} 分享</span>
+            <span>{{ shareRecord.sharer.nickname?.trim() || shareRecord.sharer.username || 'PisaMusic 用户' }} 分享</span>
           </div>
         </div>
       </div>

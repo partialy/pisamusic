@@ -20,14 +20,23 @@
           <n-input :value="userInfo.email" readonly />
         </n-form-item>
         <n-form-item label="昵称">
-          <n-input v-model:value="form.username" maxlength="32" show-count placeholder="请输入昵称" />
+          <n-input v-model:value="form.nickname" maxlength="32" show-count placeholder="请输入昵称" />
+        </n-form-item>
+        <n-form-item label="登录名">
+          <n-input v-model:value="form.username" maxlength="32" show-count placeholder="请输入登录名" />
+          <template #feedback>
+            <span class="field-hint">
+              2-32 位中文/字母/数字/下划线/短横线，不可含 @ 或纯 11 位数字；今日还可修改 {{ remainingUsernameChanges }}/5 次
+            </span>
+          </template>
         </n-form-item>
         <n-form-item label="性别">
           <n-select v-model:value="form.gender" :options="genderOptions" clearable placeholder="未填写" />
         </n-form-item>
         <n-form-item label="生日">
           <n-date-picker v-model:formatted-value="form.birthday" type="date" value-format="yyyy-MM-dd"
-            :is-date-disabled="isFutureBirthday" clearable placeholder="未填写" class="birthday-picker" />
+            :is-date-disabled="isBirthdayDisabled" :default-calendar-start-time="DEFAULT_BIRTHDAY_PANEL_TIME"
+            clearable placeholder="未填写" class="birthday-picker" />
         </n-form-item>
         <n-form-item label="个性签名">
           <n-input v-model:value="form.bio" type="textarea" maxlength="160" show-count
@@ -70,7 +79,7 @@ import { NAvatar, NButton, NDatePicker, NForm, NFormItem, NInput, NSelect } from
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useUserStore } from "@/store";
-import { accountGenderOptions, type AccountGender } from "@/types/account";
+import { accountGenderOptions, getAccountDisplayName, validateLoginUsername, type AccountGender } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "EditUserProfileView" });
@@ -81,7 +90,11 @@ const { isLogin, userInfo } = storeToRefs(userStore);
 const { openAccountLogin: openLogin } = useAccountLoginDialog();
 const saving = ref(false);
 const avatarSaving = ref(false);
+const DEFAULT_BIRTHDAY_PANEL_TIME = new Date(2000, 0, 1).getTime();
+const MIN_BIRTHDAY_UTC_MIDNIGHT = Date.UTC(1900, 0, 1);
+
 const form = reactive({
+  nickname: "",
   username: "",
   gender: null as AccountGender | null,
   birthday: null as string | null,
@@ -89,6 +102,9 @@ const form = reactive({
 });
 const genderOptions = [...accountGenderOptions];
 
+const remainingUsernameChanges = computed(() =>
+  Math.max(0, Math.min(5, userInfo.value.usernameChangesRemainingToday ?? 5)),
+);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
@@ -100,6 +116,8 @@ watch(
       resetForm();
       return;
     }
+    const previousDisplayName = getAccountDisplayName(previous);
+    if (form.nickname === previousDisplayName) form.nickname = getAccountDisplayName(user);
     if (form.username === previous.username) form.username = user.username;
     if (form.gender === (previous.gender ?? null)) form.gender = user.gender ?? null;
     if (form.birthday === (previous.birthday ?? null)) form.birthday = user.birthday ?? null;
@@ -109,27 +127,36 @@ watch(
 );
 
 function resetForm() {
+  form.nickname = getAccountDisplayName(userInfo.value);
   form.username = userInfo.value.username || "";
   form.gender = userInfo.value.gender ?? null;
   form.birthday = userInfo.value.birthday ?? null;
   form.bio = userInfo.value.bio ?? "";
 }
 
-function isFutureBirthday(timestamp: number) {
+function isBirthdayDisabled(timestamp: number) {
   const date = new Date(timestamp);
   const dateAtUtcMidnight = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const todayAtUtcMidnight = Date.parse(new Date().toISOString().slice(0, 10));
-  return dateAtUtcMidnight > todayAtUtcMidnight;
+  return dateAtUtcMidnight < MIN_BIRTHDAY_UTC_MIDNIGHT || dateAtUtcMidnight > todayAtUtcMidnight;
 }
 
 async function saveProfile() {
-  const username = form.username.trim();
-  if (!username) {
+  const nickname = form.nickname.trim();
+  if (!nickname) {
     window.$message.warning("请输入昵称");
     return;
   }
+  const username = form.username.trim();
+  if (username !== userInfo.value.username) {
+    const usernameError = validateLoginUsername(username);
+    if (usernameError) {
+      window.$message.warning(usernameError);
+      return;
+    }
+  }
 
-  const payload = buildPayload(username);
+  const payload = buildPayload(nickname, username);
   if (!Object.keys(payload).length) {
     window.$message.info("资料未变化");
     return;
@@ -177,8 +204,9 @@ async function restoreDefaultAvatar() {
   }
 }
 
-function buildPayload(username: string) {
+function buildPayload(nickname: string, username: string) {
   const payload: Parameters<typeof userStore.updateProfile>[0] = {};
+  if (nickname !== getAccountDisplayName(userInfo.value)) payload.nickname = nickname;
   if (username !== userInfo.value.username) payload.username = username;
   if (form.gender !== (userInfo.value.gender ?? null)) payload.gender = form.gender;
   if (form.birthday !== (userInfo.value.birthday ?? null)) payload.birthday = form.birthday;
@@ -202,6 +230,11 @@ function formatTime(value: number) {
 <style lang="scss" scoped>
 .birthday-picker {
   width: 100%;
+}
+
+.field-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .edit-profile-page {

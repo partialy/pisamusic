@@ -8,6 +8,7 @@ export type ShareType = "song" | "playlist";
 export type SharePublicSharer = {
   id: string;
   username: string;
+  nickname?: string;
   avatarUrl: string;
 };
 

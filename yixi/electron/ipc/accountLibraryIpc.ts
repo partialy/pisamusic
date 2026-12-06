@@ -50,6 +50,6 @@ function previewUnassociated() {
     confirmations.clear();
     const confirmationId = randomUUID();
     confirmations.set(confirmationId, { revision: context.revision, expiresAt: Date.now() + 300000 });
-    return { confirmationId, identityRevision: context.revision, accountName: context.session.user.username || context.scope.accountId,
+    return { confirmationId, identityRevision: context.revision, accountName: context.session.user.nickname?.trim() || context.session.user.username || context.scope.accountId,
       songs: unassociated.listFavoriteSongs().length, favorites: unassociated.listFavoritePlaylists().length, playlists: unassociated.listUserPlaylists("local").length };
 }

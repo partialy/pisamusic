@@ -5,7 +5,7 @@
       <div class="account-main">
         <n-avatar :src="userInfo.avatar || avatarImg" round :size="48" />
         <div class="account-text">
-          <div class="account-name">{{ isLogin ? userInfo.username : "未登录账号" }}</div>
+          <div class="account-name">{{ isLogin ? getAccountDisplayName(userInfo) : "未登录账号" }}</div>
           <div class="account-desc">{{ accountDesc }}</div>
         </div>
       </div>
@@ -54,6 +54,7 @@ import { NAvatar, NButton, NSpace } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useUserStore } from "@/store";
+import { getAccountDisplayName } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 type SyncState = Awaited<ReturnType<typeof window.electronAPI.getSyncState>>;

@@ -287,7 +287,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
     try {
       const remoteConfig = (await loadConfig()) ?? config.value;
       const limit = Math.max(2, remoteConfig?.maxPeopleLimit ?? 8);
-      const defaultName = `${userStore.userInfo.username || "我"}的音乐房`.slice(0, 16);
+      const defaultName = `${userStore.userInfo.nickname?.trim() || userStore.userInfo.username || "我"}的音乐房`.slice(0, 16);
       const maxPeople = Math.min(
         limit,
         Math.max(2, options.maxPeople ?? remoteConfig?.defaultMaxPeople ?? 2),

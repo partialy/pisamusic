@@ -4,7 +4,7 @@
       <div class="profile-hero">
         <n-avatar :src="avatarSrc" round :size="88" class="profile-avatar" />
         <div class="profile-title">
-          <h1>{{ userInfo.username }}</h1>
+          <h1>{{ displayName }}</h1>
           <p>{{ userInfo.email }}</p>
         </div>
         <div class="profile-actions">
@@ -16,6 +16,14 @@
       </div>
 
       <div class="profile-grid">
+        <div class="info-item">
+          <span>昵称</span>
+          <strong>{{ displayName }}</strong>
+        </div>
+        <div class="info-item">
+          <span>登录名</span>
+          <strong>{{ userInfo.username }}</strong>
+        </div>
         <div class="info-item">
           <span>用户 UUID</span>
           <strong>{{ userInfo.id }}</strong>
@@ -67,7 +75,7 @@ import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import { useUserStore } from "@/store";
-import { accountGenderOptions, isSystemVipActive } from "@/types/account";
+import { accountGenderOptions, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "UserProfileView" });
@@ -79,6 +87,7 @@ const userStore = useUserStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { openAccountLogin: openLogin } = useAccountLoginDialog();
 
+const displayName = computed(() => getAccountDisplayName(userInfo.value));
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
