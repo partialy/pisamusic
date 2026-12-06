@@ -16,4 +16,14 @@ class SettingsPrefsLayoutModeTest {
         assertEquals(SettingsPrefs.LayoutMode.Refreshed, SettingsPrefs.LayoutMode.fromPrefValue(-1))
         assertEquals(SettingsPrefs.LayoutMode.Refreshed, SettingsPrefs.LayoutMode.fromPrefValue(99))
     }
+
+    @Test
+    fun `启动页配色枚举精准还原并默认回退晴空蓝`() {
+        assertEquals(SettingsPrefs.SplashColorScheme.Sky, SettingsPrefs.SplashColorScheme.fromPrefValue(0))
+        assertEquals(SettingsPrefs.SplashColorScheme.Violet, SettingsPrefs.SplashColorScheme.fromPrefValue(1))
+        assertEquals(SettingsPrefs.SplashColorScheme.Emerald, SettingsPrefs.SplashColorScheme.fromPrefValue(2))
+        assertEquals(SettingsPrefs.SplashColorScheme.Rose, SettingsPrefs.SplashColorScheme.fromPrefValue(3))
+        assertEquals(SettingsPrefs.SplashColorScheme.Sky, SettingsPrefs.SplashColorScheme.fromPrefValue(-1))
+        assertEquals(SettingsPrefs.SplashColorScheme.Sky, SettingsPrefs.SplashColorScheme.fromPrefValue(99))
+    }
 }
