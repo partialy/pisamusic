@@ -65,6 +65,9 @@ import cn.partialy.pm.ui.dialog.SleepTimerBottomSheet
 import cn.partialy.pm.ui.discover.DiscoverFragment
 import cn.partialy.pm.ui.home.HomeFragmentStateAdapter
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.home.MainBottomChromeController
+import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.mine.MineFragment
 import cn.partialy.pm.ui.mine.MinePageHost
@@ -84,6 +87,7 @@ import coil.load
 import coil.transform.CircleCropTransformation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -92,10 +96,14 @@ import kotlin.coroutines.suspendCoroutine
 
 
 @AndroidEntryPoint
-class MainActivity : BaseDownloadActivity() {
+class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     protected override val defaultActivityTransitionEnabled: Boolean = false
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var bottomChromeController: MainBottomChromeController
+
+    override val bottomContentInsetFlow: StateFlow<Int>
+        get() = bottomChromeController.bottomContentInsetFlow
 
     @Inject
     lateinit var systemRepository: SystemRepository
@@ -168,6 +176,9 @@ class MainActivity : BaseDownloadActivity() {
         )
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        bottomChromeController = MainBottomChromeController(binding, baseBottomNavPadding).apply {
+            attach()
+        }
         applyTopLevelContainerVisibility(currentTopLevelDestination)
         super.onCreate(savedInstanceState)
 
@@ -537,6 +548,7 @@ class MainActivity : BaseDownloadActivity() {
             if (destination == MainTopLevelDestination.MINE) View.VISIBLE else View.GONE
         binding.discoverContainer.visibility =
             if (destination == MainTopLevelDestination.DISCOVER) View.VISIBLE else View.GONE
+        bottomChromeController.sync(isDiscoverActive = destination == MainTopLevelDestination.DISCOVER)
     }
 
     fun isMineContentActive(): Boolean =
@@ -546,10 +558,55 @@ class MainActivity : BaseDownloadActivity() {
         currentTopLevelDestination == MainTopLevelDestination.DISCOVER
 
     private fun setupMiniPlayer() {
-        homeMiniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+        homeMiniPlayerBinder = HomeMiniPlayerBinder(
+            activity = this,
+            mini = binding.homeMiniPlayer,
+            musicController = musicController,
+            transitionCompanionsProvider = ::collectMiniPlayerTransitionCompanions,
+            bounceOnEnter = false,
+        ).apply {
             setupClicks()
             startObserving(this@MainActivity)
         }
+    }
+
+    private fun collectMiniPlayerTransitionCompanions(): List<MiniPlayerPageTransition.CompanionTarget> {
+        val list = mutableListOf(
+            MiniPlayerPageTransition.CompanionTarget(
+                binding.navigationBar,
+                MiniPlayerPageTransition.CompanionTarget.Direction.DOWN,
+            ),
+        )
+        if (binding.bottomNavGlassView.visibility != View.GONE) {
+            list.add(
+                MiniPlayerPageTransition.CompanionTarget(
+                    binding.bottomNavGlassView,
+                    MiniPlayerPageTransition.CompanionTarget.Direction.DOWN,
+                ),
+            )
+        }
+        if (currentTopLevelDestination == MainTopLevelDestination.HOME) {
+            val isRefreshed = SettingsPrefs.getLayoutMode(this) == SettingsPrefs.LayoutMode.Refreshed
+            if (isRefreshed) {
+                val refreshed = supportFragmentManager.findFragmentById(R.id.homeRefreshedContainer) as? HomeRefreshedFragment
+                refreshed?.transitionHeaderViews()?.forEach { view ->
+                    list.add(
+                        MiniPlayerPageTransition.CompanionTarget(
+                            view,
+                            MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                        ),
+                    )
+                }
+            } else {
+                list.add(
+                    MiniPlayerPageTransition.CompanionTarget(
+                        binding.headerBar,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    ),
+                )
+            }
+        }
+        return list
     }
 
     internal fun refreshStartupFromHome() {
@@ -566,9 +623,11 @@ class MainActivity : BaseDownloadActivity() {
         sidebarMenuRepository.recomputeForNow()
         syncHomeLayoutModeIfNeeded()
         syncMineFragmentLayoutModeIfMounted()
+        bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
     }
 
     override fun onDestroy() {
+        bottomChromeController.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
         drawerQuickActions?.destroy()
@@ -811,6 +870,8 @@ class MainActivity : BaseDownloadActivity() {
                 height = insets.top
             }
             binding.navigationBar.updatePadding(bottom = baseBottomNavPadding + insets.bottom)
+            bottomChromeController.updateSystemNavBarInsetBottom(insets.bottom)
+            bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
             binding.mainDrawerPanel.updatePadding(
                 top = insets.top,
                 right = insets.right,

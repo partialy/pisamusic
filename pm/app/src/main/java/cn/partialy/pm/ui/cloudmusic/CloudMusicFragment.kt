@@ -106,20 +106,29 @@ class CloudMusicFragment : Fragment() {
         val host = parentFragment as? HomeRefreshedTabHost ?: return
         val density = resources.displayMetrics.density
         val baseTopPx = (12f * density).roundToInt()
-        val bottomPadPx = (128f * density).roundToInt()
+        val fallbackBottomPadPx = (128f * density).roundToInt()
         binding.cloudMusicSwipeRefresh.setBackgroundColor(Color.TRANSPARENT)
+        binding.cloudMusicScrollView.updatePadding(bottom = fallbackBottomPadPx)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                host.topChromeInsetFlow.collectLatest { inset ->
-                    binding.cloudMusicScrollView.updatePadding(
-                        top = inset + baseTopPx,
-                        bottom = bottomPadPx,
-                    )
-                    binding.cloudMusicSwipeRefresh.setProgressViewOffset(
-                        false,
-                        inset,
-                        inset + (48f * density).roundToInt(),
-                    )
+                launch {
+                    host.topChromeInsetFlow.collectLatest { inset ->
+                        binding.cloudMusicScrollView.updatePadding(
+                            top = inset + baseTopPx,
+                        )
+                        binding.cloudMusicSwipeRefresh.setProgressViewOffset(
+                            false,
+                            inset,
+                            inset + (48f * density).roundToInt(),
+                        )
+                    }
+                }
+                launch {
+                    host.bottomChromeInsetFlow.collectLatest { inset ->
+                        binding.cloudMusicScrollView.updatePadding(
+                            bottom = if (inset > 0) inset else fallbackBottomPadPx,
+                        )
+                    }
                 }
             }
         }

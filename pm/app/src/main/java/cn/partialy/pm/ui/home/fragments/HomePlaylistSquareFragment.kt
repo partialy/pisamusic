@@ -100,14 +100,23 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         binding.refreshedFilterBar.isVisible = true
         val density = resources.displayMetrics.density
         val baseTopPx = (6f * density).roundToInt()
-        val bottomPadPx = (128f * density).roundToInt()
+        val fallbackBottomPadPx = (128f * density).roundToInt()
         binding.root.setBackgroundColor(Color.TRANSPARENT)
-        binding.playlistRecyclerView.updatePadding(bottom = bottomPadPx)
+        binding.playlistRecyclerView.updatePadding(bottom = fallbackBottomPadPx)
         binding.playlistRecyclerView.applyAppearanceFromPrefs()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                host.topChromeInsetFlow.collectLatest { inset ->
-                    binding.refreshedFilterBar.updatePadding(top = inset + baseTopPx)
+                launch {
+                    host.topChromeInsetFlow.collectLatest { inset ->
+                        binding.refreshedFilterBar.updatePadding(top = inset + baseTopPx)
+                    }
+                }
+                launch {
+                    host.bottomChromeInsetFlow.collectLatest { inset ->
+                        binding.playlistRecyclerView.updatePadding(
+                            bottom = if (inset > 0) inset else fallbackBottomPadPx,
+                        )
+                    }
                 }
             }
         }

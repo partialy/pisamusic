@@ -252,25 +252,27 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/headerBar" />
 
-            <androidx.fragment.app.FragmentContainerView
-                android:id="@+id/homeRefreshedContainer"
+            <cn.partialy.pm.ui.widget.PmBackdropObservingLayout
+                android:id="@+id/mainContentBackdrop"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:visibility="gone"
                 app:layout_constraintBottom_toTopOf="@id/navigationBar"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                app:layout_constraintTop_toTopOf="parent">
 
-            <androidx.fragment.app.FragmentContainerView
-                android:id="@+id/mineContainer"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone"
-                app:layout_constraintBottom_toTopOf="@id/navigationBar"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/homeRefreshedContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/mineContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+            </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
             <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/discoverContainer"
@@ -282,14 +284,12 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
-            <include
-                android:id="@+id/homeMiniPlayer"
-                layout="@layout/home_mini_player"
+            <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+                android:id="@+id/bottomNavGlassView"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/home_mini_player_height"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="0dp"
-                app:layout_constraintBottom_toTopOf="@id/navigationBar"
+                android:layout_height="100dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent" />
 
@@ -405,6 +405,17 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+
+            <include
+                android:id="@+id/homeMiniPlayer"
+                layout="@layout/home_mini_player"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/home_mini_player_height"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginBottom="0dp"
+                app:layout_constraintBottom_toTopOf="@id/navigationBar"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <View

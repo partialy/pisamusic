@@ -42,6 +42,7 @@ internal interface MineRefreshedPlaylistFilterHost {
     val searchQueryFlow: StateFlow<String>
     val collectedSourceFlow: StateFlow<String>
     val stickyTopPaddingFlow: StateFlow<Int>
+    val bottomChromeInsetFlow: StateFlow<Int>
     fun onChildRecyclerScrolled()
 }
 
@@ -121,9 +122,19 @@ class MineRefreshedPlaylistPageFragment : Fragment() {
         }
 
         if (host != null) {
+            val fallbackBottomPx = (96f * resources.displayMetrics.density).toInt()
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     host.stickyTopPaddingFlow.collect(::applyTopPadding)
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    host.bottomChromeInsetFlow.collect { inset ->
+                        binding.playlistsRecyclerView.updatePadding(
+                            bottom = if (inset > 0) inset else fallbackBottomPx,
+                        )
+                    }
                 }
             }
             viewLifecycleOwner.lifecycleScope.launch {

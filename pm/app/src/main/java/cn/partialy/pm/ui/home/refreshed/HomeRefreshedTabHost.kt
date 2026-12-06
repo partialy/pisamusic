@@ -9,6 +9,9 @@ internal interface HomeRefreshedTabHost {
     /** 顶部状态栏 + 48dp 顶栏高度之和（供范式一与范式二子页做顶部避让）。 */
     val topChromeInsetFlow: StateFlow<Int>
 
+    /** 底部导航栏 + 迷你播放器穿透区高度（供子页列表做底部安全避让）。 */
+    val bottomChromeInsetFlow: StateFlow<Int>
+
     /** 子 Tab 内容滚动时回调当前纵向滚动偏移（用于驱动范式一顶栏清透磨砂）。 */
     fun onTabScrolled(tabIndex: Int, scrollYPx: Int)
 

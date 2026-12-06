@@ -295,13 +295,12 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
         val host = parentFragment as? HomeRefreshedTabHost
         val density = resources.displayMetrics.density
         val topExtraPx = (6f * density).roundToInt()
-        val bottomPadPx = (128f * density).roundToInt()
+        val fallbackBottomPadPx = (128f * density).roundToInt()
 
         fun applyTopInset(insetPx: Int) {
             topChromeInsetPx = insetPx
             binding.recommendScrollView.updatePadding(
                 top = insetPx + topExtraPx,
-                bottom = bottomPadPx,
             )
             binding.recommendSwipeRefreshLayout.setProgressViewOffset(
                 false,
@@ -310,11 +309,22 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
             )
         }
 
+        binding.recommendScrollView.updatePadding(bottom = fallbackBottomPadPx)
+
         if (host != null) {
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    host.topChromeInsetFlow.collectLatest { inset ->
-                        applyTopInset(inset)
+                    launch {
+                        host.topChromeInsetFlow.collectLatest { inset ->
+                            applyTopInset(inset)
+                        }
+                    }
+                    launch {
+                        host.bottomChromeInsetFlow.collectLatest { inset ->
+                            binding.recommendScrollView.updatePadding(
+                                bottom = if (inset > 0) inset else fallbackBottomPadPx,
+                            )
+                        }
                     }
                 }
             }

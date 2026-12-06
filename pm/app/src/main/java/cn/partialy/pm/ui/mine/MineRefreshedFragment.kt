@@ -53,6 +53,7 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
 import cn.partialy.pm.ui.dialog.LocalPlaylistCreateDialog
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -73,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -120,6 +122,9 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private val _stickyTopPaddingFlow = MutableStateFlow(0)
     override val stickyTopPaddingFlow: StateFlow<Int> = _stickyTopPaddingFlow.asStateFlow()
 
+    private val _bottomChromeInsetFlow = MutableStateFlow(0)
+    override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
     private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { backgroundController?.importImage(it) }
     }
@@ -154,9 +159,21 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         setupStickyPlaylistBar()
         setupAppBarAndPager()
         observeDataStreams()
+        observeBottomInset()
 
         refreshAccountHeader()
         refreshLocalMusicCount()
+    }
+
+    private fun observeBottomInset() {
+        val host = activity as? MainBottomChromeHost ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                host.bottomContentInsetFlow.collectLatest { inset ->
+                    _bottomChromeInsetFlow.value = inset
+                }
+            }
+        }
     }
 
     override fun onResume() {

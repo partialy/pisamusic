@@ -19,6 +19,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.databinding.FragmentHomeRefreshedBinding
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import dagger.hilt.android.AndroidEntryPoint
@@ -28,6 +29,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +57,9 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private val _topChromeInsetFlow = MutableStateFlow(0)
     override val topChromeInsetFlow: StateFlow<Int> = _topChromeInsetFlow.asStateFlow()
 
+    private val _bottomChromeInsetFlow = MutableStateFlow(0)
+    override val bottomChromeInsetFlow: StateFlow<Int> = _bottomChromeInsetFlow.asStateFlow()
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -77,6 +82,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         setupHeaderActions()
         setupTabsAndPager()
         observeSidebarRedDot()
+        observeBottomInset()
     }
 
     override fun onResume() {
@@ -125,6 +131,20 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
         childFragmentManager.fragments.forEach { child ->
             if (child is HomeRefreshedAppearanceObserver && child.isAdded) {
                 child.onHostAppearanceSettingsChanged()
+            }
+        }
+    }
+
+    internal fun transitionHeaderViews(): List<View> =
+        _binding?.let { listOf(it.topChrome, it.headerGlassView) }.orEmpty()
+
+    private fun observeBottomInset() {
+        val host = activity as? MainBottomChromeHost ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                host.bottomContentInsetFlow.collectLatest { inset ->
+                    _bottomChromeInsetFlow.value = inset
+                }
             }
         }
     }
