@@ -19,6 +19,8 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     override fun createSettingsSections(): List<SubSettingsSection> {
         val edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
         val layoutMode = SettingsPrefs.getLayoutMode(this)
+        val refreshedLayout = layoutMode == SettingsPrefs.LayoutMode.Refreshed
+        val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
         return listOf(
             SubSettingsSection(
                 id = "appearance",
@@ -28,6 +30,19 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         title = getString(R.string.settings_appearance_layout_mode_title),
                         value = layoutModeLabel(layoutMode),
                         summary = getString(R.string.settings_appearance_layout_mode_summary),
+                    ),
+                    SubSettingsItem.Option(
+                        id = ITEM_SPLASH_COLOR_SCHEME,
+                        title = getString(R.string.settings_appearance_splash_color_scheme_title),
+                        value = splashColorSchemeLabel(splashColorScheme),
+                        summary = getString(
+                            if (refreshedLayout) {
+                                R.string.settings_appearance_splash_color_scheme_summary
+                            } else {
+                                R.string.settings_appearance_splash_color_scheme_classic_disabled_summary
+                            },
+                        ),
+                        enabled = refreshedLayout,
                     ),
                     SubSettingsItem.Switch(
                         id = ITEM_FROSTED_GLASS,
@@ -56,8 +71,9 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     }
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
-        if (item.id == ITEM_LAYOUT_MODE) {
-            showLayoutModePicker()
+        when (item.id) {
+            ITEM_LAYOUT_MODE -> showLayoutModePicker()
+            ITEM_SPLASH_COLOR_SCHEME -> showSplashColorSchemePicker()
         }
     }
 
@@ -83,6 +99,62 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
     private fun layoutModeLabel(mode: SettingsPrefs.LayoutMode): String = when (mode) {
         SettingsPrefs.LayoutMode.Classic -> getString(R.string.settings_appearance_layout_mode_classic)
         SettingsPrefs.LayoutMode.Refreshed -> getString(R.string.settings_appearance_layout_mode_refreshed)
+    }
+
+    private fun splashColorSchemeLabel(scheme: SettingsPrefs.SplashColorScheme): String = when (scheme) {
+        SettingsPrefs.SplashColorScheme.Sky -> getString(R.string.settings_appearance_splash_scheme_sky)
+        SettingsPrefs.SplashColorScheme.Violet -> getString(R.string.settings_appearance_splash_scheme_violet)
+        SettingsPrefs.SplashColorScheme.Emerald -> getString(R.string.settings_appearance_splash_scheme_emerald)
+        SettingsPrefs.SplashColorScheme.Rose -> getString(R.string.settings_appearance_splash_scheme_rose)
+    }
+
+    private fun showSplashColorSchemePicker() {
+        lifecycleScope.launch {
+            val current = SettingsPrefs.getSplashColorScheme(this@AppearanceSettingsActivity)
+            val options = listOf(
+                SettingsOption(
+                    id = "sky",
+                    label = getString(R.string.settings_appearance_splash_scheme_sky),
+                    summary = getString(R.string.settings_appearance_splash_scheme_sky_summary),
+                ),
+                SettingsOption(
+                    id = "violet",
+                    label = getString(R.string.settings_appearance_splash_scheme_violet),
+                    summary = getString(R.string.settings_appearance_splash_scheme_violet_summary),
+                ),
+                SettingsOption(
+                    id = "emerald",
+                    label = getString(R.string.settings_appearance_splash_scheme_emerald),
+                    summary = getString(R.string.settings_appearance_splash_scheme_emerald_summary),
+                ),
+                SettingsOption(
+                    id = "rose",
+                    label = getString(R.string.settings_appearance_splash_scheme_rose),
+                    summary = getString(R.string.settings_appearance_splash_scheme_rose_summary),
+                ),
+            )
+            val selectedIndex = when (current) {
+                SettingsPrefs.SplashColorScheme.Sky -> 0
+                SettingsPrefs.SplashColorScheme.Violet -> 1
+                SettingsPrefs.SplashColorScheme.Emerald -> 2
+                SettingsPrefs.SplashColorScheme.Rose -> 3
+            }
+            val picked = showSettingsOptionPicker(
+                context = this@AppearanceSettingsActivity,
+                title = getString(R.string.settings_appearance_splash_color_scheme_title),
+                options = options,
+                selectedIndex = selectedIndex,
+            )
+            val next = when (picked?.id) {
+                "sky" -> SettingsPrefs.SplashColorScheme.Sky
+                "violet" -> SettingsPrefs.SplashColorScheme.Violet
+                "emerald" -> SettingsPrefs.SplashColorScheme.Emerald
+                "rose" -> SettingsPrefs.SplashColorScheme.Rose
+                else -> return@launch
+            }
+            SettingsPrefs.setSplashColorScheme(this@AppearanceSettingsActivity, next)
+            refreshSettings()
+        }
     }
 
     private fun showLayoutModePicker() {
@@ -120,6 +192,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
 
     companion object {
         private const val ITEM_LAYOUT_MODE = "layout_mode"
+        private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"
         private const val ITEM_EDGE_FEATHER = "header_edge_feather"
         private const val ITEM_FEATHER_HEIGHT = "header_feather_height"

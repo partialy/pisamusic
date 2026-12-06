@@ -1150,6 +1150,17 @@
     <string name="settings_appearance_layout_mode_classic_summary">保留原有页面布局与交互</string>
     <string name="settings_appearance_layout_mode_refreshed">焕新</string>
     <string name="settings_appearance_layout_mode_refreshed_summary">采用新一代秩序多彩与羽化磨砂布局（默认）</string>
+    <string name="settings_appearance_splash_color_scheme_title">启动页配色</string>
+    <string name="settings_appearance_splash_color_scheme_summary">选择焕新启动页的品牌动效与氛围配色</string>
+    <string name="settings_appearance_splash_color_scheme_classic_disabled_summary">仅焕新布局模式下生效</string>
+    <string name="settings_appearance_splash_scheme_sky">晴空蓝</string>
+    <string name="settings_appearance_splash_scheme_sky_summary">官方默认 · 品牌标志色</string>
+    <string name="settings_appearance_splash_scheme_violet">丁香紫</string>
+    <string name="settings_appearance_splash_scheme_violet_summary">浪漫夜听 · 音乐探索</string>
+    <string name="settings_appearance_splash_scheme_emerald">翡翠绿</string>
+    <string name="settings_appearance_splash_scheme_emerald_summary">纯净原声 · 离线轻听</string>
+    <string name="settings_appearance_splash_scheme_rose">珊瑚红</string>
+    <string name="settings_appearance_splash_scheme_rose_summary">心动电台 · 私人歌单</string>
     <string name="settings_appearance_frosted_glass_title">磨砂玻璃</string>
     <string name="settings_appearance_frosted_glass_summary">开启顶栏磨砂玻璃效果</string>
     <string name="settings_appearance_edge_feather_title">边缘羽化</string>

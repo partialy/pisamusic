@@ -29,6 +29,7 @@ object SettingsPrefs {
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
     private const val KEY_LAYOUT_MODE = "layout_mode"
+    private const val KEY_SPLASH_COLOR_SCHEME = "splash_color_scheme"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
     private const val KEY_PLAYBACK_QUALITY_WY = "playback_quality_wy"
     private const val KEY_PLAYBACK_QUALITY_KW = "playback_quality_kw"
@@ -72,6 +73,20 @@ object SettingsPrefs {
         companion object {
             fun fromPrefValue(value: Int): LayoutMode =
                 values().firstOrNull { it.prefValue == value } ?: Refreshed
+        }
+    }
+
+    enum class SplashColorScheme(val prefValue: Int) {
+        Sky(0),
+        Violet(1),
+        Emerald(2),
+        Rose(3),
+
+        ;
+
+        companion object {
+            fun fromPrefValue(value: Int): SplashColorScheme =
+                values().firstOrNull { it.prefValue == value } ?: Sky
         }
     }
 
@@ -310,6 +325,15 @@ object SettingsPrefs {
 
     fun setLayoutMode(context: Context, mode: LayoutMode) {
         prefs(context).edit().putInt(KEY_LAYOUT_MODE, mode.prefValue).apply()
+    }
+
+    fun getSplashColorScheme(context: Context): SplashColorScheme {
+        val value = prefs(context).getInt(KEY_SPLASH_COLOR_SCHEME, SplashColorScheme.Sky.prefValue)
+        return SplashColorScheme.fromPrefValue(value)
+    }
+
+    fun setSplashColorScheme(context: Context, scheme: SplashColorScheme) {
+        prefs(context).edit().putInt(KEY_SPLASH_COLOR_SCHEME, scheme.prefValue).apply()
     }
 
     internal fun getPlayerFlowBackgroundConfig(context: Context): PlayerFlowBackgroundConfig = runCatching {
