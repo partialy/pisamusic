@@ -407,6 +407,12 @@ class SearchViewModel @Inject constructor(
         _searchPlaylistResults.value = emptyList()
     }
 
+    fun hasPlaylistSearch(): Boolean = playlistKeyword.isNotBlank()
+
+    fun ensurePlaylistSearch(keyword: String) {
+        if (keyword.isNotBlank() && playlistKeyword != keyword) searchPlaylist(keyword)
+    }
+
     fun searchPlaylist(keyword: String, isNewSearch: Boolean = true) {
         if (!isNewSearch && playlistMoreLoading) return
         if (isNewSearch) {
