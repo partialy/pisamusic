@@ -1,6 +1,7 @@
 package cn.partialy.pm.model
 
 import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
+import cn.partialy.pm.network.qq.qqPlaybackFields
 
 /**
  * 与桌面端 Song 字段保持一致的歌曲快照。
@@ -129,6 +130,7 @@ fun SongInfo.toCanonicalSong(): CanonicalSong =
         durationMs = durationMs,
         localSyncId = localSyncId,
         musicServiceExtra = when (type) {
+            SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
             SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()
             else -> null
@@ -149,6 +151,7 @@ fun CanonicalSong.toSongInfo(): SongInfo =
         durationMs = durationMs,
         localSyncId = localSyncId,
         musicServiceExtra = when (source) {
+            "qq" -> musicServiceExtra?.qqPlaybackFields()
             "migu" -> musicServiceExtra?.miguPlaybackFields()
             "kg", "wy" -> musicServiceExtra?.personalCloudPlaybackFields()
             else -> null

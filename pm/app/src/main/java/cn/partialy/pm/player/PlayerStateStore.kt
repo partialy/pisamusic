@@ -3,6 +3,8 @@ package cn.partialy.pm.player
 import android.content.Context
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.miguPlaybackFields
+import cn.partialy.pm.network.qq.qqPlaybackFields
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -69,7 +71,11 @@ fun PersistedSong.toSongInfo(): SongInfo {
         album = album,
         duration = duration,
         playable = playable,
-        musicServiceExtra = musicServiceExtra,
+        musicServiceExtra = when (t) {
+            SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
+            SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
+            else -> musicServiceExtra
+        },
     )
 }
 

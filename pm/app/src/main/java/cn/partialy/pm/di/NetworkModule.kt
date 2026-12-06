@@ -18,6 +18,7 @@ import cn.partialy.pm.network.interceptor.AuthInterceptor
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.DfidInterceptor
 import cn.partialy.pm.network.musicservice.MusicServiceApi
+import cn.partialy.pm.network.qq.QqApiService
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import dagger.Module
@@ -201,9 +202,7 @@ object NetworkModule {
             .create(WyApiService::class.java)
     }
 
-    @Provides
-    @Singleton
-    fun provideMusicServiceApi(okHttpClient: OkHttpClient): MusicServiceApi {
+    private fun buildMusicServiceRetrofit(okHttpClient: OkHttpClient): Retrofit {
         val client = okHttpClient.newBuilder().apply {
             interceptors().removeAll { it is HttpLoggingInterceptor }
             followRedirects(false)
@@ -214,8 +213,17 @@ object NetworkModule {
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(MusicServiceApi::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideMusicServiceApi(okHttpClient: OkHttpClient): MusicServiceApi =
+        buildMusicServiceRetrofit(okHttpClient).create(MusicServiceApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideQqApiService(okHttpClient: OkHttpClient): QqApiService =
+        buildMusicServiceRetrofit(okHttpClient).create(QqApiService::class.java)
 
 
 }

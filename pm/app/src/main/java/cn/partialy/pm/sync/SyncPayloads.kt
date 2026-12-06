@@ -11,6 +11,8 @@ import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.model.toCanonicalPlaylist
 import cn.partialy.pm.model.toCanonicalSong
 import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.network.qq.qqPlaybackFieldNames
+import cn.partialy.pm.network.qq.qqPlaybackFields
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonNull
@@ -113,11 +115,15 @@ object SyncPayloads {
             vip = payload.booleanValue("vip"),
             playable = if (source == "local") false else payload.booleanValue("playable") ?: true,
             favoritedAt = payload.stringValue("favoritedAt").toDoubleOrNull()?.toLong()?.takeIf { it > 0 },
-            musicServiceExtra = if (source == "migu") {
-                payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
+            musicServiceExtra = when (source) {
+                "migu" -> payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
                     miguPlaybackFieldNames.associateWith { fields.stringValue(it) }.miguPlaybackFields()
                 }
-            } else null,
+                "qq" -> payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
+                    qqPlaybackFieldNames.associateWith { fields.stringValue(it) }.qqPlaybackFields()
+                }
+                else -> null
+            },
         )
     }
 

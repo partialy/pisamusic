@@ -343,17 +343,20 @@ class SearchViewModel @Inject constructor(
         val lastProbePage = if (source == MusicServiceSource.QIANQIAN) {
             (page + 2).coerceAtMost(MUSIC_SERVICE_MAX_SEARCH_PAGE)
         } else page
-        var rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, page, SEARCH_PAGE_SIZE, runtime).rows
+        var pageResult = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, page, SEARCH_PAGE_SIZE, runtime)
+        var rows = pageResult.rows
         while (rows.isEmpty() && page < lastProbePage) {
-            rows = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, ++page, SEARCH_PAGE_SIZE, runtime).rows
+            pageResult = songSearch.page(SearchSource.entries.first { it.musicServiceSource == source }, keyword, ++page, SEARCH_PAGE_SIZE, runtime)
+            rows = pageResult.rows
         }
         coroutineContext.ensureActive()
         musicSearchRuntime = runtime
         val previous = if (firstPage || songPage == 1) emptyList() else _searchResults.value.orEmpty()
-        _searchResults.value = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        val merged = (previous + rows).distinctBy(SearchTrackRow::stableId)
+        _searchResults.value = merged
         songPage = page + 1
-        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || rows.isEmpty() ||
-            (source == MusicServiceSource.KUWO && _searchResults.value.orEmpty().size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
+        isLastPage = source == MusicServiceSource.JAMENDO || source == MusicServiceSource.JOOX || !pageResult.hasMore ||
+            ((source == MusicServiceSource.KUWO || source == MusicServiceSource.QQ) && merged.size == previous.size) || page >= MUSIC_SERVICE_MAX_SEARCH_PAGE
         return true
     }
 

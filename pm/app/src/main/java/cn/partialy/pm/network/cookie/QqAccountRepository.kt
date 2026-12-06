@@ -105,9 +105,14 @@ class QqAccountRepository @Inject constructor(
 
     private suspend fun runtime(): ConfigManager.RuntimeBootstrapState {
         config.ensureBootstrapReadyIfNeeded()
-        return config.captureRuntimeState().also {
-            check(MusicSourceRuntime.serviceBaseUrl(it.endpoints.msBaseUrl)?.startsWith("https://") == true) { "QQ 音乐网关不可用" }
-        }
+        val state = config.captureRuntimeState()
+        val base = MusicSourceRuntime.serviceBaseUrl(state.musicSources?.sources?.get("qq")?.serviceBaseUrl)
+            ?: MusicSourceRuntime.serviceBaseUrl(state.endpoints.msBaseUrl)
+        check(base != null) { "QQ 音乐网关不可用" }
+        return state.copy(
+            endpoints = state.endpoints.copy(msBaseUrl = base),
+            gatewayEndpointPrefixes = state.gatewayEndpointPrefixes + base,
+        )
     }
 
     private fun avatarUrl(value: String): String = when {

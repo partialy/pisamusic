@@ -1,8 +1,11 @@
 package cn.partialy.pm.lyric
 
+import android.util.Xml
+import java.io.StringReader
 import java.util.Locale
+import org.xmlpull.v1.XmlPullParser
 
-/** QQ only: preserve independent QRC tracks and normalize to existing formats. */
+/** QQ only: safely extract XML LyricContent tracks and normalize to existing formats. */
 object QQLyricParser {
     const val SOURCE_V2 = "network_music_service_qq_v2"
     const val SOURCE_LEGACY = "network_music_service_qq_legacy"
@@ -19,6 +22,63 @@ object QQLyricParser {
         return (min * 60_000 + sec * 1000 + m.groupValues[3].padEnd(3, '0').toLong()).takeIf { it <= MAX_TIME }
     }
     private fun rows(raw: String) = raw.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * 安全提取 QQ 歌词 XML 中各轨道的 LyricContent 属性：
+     * - 仅允许在已知歌词标签内读取 LyricContent，拒绝 DOCTYPE/ENTITY 声明与超长输入；
+     * - 不做正则属性截取，保留换行与 XML 实体解码结果。
+     */
+    internal fun extractXmlContents(raw: String?): List<String> {
+        val text = raw?.removePrefix("\uFEFF")?.trim().orEmpty()
+        if (text.isEmpty() || text.length > MAX_SIZE) return emptyList()
+        val upper = text.uppercase(Locale.ROOT)
+        if ("<!DOCTYPE" in upper || "<!ENTITY" in upper) return emptyList()
+        if (!text.startsWith("<") || !upper.contains("LYRICCONTENT")) return listOf(text)
+
+        val parser = runCatching {
+            Xml.newPullParser().apply {
+                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                setInput(StringReader(text))
+            }
+        }.getOrNull() ?: return emptyList()
+
+        val extracted = mutableListOf<String>()
+        var totalExtractedChars = 0L
+        var event = runCatching { parser.eventType }.getOrDefault(XmlPullParser.END_DOCUMENT)
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG) {
+                val tagName = parser.name?.trim().orEmpty()
+                if (tagName.startsWith("Lyric_", ignoreCase = true) || tagName.equals("LyricContent", ignoreCase = true)) {
+                    val content = (0 until parser.attributeCount).firstNotNullOfOrNull { idx ->
+                        if (parser.getAttributeName(idx).equals("LyricContent", ignoreCase = true)) {
+                            parser.getAttributeValue(idx)
+                        } else {
+                            null
+                        }
+                    }
+                    if (!content.isNullOrEmpty()) {
+                        totalExtractedChars += content.length
+                        if (totalExtractedChars > MAX_SIZE) return emptyList()
+                        extracted += content
+                    }
+                }
+            }
+            event = runCatching { parser.next() }.getOrElse { XmlPullParser.END_DOCUMENT }
+        }
+        return extracted.filter { it.isNotBlank() }
+    }
+
+    private fun decodeTrackLines(raw: String?, preferQrc: Boolean): List<LyricLine> {
+        val candidates = extractXmlContents(raw)
+        if (candidates.isEmpty()) return emptyList()
+        for (candidate in candidates) {
+            val lines = if (preferQrc) qrc(candidate).ifEmpty { LyricParser.parseLrc(candidate) }
+            else LyricParser.parseLrc(candidate).ifEmpty { qrc(candidate) }
+            if (lines.isNotEmpty()) return lines
+        }
+        return emptyList()
+    }
+
     private fun qrc(raw: String): List<LyricLine> = rows(raw).mapNotNull { line ->
         val h = header.find(line) ?: return@mapNotNull null
         val start = time(h.groupValues[1]) ?: return@mapNotNull null
@@ -42,6 +102,7 @@ object QQLyricParser {
         if (words.isEmpty() || words.all { it.word.isBlank() }) null
         else LyricLine(words, start, maxOf(start + duration, words.maxOf { it.endTime }))
     }.sortedBy { it.startTime }.toList()
+
     private fun legacyLines(raw: String): List<LyricLine> {
         val result = rows(raw).mapNotNull { line ->
             val tags = stamp.findAll(line).toList()
@@ -63,29 +124,42 @@ object QQLyricParser {
             row.copy(endTime = end, words = row.words.map { if (it.endTime == it.startTime) it.copy(endTime = maxOf(it.startTime,end)) else it })
         }
     }
+
     fun toLrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
         val t = line.startTime
         String.format(Locale.US, "[%02d:%02d.%03d]%s", t/60000, t/1000%60, t%1000, line.lineText)
     }
+
     private fun toYrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
         "[" + line.startTime + "," + (line.endTime-line.startTime).coerceAtLeast(1) + "]" +
             line.words.joinToString("") { "(" + it.startTime + "," + (it.endTime-it.startTime).coerceAtLeast(0) + ",0)" + it.word }
     }
-    private fun track(raw: String): List<LyricLine> = qrc(raw).ifEmpty { LyricParser.parseLrc(raw) }
+
+    private fun track(raw: String?): List<LyricLine> = decodeTrackLines(raw, preferQrc = true)
+
     fun structured(format: String?, original: String?, romanization: String?, translation: String?): RawLyric? {
         if (format !in setOf("qrc", "lrc")) return null
         val raw = original.orEmpty()
-        if (raw.length.toLong()+romanization.orEmpty().length+translation.orEmpty().length > MAX_SIZE) return null
-        val lines = if (format == "qrc") track(raw) else LyricParser.parseLrc(raw)
+        if (raw.length.toLong() + romanization.orEmpty().length + translation.orEmpty().length > MAX_SIZE) return null
+        val lines = if (format == "qrc") decodeTrackLines(raw, preferQrc = true) else decodeTrackLines(raw, preferQrc = false)
         if (lines.isEmpty()) return null
         val timed = format == "qrc" && lines.any { it.hasWordTiming }
-        return RawLyric(if (timed) toYrc(lines) else toLrc(lines), if (timed) LyricFormat.YRC else LyricFormat.LRC, SOURCE_V2,
-            translatedText = toLrc(track(translation.orEmpty())), romanText = toLrc(track(romanization.orEmpty())))
+        val transLines = decodeTrackLines(translation, preferQrc = false)
+        val romaLines = decodeTrackLines(romanization, preferQrc = true)
+        return RawLyric(
+            text = if (timed) toYrc(lines) else toLrc(lines),
+            format = if (timed) LyricFormat.YRC else LyricFormat.LRC,
+            source = SOURCE_V2,
+            translatedText = transLines.takeIf { it.isNotEmpty() }?.let(::toLrc),
+            romanText = romaLines.takeIf { it.isNotEmpty() }?.let(::toLrc),
+        )
     }
+
     /** Legacy flattened tracks are untyped; keep first primary row per start. */
     fun legacy(raw: String): RawLyric? {
-        if (raw.length > MAX_SIZE) return null
-        val lines = legacyLines(raw)
+        val extracted = extractXmlContents(raw).firstOrNull().orEmpty()
+        if (extracted.isEmpty() || extracted.length > MAX_SIZE) return null
+        val lines = legacyLines(extracted)
         if (lines.isEmpty()) return null
         val timed = lines.any { it.words.size > 1 }
         return RawLyric(if (timed) toYrc(lines) else toLrc(lines), if (timed) LyricFormat.YRC else LyricFormat.LRC, SOURCE_LEGACY)
