@@ -117,6 +117,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
                     session.user.phone.orEmpty()
                 }.ifBlank { "UID: ${session.user.id}" }
                 binding.vipBadge.visibility = if (session.vipActive) View.VISIBLE else View.GONE
+                binding.contributorBadge.visibility = if (session.user.isContributor) View.VISIBLE else View.GONE
 
                 val avatarUrl = resolveAccountAvatarUrl(session.user)
                 if (avatarUrl.isNullOrBlank()) {

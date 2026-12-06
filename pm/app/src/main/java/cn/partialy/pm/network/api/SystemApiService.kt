@@ -473,6 +473,25 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
+    @GET("api/music-credentials/mine")
+    suspend fun getMyMusicContributions(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): MusicContributionListResponse
+
+    @POST("api/music-credentials/{id}/withdraw")
+    suspend fun withdrawMusicContribution(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<MusicCredentialContributeResponse>
+
+    @POST("api/music-credentials/precheck")
+    suspend fun precheckMusicCredential(
+        @Header("Authorization") authorization: String,
+        @Body body: MusicCredentialContributeRequest,
+    ): Response<MusicCredentialContributeResponse>
+
     @POST("api/music-credentials/contribute")
     suspend fun contributeMusicCredential(
         @Header("Authorization") authorization: String,
@@ -484,10 +503,66 @@ data class MusicCredentialContributeRequest(
     val source: String,
     val cookie: String,
     val accountId: String? = null,
+    val idempotencyKey: String? = null,
+    val updateCredentialId: String? = null,
 )
 
 data class MusicCredentialContributeResponse(
     val msg: String = "",
     val code: Int = 0,
     val success: Boolean = false,
+    val data: MusicCredentialDecision? = null,
+)
+
+data class MusicCredentialDecision(
+    val status: String? = null,
+    val decision: String? = null,
+    val reason: String? = null,
+    val credentialId: String? = null,
+    val submissionId: String? = null,
+    val enabled: Boolean = false,
+)
+
+data class MusicContributionListResponse(
+    val success: Boolean = false,
+    val msg: String = "",
+    val data: MusicContributionList? = null,
+)
+data class MusicContributionList(
+    val list: List<MusicContributionAccount> = emptyList(),
+    val submissions: List<MusicContributionSubmission> = emptyList(),
+    val rewards: List<MusicContributionReward> = emptyList(),
+    val summary: MusicContributionSummary? = null,
+    val hasMore: Boolean = false,
+)
+data class MusicContributionSummary(
+    val isContributor: Boolean = false,
+    val activeAccountCount: Int = 0,
+    val totalDownloadsEarned: Long = 0,
+)
+data class MusicContributionAccount(
+    val id: String,
+    val source: String,
+    val enabled: Int,
+    @com.google.gson.annotations.SerializedName("review_status") val reviewStatus: String? = null,
+    @com.google.gson.annotations.SerializedName("check_status") val checkStatus: String? = null,
+    @com.google.gson.annotations.SerializedName("valid_until") val validUntil: Long? = null,
+    @com.google.gson.annotations.SerializedName("next_check_at") val nextCheckAt: Long? = null,
+    @com.google.gson.annotations.SerializedName("withdrawn_at") val withdrawnAt: Long? = null,
+    val todayCount: Long = 0,
+)
+data class MusicContributionSubmission(
+    val submissionId: String,
+    val source: String,
+    val decision: String,
+    val reason: String? = null,
+)
+data class MusicContributionReward(
+    @com.google.gson.annotations.SerializedName("credential_id") val credentialId: String = "",
+    val source: String = "",
+    @com.google.gson.annotations.SerializedName("day_key") val dayKey: String = "",
+    @com.google.gson.annotations.SerializedName("eligible_count") val eligibleCount: Long = 0,
+    @com.google.gson.annotations.SerializedName("ratio_bps") val ratioBps: Int = 0,
+    val amount: Long = 0,
+    val status: String = "",
 )

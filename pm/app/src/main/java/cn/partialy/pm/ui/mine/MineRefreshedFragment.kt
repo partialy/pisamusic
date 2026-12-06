@@ -260,6 +260,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             b.vipExpiryTextView.contentDescription = null
             b.vipExpiryTextView.isVisible = false
         }
+        b.contributorBadge.isVisible = session.loggedIn && session.user.isContributor
         applyListeningSummary()
     }
 

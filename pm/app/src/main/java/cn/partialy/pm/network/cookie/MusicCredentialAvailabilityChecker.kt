@@ -47,6 +47,20 @@ class MusicCredentialAvailabilityChecker @Inject constructor(
         }
     }
 
+    fun contributionSnapshot(source: String): AvailabilityCheckResult {
+        val candidate = when (source.lowercase()) {
+            MusicCookieManager.SOURCE_KG -> cookieManager.snapshot(MusicCookieManager.SOURCE_KG).let {
+                if (ThirdPartyCookiePolicy.extractValidKgCredentials(it.cookie) != null) AvailabilityCheckResult.Valid(it.cookie, it.profile?.userId) else null
+            }
+            MusicCookieManager.SOURCE_WY -> cookieManager.snapshot(MusicCookieManager.SOURCE_WY).let {
+                if (ThirdPartyCookiePolicy.extractValidWyMusicU(it.cookie) != null) AvailabilityCheckResult.Valid(it.cookie, it.profile?.userId) else null
+            }
+            WebMusicLoginSource.QQ.sourceKey -> qqSessionStore.snapshot().second?.let { AvailabilityCheckResult.Valid(it.cookie, it.userId) }
+            else -> WebMusicLoginSource.entries.firstOrNull { it.sourceKey == source }?.let { webSessionStore.read(it) }?.let { AvailabilityCheckResult.Valid(it.cookie, it.userId) }
+        }
+        return candidate ?: AvailabilityCheckResult.Invalid("当前账号未登录或凭证无效，请重新登录")
+    }
+
     private suspend fun checkKg(): AvailabilityCheckResult {
         val snapshot = cookieManager.snapshot(MusicCookieManager.SOURCE_KG)
         if (ThirdPartyCookiePolicy.extractValidKgCredentials(snapshot.cookie) == null) {

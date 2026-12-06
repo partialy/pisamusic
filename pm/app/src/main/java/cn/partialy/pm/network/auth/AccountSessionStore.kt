@@ -31,6 +31,7 @@ object AccountSessionStore {
     private const val KEY_VIP = "vip"
     private const val KEY_VIP_EXPIRES_AT = "vip_expires_at"
     private const val KEY_VIP_LEVEL = "vip_level"
+    private const val KEY_CONTRIBUTOR = "is_contributor"
     private const val KEY_USERNAME_CHANGES_REMAINING = "username_changes_remaining_today"
 
     data class Session(
@@ -68,6 +69,7 @@ object AccountSessionStore {
                 vipExpiresAt = sp.getLong(KEY_VIP_EXPIRES_AT, 0L)
                     .takeIf { sp.contains(KEY_VIP_EXPIRES_AT) },
                 vipLevel = sp.getInt(KEY_VIP_LEVEL, 1).coerceAtLeast(1),
+                isContributor = sp.getBoolean(KEY_CONTRIBUTOR, false),
                 usernameChangesRemainingToday = sp.getInt(KEY_USERNAME_CHANGES_REMAINING, 5).coerceIn(0, 5),
             ),
         )
@@ -94,6 +96,7 @@ object AccountSessionStore {
             .putLong(KEY_LAST_LOGIN_AT, result.user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, result.user.vip)
             .putInt(KEY_VIP_LEVEL, result.user.vipLevel.coerceAtLeast(1))
+            .putBoolean(KEY_CONTRIBUTOR, result.user.isContributor)
             .putInt(KEY_USERNAME_CHANGES_REMAINING, result.user.usernameChangesRemainingToday.coerceIn(0, 5))
             .apply {
                 result.user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }
@@ -122,6 +125,7 @@ object AccountSessionStore {
             .putLong(KEY_LAST_LOGIN_AT, user.lastLoginAt ?: 0L)
             .putBoolean(KEY_VIP, user.vip)
             .putInt(KEY_VIP_LEVEL, user.vipLevel.coerceAtLeast(1))
+            .putBoolean(KEY_CONTRIBUTOR, user.isContributor)
             .putInt(KEY_USERNAME_CHANGES_REMAINING, user.usernameChangesRemainingToday.coerceIn(0, 5))
             .apply {
                 user.vipExpiresAt?.let { putLong(KEY_VIP_EXPIRES_AT, it) }

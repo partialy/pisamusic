@@ -135,6 +135,7 @@ data class AccountUser(
     val vip: Boolean = false,
     val vipExpiresAt: Long? = null,
     val vipLevel: Int = 1,
+    val isContributor: Boolean = false,
     val gender: String? = null,
     val birthday: String? = null,
     val bio: String? = null,

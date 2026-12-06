@@ -124,22 +124,46 @@
                             android:textSize="12sp"
                             tools:text="Lv 7 · 累计听歌 254 小时" />
 
-                        <TextView
-                            android:id="@+id/vipExpiryTextView"
+                        <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:background="@drawable/bg_mine_refreshed_vip_photo"
-                            android:gravity="center"
-                            android:includeFontPadding="false"
-                            android:paddingHorizontal="9dp"
-                            android:paddingVertical="3dp"
-                            android:textColor="#FFFFE07D"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold"
-                            android:visibility="gone"
-                            tools:text="2026-8-27 10:50:25"
-                            tools:visibility="visible" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/vipExpiryTextView"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_mine_refreshed_vip_photo"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:paddingHorizontal="9dp"
+                                android:paddingVertical="3dp"
+                                android:textColor="#FFFFE07D"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:text="2026-8-27 10:50:25"
+                                tools:visibility="visible" />
+
+                            <TextView
+                                android:id="@+id/contributorBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/bg_mine_refreshed_vip_photo"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="3dp"
+                                android:text="投稿人"
+                                android:textColor="#FF8AE3FF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:visibility="visible" />
+                        </LinearLayout>
                     </LinearLayout>
                 </androidx.constraintlayout.widget.ConstraintLayout>
 

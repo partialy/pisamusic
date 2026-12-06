@@ -73,6 +73,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private var loadingHandle: PmLoadingDialog.Handle? = null
     private var contributing = false
     private var renderingRefreshSettings = false
+    private var contributionStatusBySource = emptyMap<String, String>()
     private val avatarRequests = mutableMapOf<ImageView, Disposable>()
     private val login = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -148,7 +149,35 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         super.onResume()
         renderWebAccounts(model.clearing.value || model.refreshState.value.refreshing || contributing)
         model.validateOnResume(recreated = firstResume && recreated)
+        refreshContributionStatusCache()
         firstResume = false
+    }
+
+    private fun refreshContributionStatusCache() {
+        if (!AccountSessionStore.read(this).loggedIn) {
+            contributionStatusBySource = emptyMap()
+            return
+        }
+        lifecycleScope.launch {
+            val map = runCatching {
+                val page = contributionRepository.mine(0)
+                val result = mutableMapOf<String, String>()
+                for (s in page.submissions) {
+                    if (s.decision == "pending") result.putIfAbsent(s.source.lowercase(), "投稿待审核")
+                }
+                for (a in page.list) {
+                    if (a.withdrawnAt == null) {
+                        val key = a.source.lowercase()
+                        val label = if (a.enabled == 1) "已投稿（今日 ${a.todayCount} 次）" else "投稿已停用"
+                        result[key] = label
+                    }
+                }
+                result as Map<String, String>
+            }.getOrNull() ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            contributionStatusBySource = map
+            render(model.states.value, model.clearing.value, model.refreshState.value)
+        }
     }
 
     private fun render(accounts: List<ThirdPartyAccountState>, clearing: Boolean, refresh: ThirdPartyRefreshState) {
@@ -221,7 +250,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         accountMenu?.dismiss()
         accountMenu = ActionMenuBottomSheet.show(this, listOf(
             ActionMenuItem(R.drawable.ic_share_24, getString(R.string.third_party_accounts_contribute)) {
-                contributeAccount(source.sourceKey)
+                confirmContribution(source.sourceKey)
             },
             ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) {
                 WyWebPlaylistLoginActivity.startWebSource(this, source)
@@ -266,11 +295,18 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         else SongSourceTagBinder.hide(row.sourceTag)
         row.statusTextView.isVisible = loggedIn
         row.notLoggedInTextView.isVisible = !loggedIn
-        row.statusTextView.setText(when (account?.validity) {
+        val baseStatus = getString(when (account?.validity) {
             ThirdPartyLoginValidity.VALID -> R.string.third_party_accounts_valid
             ThirdPartyLoginValidity.EXPIRED -> R.string.third_party_accounts_expired
             else -> R.string.third_party_accounts_unchecked
         })
+        val sourceKey = account?.source?.lowercase() ?: when (type) {
+            SongType.KG -> MusicCookieManager.SOURCE_KG
+            SongType.WY -> MusicCookieManager.SOURCE_WY
+            else -> WebMusicLoginSource.QQ.sourceKey
+        }
+        val contribSuffix = if (loggedIn) contributionStatusBySource[sourceKey]?.let { " · $it" } ?: "" else ""
+        row.statusTextView.text = baseStatus + contribSuffix
         row.statusTextView.setTextColor(ContextCompat.getColor(this,
             if (loggedIn && expired) R.color.pm_dialog_danger else R.color.text_secondary))
         row.checkingProgress.isVisible = account?.checking == true
@@ -334,7 +370,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             ?: platformName(type)
         val actions = buildList {
             add(ActionMenuItem(R.drawable.ic_share_24, getString(R.string.third_party_accounts_contribute)) {
-                contributeAccount(account.source, account.sessionKey)
+                confirmContribution(account.source, account.sessionKey)
             })
             add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.third_party_accounts_refresh)) { model.refresh(account) })
             if (type == SongType.QQ) add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) { openLogin(type) })
@@ -367,9 +403,20 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             onCancel = { model.dismissInvite(invite) },
             onConfirm = {
                 model.dismissInvite(invite)
-                if (model.isInviteCurrent(invite)) contributeAccount(invite.source, invite.sessionKey)
+                if (model.isInviteCurrent(invite)) confirmContribution(invite.source, invite.sessionKey)
             },
         ).apply { setOnCancelListener { model.dismissInvite(invite) } }
+    }
+
+    private fun confirmContribution(source: String, sessionKey: String? = null) {
+        confirmation?.dismiss()
+        confirmation = PmMinimalDialog.show(this,
+            title = getString(R.string.third_party_accounts_contribute_dialog_title),
+            message = getString(R.string.third_party_accounts_contribute_dialog_message),
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.third_party_accounts_confirm_contribute),
+            onConfirm = { contributeAccount(source, sessionKey) },
+        )
     }
 
     private fun contributeAccount(source: String, sessionKey: String? = null) {
@@ -387,7 +434,10 @@ class ThirdPartyAccountsActivity : BaseActivity() {
                 val outcome = contributionRepository.contribute(source, sessionKey)
                 if (isFinishing || isDestroyed) return@launch
                 when (outcome) {
-                    is CredentialContributeOutcome.Success -> PmMessage.success(this@ThirdPartyAccountsActivity, outcome.message)
+                    is CredentialContributeOutcome.Success -> {
+                        PmMessage.success(this@ThirdPartyAccountsActivity, outcome.message)
+                        refreshContributionStatusCache()
+                    }
                     is CredentialContributeOutcome.Duplicate -> {
                         confirmation?.dismiss()
                         confirmation = PmMinimalDialog.show(
