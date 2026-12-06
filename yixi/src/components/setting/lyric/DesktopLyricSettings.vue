@@ -130,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NCollapse, NCollapseItem, NInputNumber, NSelect, NSwitch, useMessage } from "naive-ui";
@@ -218,7 +219,7 @@ function updateForm(patch: DesktopLyricSettingPatch) {
 }
 
 function sendPatch(patch: DesktopLyricSettingPatch) {
-  void desktop.patchSetting(patch).catch(() => message.error("保存桌面歌词设置失败，请重试"));
+  void desktop.patchSetting(patch).catch(error => message.error(getUserErrorMessage(error)));
 }
 
 function flushPatch() {
@@ -277,8 +278,8 @@ async function changeVisibility(enabled: boolean) {
   flushPatch();
   try {
     await (enabled ? desktop.open() : desktop.close());
-  } catch {
-    message.error("切换桌面歌词失败，请重试");
+  } catch (error) {
+    message.error(getUserErrorMessage(error));
   } finally {
     changingVisibility.value = false;
   }

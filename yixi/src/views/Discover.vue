@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { NSpin } from "naive-ui";
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -88,7 +89,7 @@ async function loadPage(keepOverlayForRetry = false) {
     if (generation === loadGeneration) {
       showError({
         kind: "prepare",
-        message: error instanceof Error ? error.message : "发现页加载失败",
+        message: getUserErrorMessage(error),
       });
     }
   }

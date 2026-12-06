@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 /** Upstream totals are hints; successful short/empty pages end the traversal. */
 export type PageResult<T> = { items: T[]; rawCount: number; fingerprint: string };
 export type PageTraversal<T> = { items: T[]; warning?: string };
@@ -28,7 +29,7 @@ export async function traversePlaylistPages<T>(options: {
     } catch (error) {
       cancelled();
       if (error instanceof Error && error.name === "AbortError") throw error;
-      warning = error instanceof Error ? error.message : "曲目读取失败";
+      warning = getUserErrorMessage(error);
       break;
     }
     pages.add(result.fingerprint);

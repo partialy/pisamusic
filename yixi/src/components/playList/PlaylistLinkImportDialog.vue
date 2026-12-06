@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NButton, NInput } from "naive-ui";
@@ -58,7 +59,7 @@ async function openPlaylist() {
     if (failure && router.currentRoute.value.query.id !== target.id) throw new Error("导航失败，请重试。");
     emit("update:show", false);
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "打开歌单失败，请重试。";
+    error.value = getUserErrorMessage(cause);
   } finally { loading.value = false; }
 }
 </script>

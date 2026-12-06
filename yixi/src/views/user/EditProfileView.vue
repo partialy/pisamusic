@@ -63,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NAvatar, NButton, NDatePicker, NForm, NFormItem, NInput, NSelect } from "naive-ui";
@@ -140,7 +141,7 @@ async function saveProfile() {
     window.$message.success("资料已更新");
     router.push("/user/profile");
   } catch (error) {
-    window.$message.error(errorMessage(error, "资料更新失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     saving.value = false;
   }
@@ -154,7 +155,7 @@ async function uploadAvatar() {
     userStore.setSession(result.session);
     window.$message.success("头像已更新");
   } catch (error) {
-    window.$message.error(errorMessage(error, "头像上传失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     avatarSaving.value = false;
   }
@@ -170,7 +171,7 @@ async function restoreDefaultAvatar() {
     await userStore.updateProfile({ avatarKey: "default" });
     window.$message.success("已恢复默认头像");
   } catch (error) {
-    window.$message.error(errorMessage(error, "恢复默认头像失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     avatarSaving.value = false;
   }
@@ -196,10 +197,6 @@ function formatTime(value: number) {
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString();
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
 </script>
 
 <style lang="scss" scoped>

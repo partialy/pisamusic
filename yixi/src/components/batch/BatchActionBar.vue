@@ -17,6 +17,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { NIcon, type DialogReactive } from "naive-ui";
 import { computed, onBeforeUnmount, ref, type Component } from "vue";
 import { CheckCheck, CircleCheck, FlipHorizontal2, Heart, Download, ListPlus, Trash2, X, RefreshCw, Square } from "lucide-vue-next";
@@ -99,7 +100,7 @@ async function run(action: "favorite" | "unfavorite" | "queue", frozenTargets?: 
     result.value = next;
     if (action !== "queue") await collector.reload();
   } catch (error) {
-    if (current === generation) window.$message.error(error instanceof Error ? error.message : "批量操作失败");
+    if (current === generation) window.$message.error(getUserErrorMessage(error));
   } finally { if (current === generation) { busy.value = false; emit('busy', false); } }
 }
 async function confirmUnfavorite() {

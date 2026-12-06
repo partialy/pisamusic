@@ -152,6 +152,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, ref, watch } from "vue";
 import { NButton, NCheckbox, NEmpty, NIcon, NSpin } from "naive-ui";
 import {
@@ -354,7 +355,7 @@ async function handleRefreshAction() {
     window.$message.success(`已刷新三方歌单，共 ${store.candidatePlaylists.length} 个`);
   } catch (error) {
     window.$message.error(
-      error instanceof Error ? error.message : "刷新三方歌单失败"
+      getUserErrorMessage(error)
     );
   }
 }
@@ -384,7 +385,7 @@ async function executeImport(
     );
   } catch (error) {
     window.$message.error(
-      error instanceof Error ? error.message : "导入歌单失败"
+      getUserErrorMessage(error)
     );
   } finally {
     importingMode.value = "";

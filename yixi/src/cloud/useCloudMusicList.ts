@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { computed, onUnmounted, ref } from "vue";
 import type { Song } from "@/types/song";
 import type { CloudMusicSummary } from "@/types/cloudMusic";
@@ -61,7 +62,7 @@ export function useCloudMusicList() {
       total.value = result.total || 0;
     } catch (error) {
       if (currentToken !== searchToken) return;
-      errorMessage.value = error instanceof Error ? error.message : "加载云盘歌曲失败";
+      errorMessage.value = getUserErrorMessage(error);
       songs.value = [];
       total.value = 0;
     } finally {

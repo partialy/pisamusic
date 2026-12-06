@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
@@ -143,7 +144,7 @@ async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean
     await open();
     if (confirmOnSuccess) await confirm(notice);
   } catch (error) {
-    window.$message?.error(error instanceof Error ? error.message : "公告操作失败");
+    window.$message?.error(getUserErrorMessage(error));
   } finally {
     executingAction.value = false;
   }

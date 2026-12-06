@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NButton, NInput, NModal, NSelect, type SelectOption } from "naive-ui";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
@@ -260,7 +261,7 @@ async function doSubmit() {
     resetForm();
     emit("update:show", false);
   } catch (error) {
-    window.$message?.error(error instanceof Error ? error.message : "反馈提交失败");
+    window.$message?.error(getUserErrorMessage(error));
     // 服务端可能刚调整过表单限制，强制刷新一次配置后让用户重试（草稿保留）
     await refreshConfig();
     void window.electronAPI.reportError(error, {

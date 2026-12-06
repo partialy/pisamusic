@@ -1,6 +1,7 @@
 import { shallowReactive, reactive } from "vue";
 import type { DialogApi, DialogOptions, DialogReactive } from "naive-ui";
 import { reportError } from "./errorReporter";
+import { getUserErrorMessage } from "./userErrorMessage";
 
 type DialogEntry = { dialog: DialogReactive; show: boolean; busy: boolean };
 export const appDialogs = shallowReactive<DialogEntry[]>([]);
@@ -35,7 +36,7 @@ export async function runDialogAction(entry: DialogEntry, action: "positive" | "
     if (result !== false) entry.dialog.destroy();
   } catch (error) {
     reportError(error);
-    window.$message?.error("操作失败，请重试");
+    window.$message?.error(getUserErrorMessage(error));
   } finally {
     entry.busy = false;
   }

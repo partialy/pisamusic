@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import {
   captureLibraryRevision,
   isCurrentLibraryRevision,
@@ -219,9 +220,8 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
       }
       return candidatePlaylists.value;
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "拉取三方歌单失败";
-      candidateError.value = msg;
-      throw error instanceof Error ? error : new Error(msg);
+      candidateError.value = getUserErrorMessage(error);
+      throw error;
     } finally {
       candidatePulling.value = false;
     }
@@ -268,7 +268,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
       await replaceMineCloudSongs("wy", wySongs);
       cloudSongs.value = await listMineCloudSongs("all");
     } catch (error) {
-      cloudError.value = error instanceof Error ? error.message : "云盘刷新失败";
+      cloudError.value = getUserErrorMessage(error);
       showLimitedWarning("云盘刷新失败，已显示本地缓存");
     } finally {
       cloudRefreshing.value = false;

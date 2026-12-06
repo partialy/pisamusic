@@ -72,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 defineOptions({ name: "FavoriteView" });
@@ -249,7 +250,7 @@ async function handleBatchDelete() {
     window.$message?.info?.(`已取消 ${result.succeeded} 个，跳过 ${result.skipped} 个，失败 ${result.failed} 个，未执行 ${result.unexecuted} 个`);
     playlistBatchMenu.value.show = false;
   } catch (error: any) {
-    window.$message?.error?.(`批量取消收藏失败：${error?.message || error}`);
+    window.$message?.error?.(getUserErrorMessage(error));
   } finally {
     isBatchDeleting.value = false;
   }

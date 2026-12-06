@@ -114,6 +114,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, ref, watch } from "vue";
 import { NButton, NIcon } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
@@ -216,7 +217,7 @@ async function createShare() {
       : await createPlaylistShare(current.data);
     shareUrl.value = result.shareUrl;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "创建分享失败";
+    error.value = getUserErrorMessage(err);
   } finally {
     loading.value = false;
   }

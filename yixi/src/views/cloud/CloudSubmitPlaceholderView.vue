@@ -470,6 +470,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -751,7 +752,7 @@ async function startUploadAndExtract() {
     stage.value = "edit";
     message.success("音频解析完成，请核对并完善歌曲信息");
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : "上传或解析失败";
+    const errMsg = getUserErrorMessage(err);
     message.error(errMsg);
   } finally {
     isUploading.value = false;
@@ -770,7 +771,7 @@ async function handleReplaceCoverSelect(e: Event) {
     currentTrack.value = updated;
     message.success("封面替换成功");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "更换封面失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isUpdatingCover.value = false;
   }
@@ -785,7 +786,7 @@ async function handleRemoveCover() {
     currentTrack.value = updated;
     message.success("已移除自定义封面");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "移除封面失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isUpdatingCover.value = false;
   }
@@ -802,7 +803,7 @@ async function handleReplaceLyricsSelect(e: Event) {
     currentTrack.value = updated;
     message.success("歌词上传成功");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "上传歌词失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isUpdatingLyrics.value = false;
   }
@@ -837,7 +838,7 @@ async function handleSubmit() {
     stage.value = "success";
     message.success("投稿已提交，正在等待管理员审核");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "提交投稿失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isSaving.value = false;
   }
@@ -892,7 +893,7 @@ async function handleModalCoverSelect(e: Event) {
     resubmittingItem.value = updated;
     message.success("封面上传成功");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "上传封面失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isUpdatingModalCover.value = false;
   }
@@ -909,7 +910,7 @@ async function handleModalLyricsSelect(e: Event) {
     resubmittingItem.value = updated;
     message.success("歌词上传成功");
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "上传歌词失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isUpdatingModalLyrics.value = false;
   }
@@ -944,7 +945,7 @@ async function handleConfirmResubmit() {
     message.success("已重新提交审核，请等待后台管理员处理");
     await loadHistory();
   } catch (err) {
-    message.error(err instanceof Error ? err.message : "重新提审失败");
+    message.error(getUserErrorMessage(err));
   } finally {
     isSubmittingResubmit.value = false;
   }

@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useKeepAliveScroll } from "@/composables/useKeepAliveScroll";
@@ -350,7 +351,7 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
     window.$notification.error({
       title: "搜索失败",
       duration: 2000,
-      content: error?.message || "搜索请求失败",
+      content: getUserErrorMessage(error),
     });
   } finally {
     if (seq === activeSearchSeq) {

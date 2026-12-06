@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -165,7 +166,7 @@ async function loadDetail() {
       if (share.type === 'song') song.value = songFromSharePayload({ ...share.rawJson, cover: share.coverUrl });
       else playlist.value = playlistFromSharePayload({ ...share.rawJson, cover: share.coverUrl });
     } catch (err) {
-      if (version === requestVersion) error.value = (err instanceof Error ? err.message.replace(/^(?:Error:\s*)+/, '') : '') || '分享不存在或已失效';
+      if (version === requestVersion) error.value = getUserErrorMessage(err);
     } finally {
       if (version === requestVersion) loading.value = false;
     }

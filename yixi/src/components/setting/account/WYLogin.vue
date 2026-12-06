@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { ref } from "vue";
 import { NButton } from "naive-ui";
 import {
@@ -51,7 +52,7 @@ async function openLogin(mode: "pc" | "mobile") {
     window.$message.success("网易云登录 Cookie 已保存");
     emit("loginSuccess", profile);
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "网页登录失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     loading.value = false;
   }

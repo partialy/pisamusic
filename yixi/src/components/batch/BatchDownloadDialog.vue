@@ -22,6 +22,7 @@
   <DownloadQuotaExceededModal :show="quotaModalShow" :result="quotaExceededResult" @update:show="quotaModalShow = $event" />
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { NButton, NCheckbox, NIcon, NInput, NSelect } from "naive-ui";
 import { Download, FolderOpen, ListPlus, Square, X } from "lucide-vue-next";
@@ -153,9 +154,9 @@ async function enqueue() {
     result.rejected.push(...response.rejected);
     result.unexecuted -= items.length;
     message.value = `已入队 ${result.added} 首，已存在 ${result.existing} 首，跳过 ${plan.value.skipped} 首，失败 ${result.rejected.length} 首，未执行 ${result.unexecuted} 首。`;
-    if (result.rejected.length) message.value += ` ${result.rejected.slice(0, 3).map(item => item.message).join('；')}`;
+    if (result.rejected.length) message.value += ` ${result.rejected.slice(0, 3).map(getUserErrorMessage).join('；')}`;
     else if (!result.unexecuted) { window.$message.success(message.value); show.value = false; }
-  } catch (error) { if (request === generation) message.value = error instanceof Error ? error.message : "批量入队失败"; }
+  } catch (error) { if (request === generation) message.value = getUserErrorMessage(error); }
   finally { submitting.value = false; }
 }
 defineExpose({ open });

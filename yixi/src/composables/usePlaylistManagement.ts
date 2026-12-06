@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import type { CommonPlaylist } from "@/types/song";
 import { useMineLibraryStore } from "@/store";
 import { captureLibraryRevision, isCurrentLibraryRevision } from "@/utils/libraryIdentity";
@@ -36,7 +37,7 @@ export function usePlaylistManagement() {
         } catch (error) {
           if (isCurrentLibraryRevision(revision)) {
             window.$message.error(
-              error instanceof Error ? error.message : isLocal ? "删除歌单失败" : "移除歌单失败"
+              getUserErrorMessage(error)
             );
           }
           return false;

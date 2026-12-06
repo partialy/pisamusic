@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { useRoute, useRouter } from "vue-router";
 import {
   NInput,
@@ -241,7 +242,7 @@ async function removeBatchSongs(songs: Song[]) {
       if (!isCurrentDetailRequest(request)) return;
       localSongCache.value = remaining; allSong.value = remaining; songList.value = remaining; page.value.total = remaining.length;
       window.$message.success(`已移除 ${result.removed.length} 首`);
-    } catch (error) { if (isCurrentDetailRequest(request)) window.$message.error(error instanceof Error ? error.message : "移除失败"); return false; }
+    } catch (error) { if (isCurrentDetailRequest(request)) window.$message.error(getUserErrorMessage(error)); return false; }
   } });
 }
 const detailCover = computed(() => {
@@ -423,7 +424,7 @@ const playAll = async () => {
   void playbackCommands.playAll(allSong.value);
 
   if (!allLoading.value && !allTracksLoaded.value) {
-    void loadAll(page.value.size).catch(() => window.$message.error("读取歌单歌曲失败，请重试"));
+    void loadAll(page.value.size).catch(error => window.$message.error(getUserErrorMessage(error)));
   }
 };
 
@@ -579,14 +580,14 @@ const initData = debounce(async () => {
     if (!isCurrentDetailRequest(request)) return;
     loading.value = false;
     if (!allTracksLoaded.value) {
-      setTimeout(() => { if (isCurrentDetailRequest(request) && !allTracksLoaded.value) void loadAll(batchSize).catch(() => window.$message.error("读取歌单歌曲失败，请重试")); }, 100);
+      setTimeout(() => { if (isCurrentDetailRequest(request) && !allTracksLoaded.value) void loadAll(batchSize).catch(error => window.$message.error(getUserErrorMessage(error))); }, 100);
     }
   } catch (error) {
     if ((request.origin === "local" && !isCurrentLibraryRevision(revision)) || !isCurrentDetailRequest(request)) return;
     listDetail.value = undefined;
-    loadError.value = error instanceof Error ? error.message : "读取歌单失败";
+    loadError.value = getUserErrorMessage(error);
     loading.value = false;
-    window.$message.error(error instanceof Error ? error.message : "读取歌单失败");
+    window.$message.error(getUserErrorMessage(error));
     void window.electronAPI.reportError(error, { scope: "playlist-detail", action: "load" });
   }
 }, 300);

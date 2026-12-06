@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, ref, toRaw } from "vue";
 import { NButton, NIcon } from "naive-ui";
@@ -99,7 +100,7 @@ async function addToPlaylist(playlistId: string) {
     window.$message[skipped ? "warning" : "success"]("已添加 " + result.added.length + " 首，跳过已存在 " + result.existing.length + " 首" + (skipped ? "，不可添加 " + skipped + " 首" : ""));
     show.value = false;
   } catch (error) {
-    if (generation === openGeneration && isCurrentLibraryRevision(revision)) window.$message.error(error instanceof Error ? error.message : "添加到歌单失败");
+    if (generation === openGeneration && isCurrentLibraryRevision(revision)) window.$message.error(getUserErrorMessage(error));
   } finally { submitting.value = false; }
 }
 async function addToQueue() {
@@ -114,7 +115,7 @@ async function addToQueue() {
     window.$message[result.unavailable.length ? 'warning' : 'success'](`已添加 ${result.added.length} 首，跳过重复 ${result.existing.length} 首${result.unavailable.length ? `，不可添加 ${result.unavailable.length} 首` : ''}`);
     show.value = false;
   } catch (error) {
-    if (generation === openGeneration && isCurrentLibraryRevision(revision)) window.$message.error(error instanceof Error ? error.message : "添加到队列失败");
+    if (generation === openGeneration && isCurrentLibraryRevision(revision)) window.$message.error(getUserErrorMessage(error));
   } finally { submitting.value = false; }
 }
 defineExpose({ open, openMany });

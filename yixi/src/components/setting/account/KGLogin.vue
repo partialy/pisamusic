@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onUnmounted, reactive, ref } from "vue";
 import { NButton, NForm, NFormItem, NInput, NSpin, NTabPane, NTabs } from "naive-ui";
 import {
@@ -113,7 +114,7 @@ async function sendCode() {
     window.$message.success("验证码已发送");
     startCountdown();
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "验证码发送失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     sendingCode.value = false;
   }
@@ -127,7 +128,7 @@ async function submitPhoneLogin() {
     window.$message.success("酷狗登录 Cookie 已保存");
     emit("loginSuccess", profile);
   } catch (error) {
-    window.$message.error(error instanceof Error ? error.message : "登录失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     phoneLoading.value = false;
   }
@@ -150,7 +151,7 @@ async function startQrLogin() {
     }, 3000);
   } catch (error) {
     qrStatus.value = "failed";
-    qrMessage.value = error instanceof Error ? error.message : "二维码获取失败";
+    qrMessage.value = getUserErrorMessage(error);
   } finally {
     qrLoading.value = false;
   }
@@ -183,7 +184,7 @@ async function checkQrStatus() {
     }
   } catch (error) {
     qrStatus.value = "failed";
-    qrMessage.value = error instanceof Error ? error.message : "扫码状态检查失败";
+    qrMessage.value = getUserErrorMessage(error);
     clearQrTimer();
   }
 }

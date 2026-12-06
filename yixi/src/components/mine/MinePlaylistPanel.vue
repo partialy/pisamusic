@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NButton, NDropdown, NEmpty } from "naive-ui";
 import {
@@ -312,7 +313,7 @@ async function handleOpenImportModal() {
     importModalRef.value?.open();
   } catch (error) {
     window.$message.error(
-      error instanceof Error ? error.message : "拉取三方歌单失败，请检查账号登录状态"
+      getUserErrorMessage(error)
     );
   }
 }
@@ -385,7 +386,7 @@ async function deleteSelected() {
       } catch (error) {
         if (isCurrentLibraryRevision(revision)) {
           window.$message.error(
-            error instanceof Error ? error.message : "批量移除失败"
+            getUserErrorMessage(error)
           );
         }
         return false;

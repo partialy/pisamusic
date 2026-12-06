@@ -14,6 +14,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { nextTick, ref } from "vue";
 import { useRouter } from "vue-router";
 import { NDropdown, type DropdownOption } from "naive-ui";
@@ -349,7 +350,7 @@ const handlePlayPlaylist = async (playlist: CommonPlaylist) => {
       window.$message.success(`已开始播放 ${songs.length} 首歌曲`);
     }
   } catch (error) {
-    window.$message.error(getPlaylistActionError(error, "播放全部失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     loading.close();
   }
@@ -368,16 +369,12 @@ const handleAddPlaylist = async (playlist: CommonPlaylist) => {
       window.$message.success(`已添加 ${songs.length} 首歌曲到播放列表`);
     }
   } catch (error) {
-    window.$message.error(getPlaylistActionError(error, "添加到播放列表失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     loading.close();
   }
 };
 
-const getPlaylistActionError = (error: unknown, fallback: string) => {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-};
 
 defineExpose({ openContextMenu, handlePlayPlaylist });
 </script>

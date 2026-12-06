@@ -19,6 +19,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { NButton } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
@@ -67,7 +68,7 @@ async function confirmImport() {
     window.$message.success("已导入当前账号");
   } catch (error) {
     void reportError(error, { scope: "account-library", action: "import" });
-    window.$message.error(error instanceof Error ? error.message : "导入失败");
+    window.$message.error(getUserErrorMessage(error));
   } finally { importing.value = false; }
 }
 </script>

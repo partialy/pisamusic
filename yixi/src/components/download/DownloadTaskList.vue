@@ -165,6 +165,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
@@ -470,7 +471,8 @@ function secondaryStatusText(task: DownloadTaskSnapshot) {
 
 function secondaryTooltip(task: DownloadTaskSnapshot) {
   const file = taskFile(task);
-  return task.error || task.pauseReason || file?.message || undefined;
+  const message = task.error || task.pauseReason || file?.message;
+  return message ? getUserErrorMessage(message) : undefined;
 }
 
 function taskTarget(task: DownloadTaskSnapshot): DownloadFileTarget {

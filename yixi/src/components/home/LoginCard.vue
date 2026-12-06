@@ -89,6 +89,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { NButton, NForm, NFormItem,  NInput, NTabPane, NTabs } from "naive-ui";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
@@ -147,12 +148,12 @@ async function sendCode(purpose: Purpose) {
     const result = await window.electronAPI.sendAccountEmailCode({ email, purpose });
     startCountdown(purpose, result.nextSendAt);
     if (result.rateLimited) {
-      window.$message.warning(result.message || "验证码发送过于频繁，请稍后再试");
+      window.$message.warning(getUserErrorMessage(result.message || "验证码发送过于频繁，请稍后再试"));
       return;
     }
     window.$message.success("验证码已发送");
   } catch (error) {
-    window.$message.error(errorMessage(error, "验证码发送失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     codeSending.value = "";
   }
@@ -223,7 +224,7 @@ async function runAuth(request: () => Promise<AccountSession>) {
     window.$modal.destroyAll();
     void window.electronAPI.syncNow();
   } catch (error) {
-    window.$message.error(errorMessage(error, "登录失败"));
+    window.$message.error(getUserErrorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -258,10 +259,6 @@ function startCountdown(purpose: Purpose, nextSendAt: number) {
   }, 1000);
 }
 
-function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
 </script>
 
 <style lang="scss" scoped>

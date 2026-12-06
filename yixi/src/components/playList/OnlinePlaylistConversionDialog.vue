@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { NButton } from "naive-ui";
 import { useRouter } from "vue-router";
@@ -80,7 +81,7 @@ async function convert() {
       .catch(() => window.$message.warning("歌单已保存，可从我的音乐中打开。"));
   } catch (cause) {
     if (current !== generation) return;
-    error.value = cause instanceof Error ? cause.message : "转换失败，请重试。";
+    error.value = getUserErrorMessage(cause);
   } finally {
     if (current === generation) phase.value = "idle";
   }

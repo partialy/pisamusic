@@ -1,3 +1,4 @@
+import { getUserErrorMessage } from "../utils/userErrorMessage";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import type { CommonPlaylist, Song } from "@/types/song";
 import electronAPI from "@/utils/electron";
@@ -67,7 +68,7 @@ export const useCollectStore = defineStore("collect", () => {
       });
       window.$notification?.error({
         title: "读取收藏数据失败",
-        content: error?.message || String(error),
+        content: getUserErrorMessage(error),
         duration: 5000,
       });
       songMap.value = new Map();
@@ -140,7 +141,7 @@ export const useCollectStore = defineStore("collect", () => {
         playlistId: playlist?.id,
         source: playlist?.source,
       });
-      window.$message.error(error?.message || "歌单收藏失败");
+      window.$message.error(getUserErrorMessage(error));
     }
   }
 

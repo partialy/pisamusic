@@ -156,6 +156,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
 import { NButton, NInput, NInputNumber, NPopconfirm, NSelect, NSwitch, useMessage } from "naive-ui";
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -196,7 +197,7 @@ const downloadConcurrencyOptions = [1, 2, 3, 4, 5].map(value => ({ label: `${val
 async function handleConcurrencyChange(value: number) {
   savingConcurrency.value = true;
   try { await settingStore.updateDownloadConcurrency(value); message.success("下载并发设置已保存"); }
-  catch (error) { message.error(error instanceof Error ? error.message : "设置保存失败"); }
+  catch (error) { message.error(getUserErrorMessage(error)); }
   finally { savingConcurrency.value = false; }
 }
 const songNamingOptions = [
@@ -227,7 +228,7 @@ const handleClearCache = async () => {
     cacheStatus.value = await electronAPI.clearMediaCache();
     message.success("播放缓存已清理");
   } catch (error) {
-    message.error(error instanceof Error ? error.message : "缓存清理失败");
+    message.error(getUserErrorMessage(error));
   } finally {
     clearingCache.value = false;
   }

@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { NButton, NCheckbox, NIcon } from "naive-ui";
 import { useAudioStore } from "@/store";
 import { useListenTogetherStore } from "@/store/listenTogether";
@@ -242,7 +243,7 @@ async function enterInternalBatch() {
     if (generation !== batchGeneration) return;
     batchPreparing.value = false;
     if (error instanceof DOMException && error.name === "AbortError") return;
-    window.$message.error(error instanceof Error ? error.message : '无法读取完整列表');
+    window.$message.error(getUserErrorMessage(error));
   }
 }
 function exitInternalBatch(force = false) {
