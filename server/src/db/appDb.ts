@@ -403,10 +403,13 @@ CREATE TABLE IF NOT EXISTS users (
     display_name    TEXT,
     bio             TEXT,
     account_status  TEXT    NOT NULL DEFAULT 'active',
-    ban_expires_at  INTEGER
+    ban_expires_at  INTEGER,
+    username_change_day   TEXT,
+    username_change_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_lower ON users (LOWER(username));
 
 CREATE TABLE IF NOT EXISTS announcement_reads (
     id                    TEXT PRIMARY KEY,

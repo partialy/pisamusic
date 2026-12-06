@@ -144,8 +144,8 @@ export async function listAdminUserPermissions(
   const keyword = params.keyword?.trim();
   if (keyword) {
     const like = `%${keyword}%`;
-    where.push("(u.id LIKE ? OR u.username LIKE ? OR u.email LIKE ? OR COALESCE(u.phone, '') LIKE ?)");
-    args.push(like, like, like, like);
+    where.push("(u.id LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR u.email LIKE ? OR COALESCE(u.phone, '') LIKE ?)");
+    args.push(like, like, like, like, like);
   }
 
   if (params.mode === "override") {

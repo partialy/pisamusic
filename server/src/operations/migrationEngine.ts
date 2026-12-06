@@ -107,27 +107,27 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
       if (names.has("schema_migrations")) {
         const ledger = source.prepare("SELECT version,status FROM schema_migrations ORDER BY version DESC LIMIT 1").get();
         version = Number(ledger?.version);
-        if (!ledger || ledger.status!=="applied" || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version)) throw new Error("备份 Schema 账本未完成或版本不支持，禁止恢复");
+        if (!ledger || ledger.status!=="applied" || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version)) throw new Error("备份 Schema 账本未完成或版本不支持，禁止恢复");
       }
       if (names.has("app_installation")) {
         const markers = source.prepare("SELECT id,transfer_status FROM app_installation").all();
         if (markers.length!==1 || Number(markers[0]?.id)!==1 || markers[0]?.transfer_status!=="ready") throw new Error("备份包含未完成复制或缺失安装标记，禁止恢复");
-        if (![2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!)) throw new Error("带安装标记的备份缺少当前完整 Schema 账本，禁止恢复");
+        if (![2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!)) throw new Error("带安装标记的备份缺少当前完整 Schema 账本，禁止恢复");
       } else if ((version ?? 0)>=20) throw new Error("v20 及以上版本备份缺失安装标记，禁止恢复");
-      if ([3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && !names.has("site_page_view_records")) throw new Error("v3 及以上备份缺少 PV 事件表，禁止恢复");
-      if ([5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && (!names.has("playlist_cover_resources") || !names.has("playlist_cover_refs"))) throw new Error("v5 及以上备份缺少封面资源表，禁止恢复");
-      if ([6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_quota_states") || !names.has("song_download_batches") || !names.has("song_download_records"))) throw new Error("v6 及以上备份缺少歌曲下载统计与配额表，禁止恢复");
-      if ([8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && (!names.has("sidebar_menu_config") || !names.has("sidebar_menu_icon_uploads"))) throw new Error("v8 及以上备份缺少侧栏菜单配置表，禁止恢复");
-      if ([9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!)) {
+      if ([3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && !names.has("site_page_view_records")) throw new Error("v3 及以上备份缺少 PV 事件表，禁止恢复");
+      if ([5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && (!names.has("playlist_cover_resources") || !names.has("playlist_cover_refs"))) throw new Error("v5 及以上备份缺少封面资源表，禁止恢复");
+      if ([6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_quota_states") || !names.has("song_download_batches") || !names.has("song_download_records"))) throw new Error("v6 及以上备份缺少歌曲下载统计与配额表，禁止恢复");
+      if ([8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && (!names.has("sidebar_menu_config") || !names.has("sidebar_menu_icon_uploads"))) throw new Error("v8 及以上备份缺少侧栏菜单配置表，禁止恢复");
+      if ([9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!)) {
         const announcementColumns = tables.find((table) => table.name === "announcements")?.columns ?? [];
         if (!["announcement_version", "delivery_json"].every((column) => announcementColumns.includes(column))) {
           throw new Error("v9 及以上备份缺少公告投放字段，禁止恢复");
         }
       }
-      if ([10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_vip_tiers") || !names.has("song_download_extra_logs") || !names.has("redemption_codes") || !names.has("redemption_logs"))) {
+      if ([10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_vip_tiers") || !names.has("song_download_extra_logs") || !names.has("redemption_codes") || !names.has("redemption_logs"))) {
         throw new Error("v10 及以上备份缺少下载等级、额外次数或兑换码表，禁止恢复");
       }
-      if ([11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,SCHEMA_VERSION].includes(version!) && !names.has("user_permissions")) {
+      if ([11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,SCHEMA_VERSION].includes(version!) && !names.has("user_permissions")) {
         throw new Error("v11 及以上备份缺少用户权限表，禁止恢复");
       }
       if ((version ?? 0) >= 12 && (!names.has("user_checkin_states") || !names.has("user_checkin_logs"))) {
@@ -146,6 +146,8 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
       if ((version ?? 0) >= 22 && !["user_device_relations","device_registration_history","verification_rate_limit_events","auth_guard_locks","auth_verification_challenges"].every(name=>names.has(name))) throw new Error("v22 备份缺少账号防刷表，禁止恢复");
       if ((version ?? 0) >= 26 && !fileMigrationTableNames.every(name => names.has(name))) throw new Error("v26 备份缺少文件迁移账本，禁止恢复");
       if ((version ?? 0) >= 27 && !["source_deleted_at", "source_deleted_by"].every(name => tables.find(table => table.name === "file_migration_items")?.columns.includes(name))) throw new Error("v27 备份缺少文件迁移审计字段，禁止恢复");
+      if ((version ?? 0) >= 28 && !["display_name", "account_status"].every(name => tables.find(table => table.name === "users")?.columns.includes(name))) throw new Error("v28 备份缺少用户资料字段，禁止恢复");
+      if ((version ?? 0) >= 29 && !["username_change_day", "username_change_count"].every(name => tables.find(table => table.name === "users")?.columns.includes(name))) throw new Error("v29 备份缺少登录名修改计数字段，禁止恢复");
       // 无标记的旧备份仅兼容完整业务结构，账本可缺省或为已应用 v1；归档容器允许补空。
     }
     target=await createDatabase(standbyConfig());await inspectTarget(target);await prepareDatabaseSchema(target,"backup-restore");await ensureSqliteArchives(target);

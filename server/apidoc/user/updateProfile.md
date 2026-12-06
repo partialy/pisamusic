@@ -23,7 +23,8 @@
 
 | 字段名 | 类型 | 必填 | 说明与限制 |
 | :--- | :--- | :--- | :--- |
-| `username` | `string` | 否 | 新用户名，2-32 位中文、字母、数字、下划线或短横线 |
+| `nickname` | `string` | 否 | 对外展示昵称，1-32 个字符，不可含换行，允许重复 |
+| `username` | `string` | 否 | 新登录名，2-32 位中文、字母、数字、下划线或短横线，禁止 `@` 与纯 11 位数字，全库不区分大小写唯一；每自然日（UTC+8 00:00 重置）最多修改 5 次（同值不计次，仅改大小写计次） |
 | `gender` | `string \| null` | 否 | `male`、`female`、`non_binary`、`other`、`prefer_not_to_say`，或传 `null` 清除 |
 | `birthday` | `string \| null` | 否 | 有效公历日期 `YYYY-MM-DD`，不晚于当前 UTC 日期，或传 `null` 清除 |
 | `bio` | `string \| null` | 否 | 个性签名，最多 160 字。空白或 `null` 清除，省略保留 |
@@ -36,7 +37,7 @@
 
 ```json
 {
-  "username": "新昵称",
+  "nickname": "新昵称",
   "gender": "prefer_not_to_say",
   "birthday": null,
   "bio": "喜欢听歌"
@@ -59,10 +60,12 @@
     "user": {
       "id": "u_abc123456",
       "email": "user@example.com",
-      "username": "新昵称",
+      "username": "login_name",
+      "nickname": "新昵称",
       "gender": "prefer_not_to_say",
       "birthday": null,
       "bio": "喜欢听歌",
+      "usernameChangesRemainingToday": 5,
       "avatar": "pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",
       "avatarKey": "pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",
       "avatarUrl": "https://img.pisamusic.example.com/pisamusic/user-avatars/u_abc123456/1700000000000_avatar.png",

@@ -420,8 +420,8 @@ export async function listAdminCheckinLogs(params: {
   }
   if (params.keyword) {
     const like = `%${params.keyword}%`;
-    whereParts.push("(u.username LIKE ? OR u.email LIKE ? OR l.user_id LIKE ? OR l.device_id LIKE ?)");
-    args.push(like, like, like, like);
+    whereParts.push("(u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR u.email LIKE ? OR l.user_id LIKE ? OR l.device_id LIKE ?)");
+    args.push(like, like, like, like, like);
   }
 
   const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";

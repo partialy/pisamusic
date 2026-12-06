@@ -17,11 +17,11 @@ import {
 } from "../db/adminUserStore";
 import { fail, ok } from "../types/response";
 import { updateAdminUserRestriction } from "../services/adminUserRestrictionService";
+import { UsernameConflictError, parseAccountNickname, validateLoginUsername } from "../services/userAccountPolicy";
 
 export const adminUsersRouter = Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const USERNAME_RE = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{2,32}$/;
 const USER_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LIBRARY_KINDS: readonly AdminUserLibraryKind[] = ["favoriteSongs", "favoritePlaylists", "userPlaylists", "playlistTracks", "listeningHistory"];
 const LIBRARY_STATUSES: readonly AdminUserLibraryStatus[] = ["active", "deleted", "all"];
@@ -52,20 +52,21 @@ function validateEmail(email: string): string | null {
   return null;
 }
 
-function validateUsername(username: string): string | null {
-  if (!username) return "用户名不能为空";
-  if (!USERNAME_RE.test(username)) return "用户名需为 2-32 位中文、字母、数字、下划线或短横线";
-  return null;
-}
-
 function normalizeUpdatePayload(body: unknown): { ok: true; value: AdminUserUpdateInput } | { ok: false; msg: string } {
   if (!isRecord(body)) return { ok: false, msg: "请求体必须是对象" };
   const patch: AdminUserUpdateInput = {};
   if ("username" in body) {
     const username = normalizeText(body.username, 32);
-    const usernameError = validateUsername(username);
+    const usernameError = validateLoginUsername(username);
     if (usernameError) return { ok: false, msg: usernameError };
     patch.username = username;
+  }
+  if ("nickname" in body) {
+    try {
+      patch.nickname = parseAccountNickname(body.nickname);
+    } catch (error) {
+      return { ok: false, msg: error instanceof Error ? error.message : "昵称格式无效" };
+    }
   }
   if ("email" in body) {
     const email = normalizeEmail(body.email);
@@ -106,7 +107,7 @@ function normalizeUpdatePayload(body: unknown): { ok: true; value: AdminUserUpda
       patch.vipExpiresAt = null;
     }
   }
-  if (!("username" in patch) && !("email" in patch) && !("avatarKey" in patch) && !("vipEnabled" in patch) && !("vipLevel" in patch)) {
+  if (!("username" in patch) && !("nickname" in patch) && !("email" in patch) && !("avatarKey" in patch) && !("vipEnabled" in patch) && !("vipLevel" in patch)) {
     return { ok: false, msg: "没有可更新的用户字段" };
   }
   return { ok: true, value: patch };
@@ -280,8 +281,10 @@ adminUsersRouter.put("/:id", async (req, res) => {
     return res.json(ok(updated, "用户资料已保存"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "保存用户资料失败";
-    const status = message === "该邮箱已被注册"
+    const status = e instanceof UsernameConflictError
+      || message === "该邮箱已被注册"
       || message === "该用户名已被使用"
+      || message === "该登录名已被使用"
       || message === "启用 VIP 时必须设置晚于当前时间的到期时间"
       ? 400
       : 500;

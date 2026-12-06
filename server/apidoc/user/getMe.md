@@ -31,9 +31,11 @@
     "id": "u_abc123456",
     "email": "user@example.com",
     "username": "音乐爱好者",
+    "nickname": "小披萨",
     "gender": null,
     "birthday": null,
     "bio": null,
+    "usernameChangesRemainingToday": 5,
     "avatar": "default",
     "avatarKey": "default",
     "avatarUrl": "/static/account-avatars/default.jpg",
@@ -53,7 +55,9 @@
 | :--- | :--- | :--- |
 | `id` | `string` | 用户 ID |
 | `email` | `string` | 用户邮箱 |
-| `username` | `string` | 用户名 |
+| `username` | `string` | 登录名（全库不区分大小写唯一） |
+| `nickname` | `string` | 对外展示昵称（允许重复） |
+| `usernameChangesRemainingToday` | `number` | 今日（北京时间）剩余可自助修改登录名次数（`0~5`） |
 | `gender` | `string \| null` | 本人填写的性别，枚举值见[更新资料](./updateProfile.md) |
 | `birthday` | `string \| null` | 本人填写的生日，采用 `YYYY-MM-DD` |
 | `bio` | `string \| null` | 本人填写的个性签名 |

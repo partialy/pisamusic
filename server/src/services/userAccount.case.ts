@@ -11,6 +11,7 @@ import jwt from "jsonwebtoken";
 import { createServer } from "node:http";
 import { SqliteClient } from "../db/core/sqliteClient";
 import { upgradeSqliteUserAccount } from "../db/schema/userAccountMigration";
+import { upgradeSqliteUserProfileV29 } from "../db/schema/userAccountV29Migration";
 
 test("旧用户资料迁移保留账号并默认为正常，可安全重复执行", async () => {
   const raw = new DatabaseSync(":memory:");
@@ -26,6 +27,44 @@ test("旧用户资料迁移保留账号并默认为正常，可安全重复执�
     });
   } finally {
     await db.close();
+  }
+});
+
+test("v29 迁移幂等回填存量昵称、建不区分大小写唯一索引，并拦截大小写冲突", async () => {
+  const raw = new DatabaseSync(":memory:");
+  const db = new SqliteClient(raw);
+  try {
+    raw.exec(
+      "CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE); INSERT INTO users VALUES ('u1', 'Alice'), ('u2', 'Bob');",
+    );
+    await db.transaction(upgradeSqliteUserAccount);
+    await db.transaction(upgradeSqliteUserProfileV29);
+    await db.transaction(upgradeSqliteUserProfileV29);
+    const u1 = await db.queryOne<{ display_name: string; username_change_count: number }>(
+      "SELECT display_name, username_change_count FROM users WHERE id='u1'",
+    );
+    assert.equal(u1?.display_name, "Alice");
+    assert.equal(Number(u1?.username_change_count), 0);
+    await assert.rejects(
+      () => db.execute("INSERT INTO users (id, username) VALUES ('u3', 'alice')"),
+    );
+  } finally {
+    await db.close();
+  }
+
+  const conflictRaw = new DatabaseSync(":memory:");
+  const conflictDb = new SqliteClient(conflictRaw);
+  try {
+    conflictRaw.exec(
+      "CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE); INSERT INTO users VALUES ('u1', 'Alice'), ('u2', 'alice');",
+    );
+    await conflictDb.transaction(upgradeSqliteUserAccount);
+    await assert.rejects(
+      () => conflictDb.transaction(upgradeSqliteUserProfileV29),
+      /重复登录名/,
+    );
+  } finally {
+    await conflictDb.close();
   }
 });
 
@@ -176,6 +215,64 @@ test("私有资料支持部分更新和清空，封禁覆盖登录、JWT 和启�
     assert.equal((await call("POST", "/auth/password/change", token, { currentPassword: credentials.password, newPassword })).status, 200);
     assert.equal((await call("POST", "/auth/login/password", undefined, credentials)).status, 401);
     assert.equal((await call("POST", "/auth/login/password", undefined, { ...credentials, password: newPassword })).status, 200);
+
+    // 登录名与昵称分离、大小写唯一性、每日 5 次限流与管理员豁免
+    const meBefore = await call("GET", "/auth/me", token);
+    assert.equal(meBefore.body.data.username, "profile_test");
+    assert.equal(meBefore.body.data.nickname, "profile_test");
+    assert.equal(meBefore.body.data.usernameChangesRemainingToday, 5);
+
+    // 1. 修改昵称不影响登录名且不扣减登录名修改次数，允许与他人重名
+    const otherUser = await createUser({ username: "OtherOne", email: "other@example.test", passwordHash: bcrypt.hashSync("test-password", 4) });
+    const nickUpdate = await call("PATCH", "/auth/profile", token, { nickname: otherUser.nickname });
+    assert.equal(nickUpdate.status, 200);
+    assert.equal(nickUpdate.body.data.user.nickname, "OtherOne");
+    assert.equal(nickUpdate.body.data.user.username, "profile_test");
+    assert.equal(nickUpdate.body.data.user.usernameChangesRemainingToday, 5);
+
+    // 2. 登录名校验：禁止 @ 与纯 11 位数字，不区分大小写判重
+    assert.equal((await call("PATCH", "/auth/profile", token, { username: "bad@name" })).status, 400);
+    assert.equal((await call("PATCH", "/auth/profile", token, { username: "13800138000" })).status, 400);
+    assert.equal((await call("PATCH", "/auth/profile", token, { username: "otherone" })).status, 400);
+
+    // 3. 登录名与当前完全一致（区分大小写）不计次
+    const sameUsername = await call("PATCH", "/auth/profile", token, { username: "profile_test" });
+    assert.equal(sameUsername.status, 200);
+    assert.equal(sameUsername.body.data.user.usernameChangesRemainingToday, 5);
+
+    // 4. 仅修改大小写允许修改且计 1 次
+    const caseChange = await call("PATCH", "/auth/profile", token, { username: "Profile_Test" });
+    assert.equal(caseChange.status, 200);
+    assert.equal(caseChange.body.data.user.username, "Profile_Test");
+    assert.equal(caseChange.body.data.user.nickname, "OtherOne");
+    assert.equal(caseChange.body.data.user.usernameChangesRemainingToday, 4);
+
+    // 5. 大小写不敏感登录
+    assert.equal((await call("POST", "/auth/login/password", undefined, { identifier: "PROFILE_TEST", password: newPassword })).status, 200);
+
+    // 6. 用完剩余 4 次后第 6 次返回 429
+    for (let idx = 1; idx <= 4; idx += 1) {
+      const next = await call("PATCH", "/auth/profile", token, { username: `profile_v${idx}` });
+      assert.equal(next.status, 200);
+      assert.equal(next.body.data.user.usernameChangesRemainingToday, 4 - idx);
+    }
+    const sixth = await call("PATCH", "/auth/profile", token, { username: "profile_v5" });
+    assert.equal(sixth.status, 429);
+
+    // 7. 跨北京时间自然日重置额度
+    await db.execute("UPDATE users SET username_change_day='2000-01-01' WHERE id=?", [user.id]);
+    const nextDayMe = await call("GET", "/auth/me", token);
+    assert.equal(nextDayMe.body.data.usernameChangesRemainingToday, 5);
+    assert.ok(!("usernameChangesRemainingToday" in (await verifyUserToken(token))!));
+
+    // 8. 管理员修改豁免 5 次限制，仍强制唯一性与格式校验
+    await db.execute("UPDATE users SET username_change_day=?, username_change_count=5 WHERE id=?", [nextDayMe.body.data.usernameChangesRemainingToday === 5 ? "2099-01-01" : "2099-01-01", user.id]);
+    const adminInvalid = await call("PUT", `/users/${user.id}`, adminToken, { username: "otherone" });
+    assert.equal(adminInvalid.status, 400);
+    const adminEdit = await call("PUT", `/users/${user.id}`, adminToken, { username: "Admin_Renamed", nickname: "新管理员昵称" });
+    assert.equal(adminEdit.status, 200);
+    assert.equal(adminEdit.body.data.username, "Admin_Renamed");
+    assert.equal(adminEdit.body.data.nickname, "新管理员昵称");
   } finally {
     await io.close();
     await db.close();

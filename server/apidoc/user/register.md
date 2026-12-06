@@ -17,7 +17,7 @@
 | :--- | :--- | :--- | :--- |
 | `email` | `string` | 与 `phone` 二选一 | 电子邮箱，全局唯一 |
 | `phone` | `string` | 与 `email` 二选一 | 11 位大陆手机号，全局唯一 |
-| `username` | `string` | 是 | 用户名，2-32 位中文、英文字母、数字、下划线 `_` 或短横线 `-`，全局唯一 |
+| `username` | `string` | 是 | 登录名，2-32 位中文、英文字母、数字、下划线 `_` 或短横线 `-`，禁止 `@` 与纯 11 位数字，全库不区分大小写唯一；注册时默认作为初始昵称 |
 | `password` | `string` | 是 | 账号密码，长度 6-128 位 |
 | `code` | `string` | 是 | 邮箱收到的 `register` 用途验证码 |
 
@@ -49,6 +49,7 @@
       "id": "u_abc123456",
       "email": "user@example.com",
       "username": "音乐爱好者",
+      "nickname": "音乐爱好者",
       "avatar": "default",
       "avatarKey": "default",
       "avatarUrl": "/static/account-avatars/default.jpg",
@@ -71,7 +72,8 @@
 | `user` | `object` | 用户公开信息对象 |
 | `user.id` | `string` | 用户唯一 ID |
 | `user.email` | `string` | 用户邮箱 |
-| `user.username` | `string` | 用户名 |
+| `user.username` | `string` | 登录名（不区分大小写唯一） |
+| `user.nickname` | `string` | 展示昵称（注册时默认等于 `username`，可独立修改） |
 | `user.avatarKey` | `string` | 头像 Key（默认 `default`） |
 | `user.avatarUrl` | `string` | 头像完整/相对访问 URL |
 | `user.vip` | `boolean` | 是否为有效 VIP 会员 |

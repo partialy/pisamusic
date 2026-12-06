@@ -63,6 +63,7 @@ export type AdminShareListResult = PaginatedListData<AdminShareListItem>;
 export type SharePublicSharer = {
   id: string;
   username: string;
+  nickname?: string;
   avatarUrl: string;
 };
 
@@ -202,6 +203,7 @@ function buildSharerSnapshot(user: PublicUser): SharePublicSharer {
   return {
     id: user.id,
     username: user.username,
+    nickname: user.nickname || user.username,
     avatarUrl: user.avatarUrl || user.avatar || "",
   };
 }
@@ -261,9 +263,9 @@ function buildAdminWhere(filter: AdminShareFilter): { sql: string; params: Array
   if (sharer) {
     const term = `%${sharer}%`;
     clauses.push(
-      "(s.sharer_user_id LIKE ? OR s.sharer_snapshot_json LIKE ? OR COALESCE(u.username, '') LIKE ? OR COALESCE(u.email, '') LIKE ?)",
+      "(s.sharer_user_id LIKE ? OR s.sharer_snapshot_json LIKE ? OR COALESCE(u.username, '') LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR COALESCE(u.email, '') LIKE ?)",
     );
-    params.push(term, term, term, term);
+    params.push(term, term, term, term, term);
   }
   return {
     sql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",

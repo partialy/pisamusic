@@ -19,7 +19,7 @@ import { getAppDb } from "./appDb";
 import { listTrackStats } from "./listeningStore";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
-import { isAccountBanned, type AccountRestriction } from "../services/userAccountPolicy";
+import { UsernameConflictError, isAccountBanned, type AccountRestriction } from "../services/userAccountPolicy";
 
 export type AdminUserStats = {
   favoriteSongs: number;
@@ -33,6 +33,7 @@ export type AdminUserListItem = AccountRestriction & {
   id: string;
   email: string;
   username: string;
+  nickname: string;
   avatar: string;
   avatarKey: string;
   avatarUrl: string;
@@ -102,6 +103,7 @@ export type AdminUserListResult = PaginatedListData<AdminUserListItem>;
 
 export type AdminUserUpdateInput = {
   username?: string;
+  nickname?: string;
   email?: string;
   avatarKey?: AccountAvatarKey;
   vipEnabled?: boolean;
@@ -112,6 +114,7 @@ export type AdminUserUpdateInput = {
 export type AdminVipResolvedUser = {
   id: string;
   username: string;
+  nickname: string;
   email: string;
   vipEnabled: boolean;
   vip: boolean;
@@ -123,6 +126,7 @@ type UserStatsRow = {
   id: string;
   email: string;
   username: string;
+  display_name: string | null;
   password_hash: string;
   avatar: string;
   avatar_key: string;
@@ -181,6 +185,7 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
     accountStatus: row.account_status ?? "active",
     banExpiresAt: row.ban_expires_at == null ? null : Number(row.ban_expires_at),
     username: row.username,
+    nickname: row.display_name?.trim() || row.username,
     passwordHash: row.password_hash,
     avatar: row.avatar,
     avatarKey: row.avatar_key || "default",
@@ -191,6 +196,8 @@ function rowToUserRecord(row: UserStatsRow): UserRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastLoginAt: row.last_login_at,
+    usernameChangeDay: null,
+    usernameChangeCount: 0,
   };
 }
 
@@ -202,6 +209,7 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
     id: user.id,
     email: user.email,
     username: user.username,
+    nickname: publicUser.nickname,
     avatar: publicUser.avatar,
     avatarKey: publicUser.avatarKey,
     avatarUrl: publicUser.avatarUrl,
@@ -229,7 +237,7 @@ function mapUserRow(row: UserStatsRow): AdminUserListItem {
 function userStatsSelect(whereSql: string): string {
   return `
     SELECT
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
+      u.id, u.email, u.username, u.display_name, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_song' THEN 1 ELSE 0 END), 0) AS favorite_songs,
       COALESCE(SUM(CASE WHEN s.item_type = 'favorite_playlist' THEN 1 ELSE 0 END), 0) AS favorite_playlists,
@@ -240,7 +248,7 @@ function userStatsSelect(whereSql: string): string {
     LEFT JOIN user_sync_items s ON s.user_id = u.id AND s.deleted = 0
     ${whereSql}
     GROUP BY
-      u.id, u.email, u.username, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
+      u.id, u.email, u.username, u.display_name, u.password_hash, u.avatar, u.avatar_key, u.account_status, u.ban_expires_at,
       u.vip_enabled, u.vip_expires_at, u.vip_level, u.sync_version, u.sync_log_floor, u.created_at, u.updated_at, u.last_login_at
   `;
 }
@@ -249,8 +257,8 @@ function buildUserWhere(keyword: string): { sql: string; params: string[] } {
   if (!keyword) return { sql: "", params: [] };
   const term = `%${keyword}%`;
   return {
-    sql: "WHERE u.id LIKE ? OR u.email LIKE ? OR u.username LIKE ?",
-    params: [term, term, term],
+    sql: "WHERE u.id LIKE ? OR u.email LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ?",
+    params: [term, term, term, term],
   };
 }
 
@@ -393,9 +401,9 @@ export async function updateAdminUser(id: string, input: AdminUserUpdateInput): 
   }
   if (input.username && input.username !== current.username) {
     const existing = (await readUserByUsername(input.username));
-    if (existing && existing.id !== id) throw new Error("该用户名已被使用");
+    if (existing && existing.id !== id) throw new UsernameConflictError("该登录名已被使用");
   }
-  const hasProfileUpdate = input.username !== undefined || input.email !== undefined || input.avatarKey !== undefined;
+  const hasProfileUpdate = input.username !== undefined || input.nickname !== undefined || input.email !== undefined || input.avatarKey !== undefined;
   const hasVipUpdate =
     input.vipEnabled !== undefined || input.vipExpiresAt !== undefined || input.vipLevel !== undefined;
   if (hasProfileUpdate) {
@@ -440,6 +448,7 @@ export async function resolveAdminUsersByIdentifiers(
       matchedMap.set(user.id, {
         id: user.id,
         username: user.username,
+        nickname: user.nickname,
         email: user.email.endsWith("@phone.invalid") ? "" : user.email,
         vipEnabled: user.vipEnabled,
         vip: user.vipEnabled && user.vipExpiresAt !== null && user.vipExpiresAt > now,

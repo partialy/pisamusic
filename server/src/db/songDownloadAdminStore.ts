@@ -241,8 +241,8 @@ export async function querySongDownloadRecords(params: {
 
   if (params.keyword) {
     const term = `%${params.keyword}%`;
-    where.push("(r.song_name LIKE ? OR r.singer LIKE ? OR r.album LIKE ? OR r.song_id LIKE ? OR u.username LIKE ? OR r.device_id LIKE ?)");
-    args.push(term, term, term, term, term, term);
+    where.push("(r.song_name LIKE ? OR r.singer LIKE ? OR r.album LIKE ? OR r.song_id LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR r.device_id LIKE ?)");
+    args.push(term, term, term, term, term, term, term);
   }
   if (params.source && params.source !== "all") {
     where.push("r.source = ?");
@@ -378,8 +378,8 @@ export async function queryQuotaStates(params: {
   }
   if (params.keyword) {
     const term = `%${params.keyword}%`;
-    where.push("(q.subject_key LIKE ? OR u.username LIKE ? OR u.email LIKE ? OR ad.device_name LIKE ? OR dd.device_name LIKE ?)");
-    args.push(term, term, term, term, term);
+    where.push("(q.subject_key LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR u.email LIKE ? OR ad.device_name LIKE ? OR dd.device_name LIKE ?)");
+    args.push(term, term, term, term, term, term);
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
@@ -400,6 +400,7 @@ export async function queryQuotaStates(params: {
   const rows = await db.query<
     QuotaStateRow & {
       username: string | null;
+      display_name: string | null;
       email: string | null;
       vip_enabled: number | null;
       vip_expires_at: number | null;
@@ -408,7 +409,7 @@ export async function queryQuotaStates(params: {
       desktop_device_name: string | null;
     }
   >(
-    `SELECT q.*, u.username, u.email, u.vip_enabled, u.vip_expires_at, u.vip_level,
+    `SELECT q.*, u.username, u.display_name, u.email, u.vip_enabled, u.vip_expires_at, u.vip_level,
       ad.device_name AS android_device_name,
       dd.device_name AS desktop_device_name
     FROM song_download_quota_states q
@@ -451,7 +452,7 @@ export async function queryQuotaStates(params: {
       );
       const displayName =
         row.subject_type === "user"
-          ? row.username || row.subject_key
+          ? row.display_name?.trim() || row.username || row.subject_key
           : row.android_device_name || row.desktop_device_name || row.subject_key;
       const secondaryLabel =
         row.subject_type === "user" ? row.email || row.subject_key : row.subject_key;
@@ -490,16 +491,17 @@ export async function getAdminQuotaStateDetail(
   if (subjectType === "user") {
     const u = await db.queryOne<{
       username: string;
+      display_name: string | null;
       email: string;
       vip_enabled: number;
       vip_expires_at: number | null;
       vip_level: number;
     }>(
-      "SELECT username, email, vip_enabled, vip_expires_at, vip_level FROM users WHERE id = ?",
+      "SELECT username, display_name, email, vip_enabled, vip_expires_at, vip_level FROM users WHERE id = ?",
       [subjectKey],
     );
     if (u) {
-      displayName = u.username || subjectKey;
+      displayName = u.display_name?.trim() || u.username || subjectKey;
       secondaryLabel = u.email || subjectKey;
       userContext = {
         vipActive:

@@ -3,7 +3,13 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { readUserById, type PublicUser, type UserRecord, toAccountProfile, toPublicUser } from "../db/userStore";
 import { fail } from "../types/response";
-import { AccountBannedError, accountBannedResponse, isAccountBanned, type AccountProfile } from "../services/userAccountPolicy";
+import {
+  AccountBannedError,
+  accountBannedResponse,
+  computeUsernameChangesRemaining,
+  isAccountBanned,
+  type AccountProfile,
+} from "../services/userAccountPolicy";
 
 export type UserJwtPayload = jwt.JwtPayload & {
   sub: string;
@@ -14,7 +20,7 @@ export type UserAuthedRequest = Request & {
   userAuth?: {
     userId: string;
     user: PublicUser;
-    profile: AccountProfile;
+    profile: AccountProfile & { usernameChangesRemainingToday: number };
   };
 };
 
@@ -62,7 +68,17 @@ export async function requireUserJwt(req: UserAuthedRequest, res: Response, next
     return;
   }
   const user = toPublicUser(session.user);
-  req.userAuth = { userId: user.id, user, profile: toAccountProfile(session.user) };
+  req.userAuth = {
+    userId: user.id,
+    user,
+    profile: {
+      ...toAccountProfile(session.user),
+      usernameChangesRemainingToday: computeUsernameChangesRemaining(
+        session.user.usernameChangeDay,
+        session.user.usernameChangeCount,
+      ),
+    },
+  };
   next();
 }
 

@@ -576,8 +576,8 @@ export async function listRedemptionLogs(query: {
   }
   if (query.keyword) {
     const term = `%${query.keyword}%`;
-    where.push("(l.code LIKE ? OR l.user_id LIKE ? OR u.username LIKE ? OR u.email LIKE ?)");
-    args.push(term.toUpperCase(), term, term, term);
+    where.push("(l.code LIKE ? OR l.user_id LIKE ? OR u.username LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR u.email LIKE ?)");
+    args.push(term.toUpperCase(), term, term, term, term);
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 

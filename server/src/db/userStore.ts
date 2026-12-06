@@ -2,13 +2,23 @@ import { randomUUID } from "node:crypto";
 import { type DbClient as DatabaseSync, type DbTransaction } from "./core/types";
 import { getAppDb } from "./appDb";
 import { buildUrl, isAccountAvatarObjectKey } from "../services/qiniuReleaseFiles";
-import type { AccountGender, AccountProfile, AccountRestriction } from "../services/userAccountPolicy";
+import {
+  USERNAME_DAILY_CHANGE_LIMIT,
+  UsernameChangeLimitError,
+  UsernameConflictError,
+  computeUsernameChangesRemaining,
+  type AccountGender,
+  type AccountProfile,
+  type AccountRestriction,
+} from "../services/userAccountPolicy";
+import { getBeijingPeriodKeys } from "../utils/beijingTime";
 
 export type UserRecord = AccountProfile & AccountRestriction & {
   id: string;
   email: string;
   phone: string | null;
   username: string;
+  nickname: string;
   passwordHash: string;
   avatar: string;
   avatarKey: string;
@@ -19,6 +29,8 @@ export type UserRecord = AccountProfile & AccountRestriction & {
   createdAt: number;
   updatedAt: number;
   lastLoginAt: number | null;
+  usernameChangeDay: string | null;
+  usernameChangeCount: number;
 };
 
 export type PublicUser = {
@@ -27,6 +39,7 @@ export type PublicUser = {
   email: string;
   phone?: string | null;
   username: string;
+  nickname: string;
   avatar: string;
   avatarKey: string;
   avatarUrl: string;
@@ -37,12 +50,15 @@ export type PublicUser = {
   lastLoginAt: number | null;
 };
 
-export type OwnAccountUser = PublicUser & AccountProfile;
+export type OwnAccountUser = PublicUser & AccountProfile & {
+  usernameChangesRemainingToday: number;
+};
 
 export type CreateUserInput = {
   email: string;
   phone?: string | null;
   username: string;
+  nickname?: string;
   passwordHash: string;
   avatar?: string;
   avatarKey?: string;
@@ -53,6 +69,7 @@ type UserRow = {
   email: string;
   phone: string | null;
   username: string;
+  display_name: string | null;
   password_hash: string;
   avatar: string;
   avatar_key: string;
@@ -68,6 +85,8 @@ type UserRow = {
   bio: string | null;
   account_status: AccountRestriction["accountStatus"];
   ban_expires_at: number | null;
+  username_change_day: string | null;
+  username_change_count: number;
 };
 
 export const ACCOUNT_AVATAR_KEYS = ["default"] as const;
@@ -76,10 +95,13 @@ export type AccountAvatarKey = typeof ACCOUNT_AVATAR_KEYS[number];
 
 export type UpdateUserProfileInput = Partial<AccountProfile> & {
   username?: string;
+  nickname?: string;
   email?: string;
   phone?: string | null;
   avatarKey?: string;
   avatarFileId?: string;
+  /** 是否强制执行登录名每日修改次数限制（用户自助修改传 true，管理员修改豁免）。 */
+  enforceUsernameDailyLimit?: boolean;
 };
 
 export function isAccountAvatarKey(value: string): value is AccountAvatarKey {
@@ -117,16 +139,36 @@ export async function createUser(input: CreateUserInput): Promise<UserRecord> {
   return await runInTransaction(db, async () => {
     const now = Date.now();
     const id = randomUUID().replace(/-/g, "");
-    await db.execute(
-      `INSERT INTO users (
-        id, email, phone, username, password_hash, avatar, avatar_key, vip_enabled, vip_expires_at, vip_level, sync_version, created_at, updated_at, last_login_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, 1, 0, ?, ?, ?)`,
-      [id, input.email, input.phone ?? null, input.username, input.passwordHash, input.avatar ?? avatarUrlForKey("default"), "default", now, now, now],
-    );
+    const initialNickname = (input.nickname ?? input.username).trim().slice(0, 32) || input.username;
+    try {
+      await db.execute(
+        `INSERT INTO users (
+          id, email, phone, username, display_name, password_hash, avatar, avatar_key, vip_enabled, vip_expires_at, vip_level, sync_version, created_at, updated_at, last_login_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 1, 0, ?, ?, ?)`,
+        [id, input.email, input.phone ?? null, input.username, initialNickname, input.passwordHash, input.avatar ?? avatarUrlForKey("default"), "default", now, now, now],
+      );
+    } catch (error) {
+      if (isUsernameUniqueViolation(error)) {
+        throw new UsernameConflictError();
+      }
+      throw error;
+    }
     const created = await readUserById(id);
     if (!created) throw new Error("用户创建失败");
     return created;
   });
+}
+
+function usernameLowerQuery(db: Pick<DatabaseSync, "dialect">, alias = ""): string {
+  const col = alias ? `${alias}.username` : "username";
+  const lowerCol = alias ? `${alias}.username_lower` : "username_lower";
+  return db.dialect === "mysql" ? `${lowerCol} = ?` : `LOWER(${col}) = ?`;
+}
+
+function isUsernameUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const msg = error.message;
+  return /ux_users_username|ux_users_username_lower|UNIQUE constraint failed: users\.username|Duplicate entry.*ux_users_username/i.test(msg);
 }
 
 export async function readUserById(id: string): Promise<UserRecord | null> {
@@ -145,7 +187,8 @@ export async function readUserByPhone(phone: string): Promise<UserRecord | null>
 }
 
 export async function readUserByUsername(username: string): Promise<UserRecord | null> {
-  const row = (await getAppDb().queryOne("SELECT * FROM users WHERE username = ?", [username])) as UserRow | undefined;
+  const db = getAppDb();
+  const row = (await db.queryOne(`SELECT * FROM users WHERE ${usernameLowerQuery(db)}`, [username.toLowerCase()])) as UserRow | undefined;
   return row ? mapUserRow(row) : null;
 }
 
@@ -174,7 +217,7 @@ export async function userExistsForRegister(
   const db = getAppDb();
   const emailRow = email ? ((await db.queryOne("SELECT id FROM users WHERE email = ?", [email])) as { id: string } | undefined) : undefined;
   const phoneRow = phone ? ((await db.queryOne("SELECT id FROM users WHERE phone = ?", [phone])) as { id: string } | undefined) : undefined;
-  const usernameRow = (await db.queryOne("SELECT id FROM users WHERE username = ?", [username])) as { id: string } | undefined;
+  const usernameRow = (await db.queryOne(`SELECT id FROM users WHERE ${usernameLowerQuery(db)}`, [username.toLowerCase()])) as { id: string } | undefined;
   return { emailExists: Boolean(emailRow), phoneExists: Boolean(phoneRow), usernameExists: Boolean(usernameRow) };
 }
 
@@ -186,11 +229,33 @@ export async function updateUserProfile(id: string, input: UpdateUserProfileInpu
     );
     const current = row ? mapUserRow(row) : null;
     if (!current) throw new Error("用户不存在");
+    const now = Date.now();
     const nextEmail = input.email ?? current.email;
     const nextPhone = input.phone === undefined ? current.phone : input.phone;
-    const nextUsername = input.username ?? current.username;
+    const nextNickname = input.nickname !== undefined ? input.nickname.trim() : current.nickname;
+
+    let nextUsername = current.username;
+    let nextChangeDay = current.usernameChangeDay;
+    let nextChangeCount = current.usernameChangeCount;
+    if (input.username !== undefined && input.username !== current.username) {
+      const existing = await tx.queryOne<{ id: string }>(
+        `SELECT id FROM users WHERE ${usernameLowerQuery(tx)} AND id <> ?`,
+        [input.username.toLowerCase(), id],
+      );
+      if (existing) throw new UsernameConflictError();
+      if (input.enforceUsernameDailyLimit) {
+        const dayKey = getBeijingPeriodKeys(now).dayKey;
+        const usedToday = current.usernameChangeDay === dayKey ? current.usernameChangeCount : 0;
+        if (usedToday >= USERNAME_DAILY_CHANGE_LIMIT) {
+          throw new UsernameChangeLimitError();
+        }
+        nextChangeDay = dayKey;
+        nextChangeCount = usedToday + 1;
+      }
+      nextUsername = input.username;
+    }
+
     const nextAvatarKey = normalizeAccountAvatarKey(id, input.avatarKey ?? current.avatarKey);
-    const now = Date.now();
     let nextAvatarUrl: string;
     if (input.avatarFileId) nextAvatarUrl = "/uploads/account-avatars/managed/" + input.avatarFileId;
     else if (nextAvatarKey === current.avatarKey && current.avatar.startsWith("/uploads/account-avatars/managed/")) nextAvatarUrl = current.avatar;
@@ -201,15 +266,21 @@ export async function updateUserProfile(id: string, input: UpdateUserProfileInpu
       if (!row) throw new Error("头像文件无法使用");
       await tx.execute("UPDATE file_records SET status='uploaded' WHERE id=? AND status='pending'", [row.id]);
     }
-    await tx.execute(
-      `UPDATE users
-       SET email = ?, phone = ?, username = ?, avatar_key = ?, avatar = ?, gender = ?, birthday = ?, bio = ?, updated_at = ?
-       WHERE id = ?`,
-      [nextEmail, nextPhone, nextUsername, nextAvatarKey, nextAvatarUrl,
-        input.gender === undefined ? current.gender : input.gender,
-        input.birthday === undefined ? current.birthday : input.birthday,
-        input.bio === undefined ? current.bio : input.bio, now, id],
-    );
+    try {
+      await tx.execute(
+        `UPDATE users
+         SET email = ?, phone = ?, username = ?, display_name = ?, avatar_key = ?, avatar = ?, gender = ?, birthday = ?, bio = ?, username_change_day = ?, username_change_count = ?, updated_at = ?
+         WHERE id = ?`,
+        [nextEmail, nextPhone, nextUsername, nextNickname, nextAvatarKey, nextAvatarUrl,
+          input.gender === undefined ? current.gender : input.gender,
+          input.birthday === undefined ? current.birthday : input.birthday,
+          input.bio === undefined ? current.bio : input.bio,
+          nextChangeDay, nextChangeCount, now, id],
+      );
+    } catch (error) {
+      if (isUsernameUniqueViolation(error)) throw new UsernameConflictError();
+      throw error;
+    }
     const updated = await tx.queryOne<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
     if (!updated) throw new Error("用户资料更新失败");
     return mapUserRow(updated);
@@ -322,15 +393,17 @@ export async function applyVipGrantInTx(
   return { vipEnabled: true, vipExpiresAt: nextExpiresAt, vipLevel: nextLevel };
 }
 
-export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof AccountRestriction>): PublicUser {
+export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof AccountRestriction | "usernameChangeDay" | "usernameChangeCount">): PublicUser {
   const avatarKey = normalizeAccountAvatarKey(user.id, user.avatarKey);
   const avatarUrl = avatarKey !== "default" && /^\/uploads\/account-avatars\/managed\/[a-f0-9-]{36}$/.test(user.avatar)
     ? user.avatar : accountAvatarUrl(user.id, avatarKey, user.updatedAt);
+  const nickname = user.nickname?.trim() || user.username;
   return {
     id: user.id,
     email: user.email.endsWith("@phone.invalid") ? "" : user.email,
     phone: user.phone,
     username: user.username,
+    nickname,
     avatar: avatarUrl,
     avatarKey,
     avatarUrl,
@@ -343,7 +416,11 @@ export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof
 }
 
 export function toOwnAccountUser(user: UserRecord): OwnAccountUser {
-  return { ...toPublicUser(user), ...toAccountProfile(user) };
+  return {
+    ...toPublicUser(user),
+    ...toAccountProfile(user),
+    usernameChangesRemainingToday: computeUsernameChangesRemaining(user.usernameChangeDay, user.usernameChangeCount),
+  };
 }
 
 export function toAccountProfile(user: AccountProfile): AccountProfile {
@@ -351,6 +428,7 @@ export function toAccountProfile(user: AccountProfile): AccountProfile {
 }
 
 function mapUserRow(row: UserRow): UserRecord {
+  const nickname = row.display_name?.trim() || row.username;
   return {
     id: row.id,
     gender: row.gender ?? null,
@@ -361,6 +439,7 @@ function mapUserRow(row: UserRow): UserRecord {
     email: row.email,
     phone: row.phone,
     username: row.username,
+    nickname,
     passwordHash: row.password_hash,
     avatar: row.avatar,
     avatarKey: row.avatar_key || "default",
@@ -371,5 +450,7 @@ function mapUserRow(row: UserRow): UserRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastLoginAt: row.last_login_at,
+    usernameChangeDay: row.username_change_day ?? null,
+    usernameChangeCount: Math.max(0, Number(row.username_change_count) || 0),
   };
 }
