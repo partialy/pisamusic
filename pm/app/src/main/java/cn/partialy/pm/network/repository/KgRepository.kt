@@ -597,6 +597,7 @@ class KgRepository @Inject constructor(
             val data = cookieFirst(
                 operationName = "kg top/song",
                 cookieCall = { cookieRepository.getNewSongs() },
+                isValid = { it.isNotEmpty() },
                 anonymousCall = { api.getNewSongs().data },
             )
             if (data.isNotEmpty()) {
@@ -604,7 +605,6 @@ class KgRepository @Inject constructor(
             }
             Result.success(data)
 
-                isValid = { it.isNotEmpty() },
         } catch (e: Exception) {
             Result.failure(e)
         }

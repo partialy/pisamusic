@@ -416,18 +416,18 @@ class KugouCookieRepository @Inject constructor(
         return gson.fromJson(body, KgUserPlaylistResponse::class.java)
             ?: error("empty json")
     }
+
+    private suspend fun <T> requestBase(
+        path: String,
+        params: Map<String, String?>,
+        dataClass: Class<T>,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = requestBaseType(path, params, dataClass, extraHeaders)
 
     private suspend fun <T> requestBaseType(
         path: String,
         params: Map<String, String?>,
         dataType: Type,
-        extraHeaders: Map<String, String> = emptyMap(),
-
-    private suspend fun <T> requestBase(
-        path: String,
-        params: Map<String, String?>,
-        dataClass: Class<T>,
         extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
