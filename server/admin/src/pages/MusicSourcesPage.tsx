@@ -491,6 +491,7 @@ export default function MusicSourcesPage() {
             <MusicQualityCatalogTable
               defaults={baseline.qualityDefaults}
               overrides={draft.qualityOverrides}
+              qqPresets={baseline.qqQualityPresets}
               onChange={(qualityOverrides) =>
                 setDraft(
                   (current) =>

@@ -51,6 +51,17 @@ export type MusicQualitySlot = {
 };
 export type MusicQualityDefaults = Partial<Record<MusicQualityRowId, MusicQualitySlot[]>>;
 
+export type QqQualityPreset = {
+  fileType: number;
+  value: string;
+  label: string;
+  prefix: string;
+  ext: string;
+  sizeField: string;
+  rank: number;
+  spatial: boolean;
+};
+
 export type MusicSourcesConfig = {
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
@@ -71,4 +82,5 @@ export type MusicSourcesResponse = {
   revision: string;
   supported: Record<MusicSourceId, MusicCapability[]>;
   qualityDefaults?: MusicQualityDefaults;
+  qqQualityPresets?: QqQualityPreset[];
 };
