@@ -65,6 +65,11 @@ export type EmailConfig = {
 
 import type { PublicUserPermissions } from "../userPermissionStore";
 import { getPlaybackQualityPolicy, type PlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
+import {
+  createDefaultPlaybackSourceFallbackPolicy,
+  getPlaybackSourceFallbackPolicy,
+  type PlaybackSourceFallbackPolicy,
+} from "../../config/playbackSourcePolicy";
 
 export type BootstrapConfig = {
   version: string;
@@ -75,6 +80,7 @@ export type BootstrapConfig = {
   batchDownload?: BatchDownloadPolicyConfig;
   userPermissions?: PublicUserPermissions;
   playbackQuality?: PlaybackQualityPolicy;
+  playbackSourceFallback?: PlaybackSourceFallbackPolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -195,6 +201,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       cloudMusicUserResubmit: "https://pm.hs.partialy.cn/api/cloud-music/submit/resubmit",
     },
     musicService: { enabledSources: [] },
+    playbackSourceFallback: createDefaultPlaybackSourceFallbackPolicy(),
     batchDownload: {
       standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
       vipLevelMax: { "1": DEFAULT_VIP_BATCH_LIMIT },
@@ -778,6 +785,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
       playbackQuality: getPlaybackQualityPolicy(),
+      playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",

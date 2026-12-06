@@ -34,6 +34,22 @@
         "1": 100
       }
     },
+    "playbackSourceFallback": {
+      "schemaVersion": 1,
+      "revision": 1,
+      "rules": {
+        "kg": {
+          "enabled": false,
+          "mode": "prefer",
+          "sources": ["kw", "wy", "qq"],
+          "minMatchScore": 0.85,
+          "maxDurationDiffSec": 5,
+          "searchLimit": 10,
+          "matchCacheTtlSec": 604800,
+          "negativeCacheTtlSec": 600
+        }
+      }
+    },
     "gatewaySign": {
       "secret": "gateway_sign_secret_key",
       "as": "pmsign"
@@ -67,6 +83,8 @@
 | `playbackQuality.nonVipQualityCount` | `number` | 非会员可用播放音质数量（`1~5`，默认 `1`；`5` 表示不锁定全部音质） |
 | `playbackQuality.lowestQualityRouteEnabled` | `boolean` | 是否开启全局最低档播放路由（默认 `false`；开启后除 `cloud` 与 `spotify` 外的非 VIP 播放取链统一路由至最低档位，下载与 VIP 不受影响） |
 | `playbackQuality.wyRealIp` | `string` | 网易云统一 `realIP`（默认 `"116.25.146.177"`，留空表示不携带） |
+| `playbackSourceFallback` | `object`（可选） | 在线播放自动换源策略（含 `schemaVersion`、服务端 `revision` 与 `rules.kg`；默认关闭 `enabled: false`） |
+| `playbackSourceFallback.rules.kg` | `object` | 酷狗自动换源规则：`enabled`、`mode`（`prefer` / `failure`）、`sources`（`kw`/`wy`/`qq` 有序数组）、`minMatchScore`（`0.70~1.00`）、`maxDurationDiffSec`（`0~15`）、`searchLimit`（`1~20`）、`matchCacheTtlSec`（`60~604800`）、`negativeCacheTtlSec`（`0~3600`） |
 
 `musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。每个音源可选 `trialLabel`，未填写时 PM 使用“试运行”。PM 仅在 `trial=true` 时把文案附在音源标签后。
 

@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { configManager } from "../config/configManager";
 import { getPlaybackQualityPolicy, validNonVipQualityCount, validWyRealIp } from "../config/playbackQualityPolicy";
+import {
+  getPlaybackSourceFallbackPolicy,
+  PlaybackSourcePolicyValidationError,
+  savePlaybackSourceFallbackPolicy,
+} from "../config/playbackSourcePolicy";
 import { getGuestPlaybackPolicy } from "../services/songPlaybackService";
 import { fail, ok } from "../types/response";
 export const adminSongPlaybackRouter = Router();
@@ -38,4 +43,19 @@ adminSongPlaybackRouter.put("/policy", async (req, res) => {
     { key: "songPlayback.guestLimitMessage", value: guestLimitMessage.trim() },
   ]);
   return res.json(ok(getGuestPlaybackPolicy(), "播放策略已保存"));
+});
+adminSongPlaybackRouter.get("/source-fallback-policy", (_req, res) =>
+  res.json(ok(getPlaybackSourceFallbackPolicy())),
+);
+adminSongPlaybackRouter.put("/source-fallback-policy", async (req, res) => {
+  try {
+    const saved = await savePlaybackSourceFallbackPolicy(req.body);
+    return res.json(ok(saved, "自动换源策略已保存"));
+  } catch (error) {
+    if (error instanceof PlaybackSourcePolicyValidationError) {
+      return res.status(400).json(fail(error.message, 400));
+    }
+    const message = error instanceof Error ? error.message : "保存自动换源策略失败";
+    return res.status(500).json(fail(message, 500));
+  }
 });
