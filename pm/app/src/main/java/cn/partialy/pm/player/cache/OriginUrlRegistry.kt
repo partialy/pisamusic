@@ -19,6 +19,7 @@ data class OriginUrlDescriptor(
     val song: SongInfo,
     val qualityKey: String,
     val qualityChoice: DownloadQualityChoice? = playbackQualityChoiceFromKey(qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)),
+    val allowSameSourceFallback: Boolean = true,
 )
 
 /**
@@ -43,7 +44,8 @@ class OriginUrlRegistry private constructor(
             playUrlGetter.getUrl(
                 descriptor.song,
                 descriptor.qualityChoice,
-                allowFallback = descriptor.qualityChoice !is DownloadQualityChoice.MusicService,
+                allowFallback = descriptor.allowSameSourceFallback &&
+                    descriptor.qualityChoice !is DownloadQualityChoice.MusicService,
             ).url
         },
         routeIdentity = { descriptor -> playUrlGetter.originRouteIdentity(descriptor.song) },

@@ -56,8 +56,19 @@
                 android:layout_marginStart="3dp"
                 android:visibility="gone"
                 app:layout_constraintBottom_toBottomOf="@id/artistTextView"
-                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/songSourceSwitchTagTextView"
                 app:layout_constraintStart_toEndOf="@id/artistTextView"
+                app:layout_constraintTop_toTopOf="@id/artistTextView" />
+
+            <TextView
+                android:id="@+id/songSourceSwitchTagTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="@id/artistTextView"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@id/songSourceTagTextView"
                 app:layout_constraintTop_toTopOf="@id/artistTextView" />
         </androidx.constraintlayout.widget.ConstraintLayout>
     </LinearLayout>

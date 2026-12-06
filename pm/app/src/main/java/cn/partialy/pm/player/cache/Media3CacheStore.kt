@@ -106,7 +106,8 @@ class Media3CacheStore @Inject constructor(
             .setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
                 override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                     if (cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(loadErrorInfo.exception) != null ||
-                        cn.partialy.pm.network.api.PlaybackQualityChangedException.find(loadErrorInfo.exception) != null) return androidx.media3.common.C.TIME_UNSET
+                        cn.partialy.pm.network.api.PlaybackQualityChangedException.find(loadErrorInfo.exception) != null ||
+                        cn.partialy.pm.player.source.NoAvailableSourceException.find(loadErrorInfo.exception) != null) return androidx.media3.common.C.TIME_UNSET
                     return super.getRetryDelayMsFor(loadErrorInfo)
                 }
             })

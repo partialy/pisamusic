@@ -1364,6 +1364,8 @@
     <string name="source_tag_wy">Y</string>
     <string name="source_tag_cloud">C</string>
     <string name="source_tag_local">L</string>
+    <string name="source_tag_switched">换</string>
+    <string name="playback_no_available_source">该歌曲无可用源</string>
     <string name="announcement_system_title">系统公告</string>
     <string name="update_downloading">下载中...</string>
     <string name="update_downloading_progress">下载中 %1$d%%</string>

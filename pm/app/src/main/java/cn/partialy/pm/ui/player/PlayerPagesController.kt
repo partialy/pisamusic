@@ -54,9 +54,22 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
             if (song == null) SongSourceTagBinder.hide(tag)
             else SongSourceTagBinder.bind(tag, song.type, SongSourceTagBinder.Surface.ON_DARK)
         }
+        if (song == null || changed) {
+            bindSourceSwitch(false)
+        }
         coverRequest.bind(song, crossfade = changed)
         if (switchingSong) cover.coverStage.animateSongChange()
         else if (key == null) cover.coverStage.resetTransition()
+    }
+
+    fun bindSourceSwitch(switched: Boolean) {
+        for (switchTag in listOf(cover.songSourceSwitchTagTextView, lyrics.songSourceSwitchTagTextView)) {
+            if (switched) {
+                SongSourceTagBinder.bindSwitchTag(switchTag, SongSourceTagBinder.Surface.ON_DARK)
+            } else {
+                SongSourceTagBinder.hide(switchTag)
+            }
+        }
     }
 
     fun setTogetherActive(active: Boolean) {

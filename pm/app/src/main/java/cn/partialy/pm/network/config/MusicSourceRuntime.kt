@@ -3,6 +3,7 @@ package cn.partialy.pm.network.config
 import cn.partialy.pm.model.BootstrapMusicQuality
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.player.source.PlaybackSourcePolicySnapshot
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class MusicCapability(val key: String) {
@@ -158,6 +159,9 @@ object MusicSourceRuntime {
 
     fun wyRealIp(): String = stateProvider?.invoke()?.wyRealIp
         ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP
+
+    fun playbackSourceFallback(): PlaybackSourcePolicySnapshot =
+        stateProvider?.invoke()?.playbackSourceFallback ?: PlaybackSourcePolicySnapshot.DISABLED
 
     internal fun qualityTiers(type: SongType): List<BootstrapMusicQuality>? =
         stateProvider?.invoke()?.musicSources?.qualities?.get(type.toCanonicalSource())

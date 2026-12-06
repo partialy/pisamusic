@@ -72,6 +72,11 @@ class ListenTogetherManager @Inject constructor(
 
     init {
         musicController.setPlaylistReplacementListener(::onPlaylistReplaced)
+        scope.launch {
+            _state.collect { state ->
+                musicController.setListenTogetherActive(state.room != null)
+            }
+        }
         observeLocalPlayer()
     }
 

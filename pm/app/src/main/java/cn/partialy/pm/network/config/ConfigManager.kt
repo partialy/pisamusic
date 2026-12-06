@@ -56,6 +56,7 @@ import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import cn.partialy.pm.model.BootstrapMusicSources
+import cn.partialy.pm.player.source.PlaybackSourcePolicySnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -135,6 +136,7 @@ class ConfigManager @Inject constructor(
         val nonVipQualityCount: Int = 1,
         val lowestQualityRouteEnabled: Boolean = false,
         val wyRealIp: String = cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
+        val playbackSourceFallback: PlaybackSourcePolicySnapshot = PlaybackSourcePolicySnapshot.DISABLED,
     )
 
     internal data class RuntimeUrlTarget(
@@ -585,6 +587,7 @@ class ConfigManager @Inject constructor(
             nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: 1,
             lowestQualityRouteEnabled = playbackQuality?.lowestQualityRouteEnabled ?: false,
             wyRealIp = playbackQuality?.wyRealIp?.trim() ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
+            playbackSourceFallback = PlaybackSourcePolicySnapshot.fromDto(playbackSourceFallback),
         )
     }
 

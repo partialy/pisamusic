@@ -81,6 +81,42 @@ object SongSourceTagBinder {
         }
     }
 
+    fun bindSwitchTag(
+        tagView: TextView,
+        surface: Surface = Surface.ON_DARK,
+    ) {
+        val ctx = tagView.context
+        val primary = com.google.android.material.color.MaterialColors.getColor(
+            tagView,
+            com.google.android.material.R.attr.colorPrimary,
+            ContextCompat.getColor(ctx, R.color.song_tag_kg_text_dark),
+        )
+        val textColor = if (surface == Surface.ON_DARK) {
+            ColorUtils.blendARGB(primary, android.graphics.Color.WHITE, 0.35f)
+        } else {
+            primary
+        }
+        val borderColor = ColorUtils.setAlphaComponent(textColor, 190)
+        val fillColor = ColorUtils.setAlphaComponent(textColor, 46)
+
+        tagView.visibility = View.VISIBLE
+        tagView.text = ctx.getString(R.string.source_tag_switched)
+        tagView.setTextColor(textColor)
+        tagView.includeFontPadding = false
+        val sizePx = dp(ctx, SINGLE_LETTER_TAG_SIZE_DP).toInt()
+        tagView.setPadding(0, 0, 0, 0)
+        tagView.gravity = Gravity.CENTER
+        tagView.minimumHeight = 0
+        tagView.updateSize(sizePx, sizePx)
+        tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        tagView.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(ctx, 1.5f)
+            setStroke(dp(ctx, 0.5f).toInt().coerceAtLeast(1), borderColor)
+            setColor(fillColor)
+        }
+    }
+
     fun hide(tagView: TextView) {
         tagView.visibility = View.GONE
     }

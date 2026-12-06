@@ -270,6 +270,18 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
+            combine(musicController.currentSong, musicController.activePlaybackSource) { song, active ->
+                val expectedMediaId = song?.let { "${it.type}_${it.id}" }
+                expectedMediaId != null &&
+                    active != null &&
+                    active.mediaId == expectedMediaId &&
+                    active.isSwitched
+            }.collect { switched ->
+                pages.bindSourceSwitch(switched)
+            }
+        }
+
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastPlaying: Boolean? = null
                 musicController.playbackClockSnapshot.collect { snapshot ->

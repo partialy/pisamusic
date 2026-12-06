@@ -34,8 +34,90 @@ class Media3PlaybackMediaCache @Inject constructor(
                 .setUri(identity.logicalUri.toString())
                 .setMediaId(mediaIdOf(song))
                 .setCustomCacheKey(identity.cacheKey)
-                .setTag(PlaybackMediaItemTag(identity.qualityKey))
+                .setTag(
+                    PlaybackMediaItemTag(
+                        qualityKey = identity.qualityKey,
+                        actualSource = song.type,
+                        actualSongId = song.id,
+                        isSwitched = false,
+                        actualSong = song,
+                    ),
+                )
                 .build()
+        }
+
+    override fun mediaItemForActualSource(
+        displaySong: SongInfo,
+        actualSong: SongInfo,
+        actualQualityKey: String,
+        preResolvedUrl: String?,
+        allowSameSourceFallback: Boolean,
+        policyRevision: Int,
+        fromCache: Boolean,
+    ): MediaItem = operationGate.runOpen {
+        require(actualSong.type != SongType.LOCAL) { "local song must not enter playback media cache" }
+        val identity = CacheIdentity.create(actualSong.sourceName(), actualSong.id, actualQualityKey)
+        registry.register(
+            identity.cacheKey,
+            OriginUrlDescriptor(
+                song = actualSong,
+                qualityKey = identity.qualityKey,
+                allowSameSourceFallback = allowSameSourceFallback,
+            ),
+        )
+        catalog.register(actualSong, identity)
+        if (!preResolvedUrl.isNullOrBlank() &&
+            (preResolvedUrl.startsWith("http://") || preResolvedUrl.startsWith("https://"))
+        ) {
+            registry.bindResolved(identity.cacheKey, preResolvedUrl)
+        }
+        val isSwitched = actualSong.type != displaySong.type || actualSong.id != displaySong.id
+        mediaItemBuilder(displaySong)
+            .setUri(identity.logicalUri.toString())
+            .setMediaId(mediaIdOf(displaySong))
+            .setCustomCacheKey(identity.cacheKey)
+            .setTag(
+                PlaybackMediaItemTag(
+                    qualityKey = identity.qualityKey,
+                    actualSource = actualSong.type,
+                    actualSongId = actualSong.id,
+                    isSwitched = isSwitched,
+                    policyRevision = policyRevision,
+                    fromCache = fromCache,
+                    actualSong = actualSong,
+                ),
+            )
+            .build()
+    }
+
+    override fun isPhysicalCacheReady(actualSong: SongInfo, actualQualityKey: String): Boolean =
+        operationGate.runOpen {
+            if (actualSong.type == SongType.LOCAL) return@runOpen false
+            val identity = runCatching {
+                CacheIdentity.create(actualSong.sourceName(), actualSong.id, actualQualityKey)
+            }.getOrNull() ?: return@runOpen false
+            val snap = cacheStore.snapshot(identity.cacheKey)
+            PlaybackCacheCatalogRules.isReady(
+                status = snap.status.name,
+                totalBytes = snap.totalBytes,
+                cachedBytes = snap.cachedBytes,
+            )
+        }
+
+    override fun switchedMediaInfoOf(mediaItem: MediaItem): PlaybackSwitchedMediaInfo? =
+        operationGate.runOpen {
+            val tag = mediaItem.localConfiguration?.tag as? PlaybackMediaItemTag ?: return@runOpen null
+            val source = tag.actualSource ?: return@runOpen null
+            val songId = tag.actualSongId ?: return@runOpen null
+            PlaybackSwitchedMediaInfo(
+                actualSource = source,
+                actualSongId = songId,
+                qualityKey = tag.qualityKey,
+                isSwitched = tag.isSwitched,
+                policyRevision = tag.policyRevision,
+                fromCache = tag.fromCache,
+                actualSong = tag.actualSong,
+            )
         }
 
     override suspend fun prepareOrigin(song: SongInfo, qualityKey: String) {
@@ -182,8 +264,16 @@ class Media3PlaybackMediaCache @Inject constructor(
     }
 }
 
-/** 只跟随进程内 MediaItem 传递实际音质身份，不包含源站 URL。 */
-private data class PlaybackMediaItemTag(val qualityKey: String)
+/** 只跟随进程内 MediaItem 传递实际音质与实际音源身份，不包含源站 URL。 */
+private data class PlaybackMediaItemTag(
+    val qualityKey: String,
+    val actualSource: SongType? = null,
+    val actualSongId: String? = null,
+    val isSwitched: Boolean = false,
+    val policyRevision: Int = 0,
+    val fromCache: Boolean = false,
+    val actualSong: SongInfo? = null,
+)
 
 internal data class PlaybackCacheReadyScanResult(
     val songs: List<SongInfo>,

@@ -157,6 +157,10 @@ open class BaseActivity : AppCompatActivity() {
                     when (event) {
                         is PlaybackUiEvent.NetworkPoorPaused -> showNetworkPoorPausedDialog()
                         is PlaybackUiEvent.AutoSwitched -> showAutoSwitchedDialog(event)
+                        is PlaybackUiEvent.NoAvailableSource -> cn.partialy.pm.ui.message.PmMessage.error(
+                            this@BaseActivity,
+                            event.message,
+                        )
                     }
                 }
             }
