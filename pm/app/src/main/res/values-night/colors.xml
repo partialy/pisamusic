@@ -367,7 +367,6 @@
     <color name="mine_card_amber_stroke">#38FBBF24</color>
     <color name="mine_card_amber_icon_start">#FCD34D</color>
     <color name="mine_card_amber_icon_end">#D97706</color>
-    <color name="mine_card_amber_watermark">#24FBBF24</color>
     <!-- Sky 晴空蓝 · 我的音乐 -->
     <color name="mine_card_sky_start">#380EA5E9</color>
     <color name="mine_card_sky_center">#240284C7</color>
@@ -375,7 +374,6 @@
     <color name="mine_card_sky_stroke">#3838BDF8</color>
     <color name="mine_card_sky_icon_start">#38BDF8</color>
     <color name="mine_card_sky_icon_end">#0284C7</color>
-    <color name="mine_card_sky_watermark">#2438BDF8</color>
     <!-- Emerald 翡翠绿 · 下载管理 -->
     <color name="mine_card_emerald_start">#3310B981</color>
     <color name="mine_card_emerald_center">#21059669</color>
@@ -383,7 +381,6 @@
     <color name="mine_card_emerald_stroke">#3834D399</color>
     <color name="mine_card_emerald_icon_start">#34D399</color>
     <color name="mine_card_emerald_icon_end">#059669</color>
-    <color name="mine_card_emerald_watermark">#2434D399</color>
 
     <!-- 焕新首页 Violet 丁香紫 · 雷达歌单（UI_DESIGN_SPEC §2.3） -->
     <color name=home_card_violet_start>#388B5CF6</color>
@@ -392,7 +389,6 @@
     <color name=home_card_violet_stroke>#3DA78BFA</color>
     <color name=home_card_violet_icon_start>#A78BFA</color>
     <color name=home_card_violet_icon_end>#7C3AED</color>
-    <color name=home_card_violet_watermark>#24A78BFA</color>
 
     <!-- 焕新首页 · 每日推荐无边框磨砂日期方块底色 -->
     <color name=home_daily_date_glass_tint>#1FFFFFFF</color>

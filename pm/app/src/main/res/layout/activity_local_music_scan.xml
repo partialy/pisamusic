@@ -235,17 +235,6 @@
                                 android:clipToPadding="true"
                                 android:focusable="true">
 
-                                <ImageView
-                                    android:layout_width="42dp"
-                                    android:layout_height="42dp"
-                                    android:layout_gravity="end|bottom"
-                                    android:contentDescription="@null"
-                                    android:importantForAccessibility="no"
-                                    android:src="@drawable/ic_local_music_folder"
-                                    android:translationX="6dp"
-                                    android:translationY="8dp"
-                                    app:tint="@color/local_scan_card_sky_watermark" />
-
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="match_parent"
@@ -313,17 +302,6 @@
                                 android:clickable="true"
                                 android:clipToPadding="true"
                                 android:focusable="true">
-
-                                <ImageView
-                                    android:layout_width="42dp"
-                                    android:layout_height="42dp"
-                                    android:layout_gravity="end|bottom"
-                                    android:contentDescription="@null"
-                                    android:importantForAccessibility="no"
-                                    android:src="@drawable/ic_local_scan_filter_24"
-                                    android:translationX="6dp"
-                                    android:translationY="8dp"
-                                    app:tint="@color/local_scan_card_violet_watermark" />
 
                                 <LinearLayout
                                     android:layout_width="match_parent"

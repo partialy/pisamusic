@@ -7,7 +7,6 @@
     <color name="local_scan_card_sky_stroke">#290EA5E9</color>
     <color name="local_scan_card_sky_icon_start">#38BDF8</color>
     <color name="local_scan_card_sky_icon_end">#0284C7</color>
-    <color name="local_scan_card_sky_watermark">#1A0EA5E9</color>
 
     <color name="local_scan_card_violet_start">#F7F4FF</color>
     <color name="local_scan_card_violet_center">#EDE6FF</color>
@@ -15,7 +14,6 @@
     <color name="local_scan_card_violet_stroke">#298B5CF6</color>
     <color name="local_scan_card_violet_icon_start">#A78BFA</color>
     <color name="local_scan_card_violet_icon_end">#7C3AED</color>
-    <color name="local_scan_card_violet_watermark">#1A8B5CF6</color>
 
     <color name="local_scan_surface_elevated">#FFFFFF</color>
     <color name="local_scan_filter_dot_on">#10B981</color>
