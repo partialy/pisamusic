@@ -1,14 +1,9 @@
 package cn.partialy.pm.ui.dialog
 
 import android.content.Context
-import android.widget.FrameLayout
-import cn.partialy.pm.R
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.databinding.LayoutBottomRadiusOptionsSheetBinding
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import cn.partialy.pm.ui.message.PmMessage
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 data class SettingsOption(
@@ -27,46 +22,35 @@ suspend fun showSettingsOptionPicker(
 ): SettingsOption? {
     if (options.isEmpty()) return null
     return suspendCancellableCoroutine { cont ->
-        val dialog = BottomSheetDialog(
-            context,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
+        val dialog = PmBottomSheet.createDialog(context)
         val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
         binding.bottomRadiusOptionsSheetTitle.text = title
-        val selection = OptionPickerRows.bindOptions(
+        var confirmed = false
+        OptionPickerRows.bindOptions(
             context = context,
             container = binding.bottomRadiusOptionsSheetContainer,
             options = options,
             selectedIndex = selectedIndex,
+            allowNoSelection = selectedIndex !in options.indices,
+            onOptionClick = { index, alreadySelected ->
+                if (alreadySelected) {
+                    dialog.dismiss()
+                    return@bindOptions
+                }
+                val selected = options.getOrNull(index)?.takeIf { it.enabled } ?: return@bindOptions
+                confirmed = true
+                if (cont.isActive) cont.resume(selected)
+                dialog.dismiss()
+            },
         )
 
-        binding.bottomRadiusOptionsSheetCancel.setOnClickListener {
-            dialog.dismiss()
-        }
-        binding.bottomRadiusOptionsSheetConfirm.setOnClickListener {
-            val selected = options.getOrNull(selection.selectedIndex)
-                ?.takeIf { it.enabled }
-                ?: return@setOnClickListener
-            if (cont.isActive) cont.resume(selected)
-            dialog.dismiss()
-        }
-
         dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener {
-            val bottomSheet = dialog.findViewById<FrameLayout>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            val maxH = (context.resources.displayMetrics.heightPixels * 0.6f).roundToInt()
-            bottomSheet.layoutParams = bottomSheet.layoutParams.apply { height = maxH }
-            BottomSheetBehavior.from(bottomSheet).apply {
-                skipCollapsed = true
-                this.maxHeight = maxH
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
         }
-        dialog.setCancelable(true)
         dialog.setOnDismissListener {
-            if (cont.isActive) cont.resume(null)
+            if (cont.isActive && !confirmed) cont.resume(null)
         }
         cont.invokeOnCancellation { dialog.dismiss() }
         dialog.show()

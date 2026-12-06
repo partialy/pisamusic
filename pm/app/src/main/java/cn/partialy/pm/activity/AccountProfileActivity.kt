@@ -41,6 +41,7 @@ import cn.partialy.pm.network.storage.storageUploadRequest
 import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
+import cn.partialy.pm.ui.dialog.OptionPickerRows
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showAccountPasswordDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
@@ -288,52 +289,28 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun showAvatarOptionsSheet() {
         if (avatarUpdateJob?.isActive == true || profileUpdateInProgress) return
-        val dialog = BottomSheetDialog(
-            this,
-            R.style.ThemeOverlay_Pm_BottomSheetDialog,
-        )
-        val root = layoutInflater.inflate(
-            R.layout.layout_bottom_radius_options_sheet,
-            null,
-            false,
-        ) as ViewGroup
-        root.findViewById<TextView>(R.id.bottomRadiusOptionsSheetTitle).text =
+        val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(this)
+        val sheetBinding = cn.partialy.pm.databinding.LayoutBottomRadiusOptionsSheetBinding.inflate(layoutInflater)
+        sheetBinding.bottomRadiusOptionsSheetTitle.text =
             getString(R.string.account_profile_avatar_picker_title)
-        val container = root.findViewById<LinearLayout>(R.id.bottomRadiusOptionsSheetContainer)
-        root.findViewById<View>(R.id.bottomRadiusOptionsSheetCancel).setOnClickListener {
-            dialog.dismiss()
-        }
-        root.findViewById<View>(R.id.bottomRadiusOptionsSheetConfirm).visibility = View.GONE
-
         val options = buildAvatarOptions()
-        options.forEachIndexed { index, opt ->
-            val row = layoutInflater.inflate(
-                R.layout.item_account_profile_avatar_option,
-                container,
-                false,
-            )
-            row.findViewById<TextView>(R.id.avatarOptionLabel).apply {
-                text = opt.label
-                setOnClickListener {
-                    dialog.dismiss()
-                    opt.action()
-                }
-            }
-            if (index == options.lastIndex) {
-                row.findViewById<View>(R.id.avatarOptionDivider).visibility = View.GONE
-            }
-            container.addView(row)
-        }
-
-        dialog.setContentView(root)
+        OptionPickerRows.bindOptions(
+            context = this,
+            container = sheetBinding.bottomRadiusOptionsSheetContainer,
+            options = options.mapIndexed { idx, opt ->
+                SettingsOption(id = idx.toString(), label = opt.label)
+            },
+            selectedIndex = -1,
+            allowNoSelection = true,
+            onOptionClick = { index, _ ->
+                dialog.dismiss()
+                options[index].action()
+            },
+        )
+        dialog.setContentView(sheetBinding.root)
+        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(sheetBinding.root)
         dialog.setOnShowListener {
-            val sheet = dialog.findViewById<View>(
-                com.google.android.material.R.id.design_bottom_sheet,
-            ) ?: return@setOnShowListener
-            BottomSheetBehavior.from(sheet as ViewGroup).apply {
-                skipCollapsed = true
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            cn.partialy.pm.ui.dialog.PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
         }
         dialog.show()
         PmMessage.register(dialog)

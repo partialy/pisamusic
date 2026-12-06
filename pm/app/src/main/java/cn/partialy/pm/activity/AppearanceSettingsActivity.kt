@@ -136,6 +136,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     id = "sky",
                     label = getString(R.string.settings_appearance_splash_scheme_sky),
                     summary = getString(R.string.settings_appearance_splash_scheme_sky_summary),
+                    badge = getString(R.string.settings_option_badge_default),
                 ),
                 SettingsOption(
                     id = "violet",
@@ -188,6 +189,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = "refreshed",
                         label = getString(R.string.settings_appearance_layout_mode_refreshed),
                         summary = getString(R.string.settings_appearance_layout_mode_refreshed_summary),
+                        badge = getString(R.string.settings_option_badge_default),
                     ),
                     SettingsOption(
                         id = "classic",
