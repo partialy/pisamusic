@@ -22,6 +22,21 @@ class PmHorizontalFadingScrollView @JvmOverloads constructor(
         setFadingEdgeLength((DEFAULT_FADING_LENGTH_DP * resources.displayMetrics.density).roundToInt())
     }
 
+    override fun isPaddingOffsetRequired(): Boolean =
+        PmFadingEdgePaddingPolicy.isPaddingOffsetRequired(clipToPadding)
+
+    override fun getTopPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveTopPaddingOffset(clipToPadding, paddingTop)
+
+    override fun getBottomPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveBottomPaddingOffset(clipToPadding, paddingBottom)
+
+    override fun getLeftPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveLeftPaddingOffset(clipToPadding, paddingLeft)
+
+    override fun getRightPaddingOffset(): Int =
+        PmFadingEdgePaddingPolicy.resolveRightPaddingOffset(clipToPadding, paddingRight)
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && canScrollHorizontally()) {
             parent?.requestDisallowInterceptTouchEvent(true)
