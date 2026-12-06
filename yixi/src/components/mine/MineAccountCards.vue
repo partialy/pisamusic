@@ -81,6 +81,7 @@
             </template>
             刷新
           </n-button>
+          <n-button v-if="item.profile.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">获取下载次数</n-button>
           <n-button
             type="error"
             secondary
@@ -109,6 +110,7 @@ import { KGIcon, NeteaseIcon } from "@/icons";
 import { renderIcon } from "@/utils/common";
 import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
+import { useCookieContribution } from "@/composables/useCookieContribution";
 import { useMineLibraryStore } from "@/store";
 import {
   clearUserCookie,
@@ -118,6 +120,10 @@ import {
 } from "@/utils/api/cookieMusicAPI";
 
 const mineLibrary = useMineLibraryStore();
+const {
+  contributionLoading,
+  confirmContribution,
+} = useCookieContribution();
 const {
   accounts,
   refreshState,

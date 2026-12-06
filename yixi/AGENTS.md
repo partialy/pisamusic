@@ -592,3 +592,8 @@
 
 - `musicSourceRuntime.canShareOnlineSong` / runtimeConfig `canShareSong` 统一单曲分享判定：实际实现的在线源、有 ID、整体启用、在线模式，独立于旧 share 能力开关或试运行标签；歌单分享保持原规则。`shareModels` 保留咪咕白名单取链字段。
 - `LISTEN_TOGETHER_ALLOWED_SOURCES` 从实际已实现在线源集合派生（13 个，排除 LOCAL 与未实现 Spotify）；协议 `ListenTogetherSongSource` 与 Server/PM 对齐，`listenTogetherSong` 双向恢复源和必要咪咕参数，不传真实 URL、本地路径或凭据。原有取链、音质及房间权限不变。
+
+## 投稿人身份与三方账号投稿（2026-12-06）
+
+- `AccountUser.isContributor` 仅作纯身份展示（不修改 VIP 权限或下载配额），`ProfileView.vue` 展示「投稿人」徽章与身份说明。
+- `cookieService.ts` 在 Electron main 进程完成 KG/WY 预查、UUID 幂等投稿、查询及撤回（Cookie 不进入 renderer）；renderer 通过 `useCookieContribution` 与 `CookieContributionModal.vue` 在「我的 → 账号」（`MineAccountCards.vue`）和「设置 → 三方账号」（`AllAccount.vue`）统一提供投稿、撤回及近期奖励记录查看（不开放 QQ 投稿）。

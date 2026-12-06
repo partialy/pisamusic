@@ -31,6 +31,7 @@ export type AccountUser = {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel?: number;
+  isContributor?: boolean;
   gender?: AccountGender | null;
   birthday?: string | null;
   bio?: string | null;

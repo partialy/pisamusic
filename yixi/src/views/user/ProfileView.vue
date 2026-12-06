@@ -4,7 +4,10 @@
       <div class="profile-hero">
         <n-avatar :src="avatarSrc" round :size="88" class="profile-avatar" />
         <div class="profile-title">
-          <h1>{{ displayName }}</h1>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <h1>{{ displayName }}</h1>
+            <n-tag v-if="userInfo.isContributor" type="info" round size="small" :bordered="false">投稿人</n-tag>
+          </div>
           <p>{{ userInfo.email }}</p>
         </div>
         <div class="profile-actions">
@@ -56,6 +59,10 @@
           <span>特权到期时间</span>
           <strong>{{ vipExpiresAtText }}</strong>
         </div>
+        <div v-if="userInfo.isContributor" class="info-item">
+          <span>投稿人身份</span>
+          <strong>有效（按日瓜分额外下载次数）</strong>
+        </div>
       </div>
     </section>
 
@@ -70,7 +77,7 @@
 <script setup lang="ts">
 import { computed, h } from "vue";
 import { useRouter } from "vue-router";
-import { NAvatar, NButton } from "naive-ui";
+import { NAvatar, NButton, NTag } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";

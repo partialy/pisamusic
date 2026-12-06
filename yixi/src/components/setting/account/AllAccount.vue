@@ -71,6 +71,9 @@
           </template>
           刷新
         </n-button>
+        <n-button v-if="item.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">
+          获取下载次数
+        </n-button>
         <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
           <template #icon>
             <n-icon :component="LogOutOutline" />
@@ -100,6 +103,7 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useRuntimeConfigStore } from "@/store";
+import { useCookieContribution } from "@/composables/useCookieContribution";
 import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
@@ -118,6 +122,10 @@ import {
 } from "@/utils/api/cookieMusicAPI";
 
 const runtimeConfig = useRuntimeConfigStore();
+const {
+  contributionLoading,
+  confirmContribution,
+} = useCookieContribution();
 const qqLoginEnabled = computed(() => runtimeConfig.can("qq", "accountLogin"));
 const qqStatus = ref({ hasCookie: false, userId: "" });
 const qqBusy = ref(false);
