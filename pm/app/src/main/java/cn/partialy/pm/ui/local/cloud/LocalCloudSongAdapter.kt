@@ -15,11 +15,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.databinding.ItemLocalCloudCapacityHeaderBinding
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
-import cn.partialy.pm.network.personalcloud.PersonalCloudCapacity
-import cn.partialy.pm.network.personalcloud.PersonalCloudFormatters
 import cn.partialy.pm.network.personalcloud.PersonalCloudTrack
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.widget.PmStateIllustrationView
@@ -34,17 +31,6 @@ import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
 
 internal sealed interface LocalCloudRow {
     val itemId: String
-
-    data class CapacityHeader(
-        val capacity: PersonalCloudCapacity?,
-        val uploadEnabled: Boolean,
-    ) : LocalCloudRow {
-        override val itemId: String = "cloud_header"
-    }
-
-    data class ToolbarSpacer(val heightPx: Int) : LocalCloudRow {
-        override val itemId: String = "cloud_toolbar_spacer"
-    }
 
     data class SongItem(val track: PersonalCloudTrack) : LocalCloudRow {
         override val itemId: String = track.stableKey
@@ -65,7 +51,6 @@ internal sealed interface LocalCloudRow {
 }
 
 internal class LocalCloudSongAdapter(
-    private val onUploadClick: (View) -> Unit,
     private val onSongClick: (PersonalCloudTrack) -> Unit,
     private val onSongMoreClick: (View, PersonalCloudTrack) -> Unit,
     private val onSongLongClick: (PersonalCloudTrack) -> Unit,
@@ -84,8 +69,6 @@ internal class LocalCloudSongAdapter(
     )
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
-        is LocalCloudRow.CapacityHeader -> TYPE_HEADER
-        is LocalCloudRow.ToolbarSpacer -> TYPE_SPACER
         is LocalCloudRow.SongItem -> TYPE_SONG
         is LocalCloudRow.StateMessage -> TYPE_STATE
         is LocalCloudRow.Footer -> TYPE_FOOTER
@@ -94,10 +77,6 @@ internal class LocalCloudSongAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
-            TYPE_HEADER -> HeaderVH(ItemLocalCloudCapacityHeaderBinding.inflate(inflater, parent, false))
-            TYPE_SPACER -> SpacerVH(View(parent.context).apply {
-                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
-            })
             TYPE_SONG -> {
                 val binding = ItemSongListBinding.inflate(inflater, parent, false)
                 val density = parent.resources.displayMetrics.density
@@ -122,8 +101,6 @@ internal class LocalCloudSongAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = getItem(position)) {
-            is LocalCloudRow.CapacityHeader -> (holder as HeaderVH).bind(row)
-            is LocalCloudRow.ToolbarSpacer -> (holder as SpacerVH).bind(row.heightPx)
             is LocalCloudRow.SongItem -> (holder as SongVH).bind(row)
             is LocalCloudRow.StateMessage -> (holder as StateVH).bind(row)
             is LocalCloudRow.Footer -> (holder as FooterVH).bind(row)
@@ -131,45 +108,6 @@ internal class LocalCloudSongAdapter(
     }
 
     override fun updatePlaybackState(state: SongListPlaybackState) = playback.updatePlaybackState(state)
-
-    private inner class HeaderVH(
-        private val binding: ItemLocalCloudCapacityHeaderBinding,
-    ) : RecyclerView.ViewHolder(binding.root) {
-        init {
-            AnchoredPressHelper.attach(binding.cloudUploadButton, pressedScale = 0.94f, pressedAlpha = 0.86f) {
-                if (binding.cloudUploadButton.isEnabled) 1f else 0.48f
-            }
-        }
-
-        fun bind(row: LocalCloudRow.CapacityHeader) = with(binding) {
-            val ctx = root.context
-            val cap = row.capacity
-            if (cap == null) {
-                cloudCapacityRing.setProgress(0f, ctx.getString(R.string.local_music_cloud_percent_unknown), animate = false)
-                cloudSongCountText.text = ctx.getString(R.string.local_music_cloud_count_unknown)
-                cloudQuotaText.text = ctx.getString(R.string.local_music_cloud_quota_unknown)
-            } else {
-                val ratio = PersonalCloudFormatters.resolveProgressRatio(cap.usedBytes, cap.maxBytes)
-                val pctText = PersonalCloudFormatters.formatPercentText(cap.usedBytes, cap.maxBytes)
-                cloudCapacityRing.setProgress(ratio, pctText, animate = true)
-                cloudSongCountText.text = ctx.getString(R.string.personal_cloud_song_count, cap.totalSongs)
-                cloudQuotaText.text = PersonalCloudFormatters.formatQuotaText(cap.usedBytes, cap.maxBytes)
-            }
-            cloudUploadButton.isEnabled = row.uploadEnabled
-            cloudUploadButton.alpha = if (row.uploadEnabled) 1f else 0.48f
-            cloudUploadButton.setOnClickListener {
-                if (row.uploadEnabled) onUploadClick(it)
-            }
-        }
-    }
-
-    private class SpacerVH(private val spacer: View) : RecyclerView.ViewHolder(spacer) {
-        fun bind(heightPx: Int) {
-            if (spacer.layoutParams?.height != heightPx) {
-                spacer.updateLayoutParams { height = heightPx }
-            }
-        }
-    }
 
     private inner class SongVH(
         private val binding: ItemSongListBinding,
@@ -323,10 +261,8 @@ internal class LocalCloudSongAdapter(
     }
 
     companion object {
-        private const val TYPE_HEADER = 0
-        private const val TYPE_SPACER = 1
-        private const val TYPE_SONG = 2
-        private const val TYPE_STATE = 3
-        private const val TYPE_FOOTER = 4
+        private const val TYPE_SONG = 0
+        private const val TYPE_STATE = 1
+        private const val TYPE_FOOTER = 2
     }
 }

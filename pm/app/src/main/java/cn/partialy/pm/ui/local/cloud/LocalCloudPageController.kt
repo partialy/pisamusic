@@ -2,11 +2,11 @@ package cn.partialy.pm.ui.local.cloud
 
 import android.content.res.ColorStateList
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.FragmentActivity
@@ -14,6 +14,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemLocalCloudPageBinding
+import cn.partialy.pm.network.personalcloud.PersonalCloudCapacity
+import cn.partialy.pm.network.personalcloud.PersonalCloudFormatters
 import cn.partialy.pm.network.personalcloud.PersonalCloudPlatform
 import cn.partialy.pm.network.personalcloud.PersonalCloudTrack
 import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
@@ -28,7 +30,6 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
-import kotlin.math.roundToInt
 
 internal class LocalCloudPageController(
     private val activity: FragmentActivity,
@@ -52,11 +53,9 @@ internal class LocalCloudPageController(
     private var popup: PmAnchoredPopupHandle? = null
     private var suppressingSearchCallback = false
     private var currentState: PersonalCloudPlatformUiState = PersonalCloudPlatformUiState(platform)
-    private var measuredHeaderHeightPx: Int = 0
-    private var measuredToolbarHeightPx: Int = dp(48)
+    private var lastRenderedCapacity: PersonalCloudCapacity? = null
 
     val adapter: LocalCloudSongAdapter = LocalCloudSongAdapter(
-        onUploadClick = { anchor -> showUploadMenu(anchor) },
         onSongClick = { track -> onPlayTrack(platform, currentState.visibleTracks, track) },
         onSongMoreClick = { anchor, track -> onTrackMore(anchor, track) },
         onSongLongClick = { track -> onBatchManageClick(platform, currentState.visibleTracks, track.stableKey) },
@@ -95,12 +94,8 @@ internal class LocalCloudPageController(
         cloudRecyclerView.adapter = adapter
         cloudRecyclerView.itemAnimator = null
 
-        cloudStickyGlass.bindBackdropSource(cloudRecyclerView)
-        cloudStickyGlass.applyAppearanceFromPrefs()
-
         cloudRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                syncStickyToolbarPosition()
                 if (dy > 0) {
                     val last = layoutManager.findLastVisibleItemPosition()
                     if (SongListPaging.shouldLoadMore(last, adapter.itemCount)) {
@@ -110,13 +105,11 @@ internal class LocalCloudPageController(
             }
         })
 
-        cloudStickyToolbarHost.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-            val newHeight = (bottom - top).coerceAtLeast(dp(48))
-            if (newHeight != measuredToolbarHeightPx) {
-                measuredToolbarHeightPx = newHeight
-                syncGlassHeight()
-                submitRows()
-            }
+        AnchoredPressHelper.attach(cloudCapacityHeader.cloudUploadButton, pressedScale = 0.94f, pressedAlpha = 0.86f) {
+            if (cloudCapacityHeader.cloudUploadButton.isEnabled) 1f else 0.48f
+        }
+        cloudCapacityHeader.cloudUploadButton.setOnClickListener {
+            if (!currentState.initialLoading) showUploadMenu(it)
         }
 
         AnchoredPressHelper.attach(cloudPlayAllArea, pressedScale = 0.96f, pressedAlpha = 0.82f) {
@@ -147,6 +140,10 @@ internal class LocalCloudPageController(
                 hideKeyboard()
             }
         }
+        cloudSearchClearButton.setOnClickListener {
+            cloudSearchInput.text?.clear()
+            cloudSearchInput.requestFocus()
+        }
         cloudSearchCancelText.setOnClickListener {
             onSearchToggle(platform, false)
             hideKeyboard()
@@ -156,9 +153,16 @@ internal class LocalCloudPageController(
             platform.name,
         )
         cloudSearchInput.doAfterTextChanged { editable ->
+            val text = editable?.toString().orEmpty()
+            cloudSearchClearButton.isVisible = text.isNotEmpty()
             if (!suppressingSearchCallback) {
-                onSearchQueryChange(platform, editable?.toString().orEmpty())
+                onSearchQueryChange(platform, text)
             }
+        }
+        cloudSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            true
         }
         cloudSortBtn.setOnClickListener { showSortMenu(it) }
         cloudBatchBtn.setOnClickListener {
@@ -171,12 +175,14 @@ internal class LocalCloudPageController(
         currentState = state
 
         cloudUnauthContainer.isVisible = !state.loggedIn
-        cloudSwipeRefresh.isVisible = state.loggedIn
+        cloudAuthContainer.isVisible = state.loggedIn
         if (!state.loggedIn) {
             cloudSwipeRefresh.isRefreshing = false
             popup?.dismissImmediate()
             return@with
         }
+
+        renderCapacityHeader(state.capacity, uploadEnabled = !state.initialLoading)
 
         cloudSwipeRefresh.isRefreshing = state.refreshing
         cloudInitialLoading.isVisible = state.initialLoading
@@ -197,13 +203,13 @@ internal class LocalCloudPageController(
         cloudSearchBtn.imageTintList = ColorStateList.valueOf(
             ContextCompat.getColor(
                 activity,
-                if (cloudSearchBtn.isSelected) R.color.blue_selected else R.color.text_secondary,
+                if (cloudSearchBtn.isSelected) R.color.search_brand else R.color.search_text_secondary,
             ),
         )
         cloudSortBtn.imageTintList = ColorStateList.valueOf(
             ContextCompat.getColor(
                 activity,
-                if (cloudSortBtn.isSelected) R.color.blue_selected else R.color.text_secondary,
+                if (cloudSortBtn.isSelected) R.color.search_brand else R.color.search_text_secondary,
             ),
         )
 
@@ -214,25 +220,37 @@ internal class LocalCloudPageController(
             cloudSearchInput.setSelection(state.searchQuery.length)
             suppressingSearchCallback = false
         }
+        cloudSearchClearButton.isVisible = state.searchQuery.isNotEmpty()
 
-        val showToolbar = !state.initialLoading
-        cloudStickyToolbarHost.visibility = if (showToolbar) View.VISIBLE else View.INVISIBLE
-        if (!showToolbar) {
-            cloudStickyGlass.visibility = View.INVISIBLE
-        }
+        cloudToolbarHost.isVisible = !state.initialLoading
 
         submitRows()
-        cloudRecyclerView.post { syncStickyToolbarPosition() }
     }
+
+    private fun renderCapacityHeader(capacity: PersonalCloudCapacity?, uploadEnabled: Boolean) =
+        with(binding.cloudCapacityHeader) {
+            if (capacity == null) {
+                cloudCapacityRing.setProgress(
+                    0f,
+                    activity.getString(R.string.local_music_cloud_percent_unknown),
+                    animate = false,
+                )
+                cloudSongCountText.text = activity.getString(R.string.local_music_cloud_count_unknown)
+                cloudQuotaText.text = activity.getString(R.string.local_music_cloud_quota_unknown)
+            } else if (capacity != lastRenderedCapacity) {
+                val ratio = PersonalCloudFormatters.resolveProgressRatio(capacity.usedBytes, capacity.maxBytes)
+                val pctText = PersonalCloudFormatters.formatPercentText(capacity.usedBytes, capacity.maxBytes)
+                cloudCapacityRing.setProgress(ratio, pctText, animate = true)
+                cloudSongCountText.text = activity.getString(R.string.personal_cloud_song_count, capacity.totalSongs)
+                cloudQuotaText.text = PersonalCloudFormatters.formatQuotaText(capacity.usedBytes, capacity.maxBytes)
+            }
+            lastRenderedCapacity = capacity
+            cloudUploadButton.isEnabled = uploadEnabled
+            cloudUploadButton.alpha = if (uploadEnabled) 1f else 0.48f
+        }
 
     fun applyBottomPadding(bottomPx: Int) {
         binding.cloudRecyclerView.updatePadding(bottom = bottomPx)
-    }
-
-    fun applyAppearanceFromPrefs() {
-        binding.cloudStickyGlass.applyAppearanceFromPrefs()
-        syncGlassHeight()
-        syncStickyToolbarPosition()
     }
 
     fun hideKeyboard() {
@@ -256,8 +274,6 @@ internal class LocalCloudPageController(
         val state = currentState
         if (!state.loggedIn) return
         val rows = buildList {
-            add(LocalCloudRow.CapacityHeader(state.capacity, uploadEnabled = !state.initialLoading))
-            add(LocalCloudRow.ToolbarSpacer(measuredToolbarHeightPx))
             when {
                 state.initialLoading -> Unit
                 state.tracks.isEmpty() && !state.errorMessage.isNullOrBlank() -> {
@@ -309,55 +325,7 @@ internal class LocalCloudPageController(
                 }
             }
         }
-        adapter.submitList(rows) {
-            syncStickyToolbarPosition()
-        }
-    }
-
-    private fun syncGlassHeight() {
-        val solidH = measuredToolbarHeightPx.coerceAtLeast(dp(48))
-        val featherPx = binding.cloudStickyGlass.effectiveFeatherHeightPx.roundToInt()
-        binding.cloudStickyGlass.activeSolidHeightPx = solidH.toFloat()
-        binding.cloudStickyGlass.updateLayoutParams {
-            height = solidH + featherPx
-        }
-    }
-
-    private fun syncStickyToolbarPosition() = with(binding) {
-        if (!currentState.loggedIn || currentState.initialLoading) {
-            cloudStickyGlass.visibility = View.INVISIBLE
-            return@with
-        }
-        val spacerHolder = cloudRecyclerView.findViewHolderForAdapterPosition(1)
-        val headerHolder = cloudRecyclerView.findViewHolderForAdapterPosition(0)
-        if (headerHolder != null && headerHolder.itemView.height > 0) {
-            measuredHeaderHeightPx = headerHolder.itemView.height
-        }
-        val stickyTop = when {
-            spacerHolder != null -> spacerHolder.itemView.top.coerceAtLeast(0)
-            layoutManager.findFirstVisibleItemPosition() > 1 -> 0
-            else -> measuredHeaderHeightPx.takeIf { it > 0 } ?: dp(68)
-        }
-        cloudStickyToolbarHost.translationY = stickyTop.toFloat()
-
-        val pinned = stickyTop == 0 && (
-            layoutManager.findFirstVisibleItemPosition() > 1 ||
-                (spacerHolder != null && spacerHolder.itemView.top <= 0)
-            )
-        if (pinned) {
-            val scrollBeyond = if (layoutManager.findFirstVisibleItemPosition() > 1) {
-                dp(16).toFloat()
-            } else {
-                (-(spacerHolder?.itemView?.top ?: 0)).toFloat().coerceAtLeast(0f)
-            }
-            val progress = (scrollBeyond / dp(10).toFloat()).coerceIn(0f, 1f)
-            cloudStickyGlass.visibility = if (progress > 0.01f) View.VISIBLE else View.INVISIBLE
-            cloudStickyGlass.glassProgress = progress
-            if (progress > 0.01f) cloudStickyGlass.notifyBackdropChanged()
-        } else {
-            cloudStickyGlass.glassProgress = 0f
-            cloudStickyGlass.visibility = View.INVISIBLE
-        }
+        adapter.submitList(rows)
     }
 
     private fun showUploadMenu(anchor: View) {
@@ -395,6 +363,4 @@ internal class LocalCloudPageController(
             onSelected = { onSortSelected(platform, it) },
         )
     }
-
-    private fun dp(value: Int): Int = (activity.resources.displayMetrics.density * value + 0.5f).toInt()
 }

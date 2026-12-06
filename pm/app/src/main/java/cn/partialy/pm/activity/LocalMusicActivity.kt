@@ -308,7 +308,6 @@ class LocalMusicActivity : BaseDownloadActivity() {
         super.onResume()
         binding.localSongs.applyAppearanceFromPrefs()
         localPages.forEach { it.localSongs.applyAppearanceFromPrefs() }
-        cloudControllers.forEach { it.applyAppearanceFromPrefs() }
         uploadQueueController.applyAppearanceFromPrefs()
         cloudBatchController.applyAppearanceFromPrefs()
     }
