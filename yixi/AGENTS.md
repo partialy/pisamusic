@@ -184,6 +184,11 @@
 - Electron 主进程网络请求失败统一写入 SQLite `network_error_records`，当前覆盖 `systemClient.ts` 内的系统接口、反馈提交和签名网关请求；默认只保留最近 1000 条。`electron/faultReport/` 为正式故障上报边界，负责递归脱敏、DTO 映射、最多 300 条批次提交和按 `client_log_id` 精确回写；上报使用 `scene=desktop_network` 的加密 `/api/fault-reports`，不得上传完整应用日志、Cookie、本地文件或主机名，上报请求自身失败也不得再次写入错误记录。
 - “高级设置”在开发和打包环境都显示，故障汇总与上报入口始终可用；Cookie 调试、原始网络错误列表、详情和导出只允许未打包环境展示。`debug:network-errors:*` 除 renderer 条件渲染外，还必须由 main IPC 检查 `app.isPackaged` 并拒绝正式版调用；正式 IPC 只允许 `fault-report:stats` 和 `fault-report:submit-pending`，不得向 renderer 暴露原始错误明细。
 
+## 用户错误提示
+
+- Electron 调用失败时，普通界面通过 `src/utils/userErrorMessage.ts` 读取业务消息并移除 IPC 方法名及异常前缀。无可展示消息时统一提示「发生未知错误，请前往设置-高级设置上报！」，调试日志和故障记录保留原始错误。
+- PisaMusic 邮箱验证码限流沿用服务端等待时间。酷狗短信发送按上游 `status` 确认发送成功，HTTP 或业务失败显示响应中的错误文案，发送失败不启动成功倒计时。
+
 ## 设置与目录选择规则补充
 
 - “跟随歌曲自动换色”属于主题设置的一部分，统一写入 SQLite settings 的 `app-theme.followSongAccent`，默认关闭；renderer 监听当前歌曲时必须先判断该开关，再决定是否根据封面更新强调色。
