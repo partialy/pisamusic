@@ -20,6 +20,7 @@ import cn.partialy.pm.model.AccountEmailCodeRequest
 import cn.partialy.pm.model.AccountPhoneCodeRequest
 import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
 import cn.partialy.pm.model.AccountPasswordLoginRequest
+import cn.partialy.pm.model.AccountPasswordChangeRequest
 import cn.partialy.pm.model.AccountPasswordResetRequest
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
 import okhttp3.MediaType.Companion.toMediaType
@@ -698,6 +699,13 @@ class ConfigManager @Inject constructor(
             systemApiService.resetAccountPassword(deviceToken, AccountPasswordResetRequest(email, code, password, phone))
         }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "密码重置失败" })
+    }
+
+    suspend fun changeAccountPassword(token: String, currentPassword: String, newPassword: String) {
+        val response = systemCall("密码修改失败") {
+            systemApiService.changeAccountPassword("Bearer $token", AccountPasswordChangeRequest(currentPassword, newPassword))
+        }
+        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "密码修改失败" })
     }
 
     suspend fun refreshAccountToken(token: String): AccountAuthResult {

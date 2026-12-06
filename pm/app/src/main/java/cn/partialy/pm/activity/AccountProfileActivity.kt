@@ -35,10 +35,12 @@ import cn.partialy.pm.network.storage.storageUploadRequest
 import cn.partialy.pm.sync.SyncManager
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
+import cn.partialy.pm.ui.dialog.showAccountPasswordDialog
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.message.PmMessageFlow
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import coil.load
 import coil.transform.CircleCropTransformation
@@ -133,9 +135,11 @@ class AccountProfileActivity : BaseActivity() {
         binding.accountProfileGender.profileEditLabel.setText(R.string.account_profile_label_gender)
         binding.accountProfileBirthday.profileEditLabel.setText(R.string.account_profile_label_birthday)
         binding.accountProfileBio.profileEditLabel.setText(R.string.account_profile_label_bio)
+        binding.accountProfilePassword.profileEditLabel.setText(R.string.account_profile_change_password)
         binding.accountProfileGender.root.setOnClickListener { showGenderPicker() }
         binding.accountProfileBirthday.root.setOnClickListener { showBirthdayPicker() }
         binding.accountProfileBio.root.setOnClickListener { showBioEditor() }
+        binding.accountProfilePassword.root.setOnClickListener { showPasswordEditor() }
         binding.accountProfileIdRow.setOnClickListener { copyUserIdToClipboard() }
         binding.accountProfileSaveButton.setOnClickListener { saveProfile() }
         binding.accountProfileLogoutButton.setOnClickListener { confirmLogout() }
@@ -474,6 +478,28 @@ class AccountProfileActivity : BaseActivity() {
             .show()
     }
 
+    private fun showPasswordEditor() {
+        if (!binding.accountProfileSaveButton.isEnabled || avatarUpdateJob?.isActive == true) return
+        val session = currentSessionOrFinish() ?: return
+        val generation = AccountSessionStore.libraryGeneration
+        showAccountPasswordDialog(
+            activity = this,
+            changePassword = { current, password ->
+                withContext(Dispatchers.IO) {
+                    val currentSession = AccountSessionStore.read(this@AccountProfileActivity)
+                    check(AccountSessionStore.libraryGeneration == generation && currentSession.user.id == session.user.id) {
+                        getString(R.string.account_profile_session_changed)
+                    }
+                    configManager.changeAccountPassword(currentSession.token, current, password)
+                    synchronized(AccountSessionStore.libraryBoundary) {
+                        if (AccountSessionStore.libraryGeneration == generation) clearLocalAccount()
+                    }
+                }
+            },
+            onChanged = { PmMessageFlow.showSuccessThenFinish(this, R.string.account_profile_password_changed) },
+        )
+    }
+
     private fun showGenderPicker() {
         if (!binding.accountProfileSaveButton.isEnabled) return
         val options = genderOptions.keys.toList()
@@ -682,12 +708,16 @@ class AccountProfileActivity : BaseActivity() {
         ) {
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) {
-                    syncManager.clearLocalSyncState()
-                    AccountSessionStore.clear(this@AccountProfileActivity)
+                    clearLocalAccount()
                 }
                 finish()
             }
         }
+    }
+
+    private fun clearLocalAccount() {
+        syncManager.clearLocalSyncState()
+        AccountSessionStore.clear(this)
     }
 
     companion object {

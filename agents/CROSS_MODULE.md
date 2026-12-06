@@ -17,7 +17,7 @@
 - 桌面端设备上报使用服务端 `desktop_device_info` 表和 `/api/device/desktop/report`，不要复用 Android 的 `device_info` 表；后台通过 `/api/admin/desktop-device/*` 管理 PC 设备。
 - 服务协议与隐私政策统一为纯文本，正文中的换行由 Android 原生页面、PC 弹窗和官网按原文显示；服务协议/隐私政策返回 `version`，标题或正文实际修改时递增，重复保存不递增。Android 启动协议接受状态必须绑定版本，PC 启动协议状态同样绑定版本。
 - 账号接口：`/api/auth/email-code` 与 `/api/auth/phone-code` 发送注册/登录/重置密码验证码；`/api/auth/register` 支持邮箱或手机号注册；`/api/auth/login/password` 支持用户名/邮箱/手机号+密码登录；`/api/auth/login/code` 支持邮箱或手机号验证码登录，未注册联系人校验成功后自动注册；`/api/auth/password/change` 登录态修改密码；`/api/auth/password/reset` 支持邮箱或手机号验证码重置密码；`/api/auth/refresh` 刷新 7 天 token；`/api/auth/me` 获取当前账号；`/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 和 `PATCH /api/auth/profile` 修改资料或绑定手机号。
-- 本人资料和账号会话响应包含可空的 `gender`、`birthday`、`bio`。资料更新保留省略字段，显式传 `null` 清除，分享、一起听公开身份和 H5 脱敏资料均不下发。枚举、日期和签名校验见[更新资料](../server/apidoc/user/updateProfile.md)。
+- 本人资料和账号会话响应包含可空的 `gender`、`birthday`、`bio`。资料更新保留省略字段，显式传 `null` 清除，分享、一起听公开身份和 H5 脱敏资料均不下发。枚举、日期和签名校验见[更新资料](../server/apidoc/user/updateProfile.md)。PM 与 yixi 的改密表单验证两次新密码相同后提交旧密码和新密码，成功后退出当前客户端的登录态。见[修改密码](../server/apidoc/user/changePassword.md)。
 - Admin 管理账号临时封禁、永久封禁和解封。账号鉴权按状态及到期时间实时判定。登录和受保护接口返回 `403 / ACCOUNT_BANNED`；启动聚合保留旧客户端可识别的 `account.status=expired`，可选 `account.restriction` 告知原因和到期时间。见[账号状态](../server/apidoc/admin/userAccountStatus.md)。
 - 同步接口：`/api/sync/changes` 通过账号 token 拉取/推送增量，DTO 以 PC 端 `Song` / `CommonPlaylist` 字段为准；旧同步码创建、加入、重置和解绑设备接口已移除。
 - 歌单同步扩展统一使用 `sortOrder?:number|null`、`coverResource?:{resourceId:string}|null`、`coverPreset?:string|null`；缺字段保留、null清除，基础字段仍覆盖，delete不合并。排序同位按外层权威version再trackKey；封面类型切换显式清互斥字段，旧端仍读取cover。服务端在同步同一用户事务内校验资源本人归属、ready状态与对象可引用性，将cover规范化为权威公共URL并更新共享引用；失败整批回滚。

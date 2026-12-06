@@ -4,6 +4,16 @@
     <string name="account_profile_label_birthday">生日</string>
     <string name="account_profile_label_bio">个性签名</string>
     <string name="account_profile_bio_hint">输入签名，留空可清除</string>
+    <string name="account_profile_change_password">修改密码</string>
+    <string name="account_profile_current_password">旧密码</string>
+    <string name="account_profile_confirm_new_password">确认新密码</string>
+    <string name="account_profile_current_password_required">请输入旧密码</string>
+    <string name="account_profile_new_password_length">新密码须为 6–128 位</string>
+    <string name="account_profile_new_password_same">新密码不能与旧密码相同</string>
+    <string name="account_profile_password_mismatch">两次输入的新密码不一致</string>
+    <string name="account_profile_password_changed">密码已修改，请重新登录</string>
+    <string name="account_profile_password_change_failed">密码修改失败</string>
+    <string name="account_profile_session_changed">账号状态已变更，请重试</string>
     <string name="account_profile_not_specified">未填写</string>
     <string name="account_profile_gender_male">男</string>
     <string name="account_profile_gender_female">女</string>

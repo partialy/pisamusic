@@ -30,8 +30,9 @@ import cn.partialy.pm.model.AccountEmailCodeResponse
 import cn.partialy.pm.model.AccountPhoneCodeRequest
 import cn.partialy.pm.model.AccountMeResponse
 import cn.partialy.pm.model.AccountPasswordLoginRequest
+import cn.partialy.pm.model.AccountPasswordChangeRequest
 import cn.partialy.pm.model.AccountPasswordResetRequest
-import cn.partialy.pm.model.AccountPasswordResetResponse
+import cn.partialy.pm.model.AccountPasswordUpdateResponse
 import cn.partialy.pm.model.AccountProfileEmailCodeRequest
 import cn.partialy.pm.model.AccountProfilePhoneCodeRequest
 import okhttp3.RequestBody
@@ -271,7 +272,13 @@ interface SystemApiService {
     suspend fun loginAccountByCode(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountCodeLoginRequest): AccountAuthResponse
 
     @POST("api/auth/password/reset")
-    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordResetResponse
+    suspend fun resetAccountPassword(@Header("x-pm-device-token") deviceToken: String, @Body body: AccountPasswordResetRequest): AccountPasswordUpdateResponse
+
+    @POST("api/auth/password/change")
+    suspend fun changeAccountPassword(
+        @Header("Authorization") authorization: String,
+        @Body body: AccountPasswordChangeRequest,
+    ): AccountPasswordUpdateResponse
 
     @POST("api/auth/refresh")
     suspend fun refreshAccountToken(@Header("Authorization") authorization: String): AccountAuthResponse

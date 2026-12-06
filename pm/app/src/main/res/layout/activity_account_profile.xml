@@ -229,6 +229,9 @@
                         android:src="@drawable/ic_chevron_right_24"
                         app:tint="@color/account_profile_chevron_tint" />
                 </LinearLayout>
+                <include
+                    android:id="@+id/accountProfilePassword"
+                    layout="@layout/item_account_profile_edit_row" />
             </LinearLayout>
 
             <LinearLayout

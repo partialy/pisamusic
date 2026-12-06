@@ -51,14 +51,19 @@ data class AccountPasswordResetRequest(
     val phone: String? = null,
 )
 
-data class AccountPasswordResetResponse(
+data class AccountPasswordChangeRequest(
+    val currentPassword: String,
+    val newPassword: String,
+)
+
+data class AccountPasswordUpdateResponse(
     val msg: String,
     val code: Int,
     val success: Boolean = true,
-    val data: AccountPasswordResetResult,
+    val data: AccountPasswordUpdateResult,
 )
 
-data class AccountPasswordResetResult(
+data class AccountPasswordUpdateResult(
     val updated: Boolean,
 )
 
