@@ -151,7 +151,7 @@ class AccountProfileActivity : BaseActivity() {
         )
 
         views.back.setOnClickListener { leaveProfile() }
-        if (refreshedView == null) views.avatar.setOnClickListener { showAvatarOptionsSheet() }
+        views.avatar.setOnClickListener { showAvatarOptionsSheet() }
         views.avatarAction.setOnClickListener { showAvatarOptionsSheet() }
         views.usernameRow.setOnClickListener { showEditUsernameDialog() }
         views.emailRow.setOnClickListener { showEditContactDialog(false) }

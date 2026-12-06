@@ -34,14 +34,9 @@
                 android:paddingBottom="24dp">
 
                 <FrameLayout
-                    android:id="@+id/accountProfileAvatarChip"
                     android:layout_width="96dp"
                     android:layout_height="96dp"
-                    android:layout_gravity="center_horizontal"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/account_profile_avatar_picker_title"
-                    android:focusable="true">
+                    android:layout_gravity="center_horizontal">
 
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/accountProfileAvatar"
@@ -53,15 +48,7 @@
                         android:src="@drawable/ic_pm_icon"
                         app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Circular" />
 
-                    <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_gravity="end|bottom"
-                        android:background="@drawable/bg_account_profile_refreshed_pill"
-                        android:contentDescription="@null"
-                        android:padding="6dp"
-                        android:src="@drawable/ic_camera_24"
-                        app:tint="@color/action_primary_text" />
+                    <include layout="@layout/include_account_profile_avatar_chip" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -95,7 +82,7 @@
                         android:layout_marginStart="8dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_edit_24"
-                        app:tint="?attr/colorPrimary" />
+                        app:tint="@color/account_profile_label" />
                 </LinearLayout>
 
                 <LinearLayout
