@@ -19,8 +19,8 @@
                     <div class="header-btn" @click="electronAPI.minimizeWindow" title="最小化">
                         <MiniWindowIcon class="btn-icon" />
                     </div>
-                    <div class="header-btn" @click="commonStore.handleToggleFullscreen" :title="commonStore.isFullscreen ? '退出全屏' : '全屏'">
-                        <RestoreIcon v-if="commonStore.isFullscreen" class="btn-icon" />
+                    <div class="header-btn" @click="commonStore.togglePlayerFullscreen" :title="isFullscreen ? '退出全屏' : '全屏'">
+                        <RestoreIcon v-if="isFullscreen" class="btn-icon" />
                         <ScaleIcon v-else class="btn-icon" />
                     </div>
                     <div class="header-btn" @click="commonStore.hidePlayer" title="收起播放器">
@@ -197,12 +197,15 @@ import SongCommentsDrawer from './SongCommentsDrawer.vue';
 import type { Song } from '@/types/song';
 import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
+import type { MessageHandle } from '@/utils/pure/message';
 const playerStore = useAudioStore()
 const { currentSong, isPlaying } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
 
 const showLyric = ref(true);
+const isFullscreen = ref(false);
+let fullscreenHint: MessageHandle | undefined;
 const showLyricSettingModal = ref(false);
 const commentSong = ref<Song | null>(null);
 const commentInstance = ref(0);
@@ -236,8 +239,22 @@ const isLyricCentered = computed(() => Boolean(isImmersiveMode.value && !isMouse
 
 const toggleLyricVisibility = () => {
     showLyric.value = !showLyric.value;
+    if (!showLyric.value) void commonStore.exitPlayerFullscreen();
     void setCoverBgPosition();
 };
+
+function syncFullscreenState() {
+    const fullscreen = document.fullscreenElement === document.documentElement;
+    if (fullscreen === isFullscreen.value) return;
+
+    isFullscreen.value = fullscreen;
+    if (fullscreen) {
+        fullscreenHint = window.$message.info('按下 F11 即可退出全屏');
+    } else {
+        fullscreenHint?.close();
+        fullscreenHint = undefined;
+    }
+}
 
 const AMLyricView = computed(() => {
     return Boolean(currentSong.value?.id && lyricStore.hasLyric && lyricStore.setting.style === 'amlyric')
@@ -340,14 +357,26 @@ const notifyRendererInteraction = () => {
     electronAPI.notifyPlayerControlsInteraction();
 };
 
+const handlePlayerKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'F11' && document.fullscreenElement === document.documentElement) {
+        event.preventDefault();
+        if (!event.repeat) void commonStore.exitPlayerFullscreen();
+    }
+    notifyRendererInteraction();
+};
+
 const initInteractionListeners = () => {
     document.addEventListener('mousedown', notifyRendererInteraction, { passive: true });
-    document.addEventListener('keydown', notifyRendererInteraction);
+    window.addEventListener('keydown', handlePlayerKeydown, true);
+    document.addEventListener('fullscreenchange', syncFullscreenState);
+    syncFullscreenState();
 };
 
 const removeInteractionListeners = () => {
     document.removeEventListener('mousedown', notifyRendererInteraction);
-    document.removeEventListener('keydown', notifyRendererInteraction);
+    window.removeEventListener('keydown', handlePlayerKeydown, true);
+    document.removeEventListener('fullscreenchange', syncFullscreenState);
+    fullscreenHint?.close();
 };
 
 watch(() => isMouseActive.value, (active) => {
@@ -368,6 +397,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('resize', checkTitleOverflow);
     removeInteractionListeners();
+    if (commonStore.showPlayer) void commonStore.exitPlayerFullscreen();
     stopPlayerControlsVisibility?.();
     stopPlayerControlsVisibility = null;
     electronAPI.stopPlayerControlsTracking();
