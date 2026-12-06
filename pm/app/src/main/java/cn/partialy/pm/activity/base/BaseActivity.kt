@@ -56,9 +56,22 @@ open class BaseActivity : AppCompatActivity() {
         observePlaybackUiEvents()
     }
 
-    internal fun bindMiniPlayerPage(card: View): MiniPlayerPageTransition {
+    internal fun bindMiniPlayerPage(
+        card: View,
+        companionsProvider: () -> List<MiniPlayerPageTransition.CompanionTarget> = { emptyList() },
+        bounceOnEnter: Boolean = true,
+    ): MiniPlayerPageTransition {
         val pageId = miniPlayerPageId ?: UUID.randomUUID().toString().also { miniPlayerPageId = it }
-        return MiniPlayerPageTransition(this, card, pageId, restoredActivity).also { miniPlayerPage = it }
+        return MiniPlayerPageTransition(
+            activity = this,
+            card = card,
+            pageId = pageId,
+            restored = restoredActivity,
+            companionsProvider = companionsProvider,
+            bounceOnEnter = bounceOnEnter,
+        ).also {
+            miniPlayerPage = it
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -10,6 +10,12 @@
     app:cardElevation="4dp"
     app:cardUseCompatPadding="false">
 
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/miniPlayerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
