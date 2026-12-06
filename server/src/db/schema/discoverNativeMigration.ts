@@ -1,5 +1,6 @@
 import { DatabaseError, type DbClient } from "../core/types";
 import { discoverNativeTables } from "./mysql/discoverNative";
+import type { SchemaTable } from "./types";
 
 export const DISCOVER_NATIVE_SCHEMA_VERSION = 30;
 const TASK_ID = "upgrade-v30-discover-native";
@@ -10,11 +11,22 @@ export async function upgradeMysqlDiscoverNative(
   fingerprint: string,
   validate: (client: DbClient, name: string, ddl: string) => Promise<void>,
 ): Promise<void> {
+  return upgradeMysqlTables(client, fingerprint, validate, DISCOVER_NATIVE_SCHEMA_VERSION, TASK_ID, discoverNativeTables);
+}
+
+export async function upgradeMysqlTables(
+  client: DbClient,
+  fingerprint: string,
+  validate: (client: DbClient, name: string, ddl: string) => Promise<void>,
+  version: number,
+  taskId: string,
+  tables: readonly SchemaTable[],
+): Promise<void> {
   const previous = await client.queryOne<{ status: string }>(
-    "SELECT status FROM schema_migrations WHERE version=29",
+    "SELECT status FROM schema_migrations WHERE version=?", [version - 1],
   );
   if (previous?.status !== "applied") {
-    throw new DatabaseError("DB_SCHEMA_NOT_READY", "发现页原生配置表升级要求已完成 v29 Schema");
+    throw new DatabaseError("DB_SCHEMA_NOT_READY", `表结构升级要求已完成 v${version - 1} Schema`);
   }
   const ledger = await client.queryOne<{
     status: string;
@@ -23,30 +35,30 @@ export async function upgradeMysqlDiscoverNative(
     created_objects_json: string;
   }>(
     "SELECT status,task_id,fingerprint,created_objects_json FROM schema_migrations WHERE version=?",
-    [DISCOVER_NATIVE_SCHEMA_VERSION],
+    [version],
   );
   if (
     ledger &&
-    (ledger.task_id !== TASK_ID ||
+    (ledger.task_id !== taskId ||
       ledger.fingerprint !== fingerprint ||
       !["failed", "applying"].includes(ledger.status))
   ) {
-    throw new DatabaseError("DB_SCHEMA_NOT_READY", "v30 账本不属于可续迁的发现页原生配置任务");
+    throw new DatabaseError("DB_SCHEMA_NOT_READY", `v${version} 账本不属于可续迁的表结构升级任务`);
   }
   const created: string[] = ledger ? JSON.parse(ledger.created_objects_json) : [];
-  const allowed = discoverNativeTables.map((t) => t.name);
+  const allowed = tables.map((t) => t.name);
   if (!Array.isArray(created) || created.some((n) => !allowed.includes(n))) {
-    throw new DatabaseError("DB_SCHEMA_CONFLICT", "v30 账本对象无效");
+    throw new DatabaseError("DB_SCHEMA_CONFLICT", `v${version} 账本对象无效`);
   }
   if (!ledger) {
     await client.execute(
       "INSERT INTO schema_migrations(version,fingerprint,status,task_id,created_objects_json,started_at) VALUES(?,?,?,?,?,?)",
-      [DISCOVER_NATIVE_SCHEMA_VERSION, fingerprint, "applying", TASK_ID, "[]", Date.now()],
+      [version, fingerprint, "applying", taskId, "[]", Date.now()],
     );
   } else {
     await client.execute(
       "UPDATE schema_migrations SET status='applying',error_code=NULL WHERE version=?",
-      [DISCOVER_NATIVE_SCHEMA_VERSION],
+      [version],
     );
   }
   const record = async (name: string) => {
@@ -54,18 +66,18 @@ export async function upgradeMysqlDiscoverNative(
       created.push(name);
       await client.execute("UPDATE schema_migrations SET created_objects_json=? WHERE version=?", [
         JSON.stringify(created),
-        DISCOVER_NATIVE_SCHEMA_VERSION,
+        version,
       ]);
     }
   };
   try {
-    for (const table of discoverNativeTables) {
+    for (const table of tables) {
       const exists = await client.queryOne(
         "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
         [table.name],
       );
       if (exists && !created.includes(table.name)) {
-        throw new DatabaseError("DB_SCHEMA_CONFLICT", `发现页原生配置表 ${table.name} 未登记在本任务`);
+        throw new DatabaseError("DB_SCHEMA_CONFLICT", `表 ${table.name} 未登记在本任务`);
       }
       await record(table.name);
       if (!exists) await client.execute(table.createSql);
@@ -73,12 +85,12 @@ export async function upgradeMysqlDiscoverNative(
     }
     await client.execute(
       "UPDATE schema_migrations SET status='applied',completed_at=?,error_code=NULL WHERE version=?",
-      [Date.now(), DISCOVER_NATIVE_SCHEMA_VERSION],
+      [Date.now(), version],
     );
   } catch (error) {
     await client
       .execute("UPDATE schema_migrations SET status='failed',error_code='DDL_FAILED' WHERE version=?", [
-        DISCOVER_NATIVE_SCHEMA_VERSION,
+        version,
       ])
       .catch(() => undefined);
     throw error;

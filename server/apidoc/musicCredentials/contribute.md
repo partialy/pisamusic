@@ -1,48 +1,55 @@
 # 用户投稿三方账号凭据
 
-将已登录用户的第三方音乐账号 Cookie 投稿至服务端号池（默认不启用 `enabled=0`，由管理员在后台手动审核并启用）。
+已登录用户可将个人第三方音乐账号 Cookie 投稿至服务端号池，经自动或人工审核通过后获得独立的投稿人身份（`isContributor`），并按有效回源调用次数每日结算额外下载次数奖励。
 
-- **请求路径**：`POST /api/music-credentials/contribute`
-- **鉴权要求**：User Token（`Authorization: Bearer <token>`），全链路走系统 AES-GCM 加密。
-- **限流**：单 IP 每 60 秒最多 20 次请求。
+- **接口前缀**：`/api/music-credentials`
+- **鉴权要求**：User Token（`Authorization: Bearer <token>`），全链路走系统 AES-GCM 加密，响应固定 `Cache-Control: private, no-store`。
+- **限流**：预查与投稿按「每人每平台」共享服务端策略配置（默认冷却 60 秒、每日 20 次）。
 
-## 请求体
+## 接口清单
+
+| Method | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/precheck` | 只读预查当前 Cookie 登录与会员状态，不入库、不发权益 |
+| POST | `/contribute` | 幂等投稿 / 同账号更新凭据，支持 `idempotencyKey` 与 `updateCredentialId` |
+| GET | `/mine` | 分页查询本人投稿账号、待审核申请、奖励摘要与今日有效调用（`offset`、`limit`） |
+| GET | `/submissions/:id` | 按 `submissionId` 或 `idempotencyKey` 查询投稿结果 |
+| POST | `/:id/withdraw` | 本人撤回投稿，禁用凭据并擦除密文，保留历史奖励与已挣得未结算记录 |
+
+## `POST /precheck` 与 `POST /contribute` 请求体
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `source` | `string` | 是 | 支持 `kg`、`wy`、`qq`、`migu`、`fivesing`、`qianqian` |
-| `cookie` | `string` | 是 | 完整请求头格式 Cookie |
-| `accountId` | `string` | 否 | 客户端校验后提取的第三方账号标识，辅助计算账号指纹去重 |
+| `cookie` | `string` | 是 | 完整请求头格式 Cookie（不超过 16 KiB） |
+| `accountId` | `string` | 否 | 客户端辅助标识（服务端以权威校验结果为准） |
+| `idempotencyKey` | `string` | 否 | 投稿幂等键（UUID，按用户唯一） |
+| `updateCredentialId` | `string` | 否 | 指定更新本人已有投稿凭据 ID |
 
-## 响应
+## `POST /contribute` 响应
 
-- **200 OK（投稿成功）**：
+- **200 OK**：
   ```json
   {
     "code": 0,
-    "msg": "投稿成功，感谢您的贡献，奖励会审核通过后下发。",
+    "msg": "校验通过，投稿人身份已生效。",
     "success": true,
     "data": {
       "id": "...",
+      "credentialId": "...",
+      "submissionId": "...",
       "source": "qq",
-      "name": "user@example.com",
-      "enabled": false
+      "decision": "approved",
+      "reason": null,
+      "enabled": true,
+      "updatedAt": 1796549718870
     }
   }
   ```
-  `name` 优先取当前用户真实邮箱（排除 `@phone.invalid` 占位），其次取手机号，最后兜底用户名或用户 ID。
-
-- **409 Conflict（重复投稿）**：
-  按 `(source, account_fingerprint)` 判重（同一用户允许投同一音源的不同三方账号）。
-  ```json
-  {
-    "code": 409,
-    "msg": "请勿重复投稿，如需取消投稿请前往反馈提交",
-    "success": false,
-    "data": null
-  }
-  ```
-
-- **401 Unauthorized**：账号登录已失效。
-- **400 Bad Request**：不支持的音源或 Cookie 格式不完整。
+  - `decision` 为 `approved` 时返回「校验通过，投稿人身份已生效。」（若管理员手动停用则返回停用说明）。
+  - `decision` 为 `pending` 时返回「投稿成功，等待审核。」（`autoApprove=false`、非自动校验音源或会员状态 `unknown`）。
+- **422 Unprocessable Entity**：三方账号未开通 VIP（`decision: "no_vip"`，文案：`检查到该账号未开通VIP，请更换，如有问题请反馈或联系作者。`）或登录/会员已过期（`decision: "expired"`）。不使用 HTTP 401，避免客户端误清 Pisa 登录态。
+- **409 Conflict**：三方账号已在他人名下或管理员账号冲突，或更新时账号与原归属不一致。
+- **401 Unauthorized**：Pisa 账号登录已失效。
+- **429 Too Many Requests**：触发预查/投稿频控。
 - **503 Service Unavailable**：`MUSIC_CREDENTIALS_KEY` 未配置或数据库结构未就绪。

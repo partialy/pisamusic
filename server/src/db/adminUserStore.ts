@@ -41,6 +41,8 @@ export type AdminUserListItem = AccountRestriction & {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel: number;
+  isContributor?: boolean;
+  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number };
   syncVersion: number;
   syncLogFloor: number;
   createdAt: number;
@@ -262,6 +264,41 @@ function buildUserWhere(keyword: string): { sql: string; params: string[] } {
   };
 }
 
+async function attachContributorMeta(db: DatabaseSync, items: AdminUserListItem[]): Promise<AdminUserListItem[]> {
+  if (!items.length) return items;
+  const ids = items.map(item => item.id);
+  const slots = ids.map(() => "?").join(",");
+  const now = Date.now();
+  const [contributors, activeRows] = await Promise.all([
+    db.query<{ user_id: string; account_count: number; total_downloads_earned: number }>(
+      `SELECT user_id,account_count,total_downloads_earned FROM music_contributors WHERE user_id IN (${slots})`, ids,
+    ),
+    db.query<{ user_id: string; total: number }>(
+      `SELECT c.user_id,COUNT(*) total FROM music_credential_contributions c JOIN music_source_credentials m ON m.id=c.credential_id
+       WHERE c.user_id IN (${slots}) AND c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL AND m.enabled=1 AND m.status<>'invalid'
+       GROUP BY c.user_id`, ids,
+    ),
+  ]);
+  const summaryMap = new Map(contributors.map(row => [row.user_id, {
+    accountCount: Number(row.account_count ?? 0),
+    totalDownloadsEarned: Number(row.total_downloads_earned ?? 0),
+  }]));
+  const activeMap = new Map(activeRows.map(row => [row.user_id, Number(row.total ?? 0)]));
+  return items.map(item => {
+    const activeAccountCount = activeMap.get(item.id) ?? 0;
+    const summary = summaryMap.get(item.id);
+    return {
+      ...item,
+      isContributor: activeAccountCount > 0,
+      contributorSummary: {
+        activeAccountCount,
+        accountCount: summary?.accountCount ?? 0,
+        totalDownloadsEarned: summary?.totalDownloadsEarned ?? 0,
+      },
+    };
+  });
+}
+
 export async function listAdminUsers(rawKeyword: unknown, rawOffset: unknown, rawLimit: unknown): Promise<AdminUserListResult> {
   const db = getAppDb();
   const keyword = normalizeKeyword(rawKeyword);
@@ -269,14 +306,16 @@ export async function listAdminUsers(rawKeyword: unknown, rawOffset: unknown, ra
   const where = buildUserWhere(keyword);
   const totalRow = (await db.queryOne(`SELECT COUNT(*) AS total FROM users u ${where.sql}`, [...where.params])) as { total: number };
   const rows = (await db.query(`${userStatsSelect(where.sql)} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`, [...where.params, limit, offset])) as UserStatsRow[];
-  return buildPaginatedList(rows.map(mapUserRow), totalRow.total, offset, limit);
+  const list = await attachContributorMeta(db, rows.map(mapUserRow));
+  return buildPaginatedList(list, totalRow.total, offset, limit);
 }
 
 export async function readAdminUserDetail(id: string): Promise<AdminUserDetail | null> {
   const db = getAppDb();
   const row = (await db.queryOne(`${userStatsSelect("WHERE u.id = ?")} LIMIT 1`, [id])) as UserStatsRow | undefined;
   if (!row) return null;
-  return mapUserRow(row);
+  const [enriched] = await attachContributorMeta(db, [mapUserRow(row)]);
+  return enriched ?? null;
 }
 
 export async function listAdminUserLibraryItems(

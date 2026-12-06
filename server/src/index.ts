@@ -53,6 +53,7 @@ import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
 import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
 import { startFileMigrationWorker, stopFileMigrationWorker } from "./services/storage/fileMigrationWorker";
 import { taskHandlers } from "./services/scheduledTasks/handlers";
+import { ensureContributionTasks } from "./services/musicCredentials/contributionJobs";
 import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
 import { installationGate } from "./middleware/installation";
@@ -369,6 +370,7 @@ async function bootstrap(): Promise<void> {
     invalidateAppConfigCache();
     await closeStaleActiveRoomRecords(Date.now());
     setPlaintextPaths(await loadPlaintextPaths());
+    await ensureContributionTasks(db);
     scheduler.start();
     startFaqImageCleanup();
     startFileMigrationWorker();

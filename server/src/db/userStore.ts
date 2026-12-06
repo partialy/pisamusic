@@ -12,6 +12,7 @@ import {
   type AccountRestriction,
 } from "../services/userAccountPolicy";
 import { getBeijingPeriodKeys } from "../utils/beijingTime";
+import { readContributorIdentity } from "./musicContributorStore";
 
 export type UserRecord = AccountProfile & AccountRestriction & {
   id: string;
@@ -25,6 +26,7 @@ export type UserRecord = AccountProfile & AccountRestriction & {
   vipEnabled: boolean;
   vipExpiresAt: number | null;
   vipLevel: number;
+  isContributor?: boolean;
   syncVersion: number;
   createdAt: number;
   updatedAt: number;
@@ -46,6 +48,7 @@ export type PublicUser = {
   vip: boolean;
   vipExpiresAt: number | null;
   vipLevel: number;
+  isContributor: boolean;
   createdAt: number;
   lastLoginAt: number | null;
 };
@@ -171,25 +174,30 @@ function isUsernameUniqueViolation(error: unknown): boolean {
   return /ux_users_username|ux_users_username_lower|UNIQUE constraint failed: users\.username|Duplicate entry.*ux_users_username/i.test(msg);
 }
 
+async function withContributor(tx: DbTransaction, row: UserRow): Promise<UserRecord> {
+  return { ...mapUserRow(row), isContributor: await readContributorIdentity(tx, row.id) };
+}
+
 export async function readUserById(id: string): Promise<UserRecord | null> {
-  const row = (await getAppDb().queryOne("SELECT * FROM users WHERE id = ?", [id])) as UserRow | undefined;
-  return row ? mapUserRow(row) : null;
+  const db = getAppDb();
+  const row = await db.queryOne<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
+  return row ? withContributor(db, row) : null;
 }
 
 export async function readUserByEmail(email: string): Promise<UserRecord | null> {
   const row = (await getAppDb().queryOne("SELECT * FROM users WHERE email = ?", [email])) as UserRow | undefined;
-  return row ? mapUserRow(row) : null;
+  return row ? withContributor(getAppDb(), row) : null;
 }
 
 export async function readUserByPhone(phone: string): Promise<UserRecord | null> {
   const row = (await getAppDb().queryOne("SELECT * FROM users WHERE phone = ?", [phone])) as UserRow | undefined;
-  return row ? mapUserRow(row) : null;
+  return row ? withContributor(getAppDb(), row) : null;
 }
 
 export async function readUserByUsername(username: string): Promise<UserRecord | null> {
   const db = getAppDb();
   const row = (await db.queryOne(`SELECT * FROM users WHERE ${usernameLowerQuery(db)}`, [username.toLowerCase()])) as UserRow | undefined;
-  return row ? mapUserRow(row) : null;
+  return row ? withContributor(db, row) : null;
 }
 
 export async function readUserByIdentifier(identifier: string): Promise<UserRecord | null> {
@@ -283,7 +291,7 @@ export async function updateUserProfile(id: string, input: UpdateUserProfileInpu
     }
     const updated = await tx.queryOne<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
     if (!updated) throw new Error("用户资料更新失败");
-    return mapUserRow(updated);
+    return withContributor(tx, updated);
   });
 }
 
@@ -410,6 +418,7 @@ export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof
     vip: user.vipEnabled && user.vipExpiresAt != null && user.vipExpiresAt > Date.now(),
     vipExpiresAt: user.vipExpiresAt,
     vipLevel: user.vipLevel,
+    isContributor: user.isContributor === true,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
   };

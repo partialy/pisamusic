@@ -1,69 +1,238 @@
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
-import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import type { PublicUser } from "../../db/userStore";
+import type { DbTransaction } from "../../db/core/types";
+import {
+  activateContribution, addContributionValidationLog, candidateCipherContext, findSubmission, forUpdate,
+  insertContributionSubmission, readContribution, resolveContributionTarget, withdrawContribution,
+  type SubmissionRow,
+} from "../../db/musicContributionStore";
+import { lockContributionUser, readContributorSummary } from "../../db/musicContributorStore";
+import { beijingDay, dayAt, nextDailyRunAt, readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import { type PublicUser } from "../../db/userStore";
+import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
+import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { resolveCredentialFingerprint, validateContributedCookie } from "./fingerprint";
+import { decryptCredential, encryptCredential } from "./secret";
 import { isCredentialSource } from "./pool";
 
 export class CredentialContributeError extends Error {
-  constructor(
-    message: string,
-    public readonly status = 400,
-    public readonly code = status,
-  ) {
+  constructor(message: string, public readonly status = 400, public readonly code = status) {
     super(message);
   }
 }
 
-function resolveUserDisplayName(user: PublicUser): string {
-  const email = user.email?.trim() ?? "";
-  if (email && !email.endsWith("@phone.invalid")) return [...email].slice(0, 128).join("");
-  const phone = user.phone?.trim() ?? "";
-  if (phone) return [...phone].slice(0, 128).join("");
-  const username = user.username?.trim() ?? "";
-  if (username) return [...username].slice(0, 128).join("");
-  return [...user.id].slice(0, 128).join("");
+export function bodyRecord(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new CredentialContributeError("请求参数无效");
+  return body as Record<string, unknown>;
 }
 
-export async function contributeUserCredential(user: PublicUser, body: unknown) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new CredentialContributeError("请求参数无效", 400, 400);
+function optionalId(value: unknown) {
+  if (value == null) return undefined;
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(value)) throw new CredentialContributeError("投稿编号无效");
+  return value;
+}
+
+function payload(body: unknown) {
+  const input = bodyRecord(body);
+  if (!isCredentialSource(input.source)) throw new CredentialContributeError("暂不支持该音源投稿");
+  if (typeof input.cookie !== "string" || !input.cookie.trim() || Buffer.byteLength(input.cookie) > 16384) {
+    throw new CredentialContributeError("账号凭据为空或超过大小限制");
   }
-  const input = body as Record<string, unknown>;
-  if (!isCredentialSource(input.source)) {
-    throw new CredentialContributeError("暂不支持该音源投稿", 400, 400);
-  }
-  const source = input.source;
-  if (typeof input.cookie !== "string" || !input.cookie.trim()) {
-    throw new CredentialContributeError("账号凭据不能为空", 400, 400);
-  }
-  let cookie: string;
   try {
-    cookie = validateContributedCookie(source, input.cookie);
-  } catch (err) {
-    throw new CredentialContributeError(err instanceof Error ? err.message : "Cookie 格式无效", 400, 400);
+    return { source: input.source, cookie: validateContributedCookie(input.source, input.cookie),
+      idempotencyKey: optionalId(input.idempotencyKey), updateId: optionalId(input.updateCredentialId) };
+  } catch (error) {
+    throw new CredentialContributeError(error instanceof Error ? error.message : "Cookie 格式无效");
   }
+}
 
-  const fingerprint =
-    resolveCredentialFingerprint(source, cookie, input.accountId) ??
-    createHash("sha256").update(`${source}:raw:${cookie}`, "utf8").digest("hex");
+function viewSubmission(row: SubmissionRow, enabled = false) {
+  return { id: row.credential_id ?? row.id, credentialId: row.credential_id, submissionId: row.id, source: row.source,
+    decision: row.decision, reason: row.reason, enabled, updatedAt: Number(row.updated_at) };
+}
 
-  const name = resolveUserDisplayName(user);
-  const store = new MusicCredentialStore(getAppDb());
-  const result = await store.createContributed({
-    source,
-    name,
-    cookie,
-    submittedByUserId: user.id,
-    accountFingerprint: fingerprint,
+async function currentSubmissionView(tx: DbTransaction, row: SubmissionRow) {
+  const enabled = row.decision === "approved" && !!row.credential_id && Boolean(await tx.queryOne(
+    "SELECT m.id FROM music_source_credentials m JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.id=? AND m.enabled=1 AND m.status<>'invalid' AND c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL", [row.credential_id]));
+  return viewSubmission(row, enabled);
+}
+
+function duplicate(): never {
+  throw new CredentialContributeError("该三方账号已在号池中。如需处理请联系作者。", 409);
+}
+
+async function reserveValidation(userId: string, source: SubmissionRow["source"], trigger: "precheck" | "submit", now: number) {
+  return getAppDb().transaction(async tx => {
+    if (!await lockContributionUser(tx, userId)) throw new CredentialContributeError("账号登录已失效", 401);
+    const policy = await readContributionPolicy(tx);
+    const rate = await tx.queryOne<{ total: number; latest: number | null }>(
+      "SELECT COUNT(*) total,MAX(created_at) latest FROM music_credential_validation_logs WHERE user_id=? AND source=? AND trigger_type=? AND result='started' AND created_at>=?",
+      [userId, source, trigger, dayAt(beijingDay(now), 0)],
+    );
+    if (Number(rate?.total ?? 0) >= policy.precheckDailyLimit || (rate?.latest && now - Number(rate.latest) < policy.precheckCooldownSec * 1000)) {
+      throw new CredentialContributeError("操作太频繁，请稍后重试", 429);
+    }
+    await addContributionValidationLog(tx, { userId, credentialId: null, source, trigger, result: "started", now });
+    return policy;
   });
-  if (!result.created) {
-    throw new CredentialContributeError("请勿重复投稿，如需取消投稿请前往反馈提交", 409, 409);
+}
+
+export async function precheckUserCredential(userId: string, raw: unknown) {
+  const input = payload(raw);
+  await reserveValidation(userId, input.source, "precheck", Date.now());
+  const result = await validateContribution(input.source, input.cookie);
+  await addContributionValidationLog(getAppDb(), { userId, credentialId: null, source: input.source,
+    trigger: "precheck", result: result.status, reason: result.reason, detail: result.detail ?? null, now: Date.now() });
+  return { status: result.status, reason: result.reason, checkedAt: Date.now() };
+}
+
+export async function contributeUserCredential(user: PublicUser, raw: unknown) {
+  const input = payload(raw);
+  const { source, cookie } = input;
+  const db = getAppDb();
+  const key = input.idempotencyKey ?? randomUUID();
+  if (input.idempotencyKey) {
+    const prior = await findSubmission(db, user.id, key);
+    if (prior) return currentSubmissionView(db, prior);
   }
-  return {
-    id: result.id,
-    source,
-    name,
-    enabled: false,
-  };
+  const policy = await reserveValidation(user.id, source, "submit", Date.now());
+  const check = await validateContribution(source, cookie);
+  const now = Date.now();
+  const fingerprint = contributionFingerprint(source, cookie, check.accountId);
+  const legacy = resolveCredentialFingerprint(source, cookie);
+  const aliases = [...new Set([fingerprint, contributionFingerprint(source, cookie), legacy].filter((value): value is string => Boolean(value)))];
+  try {
+    return await db.transaction(async tx => {
+      if (!await lockContributionUser(tx, user.id)) throw new CredentialContributeError("账号登录已失效", 401);
+      const prior = await findSubmission(tx, user.id, key);
+      if (prior) return currentSubmissionView(tx, prior);
+      const targets = await resolveContributionTarget(tx, source, aliases, input.updateId);
+      if (targets.length > 1 || targets.some(row => row.submitted_by_user_id !== user.id)) duplicate();
+      const target = targets[0];
+      const state = target && await readContribution(tx, target.id);
+      if (input.updateId && (!target || input.updateId !== target.id)) throw new CredentialContributeError("投稿账号不存在", 404);
+      if (target && !input.idempotencyKey) duplicate();
+      if (target && check.accountId && target.account_fingerprint && !aliases.includes(target.account_fingerprint)) {
+        throw new CredentialContributeError("当前三方账号与原投稿不一致", 409);
+      }
+      const verdict = check.status === "no_vip" || check.status === "expired" ? check.status
+        : check.status === "passed" && policy.autoApprove && policy.autoSources.includes(source) ? "approved" : "pending";
+      const row: SubmissionRow = {
+        id: randomUUID(), user_id: user.id, credential_id: target?.id ?? null, source, idempotency_key: key,
+        fingerprint, base_revision: target?.revision == null ? null : Number(target.revision), decision: verdict,
+        reason: check.reason ?? null, candidate_encrypted: null, created_at: now, updated_at: now,
+      };
+      if (verdict === "pending") {
+        // 对已有账号保留上一次可用凭据，审核通过后才原子替换。
+        row.candidate_encrypted = encryptCredential(cookie, candidateCipherContext(row.id));
+        const competing = await tx.queryOne("SELECT id FROM music_credential_submissions WHERE source=? AND fingerprint=? AND decision='pending' AND user_id<>? LIMIT 1",
+          [source, fingerprint, user.id]);
+        if (competing) duplicate();
+        await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE user_id=? AND source=? AND fingerprint=? AND decision='pending'",
+          ["有更新的投稿申请", now, user.id, source, fingerprint]);
+      }
+      if (verdict === "approved") {
+        row.credential_id = target?.id ?? randomUUID();
+        const success = await activateContribution(tx, row, {
+          cookie, fingerprint, name: user.email || user.phone || user.username || user.id,
+          mode: "auto", check: check.status, ...checkWindow(policy, check, now), now,
+        }, row.credential_id);
+        if (!success) throw new CredentialContributeError("投稿账号已更新，请刷新后重试", 409);
+        if (state?.manual_disabled) row.reason = "资料已校验，账号仍由管理员停用";
+      }
+      await insertContributionSubmission(tx, row);
+      await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: check.detail ?? null, now });
+      return currentSubmissionView(tx, row);
+    });
+  } catch (error) {
+    if (error instanceof Error && (/Duplicate entry|UNIQUE constraint failed/.test(error.message))) duplicate();
+    throw error;
+  }
+}
+
+export async function readUserCredentialSubmission(userId: string, id: string) {
+  const row = await getAppDb().queryOne<SubmissionRow>("SELECT * FROM music_credential_submissions WHERE user_id=? AND (id=? OR idempotency_key=?) ORDER BY created_at DESC LIMIT 1", [userId, id, id]);
+  if (!row) throw new CredentialContributeError("投稿记录不存在", 404);
+  return currentSubmissionView(getAppDb(), row);
+}
+
+export async function getUserContributions(userId: string, offsetValue: unknown, limitValue: unknown) {
+  const db = getAppDb();
+  const { offset, limit } = normalizePagination(offsetValue, limitValue);
+  const [summary, accounts, submissions, count, rewards] = await Promise.all([
+    readContributorSummary(db, userId),
+    db.query("SELECT m.id,m.source,m.enabled,m.revision,c.review_status,c.check_status,c.valid_until,c.next_check_at,c.withdrawn_at FROM music_source_credentials m LEFT JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.submitted_by_user_id=? ORDER BY m.created_at DESC,m.id LIMIT ? OFFSET ?", [userId, limit, offset]),
+    db.query<SubmissionRow>("SELECT id,credential_id,source,decision,reason,updated_at FROM music_credential_submissions WHERE user_id=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?", [userId, limit, offset]),
+    db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM music_source_credentials WHERE submitted_by_user_id=?", [userId]),
+    db.query("SELECT credential_id,source,day_key,eligible_count,ratio_bps,amount,status FROM music_credential_reward_logs WHERE user_id=? ORDER BY day_key DESC,credential_id LIMIT ? OFFSET ?", [userId, limit, offset]),
+  ]);
+  const today = await db.query<Record<string, unknown>>("SELECT credential_id,rewardable_count FROM music_credential_daily_stats WHERE user_id=? AND day_key=?", [userId, beijingDay()]);
+  const countById = new Map(today.map(value => [value.credential_id, Number(value.rewardable_count)]));
+  const list = (accounts as Array<Record<string, unknown>>).map(row => ({ ...row, todayCount: countById.get(row.id) ?? 0 }));
+  return { ...buildPaginatedList(list, Number(count?.total ?? 0), offset, limit), summary, submissions: submissions.map(row => viewSubmission(row)), rewards };
+}
+
+export async function withdrawUserCredential(userId: string, id: string) {
+  const db = getAppDb();
+  if (!await db.transaction(tx => withdrawContribution(tx, userId, id, Date.now()))) throw new CredentialContributeError("投稿记录不存在", 404);
+  return { withdrawn: true, isContributor: (await readContributorSummary(db, userId)).isContributor };
+}
+
+export async function readPendingSubmission(tx: DbTransaction, id: string) {
+  const row = await tx.queryOne<SubmissionRow>("SELECT * FROM music_credential_submissions WHERE id=?", [id]);
+  if (!row?.candidate_encrypted || row.decision !== "pending") throw new CredentialContributeError("投稿已处理或不存在", 409);
+  return { row, cookie: decryptCredential(row.candidate_encrypted, candidateCipherContext(id)) };
+}
+
+export async function decideContributionSubmission(id: string, raw: unknown, actor: string) {
+  const input = bodyRecord(raw);
+  const decision = input.decision;
+  const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 255) : "";
+  if ((decision !== "approved" && decision !== "rejected") || !reason) throw new CredentialContributeError("请选择审核结果并填写理由");
+  const db = getAppDb();
+  const candidate = await readPendingSubmission(db, id);
+  const check: ContributionCheck = decision === "approved" ? await validateContribution(candidate.row.source, candidate.cookie) : { status: "unknown" };
+  if (decision === "approved" && (check.status === "expired" || check.status === "no_vip")) {
+    throw new CredentialContributeError(check.reason ?? "当前凭据无法通过审核", 422);
+  }
+  const now = Date.now();
+  const policy = await readContributionPolicy(db);
+  try {
+    return await db.transaction(async tx => {
+      if (!await lockContributionUser(tx, candidate.row.user_id)) throw new CredentialContributeError("投稿用户已注销", 404);
+      const row = await tx.queryOne<SubmissionRow>("SELECT * FROM music_credential_submissions WHERE id=?" + forUpdate(tx), [id]);
+      if (!row || row.decision !== "pending" || row.candidate_encrypted !== candidate.row.candidate_encrypted) {
+        throw new CredentialContributeError("投稿已处理或已更新", 409);
+      }
+      if (decision === "approved") {
+        const canonical = contributionFingerprint(row.source, candidate.cookie, check.accountId);
+        const aliases = [...new Set([canonical, row.fingerprint])];
+        const targets = await resolveContributionTarget(tx, row.source, aliases, row.credential_id ?? undefined);
+        if (targets.length > 1 || targets.some(target => target.submitted_by_user_id !== row.user_id)) duplicate();
+        const target = targets[0];
+        if (row.credential_id && (!target || Number(target.revision) !== Number(row.base_revision) ||
+            (check.accountId && target.account_fingerprint && !aliases.includes(target.account_fingerprint)))) {
+          throw new CredentialContributeError("原投稿账号或版本已变更，请让用户重新投稿", 409);
+        }
+        if (target && row.credential_id !== target.id) duplicate();
+        const credentialId = row.credential_id ?? randomUUID();
+        const user = await tx.queryOne<{ username: string; email: string; phone: string | null }>("SELECT username,email,phone FROM users WHERE id=?", [row.user_id]);
+        const window = check.status === "passed" ? checkWindow(policy, check, now) : { validUntil: null, nextCheckAt: nextDailyRunAt(now, policy.recheckHour) };
+        if (!await activateContribution(tx, row, {
+          cookie: candidate.cookie, fingerprint: canonical, name: user?.email && !user.email.endsWith("@phone.invalid") ? user.email : user?.phone || user?.username || row.user_id,
+          mode: "manual", check: check.status === "passed" ? "passed" : "manual", ...window, now,
+        }, credentialId)) throw new CredentialContributeError("投稿账号版本已变更", 409);
+        row.credential_id = credentialId;
+        row.fingerprint = canonical;
+      }
+      await tx.execute("UPDATE music_credential_submissions SET credential_id=?,fingerprint=?,decision=?,reason=?,candidate_encrypted=NULL,updated_at=? WHERE id=?",
+        [row.credential_id, row.fingerprint, decision, reason, now, id]);
+      await addContributionValidationLog(tx, { credentialId: row.credential_id, userId: row.user_id, source: row.source,
+        trigger: "manual_review", result: decision, reason, actor, now });
+      return currentSubmissionView(tx, { ...row, decision, reason, updated_at: now });
+    });
+  } catch (error) {
+    if (error instanceof Error && /Duplicate entry|UNIQUE constraint failed/.test(error.message)) duplicate();
+    throw error;
+  }
 }

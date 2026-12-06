@@ -1,5 +1,6 @@
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
+import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
 import { buildMusicCredentialBase } from "../musicLinks/adapter";
 import { refreshMusicCredential } from "./refresh";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
@@ -47,10 +48,65 @@ export function legacyCookie(value: unknown): string {
   }).join("; ");
   return cookie(raw);
 }
-export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown) {
+export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown) {
   const page = normalizePagination(offset, limit);
-  const rows = await new MusicCredentialStore(getAppDb()).list(source(rawSource));
-  return buildPaginatedList(rows.slice(page.offset, page.offset + page.limit), rows.length, page.offset, page.limit);
+  const db = getAppDb();
+  const origin = rawOrigin === "contributed" || rawOrigin === "admin" ? rawOrigin : "all";
+  const allRows = await new MusicCredentialStore(db).list(source(rawSource));
+  const filtered = origin === "contributed"
+    ? allRows.filter(row => Boolean(row.submitted_by_user_id))
+    : origin === "admin"
+      ? allRows.filter(row => !row.submitted_by_user_id)
+      : allRows;
+  const slice = filtered.slice(page.offset, page.offset + page.limit);
+  const contributedIds = slice.filter(row => row.submitted_by_user_id).map(row => row.id);
+  const userIds = [...new Set(slice.map(row => row.submitted_by_user_id).filter((id): id is string => Boolean(id)))];
+  type ContribMeta = {
+    credential_id: string; review_status: string; review_mode: string; check_status: string;
+    valid_until: number | null; next_check_at: number | null; checked_at: number | null;
+    check_failures: number; manual_disabled: number; withdrawn_at: number | null;
+  };
+  const contribById = new Map<string, ContribMeta>();
+  const todayById = new Map<string, number>();
+  const userById = new Map<string, { username: string; display_name: string | null }>();
+  if (contributedIds.length) {
+    const slots = contributedIds.map(() => "?").join(",");
+    const [contribs, stats] = await Promise.all([
+      db.query<ContribMeta>(`SELECT credential_id,review_status,review_mode,check_status,valid_until,next_check_at,checked_at,check_failures,manual_disabled,withdrawn_at FROM music_credential_contributions WHERE credential_id IN (${slots})`, contributedIds),
+      db.query<{ credential_id: string; rewardable_count: number }>(`SELECT credential_id,rewardable_count FROM music_credential_daily_stats WHERE day_key=? AND credential_id IN (${slots})`, [beijingDay(), ...contributedIds]),
+    ]);
+    for (const c of contribs) contribById.set(c.credential_id, c);
+    for (const s of stats) todayById.set(s.credential_id, Number(s.rewardable_count ?? 0));
+  }
+  if (userIds.length) {
+    const slots = userIds.map(() => "?").join(",");
+    const users = await db.query<{ id: string; username: string; display_name: string | null }>(`SELECT id,username,display_name FROM users WHERE id IN (${slots})`, userIds);
+    for (const u of users) userById.set(u.id, { username: u.username, display_name: u.display_name });
+  }
+  const enriched = slice.map(row => {
+    if (!row.submitted_by_user_id) return { ...row, contribution: null };
+    const meta = contribById.get(row.id);
+    const owner = userById.get(row.submitted_by_user_id);
+    return {
+      ...row,
+      contribution: {
+        userId: row.submitted_by_user_id,
+        username: owner?.username ?? null,
+        displayName: owner?.display_name ?? null,
+        reviewStatus: meta?.review_status ?? null,
+        reviewMode: meta?.review_mode ?? null,
+        checkStatus: meta?.check_status ?? null,
+        validUntil: meta?.valid_until == null ? null : Number(meta.valid_until),
+        nextCheckAt: meta?.next_check_at == null ? null : Number(meta.next_check_at),
+        checkedAt: meta?.checked_at == null ? null : Number(meta.checked_at),
+        checkFailures: Number(meta?.check_failures ?? 0),
+        manualDisabled: Boolean(meta?.manual_disabled),
+        withdrawnAt: meta?.withdrawn_at == null ? null : Number(meta.withdrawn_at),
+        todayCount: todayById.get(row.id) ?? 0,
+      },
+    };
+  });
+  return buildPaginatedList(enriched, filtered.length, page.offset, page.limit);
 }
 export async function createAdminCredential(body: unknown) {
   const input = record(body);
@@ -70,6 +126,7 @@ export async function updateAdminCredential(id: string, body: unknown) {
 export async function replaceAdminCredentialCookie(id: string, body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
+  if ((await store.read(id))?.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
   if (!await store.replaceCookie(id, revision(input.revision), cookie(input.cookie))) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
   return store.read(id);
 }

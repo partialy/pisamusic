@@ -17,7 +17,8 @@ interface CredentialRow {
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
 const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
-const context = (source: CredentialSource, id: string) => "music-credential:" + source + ":" + id;
+import { credentialCipherContext as context, readContribution, withdrawContribution } from "./musicContributionStore";
+import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
 const diagnosticContext = (id: string, revision: number, checkedAt: number) => `music-diagnostic:${id}:${revision}:${checkedAt}`;
 type StoredDiagnostic = { revision: number; result: CredentialDiagnosticResult; encryptedSteps?: string };
@@ -55,6 +56,7 @@ export class MusicCredentialStore {
     const found = await this.db.queryOne<CredentialRow>("SELECT * FROM music_source_credentials WHERE id=?", [id]);
     if (!found) return null;
     const { cookie_encrypted, ...row } = found;
+    if (!cookie_encrypted) return null;
     return { row, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
   }
 
@@ -155,8 +157,14 @@ export class MusicCredentialStore {
   /** 删除账号及关联日志和定时刷新任务。 */
   async deleteAccount(id: string): Promise<boolean> {
     return this.db.transaction(async tx => {
-      const existing = await tx.queryOne<{ id: string }>("SELECT id FROM music_source_credentials WHERE id=?", [id]);
+      const existing = await tx.queryOne<{ id: string; submitted_by_user_id: string | null }>("SELECT id,submitted_by_user_id FROM music_source_credentials WHERE id=?", [id]);
       if (!existing) return false;
+      if (existing.submitted_by_user_id) {
+        if (!await withdrawContribution(tx, existing.submitted_by_user_id, id, Date.now())) return false;
+        await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
+        await tx.execute("UPDATE scheduled_tasks SET enabled=0,revision=revision+1 WHERE resource_key=?", ["credential:" + id]);
+        return true;
+      }
       const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE resource_key=?", ["credential:" + id]);
       for (const task of tasks) {
         await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [task.id]);
@@ -180,6 +188,9 @@ export class MusicCredentialStore {
         "UPDATE music_source_credentials SET cookie_encrypted=?,status=?,revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=CASE WHEN ?=1 THEN ? ELSE last_refresh_at END WHERE id=? AND revision=?",
         [encrypted, refreshed ? "healthy" : "pending", now, refreshed ? 1 : 0, now, id, expectedRevision]);
       if (result.affectedRows !== 1) return false;
+      if (row.submitted_by_user_id) {
+        await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, id]);
+      }
       await log(tx, row, refreshed ? "refresh" : "edit", "success", now);
       return true;
     });
@@ -208,9 +219,18 @@ export class MusicCredentialStore {
     if (!row || row.revision !== expectedRevision) return false;
     const now = Date.now();
     return this.db.transaction(async tx => {
+      if (row.submitted_by_user_id) {
+        await lockContributionUser(tx, row.submitted_by_user_id);
+        const state = await readContribution(tx, id);
+        if (input.enabled && (!state || state.withdrawn_at != null || state.manual_disabled || state.review_status !== "approved" || row.status === "invalid")) return false;
+      }
       const result = await tx.execute("UPDATE music_source_credentials SET name=?,enabled=?,priority=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?",
         [validName(input.name), input.enabled ? 1 : 0, validPriority(input.priority), now, id, expectedRevision]);
       if (result.affectedRows !== 1) return false;
+      if (row.submitted_by_user_id) {
+        if (!input.enabled) await tx.execute("UPDATE music_credential_contributions SET manual_disabled=1,valid_until=NULL,next_check_at=NULL,updated_at=? WHERE credential_id=?", [now, id]);
+        await syncContributorCounts(tx, row.submitted_by_user_id, now, false);
+      }
       await log(tx, row, "edit", "success", now);
       return true;
     });

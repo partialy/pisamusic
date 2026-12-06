@@ -1,5 +1,6 @@
 import type { DbClient } from "../../db/core/types";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { readContribution, type ContributionRow } from "../../db/musicContributionStore";
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
@@ -47,10 +48,14 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse): AttemptOut
 
 export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, body?: string, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
   const store = new MusicCredentialStore(db);
-  const [settings, rows] = await Promise.all([readCredentialSettings(db), store.list(source)]);
+  const [settings, rows, contributions] = await Promise.all([readCredentialSettings(db), store.list(source),
+    db.query<ContributionRow>("SELECT * FROM music_credential_contributions WHERE source=?", [source])]);
+  const contributionByCredential = new Map(contributions.map(row => [row.credential_id, row]));
+  const eligible = (row: ContributionRow | null | undefined, now: number) =>
+    row == null || row.review_status === "approved" && !Number(row.manual_disabled) && row.withdrawn_at === null && Number(row.valid_until) > now;
   const mode = modeForSource(source, settings);
   const available = pool.candidates(source, rows.map(row => ({
-    id: row.id, source: row.source, enabled: Boolean(row.enabled), status: row.status,
+    id: row.id, source: row.source, enabled: Boolean(row.enabled) && eligible(contributionByCredential.get(row.id), Date.now()), status: row.status,
     priority: Number(row.priority), cooldownUntil: row.cooldown_until === null ? null : Number(row.cooldown_until),
   })), mode);
   const candidates = credentialId ? available.filter(item => item.id === credentialId) : available;
@@ -77,6 +82,8 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     try { secret = await store.readSecret(candidate.id); }
     catch { throw new MusicLinkError(503, "音源凭据无法解密，请检查服务端配置"); }
     if (!secret || !secret.row.enabled || secret.row.status === "invalid") continue;
+    const contribution = secret.row.submitted_by_user_id ? await readContribution(db, secret.row.id) : null;
+    if (!eligible(contribution, Date.now())) continue;
     if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
     let reply;
     const started=Date.now();
@@ -94,7 +101,11 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
       const serialized = JSON.stringify(safeBody) ?? "";
       if (parseCookie(secret.cookie).some(({name,value}) => SENSITIVE_COOKIE_KEYS.has(name.toLowerCase()) && value.length >= 8 && serialized.includes(value))) throw new MusicLinkError(502, "音源返回不安全的响应");
     }
-    const safe = { status: reply.status, body: safeBody, credentialId: secret.row.id };
+    const safe: MusicLinkResponse = { status: reply.status, body: safeBody, credentialId: secret.row.id };
+    const occurredAt = Date.now();
+    if (contribution && eligible(contribution, occurredAt) && result === "success") {
+      safe.contributionUsage = { credentialId: secret.row.id, revision: Number(secret.row.revision), occurredAt };
+    }
     if (result !== "invalid" && result !== "cooldown") return safe;
     previous = safe;
   }

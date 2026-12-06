@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type DbClient as DatabaseSync } from "./core/types";
+import { type DbClient as DatabaseSync, type DbTransaction } from "./core/types";
 import { getAppDb } from "./appDb";
 
 export type DirectMessageTargetKind = "user" | "android_device" | "desktop_device";
@@ -130,7 +130,10 @@ async function runInTransaction<T>(db: DatabaseSync, fn: () => Promise<T>): Prom
 }
 
 export async function insertDirectMessage(input: InsertDirectMessageInput): Promise<StoredDirectMessage> {
-  const db = getAppDb();
+  return insertDirectMessageInTx(getAppDb(), input);
+}
+
+export async function insertDirectMessageInTx(db: DbTransaction, input: InsertDirectMessageInput): Promise<StoredDirectMessage> {
   const id = input.id ? nonEmpty(input.id, "消息ID") : randomUUID();
   const content = nonEmpty(input.content, "消息内容");
   const createdByAdmin = nonEmpty(input.createdByAdmin, "管理员");
@@ -248,6 +251,6 @@ export async function markDirectMessageRead(
   }));
 }
 
-async function readDirectMessageById(db: DatabaseSync, id: string): Promise<DirectMessageRow | null> {
+async function readDirectMessageById(db: DbTransaction, id: string): Promise<DirectMessageRow | null> {
   return ((await db.queryOne("SELECT * FROM direct_messages WHERE id = ?", [id])) as DirectMessageRow | undefined) ?? null;
 }

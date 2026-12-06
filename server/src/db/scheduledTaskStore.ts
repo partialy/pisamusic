@@ -83,6 +83,6 @@ export class ScheduledTaskStore {
   }
   async cleanRuns(now = Date.now()): Promise<void> {
     // 探测明细保留，普通日志保留 30 天；不清理进行中的记录。
-    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type='COOKIE_REFRESH')", [now - 30 * 86400000]);
+    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type IN ('COOKIE_REFRESH','CREDENTIAL_VIP_CHECK','CREDENTIAL_REWARD_SETTLEMENT'))", [now - 30 * 86400000]);
   }
 }

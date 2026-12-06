@@ -4,6 +4,10 @@ import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHist
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
+import { getAdminAuth } from "../../middleware/requireAdminJwt";
+import { CredentialContributeError, decideContributionSubmission } from "../../services/musicCredentials/contributeService";
+import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContributionAdmin, recheckContributionByAdmin,
+  retryContributionReward, runPoolTask, saveContributionPolicy } from "../../services/musicCredentials/contributionAdminService";
 import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
   replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
@@ -15,13 +19,13 @@ function route(action: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response, _next: NextFunction) => {
     try { return res.json(ok(await action(req))); }
     catch (error) {
-      if (error instanceof CredentialAdminError || error instanceof TaskAdminError) return res.status(error.status).json(fail(error.message, error.status));
+      if (error instanceof CredentialAdminError || error instanceof CredentialContributeError || error instanceof TaskAdminError) return res.status(error.status).json(fail(error.message, error.status));
       if (error instanceof CredentialKeyError) return res.status(503).json(fail(error.message, 503));
       // 只记录经过白名单筛选的数据库错误标识，不记录原始异常、SQL、参数或 Cookie。
       const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
       const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
       console.warn("[music-credentials] 管理操作失败", { code: known });
-      if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|scheduled_tasks|runtime_configs)\b/.test(error.message))) {
+      if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies|scheduled_tasks|runtime_configs)\b/.test(error.message))) {
         return res.status(503).json(fail("音源凭据数据库结构未就绪，请检查 Schema 迁移状态", 503));
       }
       return res.status(500).json(fail("音源凭据操作失败，请检查服务端配置", 500));
@@ -30,7 +34,22 @@ function route(action: (req: Request) => Promise<unknown>) {
 }
 adminMusicCredentialsRouter.get("/settings", route(() => getAdminCredentialSettings()));
 adminMusicCredentialsRouter.put("/settings", route(req => saveAdminCredentialSettings(req.body)));
-adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit)));
+adminMusicCredentialsRouter.get("/pool-settings", route(() => getContributionPolicy()));
+adminMusicCredentialsRouter.put("/pool-settings", route(req => saveContributionPolicy(req.body)));
+adminMusicCredentialsRouter.get("/submissions", route(req => pageContributionAdmin("submissions", req.query)));
+adminMusicCredentialsRouter.get("/validation-logs", route(req => pageContributionAdmin("validation", req.query)));
+adminMusicCredentialsRouter.get("/validation-logs/:id", route(req => getValidationLogDetail(String(req.params.id))));
+adminMusicCredentialsRouter.get("/reward-logs", route(req => pageContributionAdmin("rewards", req.query)));
+adminMusicCredentialsRouter.get("/contributors", route(req => pageContributionAdmin("people", req.query)));
+adminMusicCredentialsRouter.get("/pool-tasks", route(() => getPoolTasks()));
+adminMusicCredentialsRouter.post("/pool-tasks/:kind/run", route(req => runPoolTask(String(req.params.kind))));
+adminMusicCredentialsRouter.post("/submissions/:id/review", route(req =>
+  decideContributionSubmission(String(req.params.id), req.body, getAdminAuth(req).username)));
+adminMusicCredentialsRouter.post("/reward-logs/:id/:day/retry", route(req =>
+  retryContributionReward(String(req.params.id), String(req.params.day))));
+adminMusicCredentialsRouter.post("/:id/validate", route(req =>
+  recheckContributionByAdmin(String(req.params.id), req.body, getAdminAuth(req).username)));
+adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit, req.query.origin)));
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));

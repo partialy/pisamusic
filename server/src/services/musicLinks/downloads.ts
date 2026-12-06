@@ -16,6 +16,7 @@ import { objectValue, parseLinkRequest } from "./adapter";
 import type { MusicLinkTrace } from "./trace";
 import { probeMusicMediaWithPolicy } from "./mediaProbe";
 import { extractMediaUrl, resolveMusicLink } from "./service";
+import { fullMusicMediaUrl } from "./fullMedia";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type MusicLinkRequest } from "./types";
 
 type Candidate = { key: string; rank: number; request: MusicLinkRequest };
@@ -112,26 +113,6 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   };
 }
 
-function selectDownloadUrl(source: LinkSource, response: unknown, durationMs: number | null) {
-  const raw = objectValue(response);
-  const url = extractMediaUrl(source, response);
-  if (!url) return;
-  const media = new URL(url);
-  if (/(?:^|\/)(?:preview|trial|free[-_]?part)(?:\/|$)/i.test(media.pathname)) return;
-  if (source === "kg" && (
-    raw.is_preview === true || [true, 1, "1"].includes(raw.free_part as string | number | boolean) ||
-    String(raw.fail_process ?? raw.failProcess ?? "").includes("buy")
-  )) return;
-  if (source === "wy" && Array.isArray(raw.data)) {
-    const item = raw.data.map(objectValue).find(entry => entry.url === url);
-    if (!item || item.freeTrialInfo || (item.code != null && Number(item.code) !== 200) ||
-        objectValue(item.freeTrialPrivilege).resConsumable === true) return;
-    const actualLength = Number(item.time);
-    if (durationMs && actualLength > 0 && actualLength < durationMs * 0.7) return;
-  }
-  return url;
-}
-
 function actualQuality(candidate: Candidate, task: PreparedItem, body: unknown, url: string): string | undefined {
   const data = objectValue(body).data;
   if (candidate.request.source !== "wy" || !Array.isArray(data)) return candidate.key;
@@ -180,9 +161,9 @@ export async function getPreparedDownloadLink(
     if (Date.now() >= deadline) throw new MusicLinkError(504, "下载取链超时");
     try {
       trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key});
-      const result = await resolveMusicLink(candidate.request, "download",trace);
+      const result = await resolveMusicLink(candidate.request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined);
       if (result.status < 200 || result.status >= 300) continue;
-      const url = selectDownloadUrl(source, result.body, task.item.durationMs);
+      const url = fullMusicMediaUrl(source, result.body, extractMediaUrl(source, result.body), task.item.durationMs);
       if (!url) { trace?.add("fallback",{reason:"no_full_audio",quality:candidate.key}); continue; }
       if (!result.probed) {
         const probePolicy=(await readStoredMusicSources(getAppDb()))?.linkCache;

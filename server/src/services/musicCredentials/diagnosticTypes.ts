@@ -1,12 +1,14 @@
 import type { RefreshResponse } from "./refreshResponse";
 
-export type CredentialDiagnosticMode = "login" | "profile";
+export type CredentialDiagnosticMode = "login" | "profile" | "membership";
 
 export interface CredentialDiagnosticProfile {
   accountId: string;
   nickname: string | null;
   avatarUrl: string | null;
   isVip: boolean | null;
+  vipExpiresAt?: number;
+  detail?: Record<string, unknown>;
 }
 
 export interface CredentialDiagnosticResult {

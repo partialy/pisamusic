@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { defaultMusicLinkCache } from "../../config/musicSources";
 import { readAppConfig } from "../../db/configStore";
 import { getAppDb } from "../../db/appDb";
+import { recordContributionUsage } from "../../db/musicContributionRewardStore";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { isMaintenanceMode, trackBusinessRequest } from "../../operations/maintenance";
 import {
@@ -19,6 +20,7 @@ import {
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
+import { fullMusicMediaUrl } from "./fullMedia";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
 import { MusicLinkError, type LinkPurpose, type LinkSource, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
@@ -153,7 +155,7 @@ function loggedLinkBody(source: LinkSource, body: unknown): unknown {
   return typeof url === "string" ? { ...fields, url: loggedMediaUrl(source, url) } : fields;
 }
 
-export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace): Promise<MusicLinkResponse & {
+export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace, contribution?: { durationMs?: number | null }): Promise<MusicLinkResponse & {
   probed?: boolean;
   assetVersion?: string;
 }> {
@@ -237,7 +239,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         }
         op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
         const upstreamStart=Date.now();
-        const response: MusicLinkResponse = audioFile ? { status: 200, body: await createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
+        const { contributionUsage, ...response }: MusicLinkResponse = audioFile ? { status: 200, body: await createPublicPlayUrl(request.id, audioFile) } : await fetchLink(target!);
         op.captureResponse(loggedLinkBody(source,response.body), audioFile ? "" : requestUrl);
         op.add("upstream",{status:response.status,durationMs:Date.now()-upstreamStart,credentialId:response.credentialId??null,host:target?.url.hostname??null});
         const mediaUrl = response.status >= 200 && response.status < 300 ? extractMediaUrl(source, response.body) : undefined;
@@ -260,6 +262,19 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         op.errorStage="media_probe";
         if (shouldProbe && !await probeEntry(source, entry, probeEnabled, op)) throw new MusicLinkError(502, "音源未返回可访问的链接");
         if (!shouldProbe) op.add("media_probe",{status:"skipped",reason:probeEnabled?"not_required":"disabled"});
+        if (contribution && contributionUsage && request.value !== "preview" &&
+            fullMusicMediaUrl(source, response.body, mediaUrl, contribution.durationMs)) {
+          const db = getAppDb();
+          try {
+            await recordContributionUsage(db, entry.version, contributionUsage);
+          } catch {
+            try { await recordContributionUsage(db, entry.version, contributionUsage); }
+            catch {
+              console.warn("[music-credentials] 贡献次数入账失败", { credentialId: contributionUsage.credentialId, eventId: entry.version });
+              throw new MusicLinkError(503, "音源贡献计数暂未完成，请重试");
+            }
+          }
+        }
         op.errorStage=null; op.errorCode=null;
         if (usePersistent) await persistent("write", () => writePersistentMusicLink(key, entry));
         await writeHotMusicLink(key, entry, remainingMusicLinkTtl(entry, ttl));

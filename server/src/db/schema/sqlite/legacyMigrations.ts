@@ -421,6 +421,17 @@ function prepareMusicCredentialsColumns(db: DatabaseSync) {
   }
 }
 
+function migrateContributionTables(db: DatabaseSync) {
+  const cols = getColumnNames(db, "music_credential_validation_logs");
+  if (cols.size === 0) return;
+  if (!cols.has("actor")) {
+    db.exec(`ALTER TABLE music_credential_validation_logs ADD COLUMN actor TEXT`);
+  }
+  if (!cols.has("detail_json")) {
+    db.exec(`ALTER TABLE music_credential_validation_logs ADD COLUMN detail_json TEXT`);
+  }
+}
+
 export function runPreSchemaMigrations(db: DatabaseSync): void {
   migrateListenTogether(db);
   migrateWebsiteDomains(db);
@@ -444,4 +455,5 @@ export function runPostSchemaMigrations(db: DatabaseSync): void {
   migrateRuntimeConfigs(db);
   migrateSongDownloadQuotaV10(db);
   repairFileRecords(db);
+  migrateContributionTables(db);
 }

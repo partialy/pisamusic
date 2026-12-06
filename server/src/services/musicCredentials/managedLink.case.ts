@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { SqliteClient } from "../../db/core/sqliteClient";
 import { MUSIC_CREDENTIAL_SQL } from "../../db/schema/musicCredentialSchema";
+import { CONTRIBUTION_SQL } from "../../db/schema/contributionSchema";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { fetchManagedMusicLink } from "./managedLink";
@@ -113,6 +114,7 @@ test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", 
   const seen: Array<{ timestamp: string | null; bypass: string | null }> = [];
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(CONTRIBUTION_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
     const store = new MusicCredentialStore(db);
     const id = await store.create({ source: "kg", name: "酷狗账号", cookie: "token=t1; userid=100", priority: 1 });
