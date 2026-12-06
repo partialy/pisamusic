@@ -51,6 +51,18 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         summary = getString(R.string.settings_appearance_frosted_glass_summary),
                     ),
                     SubSettingsItem.Switch(
+                        id = ITEM_BOTTOM_NAV_FROSTED_GLASS,
+                        title = getString(R.string.settings_appearance_bottom_nav_frosted_glass_title),
+                        checked = SettingsPrefs.isBottomNavFrostedGlassEnabled(this),
+                        summary = getString(R.string.settings_appearance_bottom_nav_frosted_glass_summary),
+                    ),
+                    SubSettingsItem.Switch(
+                        id = ITEM_MINI_PLAYER_FROSTED_GLASS,
+                        title = getString(R.string.settings_appearance_mini_player_frosted_glass_title),
+                        checked = SettingsPrefs.isMiniPlayerFrostedGlassEnabled(this),
+                        summary = getString(R.string.settings_appearance_mini_player_frosted_glass_summary),
+                    ),
+                    SubSettingsItem.Switch(
                         id = ITEM_EDGE_FEATHER,
                         title = getString(R.string.settings_appearance_edge_feather_title),
                         checked = edgeFeatherEnabled,
@@ -81,6 +93,14 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_FROSTED_GLASS -> {
                 SettingsPrefs.setHeaderFrostedGlassEnabled(this, checked)
+                refreshSettings()
+            }
+            ITEM_BOTTOM_NAV_FROSTED_GLASS -> {
+                SettingsPrefs.setBottomNavFrostedGlassEnabled(this, checked)
+                refreshSettings()
+            }
+            ITEM_MINI_PLAYER_FROSTED_GLASS -> {
+                SettingsPrefs.setMiniPlayerFrostedGlassEnabled(this, checked)
                 refreshSettings()
             }
             ITEM_EDGE_FEATHER -> {
@@ -194,6 +214,8 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         private const val ITEM_LAYOUT_MODE = "layout_mode"
         private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"
+        private const val ITEM_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass"
+        private const val ITEM_MINI_PLAYER_FROSTED_GLASS = "mini_player_frosted_glass"
         private const val ITEM_EDGE_FEATHER = "header_edge_feather"
         private const val ITEM_FEATHER_HEIGHT = "header_feather_height"
 

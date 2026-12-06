@@ -1169,8 +1169,12 @@
     <string name="settings_appearance_splash_scheme_emerald_summary">纯净原声 · 离线轻听</string>
     <string name="settings_appearance_splash_scheme_rose">珊瑚红</string>
     <string name="settings_appearance_splash_scheme_rose_summary">心动电台 · 私人歌单</string>
-    <string name="settings_appearance_frosted_glass_title">磨砂玻璃</string>
+    <string name="settings_appearance_frosted_glass_title">顶栏磨砂</string>
     <string name="settings_appearance_frosted_glass_summary">开启顶栏磨砂玻璃效果</string>
+    <string name="settings_appearance_bottom_nav_frosted_glass_title">底栏磨砂</string>
+    <string name="settings_appearance_bottom_nav_frosted_glass_summary">开启底部导航栏磨砂玻璃效果</string>
+    <string name="settings_appearance_mini_player_frosted_glass_title">悬浮播放器磨砂</string>
+    <string name="settings_appearance_mini_player_frosted_glass_summary">开启底部悬浮播放器磨砂玻璃效果</string>
     <string name="settings_appearance_edge_feather_title">边缘羽化</string>
     <string name="settings_appearance_edge_feather_summary">衔接处羽化效果</string>
     <string name="settings_appearance_feather_height_title">羽化程度</string>

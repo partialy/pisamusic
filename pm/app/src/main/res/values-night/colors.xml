@@ -265,6 +265,8 @@
     <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
     <color name="pm_glass_surface">#BF111318</color>
     <color name="pm_glass_fallback_surface">#111318</color>
+    <color name="mini_player_glass_surface">#BF1E2126</color>
+    <color name="mini_player_glass_stroke">#24FFFFFF</color>
 
     <!-- 歌曲评论区（对齐 UI_DESIGN_SPEC.md 深色中性画布与淡蓝白顶底） -->
     <color name="comment_page_bg">#111318</color>

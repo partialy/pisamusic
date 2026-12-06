@@ -15,6 +15,7 @@ import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
@@ -43,7 +44,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
 
+    enum class FeatherEdge {
+        BOTTOM,
+        TOP,
+        NONE,
+    }
+
     private val density = resources.displayMetrics.density
+
+    /** 羽化边界方向：BOTTOM（顶栏底部向下羽化）或 TOP（底栏顶部向上羽化） */
+    var featherEdge: FeatherEdge = FeatherEdge.BOTTOM
+        set(value) {
+            if (field == value) return
+            field = value
+            rebuildFeatherShader()
+            cachedFallbackKey = null
+            blurDirty = true
+            invalidate()
+        }
 
     /** 默认对齐规范 blur(12dp) */
     private var blurRadiusPx: Float = DEFAULT_BLUR_DP * density
@@ -86,9 +104,12 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             invalidate()
         }
 
-    /** 当前实际生效的底部羽化像素高度（边缘羽化关闭时为 0f） */
+    /** 当前实际生效的边缘羽化像素高度（边缘羽化关闭或 NONE 模式时为 0f） */
     val effectiveFeatherHeightPx: Float
-        get() = if (edgeFeatherEnabled) featherHeightDp * density else 0f
+        get() = if (edgeFeatherEnabled && featherEdge != FeatherEdge.NONE) featherHeightDp * density else 0f
+
+    /** 父容器动画平移期间的额外 Y 偏移补偿，确保按静止落位采样。 */
+    var samplingTranslationYOffset: Float = 0f
 
     /** 75% 半透明磨砂盖色（浅色 #BFFFFFFF / 深色 #BF111318） */
     @ColorInt
@@ -127,6 +148,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
 
     private var backdropSourceView: View? = null
+    private var backdropExcludeView: View? = null
     private var blurNode: RenderNode? = null
     private var blurSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     private var blurDirty: Boolean = true
@@ -134,6 +156,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private var lastRecordedWidth: Int = 0
     private var lastRecordedHeight: Int = 0
     private var preDrawAttached: Boolean = false
+    private var scrollListenerAttached: Boolean = false
 
     private val sourceLocation = IntArray(2)
     private val selfLocation = IntArray(2)
@@ -156,19 +179,27 @@ class PmFeatheredGlassView @JvmOverloads constructor(
     private data class FallbackShaderKey(
         val totalHPx: Int,
         val solidHPx: Int,
+        val drawTopPx: Int,
         val solidMode: Boolean,
         val feathered: Boolean,
+        val featherEdge: FeatherEdge,
         val baseColor: Int,
     )
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-        val sourceDirty = backdropSourceView?.isDirty == true
+        val sourceDirty = isBackdropSourceDirty()
         if (frostedGlassEnabled && (blurDirty || sourceDirty) && glassProgress > 0.001f && isShown && width > 0 && height > 0) {
             if (blurSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 recordBackdropIfNeeded()
             }
         }
         true
+    }
+
+    private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
+        if (backdropExcludeView != null && frostedGlassEnabled && glassProgress > 0.001f && isShown) {
+            notifyBackdropChanged()
+        }
     }
 
     init {
@@ -183,17 +214,25 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         }
     }
 
-    /** 从「外观设置」同步磨砂开关、边缘羽化开关与 10–40dp 羽化程度。 */
+    /** 从「外观设置」同步顶栏磨砂开关、边缘羽化开关与 10–40dp 羽化程度。 */
     fun applyAppearanceFromPrefs() {
         frostedGlassEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(context)
         edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(context)
         featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
     }
 
-    /** 绑定被实时采样的兄弟 Backdrop 容器（禁止传入自身祖先容器）。 */
-    fun bindBackdropSource(source: View?) {
-        if (backdropSourceView === source) return
+    /** 从「外观设置」同步底栏磨砂开关、边缘羽化开关与 10–40dp 羽化程度。 */
+    fun applyBottomNavAppearanceFromPrefs() {
+        frostedGlassEnabled = SettingsPrefs.isBottomNavFrostedGlassEnabled(context)
+        edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(context)
+        featherHeightDp = SettingsPrefs.getHeaderFeatherHeightDp(context)
+    }
+
+    /** 绑定被实时采样的 Backdrop 容器；传入 [excludeBranch] 可在祖先采样时跳过自身分支。 */
+    fun bindBackdropSource(source: View?, excludeBranch: View? = null) {
+        if (backdropSourceView === source && backdropExcludeView === excludeBranch) return
         backdropSourceView = source
+        backdropExcludeView = excludeBranch
         blurDirty = true
         syncPreDrawListener()
         if (glassProgress > 0.001f) {
@@ -212,7 +251,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
     /** 通知底层列表内容发生滚动或重绘，下一帧刷新模糊采样。 */
     fun notifyBackdropChanged() {
-        if (!frostedGlassEnabled || glassProgress <= 0.001f) return
+        if (isRecordingBackdrop || !frostedGlassEnabled || glassProgress <= 0.001f) return
         blurDirty = true
         invalidate()
     }
@@ -292,25 +331,45 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val layerAlpha = (progress * 255f).roundToInt().coerceIn(0, 255)
         if (layerAlpha <= 0) return
 
-        val saveCount = canvas.saveLayerAlpha(0f, 0f, w, totalH, layerAlpha)
+        val isTopFeather = featherEdge == FeatherEdge.TOP
+        val isNoneFeather = featherEdge == FeatherEdge.NONE
+        val drawTop = if (isTopFeather) (height - totalH).coerceAtLeast(0f) else 0f
+        val drawBottom = drawTop + totalH
+
+        val saveCount = canvas.saveLayerAlpha(0f, drawTop, w, drawBottom, layerAlpha)
         try {
-            // 1. 裁剪至有效显示高度并绘制实时模糊节点（含底部 blurBleed 余量，避免底缘采样缺失）
+            // 1. 裁剪至有效显示高度并绘制实时模糊节点（含 blurBleed 余量，避免边缘采样缺失）
             canvas.save()
-            canvas.clipRect(0f, 0f, w, totalH)
+            canvas.clipRect(0f, drawTop, w, drawBottom)
+            if (isTopFeather || isNoneFeather) {
+                canvas.translate(0f, drawTop - blurRadiusPx)
+            }
             canvas.scale(DOWNSAMPLE_FACTOR, DOWNSAMPLE_FACTOR)
             canvas.drawRenderNode(node)
             canvas.restore()
 
             // 2. 叠加官网同款 75% 清透底色
-            canvas.drawRect(0f, 0f, w, totalH, tintPaint)
+            canvas.drawRect(0f, drawTop, w, drawBottom, tintPaint)
 
-            // 3. 边缘羽化开启时，在底部羽化区应用平滑 Alpha 遮罩
-            val featherTop = solidH.coerceAtMost(totalH)
-            if (featherPx > 0.5f && totalH > featherTop) {
-                featherMaskMatrix.reset()
-                featherMaskMatrix.setTranslate(0f, featherTop)
-                featherMaskShader.setLocalMatrix(featherMaskMatrix)
-                canvas.drawRect(0f, featherTop, w, totalH, featherMaskPaint)
+            // 3. 边缘羽化开启时，在羽化区应用平滑 Alpha 遮罩
+            if (featherPx > 0.5f && !isNoneFeather) {
+                if (isTopFeather) {
+                    val featherBottom = (drawTop + featherPx).coerceAtMost(drawBottom)
+                    if (featherBottom > drawTop) {
+                        featherMaskMatrix.reset()
+                        featherMaskMatrix.setTranslate(0f, drawTop)
+                        featherMaskShader.setLocalMatrix(featherMaskMatrix)
+                        canvas.drawRect(0f, drawTop, w, featherBottom, featherMaskPaint)
+                    }
+                } else {
+                    val featherTop = solidH.coerceAtMost(totalH)
+                    if (totalH > featherTop) {
+                        featherMaskMatrix.reset()
+                        featherMaskMatrix.setTranslate(0f, featherTop)
+                        featherMaskShader.setLocalMatrix(featherMaskMatrix)
+                        canvas.drawRect(0f, featherTop, w, totalH, featherMaskPaint)
+                    }
+                }
             }
         } finally {
             canvas.restoreToCount(saveCount)
@@ -328,19 +387,24 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val alphaInt = (progress * 255f).roundToInt().coerceIn(0, 255)
         if (alphaInt <= 0) return
 
+        val isTopFeather = featherEdge == FeatherEdge.TOP
+        val drawTop = if (isTopFeather) (height - totalH).coerceAtLeast(0f) else 0f
+        val drawBottom = drawTop + totalH
         val feathered = featherPx > 0.5f && totalH > solidH + 0.5f
         if (solidMode && !feathered) {
             solidPaint.color = fallbackBaseColor
             solidPaint.alpha = (Color.alpha(fallbackBaseColor) * progress).roundToInt().coerceIn(0, 255)
-            canvas.drawRect(0f, 0f, width.toFloat(), totalH, solidPaint)
+            canvas.drawRect(0f, drawTop, width.toFloat(), drawBottom, solidPaint)
             return
         }
 
         val key = FallbackShaderKey(
             totalHPx = totalH.roundToInt(),
             solidHPx = solidH.roundToInt(),
+            drawTopPx = drawTop.roundToInt(),
             solidMode = solidMode,
             feathered = feathered,
+            featherEdge = featherEdge,
             baseColor = fallbackBaseColor,
         )
         if (cachedFallbackKey != key) {
@@ -350,7 +414,30 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             val topColor = ColorUtils.setAlphaComponent(fallbackBaseColor, topAlpha)
             val midColor = ColorUtils.setAlphaComponent(fallbackBaseColor, midAlpha)
             val endColor = ColorUtils.setAlphaComponent(fallbackBaseColor, 0)
-            fallbackPaint.shader = if (feathered) {
+            fallbackPaint.shader = if (isTopFeather) {
+                if (feathered) {
+                    val featherStop = (featherPx / totalH).coerceIn(0.01f, 1f)
+                    LinearGradient(
+                        0f,
+                        drawTop,
+                        0f,
+                        drawBottom,
+                        intArrayOf(endColor, midColor, topColor),
+                        floatArrayOf(0f, featherStop, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                } else {
+                    LinearGradient(
+                        0f,
+                        drawTop,
+                        0f,
+                        drawBottom,
+                        intArrayOf(midColor, topColor),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                }
+            } else if (feathered) {
                 val solidStop = (solidH / totalH).coerceIn(0f, 0.99f)
                 LinearGradient(
                     0f,
@@ -374,7 +461,7 @@ class PmFeatheredGlassView @JvmOverloads constructor(
             }
         }
         fallbackPaint.alpha = alphaInt
-        canvas.drawRect(0f, 0f, width.toFloat(), totalH, fallbackPaint)
+        canvas.drawRect(0f, drawTop, width.toFloat(), drawBottom, fallbackPaint)
     }
 
     private fun recordBackdropIfNeeded() {
@@ -385,7 +472,19 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         val effectiveTotalH = resolveEffectiveTotalHeight(effectiveFeatherHeightPx)
         if (effectiveTotalH <= 0.5f) return
 
-        val captureHeightPx = (effectiveTotalH + blurRadiusPx).coerceAtMost(source.height.toFloat())
+        val isTopFeather = featherEdge == FeatherEdge.TOP
+        val isNoneFeather = featherEdge == FeatherEdge.NONE
+        val drawTop = if (isTopFeather) (height - effectiveTotalH).coerceAtLeast(0f) else 0f
+        val bleedTop = if (isTopFeather || isNoneFeather) blurRadiusPx else 0f
+        val bleedBottom = if (!isTopFeather) blurRadiusPx else 0f
+        val captureTopInSelf = drawTop - bleedTop
+        val excludeBranch = backdropExcludeView
+        val desiredCaptureH = effectiveTotalH + bleedTop + bleedBottom
+        val captureHeightPx = if (excludeBranch == null) {
+            desiredCaptureH.coerceAtMost(source.height.toFloat()).coerceAtLeast(1f)
+        } else {
+            desiredCaptureH.coerceAtLeast(1f)
+        }
         val nodeW = ceil(width / DOWNSAMPLE_FACTOR).toInt().coerceAtLeast(1)
         val nodeH = ceil(captureHeightPx / DOWNSAMPLE_FACTOR).toInt().coerceAtLeast(1)
 
@@ -402,17 +501,35 @@ class PmFeatheredGlassView @JvmOverloads constructor(
 
         source.getLocationInWindow(sourceLocation)
         getLocationInWindow(selfLocation)
-        val dx = (sourceLocation[0] - selfLocation[0]).toFloat()
-        val dy = (sourceLocation[1] - selfLocation[1]).toFloat()
+        // 扣除自身及父级动画平移量，保证进退转场期间若触发重录仍按静止落位采样。
+        val dx = sourceLocation[0] - (selfLocation[0] - translationX)
+        val dy = sourceLocation[1] - (selfLocation[1] - translationY - samplingTranslationYOffset)
 
         isRecordingBackdrop = true
         val recordingCanvas = node.beginRecording(nodeW, nodeH)
         try {
             recordingCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
             recordingCanvas.scale(1f / DOWNSAMPLE_FACTOR, 1f / DOWNSAMPLE_FACTOR)
-            recordingCanvas.translate(dx, dy)
-            recordingCanvas.clipRect(-dx, -dy, -dx + width.toFloat(), -dy + captureHeightPx)
-            source.draw(recordingCanvas)
+            val translateY = dy - captureTopInSelf
+            recordingCanvas.translate(dx, translateY)
+            val clipLeft = -dx
+            val clipTop = -translateY
+            val clipRight = -dx + width.toFloat()
+            val clipBottom = -translateY + captureHeightPx
+            recordingCanvas.clipRect(clipLeft, clipTop, clipRight, clipBottom)
+            if (excludeBranch != null && source is ViewGroup) {
+                drawExcludedBackdrop(
+                    canvas = recordingCanvas,
+                    source = source,
+                    excludeBranch = excludeBranch,
+                    clipLeft = clipLeft,
+                    clipTop = clipTop,
+                    clipRight = clipRight,
+                    clipBottom = clipBottom,
+                )
+            } else {
+                source.draw(recordingCanvas)
+            }
             blurDirty = false
         } catch (_: Throwable) {
             blurSupported = false
@@ -437,15 +554,75 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         featherMaskPaint.shader = featherMaskShader
     }
 
-    private fun buildFeatherMaskShader(heightPx: Float): LinearGradient = LinearGradient(
-        0f,
-        0f,
-        0f,
-        heightPx.coerceAtLeast(1f),
-        0xFFFFFFFF.toInt(),
-        0x00FFFFFF,
-        Shader.TileMode.CLAMP,
-    )
+    private fun buildFeatherMaskShader(heightPx: Float): LinearGradient {
+        val startColor = if (featherEdge == FeatherEdge.TOP) 0x00FFFFFF else 0xFFFFFFFF.toInt()
+        val endColor = if (featherEdge == FeatherEdge.TOP) 0xFFFFFFFF.toInt() else 0x00FFFFFF
+        return LinearGradient(
+            0f,
+            0f,
+            0f,
+            heightPx.coerceAtLeast(1f),
+            startColor,
+            endColor,
+            Shader.TileMode.CLAMP,
+        )
+    }
+
+    private fun isBackdropSourceDirty(): Boolean {
+        val source = backdropSourceView ?: return false
+        val exclude = backdropExcludeView ?: return source.isDirty
+        if (source !is ViewGroup) return source.isDirty
+        for (i in 0 until source.childCount) {
+            val child = source.getChildAt(i)
+            if (child === exclude) break
+            if (child.visibility == VISIBLE && child.isDirty) return true
+        }
+        return false
+    }
+
+    private fun drawExcludedBackdrop(
+        canvas: Canvas,
+        source: ViewGroup,
+        excludeBranch: View,
+        clipLeft: Float,
+        clipTop: Float,
+        clipRight: Float,
+        clipBottom: Float,
+    ) {
+        canvas.drawColor(fallbackBaseColor)
+        source.background?.let { bg ->
+            bg.setBounds(0, 0, source.width, source.height)
+            bg.draw(canvas)
+        }
+        val sx = source.scrollX.toFloat()
+        val sy = source.scrollY.toFloat()
+        for (i in 0 until source.childCount) {
+            val child = source.getChildAt(i)
+            if (child === excludeBranch) break
+            if (child.visibility != VISIBLE || child.alpha <= 0.001f) continue
+            val tx = child.left - sx
+            val ty = child.top - sy
+            if (tx + child.width < clipLeft || tx > clipRight || ty + child.height < clipTop || ty > clipBottom) {
+                continue
+            }
+            val saveCount = canvas.save()
+            canvas.translate(tx, ty)
+            if (!child.matrix.isIdentity) {
+                canvas.concat(child.matrix)
+            }
+            val childAlpha = (child.alpha * 255f).roundToInt().coerceIn(0, 255)
+            val layerSave = if (childAlpha < 255) {
+                canvas.saveLayerAlpha(0f, 0f, child.width.toFloat(), child.height.toFloat(), childAlpha)
+            } else {
+                -1
+            }
+            child.draw(canvas)
+            if (layerSave != -1) {
+                canvas.restoreToCount(layerSave)
+            }
+            canvas.restoreToCount(saveCount)
+        }
+    }
 
     private fun syncPreDrawListener() {
         if (!isAttachedToWindow) return
@@ -459,14 +636,31 @@ class PmFeatheredGlassView @JvmOverloads constructor(
         } else if (!shouldListen && preDrawAttached) {
             detachPreDrawListener()
         }
+        val shouldListenScroll = shouldListen && backdropExcludeView != null
+        if (shouldListenScroll && !scrollListenerAttached) {
+            viewTreeObserver.addOnScrollChangedListener(scrollChangedListener)
+            scrollListenerAttached = true
+        } else if (!shouldListenScroll && scrollListenerAttached) {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnScrollChangedListener(scrollChangedListener)
+            }
+            scrollListenerAttached = false
+        }
     }
 
     private fun detachPreDrawListener() {
-        if (!preDrawAttached) return
-        if (viewTreeObserver.isAlive) {
-            viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+        if (preDrawAttached) {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+            }
+            preDrawAttached = false
         }
-        preDrawAttached = false
+        if (scrollListenerAttached) {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnScrollChangedListener(scrollChangedListener)
+            }
+            scrollListenerAttached = false
+        }
     }
 
     private fun releaseBlurNode() {

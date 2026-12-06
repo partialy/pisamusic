@@ -26,6 +26,8 @@ object SettingsPrefs {
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
+    private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
+    private const val KEY_MINI_PLAYER_FROSTED_GLASS = "mini_player_frosted_glass_enabled"
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
     private const val KEY_LAYOUT_MODE = "layout_mode"
@@ -298,6 +300,20 @@ object SettingsPrefs {
 
     fun setHeaderFrostedGlassEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HEADER_FROSTED_GLASS, enabled).apply()
+    }
+
+    fun isBottomNavFrostedGlassEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, true)
+
+    fun setBottomNavFrostedGlassEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BOTTOM_NAV_FROSTED_GLASS, enabled).apply()
+    }
+
+    fun isMiniPlayerFrostedGlassEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MINI_PLAYER_FROSTED_GLASS, true)
+
+    fun setMiniPlayerFrostedGlassEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MINI_PLAYER_FROSTED_GLASS, enabled).apply()
     }
 
     fun isHeaderEdgeFeatherEnabled(context: Context): Boolean =
