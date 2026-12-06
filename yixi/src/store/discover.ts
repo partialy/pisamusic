@@ -24,7 +24,6 @@ const DISMISSED_DISCOVER_BADGES_KEY = "discover-service-dismissed-badges";
 
 export type DiscoverNewSongEntry = {
   sourceKey: "kg" | "wy";
-  sourceLabel: string;
   song: Song;
 };
 
@@ -231,7 +230,6 @@ export const useDiscoverStore = defineStore("discover", {
               for (const raw of items) {
                 kgList.push({
                   sourceKey: "kg",
-                  sourceLabel: "KG",
                   song: convertor.KG.convertKGTopSong(raw),
                 });
               }
@@ -243,7 +241,6 @@ export const useDiscoverStore = defineStore("discover", {
               for (const raw of items) {
                 wyList.push({
                   sourceKey: "wy",
-                  sourceLabel: "WY",
                   song: convertor.WY.convertWYPersonalizedNewSong(raw),
                 });
               }
