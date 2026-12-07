@@ -25,6 +25,7 @@ import { SchemaTable } from '../types';
 import { discoverNativeTables } from './discoverNative';
 import { contributionTables } from '../contributionSchema';
 import { playbackSourceTracesTable } from '../playbackSourceTracesSchema';
+import { clientLogTables } from '../clientLogsSchema';
 import { withUserAccountColumns } from '../userAccountMigration';
 import { withUserProfileV29Columns } from '../userAccountV29Migration';
 /** 受控显式5.7建表定义；默认值保留SQLite原SQL字面量供迁移校验使用。 */
@@ -33,4 +34,5 @@ export const MYSQL_TABLES_V28 = MYSQL_TABLES_V27.map(table => table.name === "us
 export const MYSQL_TABLES_V29 = MYSQL_TABLES_V28.map(table => table.name === "users" ? withUserProfileV29Columns(table) : table);
 export const MYSQL_TABLES_V30: readonly SchemaTable[] = [...MYSQL_TABLES_V29, ...discoverNativeTables];
 export const MYSQL_TABLES_V31: readonly SchemaTable[] = [...MYSQL_TABLES_V30, ...contributionTables];
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V31, playbackSourceTracesTable];
+export const MYSQL_TABLES_V32: readonly SchemaTable[] = [...MYSQL_TABLES_V31, playbackSourceTracesTable];
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V32, ...clientLogTables];

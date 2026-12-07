@@ -15,8 +15,10 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityDataManagementBinding
 import cn.partialy.pm.fault.FaultReportRepository
 import cn.partialy.pm.fault.PlaybackFaultStats
+import cn.partialy.pm.logging.db.LogQueryRepository
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticStore
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -51,6 +53,7 @@ class DataManagementActivity : BaseActivity() {
     @Inject lateinit var playbackDiagnosticStore: PlaybackDiagnosticStore
     @Inject lateinit var syncManager: cn.partialy.pm.sync.SyncManager
     @Inject lateinit var faultReportRepository: FaultReportRepository
+    @Inject lateinit var logQueryRepository: LogQueryRepository
 
     private lateinit var binding: ActivityDataManagementBinding
     private val gson = Gson()
@@ -114,6 +117,7 @@ class DataManagementActivity : BaseActivity() {
         binding.btnImportBackup.setOnClickListener { startImport() }
         binding.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
         binding.reportNowButton.setOnClickListener { confirmFaultReport() }
+        binding.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
     }
 
     // ==================== 数据概览 ====================
@@ -166,8 +170,23 @@ class DataManagementActivity : BaseActivity() {
 
     private fun loadFaultReportStats() {
         lifecycleScope.launch {
-            runCatching { faultReportRepository.loadStats() }
-                .onSuccess(::renderFaultReportStats)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val faultStats = faultReportRepository.loadStats()
+                    val logSummary = runCatching { logQueryRepository.loadSummary() }.getOrNull()
+                    faultStats to logSummary
+                }
+            }
+                .onSuccess { (stats, logSummary) ->
+                    renderFaultReportStats(stats)
+                    if (logSummary != null) {
+                        binding.logCenterSummaryText.text = getString(
+                            R.string.log_center_data_card_summary,
+                            formatSize(logSummary.totalStorageBytes),
+                            logSummary.totalCount,
+                        )
+                    }
+                }
                 .onFailure {
                     PmMessage.error(
                         this@DataManagementActivity,
@@ -195,6 +214,10 @@ class DataManagementActivity : BaseActivity() {
 
     private fun confirmFaultReport() {
         if (!binding.reportNowButton.isEnabled || submittingFaultReport) return
+        if (!AccountSessionStore.read(this).loggedIn) {
+            PmMessage.warning(this, R.string.log_center_guest_upload_disabled)
+            return
+        }
         PmMinimalDialog.show(
             context = this,
             title = getString(R.string.fault_report_confirm_title),

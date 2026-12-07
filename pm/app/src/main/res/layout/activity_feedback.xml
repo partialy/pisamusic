@@ -271,6 +271,48 @@
                     android:textSize="14sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- 可选附带近期脱敏诊断日志（登录态可用，默认不勾选） -->
+            <LinearLayout
+                android:id="@+id/feedbackAttachLogsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/feedback_attach_logs_title"
+                        android:textColor="@color/account_profile_value"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/feedback_attach_logs_subtitle"
+                        android:textColor="@color/feedback_counter_text"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <cn.partialy.pm.ui.widget.PmSwitch
+                    android:id="@+id/feedbackAttachLogsSwitch"
+                    style="@style/Widget.Pm.SettingsSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:contentDescription="@string/feedback_attach_logs_title" />
+            </LinearLayout>
+
             <!-- 提交按钮 -->
             <TextView
                 android:id="@+id/feedbackSubmitButton"

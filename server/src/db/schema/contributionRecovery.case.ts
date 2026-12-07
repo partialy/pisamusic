@@ -3,6 +3,7 @@ import test from "node:test";
 import type { DbClient } from "../core/types";
 import { contributionTables } from "./contributionSchema";
 import { playbackSourceTracesTable } from "./playbackSourceTracesSchema";
+import { clientLogTables } from "./clientLogsSchema";
 import { validateRecoveryTable } from "./runner";
 import type { SchemaTable } from "./types";
 
@@ -29,8 +30,8 @@ function metadata(table: SchemaTable, omit?: string, wrongNullable?: string): Db
   } as unknown as DbClient;
 }
 
-test("v31/v32 recovery accepts both implicit and explicit nullable DDL", async () => {
-  for (const table of [...contributionTables, playbackSourceTracesTable]) {
+test("v31/v32/v33 recovery accepts both implicit and explicit nullable DDL", async () => {
+  for (const table of [...contributionTables, playbackSourceTracesTable, ...clientLogTables]) {
     await validateRecoveryTable(metadata(table), table.name, table.createSql);
   }
 });

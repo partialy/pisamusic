@@ -60,6 +60,7 @@ const subgroupIcons = {
   analytics_traffic: GlobalOutlined,
   analytics_download: DownloadOutlined,
   analytics_feedback: MessageOutlined,
+  client_logs_manage: CustomerServiceOutlined,
   system_app: AppstoreOutlined,
   system_gateway: ApiOutlined,
 };

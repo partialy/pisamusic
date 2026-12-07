@@ -27,6 +27,9 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import cn.partialy.pm.audioeffect.AudioEffectsRenderersFactory
 import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.LogLevel
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.R
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.MusicServicePlaybackQuality
@@ -657,6 +660,21 @@ class PlayerEngine(
             val summary = buildPlaybackErrorSummary(error)
             recordPlaybackFailure(error, summary)
             logPlaybackFailure(summary)
+            PmLoggerRuntime.getOrNull()?.log(
+                category = LogCategory.PLAYBACK,
+                level = LogLevel.ERROR,
+                eventName = "player_error",
+                message = error.message ?: error.errorCodeName,
+                fields = mapOf(
+                    "error_code_name" to error.errorCodeName,
+                    "song_source" to (song?.type?.name ?: ""),
+                ),
+                outcome = "failed",
+                source = song?.type?.name,
+                errorCode = error.errorCodeName,
+                accountScope = PmLoggerRuntime.currentAccountScope(context),
+                throwable = error,
+            )
             if (retryWithNativeRendererIfNeeded(error)) return
             if (forceOriginal) {
                 player?.pause()
@@ -2027,6 +2045,7 @@ class PlayerEngine(
         controllerPackage: String = "",
         details: Map<String, String> = emptyMap(),
     ) {
+        val snapshot = currentDiagnosticSnapshot()
         playbackDiagnosticRecorder.record(
             PlaybackDiagnosticEvent(
                 eventType = eventType,
@@ -2034,9 +2053,22 @@ class PlayerEngine(
                 reason = reason,
                 controlSource = controlSource,
                 controllerPackage = controllerPackage,
-                snapshot = currentDiagnosticSnapshot(),
+                snapshot = snapshot,
                 details = details,
             ),
+        )
+        PmLoggerRuntime.getOrNull()?.info(
+            category = LogCategory.PLAYBACK,
+            eventName = eventType.name.lowercase(),
+            message = listOf(action, reason).filter { it.isNotBlank() }.joinToString(" · "),
+            fields = mapOf(
+                "control_source" to controlSource.name.lowercase(),
+                "playback_state" to snapshot.playbackState,
+                "is_playing" to snapshot.isPlaying,
+                "play_when_ready" to snapshot.playWhenReady,
+            ) + details,
+            source = snapshot.songSource.ifBlank { null },
+            accountScope = PmLoggerRuntime.currentAccountScope(context),
         )
     }
 
@@ -2162,6 +2194,18 @@ class PlayerEngine(
         }
         if (prematureEndRecoveryCount >= MAX_PREMATURE_END_RECOVERY) return false
         prematureEndRecoveryCount += 1
+        PmLoggerRuntime.getOrNull()?.warn(
+            category = LogCategory.PLAYBACK,
+            eventName = "premature_eof_recovery",
+            message = "Premature STATE_ENDED recovery attempt #$prematureEndRecoveryCount",
+            fields = mapOf(
+                "pos_ms" to posMs,
+                "trusted_duration_ms" to trustedDurationMs,
+                "attempt" to prematureEndRecoveryCount,
+            ),
+            source = song.type.name,
+            accountScope = PmLoggerRuntime.currentAccountScope(context),
+        )
 
         val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
         val targetSong = if (switched?.isSwitched == true && switched.actualSong != null) {

@@ -33,6 +33,7 @@ import { accountAvatarRedirect } from "./services/accountAvatarStorage";
 import { feedbackImageRedirect, legacyFeedbackImageRedirect } from "./services/feedbackImageService";
 import { faultReportsRouter } from "./routes/faultReports";
 import { playbackSourceTracesRouter } from "./routes/playbackSourceTraces";
+import { clientLogsRouter } from "./routes/clientLogs";
 import { listenTogetherRouter } from "./routes/listenTogether";
 import { listeningRouter } from "./routes/listening";
 import { messagesRouter } from "./routes/messages";
@@ -42,6 +43,7 @@ import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/c
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
 import { startMusicLinkLogCleanup, stopMusicLinkLogCleanup } from "./services/musicLinks/logAdmin";
 import { startPlaybackSourceTraceCleanup, stopPlaybackSourceTraceCleanup } from "./services/playbackSourceTraceCleanup";
+import { startClientLogCleanup, stopClientLogCleanup } from "./services/clientLogCleanup";
 import { startMusicLinkStatsFlusher } from "./services/musicLinks/stats";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
@@ -158,6 +160,7 @@ app.use(
 );
 app.use(express.json({ limit: jsonBodyLimit }));
 app.use(createIpRateLimitMiddleware({ group: "playback-source-traces", getPolicy: () => ({ paths: ["/api/playback-source-traces"], windowSeconds: 60, maxRequests: 30 }) }));
+app.use(createIpRateLimitMiddleware({ group: "client-logs", getPolicy: () => ({ paths: ["/api/client-logs/batches"], windowSeconds: 60, maxRequests: 30 }) }));
 app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
@@ -262,6 +265,7 @@ app.use("/api/feedback", feedbackRouter);
 app.use("/api/storage/uploads", requireUserJwt, createStorageUploadsRouter(req => "user:" + getUserAuth(req).userId));
 app.use("/api/fault-reports", faultReportsRouter);
 app.use("/api/playback-source-traces", playbackSourceTracesRouter);
+app.use("/api/client-logs", clientLogsRouter);
 app.use("/api/device", deviceRouter);
 app.use("/api/sync", syncRouter);
 app.use("/api/playlist-covers", playlistCoverRouter);
@@ -395,6 +399,8 @@ async function bootstrap(): Promise<void> {
   httpServer.once("close", stopMusicLinkLogCleanup);
   startPlaybackSourceTraceCleanup();
   httpServer.once("close", stopPlaybackSourceTraceCleanup);
+  startClientLogCleanup();
+  httpServer.once("close", stopClientLogCleanup);
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {

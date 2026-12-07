@@ -35,18 +35,20 @@ import { upgradeMysqlWebsiteAnalytics, upgradeSqliteWebsiteAnalytics } from "./w
 import { ensureInstallationSchema, markTransferIncomplete } from "../installationStore";
 import { createHash } from "node:crypto";
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31 } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32 } from "./mysql/tables";
 import { upgradeMysqlUserAccount, upgradeSqliteUserAccount } from "./userAccountMigration";
 import { upgradeMysqlUserProfileV29, upgradeSqliteUserProfileV29, userProfileV29SchemaVersion } from "./userAccountV29Migration";
 import { DISCOVER_NATIVE_SCHEMA_VERSION, upgradeMysqlDiscoverNative, upgradeMysqlTables } from "./discoverNativeMigration";
 import { contributionTables } from "./contributionSchema";
 import { playbackSourceTracesTable } from "./playbackSourceTracesSchema";
+import { clientLogTables } from "./clientLogsSchema";
 import { discoverNativeTableNames } from "./mysql/discoverNative";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
+const schemaFingerprintV32 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V32, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV31 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V31, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV30 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V30, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV29 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V29, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
@@ -455,11 +457,18 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       await upgradeMysqlTables(client, schemaFingerprintV31, validateRecoveryTable, 31, "upgrade-v31-credential-contributions", contributionTables);
     }
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
-    if (row && ((Number(row.version) === 31 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+    if (row && ((Number(row.version) === 31 && row.status === "applied") || (Number(row.version) === 32 && row.status !== "applied"))) {
       if (Number(row.version) === 31 && row.fingerprint !== schemaFingerprintV31) {
         throw new DatabaseError("DB_SCHEMA_NOT_READY", "v31 Schema 指纹不匹配，禁止升级换源流程追踪表");
       }
-      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, SCHEMA_VERSION, "upgrade-v32-playback-source-traces", [playbackSourceTracesTable]);
+      await upgradeMysqlTables(client, schemaFingerprintV32, validateRecoveryTable, 32, "upgrade-v32-playback-source-traces", [playbackSourceTracesTable]);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 32 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+      if (Number(row.version) === 32 && row.fingerprint !== schemaFingerprintV32) {
+        throw new DatabaseError("DB_SCHEMA_NOT_READY", "v32 Schema 指纹不匹配，禁止升级客户端日志表");
+      }
+      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, SCHEMA_VERSION, "upgrade-v33-client-logs", clientLogTables);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

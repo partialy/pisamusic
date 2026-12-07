@@ -70,6 +70,12 @@ import {
   getPlaybackSourceFallbackPolicy,
   type PlaybackSourceFallbackPolicy,
 } from "../../config/playbackSourcePolicy";
+import {
+  createDefaultClientLoggingPolicy,
+  getPublicClientLoggingPolicy,
+  toPublicClientLoggingPolicy,
+  type ClientLoggingPublicPolicy,
+} from "../../config/clientLoggingPolicy";
 
 export type BootstrapConfig = {
   version: string;
@@ -81,6 +87,7 @@ export type BootstrapConfig = {
   userPermissions?: PublicUserPermissions;
   playbackQuality?: PlaybackQualityPolicy;
   playbackSourceFallback?: PlaybackSourceFallbackPolicy;
+  loggingPolicy?: ClientLoggingPublicPolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -202,6 +209,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     },
     musicService: { enabledSources: [] },
     playbackSourceFallback: createDefaultPlaybackSourceFallbackPolicy(),
+    loggingPolicy: toPublicClientLoggingPolicy(createDefaultClientLoggingPolicy()),
     batchDownload: {
       standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
       vipLevelMax: { "1": DEFAULT_VIP_BATCH_LIMIT },
@@ -786,6 +794,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       musicSources: effectiveMusicSources(managedSources),
       playbackQuality: getPlaybackQualityPolicy(),
       playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
+      loggingPolicy: getPublicClientLoggingPolicy(),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",

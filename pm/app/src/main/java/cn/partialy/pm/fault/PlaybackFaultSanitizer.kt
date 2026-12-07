@@ -1,5 +1,6 @@
 package cn.partialy.pm.fault
 
+import cn.partialy.pm.logging.privacy.LogSanitizer
 import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,13 +17,11 @@ object PlaybackFaultSanitizer {
         "signature", "sign", "secret", "password", "s", "x-pm-random",
     )
 
-    fun sanitizeUrl(url: HttpUrl): String {
-        val builder = url.newBuilder()
-        for (name in url.queryParameterNames) {
-            if (name.lowercase() in sensitiveKeys) builder.setQueryParameter(name, "[REDACTED]")
-        }
-        return limit(builder.build().toString(), MAX_URL_LENGTH)
-    }
+    fun sanitizeUrl(url: HttpUrl): String =
+        limit(LogSanitizer.sanitizeUrl(url.toString()), MAX_URL_LENGTH)
+
+    fun sanitizeUrlString(raw: String?): String =
+        limit(LogSanitizer.sanitizeUrl(raw.orEmpty()), MAX_URL_LENGTH)
 
     fun paramsJson(url: HttpUrl): String {
         val json = JSONObject()
@@ -37,47 +36,22 @@ object PlaybackFaultSanitizer {
             }
             json.put(name, safe)
         }
-        return limit(json.toString(), MAX_PARAMS_LENGTH)
+        return limit(LogSanitizer.sanitizeJsonString(json.toString(), MAX_PARAMS_LENGTH), MAX_PARAMS_LENGTH)
     }
 
+    /**
+     * 仅保留结构化脱敏 JSON；解析失败直接丢弃原文返回 `"{}"`。
+     */
     fun sanitizeResponse(raw: String): String {
         if (raw.isBlank()) return ""
-        val sanitized = runCatching {
-            when {
-                raw.trimStart().startsWith("{") -> sanitizeObject(JSONObject(raw)).toString()
-                raw.trimStart().startsWith("[") -> sanitizeArray(JSONArray(raw)).toString()
-                else -> raw
-            }
-        }.getOrDefault(raw)
-        return limit(sanitized, MAX_RESPONSE_LENGTH)
+        return limit(LogSanitizer.sanitizeJsonString(raw, MAX_RESPONSE_LENGTH), MAX_RESPONSE_LENGTH)
     }
 
-    fun errorMessage(raw: String?): String = limit(raw.orEmpty(), MAX_ERROR_LENGTH)
+    fun errorMessage(raw: String?): String =
+        limit(LogSanitizer.sanitizeText(raw, MAX_ERROR_LENGTH), MAX_ERROR_LENGTH)
 
-    fun stackTrace(error: Throwable?): String = limit(error?.stackTraceToString().orEmpty(), MAX_STACK_LENGTH)
+    fun stackTrace(error: Throwable?): String =
+        limit(LogSanitizer.sanitizeStackTrace(error, MAX_STACK_LENGTH), MAX_STACK_LENGTH)
 
     fun limit(value: String, maxLength: Int): String = if (value.length <= maxLength) value else value.take(maxLength)
-
-    private fun sanitizeObject(input: JSONObject): JSONObject {
-        val output = JSONObject()
-        val keys = input.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val value = input.opt(key)
-            output.put(key, if (key.lowercase() in sensitiveKeys) "[REDACTED]" else sanitizeValue(value))
-        }
-        return output
-    }
-
-    private fun sanitizeArray(input: JSONArray): JSONArray {
-        val output = JSONArray()
-        for (index in 0 until input.length()) output.put(sanitizeValue(input.opt(index)))
-        return output
-    }
-
-    private fun sanitizeValue(value: Any?): Any? = when (value) {
-        is JSONObject -> sanitizeObject(value)
-        is JSONArray -> sanitizeArray(value)
-        else -> value
-    }
 }

@@ -1,5 +1,4 @@
 import { constants } from "node:fs";
-import { nativeImage } from "electron";
 import { copyFile, link, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -10,10 +9,12 @@ import { beginDownloadFileOperation } from "./downloadOperationGuard";
 import { initializeDownloadService } from "./downloadService";
 import { validateAudio } from "./downloadTransfer";
 import { fillMissingAudioMetadata } from "./audioMetadataWriter";
-import { fetchCover } from "./downloadAssets";
+import { encodeCoverBuffer, fetchCover } from "./downloadAssets";
 import { buildDownloadLyrics } from "./downloadLyrics";
 import { getDownloadFileDetail, hasOtherReference } from "./downloadFileService";
 import { fetchLyrics } from "../music/musicService";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
+import { canMusicSource, type OnlineMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import type { DownloadBatchRepairResult, DownloadFileTarget } from "../../src/types/download";
 
 export async function repairDownloadFile(target: DownloadFileTarget) {
@@ -45,9 +46,12 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
         lyrics = await readFile(actual.canonicalPath, "utf8"); if (lyrics.trim()) break;
       }
       if (!lyrics) {
-        const fetched = file.source === "kg" || file.source === "wy" || file.source === "kw" || file.source === "qq" || file.source === "soda" || file.source === "migu" || file.source === "fivesing" || file.source === "joox"
+        const bootstrap = getCachedBootstrapSync();
+        const localMode = Boolean(getStartupServiceState().localMode);
+        const canFetchLyrics = file.source === "cloud" || canMusicSource(file.source, "lyrics", bootstrap, localMode);
+        const fetched = canFetchLyrics
           ? await fetchLyrics({
-              source: file.source,
+              source: file.source as OnlineMusicSource,
               id: file.songId,
               hash: String(file.payload.urlParam || ""),
               musicServiceExtra: file.payload.musicServiceExtra,
@@ -65,8 +69,7 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
         try {
           const asset = await identifyFile(file.coverPath);
           if (asset.size <= 5 * 1024 * 1024) {
-            const image = nativeImage.createFromBuffer(await readFile(asset.canonicalPath));
-            if (!image.isEmpty()) cover = { data: image.toPNG(), mimeType: "image/png" };
+            cover = encodeCoverBuffer(await readFile(asset.canonicalPath));
           }
         } catch { /* 旧封面资产缺失时再按既有高清候选补缺。 */ }
       }

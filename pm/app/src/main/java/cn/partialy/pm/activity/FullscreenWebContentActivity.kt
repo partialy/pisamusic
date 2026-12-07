@@ -24,6 +24,10 @@ import androidx.annotation.Keep
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.action.WebActionBridge
 import cn.partialy.pm.action.readTrustedActionOrigins
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLogger
+import cn.partialy.pm.logging.PmLoggerRuntime
+import cn.partialy.pm.logging.privacy.LogSanitizer
 import kotlinx.coroutines.launch
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -58,6 +62,9 @@ class FullscreenWebContentActivity : BaseActivity() {
 
     @Inject
     lateinit var webHostSystemApiProxy: WebHostSystemApiProxy
+
+    @Inject
+    lateinit var pmLogger: PmLogger
 
     private lateinit var binding: ActivityFullscreenWebContentBinding
     private var overlayTopInset = 0
@@ -175,6 +182,20 @@ class FullscreenWebContentActivity : BaseActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 errorOverlayController?.onMainReceivedError(request, error)
+                if (request.isForMainFrame) {
+                    pmLogger.error(
+                        category = LogCategory.WEBVIEW,
+                        eventName = "webview_main_error",
+                        message = "WebView main frame error ${error.errorCode}",
+                        fields = mapOf(
+                            "url" to LogSanitizer.sanitizeUrl(request.url?.toString().orEmpty()),
+                            "error_code" to error.errorCode,
+                            "description" to error.description?.toString().orEmpty(),
+                        ),
+                        errorCode = error.errorCode.toString(),
+                        accountScope = PmLoggerRuntime.currentAccountScope(this@FullscreenWebContentActivity),
+                    )
+                }
             }
 
             override fun onReceivedHttpError(
@@ -184,6 +205,19 @@ class FullscreenWebContentActivity : BaseActivity() {
             ) {
                 super.onReceivedHttpError(view, request, errorResponse)
                 errorOverlayController?.onMainReceivedHttpError(request, errorResponse)
+                if (request.isForMainFrame) {
+                    pmLogger.warn(
+                        category = LogCategory.WEBVIEW,
+                        eventName = "webview_http_error",
+                        message = "WebView HTTP ${errorResponse.statusCode}",
+                        fields = mapOf(
+                            "url" to LogSanitizer.sanitizeUrl(request.url?.toString().orEmpty()),
+                            "status" to errorResponse.statusCode,
+                        ),
+                        errorCode = "HTTP_${errorResponse.statusCode}",
+                        accountScope = PmLoggerRuntime.currentAccountScope(this@FullscreenWebContentActivity),
+                    )
+                }
             }
 
             override fun onReceivedSslError(
@@ -193,6 +227,17 @@ class FullscreenWebContentActivity : BaseActivity() {
             ) {
                 handler?.cancel()
                 errorOverlayController?.onMainSslError(error?.url)
+                pmLogger.error(
+                    category = LogCategory.WEBVIEW,
+                    eventName = "webview_ssl_error",
+                    message = "WebView SSL error ${error?.primaryError ?: -1}",
+                    fields = mapOf(
+                        "url" to LogSanitizer.sanitizeUrl(error?.url.orEmpty()),
+                        "primary_error" to (error?.primaryError ?: -1),
+                    ),
+                    errorCode = "SSL_${error?.primaryError ?: -1}",
+                    accountScope = PmLoggerRuntime.currentAccountScope(this@FullscreenWebContentActivity),
+                )
             }
         }
         wv.addJavascriptInterface(FullscreenWebJsBridge(this), JS_INTERFACE_NAME)

@@ -4,11 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
+import cn.partialy.pm.logging.db.LogDbOpenHelper
+import cn.partialy.pm.logging.writer.LogDispatcher
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -79,43 +79,52 @@ class InMemoryPlaybackSourceTraceStore(
 
 @Singleton
 class SqlitePlaybackSourceTraceStore @Inject constructor(
-    @ApplicationContext context: Context,
+    private val helper: LogDbOpenHelper,
+    private val dispatcher: LogDispatcher,
 ) : PlaybackSourceTraceSink {
-    private val helper = LocalMusicDbOpenHelper.shared(context)
 
     override fun insert(record: PlaybackSourceTraceRecord) {
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
-            db.insertWithOnConflict(
-                TABLE,
-                null,
-                record.toValues(),
-                SQLiteDatabase.CONFLICT_REPLACE,
-            )
-            trimToLimit(db)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+        dispatcher.enqueueMaintenance("source_trace_insert") {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                db.insertWithOnConflict(
+                    TABLE,
+                    null,
+                    record.toValues(),
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+                trimToLimit(db)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 
-    fun pendingCount(): Int = helper.readableDatabase.rawQuery(
-        "SELECT COUNT(*) FROM $TABLE WHERE is_uploaded = 0",
-        null,
-    ).use { cursor ->
-        if (cursor.moveToFirst()) cursor.getInt(0) else 0
+    fun pendingCount(): Int {
+        dispatcher.flush(1500L)
+        return helper.readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE WHERE is_uploaded = 0",
+            null,
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
     }
 
-    fun totalCount(): Int = helper.readableDatabase.rawQuery(
-        "SELECT COUNT(*) FROM $TABLE",
-        null,
-    ).use { cursor ->
-        if (cursor.moveToFirst()) cursor.getInt(0) else 0
+    fun totalCount(): Int {
+        dispatcher.flush(1500L)
+        return helper.readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE",
+            null,
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
     }
 
-    fun pendingTraces(limit: Int = 100): List<PlaybackSourceTraceRecord> =
-        helper.readableDatabase.query(
+    fun pendingTraces(limit: Int = 100): List<PlaybackSourceTraceRecord> {
+        dispatcher.flush(1500L)
+        return helper.readableDatabase.query(
             TABLE,
             null,
             "is_uploaded = 0",
@@ -131,29 +140,33 @@ class SqlitePlaybackSourceTraceStore @Inject constructor(
                 }
             }
         }
+    }
 
     fun markUploaded(traceIds: List<String>, uploadedAt: Long) {
         if (traceIds.isEmpty()) return
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
-            val values = ContentValues().apply {
-                put("is_uploaded", 1)
-                put("uploaded_at", uploadedAt)
+        dispatcher.enqueueMaintenance("source_trace_mark_uploaded") {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                val values = ContentValues().apply {
+                    put("is_uploaded", 1)
+                    put("uploaded_at", uploadedAt)
+                }
+                traceIds.chunked(100).forEach { chunk ->
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    db.update(
+                        TABLE,
+                        values,
+                        "trace_id IN ($placeholders) AND is_uploaded = 0",
+                        chunk.toTypedArray(),
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
             }
-            traceIds.chunked(100).forEach { chunk ->
-                val placeholders = chunk.joinToString(",") { "?" }
-                db.update(
-                    TABLE,
-                    values,
-                    "trace_id IN ($placeholders) AND is_uploaded = 0",
-                    chunk.toTypedArray(),
-                )
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
+        dispatcher.flush(1500L)
     }
 
     private fun trimToLimit(db: SQLiteDatabase) {
