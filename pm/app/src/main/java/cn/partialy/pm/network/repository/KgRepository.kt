@@ -32,7 +32,9 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.KugouCookieRepository
+import com.google.gson.JsonObject
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -54,27 +56,46 @@ class KgRepository @Inject constructor(
 
     private val cache = Cache(timeout = 60 * 2000) // 2分钟缓存
     private val dfidMutex = Mutex()
+    private val startupDfidAttempted = AtomicBoolean(false)
 
-    private suspend fun ensureKgDfid(diagnostic: PlaybackDiagnosticRequest? = null) {
+    /**
+     * 仅在每次 App 启动时尝试获取一次 `dfid`：
+     * - 本地已持久化则直接跳过，永久复用；
+     * - 未获取到则仅记录日志，不阻塞业务请求，待下次启动再尝试。
+     */
+    suspend fun fetchDfidOnStartup() {
         if (!dfidHolder.dfid.isNullOrBlank()) return
+        if (!startupDfidAttempted.compareAndSet(false, true)) return
         dfidMutex.withLock {
             if (!dfidHolder.dfid.isNullOrBlank()) return
+            if (configManager.isLocalMode()) return
             if (!configManager.isRuntimeAvailable()) {
-                configManager.ensureBootstrapReadyIfNeeded()
+                runCatching { configManager.ensureBootstrapReadyIfNeeded() }
             }
+            if (!configManager.isRuntimeAvailable()) return
             val logger = PmLoggerRuntime.getOrNull()
             try {
-                val resp = api.registerDev(
-                    playbackTraceId = diagnostic?.traceId,
-                    playbackMethodName = diagnostic?.methodName,
-                )
-                val d = resp.data?.dfid?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("register/dev: missing dfid")
+                val resp = api.registerDev()
+                val d = extractDfidFromRegisterDev(resp)
+                if (d == null) {
+                    logger?.warn(
+                        category = LogCategory.SEARCH,
+                        eventName = "dfid_state",
+                        message = "KG DFID register/dev returned no dfid",
+                        fields = mapOf(
+                            "state" to "empty",
+                            "status" to (resp.get("status")?.toString().orEmpty()),
+                            "error_code" to (resp.get("error_code")?.toString().orEmpty()),
+                        ),
+                        source = "KG",
+                    )
+                    return
+                }
                 dfidHolder.dfid = d
                 logger?.info(
                     category = LogCategory.SEARCH,
                     eventName = "dfid_state",
-                    message = "KG DFID initialized",
+                    message = "KG DFID initialized and persisted",
                     fields = mapOf("state" to "ready"),
                     source = "KG",
                 )
@@ -83,12 +104,11 @@ class KgRepository @Inject constructor(
                 logger?.warn(
                     category = LogCategory.SEARCH,
                     eventName = "dfid_state",
-                    message = "KG DFID init failed",
+                    message = "KG DFID startup init failed",
                     fields = mapOf("state" to "init_failed"),
                     source = "KG",
                     throwable = error,
                 )
-                throw error
             }
         }
     }
@@ -371,7 +391,6 @@ class KgRepository @Inject constructor(
                 operationName = "kg search",
                 cookieCall = { cookieRepository.searchSong(keyword, page, pagesize) },
                 anonymousCall = {
-                    ensureKgDfid()
                     api.searchSong(keyword, page, pagesize).data
                 },
             )
@@ -384,7 +403,6 @@ class KgRepository @Inject constructor(
 
     suspend fun getKrmAudio(albumAudioId: String): Result<KgKrmAudioResponse> {
         return try {
-            ensureKgDfid()
             val response = api.getKrmAudio(albumAudioId = albumAudioId)
             Result.success(response)
         } catch (cancelled: CancellationException) {
@@ -396,7 +414,6 @@ class KgRepository @Inject constructor(
 
     suspend fun getArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
         return try {
-            ensureKgDfid()
             val response = api.getArtistDetail(id = authorId)
             Result.success(response)
         } catch (cancelled: CancellationException) {
@@ -411,7 +428,6 @@ class KgRepository @Inject constructor(
         pagesize: Int = 10,
     ): Result<SearchSongResponse> {
         return try {
-            ensureKgDfid()
             val resp = api.searchSong(
                 keyword = keyword,
                 page = 1,
@@ -439,7 +455,6 @@ class KgRepository @Inject constructor(
                 operationName = "kg search special",
                 cookieCall = { cookieRepository.searchPlaylist(keyword, page, pagesize, type = "special") },
                 anonymousCall = {
-                    ensureKgDfid()
                     api.searchPlaylist(
                         keyword = keyword,
                         page = page,
@@ -494,10 +509,7 @@ class KgRepository @Inject constructor(
                 operationName = "kg search/lyric",
                 cookieCall = { cookieRepository.searchLyric(hash) },
                 isValid = { it.candidates.isNotEmpty() },
-                anonymousCall = {
-                    ensureKgDfid()
-                    api.searchLyric(hash)
-                },
+                anonymousCall = { api.searchLyric(hash) },
             )
             val candidate = response.candidates.firstOrNull()
                 ?: return Result.failure(IllegalStateException("search/lyric: no candidates"))
@@ -513,10 +525,7 @@ class KgRepository @Inject constructor(
                 operationName = "kg search/lyric",
                 cookieCall = { cookieRepository.searchLyric(hash) },
                 isValid = { it.candidates.isNotEmpty() },
-                anonymousCall = {
-                    ensureKgDfid()
-                    api.searchLyric(hash)
-                },
+                anonymousCall = { api.searchLyric(hash) },
             )
             val c = response.candidates.firstOrNull()
                 ?: return Result.failure(IllegalStateException("search/lyric: no candidates"))
@@ -542,10 +551,7 @@ class KgRepository @Inject constructor(
             val response = cookieFirst(
                 operationName = "kg search/lyric keywords",
                 cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                anonymousCall = {
-                    ensureKgDfid()
-                    api.searchLyricByKeywords(kw)
-                },
+                anonymousCall = { api.searchLyricByKeywords(kw) },
             )
             val candidate = response.candidates.firstOrNull()
                 ?: return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
@@ -566,10 +572,7 @@ class KgRepository @Inject constructor(
             val response = cookieFirst(
                 operationName = "kg search/lyric keywords",
                 cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                anonymousCall = {
-                    ensureKgDfid()
-                    api.searchLyricByKeywords(kw)
-                },
+                anonymousCall = { api.searchLyricByKeywords(kw) },
             )
             val c = response.candidates.firstOrNull()
                 ?: return Result.success(LyricVariants())
@@ -697,7 +700,6 @@ class KgRepository @Inject constructor(
 
     suspend fun getLinkKeyword(keywords: String): Result<List<String>> {
         return try {
-            ensureKgDfid()
             Result.success(api.getLinkKeyword(keywords).keywords())
         } catch (e: CancellationException) {
             throw e
@@ -728,4 +730,12 @@ class KgRepository @Inject constructor(
         }
         return anonymousCall()
     }
+}
+
+internal fun extractDfidFromRegisterDev(resp: JsonObject?): String? {
+    val data = resp?.get("data") ?: return null
+    if (!data.isJsonObject) return null
+    val dfidElement = data.asJsonObject.get("dfid") ?: return null
+    if (!dfidElement.isJsonPrimitive) return null
+    return dfidElement.asString?.trim()?.takeIf { it.isNotEmpty() }
 }

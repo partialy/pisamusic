@@ -58,6 +58,9 @@ import {
 } from "../api/musicCredentials";
 import { buildCredentialContributionColumns } from "../components/musicCredentials/credentialContributionColumns";
 
+import CredentialLoginModal from "../components/musicCredentials/CredentialLoginModal";
+import type { LoginSource } from "../api/musicCredentials";
+
 type Editor = { kind: "create" } | { kind: "edit" | "cookie"; row: CredentialRow };
 type Fields = { name?: string; priority?: number; cookie?: string };
 
@@ -124,6 +127,7 @@ export default function MusicCredentialsPage() {
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<Editor>();
+  const [loginSource, setLoginSource] = useState<LoginSource>();
   const [legacy, setLegacy] = useState<unknown>();
   const [legacyName, setLegacyName] = useState("");
   const [form] = Form.useForm<Fields>();
@@ -474,6 +478,7 @@ export default function MusicCredentialsPage() {
         </div>
 
         <div className="pisa-page-actions">
+          {refreshableSources.has(source) && <Button icon={<KeyOutlined />} onClick={() => setLoginSource(source as LoginSource)}>接口登录</Button>}
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -834,6 +839,7 @@ export default function MusicCredentialsPage() {
         </div>
       </section>
 
+      {loginSource && <CredentialLoginModal key={loginSource} source={loginSource} onClose={() => setLoginSource(undefined)} onSaved={() => {setLoginSource(undefined);msg.success("凭据已保存，请验证后启用");setReload(v => v + 1);}} />}
       {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal

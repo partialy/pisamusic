@@ -595,3 +595,7 @@
 - 全链路埋点覆盖搜索（`SearchActivity`/`SearchViewModel`/`SongSearchRepository`/`KgRepository`/`KugouCookieRepository`，不记原词）、全量 OkHttp 客户端（`NetworkLogInterceptor` 含 `FeedbackActivity` 独立 client，自动跳过 `/api/client-logs`、`/api/fault-reports`、`/api/playback-source-traces` 防递归）、下载与播放链路。
 - 入口整合在「设置 → 数据管理 → 导入与导出」与独立 `LogCenterActivity`（Keyset 分页、分类/等级/Trace 筛选、Trace 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
 - `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
+
+### 播放队列历史与排序
+- 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。
+- QueueHistoryRepository 独立 SQLite 保存最多 100 个本地队列快照；切换或清空前捕获旧队列，成功后归档；恢复按歌曲身份、进度和插播顺序还原。一起听期间禁止本地排序及历史恢复，房间队列不归档。

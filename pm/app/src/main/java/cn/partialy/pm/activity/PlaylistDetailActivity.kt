@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -155,7 +156,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         val playAll: () -> Unit = {
             val list = contentAdapter.currentSongs
             if (list.isNotEmpty()) {
-                musicController.setPlayListLazy(list, startIndex = 0, sourceId = pagingPlaylistId)
+                musicController.setPlayListLazy(list, startIndex = 0, sourceId = pagingPlaylistId, origin = QueueOriginMetadata(pagingPlaylistId, headerController.state.title, (headerController.state.artwork as? PlaylistHeaderArtwork.Remote)?.url))
                 enrichCurrentPlaylistQueueIfActive()
             }
         }
@@ -292,7 +293,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         val songs = contentAdapter.currentSongs
         val idx = songs.indexOfFirst { it.id == song.id && it.type == song.type }
         if (idx < 0) return
-        musicController.setPlayListLazy(songs, startIndex = idx, sourceId = pagingPlaylistId)
+        musicController.setPlayListLazy(songs, startIndex = idx, sourceId = pagingPlaylistId, origin = QueueOriginMetadata(pagingPlaylistId, headerController.state.title, (headerController.state.artwork as? PlaylistHeaderArtwork.Remote)?.url))
         enrichCurrentPlaylistQueueIfActive()
     }
 

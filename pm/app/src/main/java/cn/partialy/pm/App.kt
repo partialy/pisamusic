@@ -13,6 +13,7 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.auth.TokenManager
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.utils.DownloadManager
 import cn.partialy.pm.utils.GlobalExceptionHandler
 import cn.partialy.pm.utils.SettingsPrefs
@@ -41,6 +42,7 @@ class App : Application() {
     @Inject lateinit var legacyLogMigrator: LegacyLogMigrator
     @Inject lateinit var logRetentionManager: LogRetentionManager
     @Inject lateinit var logUploadRepository: LogUploadRepository
+    @Inject lateinit var kgRepository: KgRepository
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +75,7 @@ class App : Application() {
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()
         DownloadManager.getInstance(applicationContext)
+        appScope.launch { kgRepository.fetchDfidOnStartup() }
     }
 
     private fun bindLoggingPolicyRuntime() {

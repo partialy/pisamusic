@@ -18,6 +18,7 @@ export const APP_CONFIG_DERIVED_RUNTIME_KEYS: ReadonlySet<string> = new Set([
   "songPlayback.lowestQualityRouteEnabled",
   "songPlayback.wyRealIp",
   "songPlayback.sourceFallbackPolicy",
+  "clientLogging.policy",
 ]);
 
 function deepFreeze<T>(value: T): T {

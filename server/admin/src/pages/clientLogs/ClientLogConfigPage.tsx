@@ -105,8 +105,11 @@ export default function ClientLogConfigPage() {
 
   useEffect(() => {
     void loadPolicy();
+  }, [loadPolicy]);
+
+  useEffect(() => {
     void loadAudits();
-  }, [loadPolicy, loadAudits]);
+  }, [loadAudits]);
 
   async function handleSave() {
     if (!policy) return;

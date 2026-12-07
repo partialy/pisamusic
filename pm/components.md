@@ -351,3 +351,6 @@
   - **顶部大框（`999dp` 药丸，`40dp` 高）**：公共背景 `bg_search_pill.xml`（滚动融合态 `bg_search_pill_scrolled.xml`），左侧必带 `17dp` `ic_search_24`（`@color/search_text_secondary`），`14sp` 输入文本，右侧 `28dp` 无底透明波纹清除 `×`（`@color/search_text_secondary`），框外右侧放置「搜索」/「取消」；覆盖 `activity_search.xml`、`activity_favorite_playlists_search.xml`、`activity_loved_songs_search.xml`（含复用布局的云音乐搜索页）。
 - **工具栏搜索图标高亮规则**：全站触发页内搜索的工具栏搜索按钮（我的焕新歌单栏、全部歌单分类、本地主列表/分组详情、云盘页、下载管理-已下载、歌单详情、播放队列弹窗）统一**不带圆形或胶囊背景底板**，仅通过图标着色切换高亮（`@color/search_text_secondary` → `@color/search_brand`，歌单详情页未展开时沿用顶栏动态图标色）。
 - **我的音乐-云盘页固定状态头与去磨砂**：`item_local_cloud_page.xml`、`LocalCloudPageController.kt`、`LocalCloudSongAdapter.kt` 将已登录态改为垂直 `LinearLayout`，顶部固定 `cloudCapacityHeader`（`item_local_cloud_capacity_header.xml`）与 `cloudToolbarHost`（工具条 + 页内小框折叠搜索），下方 `cloudSwipeRefresh` 仅包裹 `cloudRecyclerView` 独立滚动与下拉刷新；移除 `cloudStickyGlass`、适配器 `CapacityHeader`/`ToolbarSpacer` 项及全部吸顶位移与磨砂驱动逻辑。
+
+### 播放队列 V2
+全屏与迷你播放器共用 ui/player/queue/QueuePanelController，QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter 与 QueueHistoryDetailSheet 提供历史列表和分页详情。

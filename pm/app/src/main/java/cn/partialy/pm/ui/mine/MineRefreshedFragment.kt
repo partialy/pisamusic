@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -333,7 +334,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             if (songs.isEmpty()) {
                 PmMessage.info(requireActivity(), R.string.loved_songs_empty_hint)
             } else {
-                musicController.setPlayList(songs)
+                musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("loved_songs", "我的收藏"))
             }
         }
         binding.cardFavoritePlaylists.setOnClickListener {

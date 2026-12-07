@@ -317,19 +317,63 @@ export function validateClientLoggingPolicyInput(
   };
 }
 
+export function parseStoredClientLoggingPolicy(raw: unknown): ClientLoggingPolicy {
+  const now = Date.now();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return createDefaultClientLoggingPolicy(now);
+  }
+  const record = raw as Record<string, unknown>;
+  try {
+    const rev = typeof record.revision === "number" && Number.isInteger(record.revision) && record.revision >= 1
+      ? record.revision
+      : 1;
+    const validated = validateClientLoggingPolicyInput(raw, rev, now);
+    const storedIssuedAt = typeof record.issuedAt === "number" && Number.isFinite(record.issuedAt) && record.issuedAt > 0
+      ? Math.floor(record.issuedAt)
+      : now;
+    const storedExpiresAt = typeof record.expiresAt === "number" && Number.isFinite(record.expiresAt) && record.expiresAt > storedIssuedAt
+      ? Math.floor(record.expiresAt)
+      : storedIssuedAt + 7 * 24 * 60 * 60 * 1000;
+    return {
+      ...validated,
+      issuedAt: storedIssuedAt,
+      expiresAt: storedExpiresAt,
+    };
+  } catch {
+    return createDefaultClientLoggingPolicy(now);
+  }
+}
+
+export function validateStoredClientLoggingPolicy(value: ConfigJsonValue): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return "日志策略必须为对象";
+  }
+  const record = value as Record<string, unknown>;
+  const rev = typeof record.revision === "number" && Number.isInteger(record.revision) && record.revision >= 1
+    ? record.revision
+    : 1;
+  try {
+    validateClientLoggingPolicyInput(value, rev);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : "日志策略格式无效";
+  }
+}
+
+export function parseStoredClientLoggingPolicyHistory(raw: unknown): ClientLoggingPolicyHistoryItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is ClientLoggingPolicyHistoryItem => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+    .slice(0, 20);
+}
+
+export function validateStoredClientLoggingPolicyHistory(value: ConfigJsonValue): string | null {
+  return Array.isArray(value) ? null : "日志策略历史必须为数组";
+}
+
 export function getClientLoggingPolicy(manager: RuntimeConfigManager = configManager): ClientLoggingPolicy {
   const stored = manager.get<unknown>(CLIENT_LOGGING_POLICY_KEY, null);
-  if (!stored || typeof stored !== "object") {
-    return createDefaultClientLoggingPolicy();
-  }
-  try {
-    const rev = typeof (stored as Record<string, unknown>).revision === "number"
-      ? ((stored as Record<string, unknown>).revision as number)
-      : 1;
-    return validateClientLoggingPolicyInput(stored, rev);
-  } catch {
-    return createDefaultClientLoggingPolicy();
-  }
+  return parseStoredClientLoggingPolicy(stored);
 }
 
 export function toPublicClientLoggingPolicy(policy: ClientLoggingPolicy): ClientLoggingPublicPolicy {

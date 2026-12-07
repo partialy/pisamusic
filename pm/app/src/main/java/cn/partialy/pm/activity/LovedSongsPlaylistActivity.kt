@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -181,7 +182,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         val songs = contentAdapter.currentSongs
         val index = songs.indexOfFirst { it.id == song.id && it.type == song.type }
         if (index < 0) return
-        musicController.setPlayListLazy(songs, startIndex = index)
+        musicController.setPlayListLazy(songs, startIndex = index, origin = QueueOriginMetadata("loved_songs", "我的收藏"))
     }
 
     override fun onDestroy() {

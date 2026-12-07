@@ -111,6 +111,7 @@ export class MusicCredentialStore {
     enabled?: boolean;
     submittedByUserId?: string | null;
     accountFingerprint?: string | null;
+    rejectDuplicate?: boolean;
   }): Promise<string> {
     validSource(input.source);
     const id = randomUUID(), now = Date.now(), name = validName(input.name);
@@ -119,6 +120,10 @@ export class MusicCredentialStore {
     const encrypted = encryptCredential(validateCookie(input.cookie), context(input.source, id));
     const fingerprint = input.accountFingerprint ?? resolveCredentialFingerprint(input.source, input.cookie);
     await this.db.transaction(async tx => {
+      if (input.rejectDuplicate && fingerprint) {
+        const existing = await tx.queryOne<{id:string}>("SELECT id FROM music_source_credentials WHERE source=? AND account_fingerprint=? LIMIT 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [input.source,fingerprint]);
+        if (existing) throw new Error("LOGIN_DUPLICATE");
+      }
       await tx.execute(
         "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [id, input.source, name, encrypted, enabled, "pending", priority, 1, 0, 0, 0, now, now, input.submittedByUserId ?? null, fingerprint],
