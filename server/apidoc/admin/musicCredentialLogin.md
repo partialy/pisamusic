@@ -1,6 +1,6 @@
 # 音源凭据接口登录（Admin）
 所有路径前缀 /api/admin/music-credentials。沿用 Admin JWT 与加密协议，private,no-store。新登录接口只返回状态、二维码图、脱敏账号提示、保存记录 ID，绝不返回上游响应、Cookie 或 Credential。
- 
+
 | Method | Path | 参数 |
 | --- | --- | --- |
 | GET | /login/capabilities | 无，返回各音源 qr/sms 可用性 |
@@ -12,7 +12,7 @@
 | POST | /login/sessions/:id/sms/verify | {code:string} |
 | POST | /login/sessions/:id/commit | {name:string,priority:number} |
 | DELETE | /login/sessions/:id | 取消未保存会话 |
- 
+
 会话响应 data: {sessionId,source,method,state,expiresAt,qrImage?,accountHint?,savedId?}。状态 READY/WAIT_SCAN/WAIT_CONFIRM/SMS_SENT/ACTION_REQUIRED/AUTHORIZED/EXPIRED/REJECTED/FAILED/SAVED。登录完成后提交并加密入库，默认停用待验证；重复提交返回同 ID，已存在相同指纹时 409。取消不会删除已经保存的凭据。会话不存在或其他管理员访问返回 404，过期需重新登录。
- 
+
 登录弹窗内配置：各音源分别保存在 runtime_configs 的 musicCredentials.login.kg/wy/qq 键中，SQLite/MySQL 均支持。首次为空，短信默认 false；保存后立即供新会话使用，已有会话固定原地址，当前弹窗保存配置时取消旧会话。必须配置独立可信上游（HTTPS 或本机 HTTP），不能走共享账号池、公共缓存或透传代理。地址为空禁用，确认实际授权、HTTPS 与所有上游日志脱敏后逐源开启短信。无需环境变量。QQ 微信扫码暂不开放。内存会话 TTL QR 180s / SMS 300s，单实例或粘性路由；进程重启需重新登录。现有手动填写和主动查看凭据接口不变。
