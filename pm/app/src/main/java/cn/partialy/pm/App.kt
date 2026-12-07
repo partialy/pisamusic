@@ -3,6 +3,10 @@ package cn.partialy.pm
 import android.app.Application
 import cn.partialy.pm.ui.message.PmMessage
 import androidx.appcompat.app.AppCompatDelegate
+import cn.partialy.pm.logging.PmLogger
+import cn.partialy.pm.logging.PmLoggerRuntime
+import cn.partialy.pm.logging.cleanup.LogRetentionManager
+import cn.partialy.pm.logging.migration.LegacyLogMigrator
 import cn.partialy.pm.network.auth.TokenManager
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -22,6 +26,9 @@ class App : Application() {
     lateinit var serviceDiscoveryManager: cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 
     @Inject lateinit var loveManager: cn.partialy.pm.utils.loveUtil.LoveManager
+    @Inject lateinit var pmLogger: PmLogger
+    @Inject lateinit var legacyLogMigrator: LegacyLogMigrator
+    @Inject lateinit var logRetentionManager: LogRetentionManager
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +50,9 @@ class App : Application() {
             SettingsPrefs.toNightMode(SettingsPrefs.getThemeMode(this)),
         )
         GlobalExceptionHandler.init(this, BuildConfig.DEBUG)
+        PmLoggerRuntime.bind(pmLogger)
+        legacyLogMigrator.startAsync()
+        logRetentionManager.scheduleMaintenance()
         DownloadManager.getInstance(applicationContext)
     }
 }

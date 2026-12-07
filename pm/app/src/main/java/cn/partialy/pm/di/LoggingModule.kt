@@ -9,6 +9,7 @@ import cn.partialy.pm.logging.cleanup.LogRetentionManager
 import cn.partialy.pm.logging.crash.CrashSpool
 import cn.partialy.pm.logging.db.LogDbOpenHelper
 import cn.partialy.pm.logging.db.LogEventDao
+import cn.partialy.pm.logging.migration.LegacyLogMigrator
 import cn.partialy.pm.logging.writer.LogBatchSink
 import cn.partialy.pm.logging.writer.LogDispatcher
 import cn.partialy.pm.logging.writer.SqliteLogBatchSink
@@ -75,6 +76,23 @@ object LoggingModule {
         crashSpool = crashSpool,
         exportTempDir = File(context.filesDir, CrashSpool.EXPORT_DIR_NAME),
         dispatcher = dispatcher,
+    )
+
+    @Provides
+    @Singleton
+    fun provideLegacyLogMigrator(
+        @ApplicationContext context: Context,
+        dbHelper: LogDbOpenHelper,
+        dao: LogEventDao,
+        dispatcher: LogDispatcher,
+        crashSpool: CrashSpool,
+    ): LegacyLogMigrator = LegacyLogMigrator(
+        context = context,
+        logDbHelper = dbHelper,
+        logEventDao = dao,
+        dispatcher = dispatcher,
+        crashSpool = crashSpool,
+        appVersion = BuildConfig.VERSION_NAME,
     )
 
     @Provides

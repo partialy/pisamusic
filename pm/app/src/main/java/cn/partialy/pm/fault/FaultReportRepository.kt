@@ -1,6 +1,7 @@
 package cn.partialy.pm.fault
 
 import android.content.Context
+import cn.partialy.pm.logging.migration.LegacyLogMigrator
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.source.PlaybackSourceTraceUploadEnvironment
@@ -12,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -22,22 +24,29 @@ class FaultReportRepository @Inject constructor(
     private val store: PlaybackFaultStore,
     private val traceStore: SqlitePlaybackSourceTraceStore,
     private val systemApiService: SystemApiService,
+    private val legacyLogMigrator: LegacyLogMigrator,
 ) {
     suspend fun loadStats(): PlaybackFaultStats = withContext(Dispatchers.IO) {
+        legacyLogMigrator.awaitReady(2000L)
         val base = store.stats()
         val pendingTraces = runCatching { traceStore.pendingCount() }.getOrDefault(0)
         base.copy(pendingTraceCount = pendingTraces)
     }
 
     suspend fun submitPending(): FaultReportSubmitData {
+        val session = AccountSessionStore.read(context)
+        if (!session.loggedIn || session.token.isBlank()) {
+            throw IllegalStateException("请先登录后再上报诊断日志")
+        }
+
+        withContext(Dispatchers.IO) { legacyLogMigrator.awaitReady(2000L) }
         val logs = withContext(Dispatchers.IO) { store.pendingLogs() }
         val traces = withContext(Dispatchers.IO) {
             runCatching { traceStore.pendingTraces(SqlitePlaybackSourceTraceStore.MAX_RECORDS) }.getOrDefault(emptyList())
         }
         require(logs.isNotEmpty() || traces.isNotEmpty()) { "暂无待上报的故障或换源信息" }
 
-        val session = AccountSessionStore.read(context)
-        val authorization = session.token.takeIf { session.loggedIn }?.let { "Bearer $it" }
+        val authorization = "Bearer ${session.token}"
         val deviceId = ServerDevicePrefs.getDeviceId(context).trim().ifEmpty { null }
         val environment = FaultReportEnvironmentCollector.collect(context)
 
@@ -57,8 +66,11 @@ class FaultReportRepository @Inject constructor(
                         authorization = authorization,
                         environment = environment,
                     )
-                    val uploadedAt = System.currentTimeMillis()
-                    withContext(Dispatchers.IO) { store.markUploaded(batch.map { it.id }, uploadedAt) }
+                    // 仅当服务端明确接收（accepted + duplicate >= batch.size）时标记整批已上报。
+                    if (result.acceptedCount + result.duplicateCount >= batch.size) {
+                        val uploadedAt = System.currentTimeMillis()
+                        withContext(Dispatchers.IO) { store.markUploaded(batch.map { it.id }, uploadedAt) }
+                    }
                     lastReportId = result.reportId ?: lastReportId
                     acceptedCount += result.acceptedCount
                     duplicateCount += result.duplicateCount
@@ -66,6 +78,7 @@ class FaultReportRepository @Inject constructor(
                     latestCreatedAt = maxOf(latestCreatedAt, result.createdAt)
                 }
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 faultUploadError = error
             }
         }
@@ -94,6 +107,7 @@ class FaultReportRepository @Inject constructor(
                     uploadedTraceCount += chunk.size
                 }
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 traceUploadError = error
             }
         }
@@ -128,7 +142,6 @@ class FaultReportRepository @Inject constructor(
             submitSceneBatch(scene, batch, authorization, environment)
         } catch (error: SceneRejectedException) {
             if (scene != PlaybackFaultRecorder.SCENE_APP_CRASH) throw error
-            // 兼容尚未支持 app_crash 场景的旧服务端：保留 failureType/堆栈，按 play_url 场景降级重发。
             submitSceneBatch(PlaybackFaultRecorder.SCENE_PLAY_URL, batch, authorization, environment)
         }
     }

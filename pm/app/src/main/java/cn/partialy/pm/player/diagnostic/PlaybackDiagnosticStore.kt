@@ -4,8 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
-import dagger.hilt.android.qualifiers.ApplicationContext
+import cn.partialy.pm.logging.db.LogDbOpenHelper
+import cn.partialy.pm.logging.writer.LogDispatcher
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -16,23 +16,25 @@ import javax.inject.Singleton
 
 @Singleton
 class PlaybackDiagnosticStore @Inject constructor(
-    @ApplicationContext context: Context,
+    private val helper: LogDbOpenHelper,
+    private val dispatcher: LogDispatcher,
 ) {
-    private val helper = LocalMusicDbOpenHelper(context)
-
     internal fun insert(row: PlaybackDiagnosticRow) {
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
-            db.insertOrThrow(TABLE, null, row.toValues())
-            trimToLimit(db)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+        dispatcher.enqueueMaintenance("playback_diagnostic_insert") {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                db.insertWithOnConflict(TABLE, null, row.toValues(), SQLiteDatabase.CONFLICT_IGNORE)
+                trimToLimit(db)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 
     fun getEventsCount(): Int {
+        dispatcher.flush(1500L)
         val db = helper.readableDatabase
         return db.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
@@ -40,6 +42,7 @@ class PlaybackDiagnosticStore @Inject constructor(
     }
 
     fun queryRecentEvents(limit: Int? = null): List<PlaybackDiagnosticRow> {
+        dispatcher.flush(1500L)
         val db = helper.readableDatabase
         val limitStr = limit?.takeIf { it > 0 }?.toString()
         return db.query(
