@@ -965,6 +965,8 @@ type ElectronIpcApi = {
     listenTogetherActive?: boolean;
     triggerReason?: string;
     excludedCandidates?: string[];
+    forceOriginalSource?: boolean;
+    kgMixSongId?: string;
   }) => Promise<
     | {
         url: string;

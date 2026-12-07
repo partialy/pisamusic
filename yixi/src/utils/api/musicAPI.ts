@@ -116,12 +116,14 @@ export type PlayableUrlResolution = {
   fromCache?: boolean;
   noAvailableSource?: boolean;
   message?: string;
+  errorMessage?: string;
 };
 
 export type PlayableUrlRequestOptions = {
   listenTogetherActive?: boolean;
-  triggerReason?: "initial" | "cdn_recovery" | "resumption" | "restore";
+  triggerReason?: "initial" | "cdn_recovery" | "resumption" | "restore" | "manual_revert_original";
   excludedCandidates?: string[];
+  forceOriginalSource?: boolean;
 };
 
 export async function resolvePlayableTrackByMusicApi(
@@ -149,6 +151,8 @@ export async function resolvePlayableTrackByMusicApi(
     ...(options?.excludedCandidates?.length
       ? { excludedCandidates: [...options.excludedCandidates] }
       : {}),
+    ...(options?.forceOriginalSource ? { forceOriginalSource: true } : {}),
+    ...(rawSong.kgMixSongId ? { kgMixSongId: String(rawSong.kgMixSongId) } : {}),
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
@@ -179,7 +183,11 @@ export async function resolvePlayableTrackByMusicApi(
       source: payload.source,
       qualityKey: payload.qualityKey,
     });
-    return { url: "" };
+    const rawMsg = error instanceof Error ? error.message : String(error ?? "");
+    const cleanMsg = rawMsg
+      .replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, "")
+      .trim();
+    return { url: "", errorMessage: cleanMsg || undefined };
   }
 }
 

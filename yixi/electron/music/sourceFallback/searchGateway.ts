@@ -50,9 +50,9 @@ export class DefaultPlaybackSourceSearchGateway implements PlaybackSourceSearchG
         const playRef = String(item?.urlParam || item?.id || "").trim();
         const title = String(item?.name || "").trim();
         if (!playRef || !title) return;
-        const durationMs = Number(item?.durationMs ?? item?.duration ?? 0);
-        const durationSec =
-          Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs / 1000) : null;
+        const rawDuration = Number(item?.durationMs ?? item?.duration ?? 0);
+        const durationMs = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : null;
+        const durationSec = durationMs !== null ? Math.max(1, Math.round(durationMs / 1000)) : null;
         candidates.push({
           stableId: `${source}_${playRef}`,
           source,
@@ -60,6 +60,7 @@ export class DefaultPlaybackSourceSearchGateway implements PlaybackSourceSearchG
           title,
           artist: String(item?.singer || "").trim(),
           durationSec,
+          durationMs,
           album: typeof item?.album === "string" && item.album.trim() ? item.album.trim() : null,
           musicServiceExtra:
             item?.musicServiceExtra && typeof item.musicServiceExtra === "object"
@@ -84,26 +85,28 @@ export class DefaultPlaybackSourceSearchGateway implements PlaybackSourceSearchG
           : Array.isArray(item?.artists)
             ? item.artists
             : [];
-        const artist = artistsRaw
+        const structuredArtists = artistsRaw
           .map((a: any) => (typeof a?.name === "string" ? a.name.trim() : ""))
-          .filter(Boolean)
-          .join(" / ");
+          .filter(Boolean);
+        const artist = structuredArtists.join(" / ");
         const albumName =
           typeof item?.al?.name === "string"
             ? item.al.name.trim()
             : typeof item?.album?.name === "string"
               ? item.album.name.trim()
               : "";
-        const durationMs = Number(item?.dt ?? item?.duration ?? 0);
-        const durationSec =
-          Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs / 1000) : null;
+        const rawDuration = Number(item?.dt ?? item?.duration ?? 0);
+        const durationMs = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : null;
+        const durationSec = durationMs !== null ? Math.max(1, Math.round(durationMs / 1000)) : null;
         candidates.push({
           stableId: `wy_${playRef}`,
           source: "wy",
           playRef,
           title,
           artist,
+          structuredArtists: structuredArtists.length > 0 ? structuredArtists : undefined,
           durationSec,
+          durationMs,
           album: albumName || null,
           routeIdentity: routeId,
           searchIndex: index,

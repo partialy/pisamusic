@@ -114,6 +114,7 @@ export const useAudioStore = defineStore("audio", () => {
   let fallbackAttemptSongKey: string | null = null;
   const failedFallbackCandidates = new Set<string>();
   let fallbackContinuationCount = 0;
+  let forceOriginalSourceSongKey: string | null = null;
   const MAX_FALLBACK_CONTINUATIONS = 3;
 
   const isPlaybackSourceFallbackEnabledFor = (source?: string | null): boolean => {
@@ -399,6 +400,7 @@ export const useAudioStore = defineStore("audio", () => {
         const nextSongKey = getSongQueueKey(song);
         if (fallbackAttemptSongKey !== nextSongKey) {
           fallbackAttemptSongKey = nextSongKey;
+          forceOriginalSourceSongKey = null;
           failedFallbackCandidates.clear();
           fallbackContinuationCount = 0;
         }
@@ -1066,6 +1068,14 @@ export const useAudioStore = defineStore("audio", () => {
       return;
     }
 
+    const currentKey = currentSong.value ? getSongQueueKey(currentSong.value) : null;
+    if (currentKey && forceOriginalSourceSongKey === currentKey) {
+      failureSkipCount = 0;
+      handlingPlaybackFailure = false;
+      showLimitedWarning("原音源播放失败，已停止播放");
+      return;
+    }
+
     failureSkipCount = Math.min(
       failureSkipCount + 1,
       MAX_CONSECUTIVE_PLAYBACK_FAILURES,
@@ -1119,8 +1129,12 @@ export const useAudioStore = defineStore("audio", () => {
       return false;
     }
     const songKey = getSongQueueKey(song);
+    if (forceOriginalSourceSongKey === songKey) {
+      return false;
+    }
     if (fallbackAttemptSongKey !== songKey) {
       fallbackAttemptSongKey = songKey;
+      forceOriginalSourceSongKey = null;
       failedFallbackCandidates.clear();
       fallbackContinuationCount = 0;
     }
@@ -1207,6 +1221,74 @@ export const useAudioStore = defineStore("audio", () => {
     })();
 
     return true;
+  };
+
+  const replayCurrentWithOriginalSource = async (): Promise<boolean> => {
+    const song = currentSong.value;
+    if (!song || !isCurrentSongSwitchedActive()) return false;
+    if (song.source !== "local" && !runtimeConfig.can(song.source, "play")) {
+      window.$message?.warning?.("原音源暂不可用");
+      return false;
+    }
+
+    const songKey = getSongQueueKey(song);
+    forceOriginalSourceSongKey = songKey;
+    const generation = ++playRequestGeneration;
+    pendingStart = false;
+    stopProgressUpdate();
+    if (player.value) {
+      player.value.off();
+      player.value.stop();
+      player.value.unload();
+      player.value = null;
+    }
+    isPlaying.value = false;
+    electronAPI.isPlaying(false);
+    loading.value = true;
+
+    try {
+      const resolved = await resolvePlayableTrackByMusicApi(
+        song,
+        getPreferredQualityKey(song.source),
+        {
+          forceOriginalSource: true,
+          triggerReason: "manual_revert_original",
+        },
+      );
+      if (generation !== playRequestGeneration || !currentSong.value || getSongQueueKey(currentSong.value) !== songKey) {
+        return false;
+      }
+      if (resolved.noAvailableSource || !resolved.url) {
+        stopAfterNoAvailableSource(resolved.message || resolved.errorMessage || "原音源播放地址获取失败");
+        return false;
+      }
+      activeSourceSwitch.value = null;
+      currentTime.value = 0;
+      duration.value = 0;
+      const nextSong = { ...song, url: resolved.url };
+      currentSong.value = nextSong;
+      replaceSongInPlaylist(nextSong);
+      initPlayer(resolved.url, { autoPlay: true, seek: 0, qualityKey: resolved.qualityKey });
+      electronAPI.changeCurrentSong({ ...normalizeSong(nextSong), url: resolved.url });
+      return true;
+    } catch (error) {
+      if (generation !== playRequestGeneration) return false;
+      if (error instanceof GuestPlaybackQuotaError) {
+        loading.value = false;
+        presentGuestPlaybackQuota(error.failure);
+        return false;
+      }
+      const rawMsg = error instanceof Error ? error.message : String(error ?? "");
+      const cleanMsg = rawMsg
+        .replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, "")
+        .trim();
+      stopAfterNoAvailableSource(cleanMsg || "原音源播放地址获取失败");
+      return false;
+    } finally {
+      if (generation === playRequestGeneration) {
+        loading.value = false;
+      }
+    }
   };
 
 
@@ -1382,6 +1464,7 @@ export const useAudioStore = defineStore("audio", () => {
     endCommentVoice,
     cancelCommentVoice,
     beginPlaybackIntent,
+    replayCurrentWithOriginalSource,
   };
 });
 

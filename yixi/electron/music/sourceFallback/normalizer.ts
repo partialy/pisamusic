@@ -1,10 +1,20 @@
-export type VersionToken = "LIVE" | "DJ" | "REMIX" | "INSTRUMENTAL" | "COVER";
+export type VersionToken =
+  | "LIVE"
+  | "DJ"
+  | "REMIX"
+  | "INSTRUMENTAL"
+  | "COVER"
+  | "SPEED"
+  | "RE_RECORDED";
 
 export type NormalizedTrackTitle = {
   raw: string;
   baseTitle: string;
   versionTokens: Set<VersionToken>;
   isShortTitle: boolean;
+  featuredArtists: Set<string>;
+  partNumberTokens: Set<string>;
+  lowConfidenceCore: string | null;
 };
 
 const TRADITIONAL_TO_SIMPLIFIED: Record<string, string> = {
@@ -65,14 +75,20 @@ const BRACKET_REGEX = /[（(\[【]([^)）\]】]*)[)）\]】]/g;
 const PUNCT_AND_SPACE_REGEX = /[^\p{L}\p{N}]+/gu;
 const MULTI_SPACE_REGEX = /\s+/g;
 
+const SEGMENT_FEAT_REGEX = /^(?:feat\.?|ft\.?|featuring)\s+(.+)$/i;
+const TRAILING_FEAT_REGEX = /(?:\s+|-)(?:feat\.?|ft\.?|featuring)\s+(.+)$/i;
+const PART_VOL_REGEX = /\b(part|pt|vol)\.?\s*(\d+)\b/gi;
+
 const LIVE_REGEX = /(?:^|\b)live(?:\b|$)|现场|演唱會|演唱会|concert/i;
 const DJ_REGEX = /(?:^|\b)dj(?:\b|$)|电音版|慢摇|串烧/i;
 const REMIX_REGEX = /(?:^|\b)remix(?:\b|$)|混音|重混/i;
 const INSTRUMENTAL_REGEX = /伴奏|纯音乐|消音|(?:^|\b)(?:instrumental|inst|off\s*vocal|karaoke|ktv)(?:\b|$)/i;
 const COVER_REGEX = /翻唱|(?:^|\b)cover(?:\b|$)/i;
+const SPEED_REGEX = /加速版?|慢速版?|倍速|(?:^|\b)(?:speed\s*up|sped\s*up|slowed|nightcore)(?:\b|$)/i;
+const RE_RECORDED_REGEX = /重录|新版|(?:^|\b)(?:re-?recorded|taylor'?s\s+version)(?:\b|$)/i;
 
 const TRAILING_VERSION_REGEX =
-  /(?:\s+|-)(?:live|dj|remix|instrumental|inst|off\s*vocal|cover|现场|演唱会|混音|伴奏|纯音乐|翻唱)\s*$/i;
+  /(?:\s+|-)(?:live|dj|remix|instrumental|inst|off\s*vocal|cover|speed\s*up|sped\s*up|slowed|nightcore|re-?recorded|现场|演唱会|混音|伴奏|纯音乐|翻唱|加速版?|慢速版?|重录)\s*$/i;
 const NEUTRAL_TRAILING_REGEX =
   /(?:\s+|-)(?:专辑版|官方版|完整版|original(?:\s+mix)?|album\s+version)\s*$/i;
 
@@ -89,11 +105,44 @@ const NEUTRAL_BRACKET_WORDS = new Set([
   "official",
 ]);
 
-const ARTIST_SPLIT_REGEX = /\s*(?:\/|、|,|，|;|&|\bfeat\.?\b|\bft\.?\b|\bwith\b|\bx\b)\s*/i;
+const ARTIST_SPLIT_REGEX = /\s*(?:\/|、|,|，|;|&|×|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\band\b|\bx\b)\s*/i;
 
 function isCjkChar(ch: string): boolean {
   const code = ch.codePointAt(0) ?? 0;
   return (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf);
+}
+
+function isHangulChar(ch: string): boolean {
+  const code = ch.codePointAt(0) ?? 0;
+  return (
+    (code >= 0xac00 && code <= 0xd7af) ||
+    (code >= 0x1100 && code <= 0x11ff) ||
+    (code >= 0x3130 && code <= 0x318f)
+  );
+}
+
+function isKanaChar(ch: string): boolean {
+  const code = ch.codePointAt(0) ?? 0;
+  return (code >= 0x3040 && code <= 0x309f) || (code >= 0x30a0 && code <= 0x30ff);
+}
+
+function scriptFamiliesOf(text: string): Set<string> {
+  const set = new Set<string>();
+  for (const ch of text) {
+    if (isHangulChar(ch)) set.add("hangul");
+    else if (isCjkChar(ch)) set.add("cjk");
+    else if (ch >= "a" && ch <= "z") set.add("latin");
+    else if (isKanaChar(ch)) set.add("kana");
+  }
+  return set;
+}
+
+function setsOverlapOrEqual(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const item of a) {
+    if (!b.has(item)) return false;
+  }
+  return true;
 }
 
 export class PlaybackSourceNormalizer {
@@ -119,27 +168,65 @@ export class PlaybackSourceNormalizer {
       .trim();
   }
 
+  compactKey(normalizedText: string): string {
+    return normalizedText.replace(/ /g, "").trim();
+  }
+
+  detectVersionTokens(text: string): Set<VersionToken> {
+    const normalized = this.normalizeText(text);
+    if (!normalized) return new Set();
+    return this.detectVersionTokensNormalized(normalized);
+  }
+
+  extractPartTokens(text: string): Set<string> {
+    const normalized = this.normalizeText(text);
+    if (!normalized) return new Set();
+    return this.extractPartTokensNormalized(normalized);
+  }
+
   normalizeTitle(rawTitle: string): NormalizedTrackTitle {
     const normalized = this.normalizeText(rawTitle);
     const foundTokens = new Set<VersionToken>();
+    const foundParts = new Set<string>();
+    const foundFeatured = new Set<string>();
+    let hasCrossScriptUnknownBracket = false;
 
     const withoutBrackets = normalized.replace(BRACKET_REGEX, (_match, innerRaw: string) => {
       const inner = (innerRaw ?? "").trim();
-      const bracketTokens = this.detectVersionTokens(inner);
-      if (bracketTokens.size > 0) {
+      const featMatch = SEGMENT_FEAT_REGEX.exec(inner);
+      if (featMatch?.[1]) {
+        for (const a of this.normalizeArtists(featMatch[1].trim())) foundFeatured.add(a);
+        return " ";
+      }
+      const bracketTokens = this.detectVersionTokensNormalized(inner);
+      const bracketParts = this.extractPartTokensNormalized(inner);
+      for (const p of bracketParts) foundParts.add(p);
+      if (bracketTokens.size > 0 || bracketParts.size > 0) {
         for (const t of bracketTokens) foundTokens.add(t);
         return " ";
       }
       if (this.isNeutralBracketText(inner)) {
         return " ";
       }
+      hasCrossScriptUnknownBracket = true;
       return ` ${inner} `;
     });
 
-    const tokensFromMain = this.detectVersionTokens(withoutBrackets);
-    for (const t of tokensFromMain) foundTokens.add(t);
+    let mainWithoutFeat = withoutBrackets;
+    const trailingFeatMatch = TRAILING_FEAT_REGEX.exec(mainWithoutFeat);
+    if (trailingFeatMatch && typeof trailingFeatMatch.index === "number") {
+      const featSeg = (trailingFeatMatch[1] ?? "").trim();
+      if (featSeg) {
+        for (const a of this.normalizeArtists(featSeg)) foundFeatured.add(a);
+      }
+      mainWithoutFeat = mainWithoutFeat.slice(0, trailingFeatMatch.index);
+    }
 
-    let base = withoutBrackets;
+    const tokensFromMain = this.detectVersionTokensNormalized(mainWithoutFeat);
+    for (const t of tokensFromMain) foundTokens.add(t);
+    for (const p of this.extractPartTokensNormalized(mainWithoutFeat)) foundParts.add(p);
+
+    let base = mainWithoutFeat;
     if (tokensFromMain.size > 0) {
       base = base.replace(TRAILING_VERSION_REGEX, " ");
     }
@@ -148,6 +235,10 @@ export class PlaybackSourceNormalizer {
       .replace(PUNCT_AND_SPACE_REGEX, " ")
       .replace(MULTI_SPACE_REGEX, " ")
       .trim();
+
+    const lowConfidenceCore = hasCrossScriptUnknownBracket
+      ? this.computeLowConfidenceCore(normalized, base)
+      : null;
 
     const compact = base.replace(/ /g, "");
     const chars = [...compact];
@@ -160,6 +251,9 @@ export class PlaybackSourceNormalizer {
       baseTitle: base,
       versionTokens: foundTokens,
       isShortTitle,
+      featuredArtists: foundFeatured,
+      partNumberTokens: foundParts,
+      lowConfidenceCore,
     };
   }
 
@@ -180,7 +274,76 @@ export class PlaybackSourceNormalizer {
     return result;
   }
 
-  private detectVersionTokens(text: string): Set<VersionToken> {
+  normalizeArtistList(rawArtists: string[]): string[] {
+    const result: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of rawArtists) {
+      for (const item of this.normalizeArtists(raw)) {
+        if (!seen.has(item)) {
+          seen.add(item);
+          result.push(item);
+        }
+      }
+    }
+    return result;
+  }
+
+  extractFeaturedArtistsFromSuffix(suffix?: string | null): Set<string> {
+    const normalized = suffix ? this.normalizeText(suffix) : "";
+    if (!normalized) return new Set();
+    const collected = new Set<string>();
+    const withoutBrackets = normalized.replace(BRACKET_REGEX, (_m, innerRaw: string) => {
+      const inner = (innerRaw ?? "").trim();
+      const featMatch = SEGMENT_FEAT_REGEX.exec(inner);
+      if (featMatch?.[1]) {
+        for (const a of this.normalizeArtists(featMatch[1].trim())) collected.add(a);
+      }
+      return " ";
+    });
+    const plainMatch = SEGMENT_FEAT_REGEX.exec(withoutBrackets.trim());
+    if (plainMatch?.[1]) {
+      for (const a of this.normalizeArtists(plainMatch[1].trim())) collected.add(a);
+    }
+    return collected;
+  }
+
+  private computeLowConfidenceCore(normalized: string, fullBase: string): string | null {
+    const mainOnly = normalized.replace(BRACKET_REGEX, " ");
+    const mainWithoutFeat = mainOnly.replace(TRAILING_FEAT_REGEX, "");
+    const stripped = mainWithoutFeat
+      .replace(NEUTRAL_TRAILING_REGEX, " ")
+      .replace(TRAILING_VERSION_REGEX, " ")
+      .replace(PUNCT_AND_SPACE_REGEX, " ")
+      .replace(MULTI_SPACE_REGEX, " ")
+      .trim();
+    if (!stripped || stripped === fullBase) return null;
+    const compact = stripped.replace(/ /g, "");
+    const chars = [...compact];
+    const hasCjk = chars.some(isCjkChar);
+    const isShort = chars.length === 0 ? true : hasCjk ? chars.length <= 2 : chars.length <= 3;
+    if (isShort) return null;
+
+    const mainScripts = scriptFamiliesOf(stripped);
+    const bracketScripts = new Set<string>();
+    let match: RegExpExecArray | null;
+    const bracketScan = new RegExp(BRACKET_REGEX.source, "g");
+    while ((match = bracketScan.exec(normalized)) !== null) {
+      const inner = (match[1] ?? "").trim();
+      if (
+        !SEGMENT_FEAT_REGEX.test(inner) &&
+        this.detectVersionTokensNormalized(inner).size === 0 &&
+        this.extractPartTokensNormalized(inner).size === 0 &&
+        !this.isNeutralBracketText(inner)
+      ) {
+        for (const s of scriptFamiliesOf(inner)) bracketScripts.add(s);
+      }
+    }
+    const crossScript =
+      mainScripts.size > 0 && bracketScripts.size > 0 && !setsOverlapOrEqual(mainScripts, bracketScripts);
+    return crossScript ? stripped : null;
+  }
+
+  private detectVersionTokensNormalized(text: string): Set<VersionToken> {
     const tokens = new Set<VersionToken>();
     if (!text.trim()) return tokens;
     if (LIVE_REGEX.test(text)) tokens.add("LIVE");
@@ -188,6 +351,22 @@ export class PlaybackSourceNormalizer {
     if (REMIX_REGEX.test(text)) tokens.add("REMIX");
     if (INSTRUMENTAL_REGEX.test(text)) tokens.add("INSTRUMENTAL");
     if (COVER_REGEX.test(text)) tokens.add("COVER");
+    if (SPEED_REGEX.test(text)) tokens.add("SPEED");
+    if (RE_RECORDED_REGEX.test(text)) tokens.add("RE_RECORDED");
+    return tokens;
+  }
+
+  private extractPartTokensNormalized(text: string): Set<string> {
+    const tokens = new Set<string>();
+    if (!text.trim()) return tokens;
+    const regex = new RegExp(PART_VOL_REGEX.source, "gi");
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+      const kind = (match[1] ?? "").toLowerCase();
+      const num = match[2] ?? "";
+      const canonicalKind = kind.startsWith("v") ? "vol" : "part";
+      if (num) tokens.add(`${canonicalKind}:${num}`);
+    }
     return tokens;
   }
 

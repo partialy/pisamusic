@@ -110,7 +110,7 @@ export class MediaCacheManager {
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
 
-    if (fallbackResolver.isFallbackEnabledFor(track.source)) {
+    if (!track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
       const originId = String(track.urlParam || track.id || "").trim();
       if (!originId) throw new Error("歌曲 ID 不能为空");
       let originalQualityKey = track.qualityKey;
@@ -127,6 +127,14 @@ export class MediaCacheManager {
               ? Math.round(track.duration / 1000)
               : Math.round(track.duration)
             : null;
+      const durationMsVal =
+        typeof track.durationMs === "number" && track.durationMs > 0
+          ? Math.round(track.durationMs)
+          : typeof track.duration === "number" && track.duration > 10_000
+            ? Math.round(track.duration)
+            : typeof track.duration === "number" && track.duration > 0
+              ? Math.round(track.duration * 1000)
+              : null;
       const resolved = await fallbackResolver.resolve({
         song: {
           id: originId,
@@ -136,6 +144,8 @@ export class MediaCacheManager {
           artist: String(track.singer || ""),
           album: track.album,
           durationSec,
+          durationMs: durationMsVal,
+          kgMixSongId: track.kgMixSongId,
           musicServiceExtra: track.musicServiceExtra,
           availableForPlayback: true,
         },

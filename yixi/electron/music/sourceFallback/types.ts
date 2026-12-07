@@ -1,3 +1,4 @@
+import type { ArtistMatchPair, TrackMatchMetadata } from "./metadataTypes";
 import { getAppDatabase } from "../../database";
 import type { PlaybackSourceTraceRecord } from "../../database/playbackSourceTraceRepository";
 import { getGuestPlaybackQuota } from "../guestPlaybackQuota";
@@ -15,6 +16,8 @@ export type PlaybackSourceSong = {
   album?: string;
   cover?: string;
   durationSec?: number | null;
+  durationMs?: number | null;
+  kgMixSongId?: string;
   musicServiceExtra?: Record<string, string>;
   availableForPlayback?: boolean;
 };
@@ -36,6 +39,9 @@ export type PlaybackMatchCandidate = {
   title: string;
   artist: string;
   durationSec: number | null;
+  durationMs?: number | null;
+  structuredArtists?: string[];
+  metadata?: TrackMatchMetadata | null;
   album?: string | null;
   musicServiceExtra?: Record<string, string>;
   routeIdentity: string;
@@ -51,6 +57,7 @@ export function candidateToSong(candidate: PlaybackMatchCandidate): PlaybackSour
     artist: candidate.artist,
     album: candidate.album ?? undefined,
     durationSec: candidate.durationSec,
+    durationMs: candidate.durationMs ?? (candidate.durationSec ? candidate.durationSec * 1000 : null),
     musicServiceExtra: candidate.musicServiceExtra,
     availableForPlayback: true,
   };
@@ -62,7 +69,11 @@ export type ScoredMatchCandidate = {
   titleSim: number;
   artistSim: number;
   durationDiffSec: number | null;
+  durationDiffMs?: number | null;
   sameVersionClass: boolean;
+  matchedTitleVariant?: string | null;
+  artistPairs?: ArtistMatchPair[];
+  aliasEvidence?: string[];
 };
 
 export type RejectedMatchCandidate = {
@@ -71,7 +82,12 @@ export type RejectedMatchCandidate = {
   titleSim?: number | null;
   artistSim?: number | null;
   durationDiffSec?: number | null;
+  durationDiffMs?: number | null;
   score?: number | null;
+  matchedTitleVariant?: string | null;
+  artistPairs?: ArtistMatchPair[];
+  aliasEvidence?: string[];
+  versionConflict?: string | null;
 };
 
 export type PhysicalCacheHit = {

@@ -1,7 +1,10 @@
 import type { QualityAccessLevel } from "../../../src/musicQuality/musicQualityPolicy";
 import { entryToMatchCandidate, PlaybackSourceMatchCache } from "./matchCache";
-import { PlaybackSourceMatcher } from "./matcher";
+import { PlaybackSourceMatcher, type RankedMatchDiagnostics } from "./matcher";
+import type { PlaybackSourceMetadataResolver } from "./metadataResolver";
+import type { TrackMatchMetadata } from "./metadataTypes";
 import { PlaybackSourceNormalizer } from "./normalizer";
+import { PlaybackSourceQueryPlanner } from "./queryPlanner";
 import {
   buildRuleOrder,
   matchParamsFingerprint,
@@ -80,6 +83,8 @@ export type PlaybackSourceResolverDeps = {
   matchCache?: PlaybackSourceMatchCache;
   matcher?: PlaybackSourceMatcher;
   normalizer?: PlaybackSourceNormalizer;
+  metadataResolver?: PlaybackSourceMetadataResolver | null;
+  queryPlanner?: PlaybackSourceQueryPlanner;
   clockMillis?: () => number;
   traceSink?: PlaybackSourceTraceSink;
 };
@@ -130,6 +135,8 @@ export class PlaybackSourceResolver {
   private readonly matchCache: PlaybackSourceMatchCache;
   private readonly matcher: PlaybackSourceMatcher;
   private readonly normalizer: PlaybackSourceNormalizer;
+  private readonly metadataResolver: PlaybackSourceMetadataResolver | null;
+  private readonly queryPlanner: PlaybackSourceQueryPlanner;
   private readonly clockMillis: () => number;
   private readonly traceSink: PlaybackSourceTraceSink;
 
@@ -147,6 +154,8 @@ export class PlaybackSourceResolver {
     this.matchCache = deps.matchCache ?? new PlaybackSourceMatchCache();
     this.matcher = deps.matcher ?? new PlaybackSourceMatcher();
     this.normalizer = deps.normalizer ?? new PlaybackSourceNormalizer();
+    this.metadataResolver = deps.metadataResolver ?? null;
+    this.queryPlanner = deps.queryPlanner ?? new PlaybackSourceQueryPlanner(this.normalizer);
     this.clockMillis = deps.clockMillis ?? (() => Date.now());
     this.traceSink = deps.traceSink ?? NoOpPlaybackSourceTraceSink;
   }
@@ -426,6 +435,15 @@ export class PlaybackSourceResolver {
         }
         collector?.recordCapability(candSource, true, null);
 
+        const metadataState: {
+          resolvedOnce: boolean;
+          metadata: TrackMatchMetadata | null;
+          aliasEnrichedOnce: boolean;
+        } = {
+          resolvedOnce: false,
+          metadata: null,
+          aliasEnrichedOnce: false,
+        };
         const sourceBudget = Math.min(remainingTotal, PER_SOURCE_TIMEOUT_MS);
         const resolved = await this.runWithTerminalPropagate(() =>
           withTimeoutBudget(
@@ -436,6 +454,8 @@ export class PlaybackSourceResolver {
               policy.revision,
               accessLevel,
               excludedCandidates,
+              metadataState,
+              deadlineMs,
               attempts,
               collector,
             ),
@@ -669,6 +689,12 @@ export class PlaybackSourceResolver {
     revision: number,
     accessLevel: QualityAccessLevel,
     excludedCandidates: Set<string>,
+    metadataState: {
+      resolvedOnce: boolean;
+      metadata: TrackMatchMetadata | null;
+      aliasEnrichedOnce: boolean;
+    },
+    resolveDeadlineMs: number,
     attempts: PlaybackSourceAttempt[],
     collector: PlaybackSourceTraceCollector | null,
   ): Promise<ResolvedPlaybackSource | null> {
@@ -714,93 +740,215 @@ export class PlaybackSourceResolver {
       collector?.recordMatchCache(targetSource, "miss");
     }
 
-    const query = this.buildSearchQuery(originSong);
-    if (!query) return null;
+    if (this.metadataResolver && !metadataState.resolvedOnce) {
+      metadataState.resolvedOnce = true;
+      const outcome = await this.metadataResolver.resolveOriginMetadata(originSong, resolveDeadlineMs);
+      metadataState.metadata = outcome.metadata ?? null;
+      collector?.recordMatchingMetadata(outcome);
+    }
 
-    const searchStartMs = this.clockMillis();
-    let rawCandidates: PlaybackMatchCandidate[];
-    try {
-      rawCandidates = await withTimeoutBudget(
-        this.searchGateway.search(targetSource, query, rule.searchLimit),
-        SEARCH_TIMEOUT_MS,
-        `${targetSource.toUpperCase()}搜索`,
+    const queries = this.queryPlanner.planQueries(originSong, metadataState.metadata);
+    if (queries.length === 0) return null;
+
+    const sourceSearchDeadline = this.clockMillis() + SEARCH_TIMEOUT_MS;
+    const mergedByKey = new Map<string, PlaybackMatchCandidate>();
+    let anySearchFailedOrTimedOut = false;
+    let aliasLookupTransientFailure = false;
+    let primarySearchRecorded = false;
+    let latestDiagnostics: RankedMatchDiagnostics = { qualified: [], rejected: [] };
+    let ranked: ScoredMatchCandidate[] = [];
+    let excludedRejections: RejectedMatchCandidate[] = [];
+
+    for (const query of queries) {
+      const remainingSearch = Math.min(
+        sourceSearchDeadline - this.clockMillis(),
+        resolveDeadlineMs - this.clockMillis(),
       );
-    } catch (error) {
+      if (remainingSearch <= 40) {
+        anySearchFailedOrTimedOut = true;
+        break;
+      }
+
+      const searchStartMs = this.clockMillis();
+      let rawCandidates: PlaybackMatchCandidate[];
+      try {
+        rawCandidates = await withTimeoutBudget(
+          this.searchGateway.search(targetSource, query, rule.searchLimit),
+          remainingSearch,
+          `${targetSource.toUpperCase()}搜索`,
+        );
+      } catch (error) {
+        const searchElapsed = Math.max(0, this.clockMillis() - searchStartMs);
+        const outcome = error instanceof TimeoutBudgetError ? "timeout" : "error";
+        const detail = error instanceof Error ? error.message : String(error);
+        anySearchFailedOrTimedOut = true;
+        attempts.push({
+          source: targetSource,
+          stage: "search",
+          outcome,
+          durationMs: searchElapsed,
+          detail,
+        });
+        if (!primarySearchRecorded) {
+          primarySearchRecorded = true;
+          collector?.recordSearch(
+            targetSource,
+            query,
+            routeFp.slice(0, 16),
+            searchElapsed,
+            null,
+            detail,
+          );
+        }
+        collector?.recordSearchAttempt(targetSource, {
+          query,
+          route: routeFp.slice(0, 16),
+          resultCount: null,
+          elapsedMs: searchElapsed,
+          outcome,
+          error: detail,
+        });
+        if (isTerminalNonSourceError(error)) {
+          throw error;
+        }
+        break;
+      }
+
       const searchElapsed = Math.max(0, this.clockMillis() - searchStartMs);
-      const outcome = error instanceof TimeoutBudgetError ? "timeout" : "error";
-      const detail = error instanceof Error ? error.message : String(error);
       attempts.push({
         source: targetSource,
         stage: "search",
-        outcome,
+        outcome: `ok_${rawCandidates.length}`,
         durationMs: searchElapsed,
-        detail,
       });
-      collector?.recordSearch(
-        targetSource,
+      if (!primarySearchRecorded) {
+        primarySearchRecorded = true;
+        collector?.recordSearch(
+          targetSource,
+          query,
+          routeFp.slice(0, 16),
+          searchElapsed,
+          rawCandidates.length,
+          null,
+        );
+      }
+      collector?.recordSearchAttempt(targetSource, {
         query,
-        routeFp.slice(0, 16),
-        searchElapsed,
-        null,
-        detail,
+        route: routeFp.slice(0, 16),
+        resultCount: rawCandidates.length,
+        elapsedMs: searchElapsed,
+        outcome: "ok",
+      });
+
+      for (const cand of rawCandidates) {
+        const key = `${cand.source}_${cand.playRef}`;
+        if (!mergedByKey.has(key)) mergedByKey.set(key, cand);
+      }
+
+      const mergedList = [...mergedByKey.values()];
+      latestDiagnostics = this.matcher.rankCandidatesWithDiagnostics(
+        originSong,
+        mergedList,
+        rule.minMatchScore,
+        rule.maxDurationDiffSec,
+        metadataState.metadata,
       );
-      if (isTerminalNonSourceError(error)) {
-        throw error;
+
+      ranked = [];
+      excludedRejections = [];
+      for (const scored of latestDiagnostics.qualified) {
+        const candidateKey = `${scored.candidate.source}_${scored.candidate.playRef}`;
+        if (excludedCandidates.has(candidateKey)) {
+          excludedRejections.push({
+            candidate: scored.candidate,
+            reason: "excluded_candidate",
+            titleSim: scored.titleSim,
+            artistSim: scored.artistSim,
+            durationDiffSec: scored.durationDiffSec,
+            durationDiffMs: scored.durationDiffMs,
+            score: scored.score,
+          });
+        } else {
+          ranked.push(scored);
+        }
       }
-      return null;
+
+      const currentMeta = metadataState.metadata;
+      if (
+        ranked.length === 0 &&
+        mergedList.length > 0 &&
+        this.metadataResolver &&
+        currentMeta &&
+        !metadataState.aliasEnrichedOnce
+      ) {
+        const needAuthorIds = this.matcher.findAuthorIdsNeedingAliasLookup(
+          originSong,
+          currentMeta,
+          mergedList,
+          rule.minMatchScore,
+          rule.maxDurationDiffSec,
+        );
+        if (needAuthorIds.length > 0) {
+          metadataState.aliasEnrichedOnce = true;
+          const enriched = await this.metadataResolver.enrichArtistAliases(
+            currentMeta,
+            needAuthorIds,
+            resolveDeadlineMs,
+          );
+          aliasLookupTransientFailure = enriched.transientFailure;
+          metadataState.metadata = enriched.metadata;
+          collector?.updateMatchingMetadata(enriched.metadata);
+
+          latestDiagnostics = this.matcher.rankCandidatesWithDiagnostics(
+            originSong,
+            mergedList,
+            rule.minMatchScore,
+            rule.maxDurationDiffSec,
+            enriched.metadata,
+          );
+          ranked = [];
+          excludedRejections = [];
+          for (const scored of latestDiagnostics.qualified) {
+            const candidateKey = `${scored.candidate.source}_${scored.candidate.playRef}`;
+            if (excludedCandidates.has(candidateKey)) {
+              excludedRejections.push({
+                candidate: scored.candidate,
+                reason: "excluded_candidate",
+                titleSim: scored.titleSim,
+                artistSim: scored.artistSim,
+                durationDiffSec: scored.durationDiffSec,
+                durationDiffMs: scored.durationDiffMs,
+                score: scored.score,
+              });
+            } else {
+              ranked.push(scored);
+            }
+          }
+        }
+      }
+
+      if (ranked.length > 0) {
+        break;
+      }
     }
 
-    const searchElapsed = Math.max(0, this.clockMillis() - searchStartMs);
-    attempts.push({
-      source: targetSource,
-      stage: "search",
-      outcome: `ok_${rawCandidates.length}`,
-      durationMs: searchElapsed,
-    });
-    collector?.recordSearch(
-      targetSource,
-      query,
-      routeFp.slice(0, 16),
-      searchElapsed,
-      rawCandidates.length,
-      null,
-    );
-
-    const diagnostics = this.matcher.rankCandidatesWithDiagnostics(
-      originSong,
-      rawCandidates,
-      rule.minMatchScore,
-      rule.maxDurationDiffSec,
-    );
-
-    const ranked: ScoredMatchCandidate[] = [];
-    const excludedRejections: RejectedMatchCandidate[] = [];
-    for (const scored of diagnostics.qualified) {
-      const candidateKey = `${scored.candidate.source}_${scored.candidate.playRef}`;
-      if (excludedCandidates.has(candidateKey)) {
-        excludedRejections.push({
-          candidate: scored.candidate,
-          reason: "excluded_candidate",
-          titleSim: scored.titleSim,
-          artistSim: scored.artistSim,
-          durationDiffSec: scored.durationDiffSec,
-          score: scored.score,
-        });
-      } else {
-        ranked.push(scored);
-      }
-    }
-
-    collector?.recordMatch(targetSource, ranked, [...diagnostics.rejected, ...excludedRejections]);
+    collector?.recordMatch(targetSource, ranked, [...latestDiagnostics.rejected, ...excludedRejections]);
 
     if (ranked.length === 0) {
-      this.matchCache.writeNegative(
-        originSong,
-        targetSource,
-        routeFp,
-        paramsFp,
-        rule.negativeCacheTtlSec,
-      );
+      const uncertain =
+        anySearchFailedOrTimedOut ||
+        excludedRejections.length > 0 ||
+        aliasLookupTransientFailure ||
+        Boolean(metadataState.metadata?.transientEnrichmentFailure);
+      if (!uncertain) {
+        this.matchCache.writeNegative(
+          originSong,
+          targetSource,
+          routeFp,
+          paramsFp,
+          rule.negativeCacheTtlSec,
+        );
+      }
       attempts.push({
         source: targetSource,
         stage: "match",
@@ -1006,11 +1154,5 @@ export class PlaybackSourceResolver {
       }
       return null;
     }
-  }
-
-  private buildSearchQuery(song: PlaybackSourceSong): string {
-    const title = this.normalizer.cleanTokensText(song.name) || song.name.trim();
-    const artist = [...this.normalizer.normalizeArtists(song.artist)].join(" ") || song.artist.trim();
-    return [title, artist].filter(Boolean).join(" ").trim();
   }
 }

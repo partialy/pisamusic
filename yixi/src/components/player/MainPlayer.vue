@@ -68,10 +68,10 @@
                         class="marquee-inner"
                         :class="{ 'is-playing': isPlaying }"
                     >
-                        <span ref="titleTextRef" class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" marquee /></span>
+                        <span ref="titleTextRef" class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" switch-clickable marquee @switch-click="openSourceSwitchModal" /></span>
                         <template v-if="isTitleOverflowing">
                             <span class="marquee-gap"></span>
-                            <span class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" marquee /></span>
+                            <span class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" switch-clickable marquee @switch-click="openSourceSwitchModal" /></span>
                             <span class="marquee-gap"></span>
                         </template>
                     </div>
@@ -175,16 +175,38 @@
 
         <!-- 歌词设置弹窗 -->
         <LyricSettingModal v-model:show="showLyricSettingModal" />
+
+        <!-- 换源播放说明与回源弹窗 -->
+        <AppModal
+            v-model:show="showSourceSwitchModal"
+            title="换源播放说明"
+            :width="400"
+            mask-closable
+        >
+            <div class="source-switch-modal-body">
+                {{ sourceSwitchMessage }}
+            </div>
+            <template #footer>
+                <n-button @click="showSourceSwitchModal = false">取消</n-button>
+                <n-button
+                    type="primary"
+                    :loading="revertingSource"
+                    @click="handleRevertOriginalSource"
+                >回源</n-button>
+            </template>
+        </AppModal>
     </div>
 </template>
 
 <script setup lang="ts">
 import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
-import { NIcon } from 'naive-ui';
+import { NIcon, NButton } from 'naive-ui';
 import { Disc3, Settings } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { useAudioStore, useCommonStore, useLyricStore } from '@/store';
+import { useRuntimeConfigStore } from '@/store/runtimeConfig';
+import AppModal from '@/components/common/AppModal.vue';
 import { ControlPanel, SpectrumVisualizer } from '.';
 
 import { AMLyric, CommonLyric } from '.';
@@ -202,6 +224,7 @@ const playerStore = useAudioStore()
 const { currentSong, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
+const runtimeConfig = useRuntimeConfigStore()
 
 const isCurrentSongSwitched = computed(() => {
     const song = currentSong.value;
@@ -209,6 +232,38 @@ const isCurrentSongSwitched = computed(() => {
     if (!song || !sw || !sw.isSwitched) return false;
     return sw.songKey === `${song.source}:${song.id}`;
 })
+
+const showSourceSwitchModal = ref(false);
+const revertingSource = ref(false);
+const sourceSwitchMessage = computed(() => {
+    const sourceCode = (currentSong.value?.source || 'kg').toUpperCase();
+    return `为减轻${sourceCode}源压力，系统自动使用不同源同版本歌曲替代，“换”表示歌曲已换源播放，若发现与同源有出入，请点击回源即可使用${sourceCode}源`;
+});
+
+function openSourceSwitchModal() {
+    if (!isCurrentSongSwitched.value) return;
+    showSourceSwitchModal.value = true;
+}
+
+async function handleRevertOriginalSource() {
+    const song = currentSong.value;
+    if (!song || !isCurrentSongSwitched.value) {
+        showSourceSwitchModal.value = false;
+        return;
+    }
+    if (song.source !== 'local' && !runtimeConfig.can(song.source, 'play')) {
+        window.$message?.warning?.('原音源暂不可用');
+        showSourceSwitchModal.value = false;
+        return;
+    }
+    revertingSource.value = true;
+    showSourceSwitchModal.value = false;
+    try {
+        await playerStore.replayCurrentWithOriginalSource();
+    } finally {
+        revertingSource.value = false;
+    }
+}
 
 const showLyric = ref(true);
 const isFullscreen = ref(false);
@@ -1019,5 +1074,11 @@ onBeforeUnmount(() => {
         z-index: 101;
         bottom: 0;
     }
+}
+
+.source-switch-modal-body {
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--text-secondary);
 }
 </style>

@@ -5,6 +5,12 @@ import {
   type PlaybackSourceFallbackRuleSnapshot,
   type PlaybackSourcePolicySnapshot,
 } from "./policy";
+import type {
+  ArtistMatchPair,
+  MetadataResolveOutcome,
+  SearchAttemptTraceRecord,
+  TrackMatchMetadata,
+} from "./metadataTypes";
 import {
   PlaybackSourceTraceSanitizer,
   type FallbackSource,
@@ -27,16 +33,27 @@ type SelectedCandidateTrace = {
   titleSim: number;
   artistSim: number;
   durationDiffSec: number | null;
+  durationDiffMs?: number | null;
   sameVersionClass: boolean;
+  matchedTitleVariant?: string | null;
+  artistPairs?: ArtistMatchPair[];
+  aliasEvidence?: string[];
 };
 
 type RejectedCandidateTrace = {
   playRef: string;
   title: string;
   artist: string;
+  titleSim?: number | null;
+  artistSim?: number | null;
   durationDiffSec: number | null;
+  durationDiffMs?: number | null;
   score: number | null;
   reason: string;
+  matchedTitleVariant?: string | null;
+  artistPairs?: ArtistMatchPair[];
+  aliasEvidence?: string[];
+  versionConflict?: string | null;
 };
 
 type UrlAttemptTrace = {
@@ -65,6 +82,7 @@ type SourceTraceBuilder = {
     rawCount: number | null;
     error: string | null;
   } | null;
+  searchAttempts?: SearchAttemptTraceRecord[];
   match: {
     qualifiedCount: number | null;
     selected: SelectedCandidateTrace[];
@@ -86,6 +104,7 @@ export class PlaybackSourceTraceCollector {
   private physicalCacheHit = false;
   private physicalCacheKey: string | null = null;
   private physicalCacheTargetSource: string | null = null;
+  private metadataOutcome: MetadataResolveOutcome | null = null;
   private readonly timeline: PlaybackSourceAttempt[] = [];
   private readonly sourceRecords = new Map<string, SourceTraceBuilder>();
   private readonly originSong: PlaybackSourceSong;
@@ -152,6 +171,25 @@ export class PlaybackSourceTraceCollector {
 
   markSkipReason(reason: string): void {
     this.skipReason = reason;
+  }
+
+  recordMatchingMetadata(outcome: MetadataResolveOutcome): void {
+    this.metadataOutcome = outcome;
+  }
+
+  updateMatchingMetadata(metadata: TrackMatchMetadata): void {
+    this.metadataOutcome = this.metadataOutcome
+      ? { ...this.metadataOutcome, metadata }
+      : { metadata, cacheStatus: "NOT_NEEDED", elapsedMs: 0 };
+  }
+
+  recordSearchAttempt(source: string, attempt: SearchAttemptTraceRecord): void {
+    const b = this.builderFor(source);
+    if (!b.searchAttempts) b.searchAttempts = [];
+    b.searchAttempts.push({
+      ...attempt,
+      error: PlaybackSourceTraceSanitizer.sanitizeErrorText(attempt.error),
+    });
   }
 
   recordPhysicalCacheCheck(hit: PhysicalCacheHit | null): void {
@@ -221,15 +259,26 @@ export class PlaybackSourceTraceCollector {
         titleSim: round4(item.titleSim),
         artistSim: round4(item.artistSim),
         durationDiffSec: item.durationDiffSec,
+        durationDiffMs: item.durationDiffMs ?? null,
         sameVersionClass: item.sameVersionClass,
+        matchedTitleVariant: item.matchedTitleVariant ?? null,
+        aliasEvidence: item.aliasEvidence ?? [],
+        artistPairs: (item.artistPairs ?? []).map((p) => ({ ...p, score: round4(p.score) })),
       })),
       rejectedSample: rejected.slice(0, MAX_REJECTED_SAMPLE).map((rej) => ({
         playRef: rej.candidate.playRef,
         title: rej.candidate.title,
         artist: rej.candidate.artist,
+        titleSim: typeof rej.titleSim === "number" ? round4(rej.titleSim) : null,
+        artistSim: typeof rej.artistSim === "number" ? round4(rej.artistSim) : null,
         durationDiffSec: rej.durationDiffSec ?? null,
+        durationDiffMs: rej.durationDiffMs ?? null,
         score: typeof rej.score === "number" ? round4(rej.score) : null,
         reason: rej.reason,
+        matchedTitleVariant: rej.matchedTitleVariant ?? null,
+        versionConflict: rej.versionConflict ?? null,
+        aliasEvidence: rej.aliasEvidence ?? [],
+        artistPairs: (rej.artistPairs ?? []).map((p) => ({ ...p, score: round4(p.score) })),
       })),
     };
     if (qualified.length === 0) {
@@ -353,6 +402,30 @@ export class PlaybackSourceTraceCollector {
         matchCacheTtlSec: this.rule.matchCacheTtlSec,
         negativeCacheTtlSec: this.rule.negativeCacheTtlSec,
       },
+      ...(this.metadataOutcome
+        ? {
+            matchingMetadata: {
+              source: this.metadataOutcome.metadata?.provenance ?? null,
+              identityVerified: Boolean(this.metadataOutcome.metadata?.identityVerified),
+              cacheStatus: this.metadataOutcome.cacheStatus,
+              elapsedMs: this.metadataOutcome.elapsedMs,
+              primaryTitle: this.metadataOutcome.metadata?.primaryTitle ?? null,
+              titleAliases: this.metadataOutcome.metadata?.titleAliases ?? [],
+              featuredArtists: this.metadataOutcome.metadata?.featuredArtists ?? [],
+              artists: (this.metadataOutcome.metadata?.artists ?? []).map((a) => ({
+                name: a.name,
+                sourceArtistId: a.sourceArtistId ?? null,
+                aliases: a.aliases,
+                aliasEvidence: Object.values(a.aliasEvidence),
+              })),
+              durationMs: this.metadataOutcome.metadata?.durationMs ?? null,
+              versionTokens: this.metadataOutcome.metadata?.versionTokens ?? [],
+              failureReason: PlaybackSourceTraceSanitizer.sanitizeErrorText(
+                this.metadataOutcome.failureReason,
+              ),
+            },
+          }
+        : {}),
     };
 
     return {

@@ -18,6 +18,8 @@ export type MediaCacheTrack = {
   listenTogetherActive?: boolean;
   triggerReason?: string;
   excludedCandidates?: string[];
+  forceOriginalSource?: boolean;
+  kgMixSongId?: string;
 };
 
 export type MediaCachePolicy = {

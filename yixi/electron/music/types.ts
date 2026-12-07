@@ -109,4 +109,6 @@ export type PlayableTrackPayload = {
   listenTogetherActive?: boolean;
   triggerReason?: string;
   excludedCandidates?: string[];
+  forceOriginalSource?: boolean;
+  kgMixSongId?: string;
 };

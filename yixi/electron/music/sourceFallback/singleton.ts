@@ -11,6 +11,12 @@ import {
   SqlitePlaybackSourceMatchCacheStore,
 } from "./matchCache";
 import { parsePlaybackSourcePolicySnapshot } from "./policy";
+import {
+  PlaybackSourceMetadataCache,
+  SqlitePlaybackSourceMetadataStore,
+} from "./metadataCache";
+import { DefaultPlaybackSourceMetadataGateway } from "./metadataGateway";
+import { PlaybackSourceMetadataResolver } from "./metadataResolver";
 import { PlaybackSourceResolver } from "./resolver";
 import { DefaultPlaybackSourceSearchGateway } from "./searchGateway";
 import {
@@ -83,6 +89,10 @@ export function getPlaybackSourceResolver(): PlaybackSourceResolver {
       return externalPhysicalCacheLookup(song, qualityKey);
     },
     matchCache: new PlaybackSourceMatchCache(SqlitePlaybackSourceMatchCacheStore),
+    metadataResolver: new PlaybackSourceMetadataResolver({
+      gateway: new DefaultPlaybackSourceMetadataGateway(),
+      cache: new PlaybackSourceMetadataCache(new SqlitePlaybackSourceMetadataStore()),
+    }),
     traceSink: SqlitePlaybackSourceTraceSink,
   });
   return singletonResolver;

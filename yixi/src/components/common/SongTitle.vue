@@ -10,9 +10,11 @@
     <n-tag
       v-if="switched"
       class="song-source-tag song-switched-tag"
+      :class="{ 'is-clickable': switchClickable }"
       size="tiny"
       type="primary"
-      title="已自动切换可用音源播放"
+      :title="switchClickable ? '已自动切换可用音源播放，点击查看说明或回源' : '已自动切换可用音源播放'"
+      @click="handleSwitchClick"
     >换</n-tag>
   </span>
 </template>
@@ -27,7 +29,18 @@ const props = defineProps<{
   song?: { source?: string | null; showKuwoMusicServiceLabel?: boolean } | null;
   marquee?: boolean;
   switched?: boolean;
+  switchClickable?: boolean;
 }>();
+
+const emit = defineEmits<{
+  (event: "switchClick"): void;
+}>();
+
+function handleSwitchClick(event: MouseEvent) {
+  if (!props.switchClickable) return;
+  event.stopPropagation();
+  emit("switchClick");
+}
 
 const label = computed(() => getSourceTagLabel(props.song?.source, props.song?.showKuwoMusicServiceLabel));
 const color = computed(() => getSourceTagColor(props.song?.source));
@@ -53,6 +66,16 @@ const color = computed(() => getSourceTagColor(props.song?.source));
   border-radius: 4px;
   font-weight: 700;
   text-shadow: none;
+}
+.song-switched-tag.is-clickable {
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.song-switched-tag.is-clickable:hover {
+  opacity: 0.85;
+  transform: scale(1.06);
 }
 .is-marquee {
   max-width: none;
