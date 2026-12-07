@@ -10,6 +10,7 @@ import cn.partialy.pm.utils.DownloadManager
 import cn.partialy.pm.utils.GlobalExceptionHandler
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.HiltAndroidApp
+import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -25,6 +26,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()
         configManager.restoreCachedRuntimeIfNeeded()

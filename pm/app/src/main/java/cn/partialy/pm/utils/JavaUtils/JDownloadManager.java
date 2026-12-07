@@ -191,7 +191,7 @@ public class JDownloadManager {
             String metadataWarning = null;
             if (embedMetadata && isSupportedFormat(getFileExtension(file.getName()).toLowerCase())) {
                 String extension = getFileExtension(file.getName()).toLowerCase(java.util.Locale.ROOT);
-                boolean coverSupported = extension.equals("mp3") || extension.equals("flac") || extension.equals("m4a");
+                boolean coverSupported = extension.equals("mp3") || extension.equals("flac") || extension.equals("m4a") || extension.equals("ogg");
                 byte[] cover = coverSupported ? DownloadCoverFetcher.fetch(client, coverCandidates) : null;
                 if (isCancelled(taskId)) throw new DownloadCancelledException();
                 boolean coverMissing = coverSupported && !coverCandidates.isEmpty() && (cover == null || cover.length == 0);
@@ -209,7 +209,7 @@ public class JDownloadManager {
                         metadataWarning = coverWarning;
                         if (sourceWarning != null) metadataWarning = metadataWarning == null ? sourceWarning : metadataWarning + "；" + sourceWarning;
                     }
-                } catch (Exception error) {
+                } catch (Exception | LinkageError error) {
                     // 音频本身仍有效时降级为“已下载，附加信息失败”。
                     if (!AudioMetadataVerifier.isReadable(stagedFile)) {
                         throw new IllegalStateException("标签处理后音频不可读取", error);

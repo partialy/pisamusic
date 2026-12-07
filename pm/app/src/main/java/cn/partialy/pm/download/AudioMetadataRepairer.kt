@@ -160,7 +160,7 @@ class AudioMetadataRepairer @Inject constructor(
             missing(FieldKey.LYRICS) -> fetched.embeddedText
             else -> ""
         }
-        val needCover = canWriteMetadata && ext in setOf("mp3", "flac", "m4a") &&
+        val needCover = canWriteMetadata && ext in setOf("mp3", "flac", "m4a", "ogg") &&
             SettingsPrefs.isWriteCoverEnabled(context) && tag?.firstArtwork == null
         val coverCandidates = if (needCover) DownloadCoverFetcher.candidates(song) else emptyList()
         val cover = DownloadCoverFetcher.fetch(client, coverCandidates)
