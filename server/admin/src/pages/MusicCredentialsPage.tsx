@@ -58,8 +58,7 @@ import {
 } from "../api/musicCredentials";
 import { buildCredentialContributionColumns } from "../components/musicCredentials/credentialContributionColumns";
 
-import CredentialLoginModal from "../components/musicCredentials/CredentialLoginModal";
-import type { LoginSource } from "../api/musicCredentials";
+import CredentialLoginPanel from "../components/musicCredentials/CredentialLoginPanel";
 
 type Editor = { kind: "create" } | { kind: "edit" | "cookie"; row: CredentialRow };
 type Fields = { name?: string; priority?: number; cookie?: string };
@@ -127,7 +126,6 @@ export default function MusicCredentialsPage() {
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<Editor>();
-  const [loginSource, setLoginSource] = useState<LoginSource>();
   const [legacy, setLegacy] = useState<unknown>();
   const [legacyName, setLegacyName] = useState("");
   const [form] = Form.useForm<Fields>();
@@ -478,7 +476,6 @@ export default function MusicCredentialsPage() {
         </div>
 
         <div className="pisa-page-actions">
-          {refreshableSources.has(source) && <Button icon={<KeyOutlined />} onClick={() => setLoginSource(source as LoginSource)}>接口登录</Button>}
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -498,90 +495,100 @@ export default function MusicCredentialsPage() {
 
       {error ? <Alert type="error" showIcon message={error} /> : null}
 
-      <section className="pisa-panel">
-        <div className="pisa-panel-head">
-          <h2 className="pisa-panel-title">平台调度与客户端参数</h2>
-          <Button
-            type="primary"
-            icon={<SaveOutlined />}
-            disabled={!settings}
-            loading={saving}
-            onClick={() => void saveSettings()}
-          >
-            保存平台配置
-          </Button>
-        </div>
-        <div className="pisa-panel-body">
-          {settingsLoading && !settings ? (
-            <Skeleton active paragraph={{ rows: 3 }} />
-          ) : settings ? (
-            <Form layout="vertical">
-              <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4 [&_.ant-form-item]:mb-0">
-                <Form.Item label="酷狗账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.kgMode}
-                    onChange={(v) => setSettings({ ...settings, kgMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="网易云账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.wyMode}
-                    onChange={(v) => setSettings({ ...settings, wyMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="QQ 音乐账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.qqMode}
-                    onChange={(v) => setSettings({ ...settings, qqMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="咪咕音乐账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.miguMode}
-                    onChange={(v) => setSettings({ ...settings, miguMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="5sing 账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.fivesingMode}
-                    onChange={(v) => setSettings({ ...settings, fivesingMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="千千音乐账号调度">
-                  <Select
-                    options={modes}
-                    value={settings.qianqianMode}
-                    onChange={(v) => setSettings({ ...settings, qianqianMode: v })}
-                  />
-                </Form.Item>
-                <Form.Item label="网易云系统类型">
-                  <Input
-                    value={settings.wyOs}
-                    className="pisa-mono"
-                    onChange={(e) =>
-                      setSettings({ ...settings, wyOs: e.target.value })
-                    }
-                  />
-                </Form.Item>
-                <Form.Item label="网易云客户端版本">
-                  <Input
-                    value={settings.wyAppver}
-                    className="pisa-mono"
-                    onChange={(e) =>
-                      setSettings({ ...settings, wyAppver: e.target.value })
-                    }
-                  />
-                </Form.Item>
-              </div>
-            </Form>
-          ) : null}
-        </div>
-      </section>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <section className="pisa-panel min-w-0">
+          <div className="pisa-panel-head">
+            <h2 className="pisa-panel-title">平台调度与客户端参数</h2>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              disabled={!settings}
+              loading={saving}
+              onClick={() => void saveSettings()}
+            >
+              保存平台配置
+            </Button>
+          </div>
+          <div className="pisa-panel-body">
+            {settingsLoading && !settings ? (
+              <Skeleton active paragraph={{ rows: 3 }} />
+            ) : settings ? (
+              <Form layout="vertical">
+                <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 [&_.ant-form-item]:mb-0">
+                  <Form.Item label="酷狗账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.kgMode}
+                      onChange={(v) => setSettings({ ...settings, kgMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="网易云账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.wyMode}
+                      onChange={(v) => setSettings({ ...settings, wyMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="QQ 音乐账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.qqMode}
+                      onChange={(v) => setSettings({ ...settings, qqMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="咪咕音乐账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.miguMode}
+                      onChange={(v) => setSettings({ ...settings, miguMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="5sing 账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.fivesingMode}
+                      onChange={(v) => setSettings({ ...settings, fivesingMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="千千音乐账号调度">
+                    <Select
+                      options={modes}
+                      value={settings.qianqianMode}
+                      onChange={(v) => setSettings({ ...settings, qianqianMode: v })}
+                    />
+                  </Form.Item>
+                  <Form.Item label="网易云系统类型">
+                    <Input
+                      value={settings.wyOs}
+                      className="pisa-mono"
+                      onChange={(e) =>
+                        setSettings({ ...settings, wyOs: e.target.value })
+                      }
+                    />
+                  </Form.Item>
+                  <Form.Item label="网易云客户端版本">
+                    <Input
+                      value={settings.wyAppver}
+                      className="pisa-mono"
+                      onChange={(e) =>
+                        setSettings({ ...settings, wyAppver: e.target.value })
+                      }
+                    />
+                  </Form.Item>
+                </div>
+              </Form>
+            ) : null}
+          </div>
+        </section>
+        <CredentialLoginPanel onSaved={(savedSource) => {
+          setSource(savedSource);
+          setOrigin("all");
+          setPage(1);
+          setRows([]);
+          setReload(v => v + 1);
+          msg.success("凭据已保存，请验证后启用");
+        }} />
+      </div>
 
       <section className="pisa-panel">
         <div className="pisa-panel-head">
@@ -839,7 +846,6 @@ export default function MusicCredentialsPage() {
         </div>
       </section>
 
-      {loginSource && <CredentialLoginModal key={loginSource} source={loginSource} onClose={() => setLoginSource(undefined)} onSaved={() => {setLoginSource(undefined);msg.success("凭据已保存，请验证后启用");setReload(v => v + 1);}} />}
       {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal

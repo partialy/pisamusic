@@ -182,6 +182,14 @@ object DiscoverNativeDefaults {
                 action = PmActionBinding(default = "pm://action/open_page?page=third_party_accounts"),
             ),
             DiscoverServiceEntryDto(
+                id = "entry_contribution",
+                title = "萤火计划",
+                subtitle = "授权账号，参与贡献",
+                tone = "emerald",
+                icon = "spark",
+                action = PmActionBinding(default = "pm://action/open_page?page=credential_contribution"),
+            ),
+            DiscoverServiceEntryDto(
                 id = "entry_feedback",
                 title = "反馈与建议",
                 subtitle = "问题排查与官方回复",

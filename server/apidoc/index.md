@@ -512,3 +512,5 @@
 | 分页查询个人签到历史 | `GET` | `/api/checkin/history` | User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
 
 - [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。
+
+- [萤火计划：独立授权投稿](./musicCredentials/login.md)

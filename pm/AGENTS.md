@@ -600,6 +600,8 @@
 - 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。
 - QueueHistoryRepository 独立 SQLite 保存最多 100 个本地队列快照；切换或清空前捕获旧队列，成功后归档；恢复按歌曲身份、进度和插播顺序还原。一起听期间禁止本地排序及历史恢复，房间队列不归档。
 
+- 萤火计划独立原生页面 CredentialContributionLoginActivity / CredentialContributionHistoryActivity；授权先明确同意用途，扫码、相册保存及可选短信登录使用 Server 专用会话，禁止访问本机三方 Cookie、保存登录二维码到普通图片缓存或记录授权接口日志。三方账号不再提供投稿按钮/邀请。
+
 ## 设置中心焕新（2026-12-07）
 
 - SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词页面按 SettingsPrefs.LayoutMode 双轨加载原经典 XML 和独立 *_refreshed.xml；布局切换后原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 只对焕新展示分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。

@@ -168,6 +168,9 @@ app.use(createIpRateLimitMiddleware({ group: "release-query", getPolicy: () => (
 app.use(createIpRateLimitMiddleware({ group: "redemption-redeem", getPolicy: () => ({ paths: ["/api/redemption-codes/redeem"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(createIpRateLimitMiddleware({ group: "checkin-submit", getPolicy: () => ({ paths: ["/api/checkin"], windowSeconds: 60, maxRequests: 20 }) }));
 app.use(createIpRateLimitMiddleware({ group: "music-credential-contribute", getPolicy: () => ({ paths: ["/api/music-credentials/contribute"], windowSeconds: 60, maxRequests: 20 }) }));
+const contributionLoginWriteLimit = createIpRateLimitMiddleware({group:"credential-login-write", getPolicy:()=>({paths:["/api/music-credentials/login/sessions/*"],windowSeconds:60,maxRequests:20})});
+const contributionLoginReadLimit = createIpRateLimitMiddleware({group:"credential-login-read", getPolicy:()=>({paths:["/api/music-credentials/login/*"],windowSeconds:60,maxRequests:120})});
+app.use((req,res,next)=> (req.method==="GET" ? contributionLoginReadLimit : contributionLoginWriteLimit)(req,res,next));
 app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 

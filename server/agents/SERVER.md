@@ -211,3 +211,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Schema v33 新增 `client_log_events`、`client_log_upload_batches`、`client_log_audit_logs` 三张表（`db/schema/clientLogsSchema.ts`，SQLite / MySQL 5.7 同构，已纳入 `MYSQL_TABLES` 与 `operations/migrationEngine.ts` 恢复校验）。
 - 客户端通用批量上报接口 `POST /api/client-logs/batches`（`routes/clientLogs.ts` → `db/clientLogStore.ts`）强制 `requireUserJwt` 拒绝未登录访客，按 60 秒 30 次 IP 限流、单批 <= 100 条 / <= 512 KiB、`(installation_scope, event_id)` 幂等去重、二次递归脱敏，并实时校验 `config/clientLoggingPolicy.ts` 的全局与模块策略（不合规项计入 `rejectedIds`）。
 - 日志策略（`clientLogging.policy` 及历史版本）经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 与冷启动 `loggingPolicy` 字段（剔除服务端私有的 `serverRetentionDays`）；管理接口挂载 `/api/admin/client-logs/*`（`routes/admin/adminClientLogsRouter.ts`），统一 `offset`/`limit` 分页、发布/回滚即时失效 `appConfigCache` 并记录审计；`services/clientLogCleanup.ts` 每 6 小时按模块 `serverRetentionDays` 自动清理。接口见 [客户端日志接口](../apidoc/clientLogs/overview.md)。
+
+- 萤火计划 V2 用户授权使用独立 ContributionLoginSessions（KG/WY/QQ、User JWT、授权版本、按源开放开关、限流与 TTL）；复用登录 transport、网关签名、原投稿校验/审核/加密入库与每日权益结算。新客户端不传 Cookie；现有旧投稿 API 为发布版本兼容保留。接口见 apidoc/musicCredentials/login.md。

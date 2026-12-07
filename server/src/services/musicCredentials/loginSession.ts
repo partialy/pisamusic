@@ -1,10 +1,26 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
+import { readAppConfig, type BootstrapConfig } from "../../db/configStore";
+import type { GatewaySignConfig } from "../gatewaySigner";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { CredentialAdminError } from "./adminService";
 import { resolveCredentialFingerprint } from "./fingerprint";
-import { createQr, pollQr, sendSms, verifySms, cookieHeader, type UpstreamSession, type LoginSource } from "./loginUpstream";
+import { LoginUpstreamError, createQr, pollQr, sendSms, verifySms, cookieHeader, type UpstreamSession, type LoginSource } from "./loginUpstream";
 import { loginSources, readLoginSettings, writeLoginSettings, validateLoginSettings, type LoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
+/** 网关签名只发送至现有系统音源端点的同源 HTTPS 服务。 */
+export function resolveLoginGatewaySign(base: URL, bootstrap: Pick<BootstrapConfig, "endpoints" | "musicSources" | "gatewaySign">): GatewaySignConfig | undefined {
+    if (base.protocol !== "https:") return undefined;
+    const candidates = [bootstrap.endpoints.kgBaseUrl, bootstrap.endpoints.wyBaseUrl,
+        bootstrap.endpoints.msBaseUrl, bootstrap.endpoints.proxyBaseUrl,
+        ...Object.values(bootstrap.musicSources?.sources ?? {}).map(s => s.serviceBaseUrl)];
+    const trusted = candidates.some(value => {
+        try { return !!value && new URL(value).origin === base.origin; } catch { return false; }
+    });
+    if (!trusted) return undefined;
+    const signing = bootstrap.gatewaySign;
+    if (!signing?.secret || !signing.as) throw bad("系统音源网关签名未配置", 503);
+    return signing;
+}
 export async function loginCapabilities() {
     return Promise.all(loginSources.map(async source => {
         const settings = await readLoginSettings(getAppDb(), source);
@@ -67,7 +83,7 @@ finally {
 } }
 function ensureActive(s: Session) { if (s.expiresAt <= Date.now() || sessions.get(s.id) !== s)
     throw bad("登录会话已过期", 410); }
-function upstreamFailure(s: Session) { clear(s); s.state = "FAILED"; throw bad("音源登录请求失败，请重新登录", 502); }
+function upstreamFailure(s: Session, error?: unknown) { clear(s); s.state = "FAILED"; throw bad(error instanceof LoginUpstreamError ? error.message : "音源登录请求失败，请重新登录", 502); }
 export async function startLogin(owner: string, body: unknown, readSettings: (source: LoginSource) => Promise<LoginSettings> = source => readLoginSettings(getAppDb(), source)) {
     cleanup();
     const input = body as {
@@ -81,17 +97,19 @@ export async function startLogin(owner: string, body: unknown, readSettings: (so
         throw bad("该登录方式尚未配置或启用", 503);
     if (sessions.size >= 64 || [...sessions.values()].filter(s => s.owner === owner).length >= 6)
         throw bad("登录会话过多，请先关闭其他会话", 429);
-    const s: Session = { id: randomUUID(), owner, source: source as LoginSource, method, base: new URL(settings.baseUrl), jar: new Map(), state: "READY", expiresAt: Date.now() + (method === "qr" ? 180000 : 300000), busy: false, lastPoll: 0, attempts: 0 };
+    const base = new URL(settings.baseUrl);
+    const signing = base.protocol === "https:" ? resolveLoginGatewaySign(base, (await readAppConfig()).bootstrap) : undefined;
+    const s: Session = { id: randomUUID(), owner, source: source as LoginSource, method, base, signing, jar: new Map(), state: "READY", expiresAt: Date.now() + (method === "qr" ? 180000 : 300000), busy: false, lastPoll: 0, attempts: 0 };
     sessions.set(s.id, s);
     try {
         if (method === "qr")
             await locked(s, async () => { await createQr(s); ensureActive(s); });
         return dto(s);
     }
-    catch {
+    catch (error) {
         clear(s);
         sessions.delete(s.id);
-        throw bad("二维码获取失败，请检查音源登录服务", 502);
+        throw bad(error instanceof LoginUpstreamError ? error.message : "二维码获取失败，请检查音源登录服务响应格式", 502);
     }
 }
 export async function getLogin(owner: string, id: string) {
@@ -101,8 +119,8 @@ export async function getLogin(owner: string, id: string) {
             await pollQr(s);
             ensureActive(s);
         }
-        catch {
-            upstreamFailure(s);
+        catch (error) {
+            upstreamFailure(s, error);
         } if (["FAILED", "EXPIRED", "REJECTED"].includes(s.state))
             clear(s); });
     }
@@ -121,8 +139,8 @@ export async function requestLoginSms(owner: string, id: string, body: unknown) 
         await sendSms(s, phone);
         ensureActive(s);
     }
-    catch {
-        upstreamFailure(s);
+    catch (error) {
+        upstreamFailure(s, error);
     } if (s.state !== "SMS_SENT")
         clear(s); return dto(s); });
 }

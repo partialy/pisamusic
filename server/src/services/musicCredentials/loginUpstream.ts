@@ -1,9 +1,16 @@
 import { validateContributedCookie } from "./fingerprint";
+import { signGatewayUrl, type GatewaySignConfig } from "../gatewaySigner";
+export class LoginUpstreamError extends Error {
+    constructor(public readonly stage: string, public readonly reason: string, public readonly httpStatus?: number) {
+        super("音源登录服务 " + stage + "：" + reason + (httpStatus ? "（HTTP " + httpStatus + "）" : ""));
+    }
+}
 export type LoginSource = "kg" | "wy" | "qq";
 export type LoginState = "READY" | "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "ACTION_REQUIRED" | "AUTHORIZED" | "EXPIRED" | "REJECTED" | "FAILED" | "SAVED";
 export type UpstreamSession = {
     source: LoginSource;
     base: URL;
+    signing?: GatewaySignConfig;
     jar: Map<string, string>;
     key?: string;
     image?: string;
@@ -39,15 +46,25 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
     else
         for (const [k, v] of Object.entries(params))
             url.searchParams.set(k, v);
-    const res = await fetcher(url, { method: post ? "POST" : "GET", headers, body: json ? JSON.stringify(params) : undefined, redirect: "error", signal: AbortSignal.timeout(15000) });
+    const method = post ? "POST" : "GET";
+    const body = json ? JSON.stringify(params) : undefined;
+    // 仅对已配置的可信网关签名；不向任意直连服务发送签名或密钥。
+    const signed = s.signing ? signGatewayUrl(method, url.href, body ?? "", s.signing) : undefined;
+    if (signed) Object.assign(headers, signed.headers, { "x-apicache-bypass": "1" });
+    let res: Response;
+    try {
+        res = await fetcher(signed?.url ?? url.href, { method, headers, body, redirect: "error", signal: AbortSignal.timeout(15000) });
+    } catch (error) {
+        throw new LoginUpstreamError(path, error instanceof Error && error.name === "TimeoutError" ? "请求超时" : "网络请求失败或异常跳转");
+    }
     if (!res.ok) {
         await res.body?.cancel();
-        throw Error("upstream unavailable");
+        throw new LoginUpstreamError(path, res.status === 401 || res.status === 403 ? "上游拒绝访问，请检查网关签名或权限" : "上游请求失败", res.status);
     }
     captureSetCookies(s, res.headers.getSetCookie());
     const reader = res.body?.getReader();
     if (!reader)
-        throw Error("empty response");
+        throw new LoginUpstreamError(path, "响应为空");
     const chunks: Uint8Array[] = [];
     let size = 0;
     for (;;) {
@@ -57,11 +74,12 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
         size += next.value.byteLength;
         if (size > 1024 * 1024) {
             await reader.cancel();
-            throw Error("oversized");
+            throw new LoginUpstreamError(path, "响应过大");
         }
         chunks.push(next.value);
     }
-    return obj(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    try { return obj(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
+    catch { throw new LoginUpstreamError(path, "响应不是有效 JSON，请检查 API 地址"); }
 }
 function image(v: unknown) { const t = str(v); if (!/^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(t) || t.length > 350000)
     throw Error("invalid QR"); return t; }

@@ -53,3 +53,5 @@
 - **401 Unauthorized**：Pisa 账号登录已失效。
 - **429 Too Many Requests**：触发预查/投稿频控。
 - **503 Service Unavailable**：`MUSIC_CREDENTIALS_KEY` 未配置或数据库结构未就绪。
+
+新版 PM 使用独立 [授权投稿接口](./login.md)，不再上传本机三方 Cookie；本页原 precheck/contribute 仅保留发布版本和桌面客户端兼容。

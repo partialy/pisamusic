@@ -354,6 +354,17 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".activity.CredentialContributionLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".activity.CredentialContributionHistoryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm" />
+
+        <activity
             android:name=".activity.ThirdPartyAccountsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
