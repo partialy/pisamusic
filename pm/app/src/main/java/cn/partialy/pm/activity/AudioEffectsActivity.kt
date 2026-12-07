@@ -29,6 +29,7 @@ class AudioEffectsActivity : BaseActivity() {
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
 
     private lateinit var binding: ActivityAudioEffectsBinding
+    private lateinit var advancedControls: DspAdvancedControls
     private val eqRows = mutableListOf<EqControlRow>()
     private var rendering = false
     private var advancedSpatialExpanded = false
@@ -46,6 +47,7 @@ class AudioEffectsActivity : BaseActivity() {
 
         setupEqRows()
         setupListeners()
+        advancedControls = DspAdvancedControls(this, audioEffectsManager, binding.savePresetButton.parent as LinearLayout)
         observeState()
     }
 
@@ -134,7 +136,20 @@ class AudioEffectsActivity : BaseActivity() {
         return EqControlRow(root, seekBar, value)
     }
 
+    override fun onStop() {
+        audioEffectsManager.setAbBypass(false)
+        audioEffectsManager.flushPendingSave()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::advancedControls.isInitialized) advancedControls.renderCompare()
+    }
+
     private fun observeState() {
+        lifecycleScope.launch { audioEffectsManager.stateV2.collect { advancedControls.render(it) } }
+        lifecycleScope.launch { audioEffectsManager.runtimeStatus.collect { advancedControls.renderStatus(it) } }
         lifecycleScope.launch {
             audioEffectsManager.state.collect { renderState(it) }
         }
@@ -224,16 +239,7 @@ class AudioEffectsActivity : BaseActivity() {
                     PmMessage.warning(this@AudioEffectsActivity, getString(R.string.audio_effects_save_preset_name_duplicate))
                     return@setConfirmButton
                 }
-                audioEffectsManager.addCustomPreset(
-                    name = name,
-                    eqGains = currentState.eqGains,
-                    bass = currentState.bass,
-                    vocal = currentState.vocal,
-                    stereoWidth = currentState.stereoWidth,
-                    centerRetention = currentState.centerRetention,
-                    spatialDelayUs = currentState.spatialDelayUs,
-                    bassMonoProtectHz = currentState.bassMonoProtectHz,
-                )
+                audioEffectsManager.saveCustomPreset(name)
                 dialog.dismiss()
             }
             .show()

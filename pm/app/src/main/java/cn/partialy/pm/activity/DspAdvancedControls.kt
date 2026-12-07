@@ -1,0 +1,173 @@
+package cn.partialy.pm.activity
+
+import android.content.Context
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import cn.partialy.pm.R
+import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.audioeffect.model.*
+import cn.partialy.pm.ui.widget.PmSwitch
+import com.google.android.material.button.MaterialButton
+import kotlin.math.roundToInt
+import java.util.Locale
+
+/** 基础调参界面，复用现有音效页面的卡片、滑轨与开关；不重做页面导航。 */
+class DspAdvancedControls(private val context: Context, private val manager: AudioEffectsManager,
+    parent: LinearLayout) {
+    private val root = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+    private val body = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; visibility=View.GONE }
+    private val status = label("等待音频输入",12f)
+    private val renders = mutableListOf<(AudioEffectsStateV2)->Unit>()
+    private var rendering = false
+    private var bandIndex = 0
+    private val compare = MaterialButton(context).apply {
+        text="A/B：音效"; setOnClickListener {
+            manager.setAbBypass(!manager.configSource.snapshot().abBypass); renderCompare()
+        }
+    }
+    init {
+        parent.addView(root,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+        root.addView(status)
+        root.addView(compare)
+        val toggle=button(root,"高级调音 ▾") {
+            body.visibility=if(body.visibility==View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        root.addView(body)
+        val peq = section("参数均衡器 PEQ")
+        val band = label("",15f)
+        val nav=row(peq)
+        button(nav,"上一段") { bandIndex=(bandIndex+9)%10; render(manager.stateV2.value) }
+        nav.addView(band,LinearLayout.LayoutParams(0,-2,1f))
+        button(nav,"下一段") { bandIndex=(bandIndex+1)%10; render(manager.stateV2.value) }
+        renders += { band.text="频段 ${bandIndex+1} / 10" }
+        switch(peq,"启用当前频段",{it.peq.bands[bandIndex].enabled}) { v -> manager.updatePeqBand(bandIndex){it.copy(enabled=v)} }
+        val type=button(peq,"滤波类型") {
+            manager.updatePeqBand(bandIndex) { b -> b.copy(filterType=FilterType.entries[(b.filterType.ordinal+1)%FilterType.entries.size]) }
+        }
+        val names=listOf("峰值","低架","高架","陷波","带通")
+        renders += { type.text="滤波类型：${names[it.config.peq.bands[bandIndex].filterType.ordinal]}" }
+        slider(peq,"频率 (Hz)",0,1000,{ c ->
+            val f=PeqConfig.defaultBands()[bandIndex].frequencyHz
+            val lo=(f*.55).coerceAtLeast(20.0); val hi=(f*1.8).coerceAtMost(20000.0)
+            ((c.peq.bands[bandIndex].frequencyHz-lo)/(hi-lo)*1000).roundToInt()
+        },{ p ->
+            val f=PeqConfig.defaultBands()[bandIndex].frequencyHz
+            val lo=(f*.55).coerceAtLeast(20.0); val hi=(f*1.8).coerceAtMost(20000.0)
+            manager.updatePeqBand(bandIndex){it.copy(frequencyHz=lo+(hi-lo)*p/1000)}
+        },{ c -> "%.1f Hz".format(Locale.ROOT,c.peq.bands[bandIndex].frequencyHz) })
+        slider(peq,"增益 (dB)",-120,120,{(it.peq.bands[bandIndex].gainDb*10).roundToInt()},
+            {v->manager.updatePeqBand(bandIndex){it.copy(gainDb=v/10.0)}}, {c->"%.1f dB".format(Locale.ROOT,c.peq.bands[bandIndex].gainDb)})
+        slider(peq,"Q 值 / Shelf 坡度",6,160,{(it.peq.bands[bandIndex].q*20).roundToInt()},
+            {v->manager.updatePeqBand(bandIndex){it.copy(q=v/20.0)}},{c->"%.2f".format(Locale.ROOT,c.peq.bands[bandIndex].q)})
+        switch(peq,"高通滤波",{it.peq.hpfEnabled}) {v->manager.updatePeq{it.copy(hpfEnabled=v)}}
+        slider(peq,"高通截止 Hz",20,120,{it.peq.hpfHz.roundToInt()},{v->manager.updatePeq{it.copy(hpfHz=v.toDouble())}})
+        switch(peq,"低通滤波",{it.peq.lpfEnabled}) {v->manager.updatePeq{it.copy(lpfEnabled=v)}}
+        slider(peq,"低通截止 Hz",8000,20000,{it.peq.lpfHz.roundToInt()},{v->manager.updatePeq{it.copy(lpfHz=v.toDouble())}})
+        button(peq,"重置均衡器") { manager.resetPeq() }
+        for(slot in PeqSlot.entries) {
+            val r=row(peq)
+            button(r,"保存 ${slot.name}") { manager.savePeqSlot(slot) }
+            val load=button(r,"载入 ${slot.name}") { manager.loadPeqSlot(slot) }
+            renders += { load.isEnabled=slot in it.peqSlots }
+        }
+
+        val tone=section("音色增强")
+        val bassFreq=button(tone,"低音频率") {
+            val options=listOf(40,55,60,75,95,110)
+            manager.updateTone { it.copy(bassFrequencyHz=options[(options.indexOf(it.bassFrequencyHz)+1)%options.size]) }
+        }
+        renders += { bassFreq.text="低音频率：${it.config.tone.bassFrequencyHz} Hz" }
+        slider(tone,"低音冲击",0,1000,{it.tone.bassPunch},{v->manager.updateTone{it.copy(bassPunch=v)}})
+        slider(tone,"瞬态增强（静态 EQ）",0,1000,{it.tone.transientAttack},{v->manager.updateTone{it.copy(transientAttack=v)}})
+        slider(tone,"齿音衰减（静态 EQ）",0,1000,{it.tone.deEsser},{v->manager.updateTone{it.copy(deEsser=v)}})
+        slider(tone,"空气感",0,1000,{it.tone.trebleAir},{v->manager.updateTone{it.copy(trebleAir=v)}})
+        slider(tone,"暖度",0,1000,{it.tone.analogWarmth},{v->manager.updateTone{it.copy(analogWarmth=v)}})
+
+        val spatial=section("空间音效")
+        slider(spatial,"耳机交叉馈送",0,1000,{it.spatial.crossfeed},{v->manager.updateSpatial{it.copy(crossfeed=v)}})
+        slider(spatial,"纵深",0,1000,{it.spatial.depth},{v->manager.updateSpatial{it.copy(depth=v)}})
+        slider(spatial,"声像旋转",0,100,{it.spatial.rotation},{v->manager.updateSpatial{it.copy(rotation=v)}})
+
+        val output=section("输出与保护")
+        slider(output,"前级 (dB)",-120,120,{(it.output.preampDb*10).roundToInt()},
+            {v->manager.updateOutput{it.copy(preampDb=v/10.0)}},{c->"%.1f dB".format(Locale.ROOT,c.output.preampDb)})
+        slider(output,"响度 (dB)",0,150,{(it.output.loudnessGainDb*10).roundToInt()},
+            {v->manager.updateOutput{it.copy(loudnessGainDb=v/10.0)}},{c->"%.1f dB".format(Locale.ROOT,c.output.loudnessGainDb)})
+        slider(output,"左右平衡",-100,100,{(it.output.balance*100).roundToInt()},{v->manager.updateOutput{it.copy(balance=v/100.0)}})
+        switch(output,"静态等响度补偿",{it.output.equalLoudnessEnabled}){v->manager.updateOutput{it.copy(equalLoudnessEnabled=v)}}
+        switch(output,"包络归一化",{it.output.normalizationEnabled}){v->manager.updateOutput{it.copy(normalizationEnabled=v)}}
+        switch(output,"输出防削波",{it.output.antiClippingEnabled}){v->manager.updateOutput{it.copy(antiClippingEnabled=v)}}
+        body.addView(label("混响：第二期实现，当前未启用",12f))
+        render(manager.stateV2.value)
+    }
+    fun render(s: AudioEffectsStateV2) {
+        rendering=true
+        try { renders.forEach { it(s) }; renderCompare() } finally { rendering=false }
+    }
+    fun renderCompare() {
+        compare.text=if(manager.configSource.snapshot().abBypass) "A/B：原声（临时）" else "A/B：音效配置"
+    }
+    fun renderStatus(s: DspRuntimeStatus) {
+        val mode=when(s.mode) {
+            DspRuntimeMode.NOT_CONFIGURED -> "等待音频输入"
+            DspRuntimeMode.DISABLED -> "音效关闭"
+            DspRuntimeMode.ACTIVE -> if(s.transitioning) "DSP 过渡中" else "DSP 处理中"
+            DspRuntimeMode.AB_BYPASS -> "临时原声"
+            DspRuntimeMode.UNSUPPORTED_FORMAT -> "当前格式旁路"
+            DspRuntimeMode.NATIVE_FALLBACK -> "原生播放降级"
+            DspRuntimeMode.ERROR -> "DSP 异常"
+        }
+        status.text=if(s.sampleRate>0) "$mode · ${s.sampleRate} Hz · ${s.channels} 声道（最近处理状态）" else mode
+    }
+    private fun dp(v:Int)=(v*context.resources.displayMetrics.density).roundToInt()
+    private fun label(text:String,size:Float)=TextView(context).apply {
+        this.text=text; textSize=size; setTextColor(ContextCompat.getColor(context,R.color.text_secondary))
+    }
+    private fun section(title:String):LinearLayout {
+        val card=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12))
+            setBackgroundResource(R.drawable.bg_audio_effect_card)
+        }
+        body.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
+        card.addView(label(title,16f).apply{setTypeface(typeface,Typeface.BOLD)})
+        return card
+    }
+    private fun row(parent:LinearLayout)=LinearLayout(context).apply {
+        orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
+        parent.addView(this,LinearLayout.LayoutParams(-1,-2))
+    }
+    private fun button(parent:LinearLayout,title:String,action:()->Unit)=MaterialButton(context).apply {
+        text=title; isAllCaps=false; setOnClickListener{action()}
+        parent.addView(this,if(parent.orientation==LinearLayout.HORIZONTAL) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2))
+    }
+    private fun slider(parent:LinearLayout,title:String,min:Int,max:Int,get:(DspConfig)->Int,
+        set:(Int)->Unit,display:((DspConfig)->String)?=null) {
+        val text=label(title,13f); parent.addView(text)
+        val seek=SeekBar(context).apply {
+            this.max=max-min; splitTrack=false; thumbOffset=dp(6)
+            progressDrawable=ContextCompat.getDrawable(context,R.drawable.bg_lyric_settings_seekbar_progress)
+            thumb=ContextCompat.getDrawable(context,R.drawable.bg_lyric_settings_seekbar_thumb)
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(bar:SeekBar?,progress:Int,fromUser:Boolean){if(fromUser&&!rendering)set(progress+min)}
+                override fun onStartTrackingTouch(bar:SeekBar?)=Unit
+                override fun onStopTrackingTouch(bar:SeekBar?){manager.flushPendingSave()}
+            })
+        }
+        parent.addView(seek,LinearLayout.LayoutParams(-1,dp(36)))
+        renders += { s -> val v=get(s.config).coerceIn(min,max); seek.progress=v-min
+            text.text="$title    ${display?.invoke(s.config) ?: v.toString()}" }
+    }
+    private fun switch(parent:LinearLayout,title:String,get:(DspConfig)->Boolean,set:(Boolean)->Unit) {
+        val r=row(parent)
+        r.addView(label(title,14f),LinearLayout.LayoutParams(0,dp(44),1f))
+        val sw=PmSwitch(context)
+        r.addView(sw)
+        sw.setOnCheckedChangeListener{_,v->if(!rendering)set(v)}
+        renders += { sw.isChecked=get(it.config) }
+    }
+}

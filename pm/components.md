@@ -365,3 +365,7 @@
 - ui/settings/SettingsHeaderController.kt、SettingsBandController.kt、SettingsTargetPulse.kt：统一磨砂顶栏、通栏页面磨砂与搜索定位高亮。
 
 - 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+
+## 音效 V2 基础参数面板
+
+- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数默认折叠，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。
