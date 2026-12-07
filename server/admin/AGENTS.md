@@ -155,7 +155,7 @@
 - 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
 - `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。
 
-音源凭据「接口登录」由 CredentialLoginModal 管理，仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；登录服务地址与短信开关在弹窗内独立配置，保存在服务端数据库，保存后结束当前旧会话。
+音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列；支持独立切换 KG/WY/QQ，直接获取二维码、短信登录、保存凭据及各源登录配置，无需打开 Modal。仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；配置保存在服务端数据库，保存或切换音源后结束当前旧会话，未保存配置需先保存或撤销。
 
 ## 客户端日志分区工作区（2026-12-07）
 
