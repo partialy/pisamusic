@@ -1660,7 +1660,7 @@
     <string name="settings_appearance_mini_player_water_advanced_summary">%1$d 颗气泡 · %2$s</string>
     <string name="mini_player_water_settings_title">气泡水高级设置</string>
     <string name="mini_player_water_settings_restore">恢复默认参数</string>
-    <string name="mini_player_water_preview_hint">点击播放或队列键测试水波，封面按设定频率定时扩散波纹</string>
+    <string name="mini_player_water_preview_hint">点击播放或队列键测试水波，播放时封面按设定频率定时扩散波纹</string>
     <string name="mini_player_water_preview_song_name">气泡蓝海</string>
     <string name="mini_player_water_preview_song_artist">PisaMusic</string>
     <string name="mini_player_water_section_tint">色调与配色</string>
@@ -1692,5 +1692,5 @@
     <string name="mini_player_water_auto_ripple_recommended">推荐 5s</string>
     <string name="mini_player_water_auto_ripple_slow">较慢 8s</string>
     <string name="mini_player_water_auto_ripple_off">关闭</string>
-    <string name="mini_player_water_auto_ripple_hint">存在迷你播放器时从封面位置定时扩散水波；手动点击播放或队列键也会触发水波</string>
+    <string name="mini_player_water_auto_ripple_hint">播放时从封面位置定时扩散水波，暂停时停止自动波纹；手动点击播放或队列键也会触发水波</string>
 </resources>

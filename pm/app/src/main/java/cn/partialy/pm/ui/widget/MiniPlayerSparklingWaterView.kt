@@ -212,6 +212,9 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
         this.isPlaying = playing
         this.isBuffering = buffering
         this.playWhenReady = playWhenReady
+        if (!playing || !playWhenReady) {
+            autoRippleElapsedMs = 0f
+        }
         syncFrameLoop()
     }
 
@@ -256,7 +259,7 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
     /** 重置定时波纹计时器；[fireSoon] 为 true 时约 450ms 后先触发一轮预览波纹。 */
     fun resetAutoRippleTimer(fireSoon: Boolean = false) {
         val intervalMs = config.autoRippleFrequency.intervalMs
-        autoRippleElapsedMs = if (fireSoon && intervalMs > 0L) {
+        autoRippleElapsedMs = if (fireSoon && isPlaying && playWhenReady && intervalMs > 0L) {
             (intervalMs - 450L).coerceAtLeast(0L).toFloat()
         } else {
             0f
@@ -709,7 +712,7 @@ class MiniPlayerSparklingWaterView @JvmOverloads constructor(
 
         val dtMs = dtSec * 1000f
         val autoIntervalMs = config.autoRippleFrequency.intervalMs
-        if (!reduceMotion && autoIntervalMs > 0L && config.backdropMode.isWaterEnabled) {
+        if (!reduceMotion && isPlaying && playWhenReady && autoIntervalMs > 0L && config.backdropMode.isWaterEnabled) {
             autoRippleElapsedMs += dtMs
             if (autoRippleElapsedMs >= autoIntervalMs) {
                 autoRippleElapsedMs %= autoIntervalMs
