@@ -111,6 +111,8 @@ class PlayerEngine(
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying = _isPlaying.asStateFlow()
+    private val _playWhenReadyFlow = MutableStateFlow(false)
+    val playWhenReadyFlow = _playWhenReadyFlow.asStateFlow()
     private val _playbackState = MutableStateFlow(Player.STATE_IDLE)
     val playbackState = _playbackState.asStateFlow()
 
@@ -153,6 +155,9 @@ class PlayerEngine(
     private val failedFallbackCandidates = LinkedHashSet<String>()
     private var fallbackContinuationCount = 0
     private var currentSourceStateGeneration = 0L
+    private var prematureEndRecoverySongKey: String? = null
+    private var prematureEndRecoveryCount = 0
+    private var activeFullCacheKey: String? = null
     val isVoiceTakeoverActive: Boolean get() = commentVoiceTakeover.active
     internal fun cancelCommentVoice() = commentVoiceTakeover.invalidate()
 
@@ -337,6 +342,7 @@ class PlayerEngine(
             )
         }
         exoPlayer = player
+        _playWhenReadyFlow.value = player.playWhenReady
         playlistManager.exoPlayer = player
         transitionGuard.reset()
 
@@ -462,6 +468,10 @@ class PlayerEngine(
             if (newSongKey != fallbackAttemptSongKey) {
                 resetSourceFallbackAttempt(newSongKey)
             }
+            if (newSongKey != prematureEndRecoverySongKey) {
+                prematureEndRecoverySongKey = newSongKey
+                prematureEndRecoveryCount = 0
+            }
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
             if (songEndedNaturally && onSongEnded()) {
@@ -502,6 +512,7 @@ class PlayerEngine(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _playWhenReadyFlow.value = playWhenReady
             if (playWhenReady) onPlaybackRequested()
             val now = SystemClock.elapsedRealtime()
             val currentContext = pendingControlContext
@@ -664,10 +675,12 @@ class PlayerEngine(
             if (playbackState == Player.STATE_READY) {
                 _isPlaying.value = exoPlayer?.isPlaying == true
                 publishActiveSourceStateIfReady()
+                scheduleFullCacheForCurrentSong()
             }
             val endedAfterRecentSeek = SystemClock.elapsedRealtime() - lastSeekDiscontinuityAtMs <
                 MANUAL_END_SEEK_GUARD_MS
             if (playbackState == Player.STATE_ENDED && !endedAfterRecentSeek) {
+                if (recoverFromPrematureEnded()) return
                 if (onSongEnded()) exoPlayer?.pause()
             }
         }
@@ -1497,8 +1510,10 @@ class PlayerEngine(
             if (factory.keyOf(currentSong) != songKey) return false
 
             replaceMediaItemAndRefreshCurrent(index, resolved, positionMs)
+            cancelActiveFullCache()
             player.seekTo(index, positionMs)
             player.prepare()
+            scheduleFullCacheForCurrentSong()
             val staleToken = !mediaRefreshGate.isLatest(refreshToken)
             val hardPaused = requestedPauseRevision != hardPauseRevision
             val stillWantsPlay = player.playWhenReady
@@ -1657,6 +1672,7 @@ class PlayerEngine(
                 }
                 activePlayer.prepare()
                 publishActiveSourceStateIfReady()
+                scheduleFullCacheForCurrentSong()
                 if (!mediaRefreshGate.isLatest(token)) {
                     recordAsyncDropForSong(
                         song = expectedSong,
@@ -2042,6 +2058,162 @@ class PlayerEngine(
         }
     }
 
+    /** 起播后触发当前在线歌曲后台全速整首缓存；暂停时不取消，切歌或销毁时取消。 */
+    private fun scheduleFullCacheForCurrentSong() {
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) {
+            cancelActiveFullCache()
+            return
+        }
+        if (index !in 0 until player.mediaItemCount) return
+        val mediaItem = player.getMediaItemAt(index)
+        if (factory.isPlaceholderMediaItem(mediaItem)) return
+
+        val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
+        val targetSong: SongInfo
+        val targetQualityKey: String
+        if (switched?.isSwitched == true && switched.actualSong != null) {
+            targetSong = switched.actualSong
+            targetQualityKey = switched.qualityKey
+        } else {
+            targetSong = song
+            targetQualityKey = playbackMediaCache.qualityKeyOf(song, mediaItem) ?: return
+        }
+        val cacheKey = runCatching {
+            playbackMediaCache.cacheKeyOf(targetSong, targetQualityKey)
+        }.getOrNull() ?: return
+
+        if (activeFullCacheKey != null && activeFullCacheKey != cacheKey) {
+            playbackMediaCache.cancelFullCache(activeFullCacheKey)
+        }
+        activeFullCacheKey = cacheKey
+        runCatching {
+            playbackMediaCache.scheduleFullCache(
+                song = targetSong,
+                qualityKey = targetQualityKey,
+            )
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to schedule full playback cache", error)
+        }
+    }
+
+    internal fun cancelActiveFullCache() {
+        val key = activeFullCacheKey ?: return
+        activeFullCacheKey = null
+        runCatching { playbackMediaCache.cancelFullCache(key) }
+    }
+
+    /**
+     * 校验 STATE_ENDED 是否发生于歌曲可信时长之前（典型症状为上游提前 EOF 导致缓存截断）。
+     * 命中时修复或清理单曲截断缓存，刷新链接并从断点位置继续播放。
+     */
+    private fun recoverFromPrematureEnded(): Boolean {
+        val player = exoPlayer ?: return false
+        if (!player.playWhenReady) return false
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return false
+        if (song.type in setOf(SongType.LOCAL, SongType.CLOUD) || song.isPersonalCloud) return false
+        if (index !in 0 until player.mediaItemCount) return false
+        val mediaItem = player.getMediaItemAt(index)
+        if (factory.isPlaceholderMediaItem(mediaItem)) return false
+
+        val trustedDurationMs = song.durationMs?.takeIf { it > 0L }
+            ?: song.duration?.takeIf { it > 0 }?.let { it * 1000L }
+            ?: player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+            ?: return false
+        if (trustedDurationMs < MIN_PREMATURE_END_DURATION_MS) return false
+
+        val posMs = player.currentPosition.coerceAtLeast(0L)
+        val remainingMs = trustedDurationMs - posMs
+        if (remainingMs <= PREMATURE_END_TOLERANCE_MS ||
+            posMs >= (trustedDurationMs * PREMATURE_END_RATIO).toLong()
+        ) {
+            return false
+        }
+
+        val songKey = factory.keyOf(song)
+        if (songKey != prematureEndRecoverySongKey) {
+            prematureEndRecoverySongKey = songKey
+            prematureEndRecoveryCount = 0
+        }
+        if (prematureEndRecoveryCount >= MAX_PREMATURE_END_RECOVERY) return false
+        prematureEndRecoveryCount += 1
+
+        val switched = playbackMediaCache.switchedMediaInfoOf(mediaItem)
+        val targetSong = if (switched?.isSwitched == true && switched.actualSong != null) {
+            switched.actualSong
+        } else {
+            song
+        }
+        val targetQualityKey = switched?.qualityKey
+            ?: playbackMediaCache.qualityKeyOf(song, mediaItem)
+            ?: return false
+
+        val token = mediaRefreshGate.next()
+        val pauseRevision = hardPauseRevision
+        val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        cancelActiveFullCache()
+        mediaRefreshJob?.cancel()
+        mediaRefreshJob = engineScope.launch {
+            try {
+                val refreshedItem = withContext(Dispatchers.IO) {
+                    playbackMediaCache.repairTruncatedResource(
+                        song = targetSong,
+                        qualityKey = targetQualityKey,
+                        expectedDurationMs = trustedDurationMs,
+                        forceResetIfUnverified = true,
+                    )
+                    factory.createMediaItem(
+                        song = song,
+                        allowNetwork = true,
+                        triggerReason = "premature_eof_recovery",
+                    )
+                }
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
+                    player.currentMediaItemIndex != index ||
+                    playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
+                    accountGen != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+                ) {
+                    return@launch
+                }
+                replaceMediaItemAndRefreshCurrent(index, refreshedItem, posMs)
+                player.seekTo(index, posMs)
+                player.prepare()
+                publishActiveSourceStateIfReady()
+                scheduleFullCacheForCurrentSong()
+                if (pauseRevision == hardPauseRevision) {
+                    player.play()
+                    recordDiagnostic(
+                        eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
+                        action = "premature_ended_recovered",
+                        reason = "pos=${posMs}ms/dur=${trustedDurationMs}ms",
+                        controlSource = PlaybackControlSource.ASYNC_MEDIA_REFRESH,
+                    )
+                } else {
+                    player.pause()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer) return@launch
+                Log.w(TAG, "Premature STATE_ENDED recovery failed for $songKey at ${posMs}ms", failure)
+                if (!recoverWithSourceFallbackContinuation(
+                        androidx.media3.common.PlaybackException(
+                            "Premature EOF at ${posMs}ms",
+                            failure,
+                            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                        ),
+                    )
+                ) {
+                    if (onSongEnded()) player.pause()
+                }
+            }
+        }
+        return true
+    }
+
     private fun resetSourceFallbackAttempt(songKey: String?) {
         fallbackAttemptSongKey = songKey
         failedFallbackCandidates.clear()
@@ -2324,6 +2496,7 @@ class PlayerEngine(
         playbackClock.clear()
         val player = exoPlayer
         exoPlayer = null
+        _playWhenReadyFlow.value = false
         externalControlPlayer = null
         playlistManager.exoPlayer = null
         playlistManager.performPreparedSeek = null
@@ -2333,12 +2506,17 @@ class PlayerEngine(
         mediaSession?.release()
         mediaSession = null
         player?.release()
+        cancelActiveFullCache()
         playbackMediaCache.shutdown()
         playbackSourceStateStore.clear()
     }
 
     private companion object {
         private const val MAX_FALLBACK_CONTINUATION = 3
+        private const val MAX_PREMATURE_END_RECOVERY = 2
+        private const val MIN_PREMATURE_END_DURATION_MS = 15_000L
+        private const val PREMATURE_END_TOLERANCE_MS = 5_000L
+        private const val PREMATURE_END_RATIO = 0.92
         private const val TAG = "PlayerEngine"
         private const val SESSION_ID = "PisamusicMusicSession"
         private const val CONTROL_CONTEXT_TTL_MS = 2_000L

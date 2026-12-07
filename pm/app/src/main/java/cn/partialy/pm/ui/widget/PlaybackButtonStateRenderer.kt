@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.widget
 
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -13,31 +14,51 @@ import cn.partialy.pm.R
 class PlaybackButtonStateRenderer(
     private val imageView: ImageView,
     private val animated: Boolean = true,
+    private val bufferingStyle: BufferingStyle = BufferingStyle.ROTATING_ICON,
 ) {
+    enum class BufferingStyle {
+        ROTATING_ICON,
+        EXTERNAL_RING,
+    }
+
     private enum class State { PLAYING, PAUSED, BUFFERING }
 
     private var loadingAnimator: ObjectAnimator? = null
     private var currentState: State? = null
 
-    fun render(playbackState: Int, isPlaying: Boolean) {
+    fun render(
+        playbackState: Int,
+        isPlaying: Boolean,
+        playWhenReady: Boolean = isPlaying,
+        animateAllowed: Boolean = true,
+    ) {
         val state = when {
-            playbackState == Player.STATE_BUFFERING -> State.BUFFERING
+            bufferingStyle == BufferingStyle.ROTATING_ICON && playbackState == Player.STATE_BUFFERING -> State.BUFFERING
+            bufferingStyle == BufferingStyle.EXTERNAL_RING && playbackState == Player.STATE_BUFFERING ->
+                if (playWhenReady) State.PLAYING else State.PAUSED
             isPlaying -> State.PLAYING
             else -> State.PAUSED
         }
         if (currentState == state) return
         val previous = currentState
         currentState = state
+        val canAnimate = animated && animateAllowed && ValueAnimator.areAnimatorsEnabled()
         when (state) {
             State.BUFFERING -> showLoading()
-            State.PLAYING -> setPlayState(animate = previous == State.PAUSED)
-            State.PAUSED -> setPauseState(animate = previous == State.PLAYING)
+            State.PLAYING -> setPlayState(animate = canAnimate && previous == State.PAUSED)
+            State.PAUSED -> setPauseState(animate = canAnimate && previous == State.PLAYING)
         }
     }
 
-    fun release() {
+    /** 仅停止运行中动画并清除状态缓存，便于宿主恢复可见时重新对齐最新状态。 */
+    fun stopAnimationsAndResetCache() {
         stopLoading()
         stopPlayPauseAnimation()
+        currentState = null
+    }
+
+    fun release() {
+        stopAnimationsAndResetCache()
     }
 
     private fun setPlayState(animate: Boolean) {

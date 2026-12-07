@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.player.background.PlayerFlowBackgroundConfig
 import cn.partialy.pm.ui.player.background.PlayerFlowColorMode
+import cn.partialy.pm.ui.widget.MiniPlayerAppearanceConfig
 import org.json.JSONObject
 
 object SettingsPrefs {
@@ -28,6 +29,7 @@ object SettingsPrefs {
     private const val KEY_HEADER_FROSTED_GLASS = "header_frosted_glass_enabled"
     private const val KEY_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass_enabled"
     private const val KEY_MINI_PLAYER_FROSTED_GLASS = "mini_player_frosted_glass_enabled"
+    private const val KEY_MINI_PLAYER_APPEARANCE = "mini_player_appearance_config"
     private const val KEY_HEADER_EDGE_FEATHER = "header_edge_feather_enabled"
     private const val KEY_HEADER_FEATHER_HEIGHT_DP = "header_feather_height_dp"
     private const val KEY_LAYOUT_MODE = "layout_mode"
@@ -314,6 +316,25 @@ object SettingsPrefs {
 
     fun setMiniPlayerFrostedGlassEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_MINI_PLAYER_FROSTED_GLASS, enabled).apply()
+    }
+
+    fun getMiniPlayerAppearanceConfig(context: Context): MiniPlayerAppearanceConfig {
+        val shared = prefs(context)
+        val rawJson = shared.getString(KEY_MINI_PLAYER_APPEARANCE, null)
+        val hasLegacy = shared.contains(KEY_MINI_PLAYER_FROSTED_GLASS)
+        val legacyValue = if (hasLegacy) shared.getBoolean(KEY_MINI_PLAYER_FROSTED_GLASS, true) else true
+        return MiniPlayerAppearanceConfig.fromJsonOrMigrate(
+            rawJson = rawJson,
+            hasLegacyGlassKey = hasLegacy,
+            legacyGlassEnabled = legacyValue,
+        )
+    }
+
+    fun setMiniPlayerAppearanceConfig(context: Context, config: MiniPlayerAppearanceConfig) {
+        val safe = config.normalized()
+        prefs(context).edit()
+            .putString(KEY_MINI_PLAYER_APPEARANCE, safe.toJsonString())
+            .apply()
     }
 
     fun isHeaderEdgeFeatherEnabled(context: Context): Boolean =

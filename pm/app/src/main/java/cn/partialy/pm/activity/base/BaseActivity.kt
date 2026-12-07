@@ -9,6 +9,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.ServiceInterceptActivity
+import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
@@ -43,6 +44,9 @@ open class BaseActivity : AppCompatActivity() {
 
     @Inject
     lateinit var runtimeConfigManager: ConfigManager
+
+    @Inject
+    internal lateinit var baseListenTogetherManager: ListenTogetherManager
 
     internal var miniPlayerPage: MiniPlayerPageTransition? = null
         private set

@@ -147,6 +147,7 @@ class MusicController @Inject constructor(
     val isPlaying: StateFlow<Boolean> get() = engine.isPlaying
     /** 缓冲期间也保留真实播放意图，不能用 isPlaying 推断用户是否暂停。 */
     val playWhenReady: Boolean get() = engine.exoPlayer?.playWhenReady == true
+    val playWhenReadyFlow: StateFlow<Boolean> get() = engine.playWhenReadyFlow
     val playList: StateFlow<List<SongInfo>> get() = playlistManager.playList
     val currentIndex: StateFlow<Int> get() = playlistManager.currentIndex
     /** 低频校准快照，绘制端可按当前单调时间读取连续进度。 */
@@ -349,6 +350,7 @@ class MusicController @Inject constructor(
 
     fun clearPlayList() {
         engine.invalidatePendingMediaRefresh()
+        engine.cancelActiveFullCache()
         engine.cancelCommentVoice()
         replacementPending = false
         playlistManager.clearPlayList(engine.getStateStore())
