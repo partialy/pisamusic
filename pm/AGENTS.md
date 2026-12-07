@@ -599,3 +599,5 @@
 ### 播放队列历史与排序
 - 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。
 - QueueHistoryRepository 独立 SQLite 保存最多 100 个本地队列快照；切换或清空前捕获旧队列，成功后归档；恢复按歌曲身份、进度和插播顺序还原。一起听期间禁止本地排序及历史恢复，房间队列不归档。
+
+- 萤火计划独立原生页面 CredentialContributionLoginActivity / CredentialContributionHistoryActivity；授权先明确同意用途，扫码、相册保存及可选短信登录使用 Server 专用会话，禁止访问本机三方 Cookie、保存登录二维码到普通图片缓存或记录授权接口日志。三方账号不再提供投稿按钮/邀请。

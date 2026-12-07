@@ -161,3 +161,5 @@
 
 - 新增一级分组「客户端日志」，通过 `AdminTabbedPage` + `router/adminPageTabs.ts` 收敛为 5 个页面：日志概览（`/client-logs/overview`）、诊断日志（`/client-logs/diagnostics`，聚合播放/下载/搜索/网络/系统/WebView 6 个子 Tab 及跨 Tab Trace 链路抽屉 `ClientLogTraceDrawer`）、故障诊断（`/client-logs/faults`，复用旧故障/崩溃/换源组件，旧 `/fault-reports` 与 `/playback-source-traces` 自动归并兼容）、上报记录（`/client-logs/batches`）与日志配置（`/client-logs/config`，聚合基础配置/模块策略/清理策略与历史回滚、审计记录）。
 - 全部列表接口统一使用 `offset` / `limit` 分页并复用 `PaginatedListData<T>`，鉴权沿用 `requireAdminJwt` 单管理员模型（不引入 RBAC），发布/回滚策略、清理与导出均写入操作审计；API 见 [客户端日志接口](../apidoc/clientLogs/overview.md)。
+
+- 音源接口登录服务配置增加各源独立的「开放客户端萤火计划投稿」，默认关闭。仅在确认平台允许且真实授权/日志安全测试完成后启用；不改变管理员登录权限。

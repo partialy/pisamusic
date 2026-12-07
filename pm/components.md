@@ -354,3 +354,5 @@
 
 ### 播放队列 V2
 全屏与迷你播放器共用 ui/player/queue/QueuePanelController，QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter 与 QueueHistoryDetailSheet 提供历史列表和分页详情。
+
+- CredentialContributionLoginActivity / CredentialContributionViewModel：原生授权登录、PmLoadingAnimationView、PmMinimalDialog、MediaStore QR 保存；独立历史页复用本人投稿与撤回接口。
