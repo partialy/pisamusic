@@ -581,3 +581,12 @@
 - `ThirdPartyAccountsActivity` 与 `MusicCredentialContributionRepository` 接入 `/api/music-credentials/precheck` 预查、UUID 幂等键投稿、撤回及 `mine` 列表；账号卡片展示轻量投稿状态，我的投稿弹窗支持查看近期奖励明细。
 
 - 网关签名拦截器与 CookieRequest 统一使用 HTTP 请求头 `res-dec: 1`，签名前移除 URL 中的同名协议参数，防止 Python 原生接口严格参数校验返回 422。
+
+## 独立日志数据库与全链路诊断（PM Logger V1，2026-12-07）
+
+- 新增独立 SQLite 数据库 `pm_logs.db`（`logging/db/LogDbOpenHelper.kt` V1，WAL + `foreign_keys=ON`）与统一异步批写引擎（`logging/PmLogger.kt` + `LogDispatcher.kt` 2048 有界队列 / 256 高优保留 / 50 条或 1s 批写），严格 best-effort 不阻塞主线程与音视频回调；崩溃通过 `CrashSpool` 原子落盘并在下次启动幂等导入。
+- 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，业务主库旧表本版本保留只读（下个独立版本再删表）。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
+- 隐私与访客边界：`LogSanitizer` / `LogFieldPolicy` 强制脱敏凭据、签名、搜索原词、本地路径与非法 JSON，不保存正文；未登录访客仅本地采集查看、导出与清理，严禁自动或手动上报；已登录事件按本地不透明 `account_scope` 隔离，切号/登出立即取消未发批次并清空自动上报未来窗口。
+- 全链路埋点覆盖搜索（`SearchActivity`/`SearchViewModel`/`SongSearchRepository`/`KgRepository`/`KugouCookieRepository`，不记原词）、全量 OkHttp 客户端（`NetworkLogInterceptor` 含 `FeedbackActivity` 独立 client，自动跳过 `/api/client-logs`、`/api/fault-reports`、`/api/playback-source-traces` 防递归）、下载与播放链路。
+- 入口整合在「设置 → 数据管理 → 导入与导出」与独立 `LogCenterActivity`（Keyset 分页、分类/等级/Trace 筛选、Trace 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
+- `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
