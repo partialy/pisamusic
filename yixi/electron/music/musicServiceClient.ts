@@ -12,6 +12,7 @@ import {
   type MusicServiceSource,
 } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "./playbackLinkClient";
+import { mapQqSearchTrack, mapQqSearchPlaylist, unwrapQqSearchData } from "./qqSearchAdapter";
 
 import type { QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
 
@@ -109,6 +110,19 @@ export async function searchMusicService(
     throw new Error("当前音源搜索未启用");
   }
 
+  if (source === "qq") {
+    const url = buildServiceUrl(baseUrl, "qq/search/search_by_type", {
+      keyword: trimmedKeyword, search_type: 0, page, num: limit, highlight: "false",
+    });
+    const response = await requestSignedGateway<unknown>(url);
+    const rows = unwrapQqSearchData(response, "song");
+    const tracks = rows.flatMap(item => {
+      const track = mapQqSearchTrack(item);
+      return track ? [track] : [];
+    });
+    if (rows.length && !tracks.length) throw new Error("QQ 歌曲搜索数据格式无效");
+    return tracks;
+  }
   const searchUrl = buildServiceUrl(baseUrl, "api/v1/lib/song/search", {
     platform: source,
     keyword: trimmedKeyword,
@@ -221,7 +235,7 @@ function buildUrlRequestExtra(
 ): Record<string, string> | undefined {
   switch (source) {
     case "qq":
-      return { songmid: songId };
+      return { ...sanitizeMusicServiceExtra("qq", songExtra), songmid: songId };
     case "jamendo":
       return { track_id: songId };
     case "joox":
@@ -447,6 +461,20 @@ function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[])
 }
 
 export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {
+  if (source === "qq") {
+    const baseUrl = resolveMusicServiceBaseUrl(source, "playlistSearch");
+    if (!baseUrl) throw new Error("在线歌单能力未启用");
+    const response = await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/search/search_by_type", {
+      keyword: keyword.trim(), search_type: 3, page: 1, num: limit, highlight: "false",
+    }));
+    const rows = unwrapQqSearchData(response, "songlist");
+    const playlists = rows.flatMap(item => {
+      const playlist = mapQqSearchPlaylist(item);
+      return playlist ? [playlist] : [];
+    });
+    if (rows.length && !playlists.length) throw new Error("QQ 歌单搜索数据格式无效");
+    return playlists;
+  }
   return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
 }
 export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {

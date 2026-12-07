@@ -598,3 +598,5 @@
 
 - `AccountUser.isContributor` 仅作纯身份展示（不修改 VIP 权限或下载配额），`ProfileView.vue` 展示「投稿人」徽章与身份说明。
 - `cookieService.ts` 在 Electron main 进程完成 KG/WY 预查、UUID 幂等投稿、查询及撤回（Cookie 不进入 renderer）；renderer 通过 `useCookieContribution` 与 `CookieContributionModal.vue` 在「我的 → 账号」（`MineAccountCards.vue`）和「设置 → 三方账号」（`AllAccount.vue`）统一提供投稿、撤回及近期奖励记录查看（不开放 QQ 投稿）。
+
+- QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。其他音源以及 QQ 歌词、歌单详情仍沿用现有路由。

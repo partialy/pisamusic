@@ -417,11 +417,24 @@ export function sanitizeMusicServiceExtra(
   source: string | null | undefined,
   extra: unknown,
 ): Record<string, string> | undefined {
-  if (source !== "migu" || !extra || typeof extra !== "object" || Array.isArray(extra)) {
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) {
     return undefined;
   }
   const record = extra as Record<string, unknown>;
   const cleaned: Record<string, string> = {};
+  if (source === "qq") {
+    for (const key of ["songmid", "media_mid", "album_mid", "song_id", "song_type"]) {
+      const raw = record[key];
+      const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" && Number.isSafeInteger(raw) ? String(raw) : "";
+      if (key === "song_type") {
+        if (/^\d{1,4}$/.test(value) && Number(value) <= 1000) cleaned[key] = String(Number(value));
+      } else if (key === "song_id" ? /^\d{1,20}$/.test(value) : /^[A-Za-z0-9]{1,32}$/.test(value)) {
+        cleaned[key] = value;
+      }
+    }
+    return Object.keys(cleaned).length ? cleaned : undefined;
+  }
+  if (source !== "migu") return undefined;
   for (const key of MIGU_EXTRA_KEYS) {
     const raw = record[key];
     const value = typeof raw === "string"
