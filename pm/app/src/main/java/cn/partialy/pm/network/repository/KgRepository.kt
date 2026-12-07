@@ -22,6 +22,9 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLogger
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.cache.Cache
@@ -59,13 +62,34 @@ class KgRepository @Inject constructor(
             if (!configManager.isRuntimeAvailable()) {
                 configManager.ensureBootstrapReadyIfNeeded()
             }
-            val resp = api.registerDev(
-                playbackTraceId = diagnostic?.traceId,
-                playbackMethodName = diagnostic?.methodName,
-            )
-            val d = resp.data?.dfid?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("register/dev: missing dfid")
-            dfidHolder.dfid = d
+            val logger = PmLoggerRuntime.getOrNull()
+            try {
+                val resp = api.registerDev(
+                    playbackTraceId = diagnostic?.traceId,
+                    playbackMethodName = diagnostic?.methodName,
+                )
+                val d = resp.data?.dfid?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("register/dev: missing dfid")
+                dfidHolder.dfid = d
+                logger?.info(
+                    category = LogCategory.SEARCH,
+                    eventName = "dfid_state",
+                    message = "KG DFID initialized",
+                    fields = mapOf("state" to "ready"),
+                    source = "KG",
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                logger?.warn(
+                    category = LogCategory.SEARCH,
+                    eventName = "dfid_state",
+                    message = "KG DFID init failed",
+                    fields = mapOf("state" to "init_failed"),
+                    source = "KG",
+                    throwable = error,
+                )
+                throw error
+            }
         }
     }
 
@@ -324,9 +348,24 @@ class KgRepository @Inject constructor(
     ): Result<SearchSongResponse> {
         return try {
             val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|searchSong_${keyword}_${page}_${pagesize}"
+            val logger = PmLoggerRuntime.getOrNull()
             cache.get<SearchSongResponse>(cacheKey)?.let {
+                logger?.info(
+                    category = LogCategory.SEARCH,
+                    eventName = "cache_hit",
+                    message = "KG search cache hit",
+                    fields = mapOf("page" to page, "pagesize" to pagesize, "result_count" to it.lists.size),
+                    source = "KG",
+                )
                 return Result.success(it)
             }
+            logger?.info(
+                category = LogCategory.SEARCH,
+                eventName = "cache_miss",
+                message = "KG search cache miss",
+                fields = mapOf("page" to page, "pagesize" to pagesize),
+                source = "KG",
+            )
 
             val data = cookieFirst(
                 operationName = "kg search",

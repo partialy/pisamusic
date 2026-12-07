@@ -29,6 +29,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
+import cn.partialy.pm.logging.network.NetworkLogInterceptor
 import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PreviewImageItem
@@ -74,10 +75,17 @@ class FeedbackActivity : BaseActivity() {
 
     // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
-        OkHttpClient.Builder().addInterceptor(encryptionInterceptor).build()
+        OkHttpClient.Builder()
+            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_api"))
+            .addInterceptor(encryptionInterceptor)
+            .build()
     }
     private val storageClient by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+        OkHttpClient.Builder()
+            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_storage"))
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
     }
 
     private val pickedImages = mutableListOf<Uri>()
