@@ -1,4 +1,7 @@
 import { listUserDevices, listRelatedUsers } from '../db/adminUserDeviceStore';
+import { completeDefaultAvatar, createDefaultAvatarToken, defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
+import { getAdminAuth } from "../middleware/requireAdminJwt";
+
 import { Router } from "express";
 import { ACCOUNT_AVATAR_KEYS } from "../db/userStore";
 import {
@@ -206,6 +209,26 @@ adminUsersRouter.post("/vip/batch", async (req, res) => {
   } catch (e) {
     const message = e instanceof Error ? e.message : "批量更新 VIP 失败";
     return res.status(400).json(fail(message, 400));
+  }
+});
+
+adminUsersRouter.get("/default-avatar", (_req, res) => {
+  return res.json(ok({ avatarUrl: defaultAccountAvatarUrl() }));
+});
+
+adminUsersRouter.post("/default-avatar/upload-token", async (req, res) => {
+  try {
+    return res.json(ok(await createDefaultAvatarToken(req.body, "admin:" + getAdminAuth(req).username)));
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "创建上传凭证失败", 400));
+  }
+});
+
+adminUsersRouter.post("/default-avatar/complete", async (req, res) => {
+  try {
+    return res.json(ok(await completeDefaultAvatar(req.body, "admin:" + getAdminAuth(req).username), "默认头像已更换"));
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "更换头像失败", 400));
   }
 });
 

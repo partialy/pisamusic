@@ -718,6 +718,18 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
   },
   {
+    key: "auth.defaultAvatarFileId",
+    group: "auth",
+    groupLabel: "认证与会话",
+    label: "默认头像文件 ID",
+    type: "string",
+    defaultValue: "",
+    adminVisible: false,
+    owner: "default-account-avatar",
+    adminEditable: true,
+    validate: (v) => typeof v === "string" && (v === "" || /^[a-f0-9-]{36}$/.test(v)) ? null : "头像文件 ID 无效",
+  },
+  {
     key: "businessPages.domain",
     group: "http",
     groupLabel: "HTTP 与请求安全",

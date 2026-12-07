@@ -335,6 +335,8 @@
 ### 13.7 用户管理与权限
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
+| 查询默认头像 | `GET` | `/api/admin/users/default-avatar` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
+| 默认头像 OSS 上传凭证 / 确认 | `POST` | `/api/admin/users/default-avatar/upload-token`、`/api/admin/users/default-avatar/complete` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
 | 分页查询用户列表 | `GET` | `/api/admin/users` | [./admin/listUsers.md](./admin/listUsers.md) |
 | 获取用户详情与统计 | `GET` | `/api/admin/users/:id` | [./admin/getUserDetail.md](./admin/getUserDetail.md) |
 | 分页获取用户歌单/歌曲/听歌历史/墓碑数据 | `GET` | `/api/admin/users/:id/library` | [./admin/getUserLibrary.md](./admin/getUserLibrary.md) |
