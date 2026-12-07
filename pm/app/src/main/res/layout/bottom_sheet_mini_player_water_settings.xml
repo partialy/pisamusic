@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
     android:paddingTop="0dp">
@@ -83,7 +83,8 @@
     <androidx.core.widget.NestedScrollView
         android:id="@+id/waterSettingsScroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:clipToPadding="false"
         android:fillViewport="false"
         android:overScrollMode="never"
@@ -689,7 +690,9 @@
     <LinearLayout
         android:id="@+id/waterSettingsFooter"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="68dp"
+        android:minHeight="68dp"
+        android:background="@color/pm_sheet_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"

@@ -12,7 +12,6 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.SeekBar
@@ -23,6 +22,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -69,7 +69,6 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetMiniPlayerWaterSettingsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
 
         var draft = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
         var syncing = false
@@ -509,6 +508,10 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         private var hostVisible = false
         private var previewRunning = false
         private var sheet: FrameLayout? = null
+        private val baseBottomPadding = binding.root.paddingBottom
+        private var navigationBottom = 0
+        private var imeVisible = false
+        private var lastPreviewHeight = 0
         private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { updateSize() }
 
         fun show() {
@@ -516,7 +519,6 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             dialog.setOnShowListener {
                 sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet)
                 sheet?.let {
-                    it.layoutParams = it.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
                     BottomSheetBehavior.from(it).apply {
                         skipCollapsed = true
                         state = BottomSheetBehavior.STATE_EXPANDED
@@ -524,7 +526,11 @@ internal object MiniPlayerWaterSettingsBottomSheet {
                 }
                 hostVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 binding.root.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+                // Keep one Insets listener: replacing PmBottomSheet's listener previously lost
+                // the navigation-bar padding. Material may already pad the sheet itself.
                 ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+                    navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                    imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
                     updateSize()
                     insets
                 }
@@ -553,37 +559,44 @@ internal object MiniPlayerWaterSettingsBottomSheet {
 
         private fun updateSize() {
             val root = binding.root
-            if (disposed || !dialog.isShowing || root.width == 0) return
+            val container = sheet ?: return
+            if (disposed || !dialog.isShowing) return
             val decor = dialog.window?.decorView ?: return
             val frame = Rect()
             decor.getWindowVisibleDisplayFrame(frame)
             val screenHeight = decor.rootView.height.takeIf { it > 0 }
                 ?: activity.resources.displayMetrics.heightPixels
-            val available = minOf((screenHeight * 0.85f).roundToInt(), frame.height()).coerceAtLeast(1)
-            val widthSpec = View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY)
-            val freeSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            binding.waterSettingsHeader.measure(widthSpec, freeSpec)
-            binding.waterPreviewContainer.measure(widthSpec, freeSpec)
-            binding.waterSettingsFooter.measure(widthSpec, freeSpec)
+            val parentHeight = (container.parent as? View)?.height?.takeIf { it > 0 } ?: screenHeight
+            val visibleHeight = frame.height().takeIf { it > 0 } ?: parentHeight
+            val available = minOf(
+                (screenHeight * 0.85f).roundToInt(),
+                parentHeight,
+                visibleHeight,
+            ).coerceAtLeast(1)
 
-            val fixed = root.paddingTop + root.paddingBottom +
-                binding.waterSettingsHeader.measuredHeight +
-                binding.waterSettingsFooter.measuredHeight +
-                (sheet?.paddingTop ?: 0) + (sheet?.paddingBottom ?: 0)
-            val previewHeight = binding.waterPreviewContainer.measuredHeight
-            val density = activity.resources.displayMetrics.density
-            val imeVisible = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            val showPreview = !imeVisible && available - fixed >= previewHeight + (88 * density).roundToInt()
-            binding.waterPreviewContainer.visibility = if (showPreview) View.VISIBLE else View.GONE
-
-            val remaining = (available - fixed - if (showPreview) previewHeight else 0).coerceAtLeast(1)
-            val scroll = binding.waterSettingsScroll
-            scroll.getChildAt(0).measure(widthSpec, freeSpec)
-            val scrollHeight = minOf(remaining, scroll.getChildAt(0).measuredHeight)
-            if (scroll.layoutParams.height != scrollHeight) {
-                scroll.layoutParams = scroll.layoutParams.apply { height = scrollHeight }
+            // One height owner: the sheet receives a bounded, exact height. The weighted
+            // NestedScrollView gets the remainder after the fixed header, preview and footer.
+            // Never manually measure already-laid-out children from a global layout callback.
+            if (container.layoutParams.height != available) {
+                container.layoutParams = container.layoutParams.apply { height = available }
             }
-            sheet?.let { BottomSheetBehavior.from(it).maxHeight = available }
+            val safeBottom = baseBottomPadding + (navigationBottom - container.paddingBottom).coerceAtLeast(0)
+            if (root.paddingBottom != safeBottom) root.updatePadding(bottom = safeBottom)
+
+            val density = activity.resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).roundToInt()
+            val headerHeight = binding.waterSettingsHeader.height.takeIf { it > 0 } ?: dp(76)
+            val footerHeight = binding.waterSettingsFooter.height.takeIf { it > 0 } ?: dp(68)
+            if (binding.waterPreviewContainer.isVisible && binding.waterPreviewContainer.height > 0) {
+                lastPreviewHeight = binding.waterPreviewContainer.height
+            }
+            val previewHeight = lastPreviewHeight.takeIf { it > 0 } ?: dp(104)
+            val fixedHeight = container.paddingTop + container.paddingBottom +
+                root.paddingTop + root.paddingBottom + headerHeight + footerHeight
+            val showPreview = !imeVisible && available - fixedHeight >= previewHeight + dp(88)
+            if (binding.waterPreviewContainer.isVisible != showPreview) {
+                binding.waterPreviewContainer.isVisible = showPreview
+            }
             setPreviewRunning(hostVisible && showPreview)
         }
 
