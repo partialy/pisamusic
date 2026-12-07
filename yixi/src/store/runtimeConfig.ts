@@ -13,6 +13,7 @@ import {
   getMusicSourceTrialLabel,
   type BootstrapConfigLike,
   type BootstrapMusicSources,
+  type BootstrapPlaybackSourceFallbackLike,
   type MusicCapability,
 } from "@/musicQuality/musicSourceRuntime";
 
@@ -43,6 +44,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
     musicSources: null as BootstrapMusicSources | null,
     musicServiceEnabledSources: [] as string[],
     msBaseUrl: "",
+    playbackSourceFallback: null as BootstrapPlaybackSourceFallbackLike | null,
     isDev: true,
   }),
   getters: {
@@ -57,6 +59,7 @@ export const useRuntimeConfigStore = defineStore("runtimeConfig", {
           lowestQualityRouteEnabled: state.lowestQualityRouteEnabled,
           wyRealIp: state.wyRealIp,
         },
+        playbackSourceFallback: state.playbackSourceFallback ?? undefined,
       };
     },
   },

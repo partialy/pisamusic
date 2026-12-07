@@ -1,6 +1,7 @@
 import { migrateSyncState } from "./syncStateSchema";
 import { migrateDownloads } from "./downloadSchema";
 import { migrateAccountLibrary } from "./accountLibrarySchema";
+import { migratePlaybackSourceTraces } from "./playbackSourceTraceSchema";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -271,6 +272,7 @@ export function migrateDatabase(db: DatabaseSync) {
   ensureDownloadRecordColumns(db);
   migrateDownloads(db);
   migrateSyncState(db);
+  migratePlaybackSourceTraces(db);
   ensureNetworkErrorUploadColumns(db);
   db
     .prepare(

@@ -27,7 +27,8 @@
     "test:playlist-tracks": "vitest run --config vitest.playlist-tracks.config.ts",
     "test:theme": "vitest run --config vitest.theme.config.ts",
     "test:desktop-lyric": "vitest run --config vitest.desktop-lyric.config.ts",
-    "test:power": "vitest run --config vitest.power.config.ts"
+    "test:power": "vitest run --config vitest.power.config.ts",
+    "test:source-fallback": "vitest run --config vitest.source-fallback.config.ts"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.1.3",

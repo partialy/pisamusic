@@ -20,6 +20,7 @@ import {
 import { migrateDatabase } from "./schema";
 import { sanitizeNetworkErrorInput } from "../faultReport/sanitizer";
 import { ListeningStore } from "../listening/listeningStore";
+import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
 import type {
   DownloadRecordInput,
   DownloadRecordItem,
@@ -85,6 +86,7 @@ export class AppDatabase {
   public readonly listening: ListeningStore;
   public readonly downloads: DownloadRepository;
   public readonly syncState: SyncStateStore;
+  public readonly playbackTraces: PlaybackSourceTraceRepository;
 
   constructor(filename: string) {
     this.db = new DatabaseSync(filename);
@@ -94,6 +96,7 @@ export class AppDatabase {
     this.listening = new ListeningStore(this.db);
     this.downloads = new DownloadRepository(this.db);
     this.syncState = new SyncStateStore(this.db);
+    this.playbackTraces = new PlaybackSourceTraceRepository(this.db);
   }
 
   close() {

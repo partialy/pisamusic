@@ -79,12 +79,30 @@ export type BootstrapMusicService = {
   enabledSources?: string[];
 };
 
+export type BootstrapPlaybackSourceFallbackRuleLike = {
+  enabled?: boolean;
+  mode?: string;
+  sources?: string[];
+  minMatchScore?: number;
+  maxDurationDiffSec?: number;
+  searchLimit?: number;
+  matchCacheTtlSec?: number;
+  negativeCacheTtlSec?: number;
+};
+
+export type BootstrapPlaybackSourceFallbackLike = {
+  schemaVersion?: number;
+  revision?: number;
+  rules?: Record<string, BootstrapPlaybackSourceFallbackRuleLike>;
+};
+
 export type BootstrapConfigLike = {
   playbackQuality?: {
     nonVipQualityCount?: number;
     lowestQualityRouteEnabled?: boolean;
     wyRealIp?: string;
   };
+  playbackSourceFallback?: BootstrapPlaybackSourceFallbackLike | null;
   endpoints?: Record<string, string>;
   musicService?: BootstrapMusicService;
   musicSources?: BootstrapMusicSources;

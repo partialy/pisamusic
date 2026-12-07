@@ -64,6 +64,23 @@ export type BootstrapPlaybackQuality = {
   wyRealIp?: string;
 };
 
+export type BootstrapPlaybackSourceFallbackRule = {
+  enabled: boolean;
+  mode: "prefer" | "failure";
+  sources: string[];
+  minMatchScore: number;
+  maxDurationDiffSec: number;
+  searchLimit: number;
+  matchCacheTtlSec: number;
+  negativeCacheTtlSec: number;
+};
+
+export type BootstrapPlaybackSourceFallback = {
+  schemaVersion: number;
+  revision: number;
+  rules?: Record<string, BootstrapPlaybackSourceFallbackRule>;
+};
+
 export type UserPermissionsRefreshData = {
   playbackQuality?: BootstrapPlaybackQuality;
   downloadEnabled: boolean;
@@ -72,6 +89,7 @@ export type UserPermissionsRefreshData = {
 
 export type BootstrapConfig = {
   playbackQuality?: BootstrapPlaybackQuality;
+  playbackSourceFallback?: BootstrapPlaybackSourceFallback;
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;
