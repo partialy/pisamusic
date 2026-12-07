@@ -148,6 +148,7 @@
 - 低能耗模式由 main 侧 `electron/power/lowPowerManager.ts` + `electron/ipc/lowPowerIpc.ts` 统一管理，“自动低能耗”设置（`autoLowPowerOnMinimize`）写入 SQLite settings 的 `power-setting`。开启自动低能耗后，主窗口最小化或关闭到托盘 10 分钟无恢复则自动进入；托盘支持手动切换进入（隐藏窗口到托盘）/ 退出。进入低能耗不主动开关桌面歌词，保持进入前状态并支持托盘随时控制；`App.vue` 卸载背景层、路由视图、`PlayerBar`、`MainPlayer` 与弹窗宿主，同时暂停播放/空窗时清理 `audio.ts` 定时器（低能耗降频为 2500ms）、按需跳过非均衡器音频分析接入，并挂起 `PlayerControlsActivityTracker` 的 100ms 光标轮询。验证命令：`pnpm --dir yixi test:desktop-lyric`、`pnpm --dir yixi test:player-controls`、`pnpm --dir yixi test:power`。
 - 桌面歌词样式和锁定状态持久化统一使用 SQLite settings 的 `desktop-lyric-setting`；设置页、托盘和歌词窗口必须通过同一份 main 快照同步，不要新增独立 localStorage 或 electron-store 设置来源。
 - renderer 捕获请求、收藏、播放、歌词等错误时，UI 只显示简洁提示，同时必须通过 `reportError()` / `electronAPI.reportError()` 写入 main 日志，便于查询堆栈和上下文。
+- `electron/music/sourceFallback/` 负责酷狗在线歌曲自动换源 V2（懒加载 KG `/krm/audio`、精确 hash 搜索与按需 `/artist/detail` 官方别名补充；独立轻量 SQLite 库 `playback_source_metadata.db` 缓存曲目/歌手 7 天 LRU、失败 60s 内存节流、异常降级内存；`MATCHER_VERSION = 2` 匈牙利最大权重一对一歌手匹配、版本/Part 序号硬冲突拒绝与最多 2 轮查询规划）；全屏主播放器 `MainPlayer.vue` 支持点击「换」标弹窗说明与 `forceOriginalSource` 一键回源重播（底栏 `PlayerBar` 不显示）。验证命令：`pnpm --dir yixi test:source-fallback`。
 
 ## 收藏与侧栏规则补充
 
