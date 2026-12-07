@@ -1,3 +1,4 @@
+import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { uploadStorageObject } from "./uploadStorageObject";
@@ -256,6 +257,7 @@ function readBootstrapCacheFromDb(): BootstrapConfig | null {
     const saved = getAppDatabase().getSetting<BootstrapConfig>(BOOTSTRAP_CACHE_KEY)?.value;
     if (saved && typeof saved === "object" && saved.endpoints) {
       cachedBootstrap = saved;
+      publicRequestCache.configure(saved.clientRequestCache);
       return cachedBootstrap;
     }
   } catch {
@@ -266,6 +268,7 @@ function readBootstrapCacheFromDb(): BootstrapConfig | null {
 
 function persistBootstrapCache(bootstrap: BootstrapConfig) {
   cachedBootstrap = bootstrap;
+  publicRequestCache.configure(bootstrap.clientRequestCache);
   try {
     getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, bootstrap, 1);
   } catch {

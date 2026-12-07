@@ -1,3 +1,6 @@
+import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
+import { publicRequestCache } from "../requestCache/cacheManager";
+import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
@@ -27,6 +30,7 @@ import {
 } from "../../src/musicQuality/musicSourceRuntime";
 import {
   getMusicServiceUrl,
+  resolveMusicServiceBaseUrl,
   getMusicServiceLyrics,
   getQQStructuredLyrics,
   searchMusicService,
@@ -117,9 +121,17 @@ export async function searchMusic(params: MusicSearchParams) {
         throw new Error("酷我旧接口搜索未启用");
       }
       const query = new URLSearchParams({ keywords: params.keywords, offset: String((page - 1) * pageSize), limit: String(pageSize) });
-      const response = await requestSystem<{ list: unknown[]; total: number; hasMore: boolean }>("/api/music/v2/kw/song/search?" + query.toString());
-      if (!response.success || !response.data || !Array.isArray(response.data.list)) throw new Error(response.msg || "酷我搜索失败");
-      return { data: response.data.list, total: response.data.total, hasMore: response.data.hasMore };
+      const namespace = (localMode ? "local" : "online") + "|kw|legacy|" + getServiceDiscoverySnapshot().apiBaseUrl;
+      return publicRequestCache.load("songSearch", namespace, [params.keywords, page, pageSize],
+        (value: { data: unknown[]; total: number; hasMore: boolean }) => value.data.length > 0,
+        async () => {
+          const response = await requestSystem<{ list: unknown[]; total: number; hasMore: boolean }>("/api/music/v2/kw/song/search?" + query.toString());
+          if (!response.success || !response.data || !Array.isArray(response.data.list)) throw new Error(response.msg || "酷我搜索失败");
+          return { data: response.data.list, total: response.data.total, hasMore: response.data.hasMore };
+        }, value => ({ ...value, data: value.data.map(item => {
+          const row = item as Record<string, unknown>;
+          return Object.fromEntries(["id","name","artist","album","album_id","duration","cover"].map(key => [key, row[key]]));
+        }) }), true, false, value => value.total === 0 && value.hasMore === false && value.data.length === 0);
     }
     case "cloud":
       throw new Error("云盘音乐不支持线上搜索");
@@ -180,17 +192,20 @@ export async function searchSuggest(params: MusicSuggestParams): Promise<string[
   if (!keywords || !canMusicSource("kg", "search", getCachedBootstrapSync(), localMode)) return [];
 
   const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGateway<KgSearchSuggestResponse>(
-    buildUrl(endpoints.kgServer, "/search/suggest", { keywords })
-  );
-  if (response?.status !== 1 || response.error_code !== 0) throw new Error("酷狗搜索联想请求失败");
+  return publicRequestCache.load("suggest", "kg|" + endpoints.kgServer, [keywords],
+    (labels: string[]) => labels.length > 0, async () => {
+    const response = await requestSignedGateway<KgSearchSuggestResponse>(
+      buildUrl(endpoints.kgServer, "/search/suggest", { keywords })
+    );
+    if (response?.status !== 1 || response.error_code !== 0) throw new Error("酷狗搜索联想请求失败");
 
-  const data = response.data;
-  const labels = Array.isArray(data)
-    ? data.filter(group => !group?.LableName?.trim())
-      .flatMap(group => (group?.RecordDatas ?? []).map(item => item?.HintInfo ?? ""))
-    : (data?.lists ?? []).map(song => song?.SongName ? song.SongName + (song.songname_suffix?.trim() ?? "") : "");
-  return [...new Set(labels.map(label => label.trim()).filter(Boolean))];
+    const data = response.data;
+    const labels = Array.isArray(data)
+      ? data.filter(group => !group?.LableName?.trim())
+        .flatMap(group => (group?.RecordDatas ?? []).map(item => item?.HintInfo ?? ""))
+      : (data?.lists ?? []).map(song => song?.SongName ? song.SongName + (song.songname_suffix?.trim() ?? "") : "");
+    return [...new Set(labels.map(label => label.trim()).filter(Boolean))];
+  });
 }
 
 export async function resolveMusicUrl(params: MusicUrlParams) {
@@ -330,7 +345,7 @@ export async function getTopPlaylists(params: TopPlaylistParams) {
           withtag: 1,
           page: params.page ?? 1,
           pagesize: params.pageSize,
-        })
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
     case "wy":
       return requestMusicGateway(
@@ -340,7 +355,7 @@ export async function getTopPlaylists(params: TopPlaylistParams) {
           order: params.order ?? "hot",
           limit: params.pageSize ?? 24,
           offset: ((params.page ?? 1) - 1) * (params.pageSize ?? 24),
-        })
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
   }
 }
@@ -377,20 +392,23 @@ export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongPar
 
 export async function getKgDailyRecommend(platform?: string) {
   const endpoints = await getRuntimeEndpointsCached();
-  const hasCookie = Boolean(getUserCookie("kg"));
-  return requestMusicGateway(
-    "kg",
-    buildUrl(endpoints.kgServer, "/everyday/recommend", {
-      platform,
-      ...(hasCookie ? { timestamp: Date.now() } : {}),
-    }),
-    hasCookie ? { bypassCache: true } : {}
-  );
+  const url = buildUrl(endpoints.kgServer, "/everyday/recommend", { platform });
+  try {
+    const publicData = await requestMusicGateway<any>("kg", url, { anonymous: true });
+    if (publicData?.status === 1 && publicData?.error_code === 0 && publicData?.data?.song_list?.length) return publicData;
+    if (!getUserCookie("kg")) return publicData;
+  } catch (error) {
+    if (!getUserCookie("kg")) throw error;
+  }
+  // User-specific fallback remains live and never populates the public daily cache.
+  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/everyday/recommend", {
+    platform, timestamp: Date.now(),
+  }), { bypassCache: true, skipLocalCache: true });
 }
 
-export async function getHomeRecommendations() {
+export async function getHomeRecommendations(forceRefresh = false) {
   const [playlists, songs] = await Promise.all([
-    getTopPlaylists({ source: "kg", categoryId: 0 }),
+    getTopPlaylists({ source: "kg", categoryId: 0, forceRefresh }),
     getKgDailyRecommend(),
   ]);
   return { playlists, songs };
@@ -404,7 +422,7 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
         "kg",
         buildUrl(endpoints.kgServer, "/playlist/detail", {
           ids: params.id,
-        })
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
     case "wy":
       return requestMusicGateway(
@@ -412,7 +430,7 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
         buildUrl(endpoints.wyServer, "/playlist/detail", {
           id: params.id,
           s: 3,
-        })
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
   }
 }
@@ -435,17 +453,32 @@ export async function getPlaylistTracks(params: PlaylistTracksParams) {
           id: params.id,
           page: params.page ?? (Math.floor(offset / pageSize) + 1),
           pagesize: pageSize,
-        })
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
       );
-    case "wy":
-      return requestMusicGateway(
-        "wy",
-        buildUrl(endpoints.wyServer, "/playlist/track/all", {
-          id: params.id,
-          limit: pageSize,
-          offset,
-        })
-      );
+    case "wy": {
+      const namespace = (getStartupServiceState().localMode ? "local" : "online") + "|wy|" + endpoints.wyServer;
+      const request = () => requestMusicGateway<any>("wy", buildUrl(endpoints.wyServer, "/playlist/track/all", {
+        id: params.id, limit: pageSize, offset,
+      }), { bypassCache: params.forceRefresh });
+      if (!canMusicSource("wy", "playlist", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) return request();
+      const cached = await publicRequestCache.load("playlistTracks", namespace, [params.id, pageSize, offset],
+        (page: { response: any; verified: boolean }) => page.verified === true && page.response?.code === 200 &&
+          Array.isArray(page.response.songs) && page.response.songs.length > 0,
+        async () => {
+          const response = await request();
+          let verified = false;
+          if (publicRequestCache.canCache("playlistTracks", namespace) && response?.code === 200 && response.songs?.length) {
+            try {
+              const detail = await requestMusicGateway<unknown>("wy", buildUrl(endpoints.wyServer, "/playlist/detail", {
+                id: params.id, s: 0, timestamp: Date.now(),
+              }), { bypassCache: true, skipLocalCache: true });
+              verified = verifiesWyPublicPage(detail, response, params.id, offset, pageSize);
+            } catch { /* The live response remains usable when public proof is unavailable. */ }
+          }
+          return { response, verified };
+        }, page => ({ response: projectWyTrackPage(page.response), verified: page.verified }), false, params.forceRefresh === true);
+      return cached.response;
+    }
   }
 }
 
@@ -566,23 +599,35 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (!canMusicSource(params.source, "lyrics", bootstrap, localMode)) {
     return emptyLyrics();
   }
-  switch (params.source) {
-    case "kg":
-      return fetchKgLyrics(params.hash || params.id || "");
-    case "wy":
-      return fetchWyLyrics(params.id || params.hash || "");
-    case "qq": {
-      const id=params.hash || params.id || "";
-      const tracks=await getQQStructuredLyrics(id,params.musicServiceExtra);
-      return tracks?parseQQStructured(tracks):parseQQLegacy(await getMusicServiceLyrics("qq",id,params.musicServiceExtra));
+  const endpoints = await getRuntimeEndpointsCached();
+  const source = params.source;
+  const id = params.hash || params.id || "";
+  if (!id) return emptyLyrics();
+  const namespace = source === "kg" ? endpoints.kgServer : source === "wy" ? endpoints.wyServer :
+    isMusicServiceSource(source) ? resolveMusicServiceBaseUrl(source, "lyrics") : null;
+  if (!namespace) return emptyLyrics();
+  const extra = isMusicServiceSource(source) ? sanitizeMusicServiceExtra(source, params.musicServiceExtra) : undefined;
+  return publicRequestCache.load<MusicLyricResult>("lyrics", source + "|" + namespace,
+    [id, extra ? Object.entries(extra).sort(([a], [b]) => a.localeCompare(b)) : null],
+    result => Boolean(result.krc?.trim() || result.lrc?.trim()), async () => {
+    switch (params.source) {
+      case "kg":
+        return fetchKgLyrics(params.hash || params.id || "");
+      case "wy":
+        return fetchWyLyrics(params.id || params.hash || "");
+      case "qq": {
+        const id=params.hash || params.id || "";
+        const tracks=await getQQStructuredLyrics(id,params.musicServiceExtra);
+        return tracks?parseQQStructured(tracks):parseQQLegacy(await getMusicServiceLyrics("qq",id,params.musicServiceExtra));
+      }
+      default: {
+        if (!isMusicServiceSource(params.source)) return emptyLyrics();
+        const text = await getMusicServiceLyrics(params.source, params.hash || params.id || "", params.musicServiceExtra);
+        if (/^\s*\[\d+,\d+\](?:<\d+,\d+,\d+>|\(\d+,\d+,\d+\))/m.test(text)) return { krc: text, lrc: "" };
+        return { krc: "", lrc: text };
+      }
     }
-    default: {
-      if (!isMusicServiceSource(params.source)) return emptyLyrics();
-      const text = await getMusicServiceLyrics(params.source, params.hash || params.id || "", params.musicServiceExtra);
-      if (/^\s*\[\d+,\d+\](?:<\d+,\d+,\d+>|\(\d+,\d+,\d+\))/m.test(text)) return { krc: text, lrc: "" };
-      return { krc: "", lrc: text };
-    }
-  }
+  });
 }
 
 const MAX_LOCAL_SIDE_LYRIC_BYTES = 2 * 1024 * 1024;
@@ -699,6 +744,9 @@ type MusicGatewayOptions = {
   method?: "GET" | "POST";
   body?: unknown;
   bypassCache?: boolean;
+  skipLocalCache?: boolean;
+  anonymous?: boolean;
+  forceRefresh?: boolean;
 };
 
 async function requestMusicGateway<T>(
@@ -706,11 +754,62 @@ async function requestMusicGateway<T>(
   url: string,
   options: MusicGatewayOptions = {}
 ) {
-  const cookie = getUserCookie(source);
-  if (cookie) {
-    return (await requestSignedGatewayWithCookie<T>(url, { ...options, cookie })).data;
-  }
-  return requestSignedGateway<T>(url, options);
+  const request = async () => {
+    const cookie = options.anonymous ? undefined : getUserCookie(source);
+    if (cookie) return (await requestSignedGatewayWithCookie<T>(url, { ...options, cookie })).data;
+    return requestSignedGateway<T>(url, options);
+  };
+  if (options.skipLocalCache) return request();
+  const parsed = new URL(url);
+  const pathname = parsed.pathname;
+  const isDaily = source === "kg" && pathname.endsWith("/everyday/recommend");
+  const isSearch = source === "kg" && pathname.endsWith("/search") || source === "wy" && pathname.toLowerCase().endsWith("/cloudsearch");
+  const isCategory = pathname.endsWith(source === "kg" ? "/playlist/tags" : "/playlist/catlist");
+  const isList = pathname.endsWith("/top/playlist");
+  const isDetail = pathname.endsWith("/playlist/detail");
+  const isTracks = source === "kg" && pathname.endsWith("/playlist/track/all");
+  const isHot = source === "kg" && pathname.endsWith("/search/hot");
+  const isNewSongs = source === "kg" && pathname.endsWith("/top/song");
+  if ((!isDaily && !isSearch && !isCategory && !isList && !isDetail && !isTracks && !isHot && !isNewSongs) || options.method && options.method !== "GET") return request();
+  const capability = isCategory ? "playlistCategories" : isList || isDetail || isTracks ? "playlist" : isSearch && (parsed.searchParams.get("type") === "special" || parsed.searchParams.get("type") === "1000") ? "playlist" : isDaily || isNewSongs ? "play" : "search";
+  if (!canMusicSource(source, capability, getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) return request();
+  const isRecommended = isList && (source === "kg" ? parsed.searchParams.get("category_id") === "0" : false);
+  const operation = isDaily ? "daily" : isCategory ? "categories" : isList ? (isRecommended ? "recommended" : "categoryList") :
+    isDetail ? "playlistDetail" : isTracks ? "playlistTracks" : isHot ? "hotSearch" : isNewSongs ? "newSongs" : capability === "playlist" ? "playlistSearch" : "songSearch";
+  const project = (value: T): T => projectPublicGatewayPayload(value, source, operation) as T;
+  const valid = (value: T): boolean => {
+    if (!value || typeof value !== "object") return false;
+    const v = value as Record<string, any>;
+    if (source === "kg" && (v.status !== 1 || (isHot ? (v.errcode ?? v.error_code) !== 0 : v.error_code !== 0))) return false;
+    if (source === "wy" && v.code !== 200) return false;
+    if (isDetail) return source === "kg" ? Array.isArray(v.data) && v.data.length === 1 && isPublicKgPlaylist(v.data[0], parsed.searchParams.get("ids") ?? "")
+      : isPublicWyPlaylist(v.playlist, parsed.searchParams.get("id") ?? "");
+    if (isTracks) {
+      const data = v.data;
+      if (!isPublicKgPlaylist(data?.list_info, parsed.searchParams.get("id") ?? "")) return false;
+      const page = Number(parsed.searchParams.get("page") ?? 1), size = Number(parsed.searchParams.get("pagesize") ?? 30);
+      const tracks = data?.songs ?? data?.info;
+      return Array.isArray(tracks) && tracks.length > 0 && tracks.length <= size &&
+        (data.begin_idx ?? (data.page == null ? (page - 1) * size : (data.page - 1) * size)) === (page - 1) * size;
+    }
+    const rows = isDaily ? v.data?.song_list : isNewSongs ? v.data : isCategory ? (source === "kg" ? v.data : v.sub)
+      : isList ? (source === "kg" ? v.data?.special_list : v.playlists) : isHot ? (v.data?.info ?? v.data?.list ?? v.info)
+      : source === "kg" ? (v.data?.lists ?? v.data?.songs) : capability === "playlist" ? v.result?.playlists : v.result?.songs;
+    return Array.isArray(rows) && rows.length > 0;
+  };
+  const negative = (value: T): boolean => {
+    if (!isSearch || !value || typeof value !== "object") return false;
+    const v = value as Record<string, any>;
+    if (source === "kg") return v.status === 1 && v.error_code === 0 &&
+      v.data?.total === 0 && Array.isArray(v.data?.lists) && v.data.lists.length === 0;
+    const count = capability === "playlist" ? v.result?.playlistCount : v.result?.songCount;
+    const rows = capability === "playlist" ? v.result?.playlists : v.result?.songs;
+    return v.code === 200 && count === 0 && Array.isArray(rows) && rows.length === 0;
+  };
+  if (isDaily) parsed.searchParams.delete("timestamp");
+  const query = Array.from(parsed.searchParams.entries()).sort(([a], [b]) => a.localeCompare(b));
+  return publicRequestCache.load(operation, [getStartupServiceState().localMode ? "local" : "online", source, parsed.origin, pathname, isDaily ? "public-daily" : ""].join("|"),
+    query, valid, request, project, !isDetail && !isTracks, options.forceRefresh === true, negative);
 }
 
 function buildUrl(baseUrl: string, path: string, params: Record<string, string | number | undefined>) {

@@ -27,6 +27,7 @@ export type PlaylistTagsParams = {
 };
 
 export type TopPlaylistParams = {
+  forceRefresh?: boolean;
   source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   categoryId?: string | number;
   cat?: string;
@@ -50,11 +51,13 @@ export type WyPersonalizedNewSongParams = {
 export type PlaylistDetailParams = {
   source: "kg" | "wy";
   id: string;
+  forceRefresh?: boolean;
 };
 
 export type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../../src/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  forceRefresh?: boolean;
   offset?: number;
   page?: number;
   pageSize?: number;

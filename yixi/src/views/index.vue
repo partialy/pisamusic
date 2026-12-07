@@ -8,14 +8,14 @@
         @play="handlePlay" />
     </div>
 
-    <HomeSectionTitle title="推荐歌单" show-more @more="goRecommendPlaylists('kg-top', '推荐歌单')" />
-    <PlaylistCollect :playlist="recPlaylist" :loading="homeLoading" :skeleton-count="24" :max-rows="4" />
+    <HomeSectionTitle title="推荐歌单" show-more show-refresh :refreshing="homeLoading" @refresh="refreshHomePlaylists" @more="goRecommendPlaylists('kg-top', '推荐歌单')" />
+    <PlaylistCollect :playlist="recPlaylist" :loading="homeLoading && !recPlaylist.length" :skeleton-count="24" :max-rows="4" />
     
     <HomeReveal>
       <HomeSectionTitle title="推荐音乐" show-more @more="goRecommendSongs('kg-daily', '推荐音乐')" />
       <HomeSongGrid
         :songs="recSong"
-        :loading="homeLoading"
+        :loading="homeLoading && !recSong.length"
         :skeleton-count="9"
         :is-collected="isSongCollected"
         @play="handlePlay"
@@ -63,7 +63,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, onActivated, onDeactivated, ref } from "vue";
 
 defineOptions({ name: "HomeIndex" });
 import { useRouter } from "vue-router";
@@ -106,14 +106,41 @@ const wyTopPlaylistLoading = ref(false);
 const wyNewSongsLoading = ref(false);
 const wyPersonalizedPlaylistLoading = ref(false);
 const homeDataLoaded = ref(false);
+const shanghaiDay = () => Math.floor((Date.now() + 28800000) / 86400000);
+let homeDay = shanghaiDay();
+let dayTimer: ReturnType<typeof setTimeout> | undefined;
+let homeRequest = 0;
+function checkDay() {
+  const day = shanghaiDay();
+  if (day !== homeDay) {
+    homeDay = day;
+    recSong.value = [];
+    if (homeDataLoaded.value) void getHomeRecommend().catch(() => showLimitedWarning("每日推荐加载失败"));
+  }
+  if (dayTimer) clearTimeout(dayTimer);
+  dayTimer = setTimeout(checkDay, Math.min(60000, Math.max(100, (day + 1) * 86400000 - 28800000 - Date.now())));
+}
+function stopDayWatcher() {
+  if (dayTimer) clearTimeout(dayTimer);
+  dayTimer = undefined;
+  window.removeEventListener("focus", checkDay);
+}
+function startDayWatcher() {
+  stopDayWatcher();
+  window.addEventListener("focus", checkDay);
+  checkDay();
+}
 
 const topPreviewSongs = computed(() => topSongs.value.slice(0, 4));
 const topSectionSongs = computed(() => topSongs.value.slice(0, 12));
 
-const getHomeRecommend = async () => {
+const getHomeRecommend = async (forceRefresh = false) => {
+  const request = ++homeRequest;
+  const day = shanghaiDay();
   try {
     homeLoading.value = true;
-    const res: any = await getHomeRecommendations();
+    const res: any = await getHomeRecommendations(forceRefresh);
+    if (request !== homeRequest || day !== shanghaiDay()) return;
     recPlaylist.value = (res?.playlists?.data?.special_list || []).map((i: any) =>
       convertor.KG.convertKGPlaylist(i, "item")
     );
@@ -121,9 +148,11 @@ const getHomeRecommend = async () => {
       convertor.KG.convertKGRecommendSong(i)
     );
   } finally {
-    homeLoading.value = false;
+    if (request === homeRequest) homeLoading.value = false;
   }
 };
+
+const refreshHomePlaylists = () => { void getHomeRecommend(true).catch(() => showLimitedWarning('刷新失败')); };
 
 const getHotSongs = async () => {
   try {
@@ -254,8 +283,12 @@ function getBackTopTarget() {
 }
 
 onMounted(() => {
+  startDayWatcher();
   void loadHomeData();
 });
+onActivated(startDayWatcher);
+onDeactivated(stopDayWatcher);
+onUnmounted(stopDayWatcher);
 </script>
 
 <style lang="scss" scoped>

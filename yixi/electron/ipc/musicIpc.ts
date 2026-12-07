@@ -75,7 +75,7 @@ export function setupMusicApiIpc() {
   ipcMain.handle("music:kg-daily-recommend", (_event, platform?: string) =>
     getKgDailyRecommend(platform)
   );
-  ipcMain.handle("music:home-recommendations", () => getHomeRecommendations());
+  ipcMain.handle("music:home-recommendations", (_event, forceRefresh?: unknown) => getHomeRecommendations(forceRefresh === true));
   ipcMain.handle("music:playlist-detail", (_event, params: PlaylistDetailParams) =>
     getPlaylistDetail(params)
   );

@@ -602,11 +602,13 @@ type OpenUrlParams = {
 type PlaylistDetailParams = {
   source: "kg" | "wy";
   id: string;
+  forceRefresh?: boolean;
 };
 
 type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  forceRefresh?: boolean;
   offset?: number;
   page?: number;
   pageSize?: number;
@@ -941,7 +943,7 @@ type ElectronIpcApi = {
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
   getWyPersonalizedNewSongs: <T = any>(payload?: WyPersonalizedNewSongParams) => Promise<T>;
   getKgDailyRecommend: <T = any>(platform?: string) => Promise<T>;
-  getHomeRecommendations: <T = any>() => Promise<T>;
+  getHomeRecommendations: <T = any>(forceRefresh?: boolean) => Promise<T>;
   getPlaylistDetail: <T = any>(payload: PlaylistDetailParams) => Promise<T>;
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
@@ -1038,6 +1040,10 @@ type ElectronIpcApi = {
   listDownloadRecords: () => Promise<DownloadRecordItem[]>;
   listDownloadedSongs: () => Promise<TrackSnapshot[]>;
 
+  onRequestCacheStale: (callback: () => void) => () => void;
+  getRequestCacheStatus: () => Promise<{ localEnabled: boolean; enabled: boolean; bytes: number; entries: number; hits: number; misses: number; coalesced: number; staleHits: number }>;
+  clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
+  setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   getMediaCacheStatus: () => Promise<MediaCacheStatusValue>;
   refreshMediaCachePolicy: () => Promise<MediaCacheStatusValue>;
   clearMediaCache: () => Promise<MediaCacheStatusValue>;

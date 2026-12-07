@@ -71,12 +71,13 @@ export async function fetchPlaylistTrackPage(
   return (await fetchPlaylistTrackPageResult(id, source, offset, pageSize)).items;
 }
 
-export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPlaylistSource, offset: number, pageSize: number): Promise<PageResult<Song>> {
+export async function fetchPlaylistTrackPageResult(id: string, source: NetworkPlaylistSource, offset: number, pageSize: number, forceRefresh = false): Promise<PageResult<Song>> {
   const res: any = await getPlaylistTracks({
     source,
     id,
     offset,
     pageSize,
+    forceRefresh,
   });
 
   const kgData = source === "kg" ? res?.data : undefined;

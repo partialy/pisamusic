@@ -98,7 +98,7 @@
 
 <script setup lang="ts">
 import SongTitle from "@/components/common/SongTitle.vue";
-import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, onMounted, onUnmounted, onActivated, onDeactivated, ref, useTemplateRef, watch } from "vue";
 
 defineOptions({ name: "RecommendSongPage" });
 import { useRoute } from "vue-router";
@@ -130,6 +130,32 @@ const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
 const songs = ref<Song[]>([]);
 const loading = ref(false);
+const shanghaiDay = () => Math.floor((Date.now() + 28800000) / 86400000);
+let day = shanghaiDay();
+let dayTimer: ReturnType<typeof setTimeout> | undefined;
+let revision = 0;
+function checkDay() {
+  const current = shanghaiDay();
+  if (current !== day) {
+    day = current;
+    if (sourceType.value === "kg-daily") {
+      songs.value = [];
+      void loadSongs();
+    }
+  }
+  if (dayTimer) clearTimeout(dayTimer);
+  dayTimer = setTimeout(checkDay, Math.min(60000, Math.max(100, (current + 1) * 86400000 - 28800000 - Date.now())));
+}
+function stopDayWatcher() {
+  if (dayTimer) clearTimeout(dayTimer);
+  dayTimer = undefined;
+  window.removeEventListener("focus", checkDay);
+}
+function startDayWatcher() {
+  stopDayWatcher();
+  window.addEventListener("focus", checkDay);
+  checkDay();
+}
 const addToPlaylistDialogRef = useTemplateRef("addToPlaylistDialogRef");
 const contextMenuRef = useTemplateRef("contextMenuRef");
 
@@ -138,10 +164,15 @@ const sourceMeta = computed(() => SONG_SOURCE_META[sourceType.value]);
 const pageTitle = computed(() => queryString(route.query.title) || sourceMeta.value.title);
 
 async function loadSongs() {
+  const request = ++revision;
+  const requestedDay = shanghaiDay();
+  const type = sourceType.value;
   loading.value = true;
   try {
-    songs.value = await fetchSongSource(sourceType.value);
+    const result = await fetchSongSource(type);
+    if (request === revision && (type !== "kg-daily" || requestedDay === shanghaiDay())) songs.value = result;
   } catch (error) {
+    if (request !== revision) return;
     songs.value = [];
     window.$message?.warning(`${pageTitle.value}加载失败`);
     void window.electronAPI.reportError(error, {
@@ -150,7 +181,7 @@ async function loadSongs() {
       type: sourceType.value,
     });
   } finally {
-    loading.value = false;
+    if (request === revision) loading.value = false;
   }
 }
 
@@ -203,8 +234,12 @@ watch(
 );
 
 onMounted(() => {
+  startDayWatcher();
   void loadSongs();
 });
+onActivated(startDayWatcher);
+onDeactivated(stopDayWatcher);
+onUnmounted(stopDayWatcher);
 </script>
 
 <style lang="scss" scoped>

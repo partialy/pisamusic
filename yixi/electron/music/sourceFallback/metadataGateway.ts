@@ -1,3 +1,4 @@
+import { publicRequestCache } from "../../requestCache/cacheManager";
 import {
   getRuntimeEndpointsCached,
   getStartupServiceState,
@@ -38,7 +39,12 @@ export class DefaultPlaybackSourceMetadataGateway implements PlaybackSourceMetad
       album_audio_id: mixSongId,
       fields: "album_info,base,authors.base,audio_info,extra",
     });
-    return requestSignedGateway<any>(url);
+    const loader = () => requestSignedGateway<any>(url);
+    if (!this.canFetchMetadata("kg")) return loader();
+    return publicRequestCache.load("metadata", "kg|krm|" + kgServer, [mixSongId],
+      value => value?.status === 1 && value?.error_code === 0 && Array.isArray(value?.data) &&
+        value.data.some((item: any) => item?.__status === 1 && String(item?.base?.album_audio_id ?? "") === mixSongId), loader,
+      value => ({ status: value.status, error_code: value.error_code, data: value.data.map(projectKrm) }));
   }
 
   async searchKgForHash(keyword: string, limit: number): Promise<any[]> {
@@ -56,6 +62,28 @@ export class DefaultPlaybackSourceMetadataGateway implements PlaybackSourceMetad
   async fetchArtistDetail(authorId: string): Promise<any> {
     const { kgServer } = await getRuntimeEndpointsCached();
     const url = buildGatewayUrl(kgServer, "/artist/detail", { id: authorId });
-    return requestSignedGateway<any>(url);
+    const loader = () => requestSignedGateway<any>(url);
+    if (!this.canFetchMetadata("kg")) return loader();
+    return publicRequestCache.load("metadata", "kg|artist|" + kgServer, [authorId],
+      value => value?.status === 1 && value?.error_code === 0 && String(value?.data?.author_id ?? "") === authorId, loader,
+      value => ({ status: value.status, error_code: value.error_code, data: {
+        ...pick(value.data, ["author_id","author_name"]),
+        long_intro: Array.isArray(value.data.long_intro) ? value.data.long_intro.map((row: unknown) => pick(row, ["title","content"])) : [],
+      } }));
+
   }
+}
+
+function pick(value: unknown, keys: string[]) {
+  const row = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return Object.fromEntries(keys.filter(key => ["string", "number", "boolean"].includes(typeof row[key])).map(key => [key, row[key]]));
+}
+function projectKrm(row: any) {
+  return { ...pick(row, ["__status"]),
+    base: pick(row?.base, ["album_audio_id","audio_id","audio_group_id","album_id","songname","author_name","album_name","language","publish_date"]),
+    extra: pick(row?.extra, ["ori_audio_name","translated_name","suffix_audio_name","remark"]),
+    audio_info: pick(row?.audio_info, ["timelength","hash","hash_320","hash_flac","hash_high","hash_super"]),
+    album_info: pick(row?.album_info, ["album_id","album_name"]),
+    authors: Array.isArray(row?.authors) ? row.authors.map((author: any) => ({base: pick(author?.base, ["author_id","author_name"])})) : [],
+  };
 }
