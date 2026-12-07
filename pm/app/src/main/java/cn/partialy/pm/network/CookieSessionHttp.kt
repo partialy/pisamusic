@@ -4,6 +4,7 @@ import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.MusicSessionSnapshot
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.kg.DfidHolder
 import okhttp3.Call
 import okhttp3.RequestBody
 
@@ -16,6 +17,7 @@ import okhttp3.RequestBody
 class CookieSessionHttp(
     private val source: String,
     private val cookieManager: MusicCookieManager,
+    private val dfidHolder: DfidHolder? = null,
 ) {
 
     internal fun getBlocking(
@@ -28,7 +30,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.getBlocking(
             url = target.url,
-            params = params,
+            params = attachDefaultParams(params),
             cookie = current,
             extraHeaders = extraHeaders,
             mergeResponseSetCookie = false,
@@ -50,7 +52,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.postBlocking(
             url = target.url,
-            params = params,
+            params = attachDefaultParams(params),
             bodyBytes = bodyBytes,
             contentType = contentType,
             cookie = current,
@@ -74,7 +76,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.postBodyBlocking(
             url = target.url,
-            params = params,
+            params = attachDefaultParams(params),
             bodyFactory = bodyFactory,
             cookie = current,
             extraHeaders = extraHeaders,
@@ -84,6 +86,13 @@ class CookieSessionHttp(
         )
         verifySession(session)
         return response
+    }
+
+    private fun attachDefaultParams(params: Map<String, String?>): Map<String, String?> {
+        if (source != MusicCookieManager.SOURCE_KG) return params
+        val dfid = dfidHolder?.dfid?.trim()
+        if (dfid.isNullOrEmpty() || params.containsKey("dfid")) return params
+        return LinkedHashMap(params).apply { put("dfid", dfid) }
     }
 
     private fun prepareCookieHeader(

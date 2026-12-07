@@ -17,6 +17,7 @@ import cn.partialy.pm.network.gateway.GatewaySignInterceptor
 import cn.partialy.pm.network.interceptor.AuthInterceptor
 import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.kg.DfidInterceptor
+import cn.partialy.pm.network.kg.SharedPrefsDfidStore
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.qq.QqApiService
 import cn.partialy.pm.network.wy.WyApiService
@@ -66,7 +67,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideDfidHolder(): DfidHolder = DfidHolder()
+    fun provideDfidHolder(
+        @ApplicationContext context: Context,
+    ): DfidHolder = DfidHolder(SharedPrefsDfidStore(context))
 
     @Provides
     @Singleton
@@ -208,10 +211,19 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideKgApiService(okHttpClient: OkHttpClient): KgApiService {
+    fun provideKgApiService(
+        okHttpClient: OkHttpClient,
+        dfidHolder: DfidHolder,
+    ): KgApiService {
+        val kgClient = okHttpClient.newBuilder().apply {
+            val list = interceptors()
+            val signIndex = list.indexOfFirst { it is GatewaySignInterceptor }
+            val dfidInterceptor = DfidInterceptor(dfidHolder)
+            if (signIndex >= 0) list.add(signIndex, dfidInterceptor) else list.add(0, dfidInterceptor)
+        }.build()
         return Retrofit.Builder()
             .baseUrl(RuntimeEndpointKind.KG.placeholderBaseUrl)
-            .client(okHttpClient)
+            .client(kgClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(KgApiService::class.java)

@@ -41,7 +41,7 @@ interface KgApiService {
     suspend fun registerDev(
         @Header("X-PM-Playback-Trace-Id") playbackTraceId: String? = null,
         @Header("X-PM-Playback-Method") playbackMethodName: String? = null,
-    ): KgRegisterDevResponse
+    ): com.google.gson.JsonObject
 
     @GET("everyday/recommend")
     suspend fun getRecommendSongs(): BaseResponse<RecommendSongResponse>
