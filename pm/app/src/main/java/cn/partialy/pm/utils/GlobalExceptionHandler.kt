@@ -19,6 +19,11 @@ import cn.partialy.pm.fault.PlaybackFaultSanitizer
 import cn.partialy.pm.fault.PlaybackFaultStore
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import org.json.JSONObject
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLoggerRuntime
+import cn.partialy.pm.logging.crash.CrashSpool
+import cn.partialy.pm.logging.crash.CrashSpoolRecord
+import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.lang.ref.WeakReference
@@ -117,6 +122,22 @@ object GlobalExceptionHandler : Thread.UncaughtExceptionHandler {
         val currentThread = Thread.currentThread()
         val isMainThread = currentThread == Looper.getMainLooper().thread
         Log.e(TAG, "Handled exception in $methodName", throwable)
+        val logger = PmLoggerRuntime.getOrNull()
+        if (logger != null && ::appContext.isInitialized) {
+            logger.error(
+                category = LogCategory.CRASH,
+                eventName = "handled_exception",
+                message = PlaybackFaultSanitizer.errorMessage(throwable.message ?: throwable.javaClass.simpleName),
+                fields = mapOf(
+                    "method_name" to PlaybackFaultSanitizer.limit(methodName, 128),
+                    "thread" to currentThread.name,
+                    "is_main_thread" to isMainThread,
+                ),
+                errorCode = PlaybackFaultSanitizer.limit(throwable.javaClass.simpleName, 128),
+                accountScope = PmLoggerRuntime.currentAccountScope(appContext),
+                throwable = throwable,
+            )
+        }
         persistCrashLog(
             failureType = "handled_exception",
             methodName = PlaybackFaultSanitizer.limit(methodName, 128),
@@ -135,34 +156,22 @@ object GlobalExceptionHandler : Thread.UncaughtExceptionHandler {
     ) {
         if (!::appContext.isInitialized) return
         runCatching {
-            val contextJson = JSONObject()
-                .put("thread", threadName)
-                .put("isMainThread", isMainThread)
-                .toString()
             val message = throwable.localizedMessage?.takeIf { it.isNotBlank() }
                 ?: throwable.message?.takeIf { it.isNotBlank() }
                 ?: throwable.javaClass.simpleName
-            PlaybackFaultStore.insertSync(
-                appContext,
-                PlaybackFaultLog(
-                    id = UUID.randomUUID().toString(),
-                    scene = PlaybackFaultRecorder.SCENE_APP_CRASH,
-                    failureType = failureType,
+            val spool = CrashSpool(File(appContext.filesDir, CrashSpool.SPOOL_DIR_NAME))
+            spool.writeCrashSync(
+                CrashSpoolRecord(
+                    eventId = UUID.randomUUID().toString(),
                     occurredAt = System.currentTimeMillis(),
-                    methodName = methodName,
-                    requestMethod = "",
-                    requestUrl = "",
-                    requestParamsJson = PlaybackFaultSanitizer.limit(contextJson, PlaybackFaultSanitizer.MAX_PARAMS_LENGTH),
-                    nonceId = "",
-                    responseCode = null,
-                    responseBody = "",
-                    resolvedUrl = "",
+                    elapsedMs = android.os.SystemClock.elapsedRealtime(),
+                    scene = PlaybackFaultRecorder.SCENE_APP_CRASH,
                     errorType = PlaybackFaultSanitizer.limit(throwable.javaClass.name, 256),
-                    errorMessage = PlaybackFaultSanitizer.errorMessage(message),
+                    errorMessage = PlaybackFaultSanitizer.errorMessage(
+                        "[$failureType][$methodName][main=$isMainThread][thread=$threadName] $message",
+                    ),
                     stackTrace = PlaybackFaultSanitizer.stackTrace(throwable),
-                    songSource = "",
-                    songId = "",
-                    quality = "",
+                    accountScope = PmLoggerRuntime.currentAccountScope(appContext),
                 ),
             )
         }.onFailure { error ->

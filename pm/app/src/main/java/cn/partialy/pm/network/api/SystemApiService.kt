@@ -248,6 +248,13 @@ interface SystemApiService {
         @Body body: cn.partialy.pm.player.source.PlaybackSourceTraceUploadRequest,
     ): cn.partialy.pm.player.source.PlaybackSourceTraceUploadResponse
 
+    @POST("api/client-logs/batches")
+    suspend fun submitClientLogBatch(
+        @Header("Authorization") authorization: String,
+        @Header("x-pm-device-id") deviceId: String?,
+        @Body body: cn.partialy.pm.logging.upload.ClientLogBatchUploadRequest,
+    ): cn.partialy.pm.logging.upload.ClientLogBatchUploadResponse
+
     @GET("api/feedback")
     suspend fun getMyFeedbackHistory(
         @Header("Authorization") authorization: String,

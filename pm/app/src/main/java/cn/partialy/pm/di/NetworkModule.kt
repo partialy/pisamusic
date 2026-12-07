@@ -21,6 +21,8 @@ import cn.partialy.pm.network.musicservice.MusicServiceApi
 import cn.partialy.pm.network.qq.QqApiService
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
+import cn.partialy.pm.logging.network.NetworkLogEventListenerFactory
+import cn.partialy.pm.logging.network.NetworkLogInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -39,8 +41,13 @@ object NetworkModule {
     private fun createHttpLogger() = HttpLoggingInterceptor().apply {
         listOf("Authorization", "x-pm-device-token", "x-pm-random", "Cookie", "Set-Cookie")
             .forEach { redactHeader(it) }
-        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
     }
+
+    @Provides
+    @Singleton
+    fun provideNetworkLogEventListenerFactory(): NetworkLogEventListenerFactory =
+        NetworkLogEventListenerFactory()
 
     @Provides
     @Singleton
@@ -64,14 +71,18 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        @ApplicationContext context: Context,
         runtimeEndpointInterceptor: RuntimeEndpointInterceptor,
         gatewaySignInterceptor: GatewaySignInterceptor,
         playbackTraceInterceptor: PlaybackTraceInterceptor,
+        timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .eventListenerFactory(timingFactory)
             .addInterceptor(runtimeEndpointInterceptor)
             .addInterceptor(AuthInterceptor(attachAccountToken = false))
             .addInterceptor(gatewaySignInterceptor)
+            .addInterceptor(NetworkLogInterceptor(context = context, clientName = "music_gateway", timingFactory = timingFactory))
             .addInterceptor(playbackTraceInterceptor)
             .addInterceptor(createHttpLogger())
             .build()
@@ -88,11 +99,15 @@ object NetworkModule {
     @Singleton
     @Named("system_okhttp")
     fun provideSystemOkHttpClient(
+        @ApplicationContext context: Context,
         systemServiceEndpointInterceptor: SystemServiceEndpointInterceptor,
         encryptionInterceptor: SystemEncryptionInterceptor,
+        timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .eventListenerFactory(timingFactory)
             .addInterceptor(systemServiceEndpointInterceptor)
+            .addInterceptor(NetworkLogInterceptor(context = context, clientName = "system", timingFactory = timingFactory))
             .addInterceptor { chain ->
                 val request = chain.request()
                 val proxyDownload = request.url.encodedPath.startsWith("/api/music/v2/") &&
@@ -111,10 +126,14 @@ object NetworkModule {
     @Singleton
     @Named("h5_system_okhttp")
     fun provideH5SystemOkHttpClient(
+        @ApplicationContext context: Context,
         systemServiceEndpointInterceptor: SystemServiceEndpointInterceptor,
         encryptionInterceptor: SystemEncryptionInterceptor,
+        timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient = OkHttpClient.Builder()
+        .eventListenerFactory(timingFactory)
         .addInterceptor(systemServiceEndpointInterceptor)
+        .addInterceptor(NetworkLogInterceptor(context = context, clientName = "h5_system", timingFactory = timingFactory))
         .addInterceptor(encryptionInterceptor)
         .addInterceptor { chain ->
             val response = chain.proceed(chain.request())
@@ -140,7 +159,12 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("cloud_asset_okhttp")
-    fun provideCloudAssetOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    fun provideCloudAssetOkHttpClient(
+        @ApplicationContext context: Context,
+        timingFactory: NetworkLogEventListenerFactory,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .eventListenerFactory(timingFactory)
+        .addInterceptor(NetworkLogInterceptor(context = context, clientName = "cloud_asset", timingFactory = timingFactory))
         // Network interceptor 会为每个重定向后的真实网络请求再次执行，拒绝 HTTPS 降级。
         .addNetworkInterceptor { chain ->
             require(chain.request().url.isHttps) { "cloud asset request must use HTTPS" }
@@ -164,10 +188,14 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideListenTogetherConfigApiService(
+        @ApplicationContext context: Context,
         systemServiceEndpointInterceptor: SystemServiceEndpointInterceptor,
+        timingFactory: NetworkLogEventListenerFactory,
     ): ListenTogetherConfigApiService {
         val plainClient = OkHttpClient.Builder()
+            .eventListenerFactory(timingFactory)
             .addInterceptor(systemServiceEndpointInterceptor)
+            .addInterceptor(NetworkLogInterceptor(context = context, clientName = "listen_together", timingFactory = timingFactory))
             .addInterceptor(createHttpLogger())
             .build()
         return Retrofit.Builder()

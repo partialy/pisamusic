@@ -8,6 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
@@ -268,6 +270,13 @@ class MusicController @Inject constructor(
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
     ) {
         if (!songInfo.availableForPlayback) return
+        PmLoggerRuntime.getOrNull()?.info(
+            category = LogCategory.PLAYBACK,
+            eventName = "play_requested",
+            fields = mapOf("source" to songInfo.type.name, "auto_play" to autoPlay, "control_source" to source.name.lowercase()),
+            source = songInfo.type.name,
+            accountScope = PmLoggerRuntime.currentAccountScope(context),
+        )
         engine.onManualPlayRequested(source)
         playbackScope.launch {
             try {

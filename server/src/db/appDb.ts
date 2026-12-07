@@ -3,6 +3,7 @@ import { SIDEBAR_MENU_SQL } from "./schema/sidebarMenuSchema";
 import { DISCOVER_NATIVE_SQL } from "./schema/discoverNativeSchema";
 import { CONTRIBUTION_SQL } from "./schema/contributionSchema";
 import { PLAYBACK_SOURCE_TRACES_SQL } from "./schema/playbackSourceTracesSchema";
+import { CLIENT_LOGS_SQL } from "./schema/clientLogsSchema";
 import { SONG_DOWNLOAD_SQL } from "./schema/songDownloadSchema";
 import { USER_PERMISSION_SQL } from "./schema/userPermissionSchema";
 import { CHECKIN_SQL } from "./schema/checkinSchema";
@@ -763,7 +764,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

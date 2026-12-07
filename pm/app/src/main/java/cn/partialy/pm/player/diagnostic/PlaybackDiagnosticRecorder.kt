@@ -7,15 +7,9 @@ import android.os.PowerManager
 import android.os.SystemClock
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,32 +19,17 @@ class PlaybackDiagnosticRecorder @Inject constructor(
     private val store: PlaybackDiagnosticStore,
 ) {
     private val sessionId = UUID.randomUUID().toString()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = Channel<PlaybackDiagnosticEvent>(capacity = 256)
-    private val droppedEvents = AtomicInteger(0)
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    init {
-        scope.launch {
-            for (event in queue) {
-                val dropped = droppedEvents.getAndSet(0)
-                runCatching { store.insert(enrich(event, dropped)) }
-            }
-        }
-    }
-
     fun record(event: PlaybackDiagnosticEvent) {
-        if (queue.trySend(event).isFailure) {
-            droppedEvents.incrementAndGet()
+        runCatching {
+            store.insert(enrich(event))
         }
     }
 
-    private fun enrich(event: PlaybackDiagnosticEvent, dropped: Int): PlaybackDiagnosticRow {
+    private fun enrich(event: PlaybackDiagnosticEvent): PlaybackDiagnosticRow {
         val safeDetails = LinkedHashMap(event.details)
-        if (dropped > 0) {
-            safeDetails["dropped_since_last"] = dropped.toString()
-        }
         val outputDevices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .map { audioDeviceTypeName(it.type) }
             .distinct()
