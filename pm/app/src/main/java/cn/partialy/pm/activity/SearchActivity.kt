@@ -63,7 +63,7 @@ import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.chip.Chip
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -351,14 +351,15 @@ class SearchActivity : BaseDownloadActivity() {
             }
         }
         binding.clearHistoryButton.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.clear_search_history)
-                .setMessage(R.string.clear_search_history_confirm)
-                .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    viewModel.clearSearchHistory()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
+            PmMinimalDialog.show(
+                context = this,
+                title = getString(R.string.clear_search_history),
+                message = getString(R.string.clear_search_history_confirm),
+                confirmText = getString(R.string.dialog_ok),
+                cancelText = getString(R.string.cancel),
+                confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+                onConfirm = { viewModel.clearSearchHistory() },
+            )
         }
         binding.refreshRecommendButton.setOnClickListener {
             binding.refreshRecommendIcon.animate()
