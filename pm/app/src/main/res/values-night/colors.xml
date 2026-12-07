@@ -267,6 +267,15 @@
     <color name="pm_glass_fallback_surface">#111318</color>
     <color name="mini_player_glass_surface">#BF1E2126</color>
     <color name="mini_player_glass_stroke">#24FFFFFF</color>
+    <color name="mini_player_vinyl_hole">#1B2029</color>
+    <color name="mini_player_vinyl_hole_stroke">#29FFFFFF</color>
+    <color name="mini_player_ring_track">#3838BDF8</color>
+    <color name="mini_player_queue_bg">#1AFFFFFF</color>
+    <color name="mini_player_queue_icon">#E2ECF8</color>
+    <color name="mini_player_water_glass_surface">#9E121A27</color>
+    <color name="mini_player_water_solid_top">#F5161F2C</color>
+    <color name="mini_player_water_solid_bottom">#F70F1826</color>
+    <color name="mini_player_water_stroke">#387DD3FC</color>
 
     <!-- 歌曲评论区（对齐 UI_DESIGN_SPEC.md 深色中性画布与淡蓝白顶底） -->
     <color name="comment_page_bg">#111318</color>

@@ -52,9 +52,14 @@ internal data class PlayerCoverTransitionSpec(
 
         private var hostCoverRef: WeakReference<View>? = null
         private var hostCardRef: WeakReference<View>? = null
+        private var hostDecorRefs: List<WeakReference<View>> = emptyList()
         private var hostCardBaseTranslationY: Float = 0f
 
-        fun captureFrom(coverView: ImageView, miniCardView: View? = null): PlayerCoverTransitionSpec? {
+        fun captureFrom(
+            coverView: ImageView,
+            miniCardView: View? = null,
+            decorViews: List<View> = emptyList(),
+        ): PlayerCoverTransitionSpec? {
             if (!coverView.isAttachedToWindow || coverView.width <= 0 || coverView.height <= 0) {
                 return null
             }
@@ -71,6 +76,7 @@ internal data class PlayerCoverTransitionSpec(
 
             hostCoverRef = WeakReference(coverView)
             hostCardRef = miniCardView?.let { WeakReference(it) }
+            hostDecorRefs = decorViews.map { WeakReference(it) }
             hostCardBaseTranslationY = miniCardView?.translationY ?: 0f
 
             return PlayerCoverTransitionSpec(
@@ -82,12 +88,24 @@ internal data class PlayerCoverTransitionSpec(
             )
         }
 
-        fun onMiniHostLiftOff(coverView: View, miniCardView: View?) {
+        fun onMiniHostLiftOff(
+            coverView: View,
+            miniCardView: View?,
+            decorViews: List<View> = emptyList(),
+        ) {
             val density = coverView.resources.displayMetrics.density
             coverView.animate().cancel()
             coverView.scaleX = 1f
             coverView.scaleY = 1f
             coverView.alpha = 0f
+
+            decorViews.forEach { decor ->
+                decor.animate().cancel()
+                decor.animate()
+                    .alpha(0f)
+                    .setDuration(80L)
+                    .start()
+            }
 
             if (miniCardView != null) {
                 miniCardView.animate().cancel()
@@ -116,6 +134,15 @@ internal data class PlayerCoverTransitionSpec(
                 .alpha(1f)
                 .setDuration(130L)
                 .start()
+            hostDecorRefs.forEach { ref ->
+                ref.get()?.let { decor ->
+                    decor.animate().cancel()
+                    decor.animate()
+                        .alpha(1f)
+                        .setDuration(130L)
+                        .start()
+                }
+            }
         }
 
         fun onMiniHostLanded() {
@@ -130,19 +157,31 @@ internal data class PlayerCoverTransitionSpec(
                 cover.scaleY = 1f
                 cover.alpha = 1f
             }
+            hostDecorRefs.forEach { ref ->
+                ref.get()?.let { decor ->
+                    decor.animate().cancel()
+                    decor.alpha = 1f
+                }
+            }
             hostCoverRef = null
             hostCardRef = null
+            hostDecorRefs = emptyList()
         }
 
         fun restoreMiniHostIfIdle(
             coverView: View,
             miniCardView: View?,
             defaultOverlapPx: Float,
+            decorViews: List<View> = emptyList(),
         ) {
             coverView.animate().cancel()
             coverView.alpha = 1f
             coverView.scaleX = 1f
             coverView.scaleY = 1f
+            decorViews.forEach { decor ->
+                decor.animate().cancel()
+                decor.alpha = 1f
+            }
             if (miniCardView != null) {
                 miniCardView.animate().cancel()
                 miniCardView.alpha = 1f

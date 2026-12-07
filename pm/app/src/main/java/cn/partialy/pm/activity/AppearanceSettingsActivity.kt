@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.dialog.ColorPickerBottomSheet
+import cn.partialy.pm.ui.dialog.MiniPlayerWaterSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
+import cn.partialy.pm.ui.widget.MiniPlayerBackdropMode
+import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -21,9 +25,18 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         val layoutMode = SettingsPrefs.getLayoutMode(this)
         val refreshedLayout = layoutMode == SettingsPrefs.LayoutMode.Refreshed
         val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
+        val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
+        val isWaterMode = miniConfig.backdropMode.isWaterEnabled
+        val fpsLabel = if (miniConfig.targetFps <= 0) {
+            getString(R.string.mini_player_water_fps_unlimited_label)
+        } else {
+            getString(R.string.mini_player_water_fps_value, miniConfig.targetFps)
+        }
+
         return listOf(
             SubSettingsSection(
                 id = "appearance",
+                title = getString(R.string.settings_appearance_section_general),
                 items = listOf(
                     SubSettingsItem.Option(
                         id = ITEM_LAYOUT_MODE,
@@ -57,12 +70,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         summary = getString(R.string.settings_appearance_bottom_nav_frosted_glass_summary),
                     ),
                     SubSettingsItem.Switch(
-                        id = ITEM_MINI_PLAYER_FROSTED_GLASS,
-                        title = getString(R.string.settings_appearance_mini_player_frosted_glass_title),
-                        checked = SettingsPrefs.isMiniPlayerFrostedGlassEnabled(this),
-                        summary = getString(R.string.settings_appearance_mini_player_frosted_glass_summary),
-                    ),
-                    SubSettingsItem.Switch(
                         id = ITEM_EDGE_FEATHER,
                         title = getString(R.string.settings_appearance_edge_feather_title),
                         checked = edgeFeatherEnabled,
@@ -79,6 +86,44 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     ),
                 ),
             ),
+            SubSettingsSection(
+                id = "mini_player",
+                title = getString(R.string.settings_appearance_section_mini_player),
+                items = listOf(
+                    SubSettingsItem.Option(
+                        id = ITEM_MINI_PLAYER_BACKDROP,
+                        title = getString(R.string.settings_appearance_mini_player_backdrop_title),
+                        value = backdropModeLabel(miniConfig.backdropMode),
+                        summary = backdropModeSummary(miniConfig.backdropMode),
+                    ),
+                    SubSettingsItem.Option(
+                        id = ITEM_MINI_PLAYER_WATER_TINT,
+                        title = getString(R.string.settings_appearance_mini_player_tint_title),
+                        value = if (isWaterMode) waterTintLabel(miniConfig.tintMode) else null,
+                        summary = if (isWaterMode) {
+                            waterTintSummary(miniConfig.tintMode)
+                        } else {
+                            getString(R.string.settings_appearance_mini_player_tint_disabled_summary)
+                        },
+                        enabled = isWaterMode,
+                    ),
+                    SubSettingsItem.Navigation(
+                        id = ITEM_MINI_PLAYER_WATER_ADVANCED,
+                        title = getString(R.string.settings_appearance_mini_player_water_advanced_title),
+                        value = if (isWaterMode) fpsLabel else null,
+                        summary = if (isWaterMode) {
+                            getString(
+                                R.string.settings_appearance_mini_player_water_advanced_summary,
+                                miniConfig.bubbleCount,
+                                fpsLabel,
+                            )
+                        } else {
+                            getString(R.string.settings_appearance_mini_player_tint_disabled_summary)
+                        },
+                        enabled = isWaterMode,
+                    ),
+                ),
+            ),
         )
     }
 
@@ -86,6 +131,15 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_LAYOUT_MODE -> showLayoutModePicker()
             ITEM_SPLASH_COLOR_SCHEME -> showSplashColorSchemePicker()
+            ITEM_MINI_PLAYER_BACKDROP -> showMiniPlayerBackdropPicker()
+            ITEM_MINI_PLAYER_WATER_TINT -> showMiniPlayerTintPicker()
+            ITEM_MINI_PLAYER_WATER_ADVANCED -> {
+                MiniPlayerWaterSettingsBottomSheet.show(
+                    activity = this,
+                    currentSong = musicController.currentSong.value,
+                    onSaved = ::refreshSettings,
+                )
+            }
         }
     }
 
@@ -97,10 +151,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
             }
             ITEM_BOTTOM_NAV_FROSTED_GLASS -> {
                 SettingsPrefs.setBottomNavFrostedGlassEnabled(this, checked)
-                refreshSettings()
-            }
-            ITEM_MINI_PLAYER_FROSTED_GLASS -> {
-                SettingsPrefs.setMiniPlayerFrostedGlassEnabled(this, checked)
                 refreshSettings()
             }
             ITEM_EDGE_FEATHER -> {
@@ -126,6 +176,149 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         SettingsPrefs.SplashColorScheme.Violet -> getString(R.string.settings_appearance_splash_scheme_violet)
         SettingsPrefs.SplashColorScheme.Emerald -> getString(R.string.settings_appearance_splash_scheme_emerald)
         SettingsPrefs.SplashColorScheme.Rose -> getString(R.string.settings_appearance_splash_scheme_rose)
+    }
+
+    private fun backdropModeLabel(mode: MiniPlayerBackdropMode): String = when (mode) {
+        MiniPlayerBackdropMode.CLASSIC -> getString(R.string.settings_appearance_mini_player_backdrop_classic)
+        MiniPlayerBackdropMode.GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_glass)
+        MiniPlayerBackdropMode.WATER_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_water_glass)
+        MiniPlayerBackdropMode.WATER_SOLID -> getString(R.string.settings_appearance_mini_player_backdrop_water_solid)
+    }
+
+    private fun backdropModeSummary(mode: MiniPlayerBackdropMode): String = when (mode) {
+        MiniPlayerBackdropMode.CLASSIC -> getString(R.string.settings_appearance_mini_player_backdrop_classic_summary)
+        MiniPlayerBackdropMode.GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_glass_summary)
+        MiniPlayerBackdropMode.WATER_GLASS -> getString(R.string.settings_appearance_mini_player_backdrop_water_glass_summary)
+        MiniPlayerBackdropMode.WATER_SOLID -> getString(R.string.settings_appearance_mini_player_backdrop_water_solid_summary)
+    }
+
+    private fun waterTintLabel(tint: MiniPlayerWaterTintMode): String = when (tint) {
+        MiniPlayerWaterTintMode.ICE_BLUE -> getString(R.string.settings_appearance_mini_player_tint_ice_blue)
+        MiniPlayerWaterTintMode.MINT_SODA -> getString(R.string.settings_appearance_mini_player_tint_mint_soda)
+        MiniPlayerWaterTintMode.PEACH_FIZZ -> getString(R.string.settings_appearance_mini_player_tint_peach_fizz)
+        MiniPlayerWaterTintMode.FOLLOW_COVER -> getString(R.string.settings_appearance_mini_player_tint_follow_cover)
+        MiniPlayerWaterTintMode.CUSTOM -> getString(R.string.settings_appearance_mini_player_tint_custom)
+    }
+
+    private fun waterTintSummary(tint: MiniPlayerWaterTintMode): String = when (tint) {
+        MiniPlayerWaterTintMode.ICE_BLUE -> getString(R.string.settings_appearance_mini_player_tint_ice_blue_summary)
+        MiniPlayerWaterTintMode.MINT_SODA -> getString(R.string.settings_appearance_mini_player_tint_mint_soda_summary)
+        MiniPlayerWaterTintMode.PEACH_FIZZ -> getString(R.string.settings_appearance_mini_player_tint_peach_fizz_summary)
+        MiniPlayerWaterTintMode.FOLLOW_COVER -> getString(R.string.settings_appearance_mini_player_tint_follow_cover_summary)
+        MiniPlayerWaterTintMode.CUSTOM -> getString(R.string.settings_appearance_mini_player_tint_custom_summary)
+    }
+
+    private fun showMiniPlayerBackdropPicker() {
+        lifecycleScope.launch {
+            val currentConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this@AppearanceSettingsActivity)
+            val options = listOf(
+                SettingsOption(
+                    id = MiniPlayerBackdropMode.WATER_GLASS.key,
+                    label = backdropModeLabel(MiniPlayerBackdropMode.WATER_GLASS),
+                    summary = backdropModeSummary(MiniPlayerBackdropMode.WATER_GLASS),
+                    badge = getString(R.string.settings_option_badge_default),
+                ),
+                SettingsOption(
+                    id = MiniPlayerBackdropMode.WATER_SOLID.key,
+                    label = backdropModeLabel(MiniPlayerBackdropMode.WATER_SOLID),
+                    summary = backdropModeSummary(MiniPlayerBackdropMode.WATER_SOLID),
+                ),
+                SettingsOption(
+                    id = MiniPlayerBackdropMode.GLASS.key,
+                    label = backdropModeLabel(MiniPlayerBackdropMode.GLASS),
+                    summary = backdropModeSummary(MiniPlayerBackdropMode.GLASS),
+                ),
+                SettingsOption(
+                    id = MiniPlayerBackdropMode.CLASSIC.key,
+                    label = backdropModeLabel(MiniPlayerBackdropMode.CLASSIC),
+                    summary = backdropModeSummary(MiniPlayerBackdropMode.CLASSIC),
+                ),
+            )
+            val selectedIndex = options.indexOfFirst { it.id == currentConfig.backdropMode.key }.coerceAtLeast(0)
+            val picked = showSettingsOptionPicker(
+                context = this@AppearanceSettingsActivity,
+                title = getString(R.string.settings_appearance_mini_player_backdrop_title),
+                options = options,
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            val nextMode = MiniPlayerBackdropMode.fromKey(picked.id) ?: return@launch
+            SettingsPrefs.setMiniPlayerAppearanceConfig(
+                this@AppearanceSettingsActivity,
+                currentConfig.copy(backdropMode = nextMode),
+            )
+            refreshSettings()
+        }
+    }
+
+    private fun showMiniPlayerTintPicker() {
+        lifecycleScope.launch {
+            val currentConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this@AppearanceSettingsActivity)
+            val options = listOf(
+                SettingsOption(
+                    id = MiniPlayerWaterTintMode.ICE_BLUE.key,
+                    label = waterTintLabel(MiniPlayerWaterTintMode.ICE_BLUE),
+                    summary = waterTintSummary(MiniPlayerWaterTintMode.ICE_BLUE),
+                    badge = getString(R.string.settings_option_badge_default),
+                ),
+                SettingsOption(
+                    id = MiniPlayerWaterTintMode.MINT_SODA.key,
+                    label = waterTintLabel(MiniPlayerWaterTintMode.MINT_SODA),
+                    summary = waterTintSummary(MiniPlayerWaterTintMode.MINT_SODA),
+                ),
+                SettingsOption(
+                    id = MiniPlayerWaterTintMode.PEACH_FIZZ.key,
+                    label = waterTintLabel(MiniPlayerWaterTintMode.PEACH_FIZZ),
+                    summary = waterTintSummary(MiniPlayerWaterTintMode.PEACH_FIZZ),
+                ),
+                SettingsOption(
+                    id = MiniPlayerWaterTintMode.FOLLOW_COVER.key,
+                    label = waterTintLabel(MiniPlayerWaterTintMode.FOLLOW_COVER),
+                    summary = waterTintSummary(MiniPlayerWaterTintMode.FOLLOW_COVER),
+                ),
+                SettingsOption(
+                    id = MiniPlayerWaterTintMode.CUSTOM.key,
+                    label = waterTintLabel(MiniPlayerWaterTintMode.CUSTOM),
+                    summary = waterTintSummary(MiniPlayerWaterTintMode.CUSTOM),
+                ),
+            )
+            val selectedIndex = options.indexOfFirst { it.id == currentConfig.tintMode.key }.coerceAtLeast(0)
+            val picked = showSettingsOptionPicker(
+                context = this@AppearanceSettingsActivity,
+                title = getString(R.string.settings_appearance_mini_player_tint_title),
+                options = options,
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            val nextTint = MiniPlayerWaterTintMode.fromKey(picked.id) ?: return@launch
+            if (nextTint == MiniPlayerWaterTintMode.CUSTOM) {
+                SettingsPrefs.setMiniPlayerAppearanceConfig(
+                    this@AppearanceSettingsActivity,
+                    currentConfig.copy(tintMode = MiniPlayerWaterTintMode.CUSTOM),
+                )
+                refreshSettings()
+                ColorPickerBottomSheet.show(
+                    activity = this@AppearanceSettingsActivity,
+                    initialColor = currentConfig.customPrimaryColor,
+                    allowAlpha = false,
+                    title = getString(R.string.mini_player_water_custom_pick_primary_title),
+                ) { pickedColor ->
+                    val latest = SettingsPrefs.getMiniPlayerAppearanceConfig(this@AppearanceSettingsActivity)
+                    SettingsPrefs.setMiniPlayerAppearanceConfig(
+                        this@AppearanceSettingsActivity,
+                        latest.copy(
+                            tintMode = MiniPlayerWaterTintMode.CUSTOM,
+                            customPrimaryColor = pickedColor,
+                        ),
+                    )
+                    refreshSettings()
+                }
+            } else {
+                SettingsPrefs.setMiniPlayerAppearanceConfig(
+                    this@AppearanceSettingsActivity,
+                    currentConfig.copy(tintMode = nextTint),
+                )
+                refreshSettings()
+            }
+        }
     }
 
     private fun showSplashColorSchemePicker() {
@@ -217,9 +410,11 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"
         private const val ITEM_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass"
-        private const val ITEM_MINI_PLAYER_FROSTED_GLASS = "mini_player_frosted_glass"
         private const val ITEM_EDGE_FEATHER = "header_edge_feather"
         private const val ITEM_FEATHER_HEIGHT = "header_feather_height"
+        private const val ITEM_MINI_PLAYER_BACKDROP = "mini_player_backdrop"
+        private const val ITEM_MINI_PLAYER_WATER_TINT = "mini_player_water_tint"
+        private const val ITEM_MINI_PLAYER_WATER_ADVANCED = "mini_player_water_advanced"
 
         fun start(context: Context) {
             context.startActivity(Intent(context, AppearanceSettingsActivity::class.java))

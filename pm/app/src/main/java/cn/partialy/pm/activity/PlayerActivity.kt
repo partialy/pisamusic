@@ -399,6 +399,7 @@ class PlayerActivity : BaseDownloadActivity() {
             context: Context,
             coverView: ImageView,
             miniCardView: View? = null,
+            decorViews: List<View> = emptyList(),
         ) {
             if (!SettingsPrefs.isPlayerCoverLinkageEnabled(context)) {
                 start(context)
@@ -407,9 +408,10 @@ class PlayerActivity : BaseDownloadActivity() {
             val spec = PlayerCoverTransitionSpec.captureFrom(
                 coverView = coverView,
                 miniCardView = miniCardView,
+                decorViews = decorViews,
             )
             if (spec != null && context is Activity && ValueAnimator.areAnimatorsEnabled()) {
-                PlayerCoverTransitionSpec.onMiniHostLiftOff(coverView, miniCardView)
+                PlayerCoverTransitionSpec.onMiniHostLiftOff(coverView, miniCardView, decorViews)
                 val intent = createLaunchIntent(context).apply {
                     spec.writeToIntent(this)
                 }

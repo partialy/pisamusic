@@ -15,7 +15,7 @@
     <dimen name="mine_profile_header_height">316dp</dimen>
     <dimen name="share_detail_toolbar_content_height">56dp</dimen>
     <dimen name="home_bottom_nav_height">48dp</dimen>
-    <dimen name="home_mini_player_height">48dp</dimen>
+    <dimen name="home_mini_player_height">52dp</dimen>
     <dimen name="home_mini_player_bottom_margin">8dp</dimen>
     <!-- Visual overlap toward nav / bottom; must live on included root — <include> ignores translationY -->
     <dimen name="home_mini_player_overlap">24dp</dimen>

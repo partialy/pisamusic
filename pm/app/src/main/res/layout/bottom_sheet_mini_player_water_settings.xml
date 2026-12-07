@@ -1,0 +1,717 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingTop="0dp">
+
+    <LinearLayout
+        android:id="@+id/waterSettingsHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="10dp">
+
+        <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:text="@string/mini_player_water_settings_title"
+                android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/restoreDefaults"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mini_player_water_settings_restore"
+                android:padding="8dp"
+                android:src="@drawable/ic_refresh_24"
+                app:tint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/waterPreviewContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:background="@drawable/bg_listen_together_create_card"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="10dp">
+
+        <FrameLayout
+            android:id="@+id/waterPreviewBackdrop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <include
+                android:id="@+id/previewMiniPlayer"
+                layout="@layout/home_mini_player"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/home_mini_player_height" />
+        </FrameLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/mini_player_water_preview_hint"
+            android:textColor="@color/listen_together_field_label"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/waterSettingsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:fillViewport="false"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/mini_player_water_section_tint"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="12dp">
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/tintModeGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tintIceBlue"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="冰蓝"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tintMintSoda"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="薄荷"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tintPeachFizz"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="蜜桃"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tintFollowCover"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="封面"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tintCustom"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="自定义"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <LinearLayout
+                    android:id="@+id/customColorRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/customPrimaryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_lyric_settings_stepper"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp">
+
+                        <View
+                            android:id="@+id/customPrimarySwatch"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/mini_player_water_custom_primary"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/customAccentButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_lyric_settings_stepper"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp">
+
+                        <View
+                            android:id="@+id/customAccentSwatch"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/mini_player_water_custom_accent"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/customAccentAutoReset"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_lyric_settings_stepper"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/mini_player_water_custom_accent_auto"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/mini_player_water_section_physics"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="12dp">
+
+                <!-- 1. 气泡数量 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_bubble_count"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/bubbleCountValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/bubbleCountSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+
+                <!-- 2. 上浮速度倍率 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_rise_speed"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/riseSpeedValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/riseSpeedSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+
+                <!-- 3. 气泡清透显色 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_bubble_alpha"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/bubbleAlphaValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/bubbleAlphaSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+
+                <!-- 4. 单波扩散时长 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_ripple_duration"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/rippleDurationValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/rippleDurationSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+
+                <!-- 5. 涟漪清晰度 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_ripple_alpha"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/rippleAlphaValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/rippleAlphaSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+
+                <!-- 6. 波前推开气泡力度 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/mini_player_water_push_strength"
+                        android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:id="@+id/pushStrengthValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                        android:textColor="?attr/colorPrimary"
+                        android:textStyle="bold" />
+                </LinearLayout>
+                <SeekBar
+                    android:id="@+id/pushStrengthSlider"
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+                    android:thumbOffset="6dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/mini_player_water_section_fps"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="12dp">
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/fpsGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fps30"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_fps_30"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fps60"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_fps_60"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fps90"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_fps_90"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fps120"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_fps_120"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fpsUnlimited"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_fps_unlimited"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/mini_player_water_fps_hint"
+                    android:textColor="@color/listen_together_field_label"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/mini_player_water_section_auto_ripple"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="12dp">
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/autoRippleGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/autoRippleFast"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_auto_ripple_fast"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/autoRippleRecommended"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_auto_ripple_recommended"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/autoRippleSlow"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_auto_ripple_slow"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/autoRippleOff"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="@string/mini_player_water_auto_ripple_off"
+                        android:textColor="@color/lyric_settings_segment_text"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/lyric_settings_segment_bg"
+                        app:rippleColor="@color/settings_row_value_faded_primary"
+                        app:strokeColor="@color/lyric_settings_segment_stroke" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/mini_player_water_auto_ripple_hint"
+                    android:textColor="@color/listen_together_field_label"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:id="@+id/waterSettingsFooter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="16dp">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/cancelButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:text="@string/cancel" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/saveButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:text="@string/dynamic_background_save" />
+    </LinearLayout>
+</LinearLayout>

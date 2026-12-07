@@ -1,29 +1,43 @@
 package cn.partialy.pm.ui.home
 
-import cn.partialy.pm.ui.message.PmMessage
-import android.animation.ObjectAnimator
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.doOnAttach
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Player
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.PlayerActivity
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.HomeMiniPlayerBinding
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.dialog.PlayerQueueBottomSheet
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
+import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
+import cn.partialy.pm.ui.widget.MiniPlayerAccentPalette
+import cn.partialy.pm.ui.widget.MiniPlayerAppearanceConfig
+import cn.partialy.pm.ui.widget.MiniPlayerBackdropMode
+import cn.partialy.pm.ui.widget.MiniPlayerWaterPalette
+import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.utils.AudioEmbeddedArtReader
@@ -31,14 +45,16 @@ import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
 import coil.load
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
- * Shared mini player bar (cover, title, play, queue) used on home and search.
+ * 全站共享 52dp 迷你播放器（黑胶封面、42dp 环形进度、500ms AVD 播放键、队列键、气泡水底盘）。
  */
 class HomeMiniPlayerBinder internal constructor(
     private val activity: BaseActivity,
@@ -59,39 +75,115 @@ class HomeMiniPlayerBinder internal constructor(
         bounceOnEnter = bounceOnEnter,
     )
     private val defaultCardElevation = mini.miniPlayerCard.cardElevation
-    private var coverRotationAnimator: ObjectAnimator? = null
+    private val density = activity.resources.displayMetrics.density
+    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc, mini.miniPlayerVinylHole)
+
+    private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
+    private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(
+        imageView = mini.miniPlayerPlayButton,
+        animated = true,
+        bufferingStyle = PlaybackButtonStateRenderer.BufferingStyle.EXTERNAL_RING,
+    )
+    private val playPressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerPlayHost,
+        visualTarget = mini.miniPlayerPlayVisual,
+        pressedScale = 0.88f,
+        pressedAlpha = 0.85f,
+    )
+    private val queuePressFeedback = MiniPlayerPressFeedback.attach(
+        touchTarget = mini.miniPlayerQueueHost,
+        visualTarget = mini.miniPlayerQueueButton,
+        pressedScale = 0.88f,
+        pressedAlpha = 0.80f,
+    )
+    private val paletteExtractor = CoverFlowPaletteExtractor()
+
+    private var appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
+    private var currentCoverPalette: MiniPlayerAccentPalette? = null
+    private var coverPaletteGeneration = 0L
     private var coverReadJob: Job? = null
-    private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(mini.miniPlayerPlayButton, animated = false)
+    private var coverPaletteJob: Job? = null
+    private var observeJob: Job? = null
+    private var queueSheetDialog: BottomSheetDialog? = null
+
+    private var lastSongKey: String? = null
+    private var hostResumed: Boolean = false
+    private var viewVisible: Boolean = mini.miniPlayerCard.isShown
+    private var inCoverTransition: Boolean = false
+
     private var observedOwner: LifecycleOwner? = null
-    private val hostResumeObserver = object : DefaultLifecycleObserver {
+    private val hostLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
+            hostResumed = true
+            inCoverTransition = false
+            coverMotion.setTransitionPaused(false)
             PlayerCoverTransitionSpec.restoreMiniHostIfIdle(
                 coverView = mini.miniPlayerCover,
                 miniCardView = mini.miniPlayerCard,
                 defaultOverlapPx = activity.resources.getDimension(R.dimen.home_mini_player_overlap),
+                decorViews = decorViews,
             )
-            applyMiniPlayerGlassAppearance()
+            applyMiniPlayerAppearance()
+            syncPlaybackButtonState(animateAllowed = false)
+            syncAnimationActive()
+            reconcileCoverMotion()
+        }
+
+        override fun onPause(owner: LifecycleOwner) {
+            hostResumed = false
+            syncAnimationActive()
+            playbackButtonStateRenderer.stopAnimationsAndResetCache()
+            playPressFeedback.resetImmediate()
+            queuePressFeedback.resetImmediate()
+        }
+
+        override fun onStop(owner: LifecycleOwner) {
+            coverReadJob?.cancel()
+            coverReadJob = null
+            coverPaletteJob?.cancel()
+            coverPaletteJob = null
         }
     }
 
     init {
-        applyMiniPlayerGlassAppearance()
+        mini.miniPlayerVinylHost.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.width > 0 && v.height > 0) {
+                val originX = v.left + v.width * 0.5f + (v.parent as? View)?.left.let { it ?: 0 }
+                val originY = v.top + v.height * 0.5f + (v.parent as? View)?.top.let { it ?: 0 }
+                mini.miniPlayerWaterView.setAutoRippleOrigin(originX, originY)
+            }
+        }
+        mini.miniPlayerCard.onVisibilityAggregatedListener = { visible ->
+            viewVisible = visible
+            syncAnimationActive()
+            if (visible) {
+                reconcileCoverMotion()
+            }
+        }
+        mini.miniPlayerWaterView.onPaletteInterpolated = { palette ->
+            if (appearanceConfig.backdropMode.isWaterEnabled) {
+                applyAccentPalette(palette)
+            }
+        }
+        applyMiniPlayerAppearance()
         if (!mini.miniPlayerCard.isAttachedToWindow) {
-            mini.miniPlayerCard.doOnAttach { applyMiniPlayerGlassAppearance() }
+            mini.miniPlayerCard.doOnAttach {
+                applyMiniPlayerAppearance()
+                syncAnimationActive()
+            }
         }
     }
 
     fun setupClicks() {
         mini.miniPlayerCard.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
-            PlayerActivity.startFromMiniCover(
-                context = activity,
-                coverView = mini.miniPlayerCover,
-                miniCardView = mini.miniPlayerCard,
-            )
+            launchPlayerFromMini()
         }
-        mini.miniPlayerPlayButton.setOnClickListener {
+        mini.miniPlayerPlayHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
+            if (appearanceConfig.backdropMode.isWaterEnabled) {
+                mini.miniPlayerWaterView.triggerRippleAtViewCenter(mini.miniPlayerPlayHost)
+            }
             activity.lifecycleScope.launch {
                 if (musicController.currentSong.value == null) {
                     PmMessage.warning(activity, R.string.home_no_playable_song)
@@ -100,95 +192,246 @@ class HomeMiniPlayerBinder internal constructor(
                 musicController.togglePlayPause()
             }
         }
-        mini.miniPlayerQueueButton.setOnClickListener {
+        mini.miniPlayerQueueHost.setOnClickListener {
             if (!pageTransition.acceptsClicks) return@setOnClickListener
-            PlayerActivity.startFromMiniCover(
-                context = activity,
-                coverView = mini.miniPlayerCover,
-                miniCardView = mini.miniPlayerCard,
-            )
+            if (appearanceConfig.backdropMode.isWaterEnabled) {
+                mini.miniPlayerWaterView.triggerRippleAtViewCenter(mini.miniPlayerQueueHost)
+            }
+            openQueueBottomSheet()
         }
     }
 
     fun startObserving(owner: LifecycleOwner) {
-        observedOwner?.lifecycle?.removeObserver(hostResumeObserver)
+        observeJob?.cancel()
+        observedOwner?.lifecycle?.removeObserver(hostLifecycleObserver)
         observedOwner = owner
-        owner.lifecycle.addObserver(hostResumeObserver)
-        owner.lifecycleScope.launch {
-            musicController.currentSong.collect { song ->
-                coverReadJob?.cancel()
-                coverReadJob = null
-                coverRotationAnimator?.cancel()
-                coverRotationAnimator = null
-                mini.miniPlayerCover.rotation = 0f
-                if (song == null) {
-                    mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
-                    mini.miniPlayerCover.load(R.drawable.default_music_cover)
-                } else {
-                    mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
-                    if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
-                        mini.miniPlayerCover.dispose()
-                        // 队列按需读取本地封面，切歌时取消未完成的旧请求。
-                        coverReadJob = launch {
-                            val artwork = withContext(Dispatchers.IO) {
-                                AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, song.id)
-                            }
-                            if (musicController.currentSong.value === song) {
-                                val resolved = song.embeddedCoverArt?.takeIf { it.isNotEmpty() } ?: artwork
-                                loadCover(resolved, keepPrevious = true)
-                            }
-                        }
-                    } else {
-                        loadCover(
-                            SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
-                            keepPrevious = song.type == SongType.LOCAL,
+        owner.lifecycle.addObserver(hostLifecycleObserver)
+
+        observeJob = owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    musicController.currentSong.collect { song ->
+                        handleSongChanged(song)
+                    }
+                }
+                launch {
+                    combine(
+                        musicController.playbackState,
+                        musicController.isPlaying,
+                        musicController.playWhenReadyFlow,
+                    ) { playbackState, isPlaying, playWhenReady ->
+                        Triple(playbackState, isPlaying, playWhenReady)
+                    }.collect { (playbackState, isPlaying, playWhenReady) ->
+                        playbackButtonStateRenderer.render(
+                            playbackState = playbackState,
+                            isPlaying = isPlaying,
+                            playWhenReady = playWhenReady,
+                            animateAllowed = hostResumed && viewVisible,
+                        )
+                        updatePlayButtonContentDescription(playbackState, isPlaying, playWhenReady)
+                        mini.miniPlayerWaterView.setPlaybackState(
+                            playing = isPlaying,
+                            buffering = playbackState == Player.STATE_BUFFERING,
+                            playWhenReady = playWhenReady,
+                        )
+                        mini.miniPlayerProgressRing.setPlaybackSnapshot(
+                            snapshot = musicController.playbackClockSnapshot.value,
+                            playbackState = playbackState,
+                            playWhenReady = playWhenReady,
+                        )
+                        reconcileCoverMotion()
+                    }
+                }
+                launch {
+                    musicController.playbackClockSnapshot.collect { snapshot ->
+                        mini.miniPlayerProgressRing.setPlaybackSnapshot(
+                            snapshot = snapshot,
+                            playbackState = musicController.playbackState.value,
+                            playWhenReady = musicController.playWhenReadyFlow.value,
                         )
                     }
                 }
-                // A seamless track transition may not emit another playback-state event.
-                updateCoverRotation()
             }
-        }
-        owner.lifecycleScope.launch {
-            combine(
-                musicController.playbackState,
-                musicController.isPlaying,
-            ) { playbackState, isPlaying -> playbackState to isPlaying }
-                .collect { (playbackState, isPlaying) ->
-                    playbackButtonStateRenderer.render(playbackState, isPlaying)
-                    mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(
-                        ContextCompat.getColor(activity, R.color.home_mini_player_title),
-                    )
-                    updateCoverRotation()
-                }
         }
     }
 
     fun onDestroy() {
-        observedOwner?.lifecycle?.removeObserver(hostResumeObserver)
+        observeJob?.cancel()
+        observeJob = null
+        observedOwner?.lifecycle?.removeObserver(hostLifecycleObserver)
         observedOwner = null
         coverReadJob?.cancel()
         coverReadJob = null
+        coverPaletteJob?.cancel()
+        coverPaletteJob = null
+        queueSheetDialog?.dismiss()
+        queueSheetDialog = null
+        mini.miniPlayerCard.onTouchDownListener = null
+        mini.miniPlayerCard.onVisibilityAggregatedListener = null
         mini.miniPlayerGlassView.bindBackdropSource(null, null)
         mini.miniPlayerCover.dispose()
+        coverMotion.release()
+        playPressFeedback.release()
+        queuePressFeedback.release()
         playbackButtonStateRenderer.release()
-        coverRotationAnimator?.cancel()
-        coverRotationAnimator = null
+        mini.miniPlayerProgressRing.release()
+        mini.miniPlayerWaterView.release()
     }
 
-    private fun applyMiniPlayerGlassAppearance() {
+    private fun openQueueBottomSheet() {
+        if (queueSheetDialog?.isShowing == true) return
+        val dialog = PlayerQueueBottomSheet.show(
+            activity = activity,
+            musicController = musicController,
+            listenTogetherManager = activity.baseListenTogetherManager,
+        )
+        queueSheetDialog = dialog
+        dialog.setOnDismissListener(null)
+        // 使用 LifecycleOwner 或直接监听已由 PlayerQueueBottomSheet 内部处理；补充清理引用
+        activity.lifecycleScope.launch {
+            while (dialog.isShowing) {
+                kotlinx.coroutines.delay(250L)
+            }
+            if (queueSheetDialog === dialog) {
+                queueSheetDialog = null
+            }
+        }
+    }
+
+    private fun launchPlayerFromMini() {
+        inCoverTransition = true
+        coverMotion.setTransitionPaused(true)
+        syncAnimationActive()
+        PlayerActivity.startFromMiniCover(
+            context = activity,
+            coverView = mini.miniPlayerCover,
+            miniCardView = mini.miniPlayerCard,
+            decorViews = decorViews,
+        )
+    }
+
+    private fun handleSongChanged(song: SongInfo?) {
+        val nextKey = song?.let(::songIdentityKey)
+        val isNewTrack = nextKey != lastSongKey
+        lastSongKey = nextKey
+
+        if (song == null) {
+            coverReadJob?.cancel()
+            coverReadJob = null
+            coverPaletteJob?.cancel()
+            coverPaletteJob = null
+            currentCoverPalette = null
+            mini.miniPlayerSongTitle.text = activity.getString(R.string.home_mini_player_hint)
+            mini.miniPlayerCover.load(R.drawable.default_music_cover)
+            syncWaterTargetPalette(animate = true)
+            reconcileCoverMotion()
+            return
+        }
+
+        mini.miniPlayerSongTitle.text = buildSongArtistText(song.name, song.artist)
+
+        if (isNewTrack) {
+            coverReadJob?.cancel()
+            coverReadJob = null
+            coverPaletteJob?.cancel()
+            coverPaletteJob = null
+            currentCoverPalette = null
+            coverPaletteGeneration++
+        }
+
+        if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
+            if (isNewTrack) {
+                mini.miniPlayerCover.dispose()
+            }
+            val generation = coverPaletteGeneration
+            coverReadJob = activity.lifecycleScope.launch {
+                val artwork = withContext(Dispatchers.IO) {
+                    AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, song.id)
+                }
+                if (musicController.currentSong.value?.let(::songIdentityKey) == nextKey) {
+                    val resolved = song.embeddedCoverArt?.takeIf { it.isNotEmpty() } ?: artwork
+                    loadCover(resolved, keepPrevious = true, songKey = nextKey, generation = generation)
+                }
+            }
+        } else {
+            loadCover(
+                data = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL),
+                keepPrevious = song.type == SongType.LOCAL,
+                songKey = nextKey,
+                generation = coverPaletteGeneration,
+            )
+        }
+
+        // 无缝切歌可能不重新发出播放状态事件，主动同步旋转与流光
+        reconcileCoverMotion()
+    }
+
+    private fun loadCover(
+        data: Any?,
+        keepPrevious: Boolean,
+        songKey: String?,
+        generation: Long,
+    ) {
+        val previous = mini.miniPlayerCover.drawable.takeIf { keepPrevious }
+        mini.miniPlayerCover.load(data) {
+            if (previous != null) placeholder(previous) else placeholder(R.drawable.default_music_cover)
+            error(R.drawable.default_music_cover)
+            fallback(R.drawable.default_music_cover)
+            listener(
+                onSuccess = { _, result ->
+                    extractCoverPaletteIfNeeded(result.drawable, songKey, generation)
+                },
+                onError = { _, _ ->
+                    if (generation == coverPaletteGeneration) {
+                        currentCoverPalette = null
+                        syncWaterTargetPalette(animate = true)
+                    }
+                },
+            )
+        }
+    }
+
+    private fun extractCoverPaletteIfNeeded(
+        drawable: Drawable,
+        songKey: String?,
+        generation: Long,
+    ) {
+        if (!appearanceConfig.backdropMode.isWaterEnabled ||
+            appearanceConfig.tintMode != MiniPlayerWaterTintMode.FOLLOW_COVER
+        ) {
+            return
+        }
+        coverPaletteJob?.cancel()
+        coverPaletteJob = activity.lifecycleScope.launch {
+            val colors = paletteExtractor.extractColors(drawable)
+            if (generation != coverPaletteGeneration || lastSongKey != songKey) return@launch
+            currentCoverPalette = colors.firstOrNull()?.let { primary ->
+                MiniPlayerWaterPalette.deriveFromPrimary(primary)
+            }
+            syncWaterTargetPalette(animate = true)
+        }
+    }
+
+    private fun applyMiniPlayerAppearance() {
+        appearanceConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(activity)
+        val mode = appearanceConfig.backdropMode
         val glass = mini.miniPlayerGlassView
+        val water = mini.miniPlayerWaterView
         val card = mini.miniPlayerCard
-        val enabled = SettingsPrefs.isMiniPlayerFrostedGlassEnabled(activity)
-        if (enabled) {
+
+        if (mode.isGlassEnabled) {
             card.setCardBackgroundColor(Color.TRANSPARENT)
             card.cardElevation = 0f
-            card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
             glass.featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
             glass.edgeFeatherEnabled = false
             glass.frostedGlassEnabled = true
+            val tintRes = if (mode.isWaterEnabled) {
+                R.color.mini_player_water_glass_surface
+            } else {
+                R.color.mini_player_glass_surface
+            }
             glass.setSurfaceColors(
-                tintColor = ContextCompat.getColor(activity, R.color.mini_player_glass_surface),
+                tintColor = ContextCompat.getColor(activity, tintRes),
                 fallbackColor = ContextCompat.getColor(activity, R.color.home_mini_player_bg),
             )
             glass.glassProgress = 1f
@@ -200,10 +443,126 @@ class HomeMiniPlayerBinder internal constructor(
             glass.bindBackdropSource(null, null)
             glass.glassProgress = 0f
             glass.visibility = View.GONE
-            card.setCardBackgroundColor(ContextCompat.getColor(activity, R.color.home_mini_player_bg))
-            card.cardElevation = defaultCardElevation
-            card.foreground = null
+            if (mode == MiniPlayerBackdropMode.WATER_SOLID) {
+                card.setCardBackgroundColor(Color.TRANSPARENT)
+                card.cardElevation = defaultCardElevation
+            } else {
+                card.setCardBackgroundColor(ContextCompat.getColor(activity, R.color.home_mini_player_bg))
+                card.cardElevation = defaultCardElevation
+            }
         }
+
+        if (mode.isWaterEnabled) {
+            card.foreground = ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_water_stroke)?.mutate()
+            water.applyConfig(appearanceConfig)
+            water.setPlaybackState(
+                playing = musicController.isPlaying.value,
+                buffering = musicController.playbackState.value == Player.STATE_BUFFERING,
+                playWhenReady = musicController.playWhenReadyFlow.value,
+            )
+            if (appearanceConfig.tintMode == MiniPlayerWaterTintMode.FOLLOW_COVER && currentCoverPalette == null) {
+                mini.miniPlayerCover.drawable?.let { drawable ->
+                    extractCoverPaletteIfNeeded(drawable, lastSongKey, coverPaletteGeneration)
+                }
+            }
+            syncWaterTargetPalette(animate = false)
+        } else {
+            water.applyConfig(appearanceConfig)
+            card.foreground = if (mode == MiniPlayerBackdropMode.GLASS) {
+                ContextCompat.getDrawable(activity, R.drawable.bg_mini_player_glass_stroke)
+            } else {
+                null
+            }
+            applyAccentPalette(MiniPlayerWaterPalette.DEFAULT_BRAND)
+        }
+    }
+
+    private fun syncWaterTargetPalette(animate: Boolean) {
+        if (!appearanceConfig.backdropMode.isWaterEnabled) return
+        val target = when (appearanceConfig.tintMode) {
+            MiniPlayerWaterTintMode.FOLLOW_COVER -> currentCoverPalette ?: MiniPlayerWaterPalette.ICE_BLUE
+            else -> MiniPlayerWaterPalette.resolveStatic(appearanceConfig)
+        }
+        mini.miniPlayerWaterView.setTargetPalette(target, animate = animate)
+        if (!animate) {
+            applyAccentPalette(target)
+        }
+    }
+
+    private fun applyAccentPalette(palette: MiniPlayerAccentPalette) {
+        val isNight = isNightTheme()
+        mini.miniPlayerProgressRing.setAccentColors(
+            primary = palette.primary,
+            light = palette.light,
+            head = palette.ringHead,
+            isNightMode = isNight,
+        )
+        (mini.miniPlayerPlayButton.background.mutate() as? GradientDrawable)?.setColor(palette.buttonPrimary)
+        mini.miniPlayerPlayButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+
+        val queueBgColor = if (isNight) {
+            0x1AFFFFFF
+        } else {
+            ColorUtils.setAlphaComponent(palette.primary, 28)
+        }
+        val queueIconColor = if (isNight) {
+            ColorUtils.blendARGB(palette.light, Color.WHITE, 0.72f)
+        } else {
+            palette.primary
+        }
+        (mini.miniPlayerQueueButton.background.mutate() as? GradientDrawable)?.setColor(queueBgColor)
+        mini.miniPlayerQueueButton.imageTintList = ColorStateList.valueOf(queueIconColor)
+
+        if (appearanceConfig.backdropMode.isWaterEnabled) {
+            val strokeColor = if (isNight) {
+                ColorUtils.setAlphaComponent(palette.light, 56)
+            } else {
+                ColorUtils.setAlphaComponent(palette.primary, 41)
+            }
+            val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+            (mini.miniPlayerCard.foreground as? GradientDrawable)?.setStroke(strokePx, strokeColor)
+        }
+    }
+
+    private fun syncPlaybackButtonState(animateAllowed: Boolean) {
+        val playbackState = musicController.playbackState.value
+        val isPlaying = musicController.isPlaying.value
+        val playWhenReady = musicController.playWhenReadyFlow.value
+        playbackButtonStateRenderer.render(
+            playbackState = playbackState,
+            isPlaying = isPlaying,
+            playWhenReady = playWhenReady,
+            animateAllowed = animateAllowed,
+        )
+        updatePlayButtonContentDescription(playbackState, isPlaying, playWhenReady)
+    }
+
+    private fun updatePlayButtonContentDescription(
+        playbackState: Int,
+        isPlaying: Boolean,
+        playWhenReady: Boolean,
+    ) {
+        val descRes = when {
+            playbackState == Player.STATE_BUFFERING && playWhenReady -> R.string.mini_player_action_buffering
+            playbackState == Player.STATE_BUFFERING -> R.string.mini_player_action_play
+            isPlaying -> R.string.mini_player_action_pause
+            else -> R.string.mini_player_action_play
+        }
+        mini.miniPlayerPlayHost.contentDescription = activity.getString(descRes)
+    }
+
+    private fun reconcileCoverMotion() {
+        coverMotion.reconcile(
+            songKey = lastSongKey,
+            isPlaying = musicController.isPlaying.value,
+        )
+    }
+
+    private fun syncAnimationActive() {
+        val active = hostResumed && viewVisible && !inCoverTransition
+        coverMotion.setActive(active)
+        mini.miniPlayerProgressRing.setActive(active)
+        mini.miniPlayerWaterView.setActive(active)
     }
 
     private fun findBackdropSourceAndExclude(card: View): Pair<View?, View?> {
@@ -217,36 +576,9 @@ class HomeMiniPlayerBinder internal constructor(
         return parent to branch
     }
 
-    private fun loadCover(data: Any?, keepPrevious: Boolean) = with(mini.miniPlayerCover) {
-        val previous = drawable.takeIf { keepPrevious }
-        load(data) {
-            if (previous != null) placeholder(previous) else placeholder(R.drawable.default_music_cover)
-            error(R.drawable.default_music_cover)
-            fallback(R.drawable.default_music_cover)
-        }
-    }
-
-    private fun updateCoverRotation() {
-        if (musicController.currentSong.value != null && musicController.isPlaying.value) {
-            if (coverRotationAnimator == null) {
-                coverRotationAnimator = ObjectAnimator.ofFloat(
-                    mini.miniPlayerCover,
-                    "rotation",
-                    0f,
-                    360f,
-                ).apply {
-                    duration = 20_000L
-                    repeatCount = ObjectAnimator.INFINITE
-                    interpolator = LinearInterpolator()
-                }
-            }
-            when {
-                coverRotationAnimator?.isPaused == true -> coverRotationAnimator?.resume()
-                coverRotationAnimator?.isStarted != true -> coverRotationAnimator?.start()
-            }
-        } else {
-            coverRotationAnimator?.pause()
-        }
+    private fun isNightTheme(): Boolean {
+        val uiMode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return uiMode == Configuration.UI_MODE_NIGHT_YES
     }
 
     private fun buildSongArtistText(songName: String, artistName: String): CharSequence {

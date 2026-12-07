@@ -109,7 +109,7 @@ internal class MainBottomChromeController(
         val navHeight = binding.navigationBar.height.takeIf { it > 0 }
             ?: (dp(28) + resources.getDimensionPixelSize(R.dimen.home_bottom_nav_height) +
                 baseBottomNavPadding + latestNavBarInsetBottomPx)
-        _bottomContentInsetFlow.value = navHeight + dp(40)
+        _bottomContentInsetFlow.value = navHeight + dp(44)
     }
 
     private fun updateBottomNavGlassBounds() {
