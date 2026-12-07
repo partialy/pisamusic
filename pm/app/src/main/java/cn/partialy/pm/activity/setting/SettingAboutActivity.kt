@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.settings.ManualUpdateChecker
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.model.AboutInfo
 import cn.partialy.pm.network.config.ConfigManager
@@ -85,8 +86,7 @@ class SettingAboutActivity : BaseSettingWebActivity() {
         @JavascriptInterface
         fun openCheckUpdate() {
             runOnUiThread {
-                startActivity(Intent(this@SettingAboutActivity, SettingCheckUpdateActivity::class.java))
-                AppActivityTransitions.applyForward(this@SettingAboutActivity)
+                ManualUpdateChecker.check(this@SettingAboutActivity)
             }
         }
 

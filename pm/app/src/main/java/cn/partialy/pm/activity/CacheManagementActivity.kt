@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.settings.SettingsBandController
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityCacheManagementBinding
 import cn.partialy.pm.databinding.IncludeCacheCategoryCardBinding
@@ -41,32 +42,48 @@ class CacheManagementActivity : BaseActivity() {
     @Inject lateinit var downloadTasks: DownloadTaskRepository
     @Inject lateinit var downloadDeletion: DeleteDownloadTasksUseCase
 
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var band: SettingsBandController? = null
     private lateinit var binding: ActivityCacheManagementBinding
     private lateinit var songCard: IncludeCacheCategoryCardBinding
     private lateinit var lyricCard: IncludeCacheCategoryCardBinding
     private lateinit var downloadedCard: IncludeCacheCategoryCardBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityCacheManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val root = layoutInflater.inflate(R.layout.activity_cache_management_refreshed, null)
+            binding = ActivityCacheManagementBinding.bind(root.findViewById(R.id.cacheManagementRoot))
+            setContentView(root)
+        } else {
+            binding = ActivityCacheManagementBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+        }
         super.onCreate(savedInstanceState)
-
-        val isNight =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(
-            lightStatusBarIcons = !isNight,
-            lightNavigationBarIcons = !isNight,
-        )
-        binding.cacheManagementRoot.applySystemBarsInsets { insets ->
-            val lp = binding.cacheStatusBarSpacer.layoutParams
-            lp.height = insets.top
-            binding.cacheStatusBarSpacer.layoutParams = lp
-            binding.cacheScrollView.setPadding(0, 0, 0, insets.bottom)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            band = SettingsBandController(this, binding.root, binding.cacheScrollView, binding.cacheStatusBarSpacer)
         }
 
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            val isNight =
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            enableEdgeToEdgeSystemBars(
+                lightStatusBarIcons = !isNight,
+                lightNavigationBarIcons = !isNight,
+            )
+            binding.cacheManagementRoot.applySystemBarsInsets { insets ->
+                val lp = binding.cacheStatusBarSpacer.layoutParams
+                lp.height = insets.top
+                binding.cacheStatusBarSpacer.layoutParams = lp
+                binding.cacheScrollView.setPadding(0, 0, 0, insets.bottom)
+            }
+        }
+
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            setSupportActionBar(binding.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        }
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         songCard = binding.cardSongCache
@@ -95,8 +112,23 @@ class CacheManagementActivity : BaseActivity() {
         }
     }
 
+    override fun onDestroy() {
+        band?.release()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        band?.refresh()
+        if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
+            val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
+            intent.removeExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)
+            band?.locate(viewId)
+        }
         loadStats()
     }
 

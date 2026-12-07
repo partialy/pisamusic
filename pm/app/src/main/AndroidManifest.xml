@@ -97,6 +97,7 @@
 
         <activity
             android:name=".activity.SettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:label="@string/settings"
             android:theme="@style/Theme.Pm" />
 
@@ -205,12 +206,6 @@
 
         <activity
             android:name=".activity.setting.SettingAnnouncementsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.setting.SettingCheckUpdateActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
             android:windowSoftInputMode="adjustResize" />

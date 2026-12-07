@@ -19,6 +19,8 @@ import android.webkit.WebViewClient
 import androidx.annotation.Keep
 import androidx.core.graphics.toColorInt
 import cn.partialy.pm.R
+import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.ui.settings.SettingsHeaderController
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityStatusBarLyricSettingsBinding
 import cn.partialy.pm.statusbarlyric.StatusBarLyricConfig
@@ -34,20 +36,40 @@ import javax.inject.Inject
 class StatusBarLyricSettingsActivity : BaseActivity() {
     @Inject lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
 
+    private var header: SettingsHeaderController? = null
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private lateinit var binding: ActivityStatusBarLyricSettingsBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityStatusBarLyricSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val root = layoutInflater.inflate(R.layout.activity_status_bar_lyric_settings_refreshed, null)
+            binding = ActivityStatusBarLyricSettingsBinding.bind(root.findViewById(R.id.statusBarLyricSettingsRoot))
+            setContentView(root)
+        } else {
+            binding = ActivityStatusBarLyricSettingsBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+        }
         super.onCreate(savedInstanceState)
 
-        setupSystemBars()
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            header = SettingsHeaderController(
+                this, binding.root, binding.statusBarLyricWebView,
+                statusSpacer = binding.statusBarSpacer,
+                applyContentInsets = ::applyWebContentInsets,
+            )
+        } else setupSystemBars()
         setupToolbar()
         setupWebView()
     }
 
     override fun onResume() {
         super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        header?.refresh()
         statusBarLyricOverlayController.showSettingsPreview()
         if (::binding.isInitialized) {
             binding.statusBarLyricWebView.evaluateJavascript(
@@ -80,14 +102,33 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
     }
 
     private fun setupToolbar() {
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            setSupportActionBar(binding.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        }
         binding.toolbar.setNavigationOnClickListener { finish() }
+    }
+
+    private fun applyWebContentInsets(topPx: Int, bottomPx: Int) {
+        val webView = binding.statusBarLyricWebView
+        // Only adjust our local settings page, never external navigations.
+        if (webView.url != "file:///android_asset/status_bar_lyric/index.html?layout=refreshed") return
+        val density = resources.displayMetrics.density
+        val top = topPx / density
+        val bottom = bottomPx / density
+        webView.evaluateJavascript(
+            "document.documentElement.style.setProperty('--pm-header-inset', '$top" + "px');" +
+                "document.documentElement.style.setProperty('--pm-bottom-inset', '$bottom" + "px');",
+            null,
+        )
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val webView = binding.statusBarLyricWebView
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = WebView.OVER_SCROLL_NEVER
@@ -98,6 +139,11 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
         }
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                header?.refresh()
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
                 if (url.startsWith("file:///android_asset/")) return false
@@ -109,10 +155,12 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
             StatusBarLyricSettingsBridge(this, statusBarLyricOverlayController),
             "AndroidStatusBarLyric",
         )
-        webView.loadUrl("file:///android_asset/status_bar_lyric/index.html")
+        webView.loadUrl("file:///android_asset/status_bar_lyric/index.html" +
+            if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) "?layout=refreshed" else "")
     }
 
     override fun onDestroy() {
+        header?.release()
         binding.statusBarLyricWebView.removeJavascriptInterface("AndroidStatusBarLyric")
         binding.statusBarLyricWebView.loadUrl("about:blank")
         super.onDestroy()

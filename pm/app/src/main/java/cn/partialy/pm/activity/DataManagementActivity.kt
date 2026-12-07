@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.settings.SettingsBandController
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityDataManagementBinding
 import cn.partialy.pm.fault.FaultReportRepository
@@ -55,6 +57,8 @@ class DataManagementActivity : BaseActivity() {
     @Inject lateinit var faultReportRepository: FaultReportRepository
     @Inject lateinit var logQueryRepository: LogQueryRepository
 
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var band: SettingsBandController? = null
     private lateinit var binding: ActivityDataManagementBinding
     private val gson = Gson()
     private var pendingDiagnosticsLimit: Int? = null
@@ -76,18 +80,43 @@ class DataManagementActivity : BaseActivity() {
     ) { uri -> if (uri != null) performExportDiagnostics(uri, pendingDiagnosticsLimit) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityDataManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val root = layoutInflater.inflate(R.layout.activity_data_management_refreshed, null)
+            binding = ActivityDataManagementBinding.bind(root.findViewById(R.id.dataManagementRoot))
+            setContentView(root)
+        } else {
+            binding = ActivityDataManagementBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+        }
         super.onCreate(savedInstanceState)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            band = SettingsBandController(this, binding.root, binding.scrollView, binding.statusBarSpacer)
+        }
 
-        setupSystemBars()
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) setupSystemBars()
         setupToolbar()
         setupButtons()
         loadDataOverview()
     }
 
+    override fun onDestroy() {
+        band?.release()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        band?.refresh()
+        if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
+            val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
+            intent.removeExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)
+            band?.locate(viewId)
+        }
         if (::binding.isInitialized && !submittingFaultReport) loadFaultReportStats()
     }
 
@@ -106,8 +135,10 @@ class DataManagementActivity : BaseActivity() {
     }
 
     private fun setupToolbar() {
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            setSupportActionBar(binding.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        }
         binding.toolbar.setNavigationOnClickListener { finish() }
     }
 

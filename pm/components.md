@@ -356,3 +356,12 @@
 全屏与迷你播放器共用 ui/player/queue/QueuePanelController，QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter 与 QueueHistoryDetailSheet 提供历史列表和分页详情。
 
 - CredentialContributionLoginActivity / CredentialContributionViewModel：原生授权登录、PmLoadingAnimationView、PmMinimalDialog、MediaStore QR 保存；独立历史页复用本人投稿与撤回接口。
+
+## 设置中心焕新布局（2026-12-07）
+
+- activity_settings_refreshed.xml + item_settings_flat_row.xml：全宽平铺分组、真实账号信息行、复用从「我的歌单」提取的 include_pm_inline_search.xml（38dp 常驻搜索框，搜索图标、输入和清空共用），条目透明并使用与「我的资料」一致的页面画布，搜索空态用 PmStateMessageView。
+- activity_sub_settings_refreshed.xml + SubSettingsAdapter：复用 Option / Navigation / Info / Switch / Stepper 原生绑定及回调，16dp 圆角分组，较长下载路径下置显示。SettingsSectionGrouping 不丢弃未知设置项。
+- activity_cache_management_refreshed.xml + include_cache_category_band.xml、activity_favorites_sync_settings_refreshed.xml、activity_data_management_refreshed.xml：通栏控件及灰底说明，复用原按钮、数据统计和确认弹窗。
+- ui/settings/SettingsHeaderController.kt、SettingsBandController.kt、SettingsTargetPulse.kt：统一磨砂顶栏、通栏页面磨砂与搜索定位高亮。
+
+- 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。

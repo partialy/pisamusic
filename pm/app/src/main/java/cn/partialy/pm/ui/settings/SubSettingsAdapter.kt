@@ -18,6 +18,7 @@ import cn.partialy.pm.ui.widget.SongSourceTagBinder
 class SubSettingsAdapter(
     private val onItemClick: (SubSettingsItem) -> Unit,
     private val onSwitchChanged: (SubSettingsItem.Switch, Boolean) -> Unit,
+    private val refreshed: Boolean = false,
     private val onStepperChanged: (SubSettingsItem.Stepper, Int) -> Unit = { _, _ -> },
 ) : ListAdapter<SubSettingsSection, SubSettingsAdapter.SectionViewHolder>(DIFF_CALLBACK) {
 
@@ -81,10 +82,35 @@ class SubSettingsAdapter(
                 text = section.title
                 visibility = if (section.title.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
+            if (refreshed) {
+                val card = binding.sectionItems.parent as? com.google.android.material.card.MaterialCardView
+                val density = binding.root.resources.displayMetrics.density
+                card?.radius = 16 * density
+                binding.sectionTitle.setTextColor(androidx.core.content.ContextCompat.getColor(binding.root.context, R.color.comment_text_secondary))
+                binding.sectionTitle.setCompoundDrawablesRelative(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(androidx.core.content.ContextCompat.getColor(binding.root.context, R.color.search_brand))
+                        cornerRadius = 2 * density
+                        setBounds(0, 0, (3 * density).toInt(), (14 * density).toInt())
+                    }, null, null, null)
+                binding.sectionTitle.compoundDrawablePadding = (8 * density).toInt()
+            }
             binding.sectionItems.removeAllViews()
             section.items.forEachIndexed { index, item ->
                 if (index > 0) binding.sectionItems.addView(createDivider(binding.sectionItems))
-                binding.sectionItems.addView(createItemView(binding.sectionItems, item))
+                val view = createItemView(binding.sectionItems, item)
+                view.tag = item.id
+                if (refreshed) {
+                    val density = view.resources.displayMetrics.density
+                    val pad = (16 * density).toInt()
+                    view.setPadding(pad, (14 * density).toInt(), pad, (14 * density).toInt())
+                    view.findViewById<android.widget.TextView>(R.id.titleTextView)?.apply {
+                        textSize = 15f
+                        maxLines = 2
+                    }
+                    view.findViewById<android.widget.TextView>(R.id.summaryTextView)?.maxLines = Int.MAX_VALUE
+                }
+                binding.sectionItems.addView(view)
             }
         }
 
@@ -115,8 +141,13 @@ class SubSettingsAdapter(
             } else {
                 SongSourceTagBinder.hide(row.sourceTagView)
             }
-            bindOptionalText(row.summaryTextView, item.summary)
-            bindOptionalText(row.valueTextView, value)
+            if (refreshed && item.id == "download_location" && !value.isNullOrEmpty()) {
+                bindOptionalText(row.summaryTextView, listOfNotNull(value, item.summary).joinToString("\n"))
+                bindOptionalText(row.valueTextView, null)
+            } else {
+                bindOptionalText(row.summaryTextView, item.summary)
+                bindOptionalText(row.valueTextView, value)
+            }
             row.chevronImageView.visibility = if (showChevron) View.VISIBLE else View.GONE
             row.root.isEnabled = item.enabled
             row.root.isClickable = clickable && item.enabled
