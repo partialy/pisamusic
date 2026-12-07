@@ -81,7 +81,7 @@
 - “歌曲更多 → 添加到歌单 → 新建歌单”成功后必须等 SQLite 原子保存及弹窗关闭，再显示唯一“已创建歌单，添加成功”；取消、失败和 Activity 销毁不误报成功。
 
 
-- 自建本地歌单创建弹窗 `LocalPlaylistCreateDialog` 统一用于“我的”与添加到歌单；仅输入名称（非空、最多 50 字符），默认描述为空，未指定封面时使用 `default_music_cover.webp` 按深浅色主题回退。用户主动新增歌曲时，以去重、校验后**最后一首实际新增歌曲**的合法 HTTP(S) 封面更新歌单；最后一首为本地音源或无有效封面则保留原封面，不回退更早歌曲。允许覆盖手动选择的封面，删除/排序/同步下行不触发；在线转本地继续采用原歌单封面。曲目、封面及同步 outbox 在 SQLite 同一事务内写入，成功后才清理不再引用的 App 私有旧封面。创建入口使用 `ic_new_local_playlist.webp`，编辑页封面选择功能不受影响。
+- 自建本地歌单创建弹窗 `LocalPlaylistCreateDialog` 统一用于“我的”与添加到歌单；仅输入名称（非空、最多 50 字符），默认描述为空，未指定封面时使用 `default_music_cover.webp` 按深浅色主题回退。用户主动新增歌曲时，以去重、校验后**最后一首实际新增歌曲**的合法 HTTP(S) 封面更新歌单；最后一首为本地音源或无有效封面则保留原封面，不回退更早歌曲。允许覆盖手动选择的封面，删除/排序/同步下行不触发；在线转本地继续采用原歌单封面。曲目、封面及同步 outbox 在 SQLite 同一事务内写入，成功后才清理不再引用的 App 私有旧封面。创建入口使用 `ic_new_local_playlist.webp`；编辑页仅保留相册上传、恢复默认及上传重试，不再提供内置封面选择，历史 `local_*` / `preset:local_*` 标识统一显示主题默认封面，不改历史同步协议。
 - 普通本地歌单（含在线转本地副本）的更多菜单在详情下方提供“编辑”，进入 `PlaylistEditActivity`；系统“我的收藏”和 KG/WY 在线歌单不显示编辑。`ui/playlistedit/PlaylistEditViewModel` 使用 SavedStateHandle 保存名称、描述与封面草稿，复用 `updateLocalPlaylistMeta()` 和 playlistsFlow 刷新；名称必填最多 50 字符，描述可空最多 500 字符。封面支持模板、默认或系统图片选择，ImageDecoder 校正方向并规范化为最长边 1024px JPEG；临时图仅预览，提交时生成独立持久图，数据库成功后才清理无引用旧图，失败保留草稿。本地自建歌单支持本机保存并经 `PlaylistCoverUploadManager` 异步上传至账号空间，未登录或跨设备远端资源失效时回退本机副本或默认封面。分享详情页本地封面和网络封面统一复用 PlaylistCoverRequestBinder，公开分享不接受本地文件路径。
 
 - 侧栏“链接导入”位于账号歌单导入与定时关闭之间，始终可用且不要求第三方账号登录；`PlaylistLinkImportDialog` 复用 `PmSlotDialog` 与 M3 多行输入框，仅主动点击尾部按钮时读取剪贴板最新文本并替换输入，不自动提交。`PlaylistShareLinkParser` 只解析网易 `music.163.com` 的普通、移动端及 hash 路由歌单链接（支持完整分享文案与转义链接），同时支持酷狗 `m.kugou.com` / `www.kugou.com` / `kugou.com` 的 `/songlist/gcid_...` 链接：按 z 分隔的 35 进制字段还原候选 `collection_*` ID（尾段首位还原末字段，其余两位不用于 ID），只取主链接的分享副本身份，不用 `src_cid` 替代；多链接按文本顺序只处理首个有效的受支持歌单，短链接暂不支持。打开前由 `WyCookieRepository.getPlaylistMetadata` / `KgRepository.getPlaylistMetadata` 获取元信息并校验精确身份与可访问性，成功进入原 `WyPlaylistDetailActivity` / `PlaylistDetailActivity`，不自动收藏或创建本地歌单；失败保留输入，关闭弹窗取消请求。
@@ -601,3 +601,12 @@
 - QueueHistoryRepository 独立 SQLite 保存最多 100 个本地队列快照；切换或清空前捕获旧队列，成功后归档；恢复按歌曲身份、进度和插播顺序还原。一起听期间禁止本地排序及历史恢复，房间队列不归档。
 
 - 萤火计划独立原生页面 CredentialContributionLoginActivity / CredentialContributionHistoryActivity；授权先明确同意用途，扫码、相册保存及可选短信登录使用 Server 专用会话，禁止访问本机三方 Cookie、保存登录二维码到普通图片缓存或记录授权接口日志。三方账号不再提供投稿按钮/邀请。
+
+## 设置中心焕新（2026-12-07）
+
+- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词页面按 SettingsPrefs.LayoutMode 双轨加载原经典 XML 和独立 *_refreshed.xml；布局切换后原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 只对焕新展示分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
+- 设置搜索仅本地，SettingsSearchIndex 维护真实标题、稳定 item ID、路径及深层 View ID；新增或删除设置项时同步索引和可见性条件。音源质量/下载能力及 Debug 专属入口分别过滤。搜索只导航和高亮，不触发开关、清理或其他副作用。
+- SettingsHeaderController 复用 PmTopAmbientBackdropView、PmFeatheredGlassView 和现有 Insets 扩展，支持实时外观设置；SettingsBandController 复用同一 SettingsHeaderController；SettingsTargetPulse 采用 overlay 高亮避免覆盖控件背景。状态栏歌词继续使用原内置 H5 与 JSBridge，仅焕新外观采用 CSS flag。
+- 焕新设置所有层使用 pm_glass_fallback_surface，与氛围渐变终点一致；首次布局前预留顶栏空间，RecyclerView 短列表保持透明顶栏，实际滚动以首条装饰边界为准。
+
+- 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。

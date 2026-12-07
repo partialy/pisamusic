@@ -29,6 +29,7 @@ import { deviceRouter } from "./routes/device";
 import { getUserAuth, requireUserJwt } from "./middleware/requireUserJwt";
 import { createStorageUploadsRouter } from "./routes/storageUploads";
 import { feedbackRouter } from "./routes/feedback";
+import { defaultAccountAvatarRedirect } from "./services/defaultAccountAvatarService";
 import { accountAvatarRedirect } from "./services/accountAvatarStorage";
 import { feedbackImageRedirect, legacyFeedbackImageRedirect } from "./services/feedbackImageService";
 import { faultReportsRouter } from "./routes/faultReports";
@@ -328,6 +329,17 @@ app.use(
     fallthrough: false,
   }),
 );
+
+app.get("/static/account-avatars/default.jpg", async (_req, res) => {
+  res.set("Cache-Control", "no-cache, must-revalidate");
+  try {
+    const url = await defaultAccountAvatarRedirect();
+    if (url) return res.redirect(302, url);
+  } catch {
+    // Keep the bundled image available during storage failures.
+  }
+  return res.sendFile(path.join(staticRoot, "account-avatars", "default.jpg"), { cacheControl: false });
+});
 
 app.use(
   "/static",

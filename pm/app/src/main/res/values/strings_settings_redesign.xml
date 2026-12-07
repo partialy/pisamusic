@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">搜索设置项</string>
+
+    <string name="settings_search_empty">未找到相关设置</string>
+    <string name="settings_account_guest">未登录</string>
+    <string name="settings_account_login">登录 PisaMusic 账号</string>
+    <string name="settings_account_profile">账号资料</string>
+    <string name="settings_account_vip">VIP 会员</string>
+    <string name="settings_group_quality">音质设置</string>
+    <string name="settings_group_playback_behavior">播放行为</string>
+    <string name="settings_group_player">播放器外观</string>
+    <string name="settings_group_timer">定时关闭</string>
+    <string name="settings_group_storage">存储设置</string>
+    <string name="settings_group_files">文件处理</string>
+    <string name="settings_group_appearance">基础外观</string>
+    <string name="settings_group_glass">磨砂与羽化</string>
+    <string name="settings_search_count">找到 %1$d 项相关设置</string>
+    <string name="settings_band_data_overview">查看本机收藏歌曲、歌单及数据占用。清空数据前仍需确认，请先备份需要保留的内容。</string>
+    <string name="settings_band_data_backup">将歌单与收藏导出为 ZIP 备份，或从已有备份文件恢复。</string>
+    <string name="settings_band_data_diagnostics">导出播放诊断日志，用于排查播放异常。</string>
+    <string name="settings_band_data_fault">查看故障上报统计，并使用现有上报入口或日志中心进一步排查。</string>
+</resources>

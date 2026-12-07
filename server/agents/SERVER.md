@@ -114,6 +114,8 @@
 - `syncPayloadPolicy.ts` 负责sortOrder/coverResource/coverPreset受限合并与LOCAL白名单，`syncChangePlanner.ts` 在用户锁事务权威快照上累计有效操作、处理父墓碑及派生子墓碑；syncService协调LWW/no-op/版本及Store落库，不更改protocol=2或Schema。
 - 扩展缺省保留、null显式清除；delete不merge。父删子墓碑与items/log/clocks/applied_ops同事务，派生项占版本不占输入accepted。LOCAL仅允许UUID作用域的安全歌单曲目占位；完整字段限制见[推送契约](../apidoc/sync/pushSyncChanges.md#歌单扩展与-local-占位p1)。资源形状由策略校验，归属/ready/对象uploaded及权威URL由playlistCoverSync在同步事务内校验；无可用资源400整批回滚。
 
+- Admin 用户管理 `GET /api/admin/users/default-avatar`、`POST /default-avatar/upload-token`、`POST /default-avatar/complete` 支持默认头像预览与替换，复用 Admin JWT 和小文件公开 OSS 上传协议（七牛/R2），JPEG ≤256 KiB、长边 ≤1024px；核验后登记系统所有的 account-avatar 文件并将文件 ID 保存至私有运行配置 `auth.defaultAvatarFileId`。`avatar_key=default` 保持共享标识，不逐用户改写、不影响自定义头像；旧静态路径附版本号并 302 跳转 OSS，未配置时回退包内 JPG；当前默认头像禁止删除。
+
 ## 用户歌单封面资源
 
 - 用户JWT接口`/api/playlist-covers/upload-token`、`/complete`、`/:resourceId`，Service/Route/Store独立；按小文件策略直传，旧客户端保留七牛 POST。受控 key 绑定账号/歌单/uploadId/editGeneration，核验 JPG/PNG/WebP 的实际文件大小、格式与尺寸（最多 5MiB）（单边8192、3200万像素），不访问客户端URL。complete仅建立资源，不改权威歌单。DTO见[接口说明](../apidoc/playlistCovers/overview.md)。

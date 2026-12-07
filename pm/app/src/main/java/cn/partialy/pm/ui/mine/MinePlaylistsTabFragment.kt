@@ -93,15 +93,15 @@ class MinePlaylistsTabFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         savedInstanceState?.getString(STATE_QUERY)?.let { query = it }
-        binding.searchInput.setText(query)
-        binding.clearSearchButton.isVisible = query.isNotEmpty()
-        binding.clearSearchButton.setOnClickListener { binding.searchInput.text?.clear() }
-        binding.searchInput.doAfterTextChanged {
+        binding.inlineSearch.searchInput.setText(query)
+        binding.inlineSearch.clearSearchButton.isVisible = query.isNotEmpty()
+        binding.inlineSearch.clearSearchButton.setOnClickListener { binding.inlineSearch.searchInput.text?.clear() }
+        binding.inlineSearch.searchInput.doAfterTextChanged {
             query = it?.toString().orEmpty()
-            binding.clearSearchButton.isVisible = query.isNotEmpty()
+            binding.inlineSearch.clearSearchButton.isVisible = query.isNotEmpty()
             scheduleFilter()
         }
-        binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
+        binding.inlineSearch.searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
             hideKeyboard()
             true
@@ -142,7 +142,7 @@ class MinePlaylistsTabFragment : Fragment() {
     }
 
     private fun hideKeyboard() {
-        val input = _binding?.searchInput ?: return
+        val input = _binding?.inlineSearch?.searchInput ?: return
         if (!input.hasFocus()) return
         input.clearFocus()
         context?.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)

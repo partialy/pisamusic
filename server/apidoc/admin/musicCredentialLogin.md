@@ -15,6 +15,6 @@
 
 会话响应 data: {sessionId,source,method,state,expiresAt,qrImage?,accountHint?,savedId?}。状态 READY/WAIT_SCAN/WAIT_CONFIRM/SMS_SENT/ACTION_REQUIRED/AUTHORIZED/EXPIRED/REJECTED/FAILED/SAVED。登录完成后提交并加密入库，默认停用待验证；重复提交返回同 ID，已存在相同指纹时 409。取消不会删除已经保存的凭据。会话不存在或其他管理员访问返回 404，过期需重新登录。
 
-登录弹窗内配置：各音源分别保存在 runtime_configs 的 musicCredentials.login.kg/wy/qq 键中，SQLite/MySQL 均支持。首次为空，短信默认 false；保存后立即供新会话使用，已有会话固定原地址，当前弹窗保存配置时取消旧会话。必须配置独立可信上游（HTTPS 或本机 HTTP），不能走共享账号池、公共缓存或透传代理。地址为空禁用，确认实际授权、HTTPS 与所有上游日志脱敏后逐源开启短信。无需环境变量。QQ 微信扫码暂不开放。内存会话 TTL QR 180s / SMS 300s，单实例或粘性路由；进程重启需重新登录。现有手动填写和主动查看凭据接口不变。
+音源凭据页右侧「接口登录」面板配置（与平台调度并排）：各音源分别保存在 runtime_configs 的 musicCredentials.login.kg/wy/qq 键中，SQLite/MySQL 均支持。首次为空，短信默认 false；保存后立即供新会话使用，已有会话固定原地址，当前面板保存配置或切换音源时取消旧会话。必须配置独立可信上游（HTTPS 或本机 HTTP），不能走共享账号池、公共缓存或透传代理。地址为空禁用，确认实际授权、HTTPS 与所有上游日志脱敏后逐源开启短信。无需环境变量。QQ 微信扫码暂不开放。内存会话 TTL QR 180s / SMS 300s，单实例或粘性路由；进程重启需重新登录。现有手动填写和主动查看凭据接口不变。
 
 网关模式：若登录端点与系统已配置的 HTTPS 音源网关同源，自动复用 bootstrap.gatewaySign（s/t/n 与 res-dec 请求头，禁止缓存），无需额外配置；直连其他地址不携带网关签名。上游错误仅返回固定接口阶段及 HTTP 状态，不返回响应正文或凭据。

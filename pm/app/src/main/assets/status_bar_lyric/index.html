@@ -4,6 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>状态栏歌词</title>
+  <script>
+    if (new URLSearchParams(location.search).get('layout') === 'refreshed') {
+      document.documentElement.dataset.pmLayout = 'refreshed';
+    }
+  </script>
   <script src="../shared/tailwind.js"></script>
   <script src="../shared/tailwind-base.js"></script>
   <script src="../lyric_color_presets/colorPicker.js"></script>
@@ -334,6 +339,13 @@
     }
 
     .toast.show { opacity: 1; }
+    html[data-pm-layout="refreshed"], html[data-pm-layout="refreshed"] body { background: transparent; }
+    html[data-pm-layout="refreshed"] .page {
+      padding: calc(4px + var(--pm-header-inset, 48px)) 12px calc(28px + var(--pm-bottom-inset, 0px));
+    }
+    html[data-pm-layout="refreshed"] .top-row,
+    html[data-pm-layout="refreshed"] .card { border-radius: 16px; margin-bottom: 10px; }
+    html[data-pm-layout="refreshed"] .tips { line-height: 1.68; margin-top: 14px; }
   </style>
 </head>
 <body>

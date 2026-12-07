@@ -75,6 +75,8 @@
 
 - 「侧栏菜单」的横栏与宫格入口均支持 item 级「定时红点规则」（2026-11-30）：`SidebarMenuItemModal.tsx` 配置 `badgeRule` 的 `mode`（`off` / `always` / `scheduled`）、`period`（`hourly` / `daily` / `weekly` / `monthly`）与周期内起止分钟，`types/sidebarMenu.ts` 提供默认值与中文摘要，列表展示规则标签；`SidebarMenuPreview.tsx` 按 UTC+8 当前时间对两类入口分别判定并每 60 秒刷新预览。`scheduled` 表示周期起点显示、本周期点击该入口后隐藏、下个周期自动重现，点击消除只与红点自身有关；`always` 常显不消除，`mode=off` 兼容旧 `badgeType`。预览按当前周期显隐，不模拟客户端点击消除状态。字段说明见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
 
+- 用户管理顶部「批量 VIP 操作」左侧显示默认头像圆形预览与「更换默认头像」按钮；选 JPG/PNG/WebP 后直接裁切压缩，复用小文件上传凭证直传七牛/R2 公开图片空间，完成核验后自动生效，无需二次弹窗，成功立即刷新预览和用户列表。仅影响使用默认头像的账户及后续注册用户，保留自定义头像。
+
 ## 契约维护与验证
 
 - 「运营与增长 → 客户端展示 → 发现页配置」（`/discover-config`，页面 `DiscoverConfigPage.tsx` + `useDiscoverWorkspace.ts`）为独立工作区，不再保留旧版 WebView 兜底配置；原生编排支持 9 模块显隐排序、公告管理导入（0–2 条）、运营轮播（胶囊/渐变或七牛/R2 `discover-image` 直传背景/可选小图/自动轮播）、4 个服务入口（含 `badgeRule`）、FAQ 纯文本摘要导入（1–3 条）及统一 `ActionBinding`，右侧 `DiscoverNativePreview.tsx` 提供手机端/桌面端与签到三态实时预览。
@@ -155,7 +157,7 @@
 - 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
 - `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。
 
-音源凭据「接口登录」由 CredentialLoginModal 管理，仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；登录服务地址与短信开关在弹窗内独立配置，保存在服务端数据库，保存后结束当前旧会话。
+音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列；支持独立切换 KG/WY/QQ，直接获取二维码、短信登录、保存凭据及各源登录配置，无需打开 Modal。仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；配置保存在服务端数据库，保存或切换音源后结束当前旧会话，未保存配置需先保存或撤销。
 
 ## 客户端日志分区工作区（2026-12-07）
 

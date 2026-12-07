@@ -10,6 +10,8 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.settings.SettingsBandController
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFavoritesSyncSettingsBinding
 import cn.partialy.pm.model.AccountUser
@@ -41,21 +43,48 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var configManager: ConfigManager
 
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var band: SettingsBandController? = null
     private lateinit var binding: ActivityFavoritesSyncSettingsBinding
     private var isSyncing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityFavoritesSyncSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val root = layoutInflater.inflate(R.layout.activity_favorites_sync_settings_refreshed, null)
+            binding = ActivityFavoritesSyncSettingsBinding.bind(root.findViewById(R.id.favoritesSyncRoot))
+            setContentView(root)
+        } else {
+            binding = ActivityFavoritesSyncSettingsBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+        }
         super.onCreate(savedInstanceState)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            band = SettingsBandController(this, binding.root, binding.scrollView, binding.statusBarSpacer)
+        }
 
-        setupSystemBars()
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) setupSystemBars()
         setupToolbar()
         setupButtons()
     }
 
+    override fun onDestroy() {
+        band?.release()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        band?.refresh()
+        if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
+            val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
+            intent.removeExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)
+            band?.locate(viewId)
+        }
         refreshDisplay()
     }
 
@@ -74,8 +103,10 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     }
 
     private fun setupToolbar() {
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            setSupportActionBar(binding.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        }
         binding.toolbar.setNavigationOnClickListener { finish() }
     }
 
