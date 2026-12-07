@@ -149,7 +149,7 @@ class AudioEffectsManager @Inject constructor(@ApplicationContext private val co
 
     fun availablePresets(): List<AudioEffectPreset> = availablePresets(_state.value)
     fun availablePresets(state: AudioEffectState): List<AudioEffectPreset> {
-        val presets = AudioEffectPreset.builtIns().map(::localizeBuiltInPreset)+state.customPresets
+        val presets = builtIns.map(AudioEffectsMigrationV2::projectPreset).map(::localizeBuiltInPreset)+state.customPresets
         val manual=AudioEffectsMigrationV2.projectPreset(DspPreset(AudioEffectPreset.ID_MANUAL,
             AudioEffectPreset.ID_MANUAL,_stateV2.value.manualConfig,true))
         return presets+localizeBuiltInPreset(manual)

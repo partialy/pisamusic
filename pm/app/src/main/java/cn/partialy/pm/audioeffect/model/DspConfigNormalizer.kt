@@ -40,7 +40,7 @@ object DspConfigNormalizer {
     fun normalizeState(s: AudioEffectsStateV2): AudioEffectsStateV2 {
         val presets = s.customPresets.filter { it.id.startsWith("custom_") }.distinctBy { it.id }
             .map { it.copy(config = normalize(it.config).copy(enabled = false), builtIn = false) }
-        val valid = setOf("default","3d_beauty","bass_boost","vocal_boost","pop","rock","manual") + presets.map { it.id }
+        val valid = setOf("default","3d_beauty","bass_boost","vocal_boost","pop","rock","manual") + DspMvpPresets.ids + presets.map { it.id }
         val slots = s.peqSlots.mapValues { (_,v) -> v.copy(peq = normalizePeq(v.peq), preampDb = v.preampDb.safe(0.0,-12.0,12.0)) }
         return s.copy(config = normalize(s.config), manualConfig = normalize(s.manualConfig).copy(enabled = false),
             selectedPresetId = s.selectedPresetId.takeIf { it in valid } ?: "manual",

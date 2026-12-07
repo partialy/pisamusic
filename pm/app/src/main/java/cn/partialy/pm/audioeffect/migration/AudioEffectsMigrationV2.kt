@@ -23,7 +23,7 @@ object AudioEffectsMigrationV2 {
                 bassProtectHz = n.bassMonoProtectHz)))
     }
 
-    fun builtIns(): List<DspPreset> = AudioEffectPreset.builtIns().map { DspPreset(it.id,it.name,fromPreset(it),true) }
+    fun builtIns(): List<DspPreset> = AudioEffectPreset.builtIns().map { DspPreset(it.id,it.name,fromPreset(it),true) } + DspMvpPresets.builtIns()
 
     fun project(s: AudioEffectsStateV2): AudioEffectState {
         val p = projectPreset(DspPreset(s.selectedPresetId,s.selectedPresetId,s.config))

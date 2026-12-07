@@ -611,10 +611,10 @@
 
 - 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
 
-## DSP V2 音效核心（2026-12-07，第一期代码已接入，待真机验收）
+## DSP V2 音效核心（2026-12-07，MVP 代码已接入，待真机验收）
 
 - 音效以 AudioEffectsManager 的不可变 DspSnapshot 为唯一运行配置；V1 与自定义预设迁移至 V2，旧数据保留，未知版本不覆盖；变更合并延时写入，A/B 旁路不持久化。
 - PlayerEngine 常驻 AudioEffectsRenderersFactory / DspAudioSink，每个 Sink 独立 PisaDspAudioProcessor；PCM16 Mono/Stereo 处理，其他声道旁路，禁用浮点输出、offload、压缩 passthrough 和 tunneling；OFF/A/B 稳态逐字节透传，不因音效参数重建播放器。真实渲染异常沿既有原生 Renderer 降级，不重新启用系统 EQ/BassBoost。
-- DspEngine 两条预分配路径，增益/平衡 20ms 平滑、滤波器等拓扑 30ms 交叉淡化；PEQ、音色、空间、增益、限幅统一软件处理，不增加 PCM 帧数。混响仅保留模型，第二期实现。
+- DspEngine 两条预分配路径，增益/平衡 20ms 平滑、滤波器等拓扑 30ms 交叉淡化；PEQ、音色、空间、增益、限幅统一软件处理，不增加 PCM 帧数。ReverbStage 独立实现阻尼反馈延迟与全通扩散，六种环境、干湿比、预延迟、阻尼可调；混响在限幅前运行，seek/flush 清尾音，切换配置沿用双路径淡化（不保留完整旧混响尾音）。
 - Media3 1.11.1 源码核查：onProcessedStreamChange → handleDiscontinuity → drainToEndOfStream → AudioProcessingPipeline.flush，Processor.onFlush 清历史；已测试 Processor drain/flush，不等于实际 gapless 设备验收。
-- 音效页保留原 UI，增加 DspAdvancedControls 折叠面板（A/B、PEQ A/B/C 存档、音色、空间、输出及实际运行状态）。真机格式、听感、切歌/seek、蓝牙/后台、降级恢复和性能 P95 门槛尚未验收；频响/系数重算目前发生在配置切换缓冲边界，后续按实测优化。仅统计 Processor 格式和近期 buffer P50/P95/max 等基础指标，完整降级原因/次数诊断尚待补齐。
+- 音效页保留原 UI，增加 DspAdvancedControls 折叠面板（A/B、PEQ A/B/C 存档、音色、空间、输出、环境混响及实际运行状态）；新增清透 HiFi、耳机自然声场、音乐大厅、温暖模拟四套独立调校，保留旧预设 ID。MVP 不含频响图、更多目标曲线、高精度输出、车载及节奏遥测。真机格式、听感、切歌/seek、蓝牙/后台、降级恢复和性能 P95 门槛尚未验收；频响/系数重算目前发生在配置切换缓冲边界，后续按实测优化。仅统计 Processor 格式和近期 buffer P50/P95/max 等基础指标，完整降级原因/次数诊断尚待补齐。

@@ -368,4 +368,4 @@
 
 ## 音效 V2 基础参数面板
 
-- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数默认折叠，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。
+- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数默认折叠，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位；环境混响支持六种房型和干湿比、预延迟、阻尼，预设栏增加四套 PM 自有调校。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。

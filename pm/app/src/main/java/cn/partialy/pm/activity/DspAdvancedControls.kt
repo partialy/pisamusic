@@ -102,7 +102,27 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         switch(output,"静态等响度补偿",{it.output.equalLoudnessEnabled}){v->manager.updateOutput{it.copy(equalLoudnessEnabled=v)}}
         switch(output,"包络归一化",{it.output.normalizationEnabled}){v->manager.updateOutput{it.copy(normalizationEnabled=v)}}
         switch(output,"输出防削波",{it.output.antiClippingEnabled}){v->manager.updateOutput{it.copy(antiClippingEnabled=v)}}
-        body.addView(label("混响：第二期实现，当前未启用",12f))
+        val reverb=section("环境混响")
+        val roomNames=listOf("关闭","小型房间","中型房间","大型房间","音乐大厅","礼堂","板式混响")
+        val room=button(reverb,"选择房型") {}
+        room.setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(context)
+                .setTitle("环境混响")
+                .setSingleChoiceItems(roomNames.toTypedArray(),manager.stateV2.value.config.reverb.mode.ordinal) { dialog, which ->
+                    val mode=ReverbMode.entries[which]
+                    manager.updateReverb { old ->
+                        old.copy(mode=mode,wet=if(mode!=ReverbMode.NONE && old.wet==0) 350 else old.wet)
+                    }
+                    dialog.dismiss()
+                }.setNegativeButton("取消",null).show()
+        }
+        renders += { room.text="房型：${roomNames[it.config.reverb.mode.ordinal]}" }
+        slider(reverb,"干湿比",0,1000,{it.reverb.wet},{v->manager.updateReverb{it.copy(wet=v)}},
+            {c->"${c.reverb.wet/10}%"} )
+        slider(reverb,"预延迟",0,80,{it.reverb.preDelayMs},{v->manager.updateReverb{it.copy(preDelayMs=v)}},
+            {c->"${c.reverb.preDelayMs} ms"})
+        slider(reverb,"高频阻尼",50,900,{it.reverb.damping},{v->manager.updateReverb{it.copy(damping=v)}},
+            {c->"${c.reverb.damping/10}%"} )
         render(manager.stateV2.value)
     }
     fun render(s: AudioEffectsStateV2) {
