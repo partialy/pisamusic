@@ -27,15 +27,6 @@ data class AudioEffectState(
             customPresets = customPresets.map { it.normalized() },
         )
 
-    fun toStereoWidenerSettings(): StereoWidenerSettings =
-        StereoWidenerSettings(
-            enabled = enabled,
-            stereoWidth = stereoWidth,
-            centerRetention = centerRetention,
-            spatialDelayUs = spatialDelayUs,
-            bassMonoProtectHz = bassMonoProtectHz,
-        ).normalized()
-
     fun toManual(): AudioEffectState =
         copy(selectedPresetId = AudioEffectPreset.ID_MANUAL).normalized()
 

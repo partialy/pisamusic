@@ -2,7 +2,7 @@ package cn.partialy.pm.audioeffect.dsp.stage
 
 import kotlin.math.*
 
-class OutputProtectionStage(rate: Int, private val channels: Int, private val enabled: Boolean) {
+class OutputProtectionStage(rate: Int, private val channels: Int, private var enabled: Boolean) {
     private val attack = exp(-1.0/(rate*.0008))
     private val release = exp(-1.0/(rate*.11))
     private var gain = 1.0
@@ -23,5 +23,6 @@ class OutputProtectionStage(rate: Int, private val channels: Int, private val en
         }
         for(i in 0 until channels) frame[i] = frame[i].coerceIn(-1.0,1.0)
     }
+    fun configure(next: Boolean) { enabled = next; reset() }
     fun reset() { gain = 1.0; appliedGain = 1.0 }
 }

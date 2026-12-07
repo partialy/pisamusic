@@ -4,27 +4,41 @@ import cn.partialy.pm.audioeffect.dsp.DelayLine
 import cn.partialy.pm.audioeffect.model.SpatialConfig
 import kotlin.math.*
 
-class SpatialStage(private val rate: Int, private val c: SpatialConfig) {
+class SpatialStage(private val rate: Int, c: SpatialConfig) {
+    private var c = c
     private val sideDelay = DelayLine(rate,1.2)
     private val crossL = DelayLine(rate,.28)
     private val crossR = DelayLine(rate,.28)
     private val depthL = DelayLine(rate,4.7)
     private val depthR = DelayLine(rate,4.7)
-    private val sideGain = 1+c.width*.0008
-    private val center = c.centerRetention*.01
-    private val compensation = 1/(1+(sideGain-1)*.38)
-    private val protectAlpha = 1-exp(-2*PI*c.bassProtectHz/rate)
+    private var sideGain = 1+c.width*.0008
+    private var center = c.centerRetention*.01
+    private var compensation = 1/(1+(sideGain-1)*.38)
+    private var protectAlpha = 1-exp(-2*PI*c.bassProtectHz/rate)
     private val crossAlpha = 1-exp(-2*PI*720/rate)
-    private val cross = c.crossfeed*.00028
-    private val depth = c.depth*.0002
-    private val rotationStep = 2*PI*(.2+1.6*c.rotation/100)/rate
-    private val rotSin = sin(rotationStep)
-    private val rotCos = cos(rotationStep)
+    private var cross = c.crossfeed*.00028
+    private var depth = c.depth*.0002
+    private var rotationStep = 2*PI*(.2+1.6*c.rotation/100)/rate
+    private var rotSin = sin(rotationStep)
+    private var rotCos = cos(rotationStep)
     private var phaseSin = 0.0
     private var phaseCos = 1.0
     private var lowSide = 0.0
     private var lowL = 0.0
     private var lowR = 0.0
+    fun configure(next: SpatialConfig) {
+        c = next
+        sideGain = 1+c.width*.0008
+        center = c.centerRetention*.01
+        compensation = 1/(1+(sideGain-1)*.38)
+        protectAlpha = 1-exp(-2*PI*c.bassProtectHz/rate)
+        cross = c.crossfeed*.00028
+        depth = c.depth*.0002
+        rotationStep = 2*PI*(.2+1.6*c.rotation/100)/rate
+        rotSin = sin(rotationStep)
+        rotCos = cos(rotationStep)
+        reset()
+    }
     fun process(frame: DoubleArray) {
         if (c == NEUTRAL) return
         var l = frame[0]; var r = frame[1]

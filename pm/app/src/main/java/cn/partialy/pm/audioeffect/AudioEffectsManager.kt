@@ -1,160 +1,161 @@
 package cn.partialy.pm.audioeffect
 
 import android.content.Context
-import android.media.audiofx.BassBoost
-import android.media.audiofx.DynamicsProcessing
-import android.media.audiofx.Equalizer
-import android.media.audiofx.Virtualizer
+import android.util.Log
 import cn.partialy.pm.R
+import cn.partialy.pm.audioeffect.migration.AudioEffectsMigrationV2
+import cn.partialy.pm.audioeffect.model.*
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlin.math.abs
+import kotlinx.coroutines.flow.*
+import java.util.UUID
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 
 @Singleton
-class AudioEffectsManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-) {
-    private val _state = MutableStateFlow(AudioEffectsPrefs.readState(context))
+class AudioEffectsManager @Inject constructor(@ApplicationContext private val context: Context) {
+    private val loaded = AudioEffectsPrefs.readV2(context)
+    private val lock = Any()
+    private val _stateV2 = MutableStateFlow(loaded.state)
+    val stateV2 = _stateV2.asStateFlow()
+    private val _state = MutableStateFlow(AudioEffectsMigrationV2.project(loaded.state))
     val state: StateFlow<AudioEffectState> = _state.asStateFlow()
-
-    private var audioSessionId: Int = 0
-    val stereoWidenerAudioProcessor = StereoWidenerAudioProcessor()
-    private var dynamicsProcessing: DynamicsProcessing? = null
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var virtualizer: Virtualizer? = null
+    private val snapshot = AtomicReference(DspSnapshot(0,loaded.state.config))
+    val configSource = DspConfigSource { snapshot.get() }
+    private val _runtimeStatus = MutableStateFlow(DspRuntimeStatus())
+    val runtimeStatus = _runtimeStatus.asStateFlow()
+    private val instanceId = AtomicLong()
+    private val writer = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+    private var pending: ScheduledFuture<*>? = null
+    private var saveRevision = 0L
+    private var persistedRevision = if(loaded.needsSave) -1L else 0L
+    private val builtIns = AudioEffectsMigrationV2.builtIns()
 
     init {
-        stereoWidenerAudioProcessor.updateSettings(_state.value.toStereoWidenerSettings())
+        if(loaded.needsSave) flushPendingSave()
+        if(!loaded.writable) Log.w("AudioEffectsManager","Unknown DSP schema; writes disabled")
+        if(loaded.backupV1 != null || loaded.backupV2 != null) Log.w("AudioEffectsManager","Recovering malformed DSP config")
     }
 
-    fun bindAudioSession(sessionId: Int) {
-        if (sessionId <= 0 || sessionId == audioSessionId) return
-        releaseEffects()
-        audioSessionId = sessionId
-        applyCurrentState()
+    private fun scheduleSave(delay: Long) {
+        if(!loaded.writable) return
+        pending?.cancel(false)
+        pending = writer.schedule({
+            val data = synchronized(lock) {
+                if(persistedRevision == saveRevision) null else saveRevision to _stateV2.value
+            }
+            if(data != null) {
+                val ok = runCatching { AudioEffectsPrefs.saveV2(context,data.second,loaded) }.getOrDefault(false)
+                if(ok) synchronized(lock) { persistedRevision = data.first }
+            }
+        },delay,TimeUnit.MILLISECONDS)
     }
 
-    fun setEnabled(enabled: Boolean) {
-        updateState(_state.value.copy(enabled = enabled))
-    }
+    fun flushPendingSave() = synchronized(lock) { scheduleSave(0) }
 
-    fun selectPreset(presetId: String) {
-        val current = _state.value
-        val preset = availablePresets(current).firstOrNull { it.id == presetId } ?: return
-        updateState(
-            current.copy(
-                selectedPresetId = preset.id,
-                eqGains = preset.eqGains,
-                bass = preset.bass,
-                vocal = preset.vocal,
-                stereoWidth = preset.stereoWidth,
-                centerRetention = preset.centerRetention,
-                spatialDelayUs = preset.spatialDelayUs,
-                bassMonoProtectHz = preset.bassMonoProtectHz,
-            ),
-        )
-    }
-
-    fun updateEqGain(index: Int, gainDb: Int) {
-        val current = _state.value
-        if (index !in AudioEffectState.EQ_FREQUENCIES_HZ.indices) return
-        val nextGains = current.eqGains.toMutableList()
-        nextGains[index] = gainDb.coerceIn(AudioEffectState.EQ_MIN_DB, AudioEffectState.EQ_MAX_DB)
-        updateState(current.copy(eqGains = nextGains).toManual())
-    }
-
-    fun updateBass(value: Int) {
-        val current = _state.value
-        updateState(current.copy(bass = value).toManual())
-    }
-
-    fun updateVocal(value: Int) {
-        val current = _state.value
-        updateState(current.copy(vocal = value).toManual())
-    }
-
-    fun updateStereoWidth(value: Int) {
-        val current = _state.value
-        updateState(current.copy(stereoWidth = value).toManual())
-    }
-
-    fun updateCenterRetention(value: Int) {
-        val current = _state.value
-        updateState(current.copy(centerRetention = value).toManual())
-    }
-
-    fun updateSpatialDelayUs(value: Int) {
-        val current = _state.value
-        updateState(current.copy(spatialDelayUs = value).toManual())
-    }
-
-    fun updateBassMonoProtectHz(value: Int) {
-        val current = _state.value
-        updateState(current.copy(bassMonoProtectHz = value).toManual())
-    }
-
-    fun addCustomPreset(
-        name: String,
-        eqGains: List<Int>,
-        bass: Int,
-        vocal: Int,
-        stereoWidth: Int,
-        centerRetention: Int,
-        spatialDelayUs: Int,
-        bassMonoProtectHz: Int,
-    ): AudioEffectPreset {
-        val preset = AudioEffectPreset(
-            id = "custom_${System.currentTimeMillis()}",
-            name = name.trim().ifBlank { context.getString(R.string.audio_effect_custom_default) },
-            eqGains = eqGains,
-            bass = bass,
-            vocal = vocal,
-            stereoWidth = stereoWidth,
-            centerRetention = centerRetention,
-            spatialDelayUs = spatialDelayUs,
-            bassMonoProtectHz = bassMonoProtectHz,
-        ).normalized()
-        val current = _state.value
-        updateState(
-            current.copy(
-                selectedPresetId = preset.id,
-                eqGains = preset.eqGains,
-                bass = preset.bass,
-                vocal = preset.vocal,
-                stereoWidth = preset.stereoWidth,
-                centerRetention = preset.centerRetention,
-                spatialDelayUs = preset.spatialDelayUs,
-                bassMonoProtectHz = preset.bassMonoProtectHz,
-                customPresets = current.customPresets + preset,
-            ),
-        )
-        return preset
-    }
-
-    fun availablePresets(): List<AudioEffectPreset> = availablePresets(_state.value)
-
-    fun availablePresets(state: AudioEffectState): List<AudioEffectPreset> {
-        val presets = AudioEffectPreset.builtIns().map(::localizeBuiltInPreset) +
-            state.customPresets.map { it.normalized() }
-        return if (state.selectedPresetId == AudioEffectPreset.ID_MANUAL) {
-            presets + localizeBuiltInPreset(AudioEffectPreset.manualFrom(state))
-        } else {
-            presets
+    private fun change(immediate: Boolean = false, transform: (AudioEffectsStateV2) -> AudioEffectsStateV2) {
+        synchronized(lock) {
+            if(!loaded.writable) return
+            val next = DspConfigNormalizer.normalizeState(transform(_stateV2.value))
+            if(next == _stateV2.value) return
+            val oldSnapshot = snapshot.get()
+            if(next.config != oldSnapshot.config)
+                snapshot.set(oldSnapshot.copy(revision=oldSnapshot.revision+1,config=next.config))
+            _stateV2.value = next
+            _state.value = AudioEffectsMigrationV2.project(next)
+            saveRevision++
+            scheduleSave(if(immediate) 0 else 350)
         }
     }
 
-    fun release() {
-        releaseEffects()
-        audioSessionId = 0
+    fun setEnabled(enabled: Boolean) = change(true) { it.copy(config=it.config.copy(enabled=enabled)) }
+    fun setAbBypass(active: Boolean) = synchronized(lock) {
+        val old = snapshot.get()
+        if(old.abBypass != active) snapshot.set(old.copy(revision=old.revision+1,abBypass=active))
     }
 
-    private fun localizeBuiltInPreset(preset: AudioEffectPreset): AudioEffectPreset {
-        val nameRes = when (preset.id) {
+    fun selectPreset(presetId: String) = change(true) { s ->
+        val config = if(presetId == AudioEffectPreset.ID_MANUAL) s.manualConfig else
+            (builtIns+s.customPresets).firstOrNull { it.id == presetId }?.config ?: return@change s
+        s.copy(config=config.copy(enabled=s.config.enabled),selectedPresetId=presetId)
+    }
+
+    private fun editConfig(edit: (DspConfig) -> DspConfig) = change { s ->
+        val c = edit(s.config)
+        if(c == s.config) s else s.copy(config=c,manualConfig=c.copy(enabled=false),selectedPresetId=AudioEffectPreset.ID_MANUAL)
+    }
+
+    fun updatePeqBand(index: Int, patch: (PeqBand) -> PeqBand) = editConfig { c ->
+        if(index !in c.peq.bands.indices) c else
+            c.copy(peq=c.peq.copy(bands=c.peq.bands.mapIndexed { i,b -> if(i==index) patch(b) else b }))
+    }
+    fun updatePeq(patch: (PeqConfig) -> PeqConfig) = editConfig { it.copy(peq=patch(it.peq)) }
+    fun updateTone(patch: (ToneConfig) -> ToneConfig) = editConfig { it.copy(tone=patch(it.tone)) }
+    fun updateSpatial(patch: (SpatialConfig) -> SpatialConfig) = editConfig { it.copy(spatial=patch(it.spatial)) }
+    fun updateOutput(patch: (OutputConfig) -> OutputConfig) = editConfig { it.copy(output=patch(it.output)) }
+    fun updateReverb(patch: (ReverbConfig) -> ReverbConfig) = editConfig { it.copy(reverb=patch(it.reverb)) }
+    fun resetPeq() = updatePeq { PeqConfig() }
+    fun savePeqSlot(slot: PeqSlot) = change(true) { s ->
+        s.copy(peqSlots=s.peqSlots+(slot to PeqSlotValue(s.config.peq,s.config.output.preampDb)))
+    }
+    fun loadPeqSlot(slot: PeqSlot) = change(true) { s ->
+        val v=s.peqSlots[slot] ?: return@change s
+        val c=s.config.copy(peq=v.peq,output=s.config.output.copy(preampDb=v.preampDb))
+        s.copy(config=c,manualConfig=c.copy(enabled=false),selectedPresetId=AudioEffectPreset.ID_MANUAL)
+    }
+    fun deleteCustomPreset(id: String) = change(true) { s ->
+        if(s.selectedPresetId == id) s.copy(selectedPresetId=AudioEffectPreset.ID_MANUAL,
+            manualConfig=s.config.copy(enabled=false),customPresets=s.customPresets.filterNot { it.id==id })
+        else s.copy(customPresets=s.customPresets.filterNot { it.id==id })
+    }
+
+    fun updateEqGain(index: Int,gainDb: Int) = updatePeqBand(index) { it.copy(gainDb=gainDb.toDouble()) }
+    fun updateBass(value: Int) = updateTone { it.copy(bassBoost=value.coerceIn(0,100)*10) }
+    fun updateVocal(value: Int) = updateTone { it.copy(vocalClarity=value.coerceIn(0,100)*10) }
+    fun updateStereoWidth(value: Int) = updateSpatial { it.copy(width=((value.coerceIn(100,180)-100)*12.5).roundToInt()) }
+    fun updateCenterRetention(value: Int) = updateSpatial { it.copy(centerRetention=value) }
+    fun updateSpatialDelayUs(value: Int) = updateSpatial { it.copy(spatialDelayUs=value) }
+    fun updateBassMonoProtectHz(value: Int) = updateSpatial { it.copy(bassProtectHz=value) }
+
+    fun addCustomPreset(name: String,eqGains: List<Int>,bass: Int,vocal: Int,stereoWidth: Int,
+        centerRetention: Int,spatialDelayUs: Int,bassMonoProtectHz: Int): AudioEffectPreset {
+        val legacy = AudioEffectPreset("custom_"+UUID.randomUUID(),name.trim().ifBlank {
+            context.getString(R.string.audio_effect_custom_default) },eqGains,bass,vocal,stereoWidth,
+            centerRetention,spatialDelayUs,bassMonoProtectHz).normalized()
+        change(true) { s ->
+            val c = s.config.copy(
+                peq=s.config.peq.copy(bands=s.config.peq.bands.mapIndexed { i,b ->
+                    if(b.gainDb.roundToInt()==legacy.eqGains[i]) b else b.copy(gainDb=legacy.eqGains[i].toDouble()) }),
+                tone=s.config.tone.copy(bassBoost=if((s.config.tone.bassBoost/10.0).roundToInt()==legacy.bass) s.config.tone.bassBoost else legacy.bass*10,
+                    vocalClarity=if((s.config.tone.vocalClarity/10.0).roundToInt()==legacy.vocal) s.config.tone.vocalClarity else legacy.vocal*10),
+                spatial=s.config.spatial.copy(width=if((100+s.config.spatial.width*.08).roundToInt()==legacy.stereoWidth)
+                    s.config.spatial.width else ((legacy.stereoWidth-100)*12.5).roundToInt(),
+                    centerRetention=legacy.centerRetention,spatialDelayUs=legacy.spatialDelayUs,bassProtectHz=legacy.bassMonoProtectHz))
+            s.copy(config=c,selectedPresetId=legacy.id,customPresets=s.customPresets+
+                DspPreset(legacy.id,legacy.name,c.copy(enabled=false)))
+        }
+        return legacy
+    }
+    fun saveCustomPreset(name: String) = change(true) { s ->
+        val p=DspPreset("custom_"+UUID.randomUUID(),name.trim().ifBlank { context.getString(R.string.audio_effect_custom_default) },
+            s.config.copy(enabled=false))
+        s.copy(selectedPresetId=p.id,customPresets=s.customPresets+p)
+    }
+
+    fun availablePresets(): List<AudioEffectPreset> = availablePresets(_state.value)
+    fun availablePresets(state: AudioEffectState): List<AudioEffectPreset> {
+        val presets = AudioEffectPreset.builtIns().map(::localizeBuiltInPreset)+state.customPresets
+        val manual=AudioEffectsMigrationV2.projectPreset(DspPreset(AudioEffectPreset.ID_MANUAL,
+            AudioEffectPreset.ID_MANUAL,_stateV2.value.manualConfig,true))
+        return presets+localizeBuiltInPreset(manual)
+    }
+    private fun localizeBuiltInPreset(p: AudioEffectPreset): AudioEffectPreset {
+        val res = when(p.id) {
             AudioEffectPreset.ID_DEFAULT -> R.string.audio_effect_preset_default
             AudioEffectPreset.ID_3D -> R.string.audio_effect_preset_3d
             AudioEffectPreset.ID_BASS -> R.string.audio_effect_preset_bass
@@ -162,150 +163,19 @@ class AudioEffectsManager @Inject constructor(
             AudioEffectPreset.ID_POP -> R.string.audio_effect_preset_pop
             AudioEffectPreset.ID_ROCK -> R.string.audio_effect_preset_rock
             AudioEffectPreset.ID_MANUAL -> R.string.audio_effect_preset_manual
-            else -> return preset
+            else -> return p
         }
-        return preset.copy(name = context.getString(nameRes))
+        return p.copy(name=context.getString(res))
     }
 
-    private fun updateState(next: AudioEffectState) {
-        val normalized = next.normalized()
-        _state.value = normalized
-        AudioEffectsPrefs.saveState(context, normalized)
-        stereoWidenerAudioProcessor.updateSettings(normalized.toStereoWidenerSettings())
-        applyCurrentState()
+    fun beginSink(nativeFallback: Boolean = false): Long {
+        val id=instanceId.incrementAndGet()
+        _runtimeStatus.update { if(it.instanceId>id) it else DspRuntimeStatus(
+            mode=if(nativeFallback) DspRuntimeMode.NATIVE_FALLBACK else DspRuntimeMode.NOT_CONFIGURED,instanceId=id) }
+        return id
     }
-
-    private fun applyCurrentState() {
-        val current = _state.value.normalized()
-        stereoWidenerAudioProcessor.updateSettings(current.toStereoWidenerSettings())
-        if (!current.enabled || audioSessionId <= 0) {
-            releaseEffects()
-            return
-        }
-
-        val effectiveEq = effectiveEqGains(current)
-        if (!applyDynamicsProcessing(effectiveEq)) {
-            applyEqualizer(effectiveEq)
-        } else {
-            releaseEqualizer()
-        }
-        applyBassBoost(current.bass)
-        applyVirtualizer(false)
+    fun report(status: DspRuntimeStatus) {
+        _runtimeStatus.update { if(it.instanceId == status.instanceId) status else it }
     }
-
-    private fun applyDynamicsProcessing(gains: List<Float>): Boolean =
-        runCatching {
-            val effect = dynamicsProcessing ?: createDynamicsProcessing().also {
-                dynamicsProcessing = it
-            }
-            gains.forEachIndexed { index, gain ->
-                effect.setPreEqBandAllChannelsTo(
-                    index,
-                    DynamicsProcessing.EqBand(
-                        true,
-                        AudioEffectState.EQ_FREQUENCIES_HZ[index].toFloat(),
-                        gain,
-                    ),
-                )
-            }
-            effect.enabled = true
-            true
-        }.getOrDefault(false)
-
-    private fun createDynamicsProcessing(): DynamicsProcessing {
-        val eq = DynamicsProcessing.Eq(true, true, AudioEffectState.EQ_FREQUENCIES_HZ.size)
-        AudioEffectState.EQ_FREQUENCIES_HZ.forEachIndexed { index, frequency ->
-            eq.setBand(index, DynamicsProcessing.EqBand(true, frequency.toFloat(), 0f))
-        }
-        val config = DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-            CHANNEL_COUNT_STEREO,
-            true,
-            AudioEffectState.EQ_FREQUENCIES_HZ.size,
-            false,
-            0,
-            false,
-            0,
-            false,
-        )
-            .setPreEqAllChannelsTo(eq)
-            .build()
-        return DynamicsProcessing(0, audioSessionId, config)
-    }
-
-    private fun applyEqualizer(gains: List<Float>) {
-        runCatching {
-            val effect = equalizer ?: Equalizer(0, audioSessionId).also { equalizer = it }
-            val range = effect.bandLevelRange
-            val minLevel = range.getOrNull(0) ?: -1200
-            val maxLevel = range.getOrNull(1) ?: 1200
-            for (band in 0 until effect.numberOfBands) {
-                val bandIndex = band.toShort()
-                val centerHz = effect.getCenterFreq(bandIndex) / 1000
-                val targetIndex = nearestFrequencyIndex(centerHz)
-                val milliBel = (gains[targetIndex] * 100).toInt().coerceIn(minLevel.toInt(), maxLevel.toInt())
-                effect.setBandLevel(bandIndex, milliBel.toShort())
-            }
-            effect.enabled = true
-        }
-    }
-
-    private fun applyBassBoost(strength: Int) {
-        runCatching {
-            val effect = bassBoost ?: BassBoost(0, audioSessionId).also { bassBoost = it }
-            val safeStrength = (strength.coerceIn(0, 100) * 10).toShort()
-            effect.setStrength(safeStrength)
-            effect.enabled = strength > 0
-        }
-    }
-
-    private fun applyVirtualizer(enabled: Boolean) {
-        runCatching {
-            val effect = virtualizer ?: Virtualizer(0, audioSessionId).also { virtualizer = it }
-            effect.setStrength(if (enabled) 650.toShort() else 0.toShort())
-            effect.enabled = enabled
-        }
-    }
-
-    private fun effectiveEqGains(state: AudioEffectState): List<Float> {
-        val raw = AudioEffectState.normalizeEqGains(state.eqGains).map { it.toFloat() }.toMutableList()
-        val ratio = state.vocal.coerceIn(0, 100) / 100f
-        val adjustments = mapOf(
-            3 to -1.5f,
-            4 to -1.0f,
-            5 to 4.0f,
-            6 to 6.0f,
-            7 to 4.0f,
-        )
-        adjustments.forEach { (index, boost) ->
-            raw[index] = (raw[index] + boost * ratio)
-                .coerceIn(AudioEffectState.EQ_MIN_DB.toFloat(), AudioEffectState.EQ_MAX_DB.toFloat())
-        }
-        return raw
-    }
-
-    private fun nearestFrequencyIndex(centerHz: Int): Int =
-        AudioEffectState.EQ_FREQUENCIES_HZ.indices.minBy { index ->
-            abs(AudioEffectState.EQ_FREQUENCIES_HZ[index] - centerHz)
-        }
-
-    private fun releaseEffects() {
-        runCatching { dynamicsProcessing?.release() }
-        runCatching { equalizer?.release() }
-        runCatching { bassBoost?.release() }
-        runCatching { virtualizer?.release() }
-        dynamicsProcessing = null
-        equalizer = null
-        bassBoost = null
-        virtualizer = null
-    }
-
-    private fun releaseEqualizer() {
-        runCatching { equalizer?.release() }
-        equalizer = null
-    }
-
-    private companion object {
-        private const val CHANNEL_COUNT_STEREO = 2
-    }
+    fun release() { setAbBypass(false); flushPendingSave() }
 }
