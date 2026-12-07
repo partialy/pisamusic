@@ -22,8 +22,13 @@ object LogHardLimits {
     const val BATCH_FLUSH_INTERVAL_MS = 1000L
 
     const val MIN_UPLOAD_INTERVAL_MINUTES = 15
+    const val MAX_UPLOAD_INTERVAL_MINUTES = 1440
     const val MAX_BATCH_EVENTS = 100
     const val MAX_BATCH_BYTES = 512 * 1024
+    const val MIN_DAILY_MAX_EVENTS = 10
+    const val MAX_DAILY_MAX_EVENTS = 5000
+    const val MIN_DAILY_MAX_BYTES = 16 * 1024
+    const val MAX_DAILY_MAX_BYTES = 20 * 1024 * 1024
 
     const val MAX_LOCAL_RETENTION_DAYS = 90
     const val MIN_LOCAL_RETENTION_DAYS = 1
@@ -70,6 +75,8 @@ data class ModuleLogPolicy(
 data class LogPolicySnapshot(
     val schemaVersion: Int = 1,
     val revision: Long = 0L,
+    val issuedAt: Long = 0L,
+    val expiresAt: Long = 0L,
     val enabled: Boolean = true,
     val manualUploadEnabled: Boolean = true,
     val autoUploadEnabled: Boolean = false,
@@ -78,11 +85,22 @@ data class LogPolicySnapshot(
     val errorRetentionDays: Int = 30,
     val debugRetentionHours: Int = 24,
     val persistDebugInRelease: Boolean = false,
+    val uploadMode: String = "error_and_periodic",
     val uploadIntervalMinutes: Int = 60,
+    val uploadNetwork: String = "wifi_only",
+    val requireBatteryNotLow: Boolean = true,
     val batchMaxEvents: Int = LogHardLimits.MAX_BATCH_EVENTS,
     val batchMaxBytes: Int = LogHardLimits.MAX_BATCH_BYTES,
+    val dailyMaxEvents: Int = 500,
+    val dailyMaxBytes: Int = 2 * 1024 * 1024,
     val modules: Map<LogCategory, ModuleLogPolicy> = defaultModules(),
 ) {
+    fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean =
+        expiresAt > 0L && nowMs >= expiresAt
+
+    fun isAutoUploadEffective(nowMs: Long = System.currentTimeMillis()): Boolean =
+        enabled && autoUploadEnabled && !isExpired(nowMs)
+
     fun clampToHardLimits(): LogPolicySnapshot {
         val clampedModules = buildMap {
             for (category in LogCategory.entries) {
@@ -90,6 +108,11 @@ data class LogPolicySnapshot(
                 put(category, raw.clamp())
             }
         }
+        val safeMode = when (uploadMode) {
+            "error_and_periodic", "error_only", "periodic" -> uploadMode
+            else -> "error_and_periodic"
+        }
+        val safeNetwork = if (uploadNetwork == "any") "any" else "wifi_only"
         return copy(
             softLimitMiB = softLimitMiB.coerceIn(
                 LogHardLimits.MIN_SOFT_LIMIT_MIB,
@@ -106,9 +129,22 @@ data class LogPolicySnapshot(
             debugRetentionHours = debugRetentionHours.coerceIn(1, LogHardLimits.MAX_DEBUG_RETENTION_HOURS),
             // 正式构建强制不持久 DEBUG，避免服务端下发误放宽。
             persistDebugInRelease = false,
-            uploadIntervalMinutes = uploadIntervalMinutes.coerceAtLeast(LogHardLimits.MIN_UPLOAD_INTERVAL_MINUTES),
+            uploadMode = safeMode,
+            uploadIntervalMinutes = uploadIntervalMinutes.coerceIn(
+                LogHardLimits.MIN_UPLOAD_INTERVAL_MINUTES,
+                LogHardLimits.MAX_UPLOAD_INTERVAL_MINUTES,
+            ),
+            uploadNetwork = safeNetwork,
             batchMaxEvents = batchMaxEvents.coerceIn(1, LogHardLimits.MAX_BATCH_EVENTS),
             batchMaxBytes = batchMaxBytes.coerceIn(4 * 1024, LogHardLimits.MAX_BATCH_BYTES),
+            dailyMaxEvents = dailyMaxEvents.coerceIn(
+                LogHardLimits.MIN_DAILY_MAX_EVENTS,
+                LogHardLimits.MAX_DAILY_MAX_EVENTS,
+            ),
+            dailyMaxBytes = dailyMaxBytes.coerceIn(
+                LogHardLimits.MIN_DAILY_MAX_BYTES,
+                LogHardLimits.MAX_DAILY_MAX_BYTES,
+            ),
             modules = clampedModules,
         )
     }

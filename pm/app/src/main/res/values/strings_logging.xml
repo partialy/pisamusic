@@ -31,7 +31,10 @@
     <string name="log_center_detail_title">日志详情</string>
     <string name="log_center_copy_trace">复制 Trace ID</string>
     <string name="log_center_copy_json">复制 JSON</string>
+    <string name="log_center_upload_trace">上报此链路</string>
     <string name="log_center_copied">已复制到剪贴板</string>
     <string name="log_center_trace_timeline_title">同链路关联事件（%1$d）</string>
     <string name="log_center_data_card_summary">日志库占用 %1$s · 共 %2$d 条</string>
+    <string name="feedback_attach_logs_title">附带近期脱敏诊断日志</string>
+    <string name="feedback_attach_logs_subtitle">仅含脱敏技术摘要，不含隐私信息，帮助更快定位问题</string>
 </resources>

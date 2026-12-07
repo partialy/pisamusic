@@ -10,8 +10,10 @@ import cn.partialy.pm.logging.db.LogCenterSummary
 import cn.partialy.pm.logging.db.LogQueryRepository
 import cn.partialy.pm.logging.db.UnifiedLogItem
 import cn.partialy.pm.logging.export.LogExporter
+import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.network.auth.AccountSessionStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +44,7 @@ class LogCenterViewModel @Inject constructor(
     private val queryRepository: LogQueryRepository,
     private val exporter: LogExporter,
     private val faultReportRepository: FaultReportRepository,
+    private val logUploadRepository: LogUploadRepository,
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(LogCenterUiState())
@@ -172,8 +175,57 @@ class LogCenterViewModel @Inject constructor(
         _uiState.update { it.copy(uploading = true) }
         viewModelScope.launch {
             val result = runCatching {
-                val data = faultReportRepository.submitPending()
-                data.acceptedCount + data.uploadedTraceCount
+                var uploadedTotal = 0
+                var legacyError: Throwable? = null
+                var genericError: Throwable? = null
+
+                try {
+                    val legacy = faultReportRepository.submitPending()
+                    uploadedTotal += legacy.acceptedCount + legacy.duplicateCount + legacy.uploadedTraceCount
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (err: IllegalArgumentException) {
+                    // 无旧故障/换源待上报属于正常空态，继续上报通用事件。
+                } catch (err: Throwable) {
+                    legacyError = err
+                }
+
+                try {
+                    val batch = logUploadRepository.uploadBatch(triggerMode = "manual")
+                    if (batch != null) {
+                        uploadedTotal += batch.acceptedIds.size + batch.duplicateIds.size
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (err: Throwable) {
+                    genericError = err
+                }
+
+                if (uploadedTotal == 0) {
+                    val err = genericError ?: legacyError
+                    if (err != null) throw err
+                    throw IllegalStateException("暂无待上报的诊断日志")
+                }
+                uploadedTotal
+            }
+            _uiState.update { it.copy(uploading = false) }
+            onResult(result)
+            refresh()
+        }
+    }
+
+    fun uploadTrace(traceId: String, onResult: (Result<Int>) -> Unit) {
+        if (!AccountSessionStore.read(getApplication()).loggedIn) {
+            onResult(Result.failure(IllegalStateException("请先登录后再上报诊断日志")))
+            return
+        }
+        if (_uiState.value.uploading) return
+        _uiState.update { it.copy(uploading = true) }
+        viewModelScope.launch {
+            val result = runCatching {
+                val batch = logUploadRepository.uploadTrace(traceId)
+                    ?: throw IllegalStateException("该链路暂无可上报的诊断日志")
+                batch.acceptedIds.size + batch.duplicateIds.size
             }
             _uiState.update { it.copy(uploading = false) }
             onResult(result)

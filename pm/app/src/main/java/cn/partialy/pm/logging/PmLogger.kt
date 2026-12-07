@@ -19,6 +19,13 @@ class PmLogger(
     private val wallTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val elapsedTimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
+    @Volatile
+    private var onEventEnqueued: ((LogEvent) -> Unit)? = null
+
+    fun setOnEventEnqueuedListener(listener: ((LogEvent) -> Unit)?) {
+        onEventEnqueued = listener
+    }
+
     fun log(
         category: LogCategory,
         level: LogLevel,
@@ -66,7 +73,11 @@ class PmLogger(
                 payloadJson = payloadJson,
                 appVersion = appVersion,
             )
-            dispatcher.tryEnqueue(event)
+            val accepted = dispatcher.tryEnqueue(event)
+            if (accepted) {
+                runCatching { onEventEnqueued?.invoke(event) }
+            }
+            accepted
         }.getOrDefault(false)
     }
 

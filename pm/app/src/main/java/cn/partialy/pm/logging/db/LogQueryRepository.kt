@@ -68,6 +68,18 @@ class LogQueryRepository @Inject constructor(
         val diagCount = queryCount(db, "SELECT COUNT(*) FROM playback_diagnostic_events")
         val traceCount = queryCount(db, "SELECT COUNT(*) FROM playback_source_traces")
 
+        val pendingEvents = queryCount(
+            db,
+            """
+            SELECT COUNT(*) FROM log_events e
+            WHERE NOT EXISTS (
+                SELECT 1 FROM log_upload_items i
+                WHERE i.event_kind = 'log_event'
+                  AND i.event_id = e.event_id
+                  AND i.state IN ('acked', 'rejected')
+            )
+            """.trimIndent(),
+        )
         val pendingFaults = queryCount(db, "SELECT COUNT(*) FROM playback_fault_logs WHERE is_upload = 0")
         val pendingTraces = queryCount(db, "SELECT COUNT(*) FROM playback_source_traces WHERE is_uploaded = 0")
         val health = dispatcher.healthSnapshot()
@@ -77,7 +89,7 @@ class LogQueryRepository @Inject constructor(
 
         return LogCenterSummary(
             totalCount = eventCount + faultCount + diagCount + traceCount,
-            pendingUploadCount = pendingFaults + pendingTraces,
+            pendingUploadCount = pendingEvents + pendingFaults + pendingTraces,
             droppedCount = dropped,
             totalStorageBytes = overview.totalBytes,
             softLimitBytes = softLimitBytes,

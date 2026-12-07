@@ -97,4 +97,14 @@
             app:backgroundTint="@color/primary"
             app:cornerRadius="22dp" />
     </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/uploadTraceButton"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:text="@string/log_center_upload_trace"
+        android:visibility="gone"
+        app:cornerRadius="22dp" />
 </LinearLayout>

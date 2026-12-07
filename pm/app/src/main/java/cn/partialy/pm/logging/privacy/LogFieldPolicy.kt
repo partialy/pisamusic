@@ -57,6 +57,7 @@ object LogFieldPolicy {
      * URL query 参数白名单（仅允许极小技术诊断参数）。
      */
     val ALLOWED_QUERY_KEYS: Set<String> = setOf(
+        "id",
         "page",
         "pagesize",
         "limit",

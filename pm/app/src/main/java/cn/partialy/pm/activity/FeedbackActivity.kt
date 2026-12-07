@@ -30,6 +30,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.logging.network.NetworkLogInterceptor
+import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PreviewImageItem
@@ -72,6 +73,9 @@ class FeedbackActivity : BaseActivity() {
 
     @Inject
     lateinit var formRepository: FeedbackFormRepository
+
+    @Inject
+    lateinit var logUploadRepository: LogUploadRepository
 
     // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
@@ -390,12 +394,22 @@ class FeedbackActivity : BaseActivity() {
         binding.feedbackSubmitButton.alpha = 0.7f
 
         val typeForUpload = selectedType
-        val device = buildDeviceMetaJson()
+        val attachLogs = binding.feedbackAttachLogsSwitch.isChecked
         val images = pickedImages.toList()
         val maxImageBytes = config.maxImageBytes.toLong()
 
         lifecycleScope.launch {
             val response = try {
+                val diagnosticBatchId = if (attachLogs) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            logUploadRepository.uploadBatch(triggerMode = "manual", maxEvents = 50)?.batchId
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+                val device = buildDeviceMetaJson(diagnosticBatchId)
                 val submit: suspend (List<ImageUploadController.PreparedImage>) -> FeedbackSubmitResponse = { prepared ->
                     uploadFeedback(
                         accountId = accountId,
@@ -535,7 +549,7 @@ class FeedbackActivity : BaseActivity() {
         return if (mb == mb.toLong().toDouble()) "${mb.toLong()}MB" else String.format(java.util.Locale.US, "%.1fMB", mb)
     }
 
-    private fun buildDeviceMetaJson(): String {
+    private fun buildDeviceMetaJson(diagnosticBatchId: String? = null): String {
         return runCatching {
             val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(
@@ -565,6 +579,9 @@ class FeedbackActivity : BaseActivity() {
                 put("versionCode", vc)
                 put("packageName", packageName ?: "")
                 put("serverDeviceId", ServerDevicePrefs.getDeviceId(this@FeedbackActivity))
+                if (!diagnosticBatchId.isNullOrBlank()) {
+                    put("diagnosticBatchId", diagnosticBatchId)
+                }
             }.toString()
         }.getOrDefault("{}")
     }

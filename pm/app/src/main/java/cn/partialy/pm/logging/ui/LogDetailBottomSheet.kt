@@ -21,6 +21,7 @@ object LogDetailBottomSheet {
         activity: Activity,
         item: UnifiedLogItem,
         timeline: List<UnifiedLogItem>,
+        onUploadTrace: ((String) -> Unit)? = null,
     ) {
         val binding = BottomSheetLogDetailBinding.inflate(LayoutInflater.from(activity))
         val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
@@ -53,10 +54,11 @@ object LogDetailBottomSheet {
             show()
         }
 
-        binding.copyTraceButton.isVisible = !item.traceId.isNullOrBlank()
+        val traceId = item.traceId?.takeIf { it.isNotBlank() }
+        binding.copyTraceButton.isVisible = traceId != null
         binding.copyTraceButton.setOnClickListener {
-            val traceId = item.traceId ?: return@setOnClickListener
-            copyToClipboard(activity, "trace_id", traceId)
+            val id = traceId ?: return@setOnClickListener
+            copyToClipboard(activity, "trace_id", id)
             PmMessage.success(activity, R.string.log_center_copied)
             sheet.dismiss()
         }
@@ -64,6 +66,12 @@ object LogDetailBottomSheet {
             copyToClipboard(activity, "log_detail_json", item.detailJson)
             PmMessage.success(activity, R.string.log_center_copied)
             sheet.dismiss()
+        }
+        binding.uploadTraceButton.isVisible = traceId != null && onUploadTrace != null
+        binding.uploadTraceButton.setOnClickListener {
+            val id = traceId ?: return@setOnClickListener
+            sheet.dismiss()
+            onUploadTrace?.invoke(id)
         }
     }
 

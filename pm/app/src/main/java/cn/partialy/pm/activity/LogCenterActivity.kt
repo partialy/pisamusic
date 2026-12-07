@@ -149,7 +149,30 @@ class LogCenterActivity : BaseActivity() {
         adapter = LogListAdapter { item ->
             lifecycleScope.launch {
                 val timeline = item.traceId?.let { viewModel.loadTraceTimeline(it) }.orEmpty()
-                LogDetailBottomSheet.show(this@LogCenterActivity, item, timeline)
+                LogDetailBottomSheet.show(
+                    activity = this@LogCenterActivity,
+                    item = item,
+                    timeline = timeline,
+                    onUploadTrace = { traceId ->
+                        if (!viewModel.uiState.value.isLoggedIn) {
+                            PmMessage.warning(this@LogCenterActivity, R.string.log_center_guest_upload_disabled)
+                            return@show
+                        }
+                        viewModel.uploadTrace(traceId) { result ->
+                            result.onSuccess { count ->
+                                PmMessage.success(
+                                    this@LogCenterActivity,
+                                    getString(R.string.fault_report_success) + " ($count)",
+                                )
+                            }.onFailure { err ->
+                                PmMessage.error(
+                                    this@LogCenterActivity,
+                                    err.message ?: getString(R.string.fault_report_failed),
+                                )
+                            }
+                        }
+                    },
+                )
             }
         }
         val lm = LinearLayoutManager(this)
