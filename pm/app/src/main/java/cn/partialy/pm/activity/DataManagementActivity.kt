@@ -184,11 +184,13 @@ class DataManagementActivity : BaseActivity() {
             R.string.fault_report_latest_error,
             formatFaultReportTime(stats.latestOccurredAt),
         )
-        binding.faultLastReportText.text = getString(
-            R.string.fault_report_last_time,
-            formatFaultReportTime(stats.lastReportedAt),
-        )
-        binding.reportNowButton.isEnabled = stats.pendingCount > 0 && !submittingFaultReport
+        val formattedLast = formatFaultReportTime(stats.lastReportedAt)
+        binding.faultLastReportText.text = if (stats.pendingTraceCount > 0) {
+            getString(R.string.fault_report_last_time_with_traces, formattedLast, stats.pendingTraceCount)
+        } else {
+            getString(R.string.fault_report_last_time, formattedLast)
+        }
+        binding.reportNowButton.isEnabled = (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
     }
 
     private fun confirmFaultReport() {
@@ -210,10 +212,22 @@ class DataManagementActivity : BaseActivity() {
         binding.reportNowButton.text = getString(R.string.fault_report_uploading)
         lifecycleScope.launch {
             runCatching { faultReportRepository.submitPending() }
-                .onSuccess {
-                    PmMessage.success(
-                        this@DataManagementActivity,
-                        R.string.fault_report_success)
+                .onSuccess { data ->
+                    if (data.uploadedTraceCount > 0) {
+                        PmMessage.success(
+                            this@DataManagementActivity,
+                            getString(
+                                R.string.fault_report_success_with_traces,
+                                data.acceptedCount,
+                                data.uploadedTraceCount,
+                            ),
+                        )
+                    } else {
+                        PmMessage.success(
+                            this@DataManagementActivity,
+                            R.string.fault_report_success,
+                        )
+                    }
                 }
                 .onFailure { error ->
                     PmMessage.error(

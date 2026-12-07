@@ -993,12 +993,14 @@
     <string name="fault_report_pending_label">待上报</string>
     <string name="fault_report_latest_error">最近错误时间：%1$s</string>
     <string name="fault_report_last_time">上次上报时间：%1$s</string>
+    <string name="fault_report_last_time_with_traces">上次上报时间：%1$s（待附带换源 %2$d 条）</string>
     <string name="fault_report_never">暂无</string>
     <string name="fault_report_now">上报</string>
     <string name="fault_report_uploading">上报中…</string>
     <string name="fault_report_confirm_title">确认上报错误信息吗？</string>
     <string name="fault_report_confirm_message">错误信息仅用于App维护、修复Bug，且不包含个人数据，可放心上报。</string>
     <string name="fault_report_success">故障信息上报成功</string>
+    <string name="fault_report_success_with_traces">已上报（故障 %1$d 条，换源 %2$d 条）</string>
     <string name="fault_report_failed">故障信息上报失败</string>
     <string name="fault_report_load_failed">故障信息读取失败</string>
     <string name="audio_effects_title">音效设置</string>

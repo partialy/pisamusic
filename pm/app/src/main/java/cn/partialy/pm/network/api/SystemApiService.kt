@@ -241,6 +241,13 @@ interface SystemApiService {
         @Body body: FaultReportRequest,
     ): FaultReportSubmitResponse
 
+    @POST("api/playback-source-traces")
+    suspend fun submitPlaybackSourceTraces(
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-id") deviceId: String?,
+        @Body body: cn.partialy.pm.player.source.PlaybackSourceTraceUploadRequest,
+    ): cn.partialy.pm.player.source.PlaybackSourceTraceUploadResponse
+
     @GET("api/feedback")
     suspend fun getMyFeedbackHistory(
         @Header("Authorization") authorization: String,

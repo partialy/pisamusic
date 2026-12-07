@@ -53,6 +53,7 @@ data class PlaybackFaultStats(
     val pendingCount: Int,
     val latestOccurredAt: Long?,
     val lastReportedAt: Long?,
+    val pendingTraceCount: Int = 0,
 )
 
 data class FaultReportEnvironment(
@@ -99,6 +100,7 @@ data class FaultReportSubmitData(
     val duplicateCount: Int,
     val receivedCount: Int,
     val createdAt: Long,
+    val uploadedTraceCount: Int = 0,
 )
 
 data class FaultReportSubmitResponse(
