@@ -28,7 +28,8 @@ export type ConfigGroup =
   | "listen_together"
   | "storage"
   | "announcement"
-  | "song_download";
+  | "song_download"
+  | "client_request_cache";
 
 export interface ConfigDefinition<T extends ConfigJsonValue = ConfigJsonValue> {
   key: string;

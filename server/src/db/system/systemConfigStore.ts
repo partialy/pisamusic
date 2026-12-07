@@ -1,3 +1,5 @@
+import { getClientRequestCachePolicy, type ClientRequestCachePolicy } from "../../config/clientRequestCachePolicy";
+import { configManager as requestCacheConfigManager } from "../../config/configManager";
 import type { DbTransaction } from "../core/types";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
@@ -88,6 +90,7 @@ export type BootstrapConfig = {
   playbackQuality?: PlaybackQualityPolicy;
   playbackSourceFallback?: PlaybackSourceFallbackPolicy;
   loggingPolicy?: ClientLoggingPublicPolicy;
+  clientRequestCache?: ClientRequestCachePolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -795,6 +798,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       playbackQuality: getPlaybackQualityPolicy(),
       playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
       loggingPolicy: getPublicClientLoggingPolicy(),
+      clientRequestCache: getClientRequestCachePolicy(requestCacheConfigManager),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",

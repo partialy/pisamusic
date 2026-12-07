@@ -1,4 +1,5 @@
 import { configManager, type RuntimeConfigManager } from "../config/configManager";
+import { REQUEST_CACHE_DEFINITIONS } from "../config/clientRequestCachePolicy";
 import type { AppConfig } from "../db/system/systemConfigStore";
 
 /**
@@ -19,6 +20,7 @@ export const APP_CONFIG_DERIVED_RUNTIME_KEYS: ReadonlySet<string> = new Set([
   "songPlayback.wyRealIp",
   "songPlayback.sourceFallbackPolicy",
   "clientLogging.policy",
+  ...REQUEST_CACHE_DEFINITIONS.map(def => def.key),
 ]);
 
 function deepFreeze<T>(value: T): T {
