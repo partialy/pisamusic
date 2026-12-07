@@ -18,9 +18,7 @@ class GatewaySignInterceptor @Inject constructor() : Interceptor {
             return chain.proceed(original)
         }
 
-        val signedUrl = original.url.newBuilder()
-            .setQueryParameter("res-dec", "1")
-            .build()
+        val signedUrl = original.url.newBuilder().removeAllQueryParameters("res-dec").build()
         val bodyBytes = original.body?.let { body ->
             val buffer = Buffer()
             body.writeTo(buffer)
@@ -41,6 +39,7 @@ class GatewaySignInterceptor @Inject constructor() : Interceptor {
 
         val signedRequest = original.newBuilder()
             .url(signedUrl)
+            .header("res-dec", "1")
             .header("t", timestamp)
             .header("n", nonce)
             .header("s", signature)

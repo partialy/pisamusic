@@ -107,7 +107,8 @@ class RuntimeEndpointInterceptorTest {
             .close()
 
         val request = requireNotNull(proceededRequest)
-        assertEquals("https://old.example.com/api/search?q=hello&res-dec=1", request.url.toString())
+        assertEquals("https://old.example.com/api/search?q=hello", request.url.toString())
+        assertEquals("1", request.header("res-dec"))
         val timestamp = requireNotNull(request.header("t"))
         val nonce = requireNotNull(request.header("n"))
         assertEquals(
@@ -167,7 +168,8 @@ class RuntimeEndpointInterceptorTest {
             .close()
 
         val signed = requireNotNull(proceededRequest)
-        assertEquals("https://old-song.example.com/kg?hash=abc&res-dec=1", signed.url.toString())
+        assertEquals("https://old-song.example.com/kg?hash=abc", signed.url.toString())
+        assertEquals("1", signed.header("res-dec"))
         val timestamp = requireNotNull(signed.header("t"))
         val nonce = requireNotNull(signed.header("n"))
         assertEquals(
@@ -228,7 +230,8 @@ class RuntimeEndpointInterceptorTest {
             .close()
 
         val signed = requireNotNull(proceededRequest)
-        assertEquals("https://recovered.example.com/api/register/dev?res-dec=1", signed.url.toString())
+        assertEquals("https://recovered.example.com/api/register/dev", signed.url.toString())
+        assertEquals("1", signed.header("res-dec"))
         val timestamp = requireNotNull(signed.header("t"))
         val nonce = requireNotNull(signed.header("n"))
         assertEquals(

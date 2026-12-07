@@ -5,7 +5,7 @@ const RESERVED_QUERY_KEYS = new Set(["s", "t", "n", "enc"]);
 
 export function signGatewayUrl(method: string, rawUrl: string, body: string | Buffer, config: GatewaySignConfig) {
   const url = new URL(rawUrl);
-  url.searchParams.set("res-dec", "1");
+  url.searchParams.delete("res-dec");
 
   const timestamp = Date.now().toString();
   const nonce = randomUUID().replace(/-/g, "");
@@ -25,6 +25,7 @@ export function signGatewayUrl(method: string, rawUrl: string, body: string | Bu
   return {
     url: url.toString(),
     headers: {
+      "res-dec": "1",
       t: timestamp,
       n: nonce,
       s: signature,

@@ -573,3 +573,5 @@
 
 - `PublicUser.isContributor` 仅作为纯投稿人身份展示（不授予或修改 VIP 权限、音质及配额）；`MineRefreshedFragment`、`MineFragment` 与 `FavoritesSyncSettingsActivity` 在有效状态旁展示「投稿人」徽章。
 - `ThirdPartyAccountsActivity` 与 `MusicCredentialContributionRepository` 接入 `/api/music-credentials/precheck` 预查、UUID 幂等键投稿、撤回及 `mine` 列表；账号卡片展示轻量投稿状态，我的投稿弹窗支持查看近期奖励明细。
+
+- 网关签名拦截器与 CookieRequest 统一使用 HTTP 请求头 `res-dec: 1`，签名前移除 URL 中的同名协议参数，防止 Python 原生接口严格参数校验返回 422。

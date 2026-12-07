@@ -163,9 +163,7 @@ object CookieRequest {
         val runtimeSnapshot = runtimeState ?: GatewaySignRuntime.snapshot()
         val shouldSign = GatewaySignRuntime.shouldSign(unsignedUrl, runtimeSnapshot)
         val finalUrl = if (shouldSign) {
-            unsignedUrl.newBuilder()
-                .setQueryParameter("res-dec", "1")
-                .build()
+            unsignedUrl.newBuilder().removeAllQueryParameters("res-dec").build()
         } else {
             unsignedUrl
         }
@@ -189,6 +187,7 @@ object CookieRequest {
                 asValue = signConfig.asValue,
                 secret = signConfig.secret,
             )
+            reqBuilder.header("res-dec", "1")
             reqBuilder.header("t", timestamp)
             reqBuilder.header("n", nonce)
             reqBuilder.header("s", signature)
