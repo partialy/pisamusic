@@ -21,7 +21,7 @@
       <div class="report-meta">
         <div>
           <span>上报场景</span>
-          <strong>PC 网络请求</strong>
+          <strong>PC 网络请求{{ (stats?.pendingTraceCount ?? 0) > 0 ? `（含待上报换源 ${stats?.pendingTraceCount} 条）` : "" }}</strong>
         </div>
         <div>
           <span>上次上报</span>
@@ -78,11 +78,22 @@ const statItems = computed(() => [
   { label: "最近错误", value: loading.value ? "..." : formatDateTime(stats.value?.latestOccurredAt, true) },
 ]);
 
-const canSubmit = computed(() => !loading.value && !submitting.value && (stats.value?.pendingCount ?? 0) > 0);
+const canSubmit = computed(
+  () =>
+    !loading.value &&
+    !submitting.value &&
+    ((stats.value?.pendingCount ?? 0) + (stats.value?.pendingTraceCount ?? 0)) > 0,
+);
 const submitText = computed(() => {
   if (submitting.value) return "正在上报";
   const count = stats.value?.pendingCount ?? 0;
-  return count > 0 ? `立即上报（${Math.min(count, 300)}）` : "暂无待上报信息";
+  const traceCount = stats.value?.pendingTraceCount ?? 0;
+  if (count > 0 && traceCount > 0) {
+    return `立即上报（${Math.min(count, 300)} + 换源 ${traceCount}）`;
+  }
+  if (count > 0) return `立即上报（${Math.min(count, 300)}）`;
+  if (traceCount > 0) return `上报换源日志（${traceCount}）`;
+  return "暂无待上报信息";
 });
 
 onMounted(loadStats);
@@ -104,11 +115,16 @@ async function submitReport() {
   submitting.value = true;
   try {
     const result = await window.electronAPI.submitPendingFaultReport();
+    const traceCount = result.uploadedTraceCount ?? 0;
+    const summaryParts: string[] = [];
+    if (result.receivedCount > 0) summaryParts.push(`${result.receivedCount} 条故障信息`);
+    if (traceCount > 0) summaryParts.push(`${traceCount} 条换源日志`);
+    const summaryText = summaryParts.length > 0 ? summaryParts.join("、") : "待上报记录";
     window.$notification?.success({
-      title: "故障信息上报成功",
+      title: "上报成功",
       content: result.remainingCount > 0
-        ? `本批已处理 ${result.receivedCount} 条，仍有 ${result.remainingCount} 条待上报`
-        : `已处理 ${result.receivedCount} 条故障信息`,
+        ? `本批已处理 ${summaryText}，仍有 ${result.remainingCount} 条故障待上报`
+        : `已处理 ${summaryText}`,
       duration: 2600,
     });
     await loadStats();

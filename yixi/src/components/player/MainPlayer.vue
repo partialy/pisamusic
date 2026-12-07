@@ -68,10 +68,10 @@
                         class="marquee-inner"
                         :class="{ 'is-playing': isPlaying }"
                     >
-                        <span ref="titleTextRef" class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" marquee /></span>
+                        <span ref="titleTextRef" class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" marquee /></span>
                         <template v-if="isTitleOverflowing">
                             <span class="marquee-gap"></span>
-                            <span class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" marquee /></span>
+                            <span class="marquee-text"><SongTitle :name="songName || '未播放'" :song="currentSong" :switched="isCurrentSongSwitched" marquee /></span>
                             <span class="marquee-gap"></span>
                         </template>
                     </div>
@@ -199,9 +199,16 @@ import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
 import type { MessageHandle } from '@/utils/pure/message';
 const playerStore = useAudioStore()
-const { currentSong, isPlaying } = storeToRefs(playerStore)
+const { currentSong, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
+
+const isCurrentSongSwitched = computed(() => {
+    const song = currentSong.value;
+    const sw = activeSourceSwitch.value;
+    if (!song || !sw || !sw.isSwitched) return false;
+    return sw.songKey === `${song.source}:${song.id}`;
+})
 
 const showLyric = ref(true);
 const isFullscreen = ref(false);

@@ -50,8 +50,19 @@ export type FaultReportSubmitData = {
   createdAt: number;
 };
 
+export type DesktopFaultReportStats = {
+  totalCount: number;
+  recentSevenDaysCount: number;
+  pendingCount: number;
+  latestOccurredAt: number | null;
+  lastReportedAt: number | null;
+  pendingTraceCount: number;
+};
+
 export type DesktopFaultReportSubmitResult = FaultReportSubmitData & {
   remainingCount: number;
+  uploadedTraceCount: number;
+  remainingTraceCount: number;
 };
 
 export type DesktopFaultReportSourceRecord = PendingNetworkErrorRecord;

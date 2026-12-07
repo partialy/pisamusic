@@ -2,36 +2,163 @@ import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { app } from "electron";
 import { getAppDatabase } from "../database";
-import { submitDesktopFaultReport } from "../system/systemClient";
+import {
+  getDesktopDeviceClientId,
+  submitDesktopFaultReport,
+  submitPlaybackSourceTraces,
+  type PlaybackSourceTraceUploadRequest,
+} from "../system/systemClient";
 import { toDesktopFaultReportLog } from "./payload";
 import type {
+  DesktopFaultReportStats,
   DesktopFaultReportSubmitResult,
   FaultReportEnvironment,
   FaultReportRequest,
 } from "./types";
 
 const MAX_BATCH_SIZE = 300;
+const MAX_TRACE_CHUNK_SIZE = 100;
 
-export function getDesktopFaultReportStats() {
-  return getAppDatabase().getNetworkErrorFaultStats();
+export function getDesktopFaultReportStats(): DesktopFaultReportStats {
+  const db = getAppDatabase();
+  const base = db.getNetworkErrorFaultStats();
+  let pendingTraceCount = 0;
+  try {
+    pendingTraceCount = db.playbackTraces.pendingTraceCount();
+  } catch {
+    pendingTraceCount = 0;
+  }
+  return {
+    ...base,
+    pendingTraceCount,
+  };
 }
 
 export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultReportSubmitResult> {
   const database = getAppDatabase();
   const records = database.listPendingNetworkErrors(MAX_BATCH_SIZE);
-  if (records.length === 0) throw new Error("暂无待上报的故障信息");
+  const traces = (() => {
+    try {
+      return database.playbackTraces.listPendingTraces(500);
+    } catch {
+      return [];
+    }
+  })();
 
-  const request: FaultReportRequest = {
-    reportId: randomUUID(),
-    scene: "desktop_network",
-    environment: collectDesktopEnvironment(),
-    logs: records.map(toDesktopFaultReportLog),
-  };
-  const result = await submitDesktopFaultReport(request);
-  database.markNetworkErrorsUploaded(records.map((record) => record.clientLogId));
+  if (records.length === 0 && traces.length === 0) {
+    throw new Error("暂无待上报的故障或换源信息");
+  }
+
+  const env = collectDesktopEnvironment();
+  let reportId: string | null = null;
+  let acceptedCount = 0;
+  let duplicateCount = 0;
+  let receivedCount = 0;
+  let createdAt = 0;
+  let faultUploadError: unknown = null;
+
+  if (records.length > 0) {
+    try {
+      const request: FaultReportRequest = {
+        reportId: randomUUID(),
+        scene: "desktop_network",
+        environment: env,
+        logs: records.map(toDesktopFaultReportLog),
+      };
+      const result = await submitDesktopFaultReport(request);
+      database.markNetworkErrorsUploaded(records.map((record) => record.clientLogId));
+      reportId = result.reportId;
+      acceptedCount = result.acceptedCount;
+      duplicateCount = result.duplicateCount;
+      receivedCount = result.receivedCount;
+      createdAt = result.createdAt;
+    } catch (error) {
+      faultUploadError = error;
+    }
+  }
+
+  let uploadedTraceCount = 0;
+  let traceUploadError: unknown = null;
+  if (traces.length > 0) {
+    try {
+      const deviceId = getDesktopDeviceClientId();
+      const traceEnv: PlaybackSourceTraceUploadRequest["environment"] = {
+        platform: "desktop",
+        deviceId,
+        appVersion: env.appVersion,
+        appVersionCode: env.appVersionCode,
+        osVersion: env.osVersion,
+        deviceModel: `${env.brand} ${env.model}`.trim() || process.platform,
+        networkType: env.networkType,
+      };
+      for (let i = 0; i < traces.length; i += MAX_TRACE_CHUNK_SIZE) {
+        const chunk = traces.slice(i, i + MAX_TRACE_CHUNK_SIZE);
+        await submitPlaybackSourceTraces(
+          {
+            environment: traceEnv,
+            traces: chunk.map((t) => ({
+              traceId: t.traceId,
+              occurredAt: t.occurredAt,
+              triggerReason: t.triggerReason,
+              policyRevision: t.policyRevision,
+              policyMode: t.policyMode,
+              enteredFallback: t.enteredFallback,
+              skipReason: t.skipReason ?? null,
+              tryOrder: t.tryOrder,
+              originSource: t.originSource,
+              originSongId: t.originSongId,
+              originTitle: t.originTitle,
+              originArtist: t.originArtist,
+              originDurationSec: t.originDurationSec ?? null,
+              originInfoJson: t.originInfoJson,
+              kwInfoJson: t.kwInfoJson ?? null,
+              wyInfoJson: t.wyInfoJson ?? null,
+              qqInfoJson: t.qqInfoJson ?? null,
+              kgInfoJson: t.kgInfoJson ?? null,
+              extraSourcesJson: t.extraSourcesJson ?? null,
+              finalOutcome: t.finalOutcome,
+              actualSource: t.actualSource ?? null,
+              actualSongId: t.actualSongId ?? null,
+              actualQualityKey: t.actualQualityKey ?? null,
+              isSwitched: t.isSwitched,
+              fromMatchCache: t.fromMatchCache,
+              fromPhysicalCache: t.fromPhysicalCache,
+              failedStage: t.failedStage ?? null,
+              errorSummary: t.errorSummary ?? null,
+              totalDurationMs: t.totalDurationMs,
+              timelineJson: t.timelineJson,
+            })),
+          },
+          deviceId,
+        );
+        database.playbackTraces.markTracesUploaded(chunk.map((t) => t.traceId));
+        uploadedTraceCount += chunk.length;
+      }
+    } catch (error) {
+      traceUploadError = error;
+    }
+  }
+
+  if (faultUploadError && uploadedTraceCount === 0 && traces.length === 0) {
+    throw faultUploadError;
+  }
+  if (traceUploadError && receivedCount === 0 && records.length === 0) {
+    throw traceUploadError;
+  }
+  if (faultUploadError && traceUploadError) {
+    throw faultUploadError;
+  }
+
+  const nextStats = getDesktopFaultReportStats();
   return {
-    ...result,
-    remainingCount: database.getNetworkErrorFaultStats().pendingCount,
+    reportId,
+    acceptedCount,
+    duplicateCount,
+    receivedCount,
+    createdAt,
+    remainingCount: nextStats.pendingCount,
+    uploadedTraceCount,
+    remainingTraceCount: nextStats.pendingTraceCount,
   };
 }
 

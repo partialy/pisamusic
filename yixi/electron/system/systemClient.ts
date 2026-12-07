@@ -710,6 +710,73 @@ export async function submitDesktopFaultReport(body: FaultReportRequest) {
   return unwrapResponse(response);
 }
 
+export type PlaybackSourceTraceUploadRequest = {
+  environment: {
+    platform: "desktop";
+    deviceId?: string | null;
+    appVersion: string;
+    appVersionCode: number;
+    osVersion: string;
+    deviceModel: string;
+    networkType: string;
+  };
+  traces: Array<{
+    traceId: string;
+    occurredAt: number;
+    triggerReason: string;
+    policyRevision: number;
+    policyMode: string;
+    enteredFallback: boolean;
+    skipReason: string | null;
+    tryOrder: string;
+    originSource: string;
+    originSongId: string;
+    originTitle: string;
+    originArtist: string;
+    originDurationSec: number | null;
+    originInfoJson: string;
+    kwInfoJson: string | null;
+    wyInfoJson: string | null;
+    qqInfoJson: string | null;
+    kgInfoJson: string | null;
+    extraSourcesJson: string | null;
+    finalOutcome: string;
+    actualSource: string | null;
+    actualSongId: string | null;
+    actualQualityKey: string | null;
+    isSwitched: boolean;
+    fromMatchCache: boolean;
+    fromPhysicalCache: boolean;
+    failedStage: string | null;
+    errorSummary: string | null;
+    totalDurationMs: number;
+    timelineJson: string;
+  }>;
+};
+
+export type PlaybackSourceTraceUploadResult = {
+  receivedCount: number;
+  acceptedCount: number;
+  duplicateCount: number;
+  acceptedTraceIds: string[];
+};
+
+export async function submitPlaybackSourceTraces(
+  body: PlaybackSourceTraceUploadRequest,
+  deviceId?: string | null,
+) {
+  const session = getAccountSession();
+  const resolvedDeviceId = deviceId?.trim() || getDesktopDeviceClientId();
+  const response = await requestSystem<PlaybackSourceTraceUploadResult>("/api/playback-source-traces", {
+    method: "POST",
+    token: session.loggedIn ? session.token : undefined,
+    headers: resolvedDeviceId ? { "x-pm-device-id": resolvedDeviceId } : undefined,
+    body,
+    recordFailure: false,
+  });
+  return unwrapResponse(response);
+}
+
 const FEEDBACK_ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const DEFAULT_FEEDBACK_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_FEEDBACK_MAX_IMAGES = 3;

@@ -514,6 +514,7 @@ type DesktopFaultReportStats = {
   pendingCount: number;
   latestOccurredAt: number | null;
   lastReportedAt: number | null;
+  pendingTraceCount?: number;
 };
 
 type DesktopFaultReportSubmitResult = {
@@ -523,6 +524,8 @@ type DesktopFaultReportSubmitResult = {
   receivedCount: number;
   createdAt: number;
   remainingCount: number;
+  uploadedTraceCount?: number;
+  remainingTraceCount?: number;
 };
 
 type LogReadResult = {
@@ -954,7 +957,26 @@ type ElectronIpcApi = {
     quality?: string;
     br?: number;
     level?: string;
-  }) => Promise<{ url: string; qualityKey?: string } | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure>;
+    name?: string;
+    singer?: string;
+    album?: string;
+    duration?: number;
+    durationMs?: number;
+    listenTogetherActive?: boolean;
+    triggerReason?: string;
+    excludedCandidates?: string[];
+  }) => Promise<
+    | {
+        url: string;
+        qualityKey?: string;
+        actualSource?: string;
+        actualSongId?: string;
+        isSwitched?: boolean;
+        fromCache?: boolean;
+      }
+    | { noAvailableSource: true; message: string }
+    | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
+  >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
   qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
   qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;

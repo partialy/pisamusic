@@ -198,7 +198,11 @@ export async function resolveMusicUrl(params: MusicUrlParams) {
   return resolveCanonicalMusicUrl(canonicalParams);
 }
 
-async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams, onQuality?: (key: string) => void) {
+async function resolveCanonicalMusicUrl(
+  params: CanonicalMusicUrlParams,
+  onQuality?: (key: string) => void,
+  allowSameSourceFallback = true,
+) {
   if (params.source === "cloud") {
     return getCloudMusicPlayUrl(params.id);
   }
@@ -226,8 +230,9 @@ async function resolveCanonicalMusicUrl(params: CanonicalMusicUrlParams, onQuali
         const url = await resolveTrialMusicUrl(
           params.source,
           params.id,
-          quality?.quality,
-          sanitizeMusicServiceExtra(params.source, params.musicServiceExtra), onQuality,
+          allowSameSourceFallback ? quality?.quality : (quality?.quality ?? "standard"),
+          sanitizeMusicServiceExtra(params.source, params.musicServiceExtra),
+          onQuality,
         );
         return { url };
       }
@@ -455,6 +460,18 @@ export async function getDynamicCover(params: DynamicCoverParams) {
 }
 
 export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
+  return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: true, onQuality });
+}
+
+export async function resolveSingleSourcePlayableUrl(
+  track: PlayableTrackPayload,
+  options: {
+    allowSameSourceFallback?: boolean;
+    onQuality?: (key: string) => void;
+  } = {},
+) {
+  const onQuality = options.onQuality;
+  const allowSameSourceFallback = options.allowSameSourceFallback !== false;
   if (track.source === "local") {
     const resolved = resolveLocalTrack(track as import("../database/types").TrackSnapshot, captureAccountLibrary().repo);
     if (resolved.playable !== true || !resolved.filePath) return "";
@@ -486,7 +503,7 @@ export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?
     br: canonicalTrack.br,
     level: canonicalTrack.level,
     musicServiceExtra: canonicalTrack.musicServiceExtra,
-  }, onQuality);
+  }, onQuality, allowSameSourceFallback);
 
   switch (canonicalTrack.source) {
     case "cloud":

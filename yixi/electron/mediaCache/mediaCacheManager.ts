@@ -10,7 +10,13 @@ import { identityRevision } from "../account/accountIdentity";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
+import { isListenTogetherSocketConnected } from "../listenTogether/listenTogetherSocketClient";
 import { resolvePlayableUrl } from "../music/musicService";
+import {
+  getPlaybackSourceResolver,
+  registerPlaybackSourcePhysicalCacheLookup,
+} from "../music/sourceFallback/singleton";
+import type { PlayableMusicSource } from "../music/types";
 import { isAllSongSource, musicServiceMediaHeaders } from "../../src/musicQuality/musicSourceRuntime";
 import { logger } from "../utils/logger";
 import { createMediaCacheKey, getMediaCacheIdentity } from "./cacheKey";
@@ -75,6 +81,23 @@ export class MediaCacheManager {
 
   constructor() {
     this.repository = new MediaCacheRepository(getDatabasePath("media-cache-index.db"));
+    registerPlaybackSourcePhysicalCacheLookup(async (song, qualityKey) => {
+      const candidateTrack: MediaCacheTrack = {
+        source: song.source as PlayableMusicSource,
+        id: song.id,
+        urlParam: song.urlParam || song.id,
+        qualityKey,
+        musicServiceExtra: song.musicServiceExtra,
+      };
+      const ready = await this.isPhysicalCacheReady(candidateTrack);
+      if (!ready) return null;
+      return {
+        actualSong: song,
+        actualQualityKey: qualityKey,
+        actualRouteIdentity: "",
+        cacheKey: createMediaCacheKey(candidateTrack),
+      };
+    });
   }
 
   async initialize() {
@@ -83,9 +106,81 @@ export class MediaCacheManager {
 
   async preparePlaybackUrl(track: MediaCacheTrack) {
     if (!isCacheableSource(track.source)) return { url: await resolvePlayableUrl(track) };
-    track = normalizePlayableTrackForCurrentAccount(track);
     const revision = identityRevision();
     const policy = await this.getPolicy();
+    const fallbackResolver = getPlaybackSourceResolver();
+
+    if (fallbackResolver.isFallbackEnabledFor(track.source)) {
+      const originId = String(track.urlParam || track.id || "").trim();
+      if (!originId) throw new Error("歌曲 ID 不能为空");
+      let originalQualityKey = track.qualityKey;
+      try {
+        originalQualityKey = normalizePlayableTrackForCurrentAccount(track).qualityKey;
+      } catch {
+        // 原源能力可能已在后台禁用，允许交由换源调度器跳过原源尝试替代源
+      }
+      const durationSec =
+        typeof track.durationMs === "number" && track.durationMs > 0
+          ? Math.round(track.durationMs / 1000)
+          : typeof track.duration === "number" && track.duration > 0
+            ? track.duration > 10_000
+              ? Math.round(track.duration / 1000)
+              : Math.round(track.duration)
+            : null;
+      const resolved = await fallbackResolver.resolve({
+        song: {
+          id: originId,
+          urlParam: track.urlParam || originId,
+          source: track.source,
+          name: String(track.name || ""),
+          artist: String(track.singer || ""),
+          album: track.album,
+          durationSec,
+          musicServiceExtra: track.musicServiceExtra,
+          availableForPlayback: true,
+        },
+        originalQualityKey,
+        identityRevision: revision,
+        listenTogetherActive: Boolean(track.listenTogetherActive) || isListenTogetherSocketConnected(),
+        excludedCandidates: new Set(track.excludedCandidates ?? []),
+        allowNetwork: true,
+        triggerReason: track.triggerReason ?? "initial",
+      });
+      if (revision !== identityRevision()) throw new Error("账号状态已变化");
+      const actualTrack = normalizePlayableTrackForCurrentAccount({
+        source: resolved.actualSong.source as PlayableMusicSource,
+        id: resolved.actualSong.id,
+        urlParam: resolved.actualSong.urlParam || resolved.actualSong.id,
+        qualityKey: resolved.actualQualityKey,
+        musicServiceExtra: resolved.actualSong.musicServiceExtra,
+        name: resolved.actualSong.name,
+        singer: resolved.actualSong.artist,
+        album: resolved.actualSong.album,
+      });
+      if (!isPlaybackTrackAllowed(actualTrack)) throw new Error("播放音质策略已变化");
+      const actualCacheKey = createMediaCacheKey(actualTrack);
+      const descriptor: MediaCacheDescriptor = {
+        cacheKey: actualCacheKey,
+        track: { ...actualTrack },
+        originUrl: resolved.url,
+        originResolvedAt: resolved.url ? Date.now() : 0,
+      };
+      this.requireAllowed(descriptor);
+      if (policy.enabled) {
+        this.repository.upsertEntry({ cacheKey: actualCacheKey, ...getMediaCacheIdentity(actualTrack) });
+      }
+      this.registerDescriptor(descriptor);
+      return {
+        url: `pisacache://media/${actualCacheKey}`,
+        qualityKey: actualTrack.qualityKey,
+        actualSource: resolved.actualSong.source,
+        actualSongId: resolved.actualSong.id,
+        isSwitched: resolved.isSwitched,
+        fromCache: resolved.fromPhysicalCache,
+      };
+    }
+
+    track = normalizePlayableTrackForCurrentAccount(track);
     let cacheKey = createMediaCacheKey(track);
     let originUrl = "";
     // Auto keys are never persisted: the returned quality identifies the actual request.
@@ -231,7 +326,26 @@ export class MediaCacheManager {
     if (this.closed) return;
     this.closed = true;
     this.cacheEpoch += 1;
+    registerPlaybackSourcePhysicalCacheLookup(null);
     this.repository.close();
+  }
+
+  async isPhysicalCacheReady(track: MediaCacheTrack): Promise<boolean> {
+    const policy = await this.getPolicy();
+    if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track)) return false;
+    const cacheKey = createMediaCacheKey(track);
+    const entry = this.repository.getEntry(cacheKey);
+    if (!entry || entry.status !== "ready" || entry.totalBytes <= 0) return false;
+    const segments = this.repository.findCoveringSegments(cacheKey, 0, entry.totalBytes - 1);
+    if (!segments.length || segments.some((segment) => !isManagedCacheFile(segment.filePath))) {
+      return false;
+    }
+    try {
+      await Promise.all(segments.map((segment) => stat(segment.filePath)));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async tryServeLocal(cacheKey: string, range: ByteRange | null, headOnly: boolean, descriptor?: MediaCacheDescriptor) {

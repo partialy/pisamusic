@@ -5,7 +5,7 @@ import { ref, computed, toRaw, watch } from "vue";
 import type { Song } from "@/types/song";
 import { getSongCover } from "../utils/common";
 import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composables/useGuestPlaybackQuota";
-import { getDynamicCover, getPlayableUrlByMusicApi } from "@/utils/api/musicAPI";
+import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
 import { useLibraryStore } from "./library";
@@ -64,6 +64,15 @@ type InitPlayerOptions = {
   qualityKey?: string;
 };
 
+export type ActiveSourceSwitchState = {
+  songKey: string;
+  originalSource: string;
+  actualSource: string;
+  actualSongId: string;
+  isSwitched: boolean;
+  fromCache: boolean;
+};
+
 /**
  * 播放器内部旁路桥接（由统一播放命令层安装）：
  * MediaSession、自然结束续播、失败自动跳过在一起听模式下交给房间状态机接管。
@@ -100,7 +109,25 @@ export const useAudioStore = defineStore("audio", () => {
   const firstPlay = ref(true);
   const qualityPreference = ref<PlaybackQualityPreference>({});
   const currentEffectiveQualityKey = ref<string>();
+  const activeSourceSwitch = ref<ActiveSourceSwitchState | null>(null);
   let policyRecoveryInFlight = false;
+  let fallbackAttemptSongKey: string | null = null;
+  const failedFallbackCandidates = new Set<string>();
+  let fallbackContinuationCount = 0;
+  const MAX_FALLBACK_CONTINUATIONS = 3;
+
+  const isPlaybackSourceFallbackEnabledFor = (source?: string | null): boolean => {
+    if (runtimeConfig.localMode) return false;
+    if (source !== "kg") return false;
+    const policy = runtimeConfig.playbackSourceFallback;
+    return policy?.schemaVersion === 1 && policy?.rules?.kg?.enabled === true;
+  };
+
+  const isCurrentSongSwitchedActive = (): boolean => {
+    const song = currentSong.value;
+    const sw = activeSourceSwitch.value;
+    return Boolean(song && sw && sw.isSwitched && sw.songKey === getSongQueueKey(song));
+  };
 
   // 私有变量 - 用于更新播放进度的定时器
   // @ts-ignore
@@ -275,6 +302,7 @@ export const useAudioStore = defineStore("audio", () => {
       onloaderror: () => {
         if (toRaw(player.value) !== instance) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
+        if (tryFallbackContinuation()) return;
         pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
@@ -282,6 +310,7 @@ export const useAudioStore = defineStore("audio", () => {
       onplayerror: () => {
         if (toRaw(player.value) !== instance) return;
         if (!isCurrentPlaybackQualityAllowed()) { void recoverCurrentQuality(isPlaying.value || pendingStart); return; }
+        if (tryFallbackContinuation()) return;
         pendingStart = false;
         listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
         handlePlaybackFailure();
@@ -363,18 +392,49 @@ export const useAudioStore = defineStore("audio", () => {
           window.$message?.info?.(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲不可播放");
           return;
         }
-        if (song.source !== "local" && !runtimeConfig.can(song.source, "play")) {
+        if (song.source !== "local" && !runtimeConfig.can(song.source, "play") && !isPlaybackSourceFallbackEnabledFor(song.source)) {
           window.$message?.info?.("当前音源暂不可播放");
           return;
         }
-        let effectiveKey: string | undefined;
-        song.url = await getPlayableUrlByMusicApi(song, getPreferredQualityKey(song.source), key => { effectiveKey = key; });
+        const nextSongKey = getSongQueueKey(song);
+        if (fallbackAttemptSongKey !== nextSongKey) {
+          fallbackAttemptSongKey = nextSongKey;
+          failedFallbackCandidates.clear();
+          fallbackContinuationCount = 0;
+        }
+        const resolvedTrack = await resolvePlayableTrackByMusicApi(
+          song,
+          getPreferredQualityKey(song.source),
+          {
+            triggerReason: "initial",
+            excludedCandidates: [...failedFallbackCandidates],
+          },
+        );
         if (requestGeneration !== playRequestGeneration) {
-          electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
+          electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: resolvedTrack.url });
           return;
         }
+        if (resolvedTrack.noAvailableSource) {
+          activeSourceSwitch.value = null;
+          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源");
+          return;
+        }
+        const effectiveKey = resolvedTrack.qualityKey;
+        song.url = resolvedTrack.url;
         if (!song.url) {
           throw new Error("play url is empty");
+        }
+        if (resolvedTrack.isSwitched && resolvedTrack.actualSource && resolvedTrack.actualSongId) {
+          activeSourceSwitch.value = {
+            songKey: nextSongKey,
+            originalSource: song.source,
+            actualSource: resolvedTrack.actualSource,
+            actualSongId: resolvedTrack.actualSongId,
+            isSwitched: true,
+            fromCache: Boolean(resolvedTrack.fromCache),
+          };
+        } else {
+          activeSourceSwitch.value = null;
         }
         if (song.source === "local") {
           await electronAPI.commitLocalPlayback({ id: song.id, source: song.source, url: song.url });
@@ -565,6 +625,10 @@ export const useAudioStore = defineStore("audio", () => {
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
     destroyPlayer(); // 销毁播放器
+    activeSourceSwitch.value = null;
+    fallbackAttemptSongKey = null;
+    failedFallbackCandidates.clear();
+    fallbackContinuationCount = 0;
     playlist.value = []; // 清空播放列表
     interCount.value = 0;
     currentSong.value = null; // 清空当前歌曲
@@ -682,6 +746,12 @@ export const useAudioStore = defineStore("audio", () => {
       return false;
     }
 
+    if (isCurrentSongSwitchedActive()) {
+      await setPreferredQualityKey(option.source, option.key);
+      window.$message.success(`已切换到 ${option.shortLabel}`);
+      return true;
+    }
+
     const requestGeneration = ++playRequestGeneration;
     const position = currentTime.value;
     const shouldResume = isPlaying.value;
@@ -763,6 +833,7 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   const isCurrentPlaybackQualityAllowed = () => {
+    if (isCurrentSongSwitchedActive()) return true;
     const song = currentSong.value;
     if (!song || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
     return isQualityKeyAllowed(song.source, currentEffectiveQualityKey.value, currentAccessLevel(), runtimeConfig.bootstrapSnapshot);
@@ -1030,6 +1101,114 @@ export const useAudioStore = defineStore("audio", () => {
     showLimitedWarning("播放地址获取失败，已暂停播放");
   };
 
+  const stopAfterNoAvailableSource = (message = "该歌曲无可用源"): void => {
+    listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
+    failureSkipCount = 0;
+    handlingPlaybackFailure = false;
+    loading.value = false;
+    isPlaying.value = false;
+    destroyPlayer();
+    electronAPI.isPlaying(false);
+    showLimitedWarning(message);
+  };
+
+  const tryFallbackContinuation = (): boolean => {
+    const song = currentSong.value;
+    if (!song || song.source === "local" || song.source === "cloud") return false;
+    if (!isPlaybackSourceFallbackEnabledFor(song.source) && !isCurrentSongSwitchedActive()) {
+      return false;
+    }
+    const songKey = getSongQueueKey(song);
+    if (fallbackAttemptSongKey !== songKey) {
+      fallbackAttemptSongKey = songKey;
+      failedFallbackCandidates.clear();
+      fallbackContinuationCount = 0;
+    }
+    if (fallbackContinuationCount >= MAX_FALLBACK_CONTINUATIONS) {
+      return false;
+    }
+    const sw = activeSourceSwitch.value;
+    const failedKey =
+      sw && sw.songKey === songKey && sw.isSwitched
+        ? `${sw.actualSource}_${sw.actualSongId}`
+        : `${song.source}_${song.id}`;
+    if (!failedFallbackCandidates.add(failedKey) && fallbackContinuationCount > 0) {
+      return false;
+    }
+    fallbackContinuationCount += 1;
+
+    const generation = ++playRequestGeneration;
+    const shouldResume = isPlaying.value || pendingStart;
+    const excludedSnapshot = [...failedFallbackCandidates];
+    pendingStart = false;
+    stopProgressUpdate();
+    if (player.value) {
+      player.value.off();
+      player.value.stop();
+      player.value.unload();
+      player.value = null;
+    }
+    isPlaying.value = false;
+    electronAPI.isPlaying(false);
+    loading.value = true;
+
+    void (async () => {
+      try {
+        const resolved = await resolvePlayableTrackByMusicApi(
+          song,
+          getPreferredQualityKey(song.source),
+          {
+            triggerReason: "cdn_recovery",
+            excludedCandidates: excludedSnapshot,
+          },
+        );
+        if (generation !== playRequestGeneration || !currentSong.value || getSongQueueKey(currentSong.value) !== songKey) {
+          return;
+        }
+        if (resolved.noAvailableSource) {
+          activeSourceSwitch.value = null;
+          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源");
+          return;
+        }
+        if (!resolved.url) {
+          throw new Error("play url is empty");
+        }
+        if (resolved.isSwitched && resolved.actualSource && resolved.actualSongId) {
+          activeSourceSwitch.value = {
+            songKey,
+            originalSource: song.source,
+            actualSource: resolved.actualSource,
+            actualSongId: resolved.actualSongId,
+            isSwitched: true,
+            fromCache: Boolean(resolved.fromCache),
+          };
+        } else {
+          activeSourceSwitch.value = null;
+        }
+        const nextSong = { ...song, url: resolved.url };
+        currentSong.value = nextSong;
+        replaceSongInPlaylist(nextSong);
+        initPlayer(resolved.url, { autoPlay: shouldResume, seek: 0, qualityKey: resolved.qualityKey });
+        electronAPI.changeCurrentSong({ ...normalizeSong(nextSong), url: resolved.url });
+      } catch (error) {
+        if (generation !== playRequestGeneration) return;
+        loading.value = false;
+        if (error instanceof GuestPlaybackQuotaError) {
+          presentGuestPlaybackQuota(error.failure);
+          return;
+        }
+        listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
+        handlePlaybackFailure();
+      } finally {
+        if (generation === playRequestGeneration) {
+          loading.value = false;
+        }
+      }
+    })();
+
+    return true;
+  };
+
 
   /**
    * 从localStorage加载状态
@@ -1168,6 +1347,7 @@ export const useAudioStore = defineStore("audio", () => {
     loading,
     qualityPreference,
     currentEffectiveQualityKey,
+    activeSourceSwitch,
 
     // Getters
     progress,

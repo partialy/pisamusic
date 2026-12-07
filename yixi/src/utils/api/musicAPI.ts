@@ -107,7 +107,28 @@ export async function getDynamicCover<T = any>(id: string | number): Promise<T> 
   return invokeMusicApi("getDynamicCover", payload, () => window.electronAPI.getDynamicCover<T>(payload));
 }
 
-export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, onQuality?: (key?: string) => void) {
+export type PlayableUrlResolution = {
+  url: string;
+  qualityKey?: string;
+  actualSource?: string;
+  actualSongId?: string;
+  isSwitched?: boolean;
+  fromCache?: boolean;
+  noAvailableSource?: boolean;
+  message?: string;
+};
+
+export type PlayableUrlRequestOptions = {
+  listenTogetherActive?: boolean;
+  triggerReason?: "initial" | "cdn_recovery" | "resumption" | "restore";
+  excludedCandidates?: string[];
+};
+
+export async function resolvePlayableTrackByMusicApi(
+  song: Song,
+  qualityKey?: string,
+  options?: PlayableUrlRequestOptions,
+): Promise<PlayableUrlResolution> {
   const rawSong = toRaw(song);
   const musicServiceExtra = sanitizeMusicServiceExtra(rawSong.source, rawSong.musicServiceExtra);
   const payload = {
@@ -116,13 +137,39 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, 
     urlParam: rawSong.urlParam ? String(rawSong.urlParam) : undefined,
     filePath: rawSong.filePath ? String(rawSong.filePath) : undefined,
     qualityKey: qualityKey ? String(toRaw(qualityKey)) : undefined,
+    name: rawSong.name ? String(rawSong.name) : undefined,
+    singer: rawSong.singer ? String(rawSong.singer) : undefined,
+    album: rawSong.album ? String(rawSong.album) : undefined,
+    duration: typeof rawSong.duration === "number" ? rawSong.duration : undefined,
+    durationMs: typeof rawSong.durationMs === "number" ? rawSong.durationMs : undefined,
+    ...(options?.listenTogetherActive !== undefined
+      ? { listenTogetherActive: Boolean(options.listenTogetherActive) }
+      : {}),
+    ...(options?.triggerReason ? { triggerReason: options.triggerReason } : {}),
+    ...(options?.excludedCandidates?.length
+      ? { excludedCandidates: [...options.excludedCandidates] }
+      : {}),
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
   try {
     const result = await window.electronAPI.resolvePlayableUrl(payload);
-    if (!("url" in result)) throw new GuestPlaybackQuotaError(result);
-    onQuality?.(result.qualityKey);
-    return result.url || "";
+    if ("noAvailableSource" in result && result.noAvailableSource) {
+      return {
+        url: "",
+        noAvailableSource: true,
+        message: result.message || "该歌曲无可用源",
+      };
+    }
+    if ("reason" in result) throw new GuestPlaybackQuotaError(result);
+    if (!("url" in result)) return { url: "" };
+    return {
+      url: result.url || "",
+      qualityKey: result.qualityKey,
+      actualSource: result.actualSource,
+      actualSongId: result.actualSongId,
+      isSwitched: Boolean(result.isSwitched),
+      fromCache: Boolean(result.fromCache),
+    };
   } catch (error) {
     if (error instanceof GuestPlaybackQuotaError) throw error;
     void reportError(error, {
@@ -132,8 +179,14 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, 
       source: payload.source,
       qualityKey: payload.qualityKey,
     });
-    return "";
+    return { url: "" };
   }
+}
+
+export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, onQuality?: (key?: string) => void) {
+  const resolved = await resolvePlayableTrackByMusicApi(song, qualityKey);
+  onQuality?.(resolved.qualityKey);
+  return resolved.url;
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {

@@ -49,7 +49,7 @@ import {
   toListenTogetherSong,
 } from "@/listenTogether/listenTogetherSong";
 import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composables/useGuestPlaybackQuota";
-import { getPlayableUrlByMusicApi } from "@/utils/api/musicAPI";
+import { resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { reportError } from "@/utils/errorReporter";
 import { useAudioStore } from "./audio";
@@ -782,7 +782,13 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
     let url = "";
     let qualityKey: string | undefined;
     try {
-      url = await getPlayableUrlByMusicApi(song, audio.getPreferredQualityKey(song.source), key => { qualityKey = key; });
+      const resolved = await resolvePlayableTrackByMusicApi(
+        song,
+        audio.getPreferredQualityKey(song.source),
+        { listenTogetherActive: true, triggerReason: "initial" },
+      );
+      url = resolved.url;
+      qualityKey = resolved.qualityKey;
     } catch (error) {
       if (error instanceof GuestPlaybackQuotaError) { if (seq === loadSeq) presentGuestPlaybackQuota(error.failure); return false; }
       void reportError(error, {
@@ -799,6 +805,7 @@ export const useListenTogetherStore = defineStore("listenTogether", () => {
       return false;
     }
     song.url = url;
+    audio.activeSourceSwitch = null;
     audio.currentSong = song;
     audio.initPlayer(url, {
       autoPlay: options.autoPlay,

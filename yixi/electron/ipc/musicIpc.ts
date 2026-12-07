@@ -38,6 +38,7 @@ import type {
   WyPersonalizedPlaylistParams,
 } from "../music/types";
 import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
+import { NoAvailableSourceError } from "../music/sourceFallback/types";
 import { prepareMediaPlaybackUrl } from "../mediaCache";
 
 let registered = false;
@@ -90,6 +91,9 @@ export function setupMusicApiIpc() {
     catch (error) {
       const quota = getGuestPlaybackQuota(error);
       if (quota) return quota;
+      if (NoAvailableSourceError.isNoAvailableSourceError(error)) {
+        return { noAvailableSource: true, message: error.message || "该歌曲无可用源" };
+      }
       throw error;
     }
   });

@@ -7,6 +7,13 @@
       size="tiny"
       :color="{ textColor: color, borderColor: color, color: 'transparent' }"
     >{{ label }}</n-tag>
+    <n-tag
+      v-if="switched"
+      class="song-source-tag song-switched-tag"
+      size="tiny"
+      type="primary"
+      title="已自动切换可用音源播放"
+    >换</n-tag>
   </span>
 </template>
 
@@ -19,6 +26,7 @@ const props = defineProps<{
   name?: string | null;
   song?: { source?: string | null; showKuwoMusicServiceLabel?: boolean } | null;
   marquee?: boolean;
+  switched?: boolean;
 }>();
 
 const label = computed(() => getSourceTagLabel(props.song?.source, props.song?.showKuwoMusicServiceLabel));

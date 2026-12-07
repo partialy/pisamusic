@@ -101,4 +101,12 @@ export type PlayableTrackPayload = {
   br?: number;
   level?: string;
   musicServiceExtra?: Record<string, string>;
+  name?: string;
+  singer?: string;
+  album?: string;
+  duration?: number;
+  durationMs?: number;
+  listenTogetherActive?: boolean;
+  triggerReason?: string;
+  excludedCandidates?: string[];
 };
