@@ -1283,9 +1283,7 @@
     <string name="page_about_load_failed">关于信息获取失败</string>
     <string name="page_announcement_load_failed">公告获取失败</string>
     <string name="page_update_load_failed">更新信息获取失败</string>
-    <string name="page_update_retry_later">请稍后再试</string>
-    <string name="page_update_found">发现新版本</string>
-    <string name="page_update_latest">已经是最新版本</string>
+    <string name="page_update_latest">已是最新版本</string>
     <string name="page_contact_title">联系我们</string>
     <string name="page_contact_load_failed">联系我们信息获取失败</string>
     <string name="page_privacy_title">隐私政策</string>

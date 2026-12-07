@@ -31,7 +31,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.activity.setting.SettingAboutActivity
 import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
-import cn.partialy.pm.activity.setting.SettingCheckUpdateActivity
+import cn.partialy.pm.ui.settings.ManualUpdateChecker
 import cn.partialy.pm.databinding.IncludePmInlineSearchBinding
 import cn.partialy.pm.ui.settings.SettingsHomeViews
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -255,8 +255,7 @@ class SettingsActivity : BaseActivity() {
                 null,
             )
             root.setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, SettingCheckUpdateActivity::class.java))
-                AppActivityTransitions.applyForward(this@SettingsActivity)
+                ManualUpdateChecker.check(this@SettingsActivity)
             }
         }
 
