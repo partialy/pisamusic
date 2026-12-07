@@ -87,7 +87,13 @@ export type UserPermissionsRefreshData = {
   musicSources?: BootstrapMusicSources;
 };
 
+export type ClientRequestCachePolicy = {
+  enabled?: boolean; yixiEnabled?: boolean; dailyEnabled?: boolean; staleOnError?: boolean; epoch?: number;
+  yixiDiskMb?: number; ttlSec?: Record<string, number>; sourceTtlSec?: Record<string, number>;
+};
+
 export type BootstrapConfig = {
+  clientRequestCache?: ClientRequestCachePolicy;
   playbackQuality?: BootstrapPlaybackQuality;
   playbackSourceFallback?: BootstrapPlaybackSourceFallback;
   version: string;

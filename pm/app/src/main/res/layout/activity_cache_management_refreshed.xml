@@ -25,6 +25,7 @@
                     </com.google.android.material.card.MaterialCardView>
                     <include android:id="@+id/cardSongCache" layout="@layout/include_cache_category_band" />
                     <include android:id="@+id/cardLyricCache" layout="@layout/include_cache_category_band" />
+                    <include android:id="@+id/cardRequestCache" layout="@layout/include_cache_category_band" />
                     <include android:id="@+id/cardDownloaded" layout="@layout/include_cache_category_band" />
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>

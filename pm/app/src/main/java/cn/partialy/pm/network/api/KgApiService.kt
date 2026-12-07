@@ -114,6 +114,7 @@ interface KgApiService {
     @GET("playlist/detail")
     suspend fun getPlaylistDetail(
         @Query("ids") ids: String,
+        @retrofit2.http.Header("x-apicache-bypass") bypassCache: String? = null,
     ): KgPlaylistDetailApiResponse
 
     /** 歌单全部歌曲：/playlist/track/all?id=collection_xxx&page=&pagesize= */
@@ -122,6 +123,7 @@ interface KgApiService {
         @Query("id") id: String,
         @Query("page") page: Int = 1,
         @Query("pagesize") pagesize: Int = 30,
+        @retrofit2.http.Header("x-apicache-bypass") bypassCache: String? = null,
     ): KgPlaylistTrackAllApiResponse
 
     @GET("captcha/sent")

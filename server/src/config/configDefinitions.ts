@@ -1,3 +1,4 @@
+import { REQUEST_CACHE_DEFINITIONS } from "./clientRequestCachePolicy";
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
 import {
   createDefaultClientLoggingPolicy,
@@ -45,6 +46,7 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 }
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
+  ...REQUEST_CACHE_DEFINITIONS,
   {
     key: "sync.lwwEnabled", group: "sync", groupLabel: "账号同步",
     label: "同步时间冲突保护", description: "忽略早于已有状态的设备操作",

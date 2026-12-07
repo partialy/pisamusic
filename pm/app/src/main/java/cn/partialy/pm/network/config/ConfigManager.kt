@@ -140,6 +140,7 @@ class ConfigManager @Inject constructor(
         val wyRealIp: String = cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
         val playbackSourceFallback: PlaybackSourcePolicySnapshot = PlaybackSourcePolicySnapshot.DISABLED,
         val loggingPolicy: LogPolicySnapshot = LogPolicySnapshot(),
+        val clientRequestCache: cn.partialy.pm.model.ClientRequestCachePolicy? = null,
     )
 
     internal data class RuntimeUrlTarget(
@@ -592,6 +593,7 @@ class ConfigManager @Inject constructor(
             wyRealIp = playbackQuality?.wyRealIp?.trim() ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
             playbackSourceFallback = PlaybackSourcePolicySnapshot.fromDto(playbackSourceFallback),
             loggingPolicy = LogPolicyMapper.fromDto(loggingPolicy),
+            clientRequestCache = clientRequestCache,
         )
     }
 

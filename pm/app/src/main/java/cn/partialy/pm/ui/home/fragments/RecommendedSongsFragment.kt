@@ -286,10 +286,16 @@ class RecommendedSongsFragment : BaseSongFragment() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.startDayWatcher()
         if (::dailySongAdapter.isInitialized) {
             dailySongAdapter.refreshLoveStates()
         }
         topCardAdapters.values.forEach { it.refreshLoveStates() }
+    }
+
+    override fun onPause() {
+        viewModel.stopDayWatcher()
+        super.onPause()
     }
 
     override fun onDestroyView() {

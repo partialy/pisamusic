@@ -77,6 +77,7 @@ object SettingsSearchIndex {
         }
         deep(CacheManagementActivity::class.java, R.string.settings_cache_title, R.id.cardSongCache, R.string.cache_category_song, "音频缓存 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_cache_title, R.id.cardLyricCache, R.string.cache_category_lyric, "清理")
+        deep(CacheManagementActivity::class.java, R.string.settings_cache_title, R.id.cardRequestCache, R.string.cache_category_request, "请求缓存 搜索 歌单 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_cache_title, R.id.cardDownloaded, R.string.cache_category_downloaded, "下载文件 管理")
         deep(FavoritesSyncSettingsActivity::class.java, R.string.settings_sync_title, R.id.cardSyncControl, R.string.sync_now_button, "云端同步")
         deep(DataManagementActivity::class.java, R.string.settings_import_export_title, R.id.btnImportBackup, R.string.data_import_button, "恢复 备份")

@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import cn.partialy.pm.network.config.ConfigManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -66,6 +67,31 @@ class RecommendedSongsViewModel @Inject constructor(
 
     private var topCardsJob: Job? = null
     private var recommendationsJob: Job? = null
+    private var dayWatcher: Job? = null
+    private var loadedDay: Long? = null
+    private fun shanghaiDay(now: Long = System.currentTimeMillis()) = (now + 28800000L) / 86400000L
+
+    fun startDayWatcher() {
+        if (dayWatcher?.isActive == true) return
+        dayWatcher = viewModelScope.launch {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                val day = shanghaiDay(now)
+                if (loadedDay != null && loadedDay != day) {
+                    // Clear yesterday's display before fetching today's recommendations.
+                    _dailyRecommendSongs.value = emptyList()
+                    _recommendedSongs.value = emptyList()
+                    loadAll()
+                }
+                delay(minOf(60_000L, ((day + 1) * 86400000L - 28800000L - now).coerceAtLeast(100L)))
+            }
+        }
+    }
+
+    fun stopDayWatcher() {
+        dayWatcher?.cancel()
+        dayWatcher = null
+    }
 
     private data class RecommendRuntimeKey(
         val kgBaseUrl: String,
@@ -98,7 +124,8 @@ class RecommendedSongsViewModel @Inject constructor(
         }
     }
 
-    private fun loadAll() {
+    private fun loadAll(forceRefresh: Boolean = false) {
+        loadedDay = shanghaiDay()
         recommendationsJob?.cancel()
         recommendationsJob = viewModelScope.launch {
             _isLoading.value = true
@@ -111,7 +138,7 @@ class RecommendedSongsViewModel @Inject constructor(
                         else null
                     }
                     val kgPlaylistsDef = async {
-                        if (MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) kgRepository.getRecommendPlaylists()
+                        if (MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) kgRepository.getRecommendPlaylists(forceRefresh = forceRefresh)
                         else null
                     }
                     val wyPlaylistsDef = async {
@@ -119,7 +146,7 @@ class RecommendedSongsViewModel @Inject constructor(
                         else null
                     }
                     val wyNewSongsDef = async {
-                        if (MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)) wyRepository.getRecommendNewSongs(limit = 18)
+                        if (MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY)) wyRepository.getRecommendNewSongs(limit = 18, daily = true)
                         else null
                     }
 
@@ -138,6 +165,7 @@ class RecommendedSongsViewModel @Inject constructor(
                     val wyNewSongsResult = wyNewSongsDef.await()
                     val wyNewSongs = wyNewSongsResult?.getOrEmptyWithLog().orEmpty()
                     ensureActive()
+                    if (loadedDay != shanghaiDay()) return@coroutineScope
                     val mergedSongs = interleave(kgSongs, wyNewSongs)
                     _recommendedSongs.value = mergedSongs
                     _dailyRecommendSongs.value = mergedSongs.take(30)
@@ -160,7 +188,7 @@ class RecommendedSongsViewModel @Inject constructor(
 
     fun refresh() {
         resetTopCards()
-        loadAll()
+        loadAll(forceRefresh = true)
     }
 
     fun loadTopCardsSequentially() {

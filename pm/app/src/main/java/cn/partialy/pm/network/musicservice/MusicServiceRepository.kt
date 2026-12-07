@@ -9,6 +9,8 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.miguPlaybackFields
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -68,6 +70,7 @@ class MusicServiceRepository @Inject constructor(
     private val systemApi: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
     private val configManager: ConfigManager,
+    private val requestCache: RequestCacheManager,
 ) {
     private val coverRequests = Semaphore(3)
 
@@ -102,34 +105,39 @@ class MusicServiceRepository @Inject constructor(
     ): Pair<List<SearchTrackRow>, Boolean> {
         require(keyword.isNotBlank() && page in 1..MUSIC_SERVICE_MAX_SEARCH_PAGE && limit in 1..200)
         require(!configManager.isLocalMode() && source.platform in runtime.musicServiceSources)
-        if (source == MusicServiceSource.QQ) {
-            val data = qqApi.searchSongs(
-                runtime = runtime,
-                keyword = keyword.trim(),
-                searchType = 0,
-                page = page,
-                num = limit,
-                highlight = false,
-            ).checkedData("QQ 搜索响应无效")
-            val songs = data.song.orEmpty()
-            val mapped = (if (preview) songs.take(limit) else songs).mapNotNull(QqTrackMapper::toSearchTrackRow)
-            if (songs.isNotEmpty() && mapped.isEmpty()) {
-                throw MusicServiceException("QQ 歌曲搜索数据格式无效")
+        return requestCache.load<Pair<List<SearchTrackRow>, Boolean>>(
+            PublicCacheOperation.SONG_SEARCH, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            listOf(keyword.trim(), page, limit, preview), { it.first.isNotEmpty() }
+        ) {
+            if (source == MusicServiceSource.QQ) {
+                val data = qqApi.searchSongs(
+                    runtime = runtime,
+                    keyword = keyword.trim(),
+                    searchType = 0,
+                    page = page,
+                    num = limit,
+                    highlight = false,
+                ).checkedData("QQ 搜索响应无效")
+                val songs = data.song.orEmpty()
+                val mapped = (if (preview) songs.take(limit) else songs).mapNotNull(QqTrackMapper::toSearchTrackRow)
+                if (songs.isNotEmpty() && mapped.isEmpty()) {
+                    throw MusicServiceException("QQ 歌曲搜索数据格式无效")
+                }
+                val nextPage = data.nextpage ?: 0
+                val totalNum = data.totalNum ?: 0
+                val hasMore = songs.isNotEmpty() && (
+                    nextPage > page || (nextPage == 0 && (totalNum <= 0 || page * limit < totalNum))
+                )
+                return@load mapped to hasMore
             }
-            val nextPage = data.nextpage ?: 0
-            val totalNum = data.totalNum ?: 0
-            val hasMore = songs.isNotEmpty() && (
-                nextPage > page || (nextPage == 0 && (totalNum <= 0 || page * limit < totalNum))
-            )
-            return mapped to hasMore
+            val songs = api.search(runtime, source.platform, keyword.trim(), page, limit).checkedData().orEmpty()
+            val rows = (if (preview) songs.take(limit) else songs).mapNotNull { it.toSearchTrackRow(source) }
+            if (songs.isNotEmpty() && rows.isEmpty()) {
+                throw MusicServiceException("music-service 歌曲数据格式无效")
+            }
+            val resolved = if (!preview && source == MusicServiceSource.FIVESING) resolveFivesingCovers(rows, runtime) else rows
+            resolved to resolved.isNotEmpty()
         }
-        val songs = api.search(runtime, source.platform, keyword.trim(), page, limit).checkedData().orEmpty()
-        val rows = (if (preview) songs.take(limit) else songs).mapNotNull { it.toSearchTrackRow(source) }
-        if (songs.isNotEmpty() && rows.isEmpty()) {
-            throw MusicServiceException("music-service 歌曲数据格式无效")
-        }
-        val resolved = if (!preview && source == MusicServiceSource.FIVESING) resolveFivesingCovers(rows, runtime) else rows
-        return resolved to resolved.isNotEmpty()
     }
 
     private suspend fun resolveFivesingCovers(
@@ -242,57 +250,71 @@ class MusicServiceRepository @Inject constructor(
             name = song.name, artist = song.artist, album = song.album,
             duration = song.durationMs?.div(1000)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: song.duration,
         ))
-        if (source == MusicServiceSource.QQ) {
-            val resolvedId = resolveQqSongMid(runtime, id, song.musicServiceExtra) ?: return null
-            val songTypeInt = song.musicServiceExtra?.get("song_type")?.toIntOrNull()?.takeIf { it in 0..1000 }
-            val qrcData = qqApi.getLyric(
-                runtime = runtime,
-                mid = resolvedId,
-                qrc = true,
-                trans = true,
-                roma = true,
-                songType = songTypeInt,
-            ).checkedData("QQ 歌词响应无效")
-            val primary = QQLyricParser.structured("qrc", qrcData.lyric, qrcData.roma, qrcData.trans)
-            if (primary != null) return primary
-            val lrcData = qqApi.getLyric(
-                runtime = runtime,
-                mid = resolvedId,
-                qrc = false,
-                trans = true,
-                roma = true,
-                songType = songTypeInt,
-            ).checkedData("QQ 逐行歌词响应无效")
-            return QQLyricParser.structured("lrc", lrcData.lyric, lrcData.roma, lrcData.trans)
-                ?: QQLyricParser.legacy(lrcData.lyric.orEmpty())
-        }
-        val text = api.getLyrics(runtime, request).checkedData()?.trim().orEmpty()
-        if (text.isEmpty() || text.length > 2 * 1024 * 1024) return null
-        val parsed = LyricParser.parseBest(text, "network_music_service")
-        return if (parsed.hasLyrics) RawLyric(text, parsed.format, parsed.source) else null
+        return requestCache.load<CachedLyric>(
+            PublicCacheOperation.LYRICS, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            listOf(id, extra?.toSortedMap(), song.name, song.artist, song.album, song.durationMs, song.duration,
+                song.musicServiceExtra?.get("song_type")), { it.lyric?.text?.isNotBlank() == true }
+        ) {
+            if (source == MusicServiceSource.QQ) {
+                val resolvedId = resolveQqSongMid(runtime, id, song.musicServiceExtra) ?: return@load CachedLyric(null)
+                val songTypeInt = song.musicServiceExtra?.get("song_type")?.toIntOrNull()?.takeIf { it in 0..1000 }
+                val qrcData = qqApi.getLyric(
+                    runtime = runtime,
+                    mid = resolvedId,
+                    qrc = true,
+                    trans = true,
+                    roma = true,
+                    songType = songTypeInt,
+                ).checkedData("QQ 歌词响应无效")
+                val primary = QQLyricParser.structured("qrc", qrcData.lyric, qrcData.roma, qrcData.trans)
+                if (primary != null) return@load CachedLyric(primary)
+                val lrcData = qqApi.getLyric(
+                    runtime = runtime,
+                    mid = resolvedId,
+                    qrc = false,
+                    trans = true,
+                    roma = true,
+                    songType = songTypeInt,
+                ).checkedData("QQ 逐行歌词响应无效")
+                return@load CachedLyric(QQLyricParser.structured("lrc", lrcData.lyric, lrcData.roma, lrcData.trans)
+                    ?: QQLyricParser.legacy(lrcData.lyric.orEmpty()))
+            }
+            val text = api.getLyrics(runtime, request).checkedData()?.trim().orEmpty()
+            if (text.isEmpty() || text.length > 2 * 1024 * 1024) return@load CachedLyric(null)
+            val parsed = LyricParser.parseBest(text, "network_music_service")
+            CachedLyric(if (parsed.hasLyrics) RawLyric(text, parsed.format, parsed.source) else null)
+        }.lyric
     }
+
+    private data class CachedLyric(val lyric: RawLyric?)
 
     // Online playlist capabilities are separate from local playlist membership.
     private fun playlistRuntime(source: MusicServiceSource, capability: MusicCapability) =
         runtimeFor(source, capability) ?: throw MusicServiceException("在线歌单能力未启用")
 
     suspend fun searchPlaylists(source: MusicServiceSource, keyword: String, limit: Int = 20): List<MusicServicePlaylist> {
-        require(keyword.isNotBlank() && limit in 1..200)
-        if (source == MusicServiceSource.QQ) {
-            val data = qqApi.searchPlaylists(
-                runtime = playlistRuntime(source, MusicCapability.PLAYLIST_SEARCH),
-                keyword = keyword.trim(),
-                searchType = 3,
-                page = 1,
-                num = limit,
-                highlight = false,
-            ).checkedData("QQ 歌单搜索响应无效")
-            return data.songlist.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
-                .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+        val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_SEARCH)
+        return requestCache.load<List<MusicServicePlaylist>>(
+            PublicCacheOperation.PLAYLIST_SEARCH, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            listOf(keyword.trim(), limit), { it.isNotEmpty() }
+        ) {
+            require(keyword.isNotBlank() && limit in 1..200)
+            if (source == MusicServiceSource.QQ) {
+                val data = qqApi.searchPlaylists(
+                    runtime = runtime,
+                    keyword = keyword.trim(),
+                    searchType = 3,
+                    page = 1,
+                    num = limit,
+                    highlight = false,
+                ).checkedData("QQ 歌单搜索响应无效")
+                return@load data.songlist.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
+                    .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
+            }
+            return@load api.searchPlaylists(runtime,
+                source.platform, keyword.trim(), 1, limit).checkedData().orEmpty()
+                .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
         }
-        return api.searchPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_SEARCH),
-            source.platform, keyword.trim(), 1, limit).checkedData().orEmpty()
-            .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
     }
 
     suspend fun playlistTracks(source: MusicServiceSource, id: String): List<SearchTrackRow> {
@@ -338,28 +360,48 @@ class MusicServiceRepository @Inject constructor(
     }
 
     suspend fun recommendedPlaylists(source: MusicServiceSource): List<MusicServicePlaylist> {
-        if (source == MusicServiceSource.QQ) {
-            val data = qqApi.getRecommendedPlaylists(
-                runtime = playlistRuntime(source, MusicCapability.PLAYLIST_RECOMMENDED),
-                page = 1,
-                num = 20,
-            ).checkedData("QQ 推荐歌单响应无效")
-            return data.songlists.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
-                .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+        val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_RECOMMENDED)
+        return requestCache.load<List<MusicServicePlaylist>>(
+            PublicCacheOperation.RECOMMENDED, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            emptyList(), { it.isNotEmpty() }
+        ) {
+            if (source == MusicServiceSource.QQ) {
+                val data = qqApi.getRecommendedPlaylists(
+                    runtime = runtime,
+                    page = 1,
+                    num = 20,
+                ).checkedData("QQ 推荐歌单响应无效")
+                return@load data.songlists.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
+                    .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
+            }
+            return@load api.recommendedPlaylists(runtime,
+                source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
         }
-        return api.recommendedPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_RECOMMENDED),
-            source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
     }
 
-    suspend fun playlistCategories(source: MusicServiceSource): List<MusicServicePlaylistCategory> =
-        api.playlistCategories(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORIES),
-            source.platform).checkedData().orEmpty().filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+    suspend fun playlistCategories(source: MusicServiceSource): List<MusicServicePlaylistCategory> {
+        val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORIES)
+        return requestCache.load<List<MusicServicePlaylistCategory>>(
+            PublicCacheOperation.CATEGORIES, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            emptyList(), { it.isNotEmpty() }
+        ) {
+            api.playlistCategories(runtime, source.platform).checkedData().orEmpty()
+                .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+                .map { it.copy(extra = null) }
+        }
+    }
 
     suspend fun categoryPlaylists(source: MusicServiceSource, categoryId: String, limit: Int = 20, page: Int = 1): List<MusicServicePlaylist> {
-        require(categoryId.isNotBlank() && limit in 1..200 && page in 1..10000)
-        return api.categoryPlaylists(playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORY),
-            source.platform, categoryId, page, limit).checkedData().orEmpty()
-            .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }
+        val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORY)
+        return requestCache.load<List<MusicServicePlaylist>>(
+            PublicCacheOperation.CATEGORY_LIST, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            listOf(categoryId, limit, page), { it.isNotEmpty() }
+        ) {
+            require(categoryId.isNotBlank() && limit in 1..200 && page in 1..10000)
+            return@load api.categoryPlaylists(runtime,
+                source.platform, categoryId, page, limit).checkedData().orEmpty()
+                .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
+        }
     }
 
     private fun mapPlaylistTracks(source: MusicServiceSource, songs: List<MusicServiceSong>): List<SearchTrackRow> {

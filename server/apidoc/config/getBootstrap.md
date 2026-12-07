@@ -110,3 +110,22 @@
   "success": false
 }
 ```
+
+
+### 客户端公共请求缓存（clientRequestCache）
+
+可选字段，旧客户端可忽略。管理后台「基础配置 / 请求缓存」统一管理，通过已有 runtime config 更新。
+
+| Field | Type | Default / semantics |
+| --- | --- | --- |
+| enabled / pmEnabled / yixiEnabled | boolean | true; global and client switches |
+| dailyEnabled | boolean | true; Asia/Shanghai midnight expiration |
+| staleOnError | boolean | true; explicitly allowlisted transient network failures only |
+| epoch | integer | 1; change invalidates previous namespace |
+| pmDiskMb / yixiDiskMb | integer | 50 / 200; physical cache budget |
+| ttlSec | object | per-operation seconds, 0 disables |
+| sourceTtlSec | object | keys such as kg.songSearch, qq.songSearch, kg.daily; source-specific overrides, daily only 0/1 |
+
+TTL defaults (seconds): songSearch 86400, playlistSearch 86400, categories 604800, categoryList 43200, hotSearch 1800, suggest 7200, newSongs 7200, recommended 21600, lyrics 2592000, metadata 604800, playlistDetail 86400, playlistTracks 43200, comments 300, commentReplies 120.
+
+公共缓存不区分 Cookie / 账号。用户身份、权限、配额、取链及私有资源不在此配置的可缓存范围内。

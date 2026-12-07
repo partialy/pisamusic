@@ -124,7 +124,7 @@ import PlaylistEditDialog from "@/components/mine/PlaylistEditDialog.vue";
 import { usePlaylistManagement } from "@/composables/usePlaylistManagement";
 import { getPlaylistCover, playlistCoverFallback } from "@/playlist/playlistCover";
 import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
-import { EllipsisVertical, FolderInput, Info, Share2, SquarePen, Trash2 } from "lucide-vue-next";
+import { EllipsisVertical, FolderInput, Info, RefreshCw, Share2, SquarePen, Trash2 } from "lucide-vue-next";
 import ShareDialog from "@/components/common/ShareDialog.vue";
 import OnlinePlaylistConversionDialog from "./OnlinePlaylistConversionDialog.vue";
 import { openPlaylistDetail } from "@/share/mediaDetailRoute";
@@ -308,8 +308,10 @@ const ramdomTagType = ():
     | "error";
 };
 
-type DetailRequest = { version: number; id: string; origin: DetailOrigin };
-const captureDetailRequest = (): DetailRequest => ({ version: loadVersion.value, id: String(route.query.id || ""), origin: getDetailOrigin() });
+type DetailRequest = { version: number; id: string; origin: DetailOrigin; forceRefresh?: boolean };
+let forcePlaylistRefresh = false;
+const refreshingPlaylist = ref(false);
+const captureDetailRequest = (): DetailRequest => ({ version: loadVersion.value, id: String(route.query.id || ""), origin: getDetailOrigin(), forceRefresh: forcePlaylistRefresh });
 const isCurrentDetailRequest = (request: DetailRequest) => request.version === loadVersion.value && request.id === route.query.id && request.origin === getDetailOrigin();
 
 const getListDetail = async (request: DetailRequest) => {
@@ -328,7 +330,7 @@ const getListDetail = async (request: DetailRequest) => {
   }
 
   if (isMusicServiceSource(origin)) {
-    const parsed = getParsedPlaylist(origin, id);
+    const parsed = request.forceRefresh ? undefined : getParsedPlaylist(origin, id);
     const result = parsed ? { items: parsed.songs } : await getPlaylistTracks<{ items: Song[] }>({ source: origin, id });
     if (!isCurrentDetailRequest(request)) return;
     const saved = parsed?.playlist ?? collector.playlists.find(item => item.id === id && item.source === origin);
@@ -342,6 +344,7 @@ const getListDetail = async (request: DetailRequest) => {
     const res: any = await getPlaylistDetail({
       source: "wy",
       id: id as string,
+      forceRefresh: request.forceRefresh,
     });
     if (!isCurrentDetailRequest(request)) return;
     if (String(res?.playlist?.id) !== id) throw new Error("歌单不存在或身份不匹配");
@@ -351,6 +354,7 @@ const getListDetail = async (request: DetailRequest) => {
     const res: any = await getPlaylistDetail({
       source: "kg",
       id: id as string,
+      forceRefresh: request.forceRefresh,
     });
     if (!isCurrentDetailRequest(request)) return;
     if (String(res?.data?.[0]?.global_collection_id) !== id) throw new Error("歌单不存在或身份不匹配");
@@ -370,7 +374,7 @@ function finishLoadedTracks() {
 const getSongList = async (batchSize: number, request: DetailRequest) => {
   const origin = request.origin;
   const snapshot = origin === "local" || isMusicServiceSource(origin);
-  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize);
+  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize, request.forceRefresh);
   if (!isCurrentDetailRequest(request)) return;
   initialRawCount = result.rawCount;
   if ("totalHint" in result && result.totalHint !== undefined) page.value.total = result.totalHint;
@@ -438,6 +442,7 @@ const moreOptions = computed(() => {
   const isCollected = Boolean(listDetail.value && collector.containsPlaylist(listDetail.value));
   const canCollect = !!listDetail.value && (!isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"));
   return [
+    ...(listDetail.value && ["kg", "wy"].includes(listDetail.value.source) ? [{ label: "刷新歌单", key: "refresh", disabled: refreshingPlaylist.value, icon: () => h(RefreshCw, { size: 16 }) }] : []),
     ...(isCollected || canCollect ? [{
       label: isCollected ? "取消收藏" : "收藏",
       key: "collect",
@@ -498,6 +503,7 @@ function handleToolbarDropdownSelect(actionKey: string, optionKey: string) {
 
 function handleMoreAction(key: string) {
   if (key === "collect" && listDetail.value && (collector.containsPlaylist(listDetail.value) || !isMusicServiceSource(listDetail.value.source) || runtimeConfig.can(listDetail.value.source, "playlistTracks"))) void collector.collectList(listDetail.value);
+  else if (key === "refresh") void refreshPlaylist();
   else if (key === "convert") conversionVisible.value = true;
   else if (key === "edit" && listDetail.value) editDialogRef.value?.open(listDetail.value);
   else if (key === "delete") deleteCurrentPlaylist();
@@ -522,7 +528,7 @@ const loadAll = async (batchSize: number = page.value.size) => {
       const origin = request.origin;
       if (origin !== "kg" && origin !== "wy") return;
       for (let guard = 0; guard < 10000 && isCurrentDetailRequest(request); guard++) {
-        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize);
+        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize, request.forceRefresh);
         if (!isCurrentDetailRequest(request)) return;
         if (result.rawCount > batchSize || (result.rawCount && seenPlaylistPages.has(result.fingerprint))) throw new Error("重复或异常分页");
         if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
@@ -549,7 +555,47 @@ const loadAll = async (batchSize: number = page.value.size) => {
   return activeLoadAllPromise;
 };
 
+async function refreshPlaylist() {
+  const origin = getDetailOrigin();
+  if (refreshingPlaylist.value || (origin !== "kg" && origin !== "wy")) return;
+  refreshingPlaylist.value = true;
+  forcePlaylistRefresh = true;
+  loadVersion.value++;
+  const request = captureDetailRequest();
+  activeLoadAllPromise = null;
+  allLoading.value = false;
+  const previous = { detail: listDetail.value, total: page.value.total, kg: kgListDetail.value, wy: wyListDetail.value, complete: allTracksLoaded.value, partial: partialTracks.value };
+  try {
+    await getListDetail(request);
+    if (!isCurrentDetailRequest(request)) return;
+    const batchSize = resolveDynamicBatchSize(page.value.total);
+    allTracksLoaded.value = false;
+    partialTracks.value = false;
+    await getSongList(batchSize, request);
+    if (!isCurrentDetailRequest(request)) return;
+    page.value.size = batchSize;
+    if (!allTracksLoaded.value) await loadAll(batchSize);
+  } catch (error) {
+    if (isCurrentDetailRequest(request)) {
+      listDetail.value = previous.detail;
+      page.value.total = previous.total;
+      kgListDetail.value = previous.kg;
+      wyListDetail.value = previous.wy;
+      allTracksLoaded.value = previous.complete;
+      partialTracks.value = previous.partial;
+      message.warning(getUserErrorMessage(error));
+    }
+  } finally {
+    if (isCurrentDetailRequest(request)) {
+      refreshingPlaylist.value = false;
+      forcePlaylistRefresh = false;
+    }
+  }
+}
+
 const initData = debounce(async () => {
+  forcePlaylistRefresh = false;
+  refreshingPlaylist.value = false;
   batchMode.value = false;
   songListRef.value?.exitBatch();
   loadVersion.value += 1;
