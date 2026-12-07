@@ -141,6 +141,8 @@ export const clientLogTables: SchemaTable[] = [
   clientLogAuditLogsTable,
 ];
 
+export const clientLogTableNames = clientLogTables.map((t) => t.name);
+
 function sqliteTableSql(tableName: string, cols: SchemaColumn[], pk: string): string {
   return (
     `CREATE TABLE IF NOT EXISTS ${q(tableName)} (\n` +

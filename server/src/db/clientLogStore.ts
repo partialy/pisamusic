@@ -6,7 +6,16 @@ import {
   CLIENT_LOG_LEVELS,
   type ClientLogCategory,
   type ClientLogLevel,
+  type ClientLoggingPolicy,
 } from "../config/clientLoggingPolicy";
+
+const LEVEL_ORDER: Record<ClientLogLevel, number> = {
+  DEBUG: 10,
+  INFO: 20,
+  WARN: 30,
+  ERROR: 40,
+  FATAL: 50,
+};
 
 export class ClientLogValidationError extends Error {
   constructor(message: string) {
@@ -175,6 +184,7 @@ export async function ingestClientLogBatch(
   input: ClientLogBatchInput,
   payloadBytes: number,
   userId: string,
+  policy?: ClientLoggingPolicy,
 ): Promise<{
   batchId: string;
   receivedCount: number;
@@ -188,8 +198,26 @@ export async function ingestClientLogBatch(
   const now = Date.now();
   const acceptedIds: string[] = [];
   const duplicateIds: string[] = [];
+  const rejectedIds: string[] = [];
 
   for (const evt of input.events) {
+    if (policy) {
+      const modPolicy = policy.modules[evt.category];
+      if (!modPolicy || !modPolicy.enabled) {
+        rejectedIds.push(evt.eventId);
+        continue;
+      }
+      if (input.triggerMode === "auto") {
+        if (!modPolicy.autoUploadEnabled || LEVEL_ORDER[evt.level] < LEVEL_ORDER[modPolicy.autoUploadMinLevel]) {
+          rejectedIds.push(evt.eventId);
+          continue;
+        }
+      } else if (!modPolicy.manualUploadEnabled) {
+        rejectedIds.push(evt.eventId);
+        continue;
+      }
+    }
+
     const existing = await db.queryOne<{ id: string }>(
       "SELECT id FROM client_log_events WHERE installation_scope = ? AND event_id = ? LIMIT 1",
       [installationScope, evt.eventId],
@@ -215,6 +243,13 @@ export async function ingestClientLogBatch(
     acceptedIds.push(evt.eventId);
   }
 
+  const batchStatus =
+    rejectedIds.length > 0 && acceptedIds.length === 0 && duplicateIds.length === 0
+      ? "rejected"
+      : rejectedIds.length > 0
+        ? "partial"
+        : "accepted";
+
   await db.execute(
     `INSERT INTO client_log_upload_batches (
       batch_id, user_id, installation_scope, platform, device_id, app_version, trigger_mode, policy_revision,
@@ -224,7 +259,7 @@ export async function ingestClientLogBatch(
     [
       input.batchId, userId, installationScope, input.platform, input.deviceId, input.appVersion,
       input.triggerMode, input.policyRevision, input.events.length, acceptedIds.length,
-      duplicateIds.length, 0, payloadBytes, "accepted", null, now,
+      duplicateIds.length, rejectedIds.length, payloadBytes, batchStatus, null, now,
     ],
   ).catch(async () => {
     // SQLite 不支持 ON DUPLICATE KEY UPDATE，使用 INSERT OR IGNORE
@@ -236,7 +271,7 @@ export async function ingestClientLogBatch(
       [
         input.batchId, userId, installationScope, input.platform, input.deviceId, input.appVersion,
         input.triggerMode, input.policyRevision, input.events.length, acceptedIds.length,
-        duplicateIds.length, 0, payloadBytes, "accepted", null, now,
+        duplicateIds.length, rejectedIds.length, payloadBytes, batchStatus, null, now,
       ],
     );
   });
@@ -246,7 +281,7 @@ export async function ingestClientLogBatch(
     receivedCount: input.events.length,
     acceptedIds,
     duplicateIds,
-    rejectedIds: [],
+    rejectedIds,
   };
 }
 

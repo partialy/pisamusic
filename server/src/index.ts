@@ -43,6 +43,7 @@ import { startMusicLinkCache, stopMusicLinkCache } from "./services/musicLinks/c
 import { startMusicLinkCleanup, warmPersistentMusicLinks } from "./services/musicLinks/service";
 import { startMusicLinkLogCleanup, stopMusicLinkLogCleanup } from "./services/musicLinks/logAdmin";
 import { startPlaybackSourceTraceCleanup, stopPlaybackSourceTraceCleanup } from "./services/playbackSourceTraceCleanup";
+import { startClientLogCleanup, stopClientLogCleanup } from "./services/clientLogCleanup";
 import { startMusicLinkStatsFlusher } from "./services/musicLinks/stats";
 import { redemptionRouter } from "./routes/redemption";
 import { sharesRouter } from "./routes/shares";
@@ -159,6 +160,7 @@ app.use(
 );
 app.use(express.json({ limit: jsonBodyLimit }));
 app.use(createIpRateLimitMiddleware({ group: "playback-source-traces", getPolicy: () => ({ paths: ["/api/playback-source-traces"], windowSeconds: 60, maxRequests: 30 }) }));
+app.use(createIpRateLimitMiddleware({ group: "client-logs", getPolicy: () => ({ paths: ["/api/client-logs/batches"], windowSeconds: 60, maxRequests: 30 }) }));
 app.use(createIpRateLimitMiddleware({ group: "music-link-proxy", getPolicy: () => ({ paths: ["/api/music/v2/*"], windowSeconds: 60, maxRequests: 120 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-public", getPolicy: () => ({ paths: ["/api/app-share/public/*", "/api/app-share/visits"], windowSeconds: 60, maxRequests: 60 }) }));
 app.use(createIpRateLimitMiddleware({ group: "app-share-identity", getPolicy: () => ({ paths: ["/api/config/app-share"], windowSeconds: 60, maxRequests: 60 }) }));
@@ -397,6 +399,8 @@ async function bootstrap(): Promise<void> {
   httpServer.once("close", stopMusicLinkLogCleanup);
   startPlaybackSourceTraceCleanup();
   httpServer.once("close", stopPlaybackSourceTraceCleanup);
+  startClientLogCleanup();
+  httpServer.once("close", stopClientLogCleanup);
   const io = initRealtimeServer(httpServer);
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
   httpServer.listen(port, () => {

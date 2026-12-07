@@ -17,6 +17,7 @@ import {
   queryClientLogTrace,
 } from "../../db/clientLogStore";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
+import { invalidateAppConfigCache } from "../../services/appConfigCache";
 import { fail, ok } from "../../types/response";
 
 export const adminClientLogsRouter = Router();
@@ -138,6 +139,7 @@ adminClientLogsRouter.put("/policy", async (req, res) => {
   try {
     const admin = getAdminAuth(req);
     const saved = await saveClientLoggingPolicy(req.body, admin.username);
+    invalidateAppConfigCache();
     await appendClientLogAudit(admin.username, "publish_policy", `发布日志策略 revision=${saved.revision}`, { revision: saved.revision, enabled: saved.enabled, autoUploadEnabled: saved.autoUploadEnabled });
     return res.json(ok(saved, "日志策略已保存并发布"));
   } catch (e) {
@@ -160,6 +162,7 @@ adminClientLogsRouter.post("/policy/rollback", async (req, res) => {
       return res.status(400).json(fail("目标 revision 无效", 400));
     }
     const saved = await rollbackClientLoggingPolicy(revision, admin.username);
+    invalidateAppConfigCache();
     await appendClientLogAudit(admin.username, "rollback_policy", `回滚历史策略 ${revision} 为新版本 revision=${saved.revision}`, { targetRevision: revision, newRevision: saved.revision });
     return res.json(ok(saved, "已回滚并发布新版本策略"));
   } catch (e) {
