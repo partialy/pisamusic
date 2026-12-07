@@ -64,6 +64,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
     private var playlistApiTotalCount: Int = 0
     /** 后台全量加载协程 */
     private var allTracksLoadJob: Job? = null
+    private var initialLoadJob: Job? = null
 
     private lateinit var headerController: PlaylistDetailHeaderController
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
@@ -123,6 +124,13 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 deleteTarget = deleteTarget,
                 manager = playlistCollectionManager,
                 onDeleted = { finish() },
+                onRefresh = {
+                    if (initialLoadJob?.isActive != true) {
+                        allTracksLoadJob?.cancel()
+                        contentAdapter.setLoadingRemaining(false)
+                        initialLoadJob = lifecycleScope.launch { loadPlaylistInitial(pagingPlaylistId, intent.getStringExtra(EXTRA_COVER_URL).orEmpty(), true) }
+                    }
+                },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildKgCollectedPlaylistForStorage().toCanonicalPlaylist(),
                         contentAdapter.currentSongs)
@@ -213,7 +221,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                     trackCountText = getString(R.string.playlist_track_count_compact, cachedSongs.size),
                 )
             }
-            lifecycleScope.launch {
+            initialLoadJob = lifecycleScope.launch {
                 loadPlaylistInitial(playlistId = playlistId, fallbackCoverUrl = coverUrl)
             }
         } else {
@@ -307,8 +315,8 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         if (missing.isNotEmpty()) musicController.appendSongsLazy(missing)
     }
 
-    private suspend fun loadPlaylistInitial(playlistId: String, fallbackCoverUrl: String) {
-        kgRepository.getPlaylistDetail(listOf(playlistId))
+    private suspend fun loadPlaylistInitial(playlistId: String, fallbackCoverUrl: String, forceRefresh: Boolean = false) {
+        kgRepository.getPlaylistDetail(listOf(playlistId), forceRefresh)
             .onSuccess { resp ->
                 val item = resp.data.firstOrNull()
                 if (item != null) {
@@ -330,6 +338,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 id = playlistId,
                 page = 1,
                 pagesize = FIRST_PAGE_SIZE,
+                forceRefresh = forceRefresh,
             )
         }
         val first = firstResult.getOrNull()?.data
@@ -360,7 +369,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 apiPageSize = FIRST_PAGE_SIZE,
             )
             if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() })
+                loadAllRemainingTracks(playlistId, raw.size, total, raw.map { it.pageKey() }, forceRefresh)
             } else {
                 contentAdapter.finishPagination()
                 playlistApiTotalCount = mapped.size
@@ -370,7 +379,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     /** 分批流式加载歌单全部剩余歌曲 */
-    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<String>) {
+    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<String>, forceRefresh: Boolean = false) {
         allTracksLoadJob?.cancel()
         contentAdapter.setLoadingRemaining(true)
         allTracksLoadJob = lifecycleScope.launch {
@@ -382,7 +391,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 val seen = hashSetOf<List<String>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize).getOrNull()?.data
+                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize, forceRefresh = forceRefresh).getOrNull()?.data
                     }
                     if (data == null) { failed = true; break }
                     val raw = data.tracks

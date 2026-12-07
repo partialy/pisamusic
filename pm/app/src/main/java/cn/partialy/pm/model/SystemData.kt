@@ -27,6 +27,18 @@ data class BootstrapConfigData(
     val playbackQuality: BootstrapPlaybackQuality? = null,
     val playbackSourceFallback: BootstrapPlaybackSourceFallback? = null,
     val loggingPolicy: BootstrapLoggingPolicyDto? = null,
+    val clientRequestCache: ClientRequestCachePolicy? = null,
+)
+
+data class ClientRequestCachePolicy(
+    val enabled: Boolean = true,
+    val pmEnabled: Boolean = true,
+    val dailyEnabled: Boolean = true,
+    val staleOnError: Boolean = true,
+    val epoch: Int = 1,
+    val pmDiskMb: Int = 50,
+    val ttlSec: Map<String, Long>? = null,
+    val sourceTtlSec: Map<String, Long>? = null,
 )
 
 data class BootstrapLoggingPolicyDto(

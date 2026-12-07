@@ -7,12 +7,16 @@ import com.google.gson.annotations.SerializedName
 data class WyCloudSearchResponse(
     val result: WyCloudSearchResult? = null,
     val code: Int? = null,
-)
+) {
+    fun isConfirmedEmptySongSearch(): Boolean = code == 200 && result?.songCount == 0 && result?.songs?.isEmpty() == true
+    fun isConfirmedEmptyPlaylistSearch(): Boolean = code == 200 && result?.playlistCount == 0 && result?.playlists?.isEmpty() == true
+}
 
 data class WyCloudSearchResult(
     val songs: List<WySongDto>? = null,
     val playlists: List<WyPlaylistDto>? = null,
     val playlistCount: Int? = null,
+    val songCount: Int? = null,
 )
 
 data class WySongDto(

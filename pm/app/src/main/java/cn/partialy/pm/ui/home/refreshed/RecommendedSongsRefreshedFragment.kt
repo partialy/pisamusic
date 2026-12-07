@@ -130,6 +130,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
 
     override fun onResume() {
         super.onResume()
+        viewModel.startDayWatcher()
         bindDailyRecommendThemeIfNeeded(force = false)
         syncDateGlassAppearance()
         resumeDailyLottieIfAllowed()
@@ -140,6 +141,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
     }
 
     override fun onPause() {
+        viewModel.stopDayWatcher()
         pauseDailyLottie()
         super.onPause()
     }

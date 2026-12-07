@@ -13,6 +13,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityCacheManagementBinding
 import cn.partialy.pm.databinding.IncludeCacheCategoryCardBinding
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -38,6 +39,7 @@ class CacheManagementActivity : BaseActivity() {
 
     @Inject
     lateinit var playbackMediaCache: PlaybackMediaCache
+    @Inject lateinit var requestCache: cn.partialy.pm.network.cache.RequestCacheManager
     @Inject lateinit var downloadTasks: DownloadTaskRepository
     @Inject lateinit var downloadDeletion: DeleteDownloadTasksUseCase
 
@@ -72,6 +74,52 @@ class CacheManagementActivity : BaseActivity() {
         songCard = binding.cardSongCache
         lyricCard = binding.cardLyricCache
         downloadedCard = binding.cardDownloaded
+        val request = binding.cardRequestCache
+        request.categoryTitle.text = getString(R.string.cache_category_request)
+        request.categoryDescText.text = getString(R.string.cache_desc_request)
+        request.btnManage.visibility = View.VISIBLE
+        request.btnClean.setOnClickListener {
+            lifecycleScope.launch {
+                val categories = listOf(
+                    PublicCacheOperation.SONG_SEARCH to "歌曲搜索",
+                    PublicCacheOperation.PLAYLIST_SEARCH to "歌单搜索",
+                    PublicCacheOperation.CATEGORIES to "歌单分类",
+                    PublicCacheOperation.CATEGORY_LIST to "分类歌单",
+                    PublicCacheOperation.RECOMMENDED to "推荐歌单",
+                    PublicCacheOperation.DAILY to "每日推荐",
+                    PublicCacheOperation.HOT_SEARCH to "热搜",
+                    PublicCacheOperation.NEW_SONGS to "热门新歌",
+                    PublicCacheOperation.SUGGEST to "搜索联想",
+                    PublicCacheOperation.LYRICS to "网络歌词",
+                    PublicCacheOperation.COMMENTS to "歌曲评论",
+                    PublicCacheOperation.COMMENT_REPLIES to "评论楼中楼",
+                    PublicCacheOperation.METADATA to "元数据",
+                    PublicCacheOperation.PLAYLIST_DETAIL to "歌单详情",
+                    PublicCacheOperation.PLAYLIST_TRACKS to "歌单曲目",
+                )
+                val picked = showSettingsOptionPicker(context = this@CacheManagementActivity,
+                    title = "选择清理范围",
+                    options = listOf(SettingsOption("all", "全部请求缓存")) +
+                        categories.map { SettingsOption(it.first.name, it.second) },
+                    selectedIndex = 0) ?: return@launch
+                val operation = categories.firstOrNull { it.first.name == picked.id }?.first
+                PmMinimalDialog.show(context = this@CacheManagementActivity, title = getString(R.string.cache_confirm_title),
+                    message = getString(R.string.cache_confirm_request), cancelText = getString(R.string.cancel),
+                    confirmText = getString(R.string.dialog_ok), onConfirm = {
+                        lifecycleScope.launch {
+                            try { requestCache.clear(operation) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { PmMessage.warning(this@CacheManagementActivity, R.string.cache_request_failed) }
+                            loadStats()
+                        }
+                    })
+            }
+        }
+        request.btnManage.setOnClickListener {
+            lifecycleScope.launch {
+                requestCache.setEnabled(!requestCache.status().localEnabled)
+                loadStats()
+            }
+        }
 
         songCard.btnManage.visibility = View.VISIBLE
         lyricCard.btnManage.visibility = View.GONE
@@ -107,6 +155,13 @@ class CacheManagementActivity : BaseActivity() {
                 AppStorageInspector.compute(this@CacheManagementActivity, songCacheBytes, downloadTasks.tasks.value)
             }
             applyBreakdown(data)
+            val status = requestCache.status()
+            binding.cardRequestCache.apply {
+                categorySizeText.text = AppStorageInspector.formatSize(status.bytes)
+                categoryExtraText.visibility = View.VISIBLE
+                categoryExtraText.text = getString(R.string.cache_request_status, status.entries, status.hits, status.coalesced, status.staleHits)
+                btnManage.text = getString(if (status.localEnabled) R.string.cache_request_disable else R.string.cache_request_enable)
+            }
         }
     }
 

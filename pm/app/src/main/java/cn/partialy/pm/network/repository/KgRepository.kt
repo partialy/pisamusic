@@ -27,7 +27,8 @@ import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.kg.DfidHolder
-import cn.partialy.pm.network.cache.Cache
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
@@ -45,6 +46,7 @@ import kotlinx.coroutines.sync.withLock
 class KgRepository @Inject constructor(
     private val api: KgApiService,
     private val configManager: ConfigManager,
+    private val requestCache: RequestCacheManager,
     private val dfidHolder: DfidHolder,
     private val cookieRepository: KugouCookieRepository,
 ) {
@@ -54,7 +56,6 @@ class KgRepository @Inject constructor(
         val total: Int,
     )
 
-    private val cache = Cache(timeout = 60 * 2000) // 2分钟缓存
     private val dfidMutex = Mutex()
     private val startupDfidAttempted = AtomicBoolean(false)
 
@@ -115,11 +116,23 @@ class KgRepository @Inject constructor(
 
     suspend fun getRecommendSongs(): Result<RecommendSongResponse> {
         return try {
-            val data = cookieFirst(
-                operationName = "kg everyday/recommend",
-                cookieCall = { cookieRepository.getRecommendSongs() },
-                anonymousCall = { api.getRecommendSongs().data },
-            )
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
+            val publicResult = try {
+                Result.success(requestCache.load<RecommendSongResponse>(
+                    PublicCacheOperation.DAILY, configManager.isLocalMode().toString() + "|kg|public-daily|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                    emptyList(), { it.song_list.isNotEmpty() }
+                ) {
+                    api.getRecommendSongs().also { check(it.code == 0) }.data
+                })
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            val data = publicResult.getOrNull()
+                ?.takeIf { it.song_list.isNotEmpty() || !cookieRepository.hasCookie() }
+                ?: if (cookieRepository.hasCookie()) cookieRepository.getRecommendSongs().getOrThrow()
+                else publicResult.getOrThrow()
             Result.success(data)
         } catch (e: Exception) {
             Result.failure(e)
@@ -147,97 +160,47 @@ class KgRepository @Inject constructor(
     }
 
     /** 首页推荐歌单：GET top/playlist?category_id=0 */
-    suspend fun getRecommendPlaylists(): Result<List<HomeRecommendPlaylist>> {
-        return getRecommendPlaylists(categoryId = 0, page = 1, pagesize = null)
+    suspend fun getRecommendPlaylists(forceRefresh: Boolean): Result<List<HomeRecommendPlaylist>> {
+        return getRecommendPlaylists(categoryId = 0, page = 1, pagesize = null, forceRefresh = forceRefresh)
     }
 
     suspend fun getRecommendPlaylists(
         categoryId: Int = 0,
         page: Int = 1,
         pagesize: Int? = null,
+        forceRefresh: Boolean = false,
     ): Result<List<HomeRecommendPlaylist>> {
-        return try {
-            val response = cookieFirst(
-                operationName = "kg top/playlist",
-                cookieCall = {
-                    cookieRepository.getTopPlaylists(
-                        categoryId = categoryId,
-                        withsong = 0,
-                        page = page,
-                        pagesize = pagesize,
-                    )
-                },
-                isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
-                anonymousCall = {
-                    api.getTopPlaylists(
-                        categoryId = categoryId,
-                        withsong = 0,
-                        page = page,
-                        pagesize = pagesize,
-                    )
-                },
-            )
-            if (response.errorCode != 0 || response.status != 1 || response.data == null) {
-                return Result.failure(
-                    IllegalStateException("歌单推荐失败: status=${response.status} error=${response.errorCode}"),
-                )
-            }
-            val raw = response.data.specialList.orEmpty()
-                .map { it.toHomeRecommendPlaylist() }
-                .filter { it.name.isNotBlank() }
-            Result.success(raw)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        return getPublicPlaylistPage(categoryId, page, pagesize, forceRefresh).map { it.list }
     }
 
-    suspend fun getRecommendPlaylistsPage(
-        categoryId: Int = 0,
-        page: Int = 1,
-    ): Result<TopPlaylistPageResult> {
-        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST) || (categoryId != 0 && !MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY))) {
-            return Result.failure(IllegalStateException("酷狗歌单已停用"))
+    suspend fun getRecommendPlaylistsPage(categoryId: Int = 0, page: Int = 1): Result<TopPlaylistPageResult> =
+        getPublicPlaylistPage(categoryId, page, null)
+
+    private suspend fun getPublicPlaylistPage(categoryId: Int, page: Int, pagesize: Int?, forceRefresh: Boolean = false): Result<TopPlaylistPageResult> {
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST) ||
+            (categoryId != 0 && !MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST_CATEGORY))) {
+            return Result.failure(IllegalStateException("KG playlist capability disabled"))
         }
         return try {
-            val response = cookieFirst(
-                operationName = "kg top/playlist page",
-                cookieCall = {
-                    cookieRepository.getTopPlaylists(
-                        categoryId = categoryId,
-                        withsong = 0,
-                        page = page,
-                        pagesize = null,
-                    )
-                },
-                isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
-                anonymousCall = {
-                    api.getTopPlaylists(
-                        categoryId = categoryId,
-                        withsong = 0,
-                        page = page,
-                        pagesize = null,
-                    )
-                },
-            )
-            val data = response.data
-            if (response.errorCode != 0 || response.status != 1 || data == null) {
-                return Result.failure(
-                    IllegalStateException("歌单推荐失败: status=${response.status} error=${response.errorCode}"),
+            val result = requestCache.load<TopPlaylistPageResult>(
+                if (categoryId == 0) PublicCacheOperation.RECOMMENDED else PublicCacheOperation.CATEGORY_LIST,
+                configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(categoryId, page, pagesize), { it.list.isNotEmpty() }, forceRefresh = forceRefresh
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg top/playlist",
+                    cookieCall = { cookieRepository.getTopPlaylists(categoryId = categoryId, withsong = 0, page = page, pagesize = pagesize) },
+                    isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
+                    anonymousCall = { api.getTopPlaylists(categoryId = categoryId, withsong = 0, page = page, pagesize = pagesize) },
                 )
+                check(response.errorCode == 0 && response.status == 1)
+                val data = requireNotNull(response.data)
+                TopPlaylistPageResult(data.specialList.orEmpty().map { it.toHomeRecommendPlaylist() }.filter { it.name.isNotBlank() },
+                    data.hasNext == 1, data.total)
             }
-            val list = data.specialList.orEmpty()
-                .map { it.toHomeRecommendPlaylist() }
-                .filter { it.name.isNotBlank() }
-            Result.success(
-                TopPlaylistPageResult(
-                    list = list,
-                    hasNext = data.hasNext == 1,
-                    total = data.total,
-                ),
-            )
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+            Result.success(result)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
     }
 
     suspend fun getPlaylistTags(): Result<List<KgPlaylistTagParent>> {
@@ -245,28 +208,27 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
-            val response = cookieFirst(
-                operationName = "kg playlist/tags",
-                cookieCall = { cookieRepository.getPlaylistTags() },
-                isValid = { it.status == 1 && it.errorCode == 0 },
-                anonymousCall = { api.getPlaylistTags() },
-            )
-            if (response.status != 1 || response.errorCode != 0) {
-                Result.failure(
-                    IllegalStateException("歌单分类失败: status=${response.status} error=${response.errorCode}"),
+            val tags = requestCache.load<List<KgPlaylistTagParent>>(
+                PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                emptyList(), { it.isNotEmpty() }
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg playlist/tags",
+                    cookieCall = { cookieRepository.getPlaylistTags() },
+                    isValid = { it.status == 1 && it.errorCode == 0 },
+                    anonymousCall = { api.getPlaylistTags() },
                 )
-            } else {
-                Result.success(
-                    response.data.sortedBy { it.sort.toIntOrNull() ?: Int.MAX_VALUE },
-                )
+                check(response.status == 1 && response.errorCode == 0)
+                response.data.sortedBy { it.sort.toIntOrNull() ?: Int.MAX_VALUE }
             }
+            Result.success(tags)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     /** 歌单详情：/playlist/detail?ids=...（可逗号分隔多个） */
-    suspend fun getPlaylistDetail(ids: List<String>): Result<KgPlaylistDetailApiResponse> {
+    suspend fun getPlaylistDetail(ids: List<String>, forceRefresh: Boolean = false): Result<KgPlaylistDetailApiResponse> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
@@ -276,12 +238,20 @@ class KgRepository @Inject constructor(
         }
         return try {
             val joinedIds = normalized.joinToString(",")
-            val resp = cookieFirst(
-                operationName = "kg playlist/detail",
-                cookieCall = { cookieRepository.getPlaylistDetail(joinedIds) },
-                isValid = { it.status == 1 && it.errorCode == 0 },
-                anonymousCall = { api.getPlaylistDetail(ids = joinedIds) },
-            )
+            val resp = requestCache.load<KgPlaylistDetailApiResponse>(
+                PublicCacheOperation.PLAYLIST_DETAIL, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(joinedIds), { response -> response.status == 1 && response.errorCode == 0 &&
+                    response.data.size == normalized.size && response.data.all { it.isPublic() } &&
+                    response.data.map { it.globalCollectionId }.sorted() == normalized.sorted() },
+                coalesce = false, forceRefresh = forceRefresh,
+            ) {
+                cookieFirst(
+                    operationName = "kg playlist/detail",
+                    cookieCall = { cookieRepository.getPlaylistDetail(joinedIds, forceRefresh) },
+                    isValid = { it.status == 1 && it.errorCode == 0 },
+                    anonymousCall = { api.getPlaylistDetail(ids = joinedIds, bypassCache = if (forceRefresh) "1" else null) },
+                )
+            }
             if (resp.status != 1 || resp.errorCode != 0) {
                 Result.failure(IllegalStateException("playlist/detail failed: status=${resp.status} error=${resp.errorCode}"))
             } else {
@@ -294,7 +264,7 @@ class KgRepository @Inject constructor(
 
     /** 分享链接解码后仍需校验服务端返回的精确身份，不能误开原作者的另一份歌单。 */
     suspend fun getPlaylistMetadata(id: String): Result<KgPlaylistDetailItem> = try {
-        val response = getPlaylistDetail(listOf(id)).getOrThrow()
+        val response = getPlaylistDetail(listOf(id), forceRefresh = true).getOrThrow()
         val item = response.data.firstOrNull { it.globalCollectionId == id && it.name.isNotBlank() }
         if (item == null) Result.failure(IllegalStateException("歌单不存在或当前无法访问"))
         else Result.success(item)
@@ -309,6 +279,7 @@ class KgRepository @Inject constructor(
         id: String,
         page: Int = 1,
         pagesize: Int = 30,
+        forceRefresh: Boolean = false,
     ): Result<KgPlaylistTrackAllApiResponse> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
@@ -319,12 +290,20 @@ class KgRepository @Inject constructor(
         fun isValid(response: KgPlaylistTrackAllApiResponse): Boolean =
             response.status == 1 && response.errorCode == 0 && response.data?.matchesPage(page, pagesize) == true
         return try {
-            val resp = cookieFirst(
-                operationName = "kg playlist/track/all",
-                cookieCall = { cookieRepository.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize) },
-                isValid = ::isValid,
-                anonymousCall = { api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize) },
-            )
+            val resp = requestCache.load<KgPlaylistTrackAllApiResponse>(
+                PublicCacheOperation.PLAYLIST_TRACKS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(pid, page, pagesize), { response -> isValid(response) &&
+                    response.data?.listInfo?.let { it.isPublic() && it.globalCollectionId == pid } == true &&
+                    !response.data.tracks.isNullOrEmpty() },
+                coalesce = false, forceRefresh = forceRefresh,
+            ) {
+                cookieFirst(
+                    operationName = "kg playlist/track/all",
+                    cookieCall = { cookieRepository.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, forceRefresh = forceRefresh) },
+                    isValid = ::isValid,
+                    anonymousCall = { api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, bypassCache = if (forceRefresh) "1" else null) },
+                )
+            }
             if (!isValid(resp)) {
                 Result.failure(IllegalStateException("playlist/track/all failed: status=${resp.status} error=${resp.errorCode}"))
             } else {
@@ -367,34 +346,19 @@ class KgRepository @Inject constructor(
         pagesize: Int = 20
     ): Result<SearchSongResponse> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|searchSong_${keyword}_${page}_${pagesize}"
-            val logger = PmLoggerRuntime.getOrNull()
-            cache.get<SearchSongResponse>(cacheKey)?.let {
-                logger?.info(
-                    category = LogCategory.SEARCH,
-                    eventName = "cache_hit",
-                    message = "KG search cache hit",
-                    fields = mapOf("page" to page, "pagesize" to pagesize, "result_count" to it.lists.size),
-                    source = "KG",
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val data = requestCache.load<SearchSongResponse>(
+                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(keyword, page, pagesize), { it.lists.isNotEmpty() }
+            ) {
+                cookieFirst(
+                    operationName = "kg search",
+                    cookieCall = { cookieRepository.searchSong(keyword, page, pagesize) },
+                    anonymousCall = {
+                        api.searchSong(keyword, page, pagesize).also { check(it.code == 0) }.data
+                    },
                 )
-                return Result.success(it)
             }
-            logger?.info(
-                category = LogCategory.SEARCH,
-                eventName = "cache_miss",
-                message = "KG search cache miss",
-                fields = mapOf("page" to page, "pagesize" to pagesize),
-                source = "KG",
-            )
-
-            val data = cookieFirst(
-                operationName = "kg search",
-                cookieCall = { cookieRepository.searchSong(keyword, page, pagesize) },
-                anonymousCall = {
-                    api.searchSong(keyword, page, pagesize).data
-                },
-            )
-            cache.set(cacheKey, data)
             Result.success(data)
         } catch (e: Exception) {
             Result.failure(e)
@@ -403,7 +367,10 @@ class KgRepository @Inject constructor(
 
     suspend fun getKrmAudio(albumAudioId: String): Result<KgKrmAudioResponse> {
         return try {
-            val response = api.getKrmAudio(albumAudioId = albumAudioId)
+            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getKrmAudio(albumAudioId = albumAudioId) else requestCache.load<KgKrmAudioResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|krm|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(albumAudioId), { it.status == 1 && it.errorCode == 0 && it.data?.any { row -> row.itemStatus == 1 && row.base?.albumAudioId == albumAudioId } == true }
+            ) { api.getKrmAudio(albumAudioId = albumAudioId) }
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -414,7 +381,10 @@ class KgRepository @Inject constructor(
 
     suspend fun getArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
         return try {
-            val response = api.getArtistDetail(id = authorId)
+            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getArtistDetail(id = authorId) else requestCache.load<KgArtistDetailResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|artist|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(authorId), { it.status == 1 && it.errorCode == 0 && it.data?.authorId == authorId }
+            ) { api.getArtistDetail(id = authorId) }
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -451,46 +421,50 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
-            val data = cookieFirst(
-                operationName = "kg search special",
-                cookieCall = { cookieRepository.searchPlaylist(keyword, page, pagesize, type = "special") },
-                anonymousCall = {
-                    api.searchPlaylist(
-                        keyword = keyword,
-                        page = page,
-                        pagesize = pagesize,
-                        type = "special",
-                    ).data
-                },
-            )
-            val mapped = data.lists.map { item ->
-                val cover = item.img
-                val includeName = item.contain.substringBefore("、")
-                    .substringBefore("/")
-                    .trim()
-                val id = when {
-                    item.gid.isNotBlank() -> item.gid
-                    item.specialId > 0 -> "collection_${item.specialId}"
-                    else -> ""
-                }
-                SearchPlaylistInfo(
-                    id = id,
-                    name = item.specialName,
-                    coverUrl = cover,
-                    songCount = item.songCount,
-                    includeSongName = includeName,
-                    playCount = parsePlayCount(item.totalPlayCount, item.playCount),
-                    source = SongType.KG,
+            val result = requestCache.load<SearchPlaylistResponse>(
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(keyword, page, pagesize), { it.lists.isNotEmpty() }
+            ) {
+                val data = cookieFirst(
+                    operationName = "kg search special",
+                    cookieCall = { cookieRepository.searchPlaylist(keyword, page, pagesize, type = "special") },
+                    anonymousCall = {
+                        api.searchPlaylist(
+                            keyword = keyword,
+                            page = page,
+                            pagesize = pagesize,
+                            type = "special",
+                        ).also { check(it.code == 0) }.data
+                    },
                 )
-            }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
-            Result.success(
+                val mapped = data.lists.map { item ->
+                    val cover = item.img
+                    val includeName = item.contain.substringBefore("、")
+                        .substringBefore("/")
+                        .trim()
+                    val id = when {
+                        item.gid.isNotBlank() -> item.gid
+                        item.specialId > 0 -> "collection_${item.specialId}"
+                        else -> ""
+                    }
+                    SearchPlaylistInfo(
+                        id = id,
+                        name = item.specialName,
+                        coverUrl = cover,
+                        songCount = item.songCount,
+                        includeSongName = includeName,
+                        playCount = parsePlayCount(item.totalPlayCount, item.playCount),
+                        source = SongType.KG,
+                    )
+                }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
                 SearchPlaylistResponse(
-                    lists = mapped,
-                    page = data.page,
-                    pagesize = data.pagesize,
-                    total = data.total,
-                ),
-            )
+                        lists = mapped,
+                        page = data.page,
+                        pagesize = data.pagesize,
+                        total = data.total,
+                )
+            }
+            Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -505,15 +479,21 @@ class KgRepository @Inject constructor(
 
     suspend fun getBestLyric(hash: String): Result<RawLyric> {
         return try {
-            val response = cookieFirst(
-                operationName = "kg search/lyric",
-                cookieCall = { cookieRepository.searchLyric(hash) },
-                isValid = { it.candidates.isNotEmpty() },
-                anonymousCall = { api.searchLyric(hash) },
-            )
-            val candidate = response.candidates.firstOrNull()
-                ?: return Result.failure(IllegalStateException("search/lyric: no candidates"))
-            requestBestLyric(candidate.id, candidate.accesskey)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
+            Result.success(requestCache.load<RawLyric>(
+                PublicCacheOperation.LYRICS, "kg|hash|getBestLyric" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(hash), { it.text.isNotBlank() }
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg search/lyric",
+                    cookieCall = { cookieRepository.searchLyric(hash) },
+                    isValid = { it.candidates.isNotEmpty() },
+                    anonymousCall = { api.searchLyric(hash) },
+                )
+                val candidate = response.candidates.firstOrNull()
+                    ?: throw IllegalStateException("search/lyric: no candidates")
+                requestBestLyric(candidate.id, candidate.accesskey).getOrThrow()
+            })
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -521,15 +501,21 @@ class KgRepository @Inject constructor(
 
     suspend fun getLyricVariants(hash: String): Result<LyricVariants> {
         return try {
-            val response = cookieFirst(
-                operationName = "kg search/lyric",
-                cookieCall = { cookieRepository.searchLyric(hash) },
-                isValid = { it.candidates.isNotEmpty() },
-                anonymousCall = { api.searchLyric(hash) },
-            )
-            val c = response.candidates.firstOrNull()
-                ?: return Result.failure(IllegalStateException("search/lyric: no candidates"))
-            requestLyricVariants(c.id, c.accesskey)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
+            Result.success(requestCache.load<LyricVariants>(
+                PublicCacheOperation.LYRICS, "kg|hash|getLyricVariants" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(hash), { it.word != null || it.line != null }
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg search/lyric",
+                    cookieCall = { cookieRepository.searchLyric(hash) },
+                    isValid = { it.candidates.isNotEmpty() },
+                    anonymousCall = { api.searchLyric(hash) },
+                )
+                val c = response.candidates.firstOrNull()
+                    ?: throw IllegalStateException("search/lyric: no candidates")
+                requestLyricVariants(c.id, c.accesskey).getOrThrow()
+            })
         }catch (e:Exception){
             Result.failure(e)
         }
@@ -546,17 +532,21 @@ class KgRepository @Inject constructor(
         val kw = keywords.trim()
         if (kw.isEmpty()) return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|kg_lyric_kw_$kw"
-            cache.get<RawLyric>(cacheKey)?.let { return Result.success(it) }
-            val response = cookieFirst(
-                operationName = "kg search/lyric keywords",
-                cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                anonymousCall = { api.searchLyricByKeywords(kw) },
-            )
-            val candidate = response.candidates.firstOrNull()
-                ?: return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
-            val result = requestBestLyric(candidate.id, candidate.accesskey).getOrThrow()
-            if (result.text.isNotEmpty()) cache.set(cacheKey, result)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
+            val result = requestCache.load<RawLyric>(
+                PublicCacheOperation.LYRICS, "kg|keyword|getBestLyricByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(kw), { it.text.isNotBlank() }
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg search/lyric keywords",
+                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
+                    anonymousCall = { api.searchLyricByKeywords(kw) },
+                )
+                val candidate = response.candidates.firstOrNull()
+                    ?: return@load RawLyric("", LyricFormat.NONE, "network_kg_empty")
+                val result = requestBestLyric(candidate.id, candidate.accesskey).getOrThrow()
+                result
+            }
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)
@@ -567,17 +557,21 @@ class KgRepository @Inject constructor(
         val kw = keywords.trim()
         if (kw.isEmpty()) return Result.success(LyricVariants())
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|kg_lyric_variants_kw_$kw"
-            cache.get<LyricVariants>(cacheKey)?.let { return Result.success(it) }
-            val response = cookieFirst(
-                operationName = "kg search/lyric keywords",
-                cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                anonymousCall = { api.searchLyricByKeywords(kw) },
-            )
-            val c = response.candidates.firstOrNull()
-                ?: return Result.success(LyricVariants())
-            val result = requestLyricVariants(c.id, c.accesskey).getOrThrow()
-            if (result.word != null || result.line != null) cache.set(cacheKey, result)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
+            val result = requestCache.load<LyricVariants>(
+                PublicCacheOperation.LYRICS, "kg|keyword|getLyricVariantsByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(kw), { it.word != null || it.line != null }
+            ) {
+                val response = cookieFirst(
+                    operationName = "kg search/lyric keywords",
+                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
+                    anonymousCall = { api.searchLyricByKeywords(kw) },
+                )
+                val c = response.candidates.firstOrNull()
+                    ?: return@load LyricVariants()
+                val result = requestLyricVariants(c.id, c.accesskey).getOrThrow()
+                result
+            }
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)
@@ -658,16 +652,14 @@ class KgRepository @Inject constructor(
 
     suspend fun getHotSongs(): Result<HotSearchResponse> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|hotSongs"
-            cache.get<HotSearchResponse>(cacheKey)?.let {
-                return Result.success(it)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val data = requestCache.load<HotSearchResponse>(
+                PublicCacheOperation.HOT_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                emptyList(), { it.list.isNotEmpty() }
+            ) {
+                cookieFirst(operationName = "kg search/hot", cookieCall = { cookieRepository.getHotSongs() },
+                    anonymousCall = { api.getHotSongs().also { check(it.code == 0) }.data })
             }
-            val data = cookieFirst(
-                operationName = "kg search/hot",
-                cookieCall = { cookieRepository.getHotSongs() },
-                anonymousCall = { api.getHotSongs().data },
-            )
-            cache.set(cacheKey, data)
             Result.success(data)
 
         } catch (e: Exception) {
@@ -677,19 +669,13 @@ class KgRepository @Inject constructor(
 
     suspend fun getNewSongs(): Result<List<NewSongInfo>> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl}|newSongs"
-            cache.get<List<NewSongInfo>>(cacheKey)?.let {
-                return Result.success(it)
-            }
-
-            val data = cookieFirst(
-                operationName = "kg top/song",
-                cookieCall = { cookieRepository.getNewSongs() },
-                isValid = { it.isNotEmpty() },
-                anonymousCall = { api.getNewSongs().data },
-            )
-            if (data.isNotEmpty()) {
-                cache.set(cacheKey, data)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
+            val data = requestCache.load<List<NewSongInfo>>(
+                PublicCacheOperation.NEW_SONGS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                emptyList(), { it.isNotEmpty() }
+            ) {
+                cookieFirst(operationName = "kg top/song", cookieCall = { cookieRepository.getNewSongs() },
+                    isValid = { it.isNotEmpty() }, anonymousCall = { api.getNewSongs().also { check(it.code == 0) }.data })
             }
             Result.success(data)
 
@@ -700,7 +686,11 @@ class KgRepository @Inject constructor(
 
     suspend fun getLinkKeyword(keywords: String): Result<List<String>> {
         return try {
-            Result.success(api.getLinkKeyword(keywords).keywords())
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            Result.success(requestCache.load<List<String>>(
+                PublicCacheOperation.SUGGEST, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                listOf(keywords), { it.isNotEmpty() }
+            ) { api.getLinkKeyword(keywords).keywords() })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

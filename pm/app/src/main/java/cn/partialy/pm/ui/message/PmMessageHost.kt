@@ -85,6 +85,15 @@ internal object PmMessageHost {
         if (active.get()?.dialog?.get() === dialog) active.get()?.remove()
     }
 
+    private var lastStaleNotice = -60_000L
+    fun notifyStaleRequestCache() = onMain {
+        val now = SystemClock.elapsedRealtime()
+        val activity = foreground.get() ?: return@onMain
+        if (now - lastStaleNotice < 30_000L) return@onMain
+        lastStaleNotice = now
+        PmMessage.warning(activity, R.string.request_cache_stale_notice)
+    }
+
     fun dismiss(id: Long) = onMain { active.get()?.takeIf { it.id == id }?.dismiss() }
 
     fun show(activity: Activity, type: MessageType, text: String, durationMs: Long, explicit: Dialog?, handle: MessageHandle, fragmentView: View? = null) {

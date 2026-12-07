@@ -250,16 +250,18 @@ class KugouCookieRepository @Inject constructor(
         type = KgPlaylistTagsApiResponse::class.java,
     )
 
-    suspend fun getPlaylistDetail(ids: String): Result<KgPlaylistDetailApiResponse> = requestJson(
+    suspend fun getPlaylistDetail(ids: String, forceRefresh: Boolean = false): Result<KgPlaylistDetailApiResponse> = requestJson(
         path = "playlist/detail",
         params = mapOf("ids" to ids),
         type = KgPlaylistDetailApiResponse::class.java,
+        extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap(),
     )
 
     suspend fun getPlaylistTrackAll(
         id: String,
         page: Int = 1,
         pagesize: Int = 30,
+        forceRefresh: Boolean = false,
     ): Result<KgPlaylistTrackAllApiResponse> = requestJson(
         path = "playlist/track/all",
         params = mapOf(
@@ -268,6 +270,7 @@ class KugouCookieRepository @Inject constructor(
             "pagesize" to pagesize.toString(),
         ),
         type = KgPlaylistTrackAllApiResponse::class.java,
+        extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap(),
     )
 
     /** 开发者调试与登录态校验共用 `GET /user/vip/detail`。 */
@@ -454,9 +457,10 @@ class KugouCookieRepository @Inject constructor(
         path: String,
         params: Map<String, String?>,
         type: Type,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            requestJsonEnvelope(path, params, type)
+            requestJsonEnvelope(path, params, type, extraHeaders)
         }
     }
 
@@ -467,7 +471,7 @@ class KugouCookieRepository @Inject constructor(
         extraHeaders: Map<String, String> = emptyMap(),
     ): T {
         val result = http.getBlocking(configManager.kgApiTarget(path), params, extraHeaders = extraHeaders)
-        if (!result.isSuccessful) error("HTTP ${result.code}")
+        if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
         return gson.fromJson<T>(result.body, type) ?: error("empty json")
     }
 

@@ -1693,4 +1693,13 @@
     <string name="mini_player_water_auto_ripple_slow">较慢 8s</string>
     <string name="mini_player_water_auto_ripple_off">关闭</string>
     <string name="mini_player_water_auto_ripple_hint">播放时从封面位置定时扩散水波，暂停时停止自动波纹；手动点击播放或队列键也会触发水波</string>
+    <string name="cache_category_request">请求缓存</string>
+    <string name="cache_desc_request">搜索、歌单、分类及推荐的公共数据。</string>
+    <string name="cache_confirm_request">确定清空请求缓存？不影响下载和播放缓存。</string>
+    <string name="cache_request_status">%1$d 条，累计命中 %2$d 次，合并 %3$d 次，过期兜底 %4$d 次</string>
+    <string name="cache_request_enable">启用</string>
+    <string name="cache_request_disable">关闭</string>
+    <string name="cache_request_failed">请求缓存操作失败</string>
+    <string name="request_cache_refresh">刷新歌单</string>
+    <string name="request_cache_stale_notice">网络暂时不可用，已显示历史缓存</string>
 </resources>

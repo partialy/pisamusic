@@ -126,7 +126,12 @@ data class KgPlaylistDetailItem(
     @SerializedName("global_collection_id") val globalCollectionId: String = "",
     @SerializedName("list_create_username") val createUsername: String = "",
     @SerializedName("list_create_userid") val createUserId: Long = 0,
-)
+    @SerializedName("is_pri") val isPrivate: Int? = null,
+    @SerializedName("is_publish") val isPublished: Int? = null,
+    @SerializedName("is_drop") val isDropped: Int? = null,
+) {
+    fun isPublic(): Boolean = isPrivate == 0 && isPublished == 1 && isDropped == 0
+}
 
 // ========== KG 歌单歌曲 /playlist/track/all ==========
 
@@ -146,6 +151,7 @@ data class KgPlaylistTrackAllData(
     @SerializedName("info") val info: List<KgPlaylistTrackRow>? = null,
     @SerializedName("songs") val songs: List<KgPlaylistTrackRow>? = null,
     val userid: Long = 0,
+    @SerializedName("list_info") val listInfo: KgPlaylistDetailItem? = null,
 ) {
     val tracks: List<KgPlaylistTrackRow>?
         get() = songs ?: info
