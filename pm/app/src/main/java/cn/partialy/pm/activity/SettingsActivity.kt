@@ -307,24 +307,24 @@ class SettingsActivity : BaseActivity() {
 
     private fun bindRefreshed() {
         val icons = listOf(
-            binding.playbackSettings.root to R.drawable.ic_play_24,
-            binding.lyricSettings.root to R.drawable.ic_settings_row_lyrics_24,
-            binding.downloadSettings.root to R.drawable.ic_download_24,
-            binding.themeMode.root to R.drawable.ic_sider_theme_auto_24,
-            binding.appearanceSettings.root to R.drawable.ic_sider_theme_24,
-            binding.dataManagement.root to R.drawable.ic_library_24,
-            binding.moreSettings.root to R.drawable.ic_settings_24,
-            binding.devDebugEntry.root to R.drawable.ic_equalizer_24,
-            binding.feedbackEntry.root to R.drawable.ic_sider_feedback_24,
-            binding.announcementEntry.root to R.drawable.ic_sider_announcement_24,
-            binding.checkUpdateEntry.root to R.drawable.ic_sider_update_24,
-            binding.aboutEntry.root to R.drawable.ic_info_24,
-            binding.appShareEntry.root to R.drawable.ic_share_24,
+            Triple(binding.playbackSettings.root, R.drawable.ic_play_24, R.color.settings_home_icon_playback),
+            Triple(binding.lyricSettings.root, R.drawable.ic_settings_row_lyrics_24, R.color.settings_home_icon_lyrics),
+            Triple(binding.downloadSettings.root, R.drawable.ic_download_24, R.color.settings_home_icon_download),
+            Triple(binding.themeMode.root, R.drawable.ic_sider_theme_auto_24, R.color.settings_home_icon_theme),
+            Triple(binding.appearanceSettings.root, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance),
+            Triple(binding.dataManagement.root, R.drawable.ic_library_24, R.color.settings_home_icon_data),
+            Triple(binding.moreSettings.root, R.drawable.ic_settings_24, R.color.settings_home_icon_more),
+            Triple(binding.devDebugEntry.root, R.drawable.ic_equalizer_24, R.color.settings_home_icon_debug),
+            Triple(binding.feedbackEntry.root, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback),
+            Triple(binding.announcementEntry.root, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement),
+            Triple(binding.checkUpdateEntry.root, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update),
+            Triple(binding.aboutEntry.root, R.drawable.ic_info_24, R.color.settings_home_icon_about),
+            Triple(binding.appShareEntry.root, R.drawable.ic_share_24, R.color.settings_home_icon_share),
         )
-        icons.forEach { (row, icon) ->
+        icons.forEach { (row, icon, color) ->
             row.findViewById<ImageView>(R.id.iconImageView).apply {
                 setImageResource(icon)
-                setColorFilter(ContextCompat.getColor(context, R.color.comment_text_primary))
+                setColorFilter(ContextCompat.getColor(context, color))
             }
         }
         val scroll = findViewById<NestedScrollView>(R.id.settingsScroll)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="settings_home_icon_playback">#64B5F6</color>
+    <color name="settings_home_icon_lyrics">#B39DFF</color>
+    <color name="settings_home_icon_download">#4DD6B5</color>
+    <color name="settings_home_icon_theme">#FFC46B</color>
+    <color name="settings_home_icon_appearance">#F18DBF</color>
+    <color name="settings_home_icon_data">#91AAFF</color>
+    <color name="settings_home_icon_more">#AAB5C3</color>
+    <color name="settings_home_icon_debug">#B59AF5</color>
+    <color name="settings_home_icon_feedback">#55D1DF</color>
+    <color name="settings_home_icon_announcement">#FFAB73</color>
+    <color name="settings_home_icon_update">#75D990</color>
+    <color name="settings_home_icon_about">#92B9DE</color>
+    <color name="settings_home_icon_share">#79B7FF</color>
+</resources>
