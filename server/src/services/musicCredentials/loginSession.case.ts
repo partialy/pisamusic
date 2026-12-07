@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startLogin, getLogin, cancelLogin, loginOwner } from "./loginSession";
+import { startLogin, getLogin, cancelLogin, loginOwner, resolveLoginGatewaySign } from "./loginSession";
 test("登录会话只暴露白名单 DTO，隔离管理员，取消后不可续接",async()=>{
  const original=globalThis.fetch;
 
@@ -20,4 +20,13 @@ test("登录会话只暴露白名单 DTO，隔离管理员，取消后不可续�
   assert.equal(cancelLogin(owner,result.sessionId).canceled,true);
   await assert.rejects(getLogin(owner,result.sessionId),/不存在/);
  }finally{globalThis.fetch=original;}
+});
+
+test("仅对既有音源网关同源 HTTPS 地址启用签名", async () => {
+
+  const bootstrap = {endpoints:{msBaseUrl:"https://gateway.example.invalid/music-service/"},gatewaySign:{secret:"fixture",as:"fixture"}} as Parameters<typeof resolveLoginGatewaySign>[1];
+  assert.deepEqual(resolveLoginGatewaySign(new URL("https://gateway.example.invalid/kg-service/"),bootstrap),bootstrap.gatewaySign);
+  assert.equal(resolveLoginGatewaySign(new URL("https://other.example.invalid/kg/"),bootstrap),undefined);
+  assert.equal(resolveLoginGatewaySign(new URL("http://127.0.0.1:3100/"),bootstrap),undefined);
+  assert.throws(()=>resolveLoginGatewaySign(new URL("https://gateway.example.invalid/kg-service/"),{...bootstrap,gatewaySign:undefined}),/签名未配置/);
 });
