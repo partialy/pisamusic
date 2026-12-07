@@ -37,4 +37,4 @@ raw
 !src/components/home/homeAnnouncement.test.ts
 vitest.config.ts
 userData/
-
+!electron/requestCache/*.test.ts
