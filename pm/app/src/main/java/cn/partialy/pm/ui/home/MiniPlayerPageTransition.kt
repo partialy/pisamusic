@@ -25,6 +25,8 @@ internal class MiniPlayerPageTransition(
     internal data class CompanionTarget(
         val view: View,
         val direction: Direction,
+        // 布局静止坐标，不允许从正在执行的动画帧反推。
+        val restingY: Float = 0f,
     ) {
         enum class Direction { DOWN, UP }
     }
@@ -35,7 +37,15 @@ internal class MiniPlayerPageTransition(
         val restingY: Float,
     )
 
-    private enum class Phase { IDLE, WAITING, ENTERING, EXITING, EXITED }
+    internal enum class Phase {
+        IDLE, WAITING, ENTERING, EXITING, EXITED;
+
+        fun prepareNavigation(resumed: Boolean, settleEntry: () -> Unit): Boolean {
+            if (resumed && (this == EXITING || this == EXITED)) return false
+            if (this == WAITING || this == ENTERING) settleEntry()
+            return true
+        }
+    }
 
     private val restingY = card.translationY
     private val cardGlassView: PmFeatheredGlassView? by lazy(LazyThreadSafetyMode.NONE) {
@@ -68,8 +78,11 @@ internal class MiniPlayerPageTransition(
 
     val acceptsClicks: Boolean get() = phase == Phase.IDLE
 
+    // 允许用户在入场过程中继续导航，但必须先完整结束旧入场，再捕获新转场。
+    fun prepareNavigation(): Boolean = phase.prepareNavigation(resumed, ::reset)
+
     fun start(intent: Intent, launch: () -> Unit) {
-        if (isLeavingForeground()) return
+        if (!prepareNavigation()) return
         if (!canExit()) {
             launch()
             return
@@ -84,7 +97,7 @@ internal class MiniPlayerPageTransition(
     }
 
     fun finish(close: () -> Unit): Boolean {
-        if (isLeavingForeground()) return true
+        if (!prepareNavigation()) return true
         val previous = previousHost() ?: return false
         if (!canExit() || !ValueAnimator.areAnimatorsEnabled()) return false
         exit {
@@ -106,6 +119,7 @@ internal class MiniPlayerPageTransition(
     fun onResumed() {
         resumed = true
         if (phase == Phase.EXITING || phase == Phase.EXITED) reset()
+        if (phase == Phase.IDLE) restoreIdleCompanions()
         if (phase != Phase.WAITING) return
         val windowScale = windowAnimationScale()
         if (windowScale == 0f) windowEntered = true
@@ -147,8 +161,6 @@ internal class MiniPlayerPageTransition(
     private fun canExit(): Boolean = resumed && !activity.isFinishing && card.isShown &&
         card.isAttachedToWindow && card.height > 0
 
-    private fun isLeavingForeground(): Boolean = resumed && (phase == Phase.EXITING || phase == Phase.EXITED)
-
     private fun prepareEntry(returningFrom: String? = null) {
         reset()
         phase = Phase.WAITING
@@ -172,7 +184,7 @@ internal class MiniPlayerPageTransition(
     )
 
     private fun enterWhenReady() {
-        if (!resumed || !windowEntered || entryDraw != null) return
+        if (phase != Phase.WAITING || !resumed || !windowEntered || entryDraw != null) return
         card.removeCallbacks(checkEntry)
         val delay = returnWindowReadyAt - SystemClock.uptimeMillis()
         if (delay > 0L) {
@@ -255,7 +267,7 @@ internal class MiniPlayerPageTransition(
                 v.height > 0 &&
                 seen.add(v)
             ) {
-                result.add(TrackedCompanion(v, target.direction, v.translationY))
+                result.add(TrackedCompanion(v, target.direction, target.restingY))
             }
         }
         return result
@@ -368,14 +380,26 @@ internal class MiniPlayerPageTransition(
         }
         activeCompanions.forEach { companion ->
             val v = companion.view
-            if (v.isAttachedToWindow) {
-                v.translationY = companion.restingY
-                v.alpha = 1f
-                v.visibility = View.VISIBLE
-                (v as? PmFeatheredGlassView)?.notifyBackdropChanged()
-            }
+            // 即使旧页面暂时离屏也清理动画属性；不恢复业务主动 GONE 的视图。
+            v.translationY = companion.restingY
+            v.alpha = 1f
+            if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+            (v as? PmFeatheredGlassView)?.notifyBackdropChanged()
         }
         activeCompanions = emptyList()
+    }
+
+    private fun restoreIdleCompanions() {
+        companionsProvider().forEach { target ->
+            val view = target.view
+            if (view.visibility == View.VISIBLE &&
+                (view.translationY != target.restingY || view.alpha != 1f)
+            ) {
+                view.translationY = target.restingY
+                view.alpha = 1f
+                (view as? PmFeatheredGlassView)?.notifyBackdropChanged()
+            }
+        }
     }
 
     private companion object {

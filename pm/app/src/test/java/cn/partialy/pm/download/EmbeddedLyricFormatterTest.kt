@@ -16,6 +16,11 @@ class EmbeddedLyricFormatterTest {
         assertEquals(lrc.text, EmbeddedLyricFormatter.standardLrc(lrc, wordKrc))
     }
 
+    @Test fun nativeLrcStripsUtf8BomAndNormalizesLineEndings() {
+        val lrc = DownloadLyricAsset("\uFEFF[00:01.50]第一行\r\n[00:03.00]第二行\r\n", "lrc")
+        assertEquals("[00:01.50]第一行\n[00:03.00]第二行", EmbeddedLyricFormatter.standardLrc(lrc, wordKrc))
+    }
+
     @Test fun krcConvertsToStandardLrcWithTiming() {
         val text = EmbeddedLyricFormatter.standardLrc(null, wordKrc)
         assertTrue(text.contains("[00:01.00]你好"))

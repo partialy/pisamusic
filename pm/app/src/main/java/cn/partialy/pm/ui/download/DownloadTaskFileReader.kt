@@ -85,9 +85,10 @@ object DownloadTaskFileReader {
                 val cover: ByteArray?
                 if (DownloadReadAccess.isContent(reference)) {
                     val uri = Uri.parse(reference)
-                    metadata = LocalAudioMetadataReader.read(context, uri, stat.displayName ?: displayName)
+                    val resolvedName = stat.displayName ?: displayName
+                    metadata = LocalAudioMetadataReader.read(context, uri, resolvedName)
                     check(metadata.durationSeconds != null)
-                    cover = AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, uri)
+                    cover = AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, uri, resolvedName)
                 } else {
                     val file = File(reference)
                     val audio = runCatching { AudioFileIO.read(file) }.getOrNull()

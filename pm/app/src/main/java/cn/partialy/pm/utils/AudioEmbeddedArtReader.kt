@@ -3,8 +3,11 @@ package cn.partialy.pm.utils
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.TagOptionSingleton
 import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.images.Artwork
 import java.io.File
@@ -13,7 +16,7 @@ import java.io.File
  * 读取内嵌封面字节，供 Coil 直接加载（与 pmNative [MediaLibraryScanner] 一致）。
  *
  * 优先 [MediaMetadataRetriever]：`file` 用路径，`content` 等用 [MediaMetadataRetriever.setDataSource]（Context, Uri）。
- * 失败时再尝试 jaudiotagger（含 FLAC picture 块）。
+ * 失败时再尝试 jaudiotagger（含 FLAC picture 块与 content:// fd 兜底）。
  */
 object AudioEmbeddedArtReader {
 
@@ -24,11 +27,12 @@ object AudioEmbeddedArtReader {
             else -> File(reference).takeIf { it.isAbsolute }?.let { readEmbeddedCoverBytes(context, it) }
         }
 
-    /** 与 pmNative `MediaLibraryScanner.applyDataSource` 相同策略。 */
-    fun readEmbeddedCoverBytes(context: Context, uri: Uri): ByteArray? {
+    /** 与 pmNative `MediaLibraryScanner.applyDataSource` 相同策略，失败时按只读 fd 兜底读取标签。 */
+    @JvmOverloads
+    fun readEmbeddedCoverBytes(context: Context, uri: Uri, displayName: String? = null): ByteArray? {
         val app = context.applicationContext
         val retriever = MediaMetadataRetriever()
-        return try {
+        val nativeBytes = try {
             applyDataSource(retriever, app, uri)
             retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
@@ -39,6 +43,35 @@ object AudioEmbeddedArtReader {
             } catch (_: Exception) {
             }
         }
+        if (nativeBytes != null) return nativeBytes
+        return readCoverBytesFallback(app, uri, displayName)
+    }
+
+    private fun readCoverBytesFallback(context: Context, uri: Uri, displayName: String?): ByteArray? {
+        TagOptionSingleton.getInstance().isAndroid = true
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val file = uri.path?.let(::File)?.takeIf { it.isFile } ?: return null
+            return runCatching { AudioFileIO.read(file).tag?.let(::readCoverBytesFromTag) }.getOrNull()
+        }
+        val extension = resolveExtension(context, uri, displayName) ?: return null
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                AudioFileIO.readAs(File("/proc/self/fd/${descriptor.fd}"), extension).tag
+                    ?.let(::readCoverBytesFromTag)
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveExtension(context: Context, uri: Uri, displayName: String?): String? {
+        val name = displayName ?: runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
+        val extension = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotBlank() }
+        return extension ?: runCatching {
+            context.contentResolver.getType(uri)?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        }.getOrNull()
     }
 
     fun readEmbeddedCoverBytes(context: Context, file: File): ByteArray? {

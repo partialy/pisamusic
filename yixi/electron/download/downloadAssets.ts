@@ -26,6 +26,9 @@ export async function processDownloadAssets(filePath: string, cacheRoot: string,
   const assets = await writeSidecars(sidecarPaths(cacheRoot, path.dirname(filePath), path.parse(filePath).name, taskId), metadata, options, journal);
   let metadataStatus: "embedded" | "sidecar" = "embedded";
   const warnings = [...assets.warnings];
+  if (options.embedDownloadCover && !metadata.cover && getSongCoverCandidates(song, 1024).length > 0) {
+    warnings.push("封面获取失败");
+  }
   try { const result = await embedMetadata(filePath, metadata, options); if (!result.ok) warnings.push(...result.warnings); }
   catch (error) { warnings.push(error instanceof Error ? error.message : String(error)); }
   if (warnings.length) metadataStatus = "sidecar";
@@ -182,21 +185,64 @@ function sidecarPaths(cacheRoot: string, directory: string, baseName: string, ta
     metadataJsonPath: path.join(cacheRoot, `${taskId}.json`),
     directory,
     baseName,
-    coverPath: path.join(cacheRoot, `${taskId}.png`),
+    coverPath: path.join(cacheRoot, `${taskId}.jpg`),
   };
+}
+
+const COVER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const MAX_COVER_DIMENSION = 1024;
+const MAX_COVER_BYTES = 15 * 1024 * 1024;
+
+function coverRefererFor(url: string): string | undefined {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (host === "bilibili.com" || host.endsWith(".bilibili.com") || host.endsWith(".hdslb.com")) {
+      return "https://www.bilibili.com/";
+    }
+    if (host === "joox.com" || host.endsWith(".joox.com")) return "https://www.joox.com/";
+    if (host === "qq.com" || host.endsWith(".qq.com") || host.endsWith(".gtimg.cn")) return "https://y.qq.com/";
+    if (host === "music.126.net" || host.endsWith(".music.126.net") || host.endsWith(".163.com")) {
+      return "https://music.163.com/";
+    }
+    if (host === "kugou.com" || host.endsWith(".kugou.com") || host.endsWith(".kgimg.com")) {
+      return "https://www.kugou.com/";
+    }
+    if (host === "kuwo.cn" || host.endsWith(".kuwo.cn")) return "https://www.kuwo.cn/";
+    if (host === "migu.cn" || host.endsWith(".migu.cn")) return "https://music.migu.cn/";
+  } catch {
+    // ignore invalid URL
+  }
+  return undefined;
+}
+
+export function encodeCoverBuffer(data: Buffer): CoverAsset | null {
+  if (!data.length) return null;
+  const image = nativeImage.createFromBuffer(data);
+  if (image.isEmpty()) return null;
+  const { width, height } = image.getSize();
+  if (width <= 0 || height <= 0) return null;
+  const resized = Math.max(width, height) > MAX_COVER_DIMENSION
+    ? image.resize(width >= height ? { width: MAX_COVER_DIMENSION } : { height: MAX_COVER_DIMENSION })
+    : image;
+  const jpeg = resized.toJPEG(90);
+  if (!jpeg.length || jpeg.length > MAX_COVER_BYTES) return null;
+  return { data: jpeg, mimeType: "image/jpeg" };
 }
 
 export async function fetchCover(song: TrackSnapshot): Promise<CoverAsset | null> {
   for (const url of getSongCoverCandidates(song, 1024)) {
     if (!/^https?:/.test(url)) continue;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const headers: Record<string, string> = { "User-Agent": COVER_USER_AGENT };
+      const referer = coverRefererFor(url);
+      if (referer) headers.Referer = referer;
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
       if (!response.ok) continue;
       const data = Buffer.from(await response.arrayBuffer());
-      // 校验实际可解码图片，拒绝 HTML/JSON 错误页；统一 PNG 与标签 MIME。
-      const image = nativeImage.createFromBuffer(data);
-      if (image.isEmpty()) continue;
-      return { data: image.toPNG(), mimeType: "image/png" };
+      // 校验实际可解码图片，拒绝 HTML/JSON 错误页；限边 1024px 统一 JPEG 防止 FLAC 超过 16MB 块上限。
+      const encoded = encodeCoverBuffer(data);
+      if (encoded) return encoded;
     } catch { /* 封面失败降档，不阻断音频下载 */ }
   }
   return null;

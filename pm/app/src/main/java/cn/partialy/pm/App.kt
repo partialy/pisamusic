@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -43,6 +44,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)
         serviceDiscoveryManager.prepareCachedOriginSync()
         configManager.restoreCachedRuntimeIfNeeded()

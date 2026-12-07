@@ -3,6 +3,7 @@ package cn.partialy.pm.download
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.RawLyric
+import cn.partialy.pm.utils.AudioMetadataEmbedder
 import java.util.Locale
 
 /**
@@ -12,8 +13,9 @@ import java.util.Locale
 object EmbeddedLyricFormatter {
     fun standardLrc(line: DownloadLyricAsset?, word: DownloadLyricAsset?): String {
         if (line != null && line.extension.equals("lrc", ignoreCase = true)) {
-            val parsed = LyricParser.parseContent(RawLyric(line.text, LyricFormat.LRC, "download_lrc"))
-            if (parsed.hasLyrics) return line.text.trim()
+            val cleaned = AudioMetadataEmbedder.sanitizeText(line.text)
+            val parsed = LyricParser.parseContent(RawLyric(cleaned, LyricFormat.LRC, "download_lrc"))
+            if (parsed.hasLyrics) return cleaned
         }
         if (word == null) return ""
         val format = when (word.extension.lowercase()) {
