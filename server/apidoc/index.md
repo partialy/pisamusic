@@ -508,3 +508,5 @@
 | 查询签到状态与 7 天奖励预览 | `GET` | `/api/checkin/status` | 可选 User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 执行今日签到 | `POST` | `/api/checkin` | User Token + 设备消息凭证 (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 分页查询个人签到历史 | `GET` | `/api/checkin/history` | User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
+
+- [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。

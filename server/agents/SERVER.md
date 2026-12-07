@@ -203,3 +203,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。
 - 仅在 `musicLinks/service.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务（`CREDENTIAL_VIP_CHECK` / `CREDENTIAL_REWARD_SETTLEMENT`）结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。
+
+音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时内存会话固定创建时的端点、JWT 绑定与 Cookie 隔离；禁止代理原始响应。部署使用单实例或粘性会话，短信默认关闭。
