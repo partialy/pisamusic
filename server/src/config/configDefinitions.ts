@@ -1,5 +1,12 @@
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
 import {
+  createDefaultClientLoggingPolicy,
+  parseStoredClientLoggingPolicy,
+  parseStoredClientLoggingPolicyHistory,
+  validateStoredClientLoggingPolicy,
+  validateStoredClientLoggingPolicyHistory,
+} from "./clientLoggingPolicy";
+import {
   createDefaultPlaybackSourceFallbackPolicy,
   parseStoredPlaybackSourceFallbackPolicy,
   validateStoredPlaybackSourceFallbackPolicy,
@@ -787,6 +794,34 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     adminEditable: true,
     parse: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as ConfigJsonValue) : {}),
     validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "签到配置必须是对象"),
+  },
+  {
+    key: "clientLogging.policy",
+    group: "fault_reports",
+    groupLabel: "客户端日志",
+    label: "客户端诊断日志采集与上报策略",
+    description: "由后台【客户端日志 → 日志配置】维护，随启动 bootstrap 下发",
+    type: "json",
+    defaultValue: createDefaultClientLoggingPolicy(0) as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "client-logs",
+    adminEditable: true,
+    parse: (v) => parseStoredClientLoggingPolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredClientLoggingPolicy,
+  },
+  {
+    key: "clientLogging.policyHistory",
+    group: "fault_reports",
+    groupLabel: "客户端日志",
+    label: "客户端诊断日志策略历史版本",
+    description: "保留最近 20 个已发布的客户端日志策略快照供回滚使用",
+    type: "json",
+    defaultValue: [],
+    adminVisible: false,
+    owner: "client-logs",
+    adminEditable: true,
+    parse: (v) => parseStoredClientLoggingPolicyHistory(v) as unknown as ConfigJsonValue,
+    validate: validateStoredClientLoggingPolicyHistory,
   },
 ] as const;
 
