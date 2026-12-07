@@ -21,6 +21,6 @@ status: processing / success / failed / rejected / interrupted。cache_status: m
 
 ## 取链探测开关
 
-在缓存管理页通过 PUT /api/admin/music-sources 保存 linkCache.probeEnabled（布尔值，默认 true）。关闭后播放和下载取链均跳过媒体可达性探测，日志明确标记 skipped / disabled，仍校验可信域名及链接有效期。可能发放实际失效的链接，下载取链成功后的计次规则不变。独立音源健康探测及其 SSRF 防护不受影响。开启后仍执行既有探测流程，不放开 Fake-IP 或私网地址限制。
+在缓存管理页通过 PUT /api/admin/music-sources 保存 linkCache.probeEnabled（布尔值，默认 true）。关闭后播放和下载取链均跳过媒体可达性探测，下载取链同时跳过完整音频检测并直接发放提取到的链接（日志明确标记 skipped / disabled，仍校验可信协议及链接有效期）。可能发放实际失效或试听链接，下载取链成功后的计次规则不变。独立音源健康探测及其 SSRF 防护不受影响。开启后仍执行既有探测流程，不放开 Fake-IP 或私网地址限制。
 
 Schema v23：music_link_logs，SQLite / MySQL 5.7；升级前按现有数据库迁移流程备份。旧 Schema v22 指纹保持不变。

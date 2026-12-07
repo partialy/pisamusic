@@ -116,7 +116,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
 function actualQuality(candidate: Candidate, task: PreparedItem, body: unknown, url: string): string | undefined {
   const data = objectValue(body).data;
   if (candidate.request.source !== "wy" || !Array.isArray(data)) return candidate.key;
-  const item = data.map(objectValue).find(entry => entry.url === url);
+  const item = data.map(objectValue).find(entry => typeof entry.url === "string" && entry.url.trim() === url);
   const levelKey = typeof item?.level === "string" ? `wy-level:${item.level.toLowerCase()}` : "";
   if (candidate.rank < 0) {
     return candidate.request.variant === "level" && levelKey && levelKey !== candidate.key ? undefined : candidate.key;
@@ -154,6 +154,7 @@ export async function getPreparedDownloadLink(
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
   const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
   const issuanceId = randomUUID();
+  const probeEnabled = (await readStoredMusicSources(getAppDb()))?.linkCache?.probeEnabled !== false;
   let lastError: unknown;
   const deadline = Date.now() + 45_000;
   for (const candidate of candidates) {
@@ -163,15 +164,15 @@ export async function getPreparedDownloadLink(
       trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key});
       const result = await resolveMusicLink(candidate.request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined);
       if (result.status < 200 || result.status >= 300) continue;
-      const url = fullMusicMediaUrl(source, result.body, extractMediaUrl(source, result.body), task.item.durationMs);
-      if (!url) { trace?.add("fallback",{reason:"no_full_audio",quality:candidate.key}); continue; }
-      if (!result.probed && source !== "qq") {
-        const probePolicy=(await readStoredMusicSources(getAppDb()))?.linkCache;
+      const extractedUrl = extractMediaUrl(source, result.body);
+      const url = probeEnabled ? fullMusicMediaUrl(source, result.body, extractedUrl, task.item.durationMs) : extractedUrl;
+      if (!url) { trace?.add("fallback",{reason:probeEnabled?"no_full_audio":"no_media_url",quality:candidate.key}); continue; }
+      if (probeEnabled && !result.probed && source !== "qq") {
         trace?.setStage("media_probe");
-        const status = await probeMusicMediaWithPolicy(url,source,probePolicy?.probeEnabled !== false,[],data=>trace?.add("media_probe",data));
+        const status = await probeMusicMediaWithPolicy(url,source,true,[],data=>trace?.add("media_probe",data));
         if (status !== "skipped" && (typeof status !== "number" || status < 200 || status >= 300)) continue;
       }
-      const quality = actualQuality(candidate, task, result.body, url);
+      const quality = actualQuality(candidate, task, result.body, url) ?? (probeEnabled ? undefined : candidate.key);
       if (!quality) continue;
       const chosen = candidate.key + "/" + quality;
       if (previous && previous !== chosen) continue;

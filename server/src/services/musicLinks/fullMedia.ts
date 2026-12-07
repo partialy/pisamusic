@@ -11,9 +11,8 @@ export function fullMusicMediaUrl(source: LinkSource, response: unknown, url: st
     String(raw.fail_process ?? raw.failProcess ?? "").includes("buy")
   )) return;
   if (source === "wy" && Array.isArray(raw.data)) {
-    const item = raw.data.map(objectValue).find(entry => entry.url === url);
-    if (!item || item.freeTrialInfo || (item.code != null && Number(item.code) !== 200) ||
-        objectValue(item.freeTrialPrivilege).resConsumable === true) return;
+    const item = raw.data.map(objectValue).find(entry => typeof entry.url === "string" && entry.url.trim() === url);
+    if (!item || item.freeTrialInfo || (item.code != null && Number(item.code) !== 200)) return;
     const actualLength = Number(item.time);
     if (durationMs && actualLength > 0 && actualLength < durationMs * 0.7) return;
   }
