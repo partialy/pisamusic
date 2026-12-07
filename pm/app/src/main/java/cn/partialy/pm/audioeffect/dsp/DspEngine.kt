@@ -18,6 +18,7 @@ class DspEngine(private val rate: Int, private val channels: Int) {
             private set
         private val input = InputGainStage(rate,channels,config.output,0.0)
         private val spatial = if(channels == 2) SpatialStage(rate,config.spatial) else null
+        private val reverb = ReverbStage(rate,channels)
         private val output = OutputProtectionStage(rate,channels,config.output.antiClippingEnabled)
         val limiterReductionDb: Double get() = output.reductionDb
         val effectivePeqBands: Int get() = config.peq.bands.count {
@@ -41,6 +42,7 @@ class DspEngine(private val rate: Int, private val channels: Int) {
             headroomDb = headroom(next)
             input.configure(next.output,headroomDb,false)
             spatial?.configure(next.spatial)
+            reverb.configure(next.reverb)
             output.configure(next.output.antiClippingEnabled)
         }
 
@@ -59,6 +61,7 @@ class DspEngine(private val rate: Int, private val channels: Int) {
             input.process(frame)
             for(i in 0 until channels) for(j in 0 until count) frame[i] = filters[i][j].process(frame[i])
             spatial?.process(frame)
+            reverb.process(frame)
             output.process(frame)
         }
     }
