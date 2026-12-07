@@ -51,6 +51,7 @@ export type AdminRouteKey =
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
+  | "systemRequestCache"
   | "systemStorage"
   | "databaseMigration"
   | "clientLogOverview"

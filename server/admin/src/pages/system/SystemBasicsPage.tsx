@@ -10,6 +10,7 @@ export default function SystemBasicsPage() {
       availability: <SystemAvailabilityPage />,
       email: <SystemEmailPage />,
       bootstrap: <SystemBootstrapPage />,
+      requestCache: <RuntimeConfigTab scope="systemRequestCache" embedded />,
       sync: <RuntimeConfigTab scope="systemSync" embedded />,
     }} />;
 }

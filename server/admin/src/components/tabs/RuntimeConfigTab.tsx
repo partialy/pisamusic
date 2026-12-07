@@ -70,6 +70,7 @@ function areValuesEqual(a: any, b: any): boolean {
 }
 
 const GROUP_ORDER: { group: RuntimeConfigGroup; label: string }[] = [
+  { group: "client_request_cache", label: "\u8bf7\u6c42\u7f13\u5b58" },
   { group: "verification", label: "验证码" },
   { group: "auth", label: "认证与会话" },
   { group: "download_rate_limit", label: "下载限流" },
