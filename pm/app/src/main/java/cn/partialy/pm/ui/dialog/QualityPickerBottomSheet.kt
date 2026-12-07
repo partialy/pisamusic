@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.dialog
 
 import android.content.Context
-import android.view.View
 import android.widget.LinearLayout
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.FeedbackActivity
@@ -22,7 +21,6 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 sealed interface DefaultDownloadQualitySelection {
@@ -263,22 +261,6 @@ suspend fun showDownloadQualityConfirmDialog(
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
-            binding.root.post {
-                val maxSheetHeight = (context.resources.displayMetrics.heightPixels * 0.78f).roundToInt()
-                val headerHeight = binding.downloadQualityHeader.measuredHeight
-                val footerHeight = binding.downloadQualityFooter.measuredHeight
-                val dragHandleHeight = binding.root.findViewById<View>(R.id.pmSheetDragHandle)?.let {
-                    it.measuredHeight + (22f * context.resources.displayMetrics.density).roundToInt()
-                } ?: 0
-                val fixedHeight = headerHeight + footerHeight + dragHandleHeight +
-                    binding.root.paddingTop + binding.root.paddingBottom
-                val maxScrollHeight = (maxSheetHeight - fixedHeight).coerceAtLeast(1)
-                if (binding.downloadQualityScroll.measuredHeight > maxScrollHeight) {
-                    binding.downloadQualityScroll.layoutParams = binding.downloadQualityScroll.layoutParams.apply {
-                        height = maxScrollHeight
-                    }
-                }
-            }
         }
         dialog.setOnDismissListener {
             if (cont.isActive && !confirmed) cont.resume(null)

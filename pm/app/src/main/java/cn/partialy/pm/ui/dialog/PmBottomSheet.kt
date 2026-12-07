@@ -75,7 +75,10 @@ object PmBottomSheet {
         BottomSheetBehavior.from(bottomSheet).apply {
             skipCollapsed = true
             if (effectiveMaxHeight != null) {
-                maxHeight = effectiveMaxHeight
+                if (maxHeight != effectiveMaxHeight) {
+                    maxHeight = effectiveMaxHeight
+                    bottomSheet.requestLayout()
+                }
             }
             state = BottomSheetBehavior.STATE_EXPANDED
         }

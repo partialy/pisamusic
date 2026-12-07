@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/pmConfirmSheetRoot"
     android:layout_width="match_parent"
@@ -23,15 +23,29 @@
         android:textStyle="bold"
         tools:text="换源播放说明" />
 
-    <TextView
-        android:id="@+id/pmConfirmSheetMessage"
+    <androidx.core.widget.NestedScrollView
+        android:tag="pm_sheet_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:lineSpacingMultiplier="1.35"
-        android:paddingHorizontal="20dp"
-        android:textColor="@color/pm_dialog_message"
-        android:textSize="14sp"
-        tools:text="为减轻KG源压力，系统自动使用不同源同版本歌曲替代" />
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/pmConfirmSheetMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingMultiplier="1.35"
+                android:paddingHorizontal="20dp"
+                android:textColor="@color/pm_dialog_message"
+                android:textSize="14sp"
+                tools:text="为减轻KG源压力，系统自动使用不同源同版本歌曲替代" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:id="@+id/pmConfirmSheetButtonContainer"
@@ -42,4 +56,4 @@
         android:paddingTop="20dp"
         android:paddingBottom="20dp" />
 
-</LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>
