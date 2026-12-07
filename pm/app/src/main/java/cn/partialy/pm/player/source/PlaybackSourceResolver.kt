@@ -31,6 +31,7 @@ data class PlaybackSourceResolveRequest(
     val listenTogetherActive: Boolean = false,
     val excludedCandidates: Set<String> = emptySet(),
     val allowNetwork: Boolean = true,
+    val triggerReason: String = "initial",
 )
 
 @Singleton
@@ -48,6 +49,7 @@ class PlaybackSourceResolver internal constructor(
     private val matcher: PlaybackSourceMatcher = PlaybackSourceMatcher(),
     private val normalizer: PlaybackSourceNormalizer = PlaybackSourceNormalizer(),
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val traceSink: PlaybackSourceTraceSink = NoOpPlaybackSourceTraceSink,
 ) {
     @Inject
     constructor(
@@ -56,6 +58,7 @@ class PlaybackSourceResolver internal constructor(
         playUrlGetter: cn.partialy.pm.player.PlayUrlGetter,
         playbackMediaCache: cn.partialy.pm.player.cache.PlaybackMediaCache,
         matchCache: PlaybackSourceMatchCache,
+        traceSink: PlaybackSourceTraceSink,
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ) : this(
         policyProvider = { configManager.getRuntimeBootstrapState().playbackSourceFallback },
@@ -90,6 +93,7 @@ class PlaybackSourceResolver internal constructor(
             }
         },
         matchCache = matchCache,
+        traceSink = traceSink,
     )
 
     private data class InFlightKey(
@@ -103,6 +107,42 @@ class PlaybackSourceResolver internal constructor(
 
     private val inFlightScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlight = ConcurrentHashMap<InFlightKey, Deferred<ResolvedPlaybackSource>>()
+
+    /** 一起听活跃态跳过换源调度时，补充记录一条决策轨迹。 */
+    internal fun recordListenTogetherSkipped(
+        song: SongInfo,
+        originalChoice: DownloadQualityChoice?,
+        triggerReason: String = "initial",
+    ) {
+        val policy = policyProvider()
+        val rule = policy.ruleFor(song.type) ?: return
+        if (!rule.enabled) return
+        val now = clockMillis()
+        val access = accessStateProvider()
+        val collector = PlaybackSourceTraceCollector(
+            originSong = song,
+            originalChoice = originalChoice,
+            triggerReason = triggerReason,
+            policy = policy,
+            rule = rule,
+            access = access,
+            listenTogetherActive = true,
+            allowNetwork = true,
+            excludedCandidates = emptySet(),
+            startedAtMs = now,
+        )
+        collector.markSkipReason("listen_together_active")
+        val resolvedQuality = originalChoice?.let { qualityKeyOf(song, it) } ?: "auto"
+        persistTraceSafely(
+            collector.buildRecord(
+                endedAtMs = now,
+                finalOutcome = "skipped_listen_together",
+                actualSong = song,
+                actualQualityKey = resolvedQuality,
+                isSwitched = false,
+            ),
+        )
+    }
 
     suspend fun resolve(request: PlaybackSourceResolveRequest): ResolvedPlaybackSource {
         val song = request.song
@@ -138,46 +178,161 @@ class PlaybackSourceResolver internal constructor(
     }
 
     private suspend fun resolveInternal(request: PlaybackSourceResolveRequest): ResolvedPlaybackSource {
+        val startedAtMs = clockMillis()
         val song = request.song
         val policy = policyProvider()
         val rule = policy.ruleFor(song.type)
         val access = accessStateProvider()
         val attempts = mutableListOf<PlaybackSourceAttempt>()
+        val collector = if (rule != null && rule.enabled) {
+            PlaybackSourceTraceCollector(
+                originSong = song,
+                originalChoice = request.originalChoice,
+                triggerReason = request.triggerReason,
+                policy = policy,
+                rule = rule,
+                access = access,
+                listenTogetherActive = request.listenTogetherActive,
+                allowNetwork = request.allowNetwork,
+                excludedCandidates = request.excludedCandidates,
+                startedAtMs = startedAtMs,
+            )
+        } else {
+            null
+        }
 
         // 一起听房间活跃态或未启用自动换源：固定仅走原源
         if (request.listenTogetherActive || rule == null || !rule.enabled) {
+            if (request.listenTogetherActive) {
+                collector?.markSkipReason("listen_together_active")
+            }
             if (!isOriginalSourceEnabled(song.type)) {
+                collector?.recordCapability(song.type, allowed = false, reason = "skipped_disabled")
+                collector?.setTimeline(attempts)
+                collector?.let {
+                    persistTraceSafely(
+                        it.buildRecord(
+                            endedAtMs = clockMillis(),
+                            finalOutcome = if (request.listenTogetherActive) "skipped_listen_together" else "no_available_source",
+                            failedStage = "capability",
+                            errorSummary = "原音源已禁用",
+                        ),
+                    )
+                }
                 throw NoAvailableSourceException("原音源已禁用", attempts)
             }
             if (!request.allowNetwork) {
+                collector?.markSkipReason(if (request.listenTogetherActive) "listen_together_active" else "network_disallowed")
+                collector?.setTimeline(attempts)
+                collector?.let {
+                    persistTraceSafely(
+                        it.buildRecord(
+                            endedAtMs = clockMillis(),
+                            finalOutcome = if (request.listenTogetherActive) "skipped_listen_together" else "no_available_source",
+                            failedStage = "capability",
+                            errorSummary = "离线恢复未命中缓存",
+                        ),
+                    )
+                }
                 throw NoAvailableSourceException("离线恢复未命中缓存", attempts)
             }
-            val resolved = resolveOriginalSingleSource(song, request.originalChoice, attempts, policy.revision)
-            return resolved ?: throw NoAvailableSourceException("该歌曲无可用源", attempts)
+            val resolved = try {
+                resolveOriginalSingleSource(song, request.originalChoice, attempts, policy.revision, collector)
+            } catch (error: Throwable) {
+                collector?.setTimeline(attempts)
+                collector?.let {
+                    persistTraceSafely(
+                        it.buildRecord(
+                            endedAtMs = clockMillis(),
+                            finalOutcome = if (error is CancellationException) "cancelled" else "terminal_error",
+                            failedStage = "resolve_url",
+                            errorSummary = error.message ?: "原源取链异常",
+                        ),
+                    )
+                }
+                throw error
+            }
+            if (resolved == null) {
+                collector?.setTimeline(attempts)
+                collector?.let {
+                    persistTraceSafely(
+                        it.buildRecord(
+                            endedAtMs = clockMillis(),
+                            finalOutcome = if (request.listenTogetherActive) "skipped_listen_together" else "no_available_source",
+                            failedStage = "resolve_url",
+                            errorSummary = attempts.lastOrNull()?.detail ?: "该歌曲无可用源",
+                        ),
+                    )
+                }
+                throw NoAvailableSourceException("该歌曲无可用源", attempts)
+            }
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = if (request.listenTogetherActive) "skipped_listen_together" else "origin_success",
+                        actualSong = resolved.actualSong,
+                        actualQualityKey = resolved.actualQualityKey,
+                        isSwitched = false,
+                    ),
+                )
+            }
+            return resolved
         }
 
         // 先尝试已验证映射对应的完整物理缓存（零网络复用，按规则顺序优先检查）
-        findPhysicalCacheHit(song, rule, access)?.let { hit ->
+        val physicalHit = findPhysicalCacheHit(song, rule, access)
+        collector?.recordPhysicalCacheCheck(physicalHit)
+        if (physicalHit != null) {
+            collector?.markSkipReason("physical_cache_hit")
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = "physical_cache_hit",
+                        actualSong = physicalHit.actualSong,
+                        actualQualityKey = physicalHit.actualQualityKey,
+                        isSwitched = physicalHit.actualSong.type != song.type,
+                        fromMatchCache = true,
+                        fromPhysicalCache = true,
+                    ),
+                )
+            }
             return ResolvedPlaybackSource(
                 originalSong = song,
-                actualSong = hit.actualSong,
-                actualQualityKey = hit.actualQualityKey,
+                actualSong = physicalHit.actualSong,
+                actualQualityKey = physicalHit.actualQualityKey,
                 url = "",
-                isSwitched = hit.actualSong.type != song.type,
+                isSwitched = physicalHit.actualSong.type != song.type,
                 fromPhysicalCache = true,
                 fromMatchCache = true,
                 policyRevision = policy.revision,
                 attempts = attempts,
-                routeIdentity = hit.actualRouteIdentity,
+                routeIdentity = physicalHit.actualRouteIdentity,
             )
         }
 
         if (!request.allowNetwork) {
+            collector?.markSkipReason("network_disallowed")
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = "no_available_source",
+                        failedStage = "capability",
+                        errorSummary = "离线恢复未命中缓存",
+                    ),
+                )
+            }
             throw NoAvailableSourceException("离线恢复未命中缓存", attempts)
         }
 
         val deadlineMs = clockMillis() + TOTAL_TIMEOUT_MS
         val order = rule.buildOrder()
+        var enteredFallback = false
 
         try {
             return withTimeout(TOTAL_TIMEOUT_MS) {
@@ -194,18 +349,38 @@ class PlaybackSourceResolver internal constructor(
                                     outcome = "skipped_disabled",
                                 ),
                             )
+                            collector?.recordCapability(targetSource, allowed = false, reason = "skipped_disabled")
                             continue
                         }
+                        collector?.recordCapability(targetSource, allowed = true, reason = null)
                         val originalResolved = runCatchingWithTerminalPropagate {
                             withTimeout(remainingTotal.coerceAtMost(PER_SOURCE_TIMEOUT_MS)) {
-                                resolveOriginalSingleSource(song, request.originalChoice, attempts, policy.revision)
+                                resolveOriginalSingleSource(song, request.originalChoice, attempts, policy.revision, collector)
                             }
                         }
                         if (originalResolved != null) {
+                            if (!enteredFallback) {
+                                collector?.markSkipReason("origin_success")
+                            }
+                            collector?.setTimeline(attempts)
+                            collector?.let {
+                                persistTraceSafely(
+                                    it.buildRecord(
+                                        endedAtMs = clockMillis(),
+                                        finalOutcome = "origin_success",
+                                        actualSong = originalResolved.actualSong,
+                                        actualQualityKey = originalResolved.actualQualityKey,
+                                        isSwitched = false,
+                                    ),
+                                )
+                            }
                             return@withTimeout originalResolved
                         }
                         continue
                     }
+
+                    enteredFallback = true
+                    collector?.markEnteredFallback()
 
                     if (!searchGateway.canSearchAndPlay(targetSource)) {
                         attempts.add(
@@ -215,8 +390,10 @@ class PlaybackSourceResolver internal constructor(
                                 outcome = "skipped_unavailable",
                             ),
                         )
+                        collector?.recordCapability(targetSource, allowed = false, reason = "skipped_unavailable")
                         continue
                     }
+                    collector?.recordCapability(targetSource, allowed = true, reason = null)
 
                     val sourceBudget = remainingTotal.coerceAtMost(PER_SOURCE_TIMEOUT_MS)
                     val resolved = runCatchingWithTerminalPropagate {
@@ -229,12 +406,40 @@ class PlaybackSourceResolver internal constructor(
                                 access = access,
                                 excludedCandidates = request.excludedCandidates,
                                 attempts = attempts,
+                                collector = collector,
                             )
                         }
                     }
                     if (resolved != null) {
+                        collector?.setTimeline(attempts)
+                        collector?.let {
+                            persistTraceSafely(
+                                it.buildRecord(
+                                    endedAtMs = clockMillis(),
+                                    finalOutcome = "switched_success",
+                                    actualSong = resolved.actualSong,
+                                    actualQualityKey = resolved.actualQualityKey,
+                                    isSwitched = true,
+                                    fromMatchCache = resolved.fromMatchCache,
+                                    fromPhysicalCache = resolved.fromPhysicalCache,
+                                ),
+                            )
+                        }
                         return@withTimeout resolved
                     }
+                }
+                val lastAttempt = attempts.lastOrNull()
+                val summary = attempts.lastOrNull { !it.detail.isNullOrBlank() }?.detail ?: "该歌曲无可用源"
+                collector?.setTimeline(attempts)
+                collector?.let {
+                    persistTraceSafely(
+                        it.buildRecord(
+                            endedAtMs = clockMillis(),
+                            finalOutcome = "no_available_source",
+                            failedStage = lastAttempt?.stage,
+                            errorSummary = summary,
+                        ),
+                    )
                 }
                 throw NoAvailableSourceException("该歌曲无可用源", attempts)
             }
@@ -247,8 +452,51 @@ class PlaybackSourceResolver internal constructor(
                     detail = timeout.message,
                 ),
             )
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = "timeout",
+                        failedStage = "total_budget",
+                        errorSummary = timeout.message ?: "换源总预算超时",
+                    ),
+                )
+            }
             throw NoAvailableSourceException("该歌曲无可用源", attempts, timeout)
+        } catch (cancelled: CancellationException) {
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = "cancelled",
+                        failedStage = attempts.lastOrNull()?.stage,
+                        errorSummary = "播放解析已取消",
+                    ),
+                )
+            }
+            throw cancelled
+        } catch (noSource: NoAvailableSourceException) {
+            throw noSource
+        } catch (terminal: Throwable) {
+            collector?.setTimeline(attempts)
+            collector?.let {
+                persistTraceSafely(
+                    it.buildRecord(
+                        endedAtMs = clockMillis(),
+                        finalOutcome = "terminal_error",
+                        failedStage = attempts.lastOrNull()?.stage,
+                        errorSummary = terminal.message ?: terminal.javaClass.simpleName,
+                    ),
+                )
+            }
+            throw terminal
         }
+    }
+
+    private fun persistTraceSafely(record: PlaybackSourceTraceRecord) {
+        runCatching { traceSink.insert(record) }
     }
 
     private fun findPhysicalCacheHit(
@@ -288,40 +536,67 @@ class PlaybackSourceResolver internal constructor(
         originalChoice: DownloadQualityChoice?,
         attempts: MutableList<PlaybackSourceAttempt>,
         revision: Int,
+        collector: PlaybackSourceTraceCollector?,
     ): ResolvedPlaybackSource? {
         val startMs = clockMillis()
+        val requestedKey = originalChoice?.toPlaybackQualityKey()
         val result = try {
             withTimeout(URL_TIMEOUT_MS) {
                 singleUrlResolver(song, originalChoice, true)
             }
         } catch (error: Throwable) {
-            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
-                throw error
-            }
+            val elapsed = clockMillis() - startMs
+            val outcome = if (error is TimeoutCancellationException) "timeout" else "error"
             attempts.add(
                 PlaybackSourceAttempt(
                     source = song.type,
                     candidateId = song.id,
-                    qualityKey = originalChoice?.toPlaybackQualityKey(),
+                    qualityKey = requestedKey,
                     stage = "resolve_url",
-                    outcome = if (error is TimeoutCancellationException) "timeout" else "error",
-                    durationMs = clockMillis() - startMs,
+                    outcome = outcome,
+                    durationMs = elapsed,
                     detail = error.message,
                 ),
             )
+            collector?.recordUrlAttempt(
+                source = song.type,
+                candidateId = song.id,
+                requestedQualityKey = requestedKey,
+                effectiveQualityKey = null,
+                fromMatchCache = false,
+                outcome = outcome,
+                durationMs = elapsed,
+                rawUrl = null,
+                error = error.message,
+            )
+            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
+                throw error
+            }
             return null
         }
 
+        val elapsed = clockMillis() - startMs
         if (!isValidHttpUrl(result.url)) {
             attempts.add(
                 PlaybackSourceAttempt(
                     source = song.type,
                     candidateId = song.id,
-                    qualityKey = originalChoice?.toPlaybackQualityKey(),
+                    qualityKey = requestedKey,
                     stage = "resolve_url",
                     outcome = "invalid_url",
-                    durationMs = clockMillis() - startMs,
+                    durationMs = elapsed,
                 ),
+            )
+            collector?.recordUrlAttempt(
+                source = song.type,
+                candidateId = song.id,
+                requestedQualityKey = requestedKey,
+                effectiveQualityKey = null,
+                fromMatchCache = false,
+                outcome = "invalid_url",
+                durationMs = elapsed,
+                rawUrl = result.url,
+                error = "返回地址无效",
             )
             return null
         }
@@ -334,8 +609,19 @@ class PlaybackSourceResolver internal constructor(
                 qualityKey = resolvedQuality,
                 stage = "resolve_url",
                 outcome = "success",
-                durationMs = clockMillis() - startMs,
+                durationMs = elapsed,
             ),
+        )
+        collector?.recordUrlAttempt(
+            source = song.type,
+            candidateId = song.id,
+            requestedQualityKey = requestedKey ?: "auto",
+            effectiveQualityKey = resolvedQuality,
+            fromMatchCache = false,
+            outcome = "success",
+            durationMs = elapsed,
+            rawUrl = result.url,
+            error = null,
         )
         return ResolvedPlaybackSource(
             originalSong = song,
@@ -357,6 +643,7 @@ class PlaybackSourceResolver internal constructor(
         access: MusicQualityAccessState,
         excludedCandidates: Set<String>,
         attempts: MutableList<PlaybackSourceAttempt>,
+        collector: PlaybackSourceTraceCollector?,
     ): ResolvedPlaybackSource? {
         val routeFp = searchGateway.routeFingerprint(targetSource)
         val paramsFp = rule.matchParamsFingerprint()
@@ -371,12 +658,14 @@ class PlaybackSourceResolver internal constructor(
                         outcome = "negative_hit",
                     ),
                 )
+                collector?.recordMatchCache(targetSource, "negative_hit")
                 return null
             }
 
             val cachedCandidate = cached.toCandidate()
             val excludedKey = cachedCandidate?.let { "${it.source.toCanonicalSource()}_${it.playRef}" }
             if (cachedCandidate != null && excludedKey !in excludedCandidates) {
+                collector?.recordMatchCache(targetSource, "hit")
                 val cachedResolved = tryCandidateUrl(
                     originSong = originSong,
                     candidate = cachedCandidate,
@@ -385,13 +674,19 @@ class PlaybackSourceResolver internal constructor(
                     revision = revision,
                     access = access,
                     attempts = attempts,
+                    collector = collector,
                 )
                 if (cachedResolved != null) {
                     return cachedResolved
                 }
                 // 缓存候选失效：删映射并允许本次重新搜索一次
                 matchCache.invalidate(originSong, targetSource, routeFp, paramsFp)
+                collector?.recordMatchCache(targetSource, "stale_invalidated")
+            } else if (cachedCandidate != null) {
+                collector?.recordMatchCache(targetSource, "excluded_candidate")
             }
+        } else {
+            collector?.recordMatchCache(targetSource, "miss")
         }
 
         val query = buildSearchQuery(originSong)
@@ -403,39 +698,80 @@ class PlaybackSourceResolver internal constructor(
                 searchGateway.search(targetSource, query, rule.searchLimit)
             }
         } catch (error: Throwable) {
-            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
-                throw error
-            }
+            val searchElapsed = clockMillis() - searchStartMs
+            val outcome = if (error is TimeoutCancellationException) "timeout" else "error"
             attempts.add(
                 PlaybackSourceAttempt(
                     source = targetSource,
                     stage = "search",
-                    outcome = if (error is TimeoutCancellationException) "timeout" else "error",
-                    durationMs = clockMillis() - searchStartMs,
+                    outcome = outcome,
+                    durationMs = searchElapsed,
                     detail = error.message,
                 ),
             )
+            collector?.recordSearch(
+                source = targetSource,
+                query = query,
+                route = routeFp.take(16),
+                durationMs = searchElapsed,
+                rawCount = null,
+                error = error.message ?: outcome,
+            )
+            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
+                throw error
+            }
             // 搜索异常/超时不写长期未匹配缓存
             return null
         }
 
+        val searchElapsed = clockMillis() - searchStartMs
         attempts.add(
             PlaybackSourceAttempt(
                 source = targetSource,
                 stage = "search",
                 outcome = "ok_${rawCandidates.size}",
-                durationMs = clockMillis() - searchStartMs,
+                durationMs = searchElapsed,
             ),
         )
+        collector?.recordSearch(
+            source = targetSource,
+            query = query,
+            route = routeFp.take(16),
+            durationMs = searchElapsed,
+            rawCount = rawCandidates.size,
+            error = null,
+        )
 
-        val ranked = matcher.rankCandidates(
+        val diagnostics = matcher.rankCandidatesWithDiagnostics(
             origin = originSong,
             candidates = rawCandidates,
             minMatchScore = rule.minMatchScore,
             maxDurationDiffSec = rule.maxDurationDiffSec,
-        ).filter { scored ->
-            "${scored.candidate.source.toCanonicalSource()}_${scored.candidate.playRef}" !in excludedCandidates
+        )
+        val ranked = mutableListOf<ScoredMatchCandidate>()
+        val excludedRejections = mutableListOf<RejectedMatchCandidate>()
+        for (scored in diagnostics.qualified) {
+            val candidateKey = "${scored.candidate.source.toCanonicalSource()}_${scored.candidate.playRef}"
+            if (candidateKey in excludedCandidates) {
+                excludedRejections.add(
+                    RejectedMatchCandidate(
+                        candidate = scored.candidate,
+                        reason = "excluded_candidate",
+                        titleSim = scored.titleSim,
+                        artistSim = scored.artistSim,
+                        durationDiffSec = scored.durationDiffSec,
+                        score = scored.score,
+                    ),
+                )
+            } else {
+                ranked.add(scored)
+            }
         }
+        collector?.recordMatch(
+            source = targetSource,
+            qualified = ranked,
+            rejected = diagnostics.rejected + excludedRejections,
+        )
 
         if (ranked.isEmpty()) {
             matchCache.writeNegative(
@@ -464,6 +800,7 @@ class PlaybackSourceResolver internal constructor(
                 revision = revision,
                 access = access,
                 attempts = attempts,
+                collector = collector,
             )
             if (resolved != null) {
                 matchCache.writePositive(
@@ -489,6 +826,7 @@ class PlaybackSourceResolver internal constructor(
         revision: Int,
         access: MusicQualityAccessState,
         attempts: MutableList<PlaybackSourceAttempt>,
+        collector: PlaybackSourceTraceCollector?,
     ): ResolvedPlaybackSource? {
         val candidateSong = candidate.toSongInfo()
         val qualityChoice = lowestQualitySelector(candidate.source, access)
@@ -501,38 +839,74 @@ class PlaybackSourceResolver internal constructor(
                     outcome = "no_allowed_quality",
                 ),
             )
+            collector?.recordUrlAttempt(
+                source = candidate.source,
+                candidateId = candidate.playRef,
+                requestedQualityKey = null,
+                effectiveQualityKey = null,
+                fromMatchCache = fromMatchCache,
+                outcome = "no_allowed_quality",
+                durationMs = 0L,
+                rawUrl = null,
+                error = "当前账号无可用播放音质",
+            )
             return null
         }
 
+        val requestedQualityKey = qualityChoice.toPlaybackQualityKey()
         val startMs = clockMillis()
         try {
             val result = withTimeout(URL_TIMEOUT_MS) {
                 singleUrlResolver(candidateSong, qualityChoice, false)
             }
+            val elapsed = clockMillis() - startMs
             if (!isValidHttpUrl(result.url)) {
                 attempts.add(
                     PlaybackSourceAttempt(
                         source = candidate.source,
                         candidateId = candidate.playRef,
-                        qualityKey = qualityChoice.toPlaybackQualityKey(),
+                        qualityKey = requestedQualityKey,
                         stage = "resolve_url",
                         outcome = "invalid_url",
-                        durationMs = clockMillis() - startMs,
+                        durationMs = elapsed,
                     ),
+                )
+                collector?.recordUrlAttempt(
+                    source = candidate.source,
+                    candidateId = candidate.playRef,
+                    requestedQualityKey = requestedQualityKey,
+                    effectiveQualityKey = null,
+                    fromMatchCache = fromMatchCache,
+                    outcome = "invalid_url",
+                    durationMs = elapsed,
+                    rawUrl = result.url,
+                    error = "返回地址无效",
                 )
                 return null
             }
 
             val actualQualityKey = qualityKeyOf(candidateSong, qualityChoice)
+            val outcome = if (fromMatchCache) "cache_hit_success" else "success"
             attempts.add(
                 PlaybackSourceAttempt(
                     source = candidate.source,
                     candidateId = candidate.playRef,
                     qualityKey = actualQualityKey,
                     stage = "resolve_url",
-                    outcome = if (fromMatchCache) "cache_hit_success" else "success",
-                    durationMs = clockMillis() - startMs,
+                    outcome = outcome,
+                    durationMs = elapsed,
                 ),
+            )
+            collector?.recordUrlAttempt(
+                source = candidate.source,
+                candidateId = candidate.playRef,
+                requestedQualityKey = requestedQualityKey,
+                effectiveQualityKey = actualQualityKey,
+                fromMatchCache = fromMatchCache,
+                outcome = outcome,
+                durationMs = elapsed,
+                rawUrl = result.url,
+                error = null,
             )
             return ResolvedPlaybackSource(
                 originalSong = originSong,
@@ -548,6 +922,7 @@ class PlaybackSourceResolver internal constructor(
                 routeIdentity = candidate.routeIdentity,
             )
         } catch (changed: PlaybackQualityChangedException) {
+            val elapsed = clockMillis() - startMs
             // 内部消化替代源音质降级异常：带合法 resolvedUrl 时直接绑定目标源有效档位，不二次取链、不改原 KG 设置
             val effectiveChoice = playbackQualityChoiceFromKey(changed.effectiveKey)
             val resolvedUrl = changed.resolvedUrl
@@ -564,8 +939,19 @@ class PlaybackSourceResolver internal constructor(
                         qualityKey = actualQualityKey,
                         stage = "resolve_url",
                         outcome = "quality_downgraded_accepted",
-                        durationMs = clockMillis() - startMs,
+                        durationMs = elapsed,
                     ),
+                )
+                collector?.recordUrlAttempt(
+                    source = candidate.source,
+                    candidateId = candidate.playRef,
+                    requestedQualityKey = requestedQualityKey,
+                    effectiveQualityKey = actualQualityKey,
+                    fromMatchCache = fromMatchCache,
+                    outcome = "quality_downgraded_accepted",
+                    durationMs = elapsed,
+                    rawUrl = resolvedUrl,
+                    error = null,
                 )
                 return ResolvedPlaybackSource(
                     originalSong = originSong,
@@ -587,25 +973,49 @@ class PlaybackSourceResolver internal constructor(
                     qualityKey = changed.effectiveKey,
                     stage = "resolve_url",
                     outcome = "quality_changed_rejected",
-                    durationMs = clockMillis() - startMs,
+                    durationMs = elapsed,
                 ),
+            )
+            collector?.recordUrlAttempt(
+                source = candidate.source,
+                candidateId = candidate.playRef,
+                requestedQualityKey = requestedQualityKey,
+                effectiveQualityKey = changed.effectiveKey,
+                fromMatchCache = fromMatchCache,
+                outcome = "quality_changed_rejected",
+                durationMs = elapsed,
+                rawUrl = resolvedUrl,
+                error = "音质变更校验未通过",
             )
             return null
         } catch (error: Throwable) {
-            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
-                throw error
-            }
+            val elapsed = clockMillis() - startMs
+            val outcome = if (error is TimeoutCancellationException) "timeout" else "error"
             attempts.add(
                 PlaybackSourceAttempt(
                     source = candidate.source,
                     candidateId = candidate.playRef,
-                    qualityKey = qualityChoice.toPlaybackQualityKey(),
+                    qualityKey = requestedQualityKey,
                     stage = "resolve_url",
-                    outcome = if (error is TimeoutCancellationException) "timeout" else "error",
-                    durationMs = clockMillis() - startMs,
+                    outcome = outcome,
+                    durationMs = elapsed,
                     detail = error.message,
                 ),
             )
+            collector?.recordUrlAttempt(
+                source = candidate.source,
+                candidateId = candidate.playRef,
+                requestedQualityKey = requestedQualityKey,
+                effectiveQualityKey = null,
+                fromMatchCache = fromMatchCache,
+                outcome = outcome,
+                durationMs = elapsed,
+                rawUrl = null,
+                error = error.message,
+            )
+            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
+                throw error
+            }
             return null
         }
     }

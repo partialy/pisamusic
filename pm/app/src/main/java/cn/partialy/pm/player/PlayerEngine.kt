@@ -837,7 +837,7 @@ class PlayerEngine(
                     val position = player.currentPosition.coerceAtLeast(0L)
                     val items = (0 until player.mediaItemCount).map(player::getMediaItemAt).toMutableList()
                     // 真正续播时重新生成当前媒体项，尤其是已过期的云盘签名链接。
-                    items[index] = withContext(Dispatchers.IO) { factory.createMediaItem(song) }
+                    items[index] = withContext(Dispatchers.IO) { factory.createMediaItem(song, triggerReason = "resumption") }
                     check(!released && exoPlayer === player && this@PlayerEngine.mediaSession === mediaSession &&
                         resumptionGate.isLatest(token) && hardPauseRevision == pauseRevision &&
                         !player.playWhenReady && playlistManager.playList.value == songs &&
@@ -2136,6 +2136,7 @@ class PlayerEngine(
                         song = song,
                         allowNetwork = true,
                         excludedCandidates = excludedSnapshot,
+                        triggerReason = "cdn_recovery",
                     )
                 }
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
@@ -2260,6 +2261,7 @@ class PlayerEngine(
                             factory.createMediaItem(
                                 song = candidateSong,
                                 allowNetwork = !factory.shouldUseSourceFallback(candidateSong),
+                                triggerReason = "restore",
                             )
                         }.getOrNull()
                     } else {

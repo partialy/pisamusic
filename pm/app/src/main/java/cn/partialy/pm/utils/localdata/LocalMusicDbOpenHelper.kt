@@ -25,6 +25,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         cn.partialy.pm.sync.SyncStateSchema.prepare(db, appContext)
         createThirdPartyPlaylistCandidateTables(db)
         createPlaybackSourceMatchCacheTable(db)
+        createPlaybackSourceTracesTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -72,6 +73,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 21) migrateLocalSongBadgesAndDropAudioProfiles(db)
         if (oldVersion < 22) createLocalSongOrderIndex(db)
         if (oldVersion < 23) createPlaybackSourceMatchCacheTable(db)
+        if (oldVersion < 24) createPlaybackSourceTracesTable(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -282,6 +284,53 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         )
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_psmc_lru ON playback_source_match_cache(last_accessed_at ASC)",
+        )
+    }
+
+    internal fun createPlaybackSourceTracesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playback_source_traces (
+                trace_id TEXT PRIMARY KEY,
+                occurred_at INTEGER NOT NULL,
+                trigger_reason TEXT NOT NULL DEFAULT 'initial',
+                policy_revision INTEGER NOT NULL DEFAULT 0,
+                policy_mode TEXT NOT NULL DEFAULT 'prefer',
+                entered_fallback INTEGER NOT NULL DEFAULT 0,
+                skip_reason TEXT,
+                try_order TEXT NOT NULL DEFAULT '',
+                origin_source TEXT NOT NULL,
+                origin_song_id TEXT NOT NULL,
+                origin_title TEXT NOT NULL DEFAULT '',
+                origin_artist TEXT NOT NULL DEFAULT '',
+                origin_duration_sec INTEGER,
+                origin_info_json TEXT NOT NULL DEFAULT '{}',
+                kw_info_json TEXT,
+                wy_info_json TEXT,
+                qq_info_json TEXT,
+                kg_info_json TEXT,
+                extra_sources_json TEXT,
+                final_outcome TEXT NOT NULL,
+                actual_source TEXT,
+                actual_song_id TEXT,
+                actual_quality_key TEXT,
+                is_switched INTEGER NOT NULL DEFAULT 0,
+                from_match_cache INTEGER NOT NULL DEFAULT 0,
+                from_physical_cache INTEGER NOT NULL DEFAULT 0,
+                failed_stage TEXT,
+                error_summary TEXT,
+                total_duration_ms INTEGER NOT NULL DEFAULT 0,
+                timeline_json TEXT NOT NULL DEFAULT '[]',
+                is_uploaded INTEGER NOT NULL DEFAULT 0,
+                uploaded_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_pst_occurred_at ON playback_source_traces(occurred_at DESC)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_pst_upload_occurred ON playback_source_traces(is_uploaded, occurred_at ASC)",
         )
     }
 
@@ -496,7 +545,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 23
+        private const val DB_VERSION = 24
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

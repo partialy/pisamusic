@@ -99,6 +99,7 @@ class MediaItemFactory(
         song: SongInfo,
         allowNetwork: Boolean = true,
         excludedCandidates: Set<String> = emptySet(),
+        triggerReason: String = "initial",
     ): MediaItem {
         if (shouldUseSourceFallback(song)) {
             require(song.availableForPlayback) { "song is disabled" }
@@ -111,6 +112,7 @@ class MediaItemFactory(
                     listenTogetherActive = playbackSourceStateStore.isListenTogetherActive,
                     excludedCandidates = excludedCandidates,
                     allowNetwork = allowNetwork,
+                    triggerReason = triggerReason,
                 ),
             )
             return playbackMediaCache.mediaItemForActualSource(
@@ -121,6 +123,19 @@ class MediaItemFactory(
                 allowSameSourceFallback = !resolved.isSwitched,
                 policyRevision = resolved.policyRevision,
                 fromCache = resolved.fromPhysicalCache,
+            )
+        }
+        if (playbackSourceResolver != null &&
+            song.type != SongType.LOCAL &&
+            song.type != SongType.CLOUD &&
+            !song.isPersonalCloud &&
+            playbackSourceStateStore.isListenTogetherActive &&
+            MusicSourceRuntime.playbackSourceFallback().isEnabledFor(song.type)
+        ) {
+            playbackSourceResolver.recordListenTogetherSkipped(
+                song = song,
+                originalChoice = savedPlaybackQualityChoice(song),
+                triggerReason = triggerReason,
             )
         }
         require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }

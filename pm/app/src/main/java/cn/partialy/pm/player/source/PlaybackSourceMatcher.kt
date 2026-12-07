@@ -5,18 +5,41 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+data class RejectedMatchCandidate(
+    val candidate: PlaybackMatchCandidate,
+    val reason: String,
+    val titleSim: Double? = null,
+    val artistSim: Double? = null,
+    val durationDiffSec: Int? = null,
+    val score: Double? = null,
+)
+
+sealed interface MatchCandidateEvaluation {
+    data class Qualified(val scored: ScoredMatchCandidate) : MatchCandidateEvaluation
+    data class Rejected(val rejected: RejectedMatchCandidate) : MatchCandidateEvaluation
+}
+
+data class RankedMatchDiagnostics(
+    val qualified: List<ScoredMatchCandidate>,
+    val rejected: List<RejectedMatchCandidate>,
+)
+
 class PlaybackSourceMatcher(
     private val normalizer: PlaybackSourceNormalizer = PlaybackSourceNormalizer(),
 ) {
-    fun scoreCandidate(
+    fun evaluateCandidate(
         origin: SongInfo,
         candidate: PlaybackMatchCandidate,
         minMatchScore: Double,
         maxDurationDiffSec: Int,
-    ): ScoredMatchCandidate? {
+    ): MatchCandidateEvaluation {
         val originTitle = normalizer.normalizeTitle(origin.name)
         val candTitle = normalizer.normalizeTitle(candidate.title)
-        if (originTitle.baseTitle.isEmpty() || candTitle.baseTitle.isEmpty()) return null
+        if (originTitle.baseTitle.isEmpty() || candTitle.baseTitle.isEmpty()) {
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(candidate = candidate, reason = "empty_title"),
+            )
+        }
 
         val originTokens = originTitle.versionTokens
         val candTokens = candTitle.versionTokens
@@ -24,7 +47,9 @@ class PlaybackSourceMatcher(
         // 强版本冲突（DJ/Remix/伴奏/翻唱仅单方存在）直接拒绝
         for (strong in STRONG_CONFLICT_TOKENS) {
             if ((strong in originTokens) != (strong in candTokens)) {
-                return null
+                return MatchCandidateEvaluation.Rejected(
+                    RejectedMatchCandidate(candidate = candidate, reason = "strong_version_conflict"),
+                )
             }
         }
 
@@ -36,32 +61,86 @@ class PlaybackSourceMatcher(
 
         val liveDiff = (VersionToken.LIVE in originTokens) != (VersionToken.LIVE in candTokens)
         if (liveDiff && !bothDurationKnown) {
-            return null
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "live_without_duration",
+                    durationDiffSec = durationDiff,
+                ),
+            )
         }
 
         if (bothDurationKnown && durationDiff!! > maxDurationDiffSec) {
-            return null
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "duration_diff_exceeded",
+                    durationDiffSec = durationDiff,
+                ),
+            )
         }
 
         if ((originTitle.isShortTitle || candTitle.isShortTitle) && originTitle.baseTitle != candTitle.baseTitle) {
-            return null
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "short_title_mismatch",
+                    durationDiffSec = durationDiff,
+                ),
+            )
         }
 
         val originArtists = normalizer.normalizeArtists(origin.artist)
         val candArtists = normalizer.normalizeArtists(candidate.artist)
-        if (originArtists.isEmpty() || candArtists.isEmpty()) return null
+        if (originArtists.isEmpty() || candArtists.isEmpty()) {
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "empty_artist",
+                    durationDiffSec = durationDiff,
+                ),
+            )
+        }
 
         if (!bothDurationKnown) {
-            if (originTitle.baseTitle != candTitle.baseTitle) return null
-            if (originArtists != candArtists) return null
-            if (originTokens != candTokens) return null
+            if (originTitle.baseTitle != candTitle.baseTitle ||
+                originArtists != candArtists ||
+                originTokens != candTokens
+            ) {
+                return MatchCandidateEvaluation.Rejected(
+                    RejectedMatchCandidate(
+                        candidate = candidate,
+                        reason = "unknown_duration_strict_mismatch",
+                        durationDiffSec = durationDiff,
+                    ),
+                )
+            }
         }
 
         val titleSim = textSimilarity(originTitle.baseTitle, candTitle.baseTitle)
-        if (titleSim < TITLE_HARD_MIN) return null
+        if (titleSim < TITLE_HARD_MIN) {
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "title_sim_below_min",
+                    titleSim = titleSim,
+                    durationDiffSec = durationDiff,
+                ),
+            )
+        }
 
         val artistSim = artistSetSimilarity(originArtists, candArtists)
-        if (artistSim < ARTIST_HARD_MIN) return null
+        if (artistSim < ARTIST_HARD_MIN) {
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "artist_sim_below_min",
+                    titleSim = titleSim,
+                    artistSim = artistSim,
+                    durationDiffSec = durationDiff,
+                ),
+            )
+        }
 
         val originAlbum = origin.album?.let(normalizer::cleanTokensText)?.takeIf { it.isNotEmpty() }
         val candAlbum = candidate.album?.let(normalizer::cleanTokensText)?.takeIf { it.isNotEmpty() }
@@ -93,15 +172,64 @@ class PlaybackSourceMatcher(
         }
 
         val finalScore = weightedSum / totalWeight
-        if (finalScore < minMatchScore) return null
+        if (finalScore < minMatchScore) {
+            return MatchCandidateEvaluation.Rejected(
+                RejectedMatchCandidate(
+                    candidate = candidate,
+                    reason = "score_below_min",
+                    titleSim = titleSim,
+                    artistSim = artistSim,
+                    durationDiffSec = durationDiff,
+                    score = finalScore,
+                ),
+            )
+        }
 
-        return ScoredMatchCandidate(
-            candidate = candidate,
-            score = finalScore,
-            titleSim = titleSim,
-            artistSim = artistSim,
-            durationDiffSec = durationDiff,
-            sameVersionClass = originTokens == candTokens,
+        return MatchCandidateEvaluation.Qualified(
+            ScoredMatchCandidate(
+                candidate = candidate,
+                score = finalScore,
+                titleSim = titleSim,
+                artistSim = artistSim,
+                durationDiffSec = durationDiff,
+                sameVersionClass = originTokens == candTokens,
+            ),
+        )
+    }
+
+    fun scoreCandidate(
+        origin: SongInfo,
+        candidate: PlaybackMatchCandidate,
+        minMatchScore: Double,
+        maxDurationDiffSec: Int,
+    ): ScoredMatchCandidate? =
+        (evaluateCandidate(origin, candidate, minMatchScore, maxDurationDiffSec) as? MatchCandidateEvaluation.Qualified)?.scored
+
+    fun rankCandidatesWithDiagnostics(
+        origin: SongInfo,
+        candidates: List<PlaybackMatchCandidate>,
+        minMatchScore: Double,
+        maxDurationDiffSec: Int,
+    ): RankedMatchDiagnostics {
+        val qualified = ArrayList<ScoredMatchCandidate>()
+        val rejected = ArrayList<RejectedMatchCandidate>()
+        candidates.forEachIndexed { index, item ->
+            val withIndex = if (item.searchIndex == index) item else item.copy(searchIndex = index)
+            when (val eval = evaluateCandidate(origin, withIndex, minMatchScore, maxDurationDiffSec)) {
+                is MatchCandidateEvaluation.Qualified -> qualified.add(eval.scored)
+                is MatchCandidateEvaluation.Rejected -> rejected.add(eval.rejected)
+            }
+        }
+        val sortedQualified = qualified.sortedWith(
+            compareByDescending<ScoredMatchCandidate> { it.sameVersionClass }
+                .thenByDescending { it.score }
+                .thenBy { it.durationDiffSec ?: Int.MAX_VALUE }
+                .thenBy { it.candidate.searchIndex }
+                .thenBy { it.candidate.stableId },
+        )
+        return RankedMatchDiagnostics(
+            qualified = sortedQualified,
+            rejected = rejected,
         )
     }
 
@@ -110,20 +238,8 @@ class PlaybackSourceMatcher(
         candidates: List<PlaybackMatchCandidate>,
         minMatchScore: Double,
         maxDurationDiffSec: Int,
-    ): List<ScoredMatchCandidate> {
-        return candidates
-            .mapIndexedNotNull { index, item ->
-                val withIndex = if (item.searchIndex == index) item else item.copy(searchIndex = index)
-                scoreCandidate(origin, withIndex, minMatchScore, maxDurationDiffSec)
-            }
-            .sortedWith(
-                compareByDescending<ScoredMatchCandidate> { it.sameVersionClass }
-                    .thenByDescending { it.score }
-                    .thenBy { it.durationDiffSec ?: Int.MAX_VALUE }
-                    .thenBy { it.candidate.searchIndex }
-                    .thenBy { it.candidate.stableId },
-            )
-    }
+    ): List<ScoredMatchCandidate> =
+        rankCandidatesWithDiagnostics(origin, candidates, minMatchScore, maxDurationDiffSec).qualified
 
     internal fun artistSetSimilarity(a: Set<String>, b: Set<String>): Double {
         if (a == b) return 1.0
