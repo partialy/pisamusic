@@ -11,7 +11,7 @@ import okhttp3.Request
  */
 object NetworkLogPolicy {
     private val internalPaths = listOf(
-        "/api/client-logs",
+        "/api/client-logs", "/api/music-credentials/login",
         "/api/fault-reports",
         "/api/playback-source-traces",
     )

@@ -702,6 +702,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             runDrawerAction { ThirdPartyAccountsActivity.start(this) }
         }
+        inflated.drawerContributionRow.setOnClickListener {
+            runDrawerAction { CredentialContributionLoginActivity.start(this) }
+        }
         inflated.drawerLinkImportRow.setOnClickListener {
             runDrawerAction {
                 PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
