@@ -15,7 +15,7 @@ export default function CredentialLoginModal({ source, onClose, onSaved }: {
     const [config, setConfig] = useState<SourceLoginSettings>({baseUrl:"",sms:false});
     const [savedConfig, setSavedConfig] = useState<SourceLoginSettings>();
     const [configOpen, setConfigOpen] = useState<string[]>([]);
-    const dirty = !!savedConfig && (config.baseUrl !== savedConfig.baseUrl || config.sms !== savedConfig.sms);
+    const dirty = !!savedConfig && (config.baseUrl !== savedConfig.baseUrl || config.sms !== savedConfig.sms || !!config.clientContributionEnabled !== !!savedConfig.clientContributionEnabled);
     const alive = useRef(true), current = useRef<string>(), generation = useRef(0), inFlight = useRef(false);
     useEffect(() => { alive.current = true; getSourceLoginSettings(source).then(x => { if (alive.current) {
         setConfig(x); setSavedConfig(x); setCaps({qr:!!x.baseUrl,sms:!!x.baseUrl&&x.sms});
@@ -90,8 +90,10 @@ export default function CredentialLoginModal({ source, onClose, onSaved }: {
  {!caps && !err ? <Spin /> : null}
  <Collapse activeKey={configOpen} onChange={keys=>setConfigOpen(typeof keys==="string"?[keys]:keys)} items={[{key:"settings",label:"登录服务配置",children:<Space direction="vertical" style={{width:"100%"}}>
    <Typography.Text type="secondary">配置当前音源的独立可信 API 根地址，保存至服务端数据库，重启后保留。</Typography.Text>
-   <Input value={config.baseUrl} placeholder="https://music-api.example.com/" disabled={busy||authorized||!savedConfig} onChange={e=>{const baseUrl=e.target.value;setConfig(v=>({...v,baseUrl,sms:!!baseUrl.trim()&&v.sms}));}}/>
+   <Input value={config.baseUrl} placeholder="https://music-api.example.com/" disabled={busy||authorized||!savedConfig} onChange={e=>{const baseUrl=e.target.value;setConfig(v=>({...v,baseUrl,sms:!!baseUrl.trim()&&v.sms,clientContributionEnabled:!!baseUrl.trim()&&!!v.clientContributionEnabled}));}}/>
    <Space><Switch checked={config.sms} disabled={busy||authorized||!savedConfig||!config.baseUrl.trim()} onChange={sms=>setConfig(v=>({...v,sms}))}/>启用手机号验证码登录</Space>
+      <Space><Switch checked={!!config.clientContributionEnabled} disabled={busy||authorized||!savedConfig||!config.baseUrl.trim()} onChange={clientContributionEnabled=>setConfig(v=>({...v,clientContributionEnabled}))}/>开放客户端萤火计划投稿</Space>
+   {config.clientContributionEnabled&&<Alert type="warning" message="仅开放平台允许且已验证的授权流程；用户授权后凭据用于投稿号池。"/>}
    {config.sms&&<Alert type="warning" message="请确认上游 HTTPS、手机号及验证码日志脱敏，且不使用共享账号池。"/>}
    <Space><Button type="primary" disabled={!dirty||busy||authorized} loading={busy} onClick={()=>void saveConfig()}>保存配置</Button><Button disabled={!dirty||busy} onClick={()=>{if(savedConfig)setConfig(savedConfig);}}>撤销修改</Button></Space>
    {dirty&&<Typography.Text type="warning">配置未保存，保存后重新开始登录。</Typography.Text>}

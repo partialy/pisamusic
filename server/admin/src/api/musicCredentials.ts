@@ -128,6 +128,6 @@ export const verifySourceLoginSms=(id:string,code:string)=>request<SourceLogin>(
 export const commitSourceLogin=(id:string,name:string,priority:number)=>request<{id:string}>(loginPath(id)+"/commit",{method:"POST",body:JSON.stringify({name,priority})});
 export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPath(id),{method:"DELETE"});
 
-export type SourceLoginSettings = { baseUrl: string; sms: boolean };
+export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
