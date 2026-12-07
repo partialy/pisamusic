@@ -581,3 +581,7 @@
 - `ThirdPartyAccountsActivity` 与 `MusicCredentialContributionRepository` 接入 `/api/music-credentials/precheck` 预查、UUID 幂等键投稿、撤回及 `mine` 列表；账号卡片展示轻量投稿状态，我的投稿弹窗支持查看近期奖励明细。
 
 - 网关签名拦截器与 CookieRequest 统一使用 HTTP 请求头 `res-dec: 1`，签名前移除 URL 中的同名协议参数，防止 Python 原生接口严格参数校验返回 422。
+
+### 播放队列历史与排序
+- 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。
+- QueueHistoryRepository 独立 SQLite 保存最多 100 个本地队列快照；切换或清空前捕获旧队列，成功后归档；恢复按歌曲身份、进度和插播顺序还原。一起听期间禁止本地排序及历史恢复，房间队列不归档。

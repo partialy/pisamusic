@@ -1,10 +1,12 @@
 package cn.partialy.pm.player
 
 import android.content.Context
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
+import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -45,6 +47,11 @@ data class PersistedPlayerState(
     val positionMs: Long,
     val durationMs: Long,
     val playWhenReady: Boolean,
+    val playNextKeys: List<String> = emptyList(),
+    val queueSessionId: String? = null,
+    val queueOrigin: QueueOriginMetadata? = null,
+    val queueCreatedAt: Long = 0L,
+    val queueHistoryEligible: Boolean = true,
 )
 
 @Serializable
@@ -58,6 +65,9 @@ data class PersistedSong(
     val duration: Int? = null,
     val playable: Boolean = true,
     val musicServiceExtra: Map<String, String>? = null,
+    val durationMs: Long? = null,
+    val localSyncId: String? = null,
+    val kgMixSongId: String? = null,
 )
 
 fun PersistedSong.toSongInfo(): SongInfo {
@@ -71,9 +81,13 @@ fun PersistedSong.toSongInfo(): SongInfo {
         album = album,
         duration = duration,
         playable = playable,
+        durationMs = durationMs,
+        localSyncId = localSyncId,
+        kgMixSongId = kgMixSongId,
         musicServiceExtra = when (t) {
             SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
+            SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()
             else -> musicServiceExtra
         },
     )
@@ -89,5 +103,8 @@ fun SongInfo.toPersistedSong(): PersistedSong = PersistedSong(
     duration = duration,
     playable = playable,
     musicServiceExtra = musicServiceExtra,
+    durationMs = durationMs,
+    localSyncId = localSyncId,
+    kgMixSongId = kgMixSongId,
 )
 

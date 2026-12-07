@@ -14,30 +14,66 @@
         android:paddingTop="0dp"
         android:paddingBottom="8dp">
 
-        <TextView
-            android:id="@+id/playingQueueTitle"
+        <LinearLayout
+            android:id="@+id/queueTabs"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:gravity="start|center_vertical"
-            android:paddingStart="12dp"
-            android:paddingEnd="8dp"
-            android:text="@string/playing_queue_title"
-            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
-            android:textColor="?attr/colorOnSurface"
-            android:textStyle="bold"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/searchPlaylistButton"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toTopOf="parent">
+            <TextView
+                android:id="@+id/playingQueueTitle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="@string/playing_queue_title"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/queueHistoryTitle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:maxLines="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="@string/queue_history_tab"
+                android:textColor="@color/text_secondary"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/searchPlaylistButton"
-            android:layout_width="48dp"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/search"
             android:padding="12dp"
             android:src="@drawable/ic_search_24"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/sortPlaylistButton"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="@color/search_text_secondary" />
+
+        <ImageButton
+            android:id="@+id/sortPlaylistButton"
+            android:layout_width="40dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/queue_sort"
+            android:padding="10dp"
+            android:src="@drawable/ic_sort_24"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/clearPlayList"
             app:layout_constraintTop_toTopOf="parent"
@@ -45,7 +81,7 @@
 
         <ImageButton
             android:id="@+id/clearPlayList"
-            android:layout_width="48dp"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/clear_playlist"
@@ -56,6 +92,34 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/colorOnSurface" />
     </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <LinearLayout
+        android:id="@+id/queueToolbar"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+        <TextView
+            android:id="@+id/queueModeLabel"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:text="@string/queue_mode_order"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+        <TextView
+            android:id="@+id/queueLocateCurrent"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/queue_locate"
+            android:textColor="@color/search_brand"
+            android:textSize="13sp" />
+    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/searchBarLayout"

@@ -127,6 +127,7 @@ class PlayerEngine(
     private var restoreAttempted = false
     private var restoreJob: Job? = null
     private val resumptionGate = LatestRequestGate()
+    private var resumptionInFlight = 0
     private var lastFailurePauseAtMs = 0L
     private var lastManualNextAtMs = 0L
     private var lastManualPreviousAtMs = 0L
@@ -725,6 +726,7 @@ class PlayerEngine(
                     check(account == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration)
                     factory.createEffectiveMediaItem(song, changed.effectiveKey, changed.resolvedUrl)
                 }
+                val index = resolveQueueIndex(player, factory.keyOf(song)) ?: return@launch
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
                     player.currentMediaItemIndex != index || playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(song) ||
                     account != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) return@launch
@@ -837,6 +839,7 @@ class PlayerEngine(
             val pauseRevision = hardPauseRevision
             val token = if (isForPlayback) resumptionGate.next() else null
             val job = engineScope.launch {
+                if (isForPlayback) resumptionInFlight++
                 try {
                     check(!released && this@PlayerEngine.mediaSession === mediaSession)
                     if (!isForPlayback) {
@@ -874,6 +877,8 @@ class PlayerEngine(
                     result.set(MediaSession.MediaItemsWithStartPosition(items, index, position))
                 } catch (error: Exception) {
                     result.setException(error)
+                } finally {
+                    if (isForPlayback) resumptionInFlight--
                 }
             }
             result.addListener({ if (result.isCancelled) job.cancel() }, com.google.common.util.concurrent.MoreExecutors.directExecutor())
@@ -1520,6 +1525,8 @@ class PlayerEngine(
                 factory.createMediaItemWithQuality(song, choice)
             }
             if (!mediaRefreshGate.isLatest(refreshToken) || exoPlayer !== player) return false
+            val index = resolveQueueIndex(player, songKey) ?: return false
+            if (player.currentMediaItemIndex != index) return false
             val currentSong = playlistManager.playList.value.getOrNull(index) ?: return false
             if (factory.keyOf(currentSong) != songKey) return false
 
@@ -1666,7 +1673,8 @@ class PlayerEngine(
                 }
 
                 val player = exoPlayer ?: return@launch
-                if (player !== expectedPlayer || index !in 0 until player.mediaItemCount) return@launch
+                if (player !== expectedPlayer) return@launch
+                val index = resolveQueueIndex(player, expectedKey) ?: return@launch
                 val currentSong = playlistManager.playList.value.getOrNull(index) ?: return@launch
                 if (factory.keyOf(currentSong) != expectedKey || !currentSong.playable) return@launch
 
@@ -2194,6 +2202,7 @@ class PlayerEngine(
                         forceOriginalSource = isForceOriginalSource(songKey),
                     )
                 }
+                val index = resolveQueueIndex(player, songKey) ?: return@launch
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
                     player.currentMediaItemIndex != index ||
                     playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
@@ -2267,6 +2276,7 @@ class PlayerEngine(
                         forceOriginalSource = true,
                     )
                 }
+                val index = resolveQueueIndex(player, songKey) ?: return@launch
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
                     player.currentMediaItemIndex != index ||
                     playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
@@ -2405,6 +2415,7 @@ class PlayerEngine(
                         triggerReason = "cdn_recovery",
                     )
                 }
+                val index = resolveQueueIndex(player, songKey) ?: return@launch
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
                     player.currentMediaItemIndex != index ||
                     playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
@@ -2471,6 +2482,14 @@ class PlayerEngine(
     // ==================== 状态持久化 ====================
 
     /** 持久化当前播放状态；非 force 时每 5 秒写一次，避免频繁 IO */
+    internal val queueMoveBusy: Boolean get() = restoreJob?.isActive == true || resumptionInFlight > 0
+
+    private fun resolveQueueIndex(player: ExoPlayer, key: String): Int? {
+        if (player !== exoPlayer) return null
+        val index = playlistManager.playList.value.indexOfFirst { factory.keyOf(it) == key }
+        return index.takeIf { it in 0 until player.mediaItemCount && player.getMediaItemAt(it).mediaId == key }
+    }
+
     fun persistState(force: Boolean) {
         val now = System.currentTimeMillis()
         if (!force && now - lastPersistAtMs < 5_000) return
@@ -2489,6 +2508,11 @@ class PlayerEngine(
                 positionMs = position,
                 durationMs = dur,
                 playWhenReady = playing,
+                playNextKeys = playlistManager.playNextQueue.value.map(::songIdentityKey),
+                queueSessionId = playlistManager.queueSessionId,
+                queueOrigin = playlistManager.queueOrigin,
+                queueCreatedAt = playlistManager.queueCreatedAt,
+                queueHistoryEligible = playlistManager.queueHistoryEligible,
             )
         )
         lastPersistAtMs = now
@@ -2546,6 +2570,11 @@ class PlayerEngine(
                         generation = restoreGeneration,
                         songs = prepared.values,
                         index = restoredIndex,
+                        playNextKeys = state.playNextKeys,
+                        sessionId = state.queueSessionId,
+                        origin = state.queueOrigin,
+                        createdAt = state.queueCreatedAt,
+                        historyEligible = state.queueHistoryEligible,
                     )
                 ) {
                     return@withContext

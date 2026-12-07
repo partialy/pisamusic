@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -46,6 +47,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
     private var allSongs: List<SongInfo> = emptyList()
     private var playlistSourceId: String? = null
+    private var historyTitle: String = ""
     private var query: String = ""
     private var shouldRequestInitialFocus = true
 
@@ -61,6 +63,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         allSongs = PlaylistSearchSessionStore.songs
         playlistSourceId = PlaylistSearchSessionStore.sourceId
         val playlistTitle = PlaylistSearchSessionStore.playlistTitle
+        historyTitle = playlistTitle
 
         if (playlistTitle.isNotBlank()) {
             binding.searchInput.hint = getString(R.string.playlist_search_hint_with_title, playlistTitle)
@@ -141,7 +144,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         binding.playAllBar.btnPlayAllSticky.setOnClickListener {
             val list = contentAdapter.currentSongs
             if (contentAdapter.visibleSongCount > 0 && list.isNotEmpty()) {
-                musicController.setPlayListLazy(list, startIndex = 0, sourceId = playlistSourceId)
+                musicController.setPlayListLazy(list, startIndex = 0, sourceId = playlistSourceId, origin = QueueOriginMetadata(playlistSourceId, historyTitle))
             }
         }
         ImageViewCompat.setImageTintList(
@@ -163,7 +166,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
     private fun playFromSong(song: SongInfo) {
         val startIndex = allSongs.indexOfFirst { it.type == song.type && it.id == song.id }
         if (startIndex < 0) return
-        musicController.setPlayListLazy(allSongs, startIndex, sourceId = playlistSourceId)
+        musicController.setPlayListLazy(allSongs, startIndex, sourceId = playlistSourceId, origin = QueueOriginMetadata(playlistSourceId, historyTitle))
     }
 
     private fun openSongMoreMenu(song: SongInfo) {

@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -151,7 +152,7 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
     private fun playFromSong(song: SongInfo) {
         val startIndex = allSongs.indexOfFirst { it.type == song.type && it.id == song.id }
         if (startIndex < 0) return
-        musicController.setPlayListLazy(allSongs, startIndex)
+        musicController.setPlayListLazy(allSongs, startIndex, origin = QueueOriginMetadata("loved_songs", "我的收藏"))
     }
 
     private fun openSongMoreMenu(song: SongInfo) {

@@ -423,6 +423,7 @@ class ListenTogetherManager @Inject constructor(
         roomId: String,
         initialRoom: ListenTogetherRoom,
     ) {
+        musicController.setListenTogetherActive(true)
         _state.value = _state.value.copy(
             room = initialRoom,
             joining = true,
@@ -1310,6 +1311,7 @@ class ListenTogetherManager @Inject constructor(
     }
 
     private fun applyRoom(room: ListenTogetherRoom, joining: Boolean, version: Long = room.version) {
+        musicController.setListenTogetherActive(true)
         _state.value = _state.value.copy(
             room = room,
             joining = joining,
@@ -1463,6 +1465,7 @@ class ListenTogetherManager @Inject constructor(
         expectedLocalSongKeys.clear()
         lastSongKey = null
         lastEndedSongKey = null
+        musicController.setListenTogetherActive(false)
         _state.value = ListenTogetherState(currentUserId = AccountSessionStore.read(context).user.id)
     }
 
