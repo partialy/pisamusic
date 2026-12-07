@@ -66,6 +66,21 @@ interface PlaybackMediaCache {
 
     fun clear(): PlaybackCacheSnapshot
 
+    fun scheduleFullCache(
+        song: SongInfo,
+        qualityKey: String,
+        startDelayMs: Long = 350L,
+    ) {}
+
+    fun cancelFullCache(cacheKey: String? = null) {}
+
+    fun repairTruncatedResource(
+        song: SongInfo,
+        qualityKey: String,
+        expectedDurationMs: Long?,
+        forceResetIfUnverified: Boolean = false,
+    ): Boolean = false
+
     /** renderer 重建时释放当前缓存实例，后续操作仍可按需重开。 */
     fun release()
 

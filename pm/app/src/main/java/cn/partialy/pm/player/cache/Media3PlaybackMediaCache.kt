@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.MediaSource
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.utils.SongCoverUrl
 import dagger.Binds
 import dagger.Module
@@ -25,6 +26,13 @@ class Media3PlaybackMediaCache @Inject constructor(
 ) : PlaybackMediaCache {
     private val operationGate = TerminalOperationGate(
         closedMessage = "playback media cache has been shut down",
+    )
+    private val fullCacheCoordinator = PlaybackFullCacheCoordinator(
+        cacheStore = cacheStore,
+        registry = registry,
+        onSyncCatalog = { song, qualityKey ->
+            runCatching { syncEntry(song, qualityKey) }
+        },
     )
 
     override fun mediaItem(song: SongInfo, qualityKey: String): MediaItem =
@@ -217,17 +225,70 @@ class Media3PlaybackMediaCache @Inject constructor(
         operationGate.runOpen { cacheStore.snapshot() }
 
     override fun clear(): PlaybackCacheSnapshot = operationGate.runOpen {
+        fullCacheCoordinator.cancel(null)
         val cleared = cacheStore.clear()
         catalog.clear()
         cleared
     }
 
+    override fun scheduleFullCache(
+        song: SongInfo,
+        qualityKey: String,
+        startDelayMs: Long,
+    ) {
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return
+        operationGate.runOpen {
+            val identity = registerInternal(song, qualityKey)
+            fullCacheCoordinator.schedule(
+                cacheKey = identity.cacheKey,
+                song = song,
+                qualityKey = identity.qualityKey,
+                startDelayMs = startDelayMs,
+            )
+        }
+    }
+
+    override fun cancelFullCache(cacheKey: String?) {
+        fullCacheCoordinator.cancel(cacheKey)
+    }
+
+    override fun repairTruncatedResource(
+        song: SongInfo,
+        qualityKey: String,
+        expectedDurationMs: Long?,
+        forceResetIfUnverified: Boolean,
+    ): Boolean = operationGate.runOpen {
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return@runOpen false
+        val identity = runCatching {
+            CacheIdentity.create(song.sourceName(), song.id, qualityKey)
+        }.getOrNull() ?: return@runOpen false
+        val repaired = cacheStore.repairTruncatedResource(
+            cacheKey = identity.cacheKey,
+            expectedDurationMs = expectedDurationMs,
+            forceResetIfUnverified = forceResetIfUnverified,
+        )
+        if (repaired) {
+            val actual = cacheStore.snapshot(identity.cacheKey)
+            catalog.updateSnapshot(
+                cacheKey = identity.cacheKey,
+                totalBytes = actual.totalBytes,
+                cachedBytes = actual.cachedBytes,
+                status = actual.status,
+            )
+        }
+        repaired
+    }
+
     override fun release() {
-        operationGate.runOpen { cacheStore.release() }
+        operationGate.runOpen {
+            fullCacheCoordinator.cancel(null)
+            cacheStore.release()
+        }
     }
 
     override fun shutdown() {
         operationGate.shutdown {
+            fullCacheCoordinator.shutdown()
             registry.clear()
             cacheStore.release()
         }
