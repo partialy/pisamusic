@@ -188,10 +188,10 @@ const installationSql = `CREATE TABLE app_installation (
  transfer_task_id VARCHAR(191) NULL, legacy_user_tokens INTEGER NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`;
 /** 仅认领与当前显式 DDL 一致的已创建对象，绝不通过 IF NOT EXISTS 掩盖结构冲突。 */
-async function validateRecoveryTable(client: DbClient, name: string, ddl: string): Promise<void> {
+export async function validateRecoveryTable(client: DbClient, name: string, ddl: string): Promise<void> {
   const columns = await client.query<MysqlColumn>("SELECT COLUMN_NAME AS name,COLUMN_TYPE AS type,IS_NULLABLE AS nullable,EXTRA AS extra FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION", [name]);
   const body = ddl.slice(ddl.indexOf("(") + 1, ddl.lastIndexOf(")"));
-  const expected = [...body.matchAll(/(?:^|,\s*|\n\s*)`?([A-Za-z_][A-Za-z0-9_]*)`?\s+((?:BIGINT|INTEGER|INT|VARCHAR\(\d+\)|LONGTEXT|DOUBLE|DECIMAL\([\d,]+\)|TEXT)(?:\s+UNSIGNED)?)\s+([^\n]*?)(?=,\s*(?:\n|[A-Za-z_])|\n|$)/gi)];
+  const expected = [...body.matchAll(/(?:^|,\s*|\n\s*)`?([A-Za-z_][A-Za-z0-9_]*)`?\s+((?:BIGINT|INTEGER|INT|VARCHAR\(\d+\)|LONGTEXT|DOUBLE|DECIMAL\([\d,]+\)|TEXT)(?:[ \t]+UNSIGNED)?)(?=[ \t,\r\n]|$)[ \t]*([^\n]*?)(?=,\s*(?:\n|[A-Za-z_`])|\n|$)/gi)];
   if (!expected.length || columns.length !== expected.length) throw new DatabaseError("DB_SCHEMA_RECOVERY", `表 ${name} 字段集合不匹配，禁止自动认领`);
   for (const match of expected) {
     const column = columns.find(item => item.name === match[1]);
