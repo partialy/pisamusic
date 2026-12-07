@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, message } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type { AdminFaultReportDetail, AdminFaultReportFilter, AdminFaultReportListItem, FaultReportStatus } from "../types/config";
@@ -24,7 +24,10 @@ export default function FaultReportsPage({ fixedScene }: { fixedScene?: "play_ur
   const storeKey = fixedScene ? "clientFaultDiagnostics" : "faultReports";
   const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>(storeKey, { offset: 0, filter: fixedScene ? { scene: fixedScene } : {}, listRevision: 0 });
   const { filter, offset, listRevision, operation } = snapshot;
-  const effectiveFilter = fixedScene ? { ...filter, scene: fixedScene } : filter;
+  const effectiveFilter = useMemo(
+    () => (fixedScene ? { ...filter, scene: fixedScene } : filter),
+    [filter, fixedScene],
+  );
   const [messageApi, messageHolder] = message.useMessage();
   const [items, setItems] = useState<AdminFaultReportListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -59,7 +62,7 @@ export default function FaultReportsPage({ fixedScene }: { fixedScene?: "play_ur
       if (active) setListError(error instanceof Error ? error.message : "故障上报读取失败");
     }).finally(() => { if (active) setListLoading(false); });
     return () => { active = false; };
-  }, [effectiveFilter, filter, offset, listRevision, update]);
+  }, [effectiveFilter, offset, listRevision, update]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -149,7 +152,8 @@ export default function FaultReportsPage({ fixedScene }: { fixedScene?: "play_ur
       </header>
       <FaultReportsManagementTab
         items={items}
-        filter={filter}
+        filter={effectiveFilter}
+        lockedScene={fixedScene}
         offset={offset}
         limit={PAGE_SIZE}
         total={total}

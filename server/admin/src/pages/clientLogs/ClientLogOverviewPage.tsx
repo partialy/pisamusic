@@ -22,19 +22,28 @@ export default function ClientLogOverviewPage() {
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<ClientLogOverview>();
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isActive?: () => boolean) => {
     setLoading(true);
     try {
-      setData(await fetchClientLogOverview(rangeDays));
+      const result = await fetchClientLogOverview(rangeDays);
+      if (!isActive || isActive()) {
+        setData(result);
+      }
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载日志概览失败");
+      if (!isActive || isActive()) {
+        message.error(err instanceof Error ? err.message : "加载日志概览失败");
+      }
     } finally {
-      setLoading(false);
+      if (!isActive || isActive()) {
+        setLoading(false);
+      }
     }
   }, [rangeDays]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void load(() => active);
+    return () => { active = false; };
   }, [load]);
 
   const batchCols: ColumnsType<ClientLogBatchItem> = [

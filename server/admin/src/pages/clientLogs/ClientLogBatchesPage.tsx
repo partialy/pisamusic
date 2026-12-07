@@ -16,30 +16,39 @@ export default function ClientLogBatchesPage() {
 
   const [platform, setPlatform] = useState<string>();
   const [triggerMode, setTriggerMode] = useState<string>();
-  const [deviceId, setDeviceId] = useState("");
+  const [deviceIdInput, setDeviceIdInput] = useState("");
+  const [appliedDeviceId, setAppliedDeviceId] = useState("");
+  const [revision, setRevision] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const page = await fetchClientLogBatches({
-        platform,
-        triggerMode,
-        deviceId: deviceId.trim() || undefined,
-        offset,
-        limit,
-      });
-      setItems(page.list);
-      setTotal(page.total);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "加载上报记录失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [platform, triggerMode, deviceId, offset, limit]);
+  const applySearch = useCallback(() => {
+    setOffset(0);
+    setAppliedDeviceId(deviceIdInput.trim());
+    setRevision((n) => n + 1);
+  }, [deviceIdInput]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    setLoading(true);
+    void fetchClientLogBatches({
+      platform,
+      triggerMode,
+      deviceId: appliedDeviceId || undefined,
+      offset,
+      limit,
+    })
+      .then((page) => {
+        if (!active) return;
+        setItems(page.list);
+        setTotal(page.total);
+      })
+      .catch((err) => {
+        if (active) message.error(err instanceof Error ? err.message : "加载上报记录失败");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [platform, triggerMode, appliedDeviceId, offset, limit, revision]);
 
   const columns: ColumnsType<ClientLogBatchItem> = [
     { title: "批次 ID", dataIndex: "batch_id", width: 210, ellipsis: true },
@@ -106,14 +115,14 @@ export default function ClientLogBatchesPage() {
           allowClear
           placeholder="设备 ID"
           style={{ width: 180 }}
-          value={deviceId}
-          onChange={(e) => setDeviceId(e.target.value)}
-          onPressEnter={() => { setOffset(0); void load(); }}
+          value={deviceIdInput}
+          onChange={(e) => setDeviceIdInput(e.target.value)}
+          onPressEnter={applySearch}
         />
-        <Button icon={<SearchOutlined />} type="primary" onClick={() => { setOffset(0); void load(); }}>
+        <Button icon={<SearchOutlined />} type="primary" onClick={applySearch}>
           查询
         </Button>
-        <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+        <Button icon={<ReloadOutlined />} onClick={() => setRevision((n) => n + 1)}>
           刷新
         </Button>
       </Space>
