@@ -10,8 +10,10 @@ test("受控取链路径映射和 Cookie 请求头", async () => {
   const reply = await requestProxyJson(target, { secret: "test", as: "test" }, {
     cookie: "MUSIC_U=a=b",
     fetcher: async (url, init) => {
-      assert.equal(new URL(String(url)).searchParams.get("res-dec"), "1");
-      assert.equal(new Headers(init?.headers).get("Cookie"), "MUSIC_U=a=b");
+      assert.equal(new URL(String(url)).searchParams.get("res-dec"), null);
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("res-dec"), "1");
+      assert.equal(headers.get("Cookie"), "MUSIC_U=a=b");
       assert.equal(init?.redirect, "manual");
       return new Response(JSON.stringify({ code: 200, data: [{ url: "https://music.test/audio", token: "hidden" }] }),
         { headers: { "content-type": "application/json", "set-cookie": "MUSIC_U=new; Path=/" } });

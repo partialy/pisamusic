@@ -126,7 +126,9 @@ test("QQ 详情兜底缓存仅在缓存未命中时触发，且跳过 CDN 媒体
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
       // 严禁向 QQ CDN 发起 Range 探测请求
       assert.notEqual(url.hostname, cdnHost);
+      assert.equal(url.searchParams.get("res-dec"), null);
       const headers = new Headers(init?.headers);
+      assert.equal(headers.get("res-dec"), "1");
       calls.push({ url: url.pathname + url.search, method: init?.method ?? "GET", cookie: headers.get("Cookie") });
       if (url.pathname.endsWith("/qq/song/001yS0N33yPm1B/detail")) {
         return Response.json({

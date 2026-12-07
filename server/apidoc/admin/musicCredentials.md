@@ -49,8 +49,8 @@ KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读�
 
 ### 上游刷新协议（对齐 PM 三方账号管理）
 
-- KG：`GET /kg-service/login/token`，query 包含 token、userid、x-key（默认 partialy，可由 MUSIC_PROXY_UPSTREAM_KEY 覆盖）、res-dec=1；刷新请求使用 PM 合成 Cookie，响应必须 status=1、有效 token 且 userid 与原账号一致，更新合成字段并保留原 Cookie 其他字段。
-- WY：`GET /wy-service/login/refresh`，query 包含 timestamp（毫秒），网关签名附加 res-dec=1；请求携带完整 Cookie 和后台配置的 os/appver。仅接受 code=200 时响应正文 cookie 中有效的 MUSIC_U，忽略 Set-Cookie 和其他字段，保留原 Cookie 其他字段。
+- KG：`GET /kg-service/login/token`，query 包含 token、userid、x-key（默认 partialy，可由 MUSIC_PROXY_UPSTREAM_KEY 覆盖），网关签名统一通过请求头 `res-dec: 1` 发送并在签名前剥离 URL 中的同名 query 参数；刷新请求使用 PM 合成 Cookie，响应必须 status=1、有效 token 且 userid 与原账号一致，更新合成字段并保留原 Cookie 其他字段。
+- WY：`GET /wy-service/login/refresh`，query 包含 timestamp（毫秒），网关签名通过请求头附加 `res-dec: 1`；请求携带完整 Cookie 和后台配置的 os/appver。仅接受 code=200 时响应正文 cookie 中有效的 MUSIC_U，忽略 Set-Cookie 和其他字段，保留原 Cookie 其他字段。
 - 手动与定时刷新共享上述实现；无效响应不覆盖原凭据。刷新后独立账号状态校验不属于本次接口对齐范围。
 
 ### QQ 音乐托管账号

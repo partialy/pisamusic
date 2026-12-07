@@ -73,10 +73,11 @@ test("QQ 取链使用独立账号池与签名 GET，104003 不误判账号失效
     const url = new URL("https://example.test/music-service/qq/song/001yS0N33yPm1B/url?file_type=13&media_mid=002MX8Ea4e5RDS&song_type=0"), signing = {secret:"test",as:"test"};
     const calls: string[] = [];
     const fetcher: typeof fetch = async (target, init) => {
-      assert.equal(new URL(String(target)).searchParams.get("res-dec"),"1");
+      assert.equal(new URL(String(target)).searchParams.get("res-dec"),null);
       assert.equal(init?.method,"GET");
       assert.equal(init?.body,undefined);
       const headers = new Headers(init?.headers);
+      assert.equal(headers.get("res-dec"),"1");
       assert.equal(headers.get("content-type"),null);
       assert.equal(headers.get("x-key"),null);
       calls.push(headers.get("Cookie") ?? "");
