@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/splashActionSheetRoot"
@@ -44,6 +44,7 @@
 
     <!-- 中间可滚动卡片区域 -->
     <androidx.core.widget.NestedScrollView
+        android:tag="pm_sheet_body"
         android:id="@+id/splashActionSheetScrollView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -70,11 +71,20 @@
     </androidx.core.widget.NestedScrollView>
 
     <!-- 底部动态按钮容器：2个按钮时由代码置为水平并均分，>=3个按钮时置为垂直全宽 -->
-    <LinearLayout
-        android:id="@+id/splashActionSheetButtonContainer"
+    <!-- Only scroll the actions themselves when even the fixed footer cannot fit. -->
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="20dp" />
-</LinearLayout>
+        android:nestedScrollingEnabled="false"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/splashActionSheetButtonContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="20dp" />
+    </ScrollView>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

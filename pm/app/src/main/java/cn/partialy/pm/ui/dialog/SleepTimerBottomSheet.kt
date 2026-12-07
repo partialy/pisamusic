@@ -229,6 +229,8 @@ object SleepTimerBottomSheet {
         }
 
         dialog.setContentView(binding.root)
+        @Suppress("DEPRECATION")
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)

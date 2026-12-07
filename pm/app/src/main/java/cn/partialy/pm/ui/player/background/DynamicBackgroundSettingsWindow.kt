@@ -43,7 +43,6 @@ internal class DynamicBackgroundSettingsWindow(
             }
             hostVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             binding.root.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets -> updateSize(); insets }
             ViewCompat.requestApplyInsets(binding.root)
             updateSize()
         }
@@ -64,25 +63,22 @@ internal class DynamicBackgroundSettingsWindow(
         decor.getWindowVisibleDisplayFrame(frame)
         val screenHeight = decor.rootView.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
         val available = minOf((screenHeight * .8f).roundToInt(), frame.height()).coerceAtLeast(1)
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY)
-        val freeSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        binding.backgroundSettingsHeader.measure(widthSpec, freeSpec)
-        binding.backgroundSettingsFooter.measure(widthSpec, freeSpec)
-        val fixed = root.paddingTop + root.paddingBottom + binding.backgroundSettingsHeader.measuredHeight +
-            binding.backgroundSettingsFooter.measuredHeight + (sheet?.paddingTop ?: 0) + (sheet?.paddingBottom ?: 0)
         val density = activity.resources.displayMetrics.density
+        val header = binding.backgroundSettingsHeader.height.takeIf { it > 0 } ?: (76 * density).roundToInt()
+        val footer = binding.backgroundSettingsFooter.height.takeIf { it > 0 } ?: (68 * density).roundToInt()
+        val fixed = root.paddingTop + root.paddingBottom + header + footer +
+            (sheet?.paddingTop ?: 0) + (sheet?.paddingBottom ?: 0)
         val previewHeight = (96 * density).roundToInt()
         val imeVisible = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         val showPreview = !imeVisible && available - fixed >= previewHeight + (64 * density).roundToInt()
         binding.backgroundPreview.visibility = if (showPreview) View.VISIBLE else View.GONE
-        val remaining = (available - fixed - if (showPreview) previewHeight else 0).coerceAtLeast(1)
-        val scroll = binding.backgroundSettingsScroll
-        scroll.getChildAt(0).measure(widthSpec, freeSpec)
-        val scrollHeight = minOf(remaining, scroll.getChildAt(0).measuredHeight)
-        if (scroll.layoutParams.height != scrollHeight) {
-            scroll.layoutParams = scroll.layoutParams.apply { height = scrollHeight }
+        sheet?.let {
+            val behavior = BottomSheetBehavior.from(it)
+            if (behavior.maxHeight != available) {
+                behavior.maxHeight = available
+                it.requestLayout()
+            }
         }
-        sheet?.let { BottomSheetBehavior.from(it).maxHeight = available }
         setPreviewRunning(hostVisible && showPreview)
     }
 
@@ -97,7 +93,6 @@ internal class DynamicBackgroundSettingsWindow(
         disposed = true
         activity.lifecycle.removeObserver(this)
         if (binding.root.viewTreeObserver.isAlive) binding.root.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
         preview.release()
         sheet = null
     }

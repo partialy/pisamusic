@@ -233,6 +233,7 @@ class ListenTogetherBottomSheet(
             sheetBinding.listenTogetherTitleView.text = activity.getString(R.string.listen_together_title)
             sheetBinding.listenTogetherIdleGroup.visibility = View.VISIBLE
             sheetBinding.listenTogetherRoomGroup.visibility = View.GONE
+            sheetBinding.listenTogetherFooter.visibility = View.GONE
             return
         }
 
@@ -241,6 +242,7 @@ class ListenTogetherBottomSheet(
         }
         sheetBinding.listenTogetherIdleGroup.visibility = View.GONE
         sheetBinding.listenTogetherRoomGroup.visibility = View.VISIBLE
+        sheetBinding.listenTogetherFooter.visibility = View.VISIBLE
         sheetBinding.listenTogetherMembersLabel.text = activity.getString(
             R.string.listen_together_section_members_count,
             room.displayPeople(),

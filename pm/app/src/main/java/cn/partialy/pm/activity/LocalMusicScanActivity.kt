@@ -526,6 +526,7 @@ class LocalMusicScanActivity : BaseActivity() {
             }
         }
         dialog.setContentView(sheetBinding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(sheetBinding.root)
         dialog.show()
         PmMessage.register(dialog)
     }

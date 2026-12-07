@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/shareSheetRoot"
@@ -29,28 +29,43 @@
             app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <FrameLayout
+    <androidx.core.widget.NestedScrollView
+        android:tag="pm_sheet_body"
         android:layout_width="match_parent"
-        android:layout_height="238dp"
-        android:layout_marginTop="18dp">
+        android:layout_height="wrap_content"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
 
-        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
-            android:id="@+id/shareSheetLoading"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_gravity="center" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-        <ImageView
-            android:id="@+id/shareSheetQrImage"
-            android:layout_width="216dp"
-            android:layout_height="216dp"
-            android:layout_gravity="center"
-            android:contentDescription="@string/share_qr_code"
-            android:scaleType="fitCenter"
-            android:visibility="gone"
-            tools:src="@drawable/ic_qr_code_24"
-            tools:visibility="visible" />
-    </FrameLayout>
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="238dp"
+                android:layout_marginTop="18dp">
+
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:id="@+id/shareSheetLoading"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center" />
+
+                <ImageView
+                    android:id="@+id/shareSheetQrImage"
+                    android:layout_width="216dp"
+                    android:layout_height="216dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/share_qr_code"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    tools:src="@drawable/ic_qr_code_24"
+                    tools:visibility="visible" />
+            </FrameLayout>
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/shareSheetLinkLayout"
@@ -84,4 +99,4 @@
             android:textSize="14sp"
             tools:text="https://pisamusic.partialy.cn/scan?type=music-share&amp;uuid=..." />
     </com.google.android.material.textfield.TextInputLayout>
-</LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>
