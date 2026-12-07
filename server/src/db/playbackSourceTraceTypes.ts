@@ -4,6 +4,7 @@ export const PLAYBACK_TRACE_TRIGGER_REASONS = [
   "cdn_recovery",
   "resumption",
   "restore",
+  "manual_revert_original",
 ] as const;
 export const PLAYBACK_TRACE_POLICY_MODES = ["prefer", "failure", "disabled"] as const;
 export const PLAYBACK_TRACE_OUTCOMES = [

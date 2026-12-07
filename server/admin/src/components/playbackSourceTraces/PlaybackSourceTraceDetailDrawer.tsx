@@ -22,6 +22,8 @@ import {
   formatDurationSec,
   formatTraceTime,
   labelOf,
+  METADATA_CACHE_STATUS_LABELS,
+  METADATA_SOURCE_LABELS,
   OUTCOME_COLORS,
   OUTCOME_LABELS,
   PLATFORM_LABELS,
@@ -40,6 +42,23 @@ type Props = {
   onClose: () => void;
 };
 
+type ArtistPairRow = {
+  originArtist?: string;
+  candidateArtist?: string;
+  score?: number;
+  matchedBy?: string;
+  aliasEvidence?: string | null;
+};
+
+type SearchAttemptRow = {
+  query?: string;
+  route?: string | null;
+  resultCount?: number | null;
+  elapsedMs?: number;
+  outcome?: string;
+  error?: string | null;
+};
+
 type CandidateRow = {
   playRef?: string;
   title?: string;
@@ -48,7 +67,12 @@ type CandidateRow = {
   titleSim?: number;
   artistSim?: number;
   durationDiffSec?: number | null;
+  durationDiffMs?: number | null;
   sameVersionClass?: boolean;
+  matchedTitleVariant?: string | null;
+  versionConflict?: string | null;
+  aliasEvidence?: string[];
+  artistPairs?: ArtistPairRow[];
   reason?: string;
 };
 
@@ -106,6 +130,20 @@ const candidateColumns: ColumnsType<CandidateRow> = [
       <div className="leading-5">
         <div className="pisa-text-primary">{r.title || "—"}</div>
         <div className="text-xs pisa-text-secondary">{r.artist || "—"}</div>
+        {r.matchedTitleVariant || (r.aliasEvidence && r.aliasEvidence.length > 0) ? (
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {r.matchedTitleVariant ? (
+              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                变体：{r.matchedTitleVariant}
+              </Tag>
+            ) : null}
+            {r.aliasEvidence?.map((ev, idx) => (
+              <Tag key={idx} color="cyan" style={{ marginInlineEnd: 0 }}>
+                别名：{ev}
+              </Tag>
+            ))}
+          </div>
+        ) : null}
       </div>
     ),
   },
@@ -132,11 +170,15 @@ const candidateColumns: ColumnsType<CandidateRow> = [
   },
   {
     title: "时长差",
-    width: 72,
+    width: 84,
     align: "right",
     render: (_, r) => (
-      <span className="pisa-mono">
-        {r.durationDiffSec == null ? "—" : `${r.durationDiffSec}s`}
+      <span className="pisa-mono text-xs">
+        {r.durationDiffMs != null
+          ? `${(r.durationDiffMs / 1000).toFixed(2)}s`
+          : r.durationDiffSec == null
+            ? "—"
+            : `${r.durationDiffSec}s`}
       </span>
     ),
   },
@@ -149,28 +191,89 @@ const rejectedColumns: ColumnsType<CandidateRow> = [
       <div className="leading-5">
         <div className="pisa-text-primary">{r.title || "—"}</div>
         <div className="text-xs pisa-text-secondary">{r.artist || "—"}</div>
+        {r.aliasEvidence && r.aliasEvidence.length > 0 ? (
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {r.aliasEvidence.map((ev, idx) => (
+              <Tag key={idx} color="cyan" style={{ marginInlineEnd: 0 }}>
+                别名：{ev}
+              </Tag>
+            ))}
+          </div>
+        ) : null}
       </div>
     ),
   },
   {
     title: "拒绝原因",
-    width: 196,
+    width: 210,
     render: (_, r) => (
-      <Tag color="warning" style={{ marginInlineEnd: 0 }}>
-        {labelOf(REJECT_REASON_LABELS, r.reason)}
-      </Tag>
+      <div className="space-y-0.5">
+        <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+          {labelOf(REJECT_REASON_LABELS, r.reason)}
+        </Tag>
+        {r.versionConflict ? (
+          <div className="text-xs pisa-mono pisa-text-tertiary">{r.versionConflict}</div>
+        ) : null}
+      </div>
+    ),
+  },
+  {
+    title: "名/唱相似度",
+    width: 108,
+    align: "right",
+    render: (_, r) => (
+      <span className="pisa-mono text-xs">
+        {typeof r.titleSim === "number" ? r.titleSim.toFixed(2) : "—"} /{" "}
+        {typeof r.artistSim === "number" ? r.artistSim.toFixed(2) : "—"}
+      </span>
     ),
   },
   {
     title: "时长差 / 分数",
-    width: 116,
+    width: 120,
     align: "right",
     render: (_, r) => (
       <span className="pisa-mono text-xs">
-        {r.durationDiffSec == null ? "—" : `${r.durationDiffSec}s`}
+        {r.durationDiffMs != null
+          ? `${(r.durationDiffMs / 1000).toFixed(2)}s`
+          : r.durationDiffSec == null
+            ? "—"
+            : `${r.durationDiffSec}s`}
         {" · "}
         {typeof r.score === "number" ? `${(r.score * 100).toFixed(0)}%` : "—"}
       </span>
+    ),
+  },
+];
+
+const searchAttemptColumns: ColumnsType<SearchAttemptRow> = [
+  {
+    title: "搜索词",
+    dataIndex: "query",
+    render: (v) => <span className="pisa-mono text-xs">{v || "—"}</span>,
+  },
+  {
+    title: "结果数",
+    width: 76,
+    align: "right",
+    render: (_, r) => <span className="pisa-mono text-xs">{r.resultCount ?? "—"}</span>,
+  },
+  {
+    title: "耗时",
+    width: 76,
+    align: "right",
+    render: (_, r) => <span className="pisa-mono text-xs">{r.elapsedMs ?? "—"}ms</span>,
+  },
+  {
+    title: "状态",
+    width: 112,
+    render: (_, r) => (
+      <div className="text-xs">
+        <Tag color={r.outcome === "ok" ? "success" : "warning"} style={{ marginInlineEnd: 0 }}>
+          {r.outcome || "—"}
+        </Tag>
+        {r.error ? <div className="text-red-500 mt-0.5">{r.error}</div> : null}
+      </div>
     ),
   },
 ];
@@ -234,6 +337,7 @@ function SourcePanelBody({ data }: { data: Record<string, unknown> }) {
   const capability = asObj(data.capability);
   const matchCache = asObj(data.matchCache);
   const search = asObj(data.search);
+  const searchAttempts = asArr<SearchAttemptRow>(data.searchAttempts);
   const match = asObj(data.match);
   const selected = asArr<CandidateRow>(match?.selected);
   const rejected = asArr<CandidateRow>(match?.rejectedSample);
@@ -274,6 +378,22 @@ function SourcePanelBody({ data }: { data: Record<string, unknown> }) {
           </>
         ) : null}
       </Descriptions>
+
+      {searchAttempts.length > 0 ? (
+        <div>
+          <div className="mb-1.5 text-xs font-medium pisa-text-secondary">
+            多轮搜索记录（共 {searchAttempts.length} 次）
+          </div>
+          <Table
+            size="small"
+            bordered
+            pagination={false}
+            rowKey={(r, i) => `${r.query ?? "q"}-${i}`}
+            columns={searchAttemptColumns}
+            dataSource={searchAttempts}
+          />
+        </div>
+      ) : null}
 
       {selected.length > 0 ? (
         <div>
@@ -577,11 +697,96 @@ export default function PlaybackSourceTraceDetailDrawer({ traceId, onClose }: Pr
                 key: "origin",
                 label: (
                   <Space size={8}>
-                    <strong>初始信息快照</strong>
+                    <strong>初始信息快照与校正元数据</strong>
                     <Tag style={{ marginInlineEnd: 0 }}>{sourceLabel(detail.originSource)}</Tag>
                   </Space>
                 ),
-                children: <JsonBlock label="originInfo" value={detail.originInfo} />,
+                children: (() => {
+                  const originObj = asObj(detail.originInfo);
+                  const meta = asObj(originObj?.matchingMetadata);
+                  const titleAliases = asArr<string>(meta?.titleAliases);
+                  const featured = asArr<string>(meta?.featuredArtists);
+                  const artists = asArr<Record<string, unknown>>(meta?.artists);
+                  return (
+                    <div className="space-y-3">
+                      {meta ? (
+                        <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }}>
+                          <Descriptions.Item label="元数据来源">
+                            <Space size={4} wrap>
+                              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                                {labelOf(METADATA_SOURCE_LABELS, String(meta.source ?? ""))}
+                              </Tag>
+                              {meta.identityVerified ? (
+                                <Tag color="success" style={{ marginInlineEnd: 0 }}>身份已校验</Tag>
+                              ) : (
+                                <Tag style={{ marginInlineEnd: 0 }}>未校验</Tag>
+                              )}
+                            </Space>
+                          </Descriptions.Item>
+                          <Descriptions.Item label="缓存状态 / 耗时">
+                            <span>{labelOf(METADATA_CACHE_STATUS_LABELS, String(meta.cacheStatus ?? ""))}</span>
+                            <span className="pisa-mono text-xs pisa-text-tertiary ml-1.5">
+                              {typeof meta.elapsedMs === "number" ? `${meta.elapsedMs}ms` : ""}
+                            </span>
+                            {meta.failureReason ? (
+                              <div className="text-xs text-red-500 mt-0.5">{String(meta.failureReason)}</div>
+                            ) : null}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="核心歌名">
+                            <span>{String(meta.primaryTitle ?? "—")}</span>
+                            {titleAliases.length > 0 ? (
+                              <div className="text-xs pisa-text-secondary mt-0.5">
+                                译名：{titleAliases.join(" / ")}
+                              </div>
+                            ) : null}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="校正时长 / 合作">
+                            <span className="pisa-mono text-xs">
+                              {typeof meta.durationMs === "number"
+                                ? `${(meta.durationMs / 1000).toFixed(2)}s (${meta.durationMs}ms)`
+                                : "—"}
+                            </span>
+                            {featured.length > 0 ? (
+                              <div className="text-xs pisa-text-secondary mt-0.5">
+                                合作：{featured.join("、")}
+                              </div>
+                            ) : null}
+                          </Descriptions.Item>
+                          {artists.length > 0 ? (
+                            <Descriptions.Item label="歌手与官方别名" span={2}>
+                              <div className="space-y-1 text-xs">
+                                {artists.map((a, idx) => {
+                                  const ev = asArr<string>(a.aliasEvidence);
+                                  const aliases = asArr<string>(a.aliases);
+                                  return (
+                                    <div key={idx} className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-medium pisa-text-primary">{String(a.name ?? "—")}</span>
+                                      {a.sourceArtistId ? (
+                                        <span className="pisa-mono pisa-text-tertiary">#{String(a.sourceArtistId)}</span>
+                                      ) : null}
+                                      {ev.length > 0
+                                        ? ev.map((item, eIdx) => (
+                                            <Tag key={eIdx} color="cyan" style={{ marginInlineEnd: 0 }}>
+                                              {item}
+                                            </Tag>
+                                          ))
+                                        : aliases.map((item, aIdx) => (
+                                            <Tag key={aIdx} style={{ marginInlineEnd: 0 }}>
+                                              {item}
+                                            </Tag>
+                                          ))}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </Descriptions.Item>
+                          ) : null}
+                        </Descriptions>
+                      ) : null}
+                      <JsonBlock label="originInfo" value={detail.originInfo} />
+                    </div>
+                  );
+                })(),
               },
               ...orderedSources.map(({ source, data }) => {
                 const status = data ? String(data.status ?? "attempted") : "not_triggered";

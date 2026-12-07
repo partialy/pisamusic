@@ -27,6 +27,7 @@ export const TRIGGER_REASON_LABELS: Record<string, string> = {
   cdn_recovery: "播中续换",
   resumption: "续播恢复",
   restore: "队列恢复",
+  manual_revert_original: "手动回源",
 };
 
 export const SKIP_REASON_LABELS: Record<string, string> = {
@@ -95,6 +96,8 @@ export const STEP_STATUS_COLORS: Record<string, string> = {
 export const STAGE_LABELS: Record<string, string> = {
   capability: "能力校验",
   match_cache: "匹配缓存",
+  metadata: "元数据校正",
+  artist_alias: "歌手别名补充",
   search: "搜索候选",
   match: "匹配打分",
   quality_select: "音质选择",
@@ -102,9 +105,27 @@ export const STAGE_LABELS: Record<string, string> = {
   total_budget: "总预算超时",
 };
 
+export const METADATA_SOURCE_LABELS: Record<string, string> = {
+  KG_KRM: "KG KRM 详情",
+  KG_SEARCH_EXACT_HASH: "KG 精确 Hash 搜索",
+  KG_HASH_AUDIO: "KG Hash 音频信息",
+  LOCAL: "本地基础信息",
+};
+
+export const METADATA_CACHE_STATUS_LABELS: Record<string, string> = {
+  NOT_NEEDED: "无需校正",
+  CACHE_HIT: "缓存命中",
+  MISS_FETCHED: "实时拉取",
+  FAILURE_CACHED: "失败节流命中",
+  TIMEOUT: "拉取超时",
+  ERROR: "拉取异常",
+  IDENTITY_MISMATCH: "身份校验不匹配",
+};
+
 export const REJECT_REASON_LABELS: Record<string, string> = {
   empty_title: "歌名为空",
   strong_version_conflict: "版本冲突（DJ/Remix/伴奏/翻唱）",
+  version_conflict: "版本冲突（DJ/Remix/伴奏/翻唱/Live/序号）",
   live_without_duration: "Live 版本缺少时长",
   duration_diff_exceeded: "时长偏差超限",
   short_title_mismatch: "短歌名未完全一致",
@@ -112,6 +133,9 @@ export const REJECT_REASON_LABELS: Record<string, string> = {
   unknown_duration_strict_mismatch: "时长未知且未精确匹配",
   title_sim_below_min: "歌名相似度低于门槛",
   artist_sim_below_min: "歌手相似度低于门槛",
+  artist_identity_conflict: "合作歌手身份冲突",
+  unverified_title_variant: "未验证标题变体",
+  metadata_identity_mismatch: "元数据身份校验不匹配",
   score_below_min: "综合分低于阈值",
   excluded_candidate: "已排除的失败候选",
 };
