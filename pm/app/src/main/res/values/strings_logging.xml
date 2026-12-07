@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_center_title">日志中心</string>
+    <string name="log_center_subtitle">查看、筛选、导出或清理本地诊断日志</string>
+    <string name="log_center_open">打开日志中心</string>
+    <string name="log_center_storage_format">%1$s / %2$s</string>
+    <string name="log_center_stats_format">%1$d 条 · 待上报 %2$d · 丢弃 %3$d</string>
+    <string name="log_center_category_all">全部</string>
+    <string name="log_center_category_playback">播放</string>
+    <string name="log_center_category_download">下载</string>
+    <string name="log_center_category_search">搜索</string>
+    <string name="log_center_category_network">网络</string>
+    <string name="log_center_category_source_match">换源</string>
+    <string name="log_center_category_system">系统</string>
+    <string name="log_center_category_webview">网页</string>
+    <string name="log_center_category_crash">崩溃</string>
+    <string name="log_center_filter_level">等级：%1$s</string>
+    <string name="log_center_filter_level_all">全部等级</string>
+    <string name="log_center_trace_hint">按 Trace ID 筛选</string>
+    <string name="log_center_empty">暂无符合条件的诊断日志</string>
+    <string name="log_center_action_clear">清理</string>
+    <string name="log_center_action_export">导出</string>
+    <string name="log_center_action_upload">上报</string>
+    <string name="log_center_load_more">加载更多</string>
+    <string name="log_center_clear_confirm_title">清理本地诊断日志</string>
+    <string name="log_center_clear_confirm_message">将清理当前分类下的本地诊断日志，不会删除歌单、收藏、下载任务或听歌记录。</string>
+    <string name="log_center_clear_done">已清理本地诊断日志</string>
+    <string name="log_center_export_success">已导出 %1$d 条脱敏诊断日志</string>
+    <string name="log_center_export_failed">导出诊断日志失败</string>
+    <string name="log_center_guest_upload_disabled">请先登录后再上报诊断日志</string>
+    <string name="log_center_detail_title">日志详情</string>
+    <string name="log_center_copy_trace">复制 Trace ID</string>
+    <string name="log_center_copy_json">复制 JSON</string>
+    <string name="log_center_copied">已复制到剪贴板</string>
+    <string name="log_center_trace_timeline_title">同链路关联事件（%1$d）</string>
+    <string name="log_center_data_card_summary">日志库占用 %1$s · 共 %2$d 条</string>
+</resources>
