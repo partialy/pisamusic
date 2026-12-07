@@ -111,6 +111,8 @@ internal class QueuePanelController(
     )
 
     fun setup() {
+        mainAdapter.onEnterSort = ::enterSortingFromLongPress
+        nextAdapter.onEnterSort = ::enterSortingFromLongPress
         binding.playlistRecyclerView.layoutManager = LinearLayoutManager(activity)
         binding.playlistRecyclerView.adapter = queueAdapter
         tabs.setProgress(0f)
@@ -176,6 +178,8 @@ internal class QueuePanelController(
         hidden()
         disposed = true
         drag.release()
+        mainAdapter.onEnterSort = null
+        nextAdapter.onEnterSort = null
         searchMotion.dispose()
         tabs.dispose()
         binding.playlistRecyclerView.adapter = null
@@ -201,6 +205,14 @@ internal class QueuePanelController(
             renderQueue()
             locateCurrent()
         }
+    }
+
+    private fun enterSortingFromLongPress(): Boolean {
+        if (!opened || disposed || sorting || tab != 0 || roomActive || keyword.isNotEmpty()) return false
+        if (music.playList.value.size < 2 && music.playNextQueue.value.size < 2) return false
+        setSorting(true)
+        renderQueue()
+        return sorting
     }
 
     private fun setSorting(value: Boolean) {

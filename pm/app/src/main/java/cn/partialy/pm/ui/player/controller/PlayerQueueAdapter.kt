@@ -33,6 +33,7 @@ internal class PlayerQueueAdapter(
 ) : RecyclerView.Adapter<PlayerQueueAdapter.ViewHolder>() {
 
     var onStartDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
+    var onEnterSort: (() -> Boolean)? = null
     var sorting = false
         private set
     private var previewing = false
@@ -112,6 +113,14 @@ internal class PlayerQueueAdapter(
             val pos = holder.bindingAdapterPosition
             if (!sorting && !readOnly) songAt(pos)?.let(onItemClick)
         }
+        val canLongPress = !readOnly && !sorting && onEnterSort != null
+        holder.itemView.setOnLongClickListener(if (canLongPress) View.OnLongClickListener {
+            // A consumed View long-click already performs LONG_PRESS haptic feedback.
+            // Do not vibrate again manually: honor the system touch-feedback setting.
+            !sorting && songAt(holder.bindingAdapterPosition) != null &&
+                onEnterSort?.invoke() == true
+        } else null)
+        holder.itemView.isLongClickable = canLongPress
     }
 
     override fun getItemCount() = songs.size
