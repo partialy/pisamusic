@@ -8,31 +8,41 @@ import cn.partialy.pm.network.wy.WySongDto
 
 fun SearchSongInfo.toSearchTrackRow(): SearchTrackRow {
     val hash = fileHash.ifBlank { playHash() }
+    val structured = singers
+        ?.mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
+        ?.takeIf { it.isNotEmpty() }
     return SearchTrackRow(
         stableId = "kg_$hash",
         title = displayTitle(),
         artist = singerName,
         coverUrl = image.orEmpty(),
-        durationSec = duration,
+        durationSec = duration.takeIf { it > 0 },
         source = SongType.KG,
         playRef = hash,
         kgMixSongId = mixSongId,
-        album = null,
+        album = albumName?.takeIf { it.isNotBlank() },
+        durationMs = duration.takeIf { it > 0 }?.toLong()?.times(1000L),
+        structuredArtists = structured,
     )
 }
 
 fun WySongDto.toSearchTrackRow(): SearchTrackRow? {
     if (id == 0L) return null
-    val artists = ar.joinToString("、") { it.name }.trim()
+    val structured = ar.mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
+    val artists = structured.joinToString("、")
+    val validDurationMs = dt?.takeIf { it > 0L } ?: duration?.takeIf { it > 0L }
+    val durationSec = validDurationMs?.let { ((it + 500L) / 1000L).toInt().coerceAtLeast(1) }
     return SearchTrackRow(
         stableId = "wy_$id",
         title = name,
         artist = artists,
         coverUrl = al?.picUrl.orEmpty(),
-        durationSec = null,
+        durationSec = durationSec,
         source = SongType.WY,
         playRef = id.toString(),
         album = al?.name?.takeIf { it.isNotBlank() },
+        durationMs = validDurationMs,
+        structuredArtists = structured.takeIf { it.isNotEmpty() },
     )
 }
 

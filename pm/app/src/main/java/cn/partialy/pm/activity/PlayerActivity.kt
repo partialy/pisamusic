@@ -29,6 +29,7 @@ import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.PlayerCoverTransitionController
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
@@ -98,6 +99,7 @@ class PlayerActivity : BaseDownloadActivity() {
             pages.lyrics.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
             pages.accompanistLyrics.onSeek = listenTogetherManager::requestSeek
+            pages.setOnSourceSwitchClickListener { showSourceSwitchSheet() }
 
             playerBackgroundController = PlayerBackgroundController(
                 legacyBackground = binding.blurredBgImageView,
@@ -295,6 +297,31 @@ class PlayerActivity : BaseDownloadActivity() {
                 }
             }
         }
+    }
+
+    private fun showSourceSwitchSheet() {
+        val song = musicController.currentSong.value ?: return
+        val active = musicController.activePlaybackSource.value ?: return
+        val expectedMediaId = "${song.type}_${song.id}"
+        if (active.mediaId != expectedMediaId || !active.isSwitched) return
+
+        val sourceLabel = song.type.name
+        PmBottomSheet.showConfirmSheet(
+            activity = this,
+            title = getString(R.string.player_source_switch_sheet_title),
+            message = getString(R.string.player_source_switch_sheet_message, sourceLabel),
+            cancelText = getString(R.string.player_source_switch_cancel_action),
+            confirmText = getString(R.string.player_source_switch_revert_action),
+            onConfirm = {
+                if (!musicController.isOriginalSourceEnabled(song)) {
+                    PmMessage.warning(this, getString(R.string.player_source_switch_original_unavailable))
+                    return@showConfirmSheet
+                }
+                if (!musicController.replayCurrentWithOriginalSource()) {
+                    PmMessage.warning(this, getString(R.string.player_source_switch_original_unavailable))
+                }
+            },
+        )
     }
 
     private fun currentPlaybackPositionMs(): Long =

@@ -2,6 +2,9 @@ package cn.partialy.pm.player.source
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.search.toSearchTrackRow
+import cn.partialy.pm.network.wy.WyArtistDto
+import cn.partialy.pm.network.wy.WySongDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -148,5 +151,99 @@ class PlaybackSourceNormalizerAndMatcherTest {
         val ranked = matcher.rankCandidates(origin, listOf(live, studio), 0.85, 5)
         assertEquals(2, ranked.size)
         assertEquals("2", ranked.first().candidate.playRef)
+    }
+
+    @Test
+    fun `v2 matches mellow via official alias evidence and rejects jamie or truncated clips`() {
+        val origin = SongInfo(
+            id = "975683AC7C56CCE1467F8B5F018CE867",
+            type = SongType.KG,
+            name = "죽을 만큼 아파서 (死一样的痛苦)(Feat. 멜로우)",
+            artist = "MC 몽、Mellow",
+            coverUrl = "",
+            duration = 270,
+            durationMs = 269531L,
+        )
+        val metaWithAlias = TrackMatchMetadata(
+            primaryTitle = "죽을 만큼 아파서",
+            rawTitle = origin.name,
+            titleAliases = setOf("死一样的痛苦"),
+            artists = listOf(
+                MatchArtist(name = "MC 몽", sourceArtistId = "17041"),
+                MatchArtist(
+                    name = "Mellow",
+                    sourceArtistId = "96582",
+                    aliases = setOf("멜로우"),
+                    aliasEvidence = mapOf("멜로우" to "外文名：멜로우"),
+                ),
+            ),
+            featuredArtists = setOf("멜로우"),
+            durationMs = 269531L,
+            durationSec = 270,
+            provenance = MatchMetadataSource.KG_KRM,
+            identityVerified = true,
+        )
+
+        // A01: KW 日志样本（MC몽 + 멜로우，紧凑空格等价 + 官方别名）
+        val kwMatch = candidate("kw_1", "죽을 만큼 아파서 (Feat. 멜로우)", "MC몽", durationSec = 270)
+        val kwEval = matcher.evaluateCandidate(origin, metaWithAlias, kwMatch, 0.85, 10)
+        assertTrue(kwEval is MatchCandidateEvaluation.Qualified)
+        assertTrue((kwEval as MatchCandidateEvaluation.Qualified).scored.aliasEvidence.isNotEmpty())
+
+        // A02: QQ 日志样本（无 Feat 后缀，结构化歌手完整）
+        val qqMatch = candidate("qq_1", "죽을 만큼 아파서", "MC 몽、Mellow", durationSec = 270)
+        val qqEval = matcher.evaluateCandidate(origin, metaWithAlias, qqMatch, 0.85, 10)
+        assertTrue(qqEval is MatchCandidateEvaluation.Qualified)
+
+        // A03: 同名同主唱同时长但不同合作歌手 JAMIE 必须硬拒绝
+        val jamie = candidate("kg_jamie", "죽을 만큼 아파서", "MC 몽、JAMIE", durationSec = 270)
+        val jamieEval = matcher.evaluateCandidate(origin, metaWithAlias, jamie, 0.85, 10)
+        assertTrue(jamieEval is MatchCandidateEvaluation.Rejected)
+        assertEquals("artist_identity_conflict", (jamieEval as MatchCandidateEvaluation.Rejected).rejected.reason)
+
+        // A04: 129s / 59s 片段必须拒绝
+        val clip129 = candidate("clip_129", "죽을 만큼 아파서", "MC 몽、Mellow", durationSec = 129)
+        val clip129Eval = matcher.evaluateCandidate(origin, metaWithAlias, clip129, 0.85, 10)
+        assertTrue(clip129Eval is MatchCandidateEvaluation.Rejected)
+        assertEquals("duration_diff_exceeded", (clip129Eval as MatchCandidateEvaluation.Rejected).rejected.reason)
+
+        // A05: Part 2 冲突必须拒绝
+        val part2 = candidate("part_2", "죽을만큼 아파서 Part.2", "MC 몽、Mellow", durationSec = 269)
+        val part2Eval = matcher.evaluateCandidate(origin, metaWithAlias, part2, 0.85, 10)
+        assertTrue(part2Eval is MatchCandidateEvaluation.Rejected)
+        assertEquals("version_conflict", (part2Eval as MatchCandidateEvaluation.Rejected).rejected.reason)
+    }
+
+    @Test
+    fun `wy song dto maps dt and fallback duration in milliseconds without guessing`() {
+        val withDt = WySongDto(
+            id = 1001L,
+            name = "Test",
+            ar = listOf(WyArtistDto(1L, "Singer")),
+            dt = 269531L,
+            duration = 260000L,
+        ).toSearchTrackRow()!!
+        assertEquals(269531L, withDt.durationMs)
+        assertEquals(270, withDt.durationSec)
+
+        val withDurationFallback = WySongDto(
+            id = 1002L,
+            name = "Test",
+            ar = listOf(WyArtistDto(1L, "Singer")),
+            dt = null,
+            duration = 240000L,
+        ).toSearchTrackRow()!!
+        assertEquals(240000L, withDurationFallback.durationMs)
+        assertEquals(240, withDurationFallback.durationSec)
+
+        val unknownOrZero = WySongDto(
+            id = 1003L,
+            name = "Test",
+            ar = listOf(WyArtistDto(1L, "Singer")),
+            dt = 0L,
+            duration = -10L,
+        ).toSearchTrackRow()!!
+        assertNull(unknownOrZero.durationMs)
+        assertNull(unknownOrZero.durationSec)
     }
 }

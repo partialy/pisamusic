@@ -1,6 +1,8 @@
 package cn.partialy.pm.network.repository
 
 import cn.partialy.pm.model.HotSearchResponse
+import cn.partialy.pm.model.KgArtistDetailResponse
+import cn.partialy.pm.model.KgKrmAudioResponse
 import cn.partialy.pm.model.KgPlaylistDetailApiResponse
 import cn.partialy.pm.model.KgPlaylistDetailItem
 import cn.partialy.pm.model.KgPlaylistTrackAllApiResponse
@@ -336,6 +338,50 @@ class KgRepository @Inject constructor(
             )
             cache.set(cacheKey, data)
             Result.success(data)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getKrmAudio(albumAudioId: String): Result<KgKrmAudioResponse> {
+        return try {
+            ensureKgDfid()
+            val response = api.getKrmAudio(albumAudioId = albumAudioId)
+            Result.success(response)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
+        return try {
+            ensureKgDfid()
+            val response = api.getArtistDetail(id = authorId)
+            Result.success(response)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun searchRawSongsForMetadata(
+        keyword: String,
+        pagesize: Int = 10,
+    ): Result<SearchSongResponse> {
+        return try {
+            ensureKgDfid()
+            val resp = api.searchSong(
+                keyword = keyword,
+                page = 1,
+                pagesize = pagesize,
+                type = "song",
+            )
+            Result.success(resp.data)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Result.failure(e)
         }

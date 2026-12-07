@@ -155,6 +155,7 @@ class PlayerEngine(
     private val failedFallbackCandidates = LinkedHashSet<String>()
     private var fallbackContinuationCount = 0
     private var currentSourceStateGeneration = 0L
+    private var forceOriginalSourceSongKey: String? = null
     private var prematureEndRecoverySongKey: String? = null
     private var prematureEndRecoveryCount = 0
     private var activeFullCacheKey: String? = null
@@ -503,6 +504,7 @@ class PlayerEngine(
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
                         transitionGuard.consumePreparedSeekTransition(newIndex)
                     ) {
+                        publishActiveSourceStateIfReady()
                         return
                     }
                     pauseBeforeDeferredRefresh(player, newIndex)
@@ -644,8 +646,10 @@ class PlayerEngine(
             if (recoverEffectiveQuality(error)) return
             val player = exoPlayer
             val song = player?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
+            val songKey = song?.let(factory::keyOf)
+            val forceOriginal = isForceOriginalSource(songKey)
             if (player != null && song != null && song.type !in setOf(SongType.LOCAL, SongType.CLOUD) && !song.isPersonalCloud &&
-                player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it) } == true) {
+                player.currentMediaItem?.let { !factory.isPlaceholderMediaItem(it) && !factory.hasCurrentCacheRoute(song, it, forceOriginalSource = forceOriginal) } == true) {
                 ensurePlayableAtIndex(player.currentMediaItemIndex, player.playWhenReady)
                 return
             }
@@ -654,6 +658,16 @@ class PlayerEngine(
             recordPlaybackFailure(error, summary)
             logPlaybackFailure(summary)
             if (retryWithNativeRendererIfNeeded(error)) return
+            if (forceOriginal) {
+                player?.pause()
+                persistState(force = true)
+                val message = error.cause?.message?.takeIf { it.isNotBlank() }
+                    ?: error.message?.takeIf { it.isNotBlank() }
+                    ?: summary?.cause?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.player_source_switch_original_fetch_failed)
+                onPlaybackEvent(PlaybackUiEvent.NoAvailableSource(message))
+                return
+            }
             handlePlaybackFailureAndSkip(error, summary)
         }
 
@@ -1633,7 +1647,12 @@ class PlayerEngine(
                 val needsDeferredRefresh = needsDeferredRefreshAt(expectedPlayer, index)
                 val refreshedMediaItem = if (needsDeferredRefresh) {
                     pauseBeforeDeferredRefresh(expectedPlayer, index)
-                    withContext(Dispatchers.IO) { factory.createMediaItem(expectedSong) }
+                    withContext(Dispatchers.IO) {
+                        factory.createMediaItem(
+                            song = expectedSong,
+                            forceOriginalSource = isForceOriginalSource(expectedKey),
+                        )
+                    }
                 } else {
                     null
                 }
@@ -1734,8 +1753,11 @@ class PlayerEngine(
     private fun needsDeferredRefreshAt(player: ExoPlayer, index: Int): Boolean {
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
         if (index !in 0 until player.mediaItemCount) return false
-        return song.type == SongType.CLOUD || song.isPersonalCloud || !factory.isPlayableWithFallback(song) ||
-            !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index))
+        val forceOriginal = isForceOriginalSource(factory.keyOf(song))
+        return song.type == SongType.CLOUD || song.isPersonalCloud ||
+            (!forceOriginal && !factory.isPlayableWithFallback(song)) ||
+            (forceOriginal && !factory.isSourceEnabled(song)) ||
+            !factory.hasCurrentCacheRoute(song, player.getMediaItemAt(index), forceOriginalSource = forceOriginal)
     }
 
     private fun pauseForInternalTransition(player: ExoPlayer) {
@@ -2169,6 +2191,7 @@ class PlayerEngine(
                         song = song,
                         allowNetwork = true,
                         triggerReason = "premature_eof_recovery",
+                        forceOriginalSource = isForceOriginalSource(songKey),
                     )
                 }
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
@@ -2214,14 +2237,84 @@ class PlayerEngine(
         return true
     }
 
+    private fun isForceOriginalSource(songKey: String?): Boolean =
+        songKey != null && forceOriginalSourceSongKey == songKey
+
+    internal fun isOriginalSourceEnabled(song: SongInfo): Boolean =
+        factory.isSourceEnabled(song)
+
+    internal fun replayCurrentWithOriginalSource(): Boolean {
+        val player = exoPlayer ?: return false
+        val index = player.currentMediaItemIndex
+        val song = playlistManager.playList.value.getOrNull(index) ?: return false
+        if (index !in 0 until player.mediaItemCount) return false
+        if (!song.availableForPlayback || !factory.isSourceEnabled(song)) return false
+
+        val songKey = factory.keyOf(song)
+        forceOriginalSourceSongKey = songKey
+        cancelCommentVoice()
+        cancelActiveFullCache()
+        val token = mediaRefreshGate.next()
+        val accountGen = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        mediaRefreshJob?.cancel()
+        mediaRefreshJob = engineScope.launch {
+            try {
+                val item = withContext(Dispatchers.IO) {
+                    factory.createMediaItem(
+                        song = song,
+                        allowNetwork = true,
+                        triggerReason = "manual_revert_original",
+                        forceOriginalSource = true,
+                    )
+                }
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer ||
+                    player.currentMediaItemIndex != index ||
+                    playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != songKey ||
+                    accountGen != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+                ) {
+                    return@launch
+                }
+                replaceMediaItemAndRefreshCurrent(index, item, 0L)
+                player.seekTo(index, 0L)
+                player.prepare()
+                publishActiveSourceStateIfReady()
+                scheduleFullCacheForCurrentSong()
+                markControlRequest(
+                    action = "play",
+                    source = PlaybackControlSource.APP_UI,
+                    reason = "manual_revert_original",
+                )
+                player.play()
+                persistState(force = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer) return@launch
+                if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(failure)) {
+                    player.pause()
+                    return@launch
+                }
+                player.pause()
+                persistState(force = true)
+                val summary = buildPlaybackErrorSummary(failure)
+                val message = failure.message?.takeIf { it.isNotBlank() }
+                    ?: summary?.cause?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.player_source_switch_original_fetch_failed)
+                onPlaybackEvent(PlaybackUiEvent.NoAvailableSource(message))
+            }
+        }
+        return true
+    }
+
     private fun resetSourceFallbackAttempt(songKey: String?) {
         fallbackAttemptSongKey = songKey
+        forceOriginalSourceSongKey = null
         failedFallbackCandidates.clear()
         fallbackContinuationCount = 0
         currentSourceStateGeneration = playbackSourceStateStore.clearForSongChange()
     }
 
-    private fun publishActiveSourceStateIfReady() {
+    internal fun publishActiveSourceStateIfReady() {
         val player = exoPlayer ?: return
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return
@@ -2279,8 +2372,9 @@ class PlayerEngine(
         if (!player.playWhenReady) return false
         val index = player.currentMediaItemIndex
         val song = playlistManager.playList.value.getOrNull(index) ?: return false
-        if (!factory.shouldUseSourceFallback(song)) return false
         val songKey = factory.keyOf(song)
+        if (isForceOriginalSource(songKey)) return false
+        if (!factory.shouldUseSourceFallback(song)) return false
         if (songKey != fallbackAttemptSongKey) {
             resetSourceFallbackAttempt(songKey)
         }

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/pmConfirmSheetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingTop="0dp">
+
+    <include
+        android:id="@+id/pmConfirmSheetDragHandle"
+        layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <TextView
+        android:id="@+id/pmConfirmSheetTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/pm_dialog_title"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        tools:text="换源播放说明" />
+
+    <TextView
+        android:id="@+id/pmConfirmSheetMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.35"
+        android:paddingHorizontal="20dp"
+        android:textColor="@color/pm_dialog_message"
+        android:textSize="14sp"
+        tools:text="为减轻KG源压力，系统自动使用不同源同版本歌曲替代" />
+
+    <LinearLayout
+        android:id="@+id/pmConfirmSheetButtonContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="20dp" />
+
+</LinearLayout>

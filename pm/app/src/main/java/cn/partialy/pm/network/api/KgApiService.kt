@@ -2,6 +2,8 @@ package cn.partialy.pm.network.api
 
 import cn.partialy.pm.model.BaseResponse
 import cn.partialy.pm.model.HotSearchResponse
+import cn.partialy.pm.model.KgArtistDetailResponse
+import cn.partialy.pm.model.KgKrmAudioResponse
 import cn.partialy.pm.model.KgPlaylistDetailApiResponse
 import cn.partialy.pm.model.KgPlaylistTagsApiResponse
 import cn.partialy.pm.model.KgSearchPlaylistResponse
@@ -144,4 +146,15 @@ interface KgApiService {
         @Query("timestamp") timestamp: String,
         @Header("Cookie") cookie: String? = null,
     ): Response<KgStdEnvelope>
+
+    @GET("krm/audio")
+    suspend fun getKrmAudio(
+        @Query("album_audio_id") albumAudioId: String,
+        @Query("fields") fields: String = "album_info,base,authors.base,audio_info,extra",
+    ): KgKrmAudioResponse
+
+    @GET("artist/detail")
+    suspend fun getArtistDetail(
+        @Query("id") id: String,
+    ): KgArtistDetailResponse
 }

@@ -82,6 +82,8 @@ class DefaultPlaybackSourceSearchGateway @Inject constructor(
                 musicServiceExtra = row.musicServiceExtra,
                 routeIdentity = routeId,
                 searchIndex = index,
+                durationMs = row.durationMs,
+                structuredArtists = row.structuredArtists,
             )
         }
     }

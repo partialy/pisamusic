@@ -2,12 +2,16 @@ package cn.partialy.pm.player.source
 
 import cn.partialy.pm.fault.ResolvedPlayUrl
 import cn.partialy.pm.model.DownloadQualityChoice
+import cn.partialy.pm.model.KgArtistDetailResponse
+import cn.partialy.pm.model.KgKrmAudioResponse
 import cn.partialy.pm.model.MusicQualityAccessState
+import cn.partialy.pm.model.SearchSongInfo
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.api.PlaybackQualityChangedException
 import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
+import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -251,14 +255,15 @@ class PlaybackSourceResolverTest {
         val kwCountAfterErr = gateway.searchedSources.count { it == SongType.KW }
         assertEquals(1, kwCountAfterErr)
 
-        // 上一次是异常，不应该写负缓存，本次还会再搜一次 KW
+        // 上一次是异常，不应该写负缓存，本次还会再搜 KW
         shouldThrow = false
         resolver.resolve(PlaybackSourceResolveRequest(kgSong))
-        assertEquals(2, gateway.searchedSources.count { it == SongType.KW })
+        val kwCountAfterEmpty = gateway.searchedSources.count { it == SongType.KW }
+        assertTrue(kwCountAfterEmpty > kwCountAfterErr)
 
         // 本次是搜索成功但无合格候选，写了负缓存；第三次应直接跳过 KW 搜索
         resolver.resolve(PlaybackSourceResolveRequest(kgSong))
-        assertEquals(2, gateway.searchedSources.count { it == SongType.KW })
+        assertEquals(kwCountAfterEmpty, gateway.searchedSources.count { it == SongType.KW })
     }
 
     @Test
@@ -418,5 +423,79 @@ class PlaybackSourceResolverTest {
 
         val resolved = resolver.resolve(PlaybackSourceResolveRequest(kgSong))
         assertEquals(SongType.WY, resolved.actualSong.type)
+    }
+
+    @Test
+    fun `v2 enriches artist alias lazily and avoids uncertain negative cache`() = runBlocking {
+        val gson = Gson()
+        fun readRes(name: String) = requireNotNull(
+            this@PlaybackSourceResolverTest.javaClass.classLoader?.getResourceAsStream("playback-source/$name"),
+        ).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+        val krmResp = gson.fromJson(readRes("kg-krm-audio-60576270.json"), KgKrmAudioResponse::class.java)
+        val artistResp = gson.fromJson(readRes("kg-artist-mellow.json"), KgArtistDetailResponse::class.java)
+        var artistLookups = 0
+        val metaGateway = object : PlaybackSourceMetadataGateway {
+            override fun canFetchMetadata(source: SongType): Boolean = source == SongType.KG
+            override fun routeFingerprint(source: SongType): String = "meta_kg"
+            override suspend fun fetchKrmAudio(mixSongId: String) = Result.success(krmResp)
+            override suspend fun searchKgForHash(keyword: String, limit: Int) = Result.success(emptyList<SearchSongInfo>())
+            override suspend fun fetchArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
+                artistLookups += 1
+                return Result.success(artistResp)
+            }
+        }
+        val normalizer = PlaybackSourceNormalizer(TraditionalToSimplifiedConverter { it })
+        val metaResolver = PlaybackSourceMetadataResolver(
+            gateway = metaGateway,
+            cache = PlaybackSourceMetadataCache(InMemoryPlaybackSourceMetadataStore()),
+            normalizer = normalizer,
+            clockMillis = { 10_000L },
+        )
+        val searchQueries = mutableListOf<String>()
+        val searchGateway = FakeSearchGateway(enabledSources = setOf(SongType.KW)) { _, keyword, _ ->
+            searchQueries.add(keyword)
+            listOf(
+                PlaybackMatchCandidate(
+                    stableId = "kw_real",
+                    source = SongType.KW,
+                    playRef = "kw_real",
+                    title = "죽을 만큼 아파서 (Feat. 멜로우)",
+                    artist = "MC몽",
+                    durationSec = 270,
+                ),
+            )
+        }
+        val resolver = PlaybackSourceResolver(
+            policyProvider = { rule(sources = listOf(SongType.KW)) },
+            accessStateProvider = { MusicQualityAccessState(loggedIn = true, vipActive = false) },
+            isOriginalSourceEnabled = { false },
+            searchGateway = searchGateway,
+            singleUrlResolver = { song, _, _ -> ResolvedPlayUrl("https://cdn.example/${song.id}.mp3") },
+            lowestQualitySelector = { type, _ -> lowestFor(type) },
+            qualityKeyOf = { _, choice -> choice.toPlaybackQualityKey() },
+            isQualityChoiceAllowed = { _, _, _ -> true },
+            physicalCacheLookup = null,
+            matchCache = PlaybackSourceMatchCache(InMemoryPlaybackSourceMatchCacheStore(), nowMillis = { 10_000L }),
+            matcher = PlaybackSourceMatcher(normalizer),
+            normalizer = normalizer,
+            clockMillis = { 10_000L },
+            metadataResolver = metaResolver,
+        )
+
+        val origin = SongInfo(
+            id = "975683AC7C56CCE1467F8B5F018CE867",
+            type = SongType.KG,
+            name = "죽을 만큼 아파서 (死一样的痛苦)(Feat. 멜로우)",
+            artist = "MC 몽、Mellow",
+            coverUrl = "",
+            duration = 270,
+            kgMixSongId = "60576270",
+        )
+        val resolved = resolver.resolve(PlaybackSourceResolveRequest(origin))
+        assertEquals(SongType.KW, resolved.actualSong.type)
+        assertEquals("kw_real", resolved.actualSong.id)
+        assertEquals(1, artistLookups)
+        assertEquals(1, searchQueries.size)
     }
 }

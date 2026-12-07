@@ -1,0 +1,53 @@
+{
+  "_source": "Derived and minimized from ApiResponse/换源匹配思路/kg-krm-audio-full-fields.json",
+  "status": 1,
+  "error_code": 0,
+  "msg": "",
+  "data": [
+    {
+      "__status": 1,
+      "extra": {
+        "ori_audio_name": "죽을 만큼 아파서",
+        "translated_name": "死一样的痛苦",
+        "suffix_audio_name": "Feat. 멜로우"
+      },
+      "authors": [
+        {
+          "base": {
+            "author_id": 17041,
+            "author_name": "MC 몽"
+          }
+        },
+        {
+          "base": {
+            "author_id": 96582,
+            "author_name": "Mellow"
+          }
+        }
+      ],
+      "base": {
+        "album_id": 2336922,
+        "songname": "죽을 만큼 아파서 (死一样的痛苦)(Feat. 멜로우)",
+        "author_name": "MC 몽、Mellow",
+        "album_name": "블루브랜드  Trauma Part 2",
+        "language": "韩语",
+        "publish_date": "2010-06-24",
+        "audio_id": 325103,
+        "audio_group_id": 353788378,
+        "album_audio_id": 60576270
+      },
+      "audio_info": {
+        "timelength": 269531,
+        "hash": "975683AC7C56CCE1467F8B5F018CE867",
+        "hash_320": "E61D7B4F12B44FA6D5E4B7F9AF340585",
+        "hash_flac": "4563F851C90BD26D19127542EEAD64A6",
+        "hash_high": "35BB8C4A5264A940EFB8D7C415AFAE95",
+        "hash_super": ""
+      },
+      "album_info": {
+        "album_id": 2336922,
+        "album_name": "블루브랜드  Trauma Part 2"
+      }
+    }
+  ]
+}

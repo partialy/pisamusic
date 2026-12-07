@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.dialog
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -8,11 +9,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -130,5 +134,58 @@ object PmBottomSheet {
             alpha = if (enabled) 1f else 0.55f
             setOnClickListener { onClick() }
         }
+    }
+
+    fun showConfirmSheet(
+        activity: Activity,
+        title: String,
+        message: CharSequence,
+        cancelText: String = activity.getString(android.R.string.cancel),
+        confirmText: String,
+        cancelable: Boolean = true,
+        onConfirm: () -> Unit,
+    ): BottomSheetDialog {
+        val dialog = createDialog(activity, cancelable = cancelable, draggable = cancelable)
+        val root = activity.layoutInflater.inflate(R.layout.layout_pm_confirm_bottom_sheet, null)
+        dialog.setContentView(root)
+        applyNavigationBarInsetPadding(root)
+
+        root.findViewById<View>(R.id.pmConfirmSheetDragHandle)?.isVisible = cancelable
+        root.findViewById<TextView>(R.id.pmConfirmSheetTitle)?.text = title
+        root.findViewById<TextView>(R.id.pmConfirmSheetMessage)?.text = message
+
+        val buttonContainer = root.findViewById<LinearLayout>(R.id.pmConfirmSheetButtonContainer)
+        if (buttonContainer != null) {
+            val spacingPx = (12f * activity.resources.displayMetrics.density).roundToInt()
+            val cancelBtn = createActionButton(
+                context = activity,
+                text = cancelText,
+                style = ButtonStyle.SECONDARY,
+                onClick = { dialog.dismiss() },
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, layoutParams.height, 1f)
+            }
+            val confirmBtn = createActionButton(
+                context = activity,
+                text = confirmText,
+                style = ButtonStyle.PRIMARY,
+                onClick = {
+                    dialog.dismiss()
+                    onConfirm()
+                },
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, layoutParams.height, 1f)
+            }
+            buttonContainer.addView(cancelBtn)
+            buttonContainer.addView(
+                Space(activity),
+                LinearLayout.LayoutParams(spacingPx, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            buttonContainer.addView(confirmBtn)
+        }
+
+        dialog.setOnShowListener { configureExpanded(dialog) }
+        dialog.show()
+        return dialog
     }
 }

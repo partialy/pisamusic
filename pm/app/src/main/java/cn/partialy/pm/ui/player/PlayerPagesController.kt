@@ -1,7 +1,12 @@
 package cn.partialy.pm.ui.player
 
+import android.graphics.Rect
+import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.TouchDelegate
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.doOnLayout
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlayerBinding
@@ -19,6 +24,7 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
     private val coverRequest = SongCoverRequestBinder(cover.coverImage, cover.compactDisc::setArtwork)
     private var started = false
     private var songKey: String? = null
+    private var onSourceSwitchClick: (() -> Unit)? = null
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
             host.pageIndicator.page = position
@@ -54,7 +60,7 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
             if (song == null) SongSourceTagBinder.hide(tag)
             else SongSourceTagBinder.bind(tag, song.type, SongSourceTagBinder.Surface.ON_DARK)
         }
-        if (song == null || changed) {
+        if (song == null) {
             bindSourceSwitch(false)
         }
         coverRequest.bind(song, crossfade = changed)
@@ -62,13 +68,50 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
         else if (key == null) cover.coverStage.resetTransition()
     }
 
+    fun setOnSourceSwitchClickListener(listener: (() -> Unit)?) {
+        onSourceSwitchClick = listener
+        for (switchTag in listOf(cover.songSourceSwitchTagTextView, lyrics.songSourceSwitchTagTextView)) {
+            switchTag.setOnClickListener { onSourceSwitchClick?.invoke() }
+        }
+    }
+
     fun bindSourceSwitch(switched: Boolean) {
         for (switchTag in listOf(cover.songSourceSwitchTagTextView, lyrics.songSourceSwitchTagTextView)) {
             if (switched) {
                 SongSourceTagBinder.bindSwitchTag(switchTag, SongSourceTagBinder.Surface.ON_DARK)
+                switchTag.setOnClickListener { onSourceSwitchClick?.invoke() }
+                updateSwitchTagTouchDelegate(switchTag, visible = true)
             } else {
                 SongSourceTagBinder.hide(switchTag)
+                switchTag.setOnClickListener(null)
+                switchTag.isClickable = false
+                updateSwitchTagTouchDelegate(switchTag, visible = false)
             }
+        }
+    }
+
+    private fun updateSwitchTagTouchDelegate(switchTag: View, visible: Boolean) {
+        val parent = switchTag.parent as? ViewGroup ?: return
+        if (!visible) {
+            parent.touchDelegate = null
+            return
+        }
+        val minHitPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            36f,
+            switchTag.resources.displayMetrics,
+        ).toInt()
+        parent.doOnLayout {
+            if (switchTag.visibility != View.VISIBLE) {
+                parent.touchDelegate = null
+                return@doOnLayout
+            }
+            val bounds = Rect()
+            switchTag.getHitRect(bounds)
+            val extraW = ((minHitPx - bounds.width()).coerceAtLeast(0)) / 2
+            val extraH = ((minHitPx - bounds.height()).coerceAtLeast(0)) / 2
+            bounds.inset(-extraW, -extraH)
+            parent.touchDelegate = TouchDelegate(bounds, switchTag)
         }
     }
 

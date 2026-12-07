@@ -50,6 +50,8 @@ class PlaybackSourceResolver internal constructor(
     private val normalizer: PlaybackSourceNormalizer = PlaybackSourceNormalizer(),
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val traceSink: PlaybackSourceTraceSink = NoOpPlaybackSourceTraceSink,
+    private val metadataResolver: PlaybackSourceMetadataResolver? = null,
+    private val queryPlanner: PlaybackSourceQueryPlanner = PlaybackSourceQueryPlanner(normalizer),
 ) {
     @Inject
     constructor(
@@ -59,6 +61,7 @@ class PlaybackSourceResolver internal constructor(
         playbackMediaCache: cn.partialy.pm.player.cache.PlaybackMediaCache,
         matchCache: PlaybackSourceMatchCache,
         traceSink: PlaybackSourceTraceSink,
+        metadataResolver: PlaybackSourceMetadataResolver,
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ) : this(
         policyProvider = { configManager.getRuntimeBootstrapState().playbackSourceFallback },
@@ -94,6 +97,7 @@ class PlaybackSourceResolver internal constructor(
         },
         matchCache = matchCache,
         traceSink = traceSink,
+        metadataResolver = metadataResolver,
     )
 
     private data class InFlightKey(
@@ -333,6 +337,7 @@ class PlaybackSourceResolver internal constructor(
         val deadlineMs = clockMillis() + TOTAL_TIMEOUT_MS
         val order = rule.buildOrder()
         var enteredFallback = false
+        val metadataState = SharedMetadataState()
 
         try {
             return withTimeout(TOTAL_TIMEOUT_MS) {
@@ -405,6 +410,8 @@ class PlaybackSourceResolver internal constructor(
                                 revision = policy.revision,
                                 access = access,
                                 excludedCandidates = request.excludedCandidates,
+                                metadataState = metadataState,
+                                resolveDeadlineMs = deadlineMs,
                                 attempts = attempts,
                                 collector = collector,
                             )
@@ -635,6 +642,12 @@ class PlaybackSourceResolver internal constructor(
         )
     }
 
+    private class SharedMetadataState(
+        var resolvedOnce: Boolean = false,
+        var metadata: TrackMatchMetadata? = null,
+        var aliasEnrichedOnce: Boolean = false,
+    )
+
     private suspend fun resolveTargetSource(
         originSong: SongInfo,
         targetSource: SongType,
@@ -642,6 +655,8 @@ class PlaybackSourceResolver internal constructor(
         revision: Int,
         access: MusicQualityAccessState,
         excludedCandidates: Set<String>,
+        metadataState: SharedMetadataState,
+        resolveDeadlineMs: Long,
         attempts: MutableList<PlaybackSourceAttempt>,
         collector: PlaybackSourceTraceCollector?,
     ): ResolvedPlaybackSource? {
@@ -689,98 +704,231 @@ class PlaybackSourceResolver internal constructor(
             collector?.recordMatchCache(targetSource, "miss")
         }
 
-        val query = buildSearchQuery(originSong)
-        if (query.isBlank()) return null
+        // Lazy per-resolve 元数据校正（跨目标源共享一次，仅在缓存未命中且需要搜索时触发）
+        if (metadataResolver != null && !metadataState.resolvedOnce) {
+            metadataState.resolvedOnce = true
+            val outcome = metadataResolver.resolveOriginMetadata(
+                song = originSong,
+                deadlineMs = resolveDeadlineMs,
+            )
+            metadataState.metadata = outcome.metadata
+            collector?.recordMatchingMetadata(outcome)
+        }
 
-        val searchStartMs = clockMillis()
-        val rawCandidates = try {
-            withTimeout(SEARCH_TIMEOUT_MS) {
-                searchGateway.search(targetSource, query, rule.searchLimit)
+        val queries = queryPlanner.planQueries(originSong, metadataState.metadata)
+        if (queries.isEmpty()) return null
+
+        val sourceSearchDeadline = clockMillis() + SEARCH_TIMEOUT_MS
+        val mergedByKey = LinkedHashMap<String, PlaybackMatchCandidate>()
+        var anySearchFailedOrTimedOut = false
+        var aliasLookupTransientFailure = false
+        var primarySearchRecorded = false
+        var latestDiagnostics = RankedMatchDiagnostics(emptyList(), emptyList())
+        var ranked = mutableListOf<ScoredMatchCandidate>()
+        var excludedRejections = mutableListOf<RejectedMatchCandidate>()
+
+        for (query in queries) {
+            val remainingSearch = (sourceSearchDeadline - clockMillis()).coerceAtMost(resolveDeadlineMs - clockMillis())
+            if (remainingSearch <= 40L) {
+                anySearchFailedOrTimedOut = true
+                break
             }
-        } catch (error: Throwable) {
+
+            val searchStartMs = clockMillis()
+            val rawCandidates = try {
+                withTimeout(remainingSearch) {
+                    searchGateway.search(targetSource, query, rule.searchLimit)
+                }
+            } catch (error: Throwable) {
+                val searchElapsed = clockMillis() - searchStartMs
+                val outcome = if (error is TimeoutCancellationException) "timeout" else "error"
+                anySearchFailedOrTimedOut = true
+                attempts.add(
+                    PlaybackSourceAttempt(
+                        source = targetSource,
+                        stage = "search",
+                        outcome = outcome,
+                        durationMs = searchElapsed,
+                        detail = error.message,
+                    ),
+                )
+                if (!primarySearchRecorded) {
+                    primarySearchRecorded = true
+                    collector?.recordSearch(
+                        source = targetSource,
+                        query = query,
+                        route = routeFp.take(16),
+                        durationMs = searchElapsed,
+                        rawCount = null,
+                        error = error.message ?: outcome,
+                    )
+                }
+                collector?.recordSearchAttempt(
+                    targetSource,
+                    SearchAttemptTraceRecord(
+                        query = query,
+                        route = routeFp.take(16),
+                        resultCount = null,
+                        elapsedMs = searchElapsed,
+                        outcome = outcome,
+                        error = error.message ?: outcome,
+                    ),
+                )
+                if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
+                    throw error
+                }
+                break
+            }
+
             val searchElapsed = clockMillis() - searchStartMs
-            val outcome = if (error is TimeoutCancellationException) "timeout" else "error"
             attempts.add(
                 PlaybackSourceAttempt(
                     source = targetSource,
                     stage = "search",
-                    outcome = outcome,
+                    outcome = "ok_${rawCandidates.size}",
                     durationMs = searchElapsed,
-                    detail = error.message,
                 ),
             )
-            collector?.recordSearch(
-                source = targetSource,
-                query = query,
-                route = routeFp.take(16),
-                durationMs = searchElapsed,
-                rawCount = null,
-                error = error.message ?: outcome,
-            )
-            if (PlaybackSourceErrorClassifier.isTerminalNonSourceError(error)) {
-                throw error
-            }
-            // 搜索异常/超时不写长期未匹配缓存
-            return null
-        }
-
-        val searchElapsed = clockMillis() - searchStartMs
-        attempts.add(
-            PlaybackSourceAttempt(
-                source = targetSource,
-                stage = "search",
-                outcome = "ok_${rawCandidates.size}",
-                durationMs = searchElapsed,
-            ),
-        )
-        collector?.recordSearch(
-            source = targetSource,
-            query = query,
-            route = routeFp.take(16),
-            durationMs = searchElapsed,
-            rawCount = rawCandidates.size,
-            error = null,
-        )
-
-        val diagnostics = matcher.rankCandidatesWithDiagnostics(
-            origin = originSong,
-            candidates = rawCandidates,
-            minMatchScore = rule.minMatchScore,
-            maxDurationDiffSec = rule.maxDurationDiffSec,
-        )
-        val ranked = mutableListOf<ScoredMatchCandidate>()
-        val excludedRejections = mutableListOf<RejectedMatchCandidate>()
-        for (scored in diagnostics.qualified) {
-            val candidateKey = "${scored.candidate.source.toCanonicalSource()}_${scored.candidate.playRef}"
-            if (candidateKey in excludedCandidates) {
-                excludedRejections.add(
-                    RejectedMatchCandidate(
-                        candidate = scored.candidate,
-                        reason = "excluded_candidate",
-                        titleSim = scored.titleSim,
-                        artistSim = scored.artistSim,
-                        durationDiffSec = scored.durationDiffSec,
-                        score = scored.score,
-                    ),
+            if (!primarySearchRecorded) {
+                primarySearchRecorded = true
+                collector?.recordSearch(
+                    source = targetSource,
+                    query = query,
+                    route = routeFp.take(16),
+                    durationMs = searchElapsed,
+                    rawCount = rawCandidates.size,
+                    error = null,
                 )
-            } else {
-                ranked.add(scored)
+            }
+            collector?.recordSearchAttempt(
+                targetSource,
+                SearchAttemptTraceRecord(
+                    query = query,
+                    route = routeFp.take(16),
+                    resultCount = rawCandidates.size,
+                    elapsedMs = searchElapsed,
+                    outcome = "ok",
+                ),
+            )
+
+            for (cand in rawCandidates) {
+                val key = "${cand.source.toCanonicalSource()}_${cand.playRef}"
+                if (key !in mergedByKey) {
+                    mergedByKey[key] = cand
+                }
+            }
+
+            val mergedList = mergedByKey.values.toList()
+            latestDiagnostics = matcher.rankCandidatesWithDiagnostics(
+                origin = originSong,
+                candidates = mergedList,
+                minMatchScore = rule.minMatchScore,
+                maxDurationDiffSec = rule.maxDurationDiffSec,
+                originMetadata = metadataState.metadata,
+            )
+
+            ranked = mutableListOf()
+            excludedRejections = mutableListOf()
+            for (scored in latestDiagnostics.qualified) {
+                val candidateKey = "${scored.candidate.source.toCanonicalSource()}_${scored.candidate.playRef}"
+                if (candidateKey in excludedCandidates) {
+                    excludedRejections.add(
+                        RejectedMatchCandidate(
+                            candidate = scored.candidate,
+                            reason = "excluded_candidate",
+                            titleSim = scored.titleSim,
+                            artistSim = scored.artistSim,
+                            durationDiffSec = scored.durationDiffSec,
+                            durationDiffMs = scored.durationDiffMs,
+                            score = scored.score,
+                        ),
+                    )
+                } else {
+                    ranked.add(scored)
+                }
+            }
+
+            // 若当前轮无合格候选且存在跨语言未配对歌手，在剩余预算内查一次歌手官方别名后重排（不浪费下一轮重搜）
+            val currentMeta = metadataState.metadata
+            if (ranked.isEmpty() &&
+                mergedList.isNotEmpty() &&
+                metadataResolver != null &&
+                currentMeta != null &&
+                !metadataState.aliasEnrichedOnce
+            ) {
+                val needAuthorIds = matcher.findAuthorIdsNeedingAliasLookup(
+                    origin = originSong,
+                    originMetadata = currentMeta,
+                    candidates = mergedList,
+                    minMatchScore = rule.minMatchScore,
+                    maxDurationDiffSec = rule.maxDurationDiffSec,
+                )
+                if (needAuthorIds.isNotEmpty()) {
+                    metadataState.aliasEnrichedOnce = true
+                    val (enrichedMeta, transientFail) = metadataResolver.enrichArtistAliases(
+                        metadata = currentMeta,
+                        targetAuthorIds = needAuthorIds,
+                        deadlineMs = resolveDeadlineMs,
+                    )
+                    aliasLookupTransientFailure = transientFail
+                    metadataState.metadata = enrichedMeta
+                    collector?.updateMatchingMetadata(enrichedMeta)
+
+                    latestDiagnostics = matcher.rankCandidatesWithDiagnostics(
+                        origin = originSong,
+                        candidates = mergedList,
+                        minMatchScore = rule.minMatchScore,
+                        maxDurationDiffSec = rule.maxDurationDiffSec,
+                        originMetadata = enrichedMeta,
+                    )
+                    ranked = mutableListOf()
+                    excludedRejections = mutableListOf()
+                    for (scored in latestDiagnostics.qualified) {
+                        val candidateKey = "${scored.candidate.source.toCanonicalSource()}_${scored.candidate.playRef}"
+                        if (candidateKey in excludedCandidates) {
+                            excludedRejections.add(
+                                RejectedMatchCandidate(
+                                    candidate = scored.candidate,
+                                    reason = "excluded_candidate",
+                                    titleSim = scored.titleSim,
+                                    artistSim = scored.artistSim,
+                                    durationDiffSec = scored.durationDiffSec,
+                                    durationDiffMs = scored.durationDiffMs,
+                                    score = scored.score,
+                                ),
+                            )
+                        } else {
+                            ranked.add(scored)
+                        }
+                    }
+                }
+            }
+
+            if (ranked.isNotEmpty()) {
+                break
             }
         }
+
         collector?.recordMatch(
             source = targetSource,
             qualified = ranked,
-            rejected = diagnostics.rejected + excludedRejections,
+            rejected = latestDiagnostics.rejected + excludedRejections,
         )
 
         if (ranked.isEmpty()) {
-            matchCache.writeNegative(
-                originSong = originSong,
-                targetSource = targetSource,
-                routeFingerprint = routeFp,
-                paramsFingerprint = paramsFp,
-                ttlSec = rule.negativeCacheTtlSec,
-            )
+            val uncertain = anySearchFailedOrTimedOut ||
+                excludedRejections.isNotEmpty() ||
+                aliasLookupTransientFailure ||
+                metadataState.metadata?.transientEnrichmentFailure == true
+            if (!uncertain) {
+                matchCache.writeNegative(
+                    originSong = originSong,
+                    targetSource = targetSource,
+                    routeFingerprint = routeFp,
+                    paramsFingerprint = paramsFp,
+                    ttlSec = rule.negativeCacheTtlSec,
+                )
+            }
             attempts.add(
                 PlaybackSourceAttempt(
                     source = targetSource,

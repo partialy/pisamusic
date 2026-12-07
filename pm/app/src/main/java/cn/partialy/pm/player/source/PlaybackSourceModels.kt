@@ -25,6 +25,9 @@ data class PlaybackMatchCandidate(
     val musicServiceExtra: Map<String, String>? = null,
     val routeIdentity: String = "",
     val searchIndex: Int = 0,
+    val durationMs: Long? = null,
+    val structuredArtists: List<String>? = null,
+    val metadata: TrackMatchMetadata? = null,
 ) {
     fun toSongInfo(): SongInfo = SongInfo(
         id = playRef,
@@ -34,7 +37,7 @@ data class PlaybackMatchCandidate(
         coverUrl = "",
         album = album,
         duration = durationSec,
-        durationMs = durationSec?.toLong()?.times(1000L),
+        durationMs = durationMs?.takeIf { it > 0L } ?: durationSec?.takeIf { it > 0 }?.toLong()?.times(1000L),
         musicServiceExtra = musicServiceExtra,
     )
 }
@@ -46,6 +49,10 @@ data class ScoredMatchCandidate(
     val artistSim: Double,
     val durationDiffSec: Int?,
     val sameVersionClass: Boolean,
+    val matchedTitleVariant: String? = null,
+    val artistPairs: List<ArtistMatchPair> = emptyList(),
+    val aliasEvidence: List<String> = emptyList(),
+    val durationDiffMs: Long? = null,
 )
 
 data class PhysicalCacheHit(

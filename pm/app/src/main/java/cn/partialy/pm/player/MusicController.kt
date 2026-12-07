@@ -317,7 +317,10 @@ class MusicController @Inject constructor(
                     playRequestGate.isLatest(token) && currentJob.isActive
                 },
             )
-            if (applied) engine.persistState(force = true)
+            if (applied) {
+                engine.publishActiveSourceStateIfReady()
+                engine.persistState(force = true)
+            }
             applied
         } catch (error: CancellationException) {
             throw error
@@ -335,6 +338,12 @@ class MusicController @Inject constructor(
             }
         }
     }
+
+    fun isOriginalSourceEnabled(song: SongInfo): Boolean =
+        engine.isOriginalSourceEnabled(song)
+
+    fun replayCurrentWithOriginalSource(): Boolean =
+        engine.replayCurrentWithOriginalSource()
 
     /** 下一首播放：添加到插播队列（FIFO） */
     fun addPlayNext(songInfo: SongInfo) {

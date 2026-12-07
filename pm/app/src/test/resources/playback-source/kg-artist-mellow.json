@@ -1,0 +1,16 @@
+{
+  "_source": "Derived and minimized from ApiResponse/换源匹配思路/kg-artist-mellow.json",
+  "status": 1,
+  "error_code": 0,
+  "msg": "",
+  "data": {
+    "author_id": "96582",
+    "author_name": "Mellow",
+    "long_intro": [
+      {
+        "title": "基本资料",
+        "content": "中文名：高敏爱\n外文名：멜로우\n国籍：韩国\n生日：1984年1月1日\n职业：歌手"
+      }
+    ]
+  }
+}

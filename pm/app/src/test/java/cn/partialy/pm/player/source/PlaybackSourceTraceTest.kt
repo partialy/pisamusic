@@ -289,4 +289,53 @@ class PlaybackSourceTraceTest {
             PlaybackSourceTraceSanitizer.sanitizeErrorText("请求失败 https://cdn.example/api?token=secret"),
         )
     }
+
+    @Test
+    fun `trace records matchingMetadata and searchAttempts cleanly`() {
+        val collector = PlaybackSourceTraceCollector(
+            originSong = originSong,
+            originalChoice = DownloadQualityChoice.Kugou("128"),
+            triggerReason = "initial",
+            policy = policy(),
+            rule = policy().ruleFor(SongType.KG)!!,
+            access = MusicQualityAccessState(loggedIn = true, vipActive = false),
+            listenTogetherActive = false,
+            allowNetwork = true,
+            excludedCandidates = emptySet(),
+            startedAtMs = 1_000L,
+        )
+        collector.recordMatchingMetadata(
+            MetadataResolveOutcome(
+                metadata = TrackMatchMetadata(
+                    primaryTitle = "晴天",
+                    rawTitle = "晴天",
+                    artists = listOf(MatchArtist("周杰伦", "100")),
+                    durationMs = 269000L,
+                    provenance = MatchMetadataSource.KG_KRM,
+                    identityVerified = true,
+                ),
+                cacheStatus = MetadataCacheStatus.MISS_FETCHED,
+                elapsedMs = 45L,
+            ),
+        )
+        collector.recordSearchAttempt(
+            SongType.KW,
+            SearchAttemptTraceRecord(
+                query = "晴天 周杰伦",
+                route = "fp",
+                resultCount = 3,
+                elapsedMs = 80L,
+                outcome = "ok",
+            ),
+        )
+        val record = collector.buildRecord(endedAtMs = 1_200L, finalOutcome = "switched_success")
+        val originJson = JsonParser.parseString(record.originInfoJson).asJsonObject
+        val metaJson = originJson.getAsJsonObject("matchingMetadata")
+        assertNotNull(metaJson)
+        assertEquals("KG_KRM", metaJson.get("source").asString)
+        assertEquals("MISS_FETCHED", metaJson.get("cacheStatus").asString)
+
+        val kwJson = JsonParser.parseString(record.kwInfoJson).asJsonObject
+        assertEquals(1, kwJson.getAsJsonArray("searchAttempts").size())
+    }
 }

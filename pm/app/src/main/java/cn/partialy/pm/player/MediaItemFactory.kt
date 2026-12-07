@@ -100,8 +100,9 @@ class MediaItemFactory(
         allowNetwork: Boolean = true,
         excludedCandidates: Set<String> = emptySet(),
         triggerReason: String = "initial",
+        forceOriginalSource: Boolean = false,
     ): MediaItem {
-        if (shouldUseSourceFallback(song)) {
+        if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             require(song.availableForPlayback) { "song is disabled" }
             val resolver = requireNotNull(playbackSourceResolver)
             val resolved = resolver.resolve(
@@ -126,6 +127,7 @@ class MediaItemFactory(
             )
         }
         if (playbackSourceResolver != null &&
+            !forceOriginalSource &&
             song.type != SongType.LOCAL &&
             song.type != SongType.CLOUD &&
             !song.isPersonalCloud &&
@@ -138,7 +140,9 @@ class MediaItemFactory(
                 triggerReason = triggerReason,
             )
         }
-        require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) { "song is disabled" }
+        require(song.availableForPlayback && playUrlGetter.isSourceEnabled(song.type)) {
+            if (forceOriginalSource) "原音源暂不可用" else "song is disabled"
+        }
         if (song.isPersonalCloud) {
             return buildCloudMediaItem(song, DownloadQualityChoice.CloudDefault)
         }
@@ -148,16 +152,29 @@ class MediaItemFactory(
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX ->
+            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
+                if (forceOriginalSource && !playbackMediaCache.isPhysicalCacheReady(song, qualityKey)) {
+                    val resolved = playUrlGetter.getUrl(song, choice, allowFallback = true)
+                    if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
+                        val traceError = resolved.trace?.errorMessage?.takeIf { it.isNotBlank() }
+                        throw IllegalStateException(traceError ?: "原音源播放地址获取失败")
+                    }
+                    playbackMediaCache.bindResolvedOrigin(song, qualityKey, resolved.url)
+                }
                 playbackMediaCache.mediaItem(song, qualityKey)
+            }
         }
     }
 
-    internal fun hasCurrentCacheRoute(song: SongInfo, item: MediaItem): Boolean {
+    internal fun hasCurrentCacheRoute(
+        song: SongInfo,
+        item: MediaItem,
+        forceOriginalSource: Boolean = false,
+    ): Boolean {
         if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return true
         if (isPlaceholderMediaItem(item)) return false
         val switched = playbackMediaCache.switchedMediaInfoOf(item)
-        if (shouldUseSourceFallback(song)) {
+        if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             if (switched == null) return false
             if (switched.policyRevision != MusicSourceRuntime.playbackSourceFallback().revision) return false
             return if (switched.isSwitched) {

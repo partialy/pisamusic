@@ -203,15 +203,27 @@ data class KgRegisterDevData(
     val dfid: String? = null,
 )
 
+data class SearchSongSinger(
+    val id: String? = null,
+    val name: String = "",
+)
+
 data class SearchSongInfo(
     @SerializedName("MixSongID") val mixSongId: String? = null,
     @SerializedName("FileHash") val fileHash: String = "",
     @SerializedName("SongName") val songName: String = "",
+    @SerializedName("OriSongName") val oriSongName: String? = null,
+    @SerializedName("Suffix") val suffix: String? = null,
+    @SerializedName("OriOtherName") val oriOtherName: String? = null,
     @SerializedName("SingerName") val singerName: String = "",
+    @SerializedName("Singers") val singers: List<SearchSongSinger>? = null,
+    @SerializedName("AlbumName") val albumName: String? = null,
     @SerializedName("FileName") val fileName: String = "",
     @SerializedName("Image") val image: String? = null,
     @SerializedName("HQFileHash") val hqFileHash: String? = null,
     @SerializedName("SQFileHash") val sqFileHash: String? = null,
+    @SerializedName("ResFileHash") val resFileHash: String? = null,
+    @SerializedName("SuperFileHash") val superFileHash: String? = null,
     @SerializedName("Duration") val duration: Int = 0,
     @SerializedName("songname_suffix") val songnameSuffix: String? = null,
 ) {

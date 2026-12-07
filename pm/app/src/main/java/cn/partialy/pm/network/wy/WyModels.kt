@@ -20,6 +20,8 @@ data class WySongDto(
     val name: String = "",
     val ar: List<WyArtistDto> = emptyList(),
     val al: WyAlbumDto? = null,
+    val dt: Long? = null,
+    val duration: Long? = null,
 )
 
 data class WyAlbumDto(

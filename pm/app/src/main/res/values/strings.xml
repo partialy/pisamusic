@@ -1367,6 +1367,12 @@
     <string name="source_tag_cloud">C</string>
     <string name="source_tag_local">L</string>
     <string name="source_tag_switched">换</string>
+    <string name="player_source_switch_sheet_title">换源播放说明</string>
+    <string name="player_source_switch_sheet_message">为减轻%1$s源压力，系统自动使用不同源同版本歌曲替代，“换”表示歌曲已换源播放，若发现与同源有出入，请点击回源即可使用%1$s源</string>
+    <string name="player_source_switch_revert_action">回源</string>
+    <string name="player_source_switch_cancel_action">取消</string>
+    <string name="player_source_switch_original_unavailable">原音源暂不可用</string>
+    <string name="player_source_switch_original_fetch_failed">原音源播放地址获取失败</string>
     <string name="playback_no_available_source">该歌曲无可用源</string>
     <string name="announcement_system_title">系统公告</string>
     <string name="update_downloading">下载中...</string>

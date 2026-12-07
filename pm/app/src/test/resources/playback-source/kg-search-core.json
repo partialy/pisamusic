@@ -1,0 +1,97 @@
+{
+  "_source": "Derived and minimized from ApiResponse/换源匹配思路/kg-search-core.json",
+  "status": 1,
+  "error_code": 0,
+  "error_msg": "",
+  "data": {
+    "pagesize": 10,
+    "page": 1,
+    "total": 4,
+    "lists": [
+      {
+        "ID": "60576270",
+        "MixSongID": "60576270",
+        "SongName": "죽을 만큼 아파서 (Feat. 멜로우)",
+        "OriSongName": "죽을 만큼 아파서",
+        "OriOtherName": "Feat. 멜로우",
+        "Suffix": "(死一样的痛苦)(Feat. 멜로우)",
+        "FileName": "MC 몽、Mellow - 죽을 만큼 아파서 (死一样的痛苦)(Feat. 멜로우)",
+        "SingerName": "MC 몽、Mellow",
+        "Singers": [
+          { "id": 17041, "name": "MC 몽" },
+          { "id": 96582, "name": "Mellow" }
+        ],
+        "AlbumName": "블루브랜드  Trauma Part 2",
+        "Duration": 269,
+        "FileHash": "975683AC7C56CCE1467F8B5F018CE867",
+        "HQFileHash": "E61D7B4F12B44FA6D5E4B7F9AF340585",
+        "SQFileHash": "4563F851C90BD26D19127542EEAD64A6",
+        "ResFileHash": "35BB8C4A5264A940EFB8D7C415AFAE95",
+        "SuperFileHash": ""
+      },
+      {
+        "ID": "363404660",
+        "MixSongID": "363404660",
+        "SongName": "죽을 만큼 아파서",
+        "OriSongName": "죽을 만큼 아파서",
+        "OriOtherName": "",
+        "Suffix": "(Sick enough to die)",
+        "FileName": "MC 몽、JAMIE - 죽을 만큼 아파서 (Sick enough to die)",
+        "SingerName": "MC 몽、JAMIE",
+        "Singers": [
+          { "id": 17041, "name": "MC 몽" },
+          { "id": 84288, "name": "JAMIE" }
+        ],
+        "AlbumName": "20th Anniversary Edition 'Dark Hole'",
+        "Duration": 270,
+        "FileHash": "557A03D6057E975C6260FCE6B6BCA23F",
+        "HQFileHash": "184CB17EE6DD6429056ECDB3D2910C16",
+        "SQFileHash": "1745ABD061FDBA4A17ACD9CC3CF52DEB",
+        "ResFileHash": "673454849F5B30E0DC20E14CDC9DADF3",
+        "SuperFileHash": ""
+      },
+      {
+        "ID": "114583192",
+        "MixSongID": "114583192",
+        "SongName": "죽을 만큼 아파서",
+        "OriSongName": "죽을 만큼 아파서",
+        "OriOtherName": "",
+        "Suffix": "(死一样的痛过)",
+        "FileName": "MC 몽、Mellow - 죽을 만큼 아파서 (死一样的痛过)",
+        "SingerName": "MC 몽、Mellow",
+        "Singers": [
+          { "id": 17041, "name": "MC 몽" },
+          { "id": 96582, "name": "Mellow" }
+        ],
+        "AlbumName": "",
+        "Duration": 129,
+        "FileHash": "F3045D85F383A9BCF6F3E8E580C70463",
+        "HQFileHash": "09ECE8D793BFBD908A1EF2AF16DF0F77",
+        "SQFileHash": "",
+        "ResFileHash": "",
+        "SuperFileHash": ""
+      },
+      {
+        "ID": "409607874",
+        "MixSongID": "409607874",
+        "SongName": "죽을 만큼 아파서",
+        "OriSongName": "죽을 만큼 아파서",
+        "OriOtherName": "",
+        "Suffix": "(Sick enough to die)",
+        "FileName": "MC 몽、Mellow - 죽을 만큼 아파서 (Sick enough to die)",
+        "SingerName": "MC 몽、Mellow",
+        "Singers": [
+          { "id": 17041, "name": "MC 몽" },
+          { "id": 96582, "name": "Mellow" }
+        ],
+        "AlbumName": "",
+        "Duration": 59,
+        "FileHash": "C72A30A11F5BFEEB3F50594DBFDE3132",
+        "HQFileHash": "",
+        "SQFileHash": "",
+        "ResFileHash": "",
+        "SuperFileHash": ""
+      }
+    ]
+  }
+}
