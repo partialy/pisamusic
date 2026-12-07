@@ -74,6 +74,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 22) createLocalSongOrderIndex(db)
         if (oldVersion < 23) createPlaybackSourceMatchCacheTable(db)
         if (oldVersion < 24) createPlaybackSourceTracesTable(db)
+        if (oldVersion < 25) addColumnIfMissing(db, "cached_playback_records", "expected_total_bytes", "INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -351,6 +352,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
                 cache_key TEXT NOT NULL DEFAULT '',
                 cached_bytes INTEGER NOT NULL DEFAULT 0,
                 total_bytes INTEGER NOT NULL DEFAULT 0,
+                expected_total_bytes INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'partial',
                 last_accessed_at INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL,
@@ -360,6 +362,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             """.trimIndent()
         )
         addColumnIfMissing(db, "cached_playback_records", "total_bytes", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, "cached_playback_records", "expected_total_bytes", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, "cached_playback_records", "status", "TEXT NOT NULL DEFAULT 'partial'")
         addColumnIfMissing(db, "cached_playback_records", "last_accessed_at", "INTEGER NOT NULL DEFAULT 0")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_cached_playback_updated ON cached_playback_records(updated_at)")
@@ -545,7 +548,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 24
+        private const val DB_VERSION = 25
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

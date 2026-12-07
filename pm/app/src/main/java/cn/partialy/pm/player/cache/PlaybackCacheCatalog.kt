@@ -36,6 +36,7 @@ object PlaybackCacheCatalogValues {
         "cache_key" to identity.cacheKey,
         "cached_bytes" to 0L,
         "total_bytes" to 0L,
+        "expected_total_bytes" to 0L,
         "status" to PlaybackCacheStatus.PARTIAL.storageValue,
         "last_accessed_at" to nowMillis,
         "updated_at" to nowMillis,
@@ -148,6 +149,35 @@ class PlaybackCacheCatalog @Inject constructor(
                 "last_accessed_at" to now,
                 "updated_at" to now,
             ),
+            "cache_key = ?",
+            arrayOf(cacheKey),
+        )
+        if (safeStatus == PlaybackCacheStatus.READY && safeTotalBytes > 0L) {
+            updateExpectedTotalBytes(cacheKey, safeTotalBytes)
+        }
+    }
+
+    fun getExpectedTotalBytes(cacheKey: String): Long? {
+        if (cacheKey.isBlank()) return null
+        return helper.readableDatabase.query(
+            TABLE,
+            arrayOf("expected_total_bytes"),
+            "cache_key = ? AND expected_total_bytes > 0",
+            arrayOf(cacheKey),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0).takeIf { it > 0L } else null
+        }
+    }
+
+    fun updateExpectedTotalBytes(cacheKey: String, totalBytes: Long) {
+        if (cacheKey.isBlank()) return
+        helper.writableDatabase.update(
+            TABLE,
+            contentValuesOf("expected_total_bytes" to totalBytes.coerceAtLeast(0L)),
             "cache_key = ?",
             arrayOf(cacheKey),
         )
