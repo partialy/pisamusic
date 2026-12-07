@@ -727,7 +727,7 @@
             android:layout_height="match_parent"
             android:visibility="gone">
 
-            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
                 android:id="@+id/submissionHistorySwipeRefresh"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent">
@@ -743,7 +743,7 @@
                     android:paddingBottom="72dp"
                     android:scrollbars="vertical"
                     tools:listitem="@layout/item_cloud_music_submission_history" />
-            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+            </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
 
             <LinearLayout
                 android:id="@+id/submissionHistoryFullState"
@@ -754,13 +754,10 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="32dp">
 
-                <com.google.android.material.progressindicator.CircularProgressIndicator
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/submissionHistoryLoadingIndicator"
                     android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:indeterminate="true"
-                    app:indicatorColor="?attr/colorPrimary"
-                    app:trackColor="@color/cloud_music_summary_bg" />
+                    android:layout_height="40dp" />
 
                 <cn.partialy.pm.ui.widget.PmStateIllustrationView
                     android:id="@+id/submissionHistoryIllustration"
@@ -819,15 +816,11 @@
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <com.google.android.material.progressindicator.CircularProgressIndicator
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/submissionHistoryFooterProgress"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
-                    android:layout_marginEnd="10dp"
-                    android:indeterminate="true"
-                    app:indicatorColor="?attr/colorPrimary"
-                    app:indicatorSize="24dp"
-                    app:trackThickness="2dp" />
+                    android:layout_marginEnd="10dp" />
 
                 <TextView
                     android:id="@+id/submissionHistoryFooterText"

@@ -17,7 +17,7 @@
             android:layout_width="match_parent"
             android:layout_height="290dp" />
 
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
             android:id="@+id/discoverSwipeRefresh"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
@@ -28,7 +28,7 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:overScrollMode="never" />
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
     </FrameLayout>
 
     <cn.partialy.pm.ui.widget.PmFeatheredGlassView

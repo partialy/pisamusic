@@ -212,7 +212,7 @@ object AnnouncementContentRenderer {
             }
         }
 
-        return ImageView(context).apply {
+        val container = android.widget.FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -220,36 +220,37 @@ object AnnouncementContentRenderer {
                 topMargin = dpToPx(context, 8)
                 bottomMargin = dpToPx(context, 8)
             }
+            minimumHeight = dpToPx(context, 48)
+        }
+        val image = ImageView(context).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            )
             adjustViewBounds = true
             maxHeight = maxHeightPx
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = block.alt.ifEmpty { "公告图片" }
-            val loadingAnimator = ObjectAnimator.ofFloat(this, View.ROTATION, 0f, 360f).apply {
-                duration = 1_500L
-                repeatCount = ObjectAnimator.INFINITE
-                interpolator = LinearInterpolator()
-            }
-
-            fun stopLoadingAnimation() {
-                loadingAnimator.cancel()
-                rotation = 0f
-            }
-
-            load(block.url) {
-                crossfade(true)
-                transformations(RoundedCornersTransformation(cornerPx))
-                error(R.drawable.announcement_image_load_failed)
-                placeholder(R.drawable.ic_loading_loop_24)
-                listener(
-                    onStart = {
-                        if (!loadingAnimator.isStarted) loadingAnimator.start()
-                    },
-                    onCancel = { stopLoadingAnimation() },
-                    onError = { _, _ -> stopLoadingAnimation() },
-                    onSuccess = { _, _ -> stopLoadingAnimation() },
-                )
-            }
         }
+        val loading = cn.partialy.pm.ui.widget.PmLoadingAnimationView(context)
+        val size = dpToPx(context, 40)
+        container.addView(image)
+        container.addView(loading, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
+        fun stopLoading() {
+            loading.visibility = View.GONE
+            container.minimumHeight = 0
+        }
+        image.load(block.url) {
+            crossfade(true)
+            transformations(RoundedCornersTransformation(cornerPx))
+            error(R.drawable.announcement_image_load_failed)
+            listener(
+                onCancel = { stopLoading() },
+                onError = { _, _ -> stopLoading() },
+                onSuccess = { _, _ -> stopLoading() },
+            )
+        }
+        return container
     }
 
     private fun createCopyIconDrawable(context: Context, tintColor: Int): Drawable? {

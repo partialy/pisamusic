@@ -168,7 +168,6 @@ internal class MineHeaderBackgroundController(
                 activity = activity,
                 message = activity.getText(loadingMessage),
                 timeoutMs = null,
-                useBrandAnimation = true,
             )
             val error = try {
                 val result = withTimeoutOrNull(90_000L) { change() }

@@ -9,7 +9,22 @@ import javax.inject.Singleton
 
 @Singleton
 class PlaybackSourceStateStore @Inject constructor() {
+    data class LoadingRequest(val id: Long, val songKey: String)
+
     private val lock = Any()
+    private var loadingSequence = 0L
+    private val _loading = MutableStateFlow<LoadingRequest?>(null)
+    val loading: StateFlow<LoadingRequest?> = _loading.asStateFlow()
+
+    fun beginLoading(songKey: String): Long = synchronized(lock) {
+        val id = ++loadingSequence
+        _loading.value = LoadingRequest(id, songKey)
+        id
+    }
+
+    fun endLoading(id: Long) = synchronized(lock) {
+        if (_loading.value?.id == id) _loading.value = null
+    }
     private val _activeSource = MutableStateFlow<ActivePlaybackSourceState?>(null)
     val activeSource: StateFlow<ActivePlaybackSourceState?> = _activeSource.asStateFlow()
 

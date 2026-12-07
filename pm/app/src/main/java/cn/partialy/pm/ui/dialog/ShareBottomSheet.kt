@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.View
 import android.widget.ImageView
-import android.widget.ProgressBar
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
@@ -82,7 +82,7 @@ object ShareBottomSheet {
         val root = activity.layoutInflater.inflate(R.layout.bottom_sheet_share, null)
         bindHeader(root, title, description, cover)
 
-        val loading = root.findViewById<ProgressBar>(R.id.shareSheetLoading)
+        val loading = root.findViewById<PmLoadingAnimationView>(R.id.shareSheetLoading)
         val qrImage = root.findViewById<ImageView>(R.id.shareSheetQrImage)
         val linkLayout = root.findViewById<TextInputLayout>(R.id.shareSheetLinkLayout)
         val linkEdit = root.findViewById<TextInputEditText>(R.id.shareSheetLinkEditText)

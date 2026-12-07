@@ -231,7 +231,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <ProgressBar
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                 android:id="@+id/progressBar"
                 android:layout_width="34dp"
                 android:layout_height="34dp"

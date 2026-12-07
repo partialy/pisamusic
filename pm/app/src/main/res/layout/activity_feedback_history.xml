@@ -56,12 +56,9 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <com.google.android.material.progressindicator.CircularProgressIndicator
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:indeterminate="true"
-                app:indicatorSize="32dp"
-                app:trackThickness="3dp" />
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                android:layout_width="32dp"
+                android:layout_height="32dp" />
         </LinearLayout>
 
         <LinearLayout

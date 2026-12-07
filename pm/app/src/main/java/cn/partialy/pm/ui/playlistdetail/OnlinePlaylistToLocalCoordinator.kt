@@ -17,7 +17,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import com.google.android.material.progressindicator.CircularProgressIndicator
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import kotlinx.coroutines.launch
 
 /** UI 只持有当前 Activity，加载与提交属于旋转保留的 ViewModel。 */
@@ -98,9 +98,9 @@ class OnlinePlaylistToLocalCoordinator(
                 current.findViewById<TextView>(R.id.confirmButton).isEnabled = !saving
                 val container = current.findViewById<LinearLayout>(R.id.messageContainer)
                 val size = (24 * activity.resources.displayMetrics.density).toInt()
-                container.addView(CircularProgressIndicator(activity).apply {
-                    isIndeterminate = true
-                    indicatorSize = size
+                container.addView(PmLoadingAnimationView(activity).apply {
+
+
                 }, 1, LinearLayout.LayoutParams(size, size).apply { topMargin = size / 2 })
             }
         }

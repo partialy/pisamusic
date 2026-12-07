@@ -39,12 +39,11 @@
                 android:padding="12dp"
                 android:scaleType="fitCenter" />
 
-            <com.google.android.material.progressindicator.CircularProgressIndicator
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                 android:id="@+id/appShareProgress"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:indeterminate="true" />
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center" />
         </FrameLayout>
 
         <TextView

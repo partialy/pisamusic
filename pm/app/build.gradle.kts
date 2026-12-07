@@ -202,3 +202,40 @@ val verifyMessageUsage by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(verifyMessageUsage) }
+
+// 所有业务等待动画必须复用 PM 品牌加载；有确定数值的进度条不在此限制内。
+val verifyBrandLoadingUsage by tasks.registering {
+    group = "verification"
+    description = "禁止业务等待态使用普通转圈"
+    val sourceRoot = layout.projectDirectory.dir("src/main").asFile
+    val sources = fileTree(sourceRoot) { include("res/layout*/**/*.xml", "java/**/*.kt", "java/**/*.java", "assets/shared/brand-loading-data.js", "assets/shared/message.global.js", "res/raw*/pisamusic_loading.json") }
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    doLast {
+        val violations = sources.files.flatMap { file ->
+            val relative = file.relativeTo(sourceRoot).invariantSeparatorsPath
+            val text = file.readText()
+            if (file.extension == "xml") {
+                Regex("""<(?:ProgressBar|android\.widget\.ProgressBar|[\w.]*CircularProgressIndicator)\b[^>]*>""")
+                    .findAll(text).filterNot { it.value.contains("progressBarStyleHorizontal") || it.value.contains("android:indeterminate=\"false\"") }
+                    .map { "$relative: " + it.value.lineSequence().first() }.toList() +
+                    if (text.contains("<androidx.swiperefreshlayout.widget.SwipeRefreshLayout")) listOf("$relative: use PmBrandSwipeRefreshLayout") else emptyList()
+            } else if (file.extension == "kt" || file.extension == "java") {
+                Regex("""\b(?:ProgressBar|CircularProgressIndicator)\s*\(""").findAll(text)
+                    .map { "$relative: " + it.value }.toList() +
+                    if (text.contains("R.drawable.ic_loading_loop_24") &&
+                        relative !in setOf("java/cn/partialy/pm/ui/widget/PlaybackButtonStateRenderer.kt",
+                            "java/cn/partialy/pm/ui/comment/SongCommentAdapter.kt")) listOf("$relative: legacy rotating icon") else emptyList()
+            } else if (file.name == "message.global.js" && text.contains("animate-spin")) {
+                listOf("$relative: use PmBrandLoading")
+            } else emptyList()
+        }
+        val light = sourceRoot.resolve("res/raw/pisamusic_loading.json").readText().trim()
+        val dark = sourceRoot.resolve("res/raw-night/pisamusic_loading.json").readText().trim()
+        val webData = sourceRoot.resolve("assets/shared/brand-loading-data.js").readText()
+        check(webData.contains("window.PmBrandLoadingData={light:$light,dark:$dark};")) {
+            "内置 H5 品牌加载数据与 Android 昼夜 JSON 不一致"
+        }
+        check(violations.isEmpty()) { "请使用 PmLoadingAnimationView：\n" + violations.joinToString("\n") }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyBrandLoadingUsage) }

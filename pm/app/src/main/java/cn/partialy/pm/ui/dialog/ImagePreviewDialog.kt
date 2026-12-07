@@ -28,7 +28,7 @@ import coil.ImageLoader
 import coil.dispose
 import coil.load
 import coil.request.CachePolicy
-import com.google.android.material.progressindicator.CircularProgressIndicator
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 
 data class PreviewImageItem(
     val data: Any,
@@ -224,11 +224,11 @@ object ImagePreviewDialog {
             val progressSize = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 28f, ctx.resources.displayMetrics,
             ).toInt()
-            val progress = CircularProgressIndicator(ctx).apply {
+            val progress = PmLoadingAnimationView(ctx).apply {
                 layoutParams = FrameLayout.LayoutParams(progressSize, progressSize, Gravity.CENTER)
-                isIndeterminate = true
-                setIndicatorColor(Color.WHITE)
-                trackColor = Color.TRANSPARENT
+
+
+
             }
             container.addView(imageView)
             container.addView(progress)
@@ -258,7 +258,7 @@ object ImagePreviewDialog {
     private class PageHolder(
         container: FrameLayout,
         val imageView: ZoomableImageView,
-        private val progress: CircularProgressIndicator,
+        private val progress: PmLoadingAnimationView,
     ) : RecyclerView.ViewHolder(container) {
 
         fun bind(

@@ -43,7 +43,7 @@
         android:layout_height="wrap_content"
         android:paddingHorizontal="20dp">
 
-        <ProgressBar
+        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
             android:id="@+id/checkinHistoryProgress"
             android:layout_width="28dp"
             android:layout_height="28dp"

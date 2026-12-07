@@ -34,13 +34,11 @@
         android:layout_height="238dp"
         android:layout_marginTop="18dp">
 
-        <ProgressBar
+        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
             android:id="@+id/shareSheetLoading"
-            style="?android:attr/progressBarStyle"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_gravity="center"
-            android:indeterminate="true" />
+            android:layout_gravity="center" />
 
         <ImageView
             android:id="@+id/shareSheetQrImage"

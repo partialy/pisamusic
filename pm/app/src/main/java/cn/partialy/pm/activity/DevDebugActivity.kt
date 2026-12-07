@@ -82,7 +82,7 @@ class DevDebugActivity : BaseActivity() {
             binding.btnPreviewLightLoading.isEnabled = false
             binding.btnPreviewFullscreenLoading.isEnabled = false
             val dismiss = if (fullscreen) {
-                PmLoadingDialog.show(this@DevDebugActivity, useBrandAnimation = true)::dismiss
+                PmLoadingDialog.show(this@DevDebugActivity)::dismiss
             } else {
                 PmMessage.loading(this@DevDebugActivity)::dismiss
             }

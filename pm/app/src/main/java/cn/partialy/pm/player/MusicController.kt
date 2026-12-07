@@ -158,6 +158,7 @@ class MusicController @Inject constructor(
     val playNextQueue: StateFlow<List<SongInfo>> get() = playlistManager.playNextQueue
     val playbackEvents: SharedFlow<PlaybackUiEvent> get() = _playbackEvents
     val playerEvents: SharedFlow<ExoPlayer> get() = _playerEvents
+    val playbackSourceLoading get() = playbackSourceStateStore.loading
     val activePlaybackSource: StateFlow<ActivePlaybackSourceState?> get() = playbackSourceStateStore.activeSource
 
     fun setListenTogetherActive(active: Boolean) {

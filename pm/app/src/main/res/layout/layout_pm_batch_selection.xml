@@ -200,9 +200,8 @@
                     android:paddingHorizontal="12dp"
                     android:paddingVertical="6dp">
 
-                    <ProgressBar
+                    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                         android:id="@+id/statusStripProgress"
-                        style="?android:attr/progressBarStyleSmall"
                         android:layout_width="14dp"
                         android:layout_height="14dp"
                         android:layout_marginEnd="8dp"
@@ -270,7 +269,7 @@
                 android:paddingHorizontal="28dp"
                 android:visibility="gone">
 
-                <ProgressBar
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/emptyLoadingBar"
                     android:layout_width="30dp"
                     android:layout_height="30dp"

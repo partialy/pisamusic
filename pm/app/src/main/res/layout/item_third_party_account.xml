@@ -90,9 +90,8 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <ProgressBar
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
         android:id="@+id/checkingProgress"
-        style="?android:attr/progressBarStyleSmall"
         android:layout_width="18dp"
         android:layout_height="18dp"
         android:layout_marginStart="8dp"

@@ -273,15 +273,10 @@
                 android:paddingVertical="10dp"
                 android:visibility="gone">
 
-                <com.google.android.material.progressindicator.CircularProgressIndicator
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:indeterminate="true"
-                    app:indicatorColor="@color/comment_accent"
-                    app:indicatorSize="14dp"
-                    app:trackColor="@android:color/transparent"
-                    app:trackThickness="2dp" />
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="6dp" />
 
                 <TextView
                     android:layout_width="wrap_content"

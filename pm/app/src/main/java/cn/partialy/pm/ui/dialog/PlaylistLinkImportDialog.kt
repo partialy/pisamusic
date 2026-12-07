@@ -43,7 +43,7 @@ object PlaylistLinkImportDialog {
         var request: Job? = null
         var busy = false
         var closed = false
-        var loadingAnimation: ValueAnimator? = null
+        var loadingMessage: cn.partialy.pm.ui.message.MessageHandle? = null
         fun message(resId: Int) {
             binding.linkInputLayout.error = activity.getString(resId)
         }
@@ -51,13 +51,14 @@ object PlaylistLinkImportDialog {
         fun setBusy(dialog: Dialog, value: Boolean) {
             busy = value
             binding.linkInputLayout.isEnabled = !value
-            loadingAnimation?.cancel()
-            loadingAnimation = null
+            loadingMessage?.dismiss()
+            loadingMessage = null
             dialog.findViewById<TextView>(R.id.confirmButton)?.apply {
                 isEnabled = !value
                 alpha = if (value) 0.65f else 1f
                 if (value) {
-                    loadingAnimation = startConfirmLoading(activity, this)
+                    setText(R.string.playlist_link_loading)
+                    loadingMessage = cn.partialy.pm.ui.message.PmMessage.loading(activity, dialog = dialog)
                 } else {
                     setText(R.string.playlist_link_open)
                 }
@@ -155,55 +156,10 @@ object PlaylistLinkImportDialog {
         activity.lifecycle.addObserver(observer)
         dialog.setOnDismissListener {
             closed = true
-            loadingAnimation?.cancel()
+            loadingMessage?.dismiss()
             request?.cancel()
             activity.lifecycle.removeObserver(observer)
         }
     }
 
-    /** 将旋转图标作为文字的一部分绘制，使“转圈 + 解析中”整体居于按钮中央。 */
-    private fun startConfirmLoading(activity: BaseActivity, button: TextView): ValueAnimator? {
-        val icon = AppCompatResources.getDrawable(activity, R.drawable.ic_loading_loop_24)?.mutate()
-        if (icon == null) {
-            button.setText(R.string.playlist_link_loading)
-            return null
-        }
-        DrawableCompat.setTint(icon, ContextCompat.getColor(activity, R.color.pm_dialog_confirm))
-        val iconSize = (16f * activity.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        icon.setBounds(0, 0, iconSize, iconSize)
-
-        val spinner = object : ImageSpan(icon, ImageSpan.ALIGN_BOTTOM) {
-            var rotationDegrees = 0f
-
-            override fun draw(
-                canvas: Canvas,
-                text: CharSequence,
-                start: Int,
-                end: Int,
-                x: Float,
-                top: Int,
-                y: Int,
-                bottom: Int,
-                paint: Paint,
-            ) {
-                val saved = canvas.save()
-                canvas.rotate(rotationDegrees, x + iconSize / 2f, bottom - iconSize / 2f)
-                super.draw(canvas, text, start, end, x, top, y, bottom, paint)
-                canvas.restoreToCount(saved)
-            }
-        }
-        val label = SpannableString("\uFFFC  ${activity.getString(R.string.playlist_link_loading)}")
-        label.setSpan(spinner, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        button.text = label
-        return ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 900L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                spinner.rotationDegrees = it.animatedValue as Float
-                button.invalidate()
-            }
-            start()
-        }
-    }
 }

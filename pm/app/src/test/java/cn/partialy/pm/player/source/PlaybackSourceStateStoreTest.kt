@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSourceStateStoreTest {
+    @org.junit.Test
+    fun staleLoadingCompletionDoesNotDismissNewRequest() {
+        val store = PlaybackSourceStateStore()
+        val first = store.beginLoading("KG_a")
+        val second = store.beginLoading("WY_b")
+        store.endLoading(first)
+        org.junit.Assert.assertEquals(second, store.loading.value?.id)
+        store.endLoading(second)
+        org.junit.Assert.assertNull(store.loading.value)
+    }
+
 
     @Test
     fun `stale generation commit is rejected and song change resets state`() {

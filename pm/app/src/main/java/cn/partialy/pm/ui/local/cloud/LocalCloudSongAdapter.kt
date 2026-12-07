@@ -6,7 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ProgressBar
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -230,7 +230,7 @@ internal class LocalCloudSongAdapter(
     ) {
         private val container = itemView as LinearLayout
         private val density = container.resources.displayMetrics.density
-        private val progress = ProgressBar(container.context).apply {
+        private val progress = PmLoadingAnimationView(container.context).apply {
             val size = (16 * density).toInt()
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
                 marginEnd = (8 * density).toInt()

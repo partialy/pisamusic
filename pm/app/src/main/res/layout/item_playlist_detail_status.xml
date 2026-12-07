@@ -21,17 +21,12 @@
         android:gravity="center"
         android:orientation="horizontal">
 
-        <com.google.android.material.progressindicator.CircularProgressIndicator
+        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
             android:id="@+id/statusProgressBar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:layout_marginEnd="8dp"
-            android:indeterminate="true"
-            android:visibility="gone"
-            app:indicatorColor="?attr/colorPrimary"
-            app:indicatorSize="18dp"
-            app:trackColor="@android:color/transparent"
-            app:trackThickness="2dp" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/statusTextView"

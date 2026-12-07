@@ -56,7 +56,7 @@
             app:tint="@color/home_tab_unselected" />
     </LinearLayout>
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
         android:id="@+id/swipeRefreshLayout"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -74,7 +74,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="@dimen/pm_page_content_start"
             android:paddingBottom="20dp" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
 
     <cn.partialy.pm.ui.widget.PmStateMessageView
         android:id="@+id/emptyView"
@@ -98,7 +98,7 @@
         app:layout_constraintStart_toStartOf="@id/swipeRefreshLayout"
         app:layout_constraintTop_toTopOf="@id/swipeRefreshLayout" />
 
-    <ProgressBar
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
         android:id="@+id/progressBar"
         android:layout_width="34dp"
         android:layout_height="34dp"
@@ -108,7 +108,7 @@
         app:layout_constraintStart_toStartOf="@id/swipeRefreshLayout"
         app:layout_constraintTop_toTopOf="@id/swipeRefreshLayout" />
 
-    <ProgressBar
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
         android:id="@+id/loadMoreProgressBar"
         android:layout_width="30dp"
         android:layout_height="30dp"

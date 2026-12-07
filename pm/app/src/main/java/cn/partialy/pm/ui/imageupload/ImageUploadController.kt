@@ -34,7 +34,6 @@ internal object ImageUploadController {
             activity = activity,
             message = activity.getText(R.string.image_upload_processing),
             timeoutMs = null,
-            useBrandAnimation = true,
         )
         try {
             val prepared = withContext(Dispatchers.IO) { prepare() }

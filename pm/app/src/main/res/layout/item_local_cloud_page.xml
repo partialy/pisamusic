@@ -211,7 +211,7 @@
             </FrameLayout>
         </LinearLayout>
 
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
             android:id="@+id/cloudSwipeRefresh"
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -229,13 +229,13 @@
                     android:overScrollMode="never"
                     android:paddingBottom="12dp" />
 
-                <ProgressBar
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/cloudInitialLoading"
                     android:layout_width="32dp"
                     android:layout_height="32dp"
                     android:layout_gravity="center"
                     android:visibility="gone" />
             </FrameLayout>
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
     </LinearLayout>
 </FrameLayout>

@@ -234,14 +234,12 @@
                             android:textColor="@color/account_login_text_primary"
                             android:textSize="14sp"
                             android:textStyle="bold" />
-                        <ImageView
+                        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                             android:id="@+id/accountAssistSendCodeLoading"
                             android:layout_width="22dp"
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_loading_loop_24"
-                            android:tint="@color/account_login_text_primary"
                             android:visibility="gone" />
                     </FrameLayout>
                 </LinearLayout>
@@ -260,14 +258,12 @@
                         android:textColor="@color/white"
                         android:textSize="16sp"
                         android:textStyle="bold" />
-                    <ImageView
+                    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                         android:id="@+id/accountAssistSubmitLoading"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_loading_loop_24"
-                        android:tint="@color/white"
                         android:visibility="gone" />
                 </FrameLayout>
                 <LinearLayout

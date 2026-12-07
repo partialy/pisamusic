@@ -20,6 +20,6 @@
                     android:gravity="center" android:layout_marginTop="4dp" android:text="@string/local_music_empty_hint"
                     android:textColor="@color/text_secondary" android:textSize="13sp" android:visibility="gone" />
             </LinearLayout>
-            <ProgressBar android:id="@+id/libraryLoading" android:layout_width="32dp" android:layout_height="32dp"
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView android:id="@+id/libraryLoading" android:layout_width="32dp" android:layout_height="32dp"
                 android:layout_gravity="center" android:visibility="gone" />
         </FrameLayout>

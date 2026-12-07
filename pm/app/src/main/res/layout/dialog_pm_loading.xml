@@ -22,19 +22,10 @@
         android:paddingBottom="20dp"
         android:minWidth="160dp">
 
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/loadingIcon"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:importantForAccessibility="no"
-            app:srcCompat="@drawable/ic_modal_loading_24"
-            app:tint="@android:color/white" />
-
         <cn.partialy.pm.ui.widget.PmLoadingAnimationView
             android:id="@+id/loadingAnimation"
             android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:visibility="gone" />
+            android:layout_height="64dp" />
 
         <TextView
             android:id="@+id/loadingMessage"

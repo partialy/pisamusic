@@ -9,5 +9,5 @@ enum class MessageType(val priority: Int, @DrawableRes val icon: Int, @ColorRes 
     SUCCESS(0, R.drawable.ic_msg_success_24, R.color.pm_message_success),
     WARNING(1, R.drawable.ic_msg_warning_24, R.color.pm_message_warning),
     ERROR(1, R.drawable.ic_msg_error_24, R.color.pm_message_error),
-    LOADING(-1, R.drawable.ic_modal_loading_24, R.color.pm_loading_on_surface),
+    LOADING(-1, R.drawable.ic_pm_brand_loading_static, R.color.pm_loading_on_surface),
 }

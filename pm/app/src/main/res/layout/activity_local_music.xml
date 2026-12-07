@@ -574,7 +574,7 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <ProgressBar
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/libraryLoading"
                     android:layout_width="32dp"
                     android:layout_height="32dp"

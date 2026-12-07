@@ -195,10 +195,10 @@
                 android:src="@drawable/ic_qr_code_24"
                 android:contentDescription="@null" />
 
-            <ProgressBar
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                 android:id="@+id/kg_qr_loading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:visibility="gone" />
 

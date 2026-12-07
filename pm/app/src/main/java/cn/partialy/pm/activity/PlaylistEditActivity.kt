@@ -43,7 +43,7 @@ class PlaylistEditActivity : BaseActivity() {
     private lateinit var binding: ActivityPlaylistEditBinding
     private lateinit var coverBinder: PlaylistCoverRequestBinder
     private var coverValue: String? = null
-    private var spinner: ValueAnimator? = null
+    private var savingMessage: cn.partialy.pm.ui.message.MessageHandle? = null
     private var rendering = false
     private var discardDialog: android.app.Dialog? = null
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -174,30 +174,18 @@ class PlaylistEditActivity : BaseActivity() {
     }
 
     private fun renderSaving(saving: Boolean) {
-        if (saving && spinner == null) {
+        if (saving) {
             binding.saveButton.setText(R.string.playlist_edit_saving)
-            binding.saveButton.icon = android.graphics.drawable.RotateDrawable().apply {
-                drawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(this@PlaylistEditActivity, R.drawable.ic_loading_loop_24)
-                fromDegrees = 0f
-                toDegrees = 360f
-            }
-            spinner = ValueAnimator.ofInt(0, 10000).apply {
-                duration = 1000
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = LinearInterpolator()
-                addUpdateListener { binding.saveButton.icon?.level = it.animatedValue as Int }
-                start()
-            }
-        } else if (!saving) {
-            spinner?.cancel()
-            spinner = null
-            binding.saveButton.icon = null
+            if (savingMessage == null) savingMessage = cn.partialy.pm.ui.message.PmMessage.loading(this)
+        } else {
+            savingMessage?.dismiss()
+            savingMessage = null
             binding.saveButton.setText(R.string.playlist_edit_save)
         }
     }
 
     override fun onDestroy() {
-        spinner?.cancel()
+        savingMessage?.dismiss()
         discardDialog?.dismiss()
         coverBinder.dispose()
         super.onDestroy()

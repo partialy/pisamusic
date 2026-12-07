@@ -14,7 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.FrameLayout
-import android.widget.ProgressBar
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import android.view.Gravity
 import android.graphics.drawable.GradientDrawable
 import androidx.viewpager2.widget.ViewPager2
@@ -111,7 +111,7 @@ class SearchActivity : BaseDownloadActivity() {
     private var searchResultCategory: Int = 0
     private lateinit var resultsPager: ViewPager2
     private lateinit var resultPages: List<FrameLayout>
-    private lateinit var resultPageLoading: List<ProgressBar>
+    private lateinit var resultPageLoading: List<PmLoadingAnimationView>
     private var resultTabMotion: PmAnimatedTextTabs? = null
     private val resultPageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
@@ -381,7 +381,7 @@ class SearchActivity : BaseDownloadActivity() {
         mount(searchPlaylistRecyclerView, resultPages[1])
         mount(searchPlaylistEmptyView, resultPages[1])
         resultPageLoading = resultPages.map { page ->
-            ProgressBar(this@SearchActivity).apply {
+            PmLoadingAnimationView(this@SearchActivity).apply {
                 visibility = View.GONE
                 val size = (32 * resources.displayMetrics.density).roundToInt()
                 page.addView(this, FrameLayout.LayoutParams(size, size, Gravity.CENTER))

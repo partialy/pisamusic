@@ -23,6 +23,8 @@ import cn.partialy.pm.player.source.PlaybackSourceResolver
 import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * MediaItem 工厂：负责创建占位 / 本地 MediaItem，并把在线逻辑媒体项委托给缓存门面。
@@ -101,6 +103,25 @@ class MediaItemFactory(
         excludedCandidates: Set<String> = emptySet(),
         triggerReason: String = "initial",
         forceOriginalSource: Boolean = false,
+    ): MediaItem {
+        // Only actual playback resolution; queue placeholders and offline restoration never show UI.
+        val showLoading = allowNetwork && triggerReason != "restore" &&
+            (forceOriginalSource || shouldUseSourceFallback(song))
+        currentCoroutineContext().ensureActive()
+        val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
+        return try {
+            createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+        } finally {
+            loadingId?.let(playbackSourceStateStore::endLoading)
+        }
+    }
+
+    private suspend fun createMediaItemInternal(
+        song: SongInfo,
+        allowNetwork: Boolean,
+        excludedCandidates: Set<String>,
+        triggerReason: String,
+        forceOriginalSource: Boolean,
     ): MediaItem {
         if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             require(song.availableForPlayback) { "song is disabled" }

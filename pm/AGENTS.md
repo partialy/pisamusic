@@ -11,6 +11,12 @@
 
 本文件用于指导 Codex / Claude Code 在 `pm/` 手机端 App 项目内协作。外层总规则见 `../AGENTS.md`。
 
+## 品牌加载动画（强制）
+- 所有 PM 原生业务等待态（首屏、列表、分页、投稿、登录、弹窗、请求、图片加载及按钮等待）统一复用 `ui/widget/PmLoadingAnimationView`，资源为昼夜同名 `raw/pisamusic_loading.json` / `raw-night/pisamusic_loading.json`。轻加载用 `PmMessage.loading()`，阻塞任务用 `PmLoadingDialog.show()`；不得再新增不确定进度的系统 ProgressBar、CircularProgressIndicator、旋转 loading 图标或自造普通转圈。
+- 动画仅在可见时加载、循环；不可见、离屏、宿主销毁时停止，系统动画关闭或解析失败使用静态回退。列表保留原有空态、错误态与分页行为。真实百分比（下载、上传、配额、容量、播放进度）及播放控件自身状态不当作普通页面加载；下拉刷新必须使用 PmBrandSwipeRefreshLayout，保留系统手势及刷新位置契约。
+- 换源解析使用 `PlaybackSourceStateStore.loading` + `MusicController.playbackSourceLoading` + `BaseActivity` 的 Message（正在获取数据...），延迟 200ms、请求 ID 隔离、finally 清理；不为启动静默恢复和后台缓存弹提示。
+- 新增或重构加载 UI 后必须全局检索 ProgressBar、CircularProgressIndicator、ic_loading_loop_24、旋转动画及 CSS spinner，按用途确认是否为业务等待态；业务等待态不得引入非品牌转圈。Gradle preBuild 执行 verifyBrandLoadingUsage 检查原生普通进度圈。内置 H5 的 Message 加载统一使用 assets/shared/brand-loading.js 与离线 Lottie Web；更新原生品牌 JSON 时同步生成 brand-loading-data.js，不使用 CDN。
+
 ## App 介绍
 
 `pm` 是 PisaMusic 的手机端 Android App，采用单模块 `:app`。项目以 Kotlin 为主，少量 Java，使用 MVVM、Hilt、ViewBinding、Media3 / ExoPlayer 构建音乐播放、搜索、下载、本地音乐、扫码入口、配置拉取、反馈、公告、更新检测等能力。
@@ -59,7 +65,7 @@
 - 轮廓输入框统一引用 `res/values/dimens.xml` 中的 `pm_text_input_corner_radius`（12dp）；M3 和 MaterialComponents 分别继承 `Widget.Pm.TextInput.Outlined.*` 样式，不覆盖各页面的描边、背景和错误提示。
 - 带输入/搜索的固定底部操作页必须开启 `applySystemBarsInsets(protectIme = true)`，并在 Manifest 声明 `adjustResize`；共享扩展保存根容器初始 padding，只补 IME 高度超出导航栏的差值，导航栏继续由页面底栏处理，禁止重复累计或把整块 IME 高度填到底栏。适用于歌单导入/管理、歌曲批量、本地音乐编辑、下载管理和酷狗登录导入；普通浏览页 mini-player 不随本次调整。
 - `PmMessageHost` 的轻提示胶囊中心位于窗口可见区域顶部起 33%，保持 IME/状态栏/刘海安全区裁剪；单曲入队、重复、已完成和失败分别提示，批量维持数量汇总。
-- Debug 包「设置 → 开发者调试」提供轻加载和全屏遮罩预览，点击后模拟 3 秒任务，离页自动清理。轻加载通过 `PmMessage.loading` 常驻并透传触摸，由句柄关闭，低于全部结果提示；全屏通过 `PmLoadingDialog.show(useBrandAnimation = true)` 启用品牌动效，两者共用 `PmLoadingAnimationView` 及同名 `raw/raw-night` 资源，关闭系统动效或资源解析失败时显示静态图标。
+- Debug 包「设置 → 开发者调试」提供轻加载和全屏遮罩预览，点击后模拟 3 秒任务，离页自动清理。轻加载通过 `PmMessage.loading` 常驻并透传触摸，由句柄关闭，低于全部结果提示；全屏通过 `PmLoadingDialog.show()` 启用品牌动效，两者共用 `PmLoadingAnimationView` 及同名 `raw/raw-night` 资源，关闭系统动效或资源解析失败时显示静态图标。
 - 歌单与我的收藏搜索页将 `searchHeaderBar` 和 `playAllBar` 放在同一个不透明 `searchTopContainer` 中，列表的顶部约束到容器底部，禁止使用孤立播放栏与 `bringToFront()` 补救穿透问题；工具条背景 `bg_playlist_search_play_all` 与搜索头部同色，无分割线，空结果保留 0 首但禁止播放，不改正常详情及云盘行为。
 - “我的 → 歌单”Tab 的内容顶部固定显示搜索框、批量管理与加号导入按钮，独立于 RecyclerView，不作为列表项滚动；Tab 标题行不放操作图标。搜索以名称/简介实时筛选当前非本地歌单并恢复查询；离开页面或按键盘搜索键时清理输入焦点并收起键盘。导入直接进入 `ThirdPartyPlaylistImportActivity`。`PlaylistManagementActivity` 复用导入页行布局和来源筛选弹层 `PlaylistSourceFilterPopup`，只管理非本地收藏歌单、不提供刷新；`PlaylistManagementViewModel` 以 `playlistsFlow` 为权威，按规范来源 + ID 多选，支持名称/简介/来源搜索、全部/KG/WY 筛选、跨筛选保留选择和共享危险色二次确认删除。长按歌单 Tab 的行进入管理页并初选、定位，使用 `BatchLongPressGuard` 防重复，重建恢复查询、筛选、选择和滚动；本地歌单的单击/更多行为保持原约定。删除只移除 App 收藏并沿用原同步，不操作第三方平台歌单；底部删除图标和文字均标红，与本地歌单管理一致。
 - “我的 → 歌单收藏”右上角为下载管理同款三点菜单，`FavoritePlaylistMenu` 复用 `PmAnchoredMenu`，依次提供搜索（`ic_search_24`，进入原独立搜索页）、多选（`ic_list_check_24`，进入 `PlaylistManagementActivity`）、导入（`ic_add_24`，进入三方导入页）；只在此 Activity 动态替换共享布局按钮，不改变其他歌单列表页。菜单收起卸载后导航，宿主销毁时调用 `dismissImmediate()` 释放。

@@ -98,7 +98,7 @@ internal object PmMessageHost {
         val old = active.get()
         val now = SystemClock.uptimeMillis()
         if (old != null) {
-            if (old.activity === activity && old.dialog.get() === dialog && old.type == type && old.text == text && now - old.createdAt < 800) return
+            if (type != MessageType.LOADING && old.activity === activity && old.dialog.get() === dialog && old.type == type && old.text == text && now - old.createdAt < 800) return
             if (type.priority < old.type.priority) return
             old.remove()
         }

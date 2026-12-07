@@ -14,7 +14,7 @@
         android:paddingTop="2dp"
         android:paddingBottom="16dp" />
 
-    <ProgressBar
+    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
         android:id="@+id/pageLoading"
         android:layout_width="32dp"
         android:layout_height="32dp"
