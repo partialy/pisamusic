@@ -9,6 +9,10 @@ import cn.partialy.pm.download.*
 import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.LogLevel
+import cn.partialy.pm.logging.PmLoggerRuntime
+import cn.partialy.pm.logging.trace.TraceContext
 import cn.partialy.pm.model.*
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.utils.DownloadManager
@@ -65,6 +69,37 @@ class DownloadQueueCoordinator @Inject constructor(
     private val executions = ConcurrentHashMap<String, Job>()
     private val kernelTokens = ConcurrentHashMap<String, String>()
     private val identityLocks = ConcurrentHashMap<String, Mutex>()
+    private val progressSampleMarks = ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    private fun downloadTrace(taskId: String, generation: Long) = TraceContext(
+        traceId = "dl_${taskId}_g${generation}",
+        spanId = "g$generation",
+        sessionId = taskId,
+    )
+
+    private fun logDownload(
+        taskId: String,
+        generation: Long,
+        eventName: String,
+        level: LogLevel = LogLevel.INFO,
+        outcome: String? = null,
+        source: String? = null,
+        fields: Map<String, Any?> = emptyMap(),
+        error: Throwable? = null,
+    ) {
+        PmLoggerRuntime.getOrNull()?.log(
+            category = LogCategory.DOWNLOAD,
+            level = level,
+            eventName = eventName,
+            fields = fields + mapOf("task_id" to taskId, "generation" to generation),
+            trace = downloadTrace(taskId, generation),
+            outcome = outcome,
+            source = source,
+            errorCode = error?.javaClass?.simpleName,
+            accountScope = PmLoggerRuntime.currentAccountScope(context),
+            throwable = error,
+        )
+    }
 
     init {
         repository.stopExecution = { id ->
@@ -217,6 +252,13 @@ class DownloadQueueCoordinator @Inject constructor(
                         requests[task.id] = request
                         queue.send(request)
                         enqueued += key
+                        logDownload(
+                            taskId = task.id,
+                            generation = task.attemptGeneration,
+                            eventName = "download_enqueue",
+                            source = song.type.name,
+                            fields = mapOf("quality_key" to qualityKey),
+                        )
                     }
                 }
                 DownloadEnqueueSummary(enqueued, skipped, failed, completedSkipped, inaccessibleSkippedKeys = inaccessibleSkipped)
@@ -422,6 +464,18 @@ class DownloadQueueCoordinator @Inject constructor(
             repository.withAttempt(request.taskId, request.generation) {
                 repository.updateQuality(request.taskId, resource.choice.toPlaybackQualityKey())
             }
+            logDownload(
+                taskId = request.taskId,
+                generation = request.generation,
+                eventName = "url_resolve",
+                outcome = "resolved",
+                source = request.song.type.name,
+                fields = mapOf(
+                    "requested_quality" to request.choice.toPlaybackQualityKey(),
+                    "actual_quality" to resource.choice.toPlaybackQualityKey(),
+                    "extension" to resource.extension,
+                ),
+            )
             val identity = "${request.song.type}:${request.song.id}:${resource.choice.toPlaybackQualityKey()}"
             // 两个不同请求档位回退为同一真实档位时，共享文件也必须串行核查。
             identityLocks.getOrPut(identity) { Mutex() }.withLock {
@@ -554,6 +608,13 @@ class DownloadQueueCoordinator @Inject constructor(
                 var stagedResult: FinishedStaging? = null
                 val identity = "${task.source}:${task.songId}:${task.qualityKey}"
                 val resumeInfo = if (task.resumeQualityKey == task.qualityKey && task.resumeResourceIdentity == identity) cn.partialy.pm.utils.JavaUtils.JDownloadManager.ResumeInfo(task.resumeEtag, task.resumeLastModified, task.resumeTotalBytes ?: -1, task.downloadedBytes, task.resumeFileModified ?: -1) else null
+                logDownload(
+                    taskId = id,
+                    generation = request.generation,
+                    eventName = "download_started",
+                    source = request.song.type.name,
+                    fields = mapOf("quality_key" to currentResource.choice.toPlaybackQualityKey(), "url_attempt" to urlAttempt, "resumed" to (resumeInfo != null)),
+                )
                 DownloadManager.getInstance(context).startDownload(
                     taskId = kernelToken, url = currentResource.url, fileName = target.name, songInfo = request.song,
                     resolvedLyrics = lyrics, targetDirectory = target.parentFile!!.absolutePath,
@@ -570,10 +631,31 @@ class DownloadQueueCoordinator @Inject constructor(
                         }
                         override fun onPaused(downloadedBytes: Long) {
                             repository.markPaused(id, request.generation)
+                            progressSampleMarks.remove(id)
+                            logDownload(
+                                taskId = id,
+                                generation = request.generation,
+                                eventName = "download_paused",
+                                outcome = "paused",
+                                source = request.song.type.name,
+                                fields = mapOf("downloaded_bytes" to downloadedBytes),
+                            )
                             finished.complete(Unit)
                         }
                         override fun onProgress(progress: Int, downloadedSize: Long, totalSize: Long) {
                             repository.withAttempt(id, request.generation) { repository.updateProgress(id, progress, downloadedSize, totalSize) }
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val prev = progressSampleMarks[id]
+                            if (prev == null || (progress - prev.first) >= 10 || (now - prev.second) >= 10_000L) {
+                                progressSampleMarks[id] = progress to now
+                                logDownload(
+                                    taskId = id,
+                                    generation = request.generation,
+                                    eventName = "download_progress",
+                                    source = request.song.type.name,
+                                    fields = mapOf("progress" to progress, "downloaded_bytes" to downloadedSize, "total_bytes" to totalSize),
+                                )
+                            }
                         }
                         override fun onProcessing(file: File) = Unit
                         override fun onProducedFiles(file: File, sidecarPaths: List<String>) = repository.withAttempt(id, request.generation) {
@@ -596,12 +678,43 @@ class DownloadQueueCoordinator @Inject constructor(
                                 repository.markCompleted(id, file.absolutePath, lyricResult.savedPaths)
                                 repository.updateMetadata(id, metadataResult)
                             }
+                            progressSampleMarks.remove(id)
+                            logDownload(
+                                taskId = id,
+                                generation = request.generation,
+                                eventName = "download_completed",
+                                outcome = "completed",
+                                source = request.song.type.name,
+                                fields = mapOf("sidecar_count" to lyricResult.savedPaths.size),
+                            )
                             finished.complete(Unit)
                         }
-                        override fun onCancelled() { repository.withAttempt(id, request.generation) { repository.markCancelled(id) }; finished.complete(Unit) }
+                        override fun onCancelled() {
+                            repository.withAttempt(id, request.generation) { repository.markCancelled(id) }
+                            progressSampleMarks.remove(id)
+                            logDownload(
+                                taskId = id,
+                                generation = request.generation,
+                                eventName = "download_cancelled",
+                                outcome = "cancelled",
+                                source = request.song.type.name,
+                            )
+                            finished.complete(Unit)
+                        }
                         override fun onFailure(e: Exception) {
                             refreshUrl = urlAttempt == 0 && listOf("HTTP 401", "HTTP 403", "HTTP 404").any { e.message?.contains(it) == true }
                             if (!refreshUrl && !(task.usesStaging && repository.find(id)?.status == DownloadTaskStatus.PROCESSING)) repository.settleStoppedFailure(id, request.generation, DownloadFailureKind.STORAGE.description)
+                            progressSampleMarks.remove(id)
+                            logDownload(
+                                taskId = id,
+                                generation = request.generation,
+                                eventName = "download_failed",
+                                level = LogLevel.ERROR,
+                                outcome = "failed",
+                                source = request.song.type.name,
+                                fields = mapOf("refresh_url" to refreshUrl),
+                                error = e,
+                            )
                             finished.complete(Unit)
                         }
                     },
