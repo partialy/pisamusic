@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.home.fragments
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
@@ -320,7 +321,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
             PmMessage.warning(this@RecommendedSongsFragment, R.string.playlist_empty_hint)
             return
         }
-        musicController.setPlayListLazy(songs)
+        musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("daily_recommend", "每日推荐"))
     }
 
     private fun createDailySongAdapter(): HomeDailySongGridAdapter {

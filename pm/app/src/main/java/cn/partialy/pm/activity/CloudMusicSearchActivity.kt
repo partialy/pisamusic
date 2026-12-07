@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -152,7 +153,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         binding.playAllBar.btnPlayAllSticky.setOnClickListener {
             val songs = viewModel.state.value.items.filter { it.playable }
             if (songs.isNotEmpty()) {
-                musicController.setPlayList(songs)
+                musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("cloud_search", "云端音乐"))
             }
         }
         ImageViewCompat.setImageTintList(
@@ -202,7 +203,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         val allPlayable = viewModel.state.value.items.filter { it.playable }
         val startIndex = allPlayable.indexOfFirst { it.type == song.type && it.id == song.id }
         if (startIndex >= 0) {
-            musicController.setPlayListLazy(allPlayable, startIndex)
+            musicController.setPlayListLazy(allPlayable, startIndex, origin = QueueOriginMetadata("cloud_search", "云端音乐"))
         } else {
             musicController.addToPlayList(song, autoPlay = true)
         }

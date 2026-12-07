@@ -19,6 +19,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityPlaylistDetailBinding
 import cn.partialy.pm.model.CollectedPlaylistType
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.toCanonicalPlaylist
 import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
@@ -132,7 +133,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         contentAdapter.setStaticSongs(emptyList(), R.string.local_playlist_empty_hint)
 
         val playAll: () -> Unit = {
-            contentAdapter.currentSongs.takeIf { it.isNotEmpty() }?.let(musicController::setPlayList)
+            contentAdapter.currentSongs.takeIf { it.isNotEmpty() }?.let { musicController.setPlayListLazy(it, origin = QueueOriginMetadata("local_playlist:$playlistId", headerController.state.title)) }
         }
         interactionController = PlaylistDetailInteractionController.attach(
             activity = this,
@@ -212,7 +213,7 @@ class LocalPlaylistDetailActivity : BaseDownloadActivity() {
         val songs = contentAdapter.currentSongs
         val index = songs.indexOfFirst { it.id == song.id && it.type == song.type }
         if (index < 0) return
-        songs.subList(index, songs.size).takeIf { it.isNotEmpty() }?.let(musicController::setPlayList)
+        songs.subList(index, songs.size).takeIf { it.isNotEmpty() }?.let { musicController.setPlayListLazy(it, origin = QueueOriginMetadata("local_playlist:$playlistId", headerController.state.title)) }
     }
 
     override fun onDestroy() {

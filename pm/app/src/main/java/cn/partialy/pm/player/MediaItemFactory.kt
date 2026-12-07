@@ -42,6 +42,15 @@ class MediaItemFactory(
         const val PLACEHOLDER_URI_PREFIX = "pm://placeholder/"
     }
 
+    internal fun canReadLocalForHistory(song: SongInfo): Boolean =
+        runCatching {
+            val reference = if (song.id.startsWith("file://")) {
+                requireNotNull(android.net.Uri.parse(song.id).path)
+            } else song.id
+            cn.partialy.pm.download.storage.DownloadReadAccess.openInput(context, reference).use { }
+            true
+        }.getOrDefault(false)
+
     internal fun reserveLocal(reference: String): java.io.Closeable? =
         cn.partialy.pm.download.storage.DownloadReferenceLeases.read(context, reference)
 
@@ -293,7 +302,7 @@ class MediaItemFactory(
         val builder = MediaItem.Builder()
             .setUri(uri)
             .setMediaMetadata(meta.build())
-        if (mediaId != null) builder.setMediaId(mediaId)
+        builder.setMediaId(mediaId ?: keyOf(song))
         return builder.build()
     }
 }
