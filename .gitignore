@@ -9,7 +9,7 @@ sites/
 *.bak
 *.jks
 *.keystore
-
+original-design-assets/
 # OS / editor files.
 .DS_Store
 Thumbs.db

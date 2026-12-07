@@ -19,6 +19,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -419,18 +420,22 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun setupBottomNavigationBar() {
         binding.navHomeContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showHomeContent()
             selectHomeTab(0, true)
         }
         binding.navSearchContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showHomeContent()
             selectBottomNavigation(R.id.navSearchContainer)
             SearchActivity.start(this)
         }
         binding.navNoteContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showDiscoverContent()
         }
         binding.navMineContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showMineContent()
         }
         when (currentTopLevelDestination) {
@@ -636,6 +641,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     override fun onDestroy() {
