@@ -204,6 +204,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
             )
         }
+        if (::lyricsController.isInitialized) lyricsController.onLyricSettingsChanged()
         if (::listenTogetherController.isInitialized) {
             listenTogetherController.onResume()
         }
