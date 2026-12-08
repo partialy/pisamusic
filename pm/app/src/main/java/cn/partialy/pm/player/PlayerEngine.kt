@@ -424,6 +424,8 @@ class PlayerEngine(
 
         if (!useAudioEffectsRenderer) audioEffectsManager.beginSink(nativeFallback = true)
         val player = buildPlayer(useAudioEffectsRenderer)
+        audioAnalysisManager.setPlaying(false)
+        audioAnalysisManager.setSpeed(player.playbackParameters.speed)
         usingAudioEffectsRenderer = useAudioEffectsRenderer
         if (mediaItems.isNotEmpty()) {
             player.setMediaItems(
@@ -684,6 +686,10 @@ class PlayerEngine(
             }
             val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && !replacingLocalArtwork
             val discontinuity = events.contains(Player.EVENT_POSITION_DISCONTINUITY)
+            if (newMedia || discontinuity) audioAnalysisManager.invalidate()
+            if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+                audioAnalysisManager.setSpeed(player.playbackParameters.speed)
+            }
             val playingChanged = events.contains(Player.EVENT_IS_PLAYING_CHANGED)
             if (newMedia || discontinuity || playingChanged || events.containsAny(
                     Player.EVENT_PLAYBACK_PARAMETERS_CHANGED,

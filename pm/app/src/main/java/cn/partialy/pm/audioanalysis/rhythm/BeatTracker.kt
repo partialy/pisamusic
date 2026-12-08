@@ -10,6 +10,7 @@ internal class BeatTracker(
     framesPerSecond: Double,
     historySeconds: Double,
     tempoIntervalMs: Long,
+    private val trackTempo: Boolean = true,
 ) {
     data class Pulse(val type: AudioBeatEventType, val ptsUs: Long, val strength: Float, val confidence: Float)
     data class Result(val bpm: Float?, val phase: Float?, val confidence: Float,
@@ -34,6 +35,7 @@ internal class BeatTracker(
             if (onset.kickCandidate) events += Pulse(AudioBeatEventType.KICK_CANDIDATE, ptsUs, onset.strength, 1f)
         }
         if (rms >= 0.001f && flux > 0.25) lastActivityUs = ptsUs
+        if (!trackTempo) return Result(null, null, 0f, onset.strength, 0f, events)
         core.push(if (rms >= 0.001f) flux else 0.0)
         val active = lastActivityUs != Long.MIN_VALUE && ptsUs - lastActivityUs <= 1_500_000L
         if (lastEstimateUs == Long.MIN_VALUE || ptsUs - lastEstimateUs >= estimateIntervalUs) {
@@ -55,7 +57,7 @@ internal class BeatTracker(
             } else { confidence = 0f }
         }
         if (!active) confidence = 0f
-        val locked = confidence >= 0.25f && periodUs > 0
+        val locked = confidence >= 0.25f && periodUs > 0 && rms >= 0.001f
         var beatStrength = 0f
         val phase = if (locked) {
             val pos = (ptsUs - anchorUs) / periodUs

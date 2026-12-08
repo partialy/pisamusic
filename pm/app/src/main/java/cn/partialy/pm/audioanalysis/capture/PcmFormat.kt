@@ -9,5 +9,5 @@ internal data class PcmFormat(val sampleRate: Int, val channelCount: Int, val en
         else -> 0
     }
     val frameBytes: Int get() = bytesPerSample * channelCount
-    val supported: Boolean get() = sampleRate in 8000..384000 && channelCount in 1..8 && bytesPerSample > 0
+    val supported: Boolean get() = sampleRate in 8000..384000 && channelCount in 1..2 && bytesPerSample > 0
 }
