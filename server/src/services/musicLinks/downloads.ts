@@ -4,9 +4,11 @@ import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
+import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
+import type { DbTransaction } from "../../db/core/types";
 import { insertMusicDownloadPlan, issueMusicDownloadTask, readMusicDownloadPlan } from "../../db/musicDownloadPlanStore";
 import {
-  acquireDownloadQuotaTx, getBatchDownloadPolicyConfig, getDownloadQuotaSnapshot,
+  acquireDownloadQuotaInTx, getBatchDownloadPolicyConfig, getDownloadQuotaSnapshot,
   type SongDownloadAcquireItemInput, type SongDownloadQuotaSnapshot,
 } from "../../db/songDownloadStore";
 import { resolveUserPermissions } from "../../db/userPermissionStore";
@@ -42,8 +44,8 @@ function supports(source: string): source is LinkSource {
   return source !== "apple" && LINK_SOURCES.some(id => id === source);
 }
 
-async function checkPermission(caller: SongDownloadCaller) {
-  const permission = await resolveUserPermissions(caller.user?.id ?? null);
+async function checkPermission(caller: SongDownloadCaller, tx?: DbTransaction) {
+  const permission = await resolveUserPermissions(caller.user?.id ?? null, tx);
   if (!permission.downloadEnabled) throw new MusicLinkError(403, "当前账号暂无下载权限");
 }
 
@@ -181,19 +183,19 @@ export async function getPreparedDownloadLink(
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
-        await checkPermission(caller);
-        if (!(await readAppConfig()).bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
+        await checkPermission(caller, tx);
+        if (!(await readAppConfigWithDb(tx)).bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
           throw new MusicLinkError(403, "音源暂不支持下载");
         }
         if (source === "cloud") {
-          const audio = await getPublicAudioFile(task.item.songId);
+          const audio = await getPublicAudioFile(task.item.songId, tx);
           if (`${audio.id}:${audio.hash}` !== result.assetVersion) throw new MusicLinkError(409, "网盘音频已更新，请重试");
         }
         const issued = JSON.parse(live.issued_json) as Record<string,string>;
         if (Object.prototype.hasOwnProperty.call(issued, taskId)) {
           if (issued[taskId] !== chosen) throw new MusicLinkError(409, "任务已有其他音质的授权，请重试");
         }
-        const charge = await acquireDownloadQuotaTx({
+        const charge = await acquireDownloadQuotaInTx(tx, {
           ...resolveSubject(caller.deviceIdentity, caller.user),
           clientBatchId: `link:${key}:${issuanceId}`,
           userId: caller.user?.id ?? null,

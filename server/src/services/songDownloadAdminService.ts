@@ -138,6 +138,9 @@ function parseQuotaOverrideFields(body: unknown) {
   }
   const extraBalance = parseExtraOptionalInt(obj.extraBalance, "extraBalance", 0, 100000000);
   const extraDelta = parseExtraOptionalInt(obj.extraDelta, "extraDelta", -100000000, 100000000);
+  if (extraBalance !== undefined && extraDelta !== undefined) throw new SongDownloadValidationError("不能同时设置余额和增减次数");
+  const operationId = obj.operationId;
+  if (operationId !== undefined && (typeof operationId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(operationId))) throw new SongDownloadValidationError("操作批次 ID 无效");
   return {
     obj,
     patch: {
@@ -148,6 +151,7 @@ function parseQuotaOverrideFields(body: unknown) {
       totalLimit: obj.overrideEnabled ? parseNullableLimit(obj.totalLimit, "totalLimit") : null,
       extraBalance,
       extraDelta,
+      operationId: operationId as string | undefined,
       resetDayUsed: obj.resetDayUsed === true,
       resetWeekUsed: obj.resetWeekUsed === true,
       resetMonthUsed: obj.resetMonthUsed === true,
@@ -160,15 +164,17 @@ export async function saveAdminSubjectQuotaOverride(
   subjectTypeRaw: unknown,
   subjectKeyRaw: unknown,
   body: unknown,
+  actor = "",
 ): Promise<AdminQuotaStateItem> {
   const subjectType = parseSubjectType(subjectTypeRaw);
   const subjectKey = parseSubjectKey(subjectKeyRaw);
   const { patch } = parseQuotaOverrideFields(body);
-  return upsertQuotaStateOverride({ subjectType, subjectKey, ...patch });
+  return upsertQuotaStateOverride({ subjectType, subjectKey, ...patch, actor });
 }
 
 export async function saveAdminBatchSubjectQuotaOverride(
   body: unknown,
+  actor = "",
 ): Promise<{ updatedCount: number }> {
   const { obj, patch } = parseQuotaOverrideFields(body);
   if (!Array.isArray(obj.targets) || obj.targets.length === 0 || obj.targets.length > 500) {
@@ -185,7 +191,7 @@ export async function saveAdminBatchSubjectQuotaOverride(
     const subjectKey = parseSubjectKey(item.subjectKey);
     deduped.set(`${subjectType}:${subjectKey}`, { subjectType, subjectKey });
   }
-  return batchUpsertQuotaStateOverride([...deduped.values()], patch);
+  return batchUpsertQuotaStateOverride([...deduped.values()], { ...patch, actor });
 }
 
 export function getAdminDefaultQuotaLimits(): QuotaLimits {

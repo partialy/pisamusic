@@ -436,6 +436,7 @@
 | 读取/保存默认下载配额（兼容游客） | `GET/PUT` | `/api/admin/song-downloads/default-quota` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 分页查询用户/设备配额状态 | `GET` | `/api/admin/song-downloads/quotas` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 批量设置多主体配额覆盖、额外次数与重置 | `PUT` | `/api/admin/song-downloads/quotas/batch` | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 永久次数流水、汇总、详情、导出及对账 | `GET` | `/api/admin/song-downloads/extra-logs/*` | [永久次数流水](./songDownloads/extraLedger.md) |
 | 读取/设置单个主体配额覆盖、额外次数与重置 | `GET/PUT` | `/api/admin/song-downloads/quotas/:subjectType/:subjectKey` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 
 ### 13.18 兑换码管理

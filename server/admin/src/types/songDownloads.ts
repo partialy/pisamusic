@@ -107,6 +107,7 @@ export type QuotaOverridePayload = {
   totalLimit: number | null;
   extraBalance?: number;
   extraDelta?: number;
+  operationId?: string;
   resetDayUsed?: boolean;
   resetWeekUsed?: boolean;
   resetMonthUsed?: boolean;

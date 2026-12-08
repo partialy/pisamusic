@@ -10,6 +10,7 @@ import {
   SongDownloadValidationError,
 } from "../services/songDownloadService";
 import { fail, ok } from "../types/response";
+import { userExtraLedger } from "../services/extraQuotaLedgerService";
 
 export const songDownloadsRouter = Router();
 
@@ -44,6 +45,19 @@ async function resolveCallerIdentity(req: Request, res: Response) {
 
   return { deviceIdentity, user };
 }
+
+songDownloadsRouter.get("/extra-logs", async (req,res) => {
+  res.set("Cache-Control","private, no-store");
+  try {
+    const identity=await resolveCallerIdentity(req,res);
+    if (!identity) return;
+    if (!identity.user) return res.status(401).json(fail("请先登录",401));
+    return res.json(ok(await userExtraLedger(identity.user.id,req.query)));
+  } catch(error) {
+    if(error instanceof SongDownloadValidationError) return res.status(error.statusCode).json(fail(error.message,error.statusCode));
+    return res.status(500).json(fail("查询永久次数流水失败",500));
+  }
+});
 
 songDownloadsRouter.get("/quota", async (req: Request, res: Response) => {
   try {

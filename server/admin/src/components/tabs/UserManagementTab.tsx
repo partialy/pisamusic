@@ -1,4 +1,5 @@
 import DefaultAvatarAction from "../user/DefaultAvatarAction";
+import { useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState, type Key } from "react";
 import {
   Avatar,
@@ -14,6 +15,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import {
   CrownOutlined,
+  AccountBookOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -71,6 +73,7 @@ export default function UserManagementTab({
   onMessage,
   onBatchVip,
 }: Props) {
+  const navigate = useNavigate();
   const [keyword, setKeyword] = useState(filter.keyword ?? "");
 
   useEffect(() => {
@@ -259,10 +262,11 @@ export default function UserManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 173,
+      width: 205,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
+          <Tooltip title="永久次数流水"><Button aria-label="永久次数流水" type="link" size="small" icon={<AccountBookOutlined/>} onClick={()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))}/></Tooltip>
           <Tooltip title="资产与同步">
             <Button
               type="link"

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { appendExtraQuotaLog, extraQuotaOperationKey, findExtraQuotaOperation } from "./extraQuotaLedgerStore";
 import { configManager } from "../config/configManager";
 import { effectiveMusicSources, isMusicSourceId, migrateMusicSources, type MusicSourceId } from "../config/musicSources";
 import { getBeijingPeriodKeys, type BeijingPeriodKeys } from "../utils/beijingTime";
@@ -18,7 +19,7 @@ export function isSongDownloadSource(source: string): source is SongDownloadSour
 }
 export type SongDownloadPlatform = "android" | "desktop";
 export type SongDownloadTierSource = "override" | "vip" | "standard" | "guest";
-export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge" | "daily_checkin" | "credential_contribution";
+export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge" | "daily_checkin" | "credential_contribution" | "subject_closed" | "correction";
 
 export type QuotaLimits = {
   daily: number | null;
@@ -422,15 +423,29 @@ export async function getDownloadQuotaSnapshot(
   return computeQuotaSnapshot(subjectType, subjectKey, row ?? undefined, getBeijingPeriodKeys(nowMs), userContext, tiersMap);
 }
 
+/** 用户注销与永久次数写入遵循相同的用户行 -> 配额行锁顺序。 */
+export async function lockQuotaUser(tx: DbTransaction, subjectType: SongDownloadSubjectType, subjectKey: string): Promise<void> {
+  if (subjectType !== "user") return;
+  const user = await tx.queryOne("SELECT id FROM users WHERE id=?" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [subjectKey]);
+  if (!user) throw new SongDownloadPermissionDeniedError("账号不存在或已注销");
+}
+
 export async function deleteSubjectQuotaState(
-  db: DbClient | DbTransaction,
+  tx: DbTransaction,
   subjectType: SongDownloadSubjectType,
   subjectKey: string,
+  actor = "",
 ): Promise<void> {
-  await db.execute(
-    "DELETE FROM song_download_quota_states WHERE subject_type = ? AND subject_key = ?",
+  await lockQuotaUser(tx, subjectType, subjectKey);
+  const row = await tx.queryOne<QuotaStateRow>(
+    "SELECT * FROM song_download_quota_states WHERE subject_type=? AND subject_key=?" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""),
     [subjectType, subjectKey],
   );
+  if (row && Number(row.extra_balance) > 0) {
+    await adjustExtraQuotaInTx(tx, { subjectType, subjectKey, delta: -Number(row.extra_balance), sourceType: "subject_closed",
+      actor, remark: "主体注销，剩余永久次数清零" });
+  }
+  await tx.execute("DELETE FROM song_download_quota_states WHERE subject_type=? AND subject_key=?", [subjectType, subjectKey]);
 }
 
 export async function adjustExtraQuotaInTx(
@@ -443,11 +458,16 @@ export async function adjustExtraQuotaInTx(
     refId?: string;
     remark?: string;
     nowMs?: number;
+    actor?: string;
+    batchId?: string;
+    operationId?: string;
   },
 ): Promise<number> {
+  await lockQuotaUser(tx, params.subjectType, params.subjectKey);
   const nowMs = params.nowMs ?? Date.now();
   const periods = getBeijingPeriodKeys(nowMs);
-  const delta = Math.trunc(params.delta);
+  if (!Number.isSafeInteger(params.delta)) throw new Error("永久次数变动必须是安全整数");
+  const delta = params.delta;
 
   if (tx.dialect === "mysql") {
     await tx.execute(
@@ -467,7 +487,10 @@ export async function adjustExtraQuotaInTx(
     [params.subjectType, params.subjectKey],
   );
   const currentExtra = row ? Math.max(0, Number(row.extra_balance) || 0) : 0;
+  const operationKey = extraQuotaOperationKey(params);
+  if (await findExtraQuotaOperation(tx, operationKey)) return currentExtra;
   const nextExtra = Math.max(0, currentExtra + delta);
+  if (!Number.isSafeInteger(nextExtra)) throw new Error("永久次数余额超出有效范围");
   const actualDelta = nextExtra - currentExtra;
 
   if (row) {
@@ -487,22 +510,7 @@ export async function adjustExtraQuotaInTx(
   }
 
   if (actualDelta !== 0) {
-    await tx.execute(
-      `INSERT INTO song_download_extra_logs (
-        id, subject_type, subject_key, delta, balance_after, source_type, ref_id, remark, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        randomUUID(),
-        params.subjectType,
-        params.subjectKey,
-        actualDelta,
-        nextExtra,
-        params.sourceType,
-        params.refId ?? "",
-        params.remark ?? "",
-        nowMs,
-      ],
-    );
+    await appendExtraQuotaLog(tx, { ...params, operationKey, delta: actualDelta, balanceBefore: currentExtra, balanceAfter: nextExtra, nowMs });
   }
 
   return nextExtra;
@@ -512,11 +520,15 @@ export async function acquireDownloadQuotaTx(
   input: SongDownloadAcquireInput,
   nowMs: number = Date.now(),
 ): Promise<SongDownloadAcquireResult> {
-  const db = getAppDb();
-  const periods = getBeijingPeriodKeys(nowMs);
-  const requiredCount = input.items.length;
+  return getAppDb().transaction(tx => acquireDownloadQuotaInTx(tx, input, nowMs));
+}
 
-  return db.transaction(async (tx) => {
+export async function acquireDownloadQuotaInTx(
+  tx: DbTransaction, input: SongDownloadAcquireInput, nowMs = Date.now(),
+): Promise<SongDownloadAcquireResult> {
+    await lockQuotaUser(tx, input.subjectType, input.subjectKey);
+    const periods = getBeijingPeriodKeys(nowMs);
+    const requiredCount = input.items.length;
     const tiers = await listVipTiers(tx);
     const tiersMap = new Map(tiers.map((t) => [t.level, t]));
     const userContext = await loadUserTierContext(tx, input.subjectType, input.subjectKey, nowMs);
@@ -692,12 +704,11 @@ export async function acquireDownloadQuotaTx(
     }
 
     if (extraCharged > 0) {
-      await tx.execute(
-        `INSERT INTO song_download_extra_logs (
-          id, subject_type, subject_key, delta, balance_after, source_type, ref_id, remark, created_at
-        ) VALUES (?, ?, ?, ?, ?, 'download_charge', ?, '', ?)`,
-        [randomUUID(), input.subjectType, input.subjectKey, -extraCharged, nextExtraBalance, batchId, nowMs],
-      );
+      await appendExtraQuotaLog(tx, {
+        subjectType: input.subjectType, subjectKey: input.subjectKey, delta: -extraCharged,
+        balanceBefore: beforeSnapshot.extraRemaining, balanceAfter: nextExtraBalance,
+        sourceType: "download_charge", refId: batchId, batchId, nowMs,
+      });
     }
 
     for (const item of input.items) {
@@ -752,5 +763,4 @@ export async function acquireDownloadQuotaTx(
       requiredCount,
       quota: afterSnapshot,
     };
-  });
 }

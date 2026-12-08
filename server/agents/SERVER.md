@@ -224,3 +224,8 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 ## 播放器在线主题包 V2
 - Schema v34 新增主题分类、主题、版本；采用对象存储直传临时对象、Server 校验并复制至正式私有对象、file_records 引用保护。公开目录要求 catalogProtocol=2，统一响应，下载检查当前发布状态与版本兼容性后签发 60 秒链接；详见 apidoc/playerThemes.md。
 - 备份恢复兼容 v33 及更早版本缺少主题表，v34 及以上要求完整主题表；跨库复制沿用统一 Schema 表清单。专项测试 pnpm --dir server test:player-themes。
+
+## 永久下载次数流水（Schema v35）
+- 永久次数余额与业务流水必须在主库同一事务内提交；统一 appendExtraQuotaLog 写入 song_download_extra_logs 与 song_download_extra_log_meta（新流水主体内严格递增序号、稳定业务幂等键、变动前余额及管理员/批次）；旧流水只读兼容，未发生余额变动不记录。删除用户/设备先将剩余次数记为 subject_closed，再删除配额状态。
+- 取链授权在 getPreparedDownloadLink 中显式传入 tx 到配额扣减、权限/配置及网盘资产复核；失败回滚。不得将每次成功取链独立计次改成每任务仅计一次。
+- v35 同构增量建表，保留 v34 指纹，备份复制完整表；历史流水缺口只报告，不伪造补写。Admin 分页、汇总、详情、导出及余额对账详见 [永久次数流水](../apidoc/songDownloads/extraLedger.md)。普通诊断日志分库不在本期。
