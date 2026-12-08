@@ -273,7 +273,8 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
 
     fun lyricBytes(): Long {
         helper.readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(LENGTH(lyric)), 0) FROM lyric_index",
+            "SELECT (SELECT COALESCE(SUM(LENGTH(CAST(lyric AS BLOB))),0) FROM lyric_index) + " +
+                "(SELECT COALESCE(SUM(LENGTH(CAST(lyric AS BLOB))),0) FROM word_lyric_index)",
             emptyArray(),
         ).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getLong(0) else 0L

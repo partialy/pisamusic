@@ -86,7 +86,7 @@ class App : Application() {
         appScope.launch {
             runCatching { localMediaMatchScheduler.restore() }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
-                android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败", it)
+                android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败: ${it.javaClass.simpleName}")
             }
         }
     }

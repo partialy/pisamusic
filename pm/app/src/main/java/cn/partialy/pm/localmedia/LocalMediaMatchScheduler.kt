@@ -22,6 +22,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -53,7 +54,12 @@ class LocalMediaMatchScheduler @Inject constructor(
         recordIds: Set<String>? = null): LocalMediaMatchJob = withContext(Dispatchers.IO) {
         val tracks = if (recordIds == null) songs.queryTrackList()
             else songs.queryTracksByIds(recordIds).values.toList()
-        store.create(scopeType,scopeLabel,options,tracks).also(::enqueue)
+        // Snapshot actual file identity before persisting the scope, not at first network request.
+        val signatures = tracks.associate { track ->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            track.recordId to LocalFileSignature.reference(context,track.reference)
+        }
+        store.create(scopeType,scopeLabel,options,tracks,signatures).also(::enqueue)
     }
 
     suspend fun startTracks(scopeType: String,scopeLabel: String,options: LocalMediaMatchOptions,

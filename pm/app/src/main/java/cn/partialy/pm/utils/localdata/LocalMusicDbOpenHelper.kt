@@ -4,8 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-internal class LocalMusicDbOpenHelper(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = DB_NAME) :
+    SQLiteOpenHelper(context.applicationContext, databaseName, null, DB_VERSION) {
     private val appContext = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {

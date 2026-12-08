@@ -95,7 +95,7 @@ class CacheManagementActivity : BaseActivity() {
         lyricCard = binding.cardLyricCache
         downloadedCard = binding.cardDownloaded
         binding.cardLocalMedia.apply {
-            categoryTitle.text = "本地词图"
+            categoryTitle.text = getString(R.string.cache_category_local_media)
             categoryDescText.text = "持久化的匹配歌词与封面，不属于普通缓存；清理仅删除所选自动资源，保留手动匹配及原音乐文件。"
             btnManage.visibility = View.VISIBLE
             btnManage.text = "任务"

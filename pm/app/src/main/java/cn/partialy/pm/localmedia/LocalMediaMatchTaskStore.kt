@@ -34,7 +34,7 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
     }
 
     fun create(scopeType: String, scopeLabel: String, options: LocalMediaMatchOptions,
-        tracks: List<LocalLibraryTrack>): LocalMediaMatchJob {
+        tracks: List<LocalLibraryTrack>, signatures: Map<String,String?> = emptyMap()): LocalMediaMatchJob {
         val distinct = tracks.filter { it.recordId.isNotBlank() }.distinctBy { it.recordId }
         require(distinct.isNotEmpty())
         val result = tx { d ->
@@ -51,6 +51,7 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
                 d.insertOrThrow(ITEMS, null, ContentValues().apply {
                     put("job_id", job.id); put("local_record_id", track.recordId)
                     put("song_key", LocalMediaIndexDbStore.mediaKey(track.song.type, track.song.id))
+                    put("file_signature", signatures[track.recordId])
                     put("state", LocalMediaItemState.PENDING.name)
                     put("lyric_status", if (options.lyrics) "PENDING" else "SKIPPED")
                     put("cover_status", if (options.covers) "PENDING" else "SKIPPED")

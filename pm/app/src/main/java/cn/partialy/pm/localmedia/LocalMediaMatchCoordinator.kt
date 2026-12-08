@@ -118,22 +118,24 @@ class LocalMediaMatchCoordinator @Inject constructor(
             suspend fun apply(source: SongInfo, method: LocalMediaMatchMethod, score: Double?, tryLyric: Boolean, tryCover: Boolean) {
                 if (!guard()) return
                 val key = sourceKey(source)
-                var saved = false
                 if (tryLyric && !lyric.done && need != LocalMediaLyricNeed.NONE && attemptedLyrics.add(key)) {
-                    if (attemptResource { lyrics.fetchAndSave(target, source, need, method, score, signature, ::guard) { tasks.markResourceSaved(item, true) } }) {
+                    if (attemptResource { lyrics.fetchAndSave(target, source, need, method, score, signature, ::guard) {
+                        tasks.markResourceSaved(item, true)
+                        tasks.recordMatch(item,source,method,score,LocalMediaResourceState.SUCCESS,cover)
+                    } }) {
                         lyric = LocalMediaResourceState.SUCCESS
                         checkpoint()
-                        tasks.recordMatch(item, source, method, score, lyric, cover)
                     }
                 }
                 if (tryCover && !cover.done && source.coverUrl.isNotBlank() && attemptedCovers.add(key)) {
-                    if (attemptResource { coverFetcher.fetchAndSave(target, source, method, signature, ::guard) { tasks.markResourceSaved(item, false) } }) {
+                    if (attemptResource { coverFetcher.fetchAndSave(target, source, method, signature, ::guard) {
+                        tasks.markResourceSaved(item, false)
+                        tasks.recordMatch(item,source,method,score,lyric,LocalMediaResourceState.SUCCESS)
+                    } }) {
                         cover = LocalMediaResourceState.SUCCESS
                         checkpoint()
-                        saved = true
                     }
                 }
-                if (saved) tasks.recordMatch(item, source, method, score, lyric, cover)
             }
 
             var noCandidate = false
