@@ -1,3 +1,4 @@
+import { beginDiagnostic } from "../clientLogs/capture";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
@@ -293,6 +294,7 @@ async function pump() {
   } finally { scheduling=false; }
 }
 async function execute(task: PersistedDownloadTask, run: Active) {
+  const finishDiagnostic=beginDiagnostic("download_task",{source:task.source});
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
   const timeout=setTimeout(() => { if (task.status !== "processing") run.controller.abort(new DownloadFailure("下载网络超时",true)); }, 15*60*1000);
   try {
@@ -355,7 +357,7 @@ async function execute(task: PersistedDownloadTask, run: Active) {
       else task.status="failed";
     }
     task.speedBytesPerSecond=0; task.receivedBytes=await readPartSize(task.taskId); checkpoint(task);
-  } finally { clearTimeout(timeout); }
+  } finally { clearTimeout(timeout); finishDiagnostic(task.status==="completed"?"ok":task.status==="cancelled"?"cancelled":task.status==="paused"?"paused":task.status==="queued"?"queued":"failed"); }
 }
 async function finalize(task: PersistedDownloadTask) {
   const partLease=await acquireFileLock(managedPartPath(task.taskId),`processing:${task.taskId}`);

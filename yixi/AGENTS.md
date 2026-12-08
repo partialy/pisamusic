@@ -602,3 +602,5 @@
 - QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。QQ 歌单详情使用原生 /qq/songlist/{id}/detail 固定 100 首分页，重复页、总数变化及不完整数据拒绝转存；推荐走 /qq/recommend/get_recommend_songlist。17 档音质只按 Admin 配置生效，不默认全部开启。
 
 - 2026-12-08：优先换源模式为未尝试原源保留取链预算；明确无源且原源已穷尽时按默认开启的无源自动下一曲设置执行，同轮歌曲键去重，用户操作、一起听、本地模式及账号/配额异常阻止自动跳过。媒体缓存只持久化具有可信完整长度的响应，按分片实长验证，拒绝不同总长混用。
+
+- 2026-12-08：通用诊断日志使用独立 client-diagnostics.db，main 固定事件白名单采集、按账号隔离、访客仅本地；策略随 bootstrap 下发并每 15 分钟更新，自动上报受周期、网络、电源及日预算限制。桌面无法可靠识别 Wi-Fi 与剩余电量，wifi_only 或电池供电且要求非低电量时保守不自动上报。设置可查看/导出/清空/手动上报；反馈显式勾选后上报最多 30 条，批次 ID 随设备信息关联，不替代原故障上报。

@@ -579,6 +579,11 @@ const debugIpc = {
 
 const faultReportIpc = {
   getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
+  getClientLogStats: () => ipcRenderer.invoke("client-logs:stats"),
+  listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
+  uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
+  clearClientLogs: () => ipcRenderer.invoke("client-logs:clear"),
+  exportClientLogs: () => ipcRenderer.invoke("client-logs:export"),
   submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
 };
 

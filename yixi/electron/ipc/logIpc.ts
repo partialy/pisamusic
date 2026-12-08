@@ -4,6 +4,7 @@ import { copyFile } from "fs/promises";
 import path from "path";
 import { getLogPath } from "../core/appPaths";
 import { logger } from "../utils/logger";
+import { recordDiagnostic } from "../clientLogs/capture";
 
 type RendererErrorPayload = {
   message?: string;
@@ -61,6 +62,7 @@ export function setupLogIpc() {
 }
 
 export function logRendererError(payload: RendererErrorPayload) {
+  recordDiagnostic("renderer_error","failed");
   logger.error("renderer error", {
     message: payload?.message,
     stack: payload?.stack,

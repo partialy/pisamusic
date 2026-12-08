@@ -1,3 +1,4 @@
+import { beginDiagnostic } from "../clientLogs/capture";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
@@ -1211,6 +1212,7 @@ export async function requestSignedGateway<T>(
   const signed = signGatewayUrl(method, rawUrl, body, signConfig);
   const requestUrl = new URL(rawUrl);
   let recorded = false;
+  const finishDiagnostic=beginDiagnostic("network_gateway");
   try {
     const requestHeaders = {
       ...signed.headers,
@@ -1266,8 +1268,10 @@ export async function requestSignedGateway<T>(
         errorMessage: businessError?.message || response.statusText || "gateway request failed",
       });
     }
+    finishDiagnostic(businessError?"failed":"ok",{status:response.status});
     return parsed;
   } catch (error) {
+    finishDiagnostic("failed");
     if (!recorded) {
       recordNetworkError({
         requestScope: "gateway",
@@ -1435,9 +1439,10 @@ async function requestSystemResponse<T>(
   }
 
   const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
+  const finishDiagnostic=url.pathname.startsWith("/api/client-logs/")?undefined:beginDiagnostic("network_system");
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
-    if (!url.pathname.startsWith("/api/music-credentials/")) logDebugRequest({
+    if (!url.pathname.startsWith("/api/music-credentials/") && !url.pathname.startsWith("/api/client-logs/")) logDebugRequest({
       scope: "system",
       method,
       url: url.toString(),
@@ -1466,8 +1471,10 @@ async function requestSystemResponse<T>(
         errorMessage: parsed.message || response.statusText || "system request failed",
       });
     }
+    finishDiagnostic?.(!response.ok||parsed.failed?"failed":"ok",{status:response.status});
     return parsed.body;
   } catch (error) {
+    finishDiagnostic?.(options.signal?.aborted?"cancelled":"failed");
     if (options.recordFailure !== false && !options.signal?.aborted) {
       recordNetworkError({
         requestScope: "system",

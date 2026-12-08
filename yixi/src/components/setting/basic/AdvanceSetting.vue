@@ -1,6 +1,7 @@
 <template>
   <div class="settings-stack advance-setting">
     <FaultReportSection />
+    <ClientLogSection />
 
     <template v-if="isDev">
       <SettingSection title="Cookie 调试" description="查看本地 Cookie 请求头、使用 Cookie 请求用户信息，并导出 KG/WY Cookie JSON 文件。">
@@ -131,6 +132,7 @@ import {
 import { storeToRefs } from "pinia";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import FaultReportSection from "./FaultReportSection.vue";
+import ClientLogSection from "./ClientLogSection.vue";
 
 type NetworkErrorRecordSummary = {
   id: number;
