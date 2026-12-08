@@ -1820,4 +1820,7 @@
     <string name="player_theme_pkg_remote_desc">本地已安装 · %1$s · v%2$d</string>
     <string name="player_theme_pkg_delete">删除包</string>
     <string name="player_theme_pkg_deleted">已删除「%1$s」并清理缓存</string>
+    <string name="player_theme_quick_title">播放器样式</string>
+    <string name="player_theme_quick_more">更多 ›</string>
+    <string name="player_theme_quick_select_failed">主题切换失败，请重试</string>
 </resources>

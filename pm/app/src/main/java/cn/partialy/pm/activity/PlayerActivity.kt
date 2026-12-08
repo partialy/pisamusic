@@ -42,6 +42,8 @@ import cn.partialy.pm.ui.player.controller.PlayerLyricsController
 import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
 import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
+import cn.partialy.pm.ui.player.theme.settings.PlayerThemeQuickSheet
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -79,6 +81,7 @@ class PlayerActivity : BaseDownloadActivity() {
     private lateinit var controlsController: PlayerControlsController
     private var coverTransitionController: PlayerCoverTransitionController? = null
     private var finishedViaCoverTransition: Boolean = false
+    private var themeQuickSheet: BottomSheetDialog? = null
 
     private val listenTogetherScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -97,7 +100,7 @@ class PlayerActivity : BaseDownloadActivity() {
             binding = ActivityPlayerBinding.inflate(layoutInflater)
             setContentView(binding.root)
 
-            pages = PlayerPagesController(binding, savedInstanceState?.getInt("player_page"))
+            pages = PlayerPagesController(binding, savedInstanceState?.getInt("player_page"), ::showThemeQuickSheet)
             pages.cover.compactLyrics.positionProvider = ::currentPlaybackPositionMs
             pages.lyrics.karaokeLyricsView.positionProvider = ::currentPlaybackPositionMs
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
@@ -382,7 +385,18 @@ class PlayerActivity : BaseDownloadActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private fun showThemeQuickSheet() {
+        if (isFinishing || isDestroyed || themeQuickSheet?.isShowing == true) return
+        themeQuickSheet = PlayerThemeQuickSheet.show(
+            this,
+            onClosed = { themeQuickSheet = null },
+            onMore = { PlayerThemeActivity.start(this) },
+        )
+    }
+
     override fun onDestroy() {
+        themeQuickSheet?.dismiss()
+        themeQuickSheet = null
         if (::controlsController.isInitialized) controlsController.release()
         if (::lyricsController.isInitialized) lyricsController.release()
         if (::listenTogetherController.isInitialized) listenTogetherController.release()

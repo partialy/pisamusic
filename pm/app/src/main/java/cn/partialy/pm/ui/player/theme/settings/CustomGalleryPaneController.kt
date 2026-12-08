@@ -165,7 +165,7 @@ internal class CustomGalleryPaneController(
                     strokeWidthDp = if (isInUse) 2.2f else 1f,
                 )
                 binding.posterFrame.clipToOutline = true
-                binding.posterImage.setImageDrawable(ThemePosterDrawable(entry.config))
+                ThemeThumbnailBinder.bind(binding.posterImage, emptyList(), ThemePosterDrawable(entry.config))
 
                 val tagText = activity.getString(
                     if (isInUse) R.string.player_theme_tag_active else R.string.player_theme_tag_custom,

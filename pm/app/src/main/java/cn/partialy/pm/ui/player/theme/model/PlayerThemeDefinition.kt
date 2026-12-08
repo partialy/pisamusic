@@ -235,6 +235,7 @@ data class PlayerThemeDefinition(
     val presets: List<PlayerThemePreset> = emptyList(),
     val parameterSchema: ThemeParameterSchema = ThemeParameterSchema.EMPTY,
     val assetRootPath: String? = null,
+    val thumbnailAsset: String? = null,
 ) {
     val themeSource: ThemeSource
         get() = ThemeSource.fromId(source)
@@ -255,6 +256,7 @@ data class PlayerThemeDefinition(
         minEngineVersion = minEngineVersion.coerceAtLeast(1),
         minAppVersionCode = minAppVersionCode.coerceAtLeast(1),
         defaultPresetId = defaultPresetId?.trim()?.takeIf { it.isNotEmpty() },
+        thumbnailAsset = thumbnailAsset?.trim()?.takeIf { it.isNotEmpty() },
         surfaceTone = SurfaceTone.fromId(surfaceTone).id,
         config = config.normalized(),
         presets = presets.map { it.normalized() }.filter { it.id.isNotEmpty() },

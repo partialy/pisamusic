@@ -398,3 +398,9 @@
 ### 播放器变速变调 Sheet
 - `PlaybackTuningSheet` / `bottom_sheet_playback_tuning.xml`：复用 PmBottomSheet、通用手柄、PmSwitch；首行 `PmSpeedScaleView` 自绘 11 档刻度，支持触摸、键盘、无障碍；第二行原生 SeekBar 使用全宽主题色轨道及端点和圆形滑块。两行拖动仅预览、松手提交，正常档独立重置；一起听显示正常值并禁用，房间离开恢复原配置。页面生命周期释放 Sheet 和状态订阅。
 - 全屏播放器播放键下方 `playbackTuningLabel` 使用 10sp 次要文字，按实际生效档位显示倍率/升降调，非默认双参数以 ` | ` 分隔；正常、关闭、房间旁路时隐藏，复用底部留白并适配导航栏 Insets。
+
+
+### 播放器皮肤快捷面板与缩略图
+
+- PlayerThemeQuickSheet / sheet_player_theme_quick.xml：复用 PmBottomSheet、PmSheetLayout、通用拖手、日夜语义色和导航栏 Insets；横向 QuickThemeAdapter / item_player_theme_quick.xml，强调色选中描边，点击即保存，更多关闭后跳转，离开时清理订阅及列表。
+- ThemeThumbnailResolver / ThemeThumbnailBinder：真实截图优先，缺失或失败回退 ThemePosterDrawable / ClassicThumbDrawable；保持图片比例、回收取消请求、不运行粒子动画。主题馆、经典、自定义、底部使用条、快捷面板共用。

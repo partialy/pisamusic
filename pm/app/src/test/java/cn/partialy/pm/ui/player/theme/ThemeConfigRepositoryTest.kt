@@ -68,7 +68,7 @@ class ThemeConfigRepositoryTest {
         )
 
         val first = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, first.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, first.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, first.classic.backgroundStyle)
         assertEquals(1, legacyReadCount)
 
@@ -94,7 +94,7 @@ class ThemeConfigRepositoryTest {
             registry = createRegistry(),
         )
         val profile = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, profile.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, profile.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, profile.classic.backgroundStyle)
     }
 
@@ -249,9 +249,9 @@ class ThemeConfigRepositoryTest {
         assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
-        // 3. 气泡水（默认黑胶 vinyl-player）：强制禁用封面联动
+        // 3. 气泡水（原版封面 classic-disc）：随用户开关决定
         store.selectRefreshedTheme(ThemeIds.THEME_SPARKLING_WATER)
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
+        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
         // 4. 暗夜星球（默认方封 classic-disc）：允许联动

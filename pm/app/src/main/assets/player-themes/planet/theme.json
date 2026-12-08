@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "thumbnailAsset": "assets/preview.webp",
   "id": "planet",
   "name": "暗夜星球",
   "description": "星云深空 + 偶发流星 + 土星环星轨进度条",

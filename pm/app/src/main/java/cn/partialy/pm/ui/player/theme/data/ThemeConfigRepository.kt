@@ -22,7 +22,7 @@ import java.util.UUID
 /**
  * 播放器主题配置核心存储（可纯 JVM 单测）：
  * - 落库 AppConfigStore（namespace="player.theme", key="player.theme.profile"）
- * - 首次读取幂等迁移旧 isDynamicLyricBackgroundEnabled 开关（不删旧 key，不改原有流光参数）
+ * - 首次读取默认冬日初雪，幂等保留旧 isDynamicLyricBackgroundEnabled 对应的经典背景（不删旧 key）
  * - 通过内存 StateFlow 提供热更新，避免 onDraw / 生命周期热路径触碰 SQLite
  */
 class ThemeConfigStore(

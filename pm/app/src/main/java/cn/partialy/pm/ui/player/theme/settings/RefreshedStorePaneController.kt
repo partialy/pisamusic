@@ -55,6 +55,7 @@ data class StoreThemeItem(
     val config: PlayerThemeConfigSpec,
     val definition: PlayerThemeDefinition? = null,
     val downloadProgressPercent: Int? = null,
+    val thumbnailUrl: String? = null,
 )
 
 /**
@@ -180,9 +181,16 @@ internal class RefreshedStorePaneController(
             holder.bind(items[position], items[position].id == activeThemeId)
         }
 
+        override fun onViewRecycled(holder: Holder) {
+            holder.recycle()
+            super.onViewRecycled(holder)
+        }
+
         inner class Holder(
             private val binding: ItemPlayerThemePosterBinding,
         ) : RecyclerView.ViewHolder(binding.root) {
+
+            fun recycle() = ThemeThumbnailBinder.clear(binding.posterImage)
 
             fun bind(item: StoreThemeItem, isInUse: Boolean) {
                 val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
@@ -196,7 +204,7 @@ internal class RefreshedStorePaneController(
                     strokeWidthDp = strokeWidth,
                 )
                 binding.posterFrame.clipToOutline = true
-                binding.posterImage.setImageDrawable(ThemePosterDrawable(item.config))
+                ThemeThumbnailBinder.bind(binding.posterImage, ThemeThumbnailResolver.candidates(context, item.definition, item.thumbnailUrl), ThemePosterDrawable(item.config))
                 binding.cardMoreButton.isVisible = false
 
                 val (tagText, tagBg) = when {
