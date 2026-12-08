@@ -1746,7 +1746,7 @@
     <string name="player_theme_classic_flow_advanced_action">去调节</string>
 
     <string name="player_theme_custom_count">我的自定义搭配（%1$d 套）</string>
-    <string name="player_theme_custom_tip">点卡片编辑或使用</string>
+    <string name="player_theme_custom_tip">点卡片预览或使用</string>
     <string name="player_theme_custom_create_label">新建搭配</string>
     <string name="player_theme_custom_create_sub">自由组合</string>
     <string name="player_theme_custom_create_title">创建自定义</string>
@@ -1775,11 +1775,11 @@
     <string name="player_theme_editor_cat_bg">背景</string>
     <string name="player_theme_editor_cat_cover">封面</string>
     <string name="player_theme_editor_cat_particles">粒子</string>
-    <string name="player_theme_editor_cat_buttons">播放按钮</string>
+    <string name="player_theme_editor_cat_buttons">按钮</string>
     <string name="player_theme_editor_cat_progress">进度条</string>
     <string name="player_theme_editor_cat_params">参数</string>
     <string name="player_theme_editor_apply_new">立即使用</string>
-    <string name="player_theme_editor_apply_save">保存并立即使用</string>
+    <string name="player_theme_editor_apply_save">立即使用</string>
     <string name="player_theme_editor_density">粒子密度</string>
     <string name="player_theme_editor_speed">动效速率</string>
     <string name="player_theme_editor_fps_eco">省电 15/30</string>

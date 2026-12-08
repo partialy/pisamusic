@@ -30,6 +30,7 @@ internal class CustomGalleryPaneController(
     private val countTextView: TextView,
     private val recyclerView: RecyclerView,
     private val onCreateNew: () -> Unit,
+    private val onPreviewCustom: (CustomThemeEntry) -> Unit,
     private val onEditCustom: (CustomThemeEntry) -> Unit,
     private val onUseCustom: (CustomThemeEntry) -> Unit,
     private val onRenameCustom: (CustomThemeEntry) -> Unit,
@@ -182,7 +183,7 @@ internal class CustomGalleryPaneController(
                 val coverLabel = if (entry.config.coverStage.stageType == CoverStageType.VINYL_PLAYER) "黑胶" else "方封"
                 binding.cardTitle.text = entry.name
                 binding.cardMeta.text = "$coverLabel · ${ThemeSettingsUiKit.shellDisplayName(activity, entry.config.buttons.shellStyle)}"
-                binding.root.setOnClickListener { onEditCustom(entry) }
+                binding.root.setOnClickListener { onPreviewCustom(entry) }
             }
         }
     }

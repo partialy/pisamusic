@@ -663,3 +663,8 @@
 - 经典、黑胶封面点击共用 PlayerThemeQuickSheet；简略歌词及左右滑动继续进入歌词页。快捷面板展示内置、三个经典背景、已安装兼容主题、自定义主题，点击即保存并保持面板；更多关闭后进入 PlayerThemeActivity。
 - 主题预览由 ThemeThumbnailResolver / ThemeThumbnailBinder 统一加载静态截图，支持 thumbnailAsset、约定 assets/preview.webp 及可选 thumbnailUrl，缺失或失败回退 Canvas。气泡水暂用冬雪截图，默认 classic-disc，水环资源仍可供自定义黑胶使用。
 - SongCoverRequestBinder 使用独立 Coil 请求和显式尺寸（256–1024px），不依赖隐藏经典舞台的测量；保留候选回退、generation、禁止硬件位图、显示层 crossfade。舞台共享最终 Drawable，不重复请求封面。
+
+## 播放器主题中心 V1.2
+
+- 焕新/经典/自定义一级面板与工坊六分类复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter，点击和滑动共用位置；工坊固定等宽单行显示背景、封面、粒子、按钮、进度条、参数，保留原 9:16 实时预览、横向选项条、草稿与立即使用单按钮。选项横滑优先消费自身滚动，边缘交还 Pager；参数滑块拖动不触发切页。
+- 进入创建/编辑工坊时底部当前使用条只按实际高度 translationY 下滑，退回上滑，无 alpha 动画；隐藏态阻断点击与无障碍焦点，配置流更新不得恢复显隐。焕新主题馆与自定义海报点击统一 ThemePreviewSheet，复用 PmBottomSheet、PmSheetLayout、ThemeLivePreviewCanvasView，模拟预览与真实播放隔离，按钮固定底部，退出及宿主后台暂停/释放对应渲染。自定义更多仍提供直接编辑、使用、重命名、复制、删除。主题存储、渲染器、快捷面板和远程包契约不变。

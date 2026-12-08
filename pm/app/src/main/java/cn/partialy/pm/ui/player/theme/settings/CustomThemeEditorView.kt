@@ -18,6 +18,14 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.core.widget.TextViewCompat
+import android.graphics.drawable.GradientDrawable
+import androidx.viewpager2.widget.ViewPager2
+import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
+import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import kotlin.math.abs
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.player.theme.model.ButtonIconPackId
 import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
@@ -76,10 +84,17 @@ class CustomThemeEditorView @JvmOverloads constructor(
     private val previewCanvas: ThemeLivePreviewCanvasView
     private val dockContainer: LinearLayout
     private val catTabsRow: LinearLayout
-    private val stripViewport: FrameLayout
+    private val categoryPager: ViewPager2
+    private val categoryPages: List<FrameLayout>
+    private lateinit var animatedTabs: PmAnimatedTextTabs
+    private val categoryCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            animatedTabs.setProgress(position + positionOffset)
+        }
+
+    }
     private val applyButton: TextView
 
-    private var activeCategory: EditorCategory = EditorCategory.BACKGROUND
     private var editingCustomId: String? = null
     private var draftName: String = ""
     private var draftConfig: PlayerThemeConfigSpec = PlayerThemeConfigSpec()
@@ -237,23 +252,57 @@ class CustomThemeEditorView @JvmOverloads constructor(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
 
-        val catScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding((16f * density).roundToInt(), 0, (16f * density).roundToInt(), (8f * density).roundToInt())
-        }
+        // 六分类固定等宽，不再压缩为单字或横向滚动。
         catTabsRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (40f * density).roundToInt())
+            setPadding((8f * density).roundToInt(), 0, (8f * density).roundToInt(), 0)
         }
-        catScroll.addView(catTabsRow)
-        dockContainer.addView(catScroll)
-
-        // 固定高度选项视口（保证切换 6 分类时零跳动）
-        stripViewport = FrameLayout(context).apply {
+        val tabItems = mutableListOf<View>()
+        val tabLabels = mutableListOf<TextView>()
+        EditorCategory.entries.forEach { category ->
+            val tab = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+                isClickable = true
+                isFocusable = true
+            }
+            val label = TextView(context).apply {
+                text = context.getString(category.titleRes)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+                layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+                    bottomMargin = (7f * density).roundToInt()
+                }
+            }
+            tab.addView(label)
+            catTabsRow.addView(tab)
+            tabItems.add(tab)
+            tabLabels.add(label)
+        }
+        dockContainer.addView(catTabsRow)
+        animatedTabs = PmAnimatedTextTabs(
+            strip = catTabsRow, items = tabItems, labels = tabLabels,
+            selectedColor = primaryText, normalColor = secondaryText,
+            normalScale = 0.92f, indicatorWidth = (18f * density).roundToInt(),
+            indicatorHeight = (3f * density).roundToInt(), indicatorBottom = (3f * density).roundToInt(),
+            indicator = GradientDrawable().apply { setColor(accent); cornerRadius = 2f * density },
+            updateWeight = true,
+        )
+        categoryPages = EditorCategory.entries.map { FrameLayout(context) }
+        categoryPager = ViewPager2(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (108f * density).roundToInt())
+            adapter = PmRetainedViewPagerAdapter(categoryPages)
+            offscreenPageLimit = 1
+            registerOnPageChangeCallback(categoryCallback)
         }
-        dockContainer.addView(stripViewport)
+        tabItems.forEachIndexed { index, tab ->
+            tab.setOnClickListener { categoryPager.setCurrentItem(index, ValueAnimator.areAnimatorsEnabled()) }
+        }
+        dockContainer.addView(categoryPager)
+        animatedTabs.setProgress(0f)
 
         applyButton = TextView(context).apply {
             text = context.getString(R.string.player_theme_editor_apply_new)
@@ -268,6 +317,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
                 topMargin = (10f * density).roundToInt()
             }
             setOnClickListener {
+                if (!isEditorOpen) return@setOnClickListener
                 onSaveAndApply?.invoke(
                     editingCustomId,
                     draftName.ifBlank { context.getString(R.string.player_theme_editor_default_title) },
@@ -296,7 +346,9 @@ class CustomThemeEditorView @JvmOverloads constructor(
         draftName = initialName.trim().ifEmpty { context.getString(R.string.player_theme_editor_default_title) }
         draftConfig = seedConfig.normalized()
         draftPerformance = performance.normalized()
-        activeCategory = EditorCategory.BACKGROUND
+        categoryPager.setCurrentItem(0, false)
+        animatedTabs.setProgress(0f)
+        categoryPages.forEach { it.removeAllViews() }
 
         titleText.text = if (editingId != null) draftName else context.getString(R.string.player_theme_editor_default_title)
         applyButton.text = context.getString(
@@ -312,6 +364,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
         if (ValueAnimator.areAnimatorsEnabled()) {
             post {
+                if (!isEditorOpen) return@post
                 animate().cancel()
                 translationX = width.toFloat().coerceAtLeast(360f * density)
                 animate().translationX(0f).setDuration(260L).start()
@@ -366,13 +419,16 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
     fun release() {
         isEditorOpen = false
+        animate().cancel()
+        categoryPager.unregisterOnPageChangeCallback(categoryCallback)
+        animatedTabs.dispose()
+        categoryPager.adapter = null
         previewCanvas.release()
     }
 
     private fun syncAll() {
         syncLinkagePill()
-        renderCategoryTabs()
-        renderStripContent()
+        EditorCategory.entries.forEach { renderStripContent(it) }
         previewCanvas.bindConfig(
             config = draftConfig,
             performance = draftPerformance,
@@ -402,58 +458,17 @@ class CustomThemeEditorView @JvmOverloads constructor(
         }
     }
 
-    private fun renderCategoryTabs() {
-        catTabsRow.removeAllViews()
-        val primary = ContextCompat.getColor(context, R.color.player_theme_text_primary)
-        val secondary = ContextCompat.getColor(context, R.color.player_theme_text_secondary)
-        val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
-
-        EditorCategory.entries.forEachIndexed { idx, category ->
-            val selected = category == activeCategory
-            val tabBox = LinearLayout(context).apply {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                    if (idx > 0) marginStart = (20f * density).roundToInt()
-                }
-                setOnClickListener {
-                    if (activeCategory != category) {
-                        activeCategory = category
-                        renderCategoryTabs()
-                        renderStripContent()
-                    }
-                }
-            }
-            tabBox.addView(
-                TextView(context).apply {
-                    text = context.getString(category.titleRes)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(if (selected) primary else secondary)
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                },
-            )
-            tabBox.addView(
-                View(context).apply {
-                    layoutParams = LayoutParams((16f * density).roundToInt(), (2.5f * density).roundToInt()).apply {
-                        topMargin = (4f * density).roundToInt()
-                    }
-                    background = ThemeSettingsUiKit.roundedDrawable(accent, 999f, density)
-                    visibility = if (selected) VISIBLE else INVISIBLE
-                },
-            )
-            catTabsRow.addView(tabBox)
-        }
-    }
-
-    private fun renderStripContent() {
-        stripViewport.removeAllViews()
-        if (activeCategory == EditorCategory.PARAMS) {
-            stripViewport.addView(buildParamsPanel())
+    private fun renderStripContent(category: EditorCategory) {
+        val viewport = categoryPages[category.ordinal]
+        val oldScrollX = (viewport.getChildAt(0) as? HorizontalScrollView)?.scrollX ?: 0
+        viewport.removeAllViews()
+        if (category == EditorCategory.PARAMS) {
+            viewport.addView(buildParamsPanel())
             return
         }
 
-        val options = buildOptionsFor(activeCategory)
-        val scroll = HorizontalScrollView(context).apply {
+        val options = buildOptionsFor(category)
+        val scroll = ThemeOptionStrip(context).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             setPadding((14f * density).roundToInt(), (4f * density).roundToInt(), (14f * density).roundToInt(), (4f * density).roundToInt())
@@ -549,7 +564,8 @@ class CustomThemeEditorView @JvmOverloads constructor(
         }
 
         scroll.addView(row)
-        stripViewport.addView(scroll)
+        viewport.addView(scroll)
+        scroll.post { scroll.scrollTo(oldScrollX, 0) }
     }
 
     private fun buildOptionsFor(category: EditorCategory): List<TileOption> = when (category) {
@@ -855,6 +871,13 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
         addView(
             SeekBar(context).apply {
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> view.parent?.requestDisallowInterceptTouchEvent(true)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                    false
+                }
                 this.max = max
                 this.progress = progress.coerceIn(0, max)
                 setPadding(0, (4f * density).roundToInt(), 0, 0)
@@ -862,8 +885,8 @@ class CustomThemeEditorView @JvmOverloads constructor(
                     override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
                         if (fromUser) onChanged(p)
                     }
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) { seekBar?.parent?.requestDisallowInterceptTouchEvent(true) }
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) { seekBar?.parent?.requestDisallowInterceptTouchEvent(false) }
                 })
             },
         )
@@ -903,5 +926,33 @@ class CustomThemeEditorView @JvmOverloads constructor(
         playToggleBtn.contentDescription = context.getString(
             if (playing) R.string.player_theme_preview_pause else R.string.player_theme_preview_play,
         )
+    }
+}
+
+/** 优先滚动横向选项；到达边缘或没有溢出时，将继续横滑交还给外层 Pager。 */
+private class ThemeOptionStrip(context: Context) : HorizontalScrollView(context) {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var startX = 0f
+    private var startY = 0f
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            startX = event.x
+            startY = event.y
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        val handled = super.dispatchTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - startX
+                val dy = event.y - startY
+                if (abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                    parent?.requestDisallowInterceptTouchEvent(canScrollHorizontally(if (dx > 0f) -1 else 1))
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return handled
     }
 }

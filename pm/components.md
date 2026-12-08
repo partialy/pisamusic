@@ -404,3 +404,8 @@
 
 - PlayerThemeQuickSheet / sheet_player_theme_quick.xml：复用 PmBottomSheet、PmSheetLayout、通用拖手、日夜语义色和导航栏 Insets；横向 QuickThemeAdapter / item_player_theme_quick.xml，强调色选中描边，点击即保存，更多关闭后跳转，离开时清理订阅及列表。
 - ThemeThumbnailResolver / ThemeThumbnailBinder：真实截图优先，缺失或失败回退 ThemePosterDrawable / ClassicThumbDrawable；保持图片比例、回收取消请求、不运行粒子动画。主题馆、经典、自定义、底部使用条、快捷面板共用。
+
+### 播放器主题中心与工坊 V1.2
+
+- ThemeCenterTabController / CustomThemeEditorView：复用 PmAnimatedTextTabs 跟手缩放、变色和滑动指示条，固定少量页面复用 PmRetainedViewPagerAdapter。工坊保留即时模拟预览、108dp 横向卡片及固定 44dp 主按钮；分类文本一屏显示，横向选项边缘与参数 SeekBar 做 Pager 手势协调。
+- ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
