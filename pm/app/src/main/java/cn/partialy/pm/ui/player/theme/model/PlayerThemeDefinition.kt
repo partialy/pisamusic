@@ -13,10 +13,12 @@ data class ThemeBackgroundSpec(
     val imageAsset: String? = null,
     val imageUri: String? = null,
     val scrimAlpha: Float = 0.24f,
+    val cosmicColors: List<String> = emptyList(),
 ) {
     fun normalized(): ThemeBackgroundSpec = copy(
         rendererId = ThemeIds.normalizeBackgroundRendererId(rendererId),
         colors = colors.mapNotNull { normalizeHexColor(it) },
+        cosmicColors = cosmicColors.mapNotNull { normalizeHexColor(it) }.takeIf { it.size == 3 }.orEmpty(),
         imageAsset = imageAsset?.trim()?.takeIf { it.isNotEmpty() },
         imageUri = imageUri?.trim()?.takeIf { it.isNotEmpty() },
         scrimAlpha = scrimAlpha.takeIf { it.isFinite() }?.coerceIn(0f, 0.85f) ?: 0.24f,
@@ -94,6 +96,7 @@ data class ThemeProgressSpec(
     val thumbAsset: String? = null,
     val sizeDp: Float = 11.5f,
     val glow: Float = 1.05f,
+    val haloScale: Float = 1.0f,
     val shockwave: Float = 0.70f,
 ) {
     fun normalized(): ThemeProgressSpec = copy(
@@ -106,6 +109,7 @@ data class ThemeProgressSpec(
         thumbAsset = thumbAsset?.trim()?.takeIf { it.isNotEmpty() },
         sizeDp = roundToTwo(sizeDp.takeIf { it.isFinite() }?.coerceIn(8.0f, 15.5f) ?: 11.5f),
         glow = roundToTwo(glow.takeIf { it.isFinite() }?.coerceIn(0.4f, 1.7f) ?: 1.05f),
+        haloScale = roundToTwo(haloScale.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.5f) ?: 1f),
         shockwave = roundToTwo(shockwave.takeIf { it.isFinite() }?.coerceIn(0f, 1.5f) ?: 0.70f),
     )
 

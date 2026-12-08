@@ -78,10 +78,14 @@ class ThemeRenderSession(
     /**
      * 按新方案热切渲染器实例，不销毁宿主 View，且释放旧渲染器避免泄漏。
      */
-    fun applyPlan(plan: ResolvedThemePlan) {
+    fun applyPlan(plan: ResolvedThemePlan, preserveUnchanged: Boolean = false) {
         if (released) return
-        val previousThemeId = currentPlan?.activeThemeId
-        releaseRenderersOnly()
+        val old = currentPlan
+        val previousThemeId = old?.activeThemeId
+        val partial = preserveUnchanged && old != null && old.mode == plan.mode &&
+            old.activeThemeId == plan.activeThemeId && old.assetRootPath == plan.assetRootPath &&
+            plan.mode != PlayerThemeMode.CLASSIC
+        if (!partial) releaseRenderersOnly()
         if (previousThemeId != null && previousThemeId != plan.activeThemeId) {
             resourceCache.evictTheme(previousThemeId)
         }
@@ -99,11 +103,24 @@ class ThemeRenderSession(
             resourceCache = resourceCache,
         )
 
-        backgroundRenderer = attachSafely("background", rendererRegistry.createBackground(plan), attachContext, backgroundSize)
-        effectRenderer = attachSafely("effect", rendererRegistry.createEffect(plan), attachContext, effectSize)
-        progressRenderer = attachSafely("progress", rendererRegistry.createProgress(plan), attachContext, progressSize)
-        foregroundRenderer = attachSafely("foreground", rendererRegistry.createForeground(plan), attachContext, foregroundSize)
-
+        if (!partial || old?.background != plan.background || old?.particles != plan.particles ||
+            (plan.background.rendererId == cn.partialy.pm.ui.player.theme.model.ThemeIds.BG_COSMIC &&
+                plan.background.cosmicColors.isEmpty() && old?.progress != plan.progress)) {
+            runCatching { backgroundRenderer?.release() }
+            backgroundRenderer = attachSafely("background", rendererRegistry.createBackground(plan), attachContext, backgroundSize)
+        }
+        if (!partial || old?.particles != plan.particles || old?.background?.rendererId != plan.background.rendererId || old?.buttons?.shell != plan.buttons.shell) {
+            runCatching { effectRenderer?.release() }
+            effectRenderer = attachSafely("effect", rendererRegistry.createEffect(plan), attachContext, effectSize)
+        }
+        if (!partial || old?.progress != plan.progress || old?.particles != plan.particles) {
+            runCatching { progressRenderer?.release() }
+            progressRenderer = attachSafely("progress", rendererRegistry.createProgress(plan), attachContext, progressSize)
+        }
+        if (!partial || old?.buttons != plan.buttons || old?.coverStage != plan.coverStage || old?.particles != plan.particles) {
+            runCatching { foregroundRenderer?.release() }
+            foregroundRenderer = attachSafely("foreground", rendererRegistry.createForeground(plan), attachContext, foregroundSize)
+        }
         wireRendererCollaborators()
 
         motionIntegrator.snapFlow(

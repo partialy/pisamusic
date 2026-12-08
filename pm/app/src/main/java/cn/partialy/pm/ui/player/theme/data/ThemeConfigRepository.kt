@@ -146,6 +146,7 @@ class ThemeConfigStore(
         name: String,
         config: PlayerThemeConfigSpec,
         selectImmediately: Boolean = true,
+        performance: ThemePerformanceConfig? = null,
     ): CustomThemeEntry {
         lateinit var created: CustomThemeEntry
         update { current ->
@@ -165,9 +166,10 @@ class ThemeConfigStore(
                     mode = PlayerThemeMode.REFRESHED.id,
                     refreshed = current.refreshed.copy(selectedThemeId = created.id),
                     customThemes = nextList,
+                    performance = performance?.normalized() ?: current.performance,
                 )
             } else {
-                current.copy(customThemes = nextList)
+                current.copy(customThemes = nextList, performance = performance?.normalized() ?: current.performance)
             }
         }
         return created
@@ -178,6 +180,7 @@ class ThemeConfigStore(
         name: String? = null,
         config: PlayerThemeConfigSpec? = null,
         selectImmediately: Boolean = false,
+        performance: ThemePerformanceConfig? = null,
     ): CustomThemeEntry? {
         var updatedEntry: CustomThemeEntry? = null
         update { current ->
@@ -196,9 +199,10 @@ class ThemeConfigStore(
                     mode = PlayerThemeMode.REFRESHED.id,
                     refreshed = current.refreshed.copy(selectedThemeId = next.id),
                     customThemes = nextList,
+                    performance = performance?.normalized() ?: current.performance,
                 )
             } else {
-                current.copy(customThemes = nextList)
+                current.copy(customThemes = nextList, performance = performance?.normalized() ?: current.performance)
             }
         }
         return updatedEntry
@@ -340,7 +344,8 @@ object ThemeConfigRepository {
         name: String,
         config: PlayerThemeConfigSpec,
         selectImmediately: Boolean = true,
-    ): CustomThemeEntry = store(context).createCustomTheme(name, config, selectImmediately)
+        performance: ThemePerformanceConfig? = null,
+    ): CustomThemeEntry = store(context).createCustomTheme(name, config, selectImmediately, performance)
 
     fun updateCustomTheme(
         context: Context,
@@ -348,7 +353,8 @@ object ThemeConfigRepository {
         name: String? = null,
         config: PlayerThemeConfigSpec? = null,
         selectImmediately: Boolean = false,
-    ): CustomThemeEntry? = store(context).updateCustomTheme(id, name, config, selectImmediately)
+        performance: ThemePerformanceConfig? = null,
+    ): CustomThemeEntry? = store(context).updateCustomTheme(id, name, config, selectImmediately, performance)
 
     fun renameCustomTheme(context: Context, id: String, newName: String): CustomThemeEntry? =
         store(context).renameCustomTheme(id, newName)

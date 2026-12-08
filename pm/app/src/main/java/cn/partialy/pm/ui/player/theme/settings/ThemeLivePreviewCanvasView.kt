@@ -55,6 +55,8 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         onTick = ::onFrameTick,
     )
 
+    private val buttonLayer = ThemePreviewButtonLayer(context) { invalidate() }
+    private var scrubbing = false
     private var active: Boolean = false
     private var playing: Boolean = true
     private var reduceMotion: Boolean = false
@@ -100,7 +102,7 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
                 ThemeIds.BG_BLACK -> ClassicBackgroundStyle.BLACK
                 else -> ClassicBackgroundStyle.COVER_FLOW
             },
-            activeThemeId = "preview:${currentConfig.background.rendererId}:${currentConfig.progress.rendererId}",
+            activeThemeId = "preview",
             displayName = displayName,
             isCustomTheme = true,
             surfaceTone = currentConfig.tone,
@@ -112,10 +114,8 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
             performance = performance.normalized(),
             assetRootPath = assetRootPath,
         )
-        session.applyPlan(plan)
-        if (width > 0 && height > 0) {
-            syncSizes(width, height)
-        }
+        session.applyPlan(plan, preserveUnchanged = true)
+        buttonLayer.bind(currentConfig.buttons, assetRootPath)
         scheduler.configure(performance.normalized(), 60f)
         session.syncState(buildPreviewState(dt = 0f))
         syncScheduler()
@@ -125,6 +125,7 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
     fun setPreviewPlaying(isPlaying: Boolean) {
         if (playing == isPlaying) return
         playing = isPlaying
+        buttonLayer.setPlaying(isPlaying)
         session.dispatchEvent(ThemePlaybackEvent.PlaybackChanged(isPlaying))
         session.syncState(buildPreviewState(dt = 0f))
         invalidate()
@@ -151,13 +152,49 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
     fun release() {
         active = false
         scheduler.release()
+        buttonLayer.release()
         session.release()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            triggerRippleAt(event.x, event.y)
-            return true
+        val trackY = height * (if (compactMode) .80f else .68f)
+        val trackPad = (if (compactMode) 18f else 28f) * (width / (if (compactMode) 234f else 380f))
+        fun updateProgress() {
+            val fraction = ((event.x-trackPad)/(width-2*trackPad).coerceAtLeast(1f)).coerceIn(0f,1f)
+            simElapsedSec = fraction * 240f
+            session.dispatchEvent(ThemePlaybackEvent.ScrubMoved(fraction, (fraction*240000).toLong()))
+            session.syncState(buildPreviewState(0f))
+            invalidate()
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (showMockChrome && kotlin.math.abs(event.y-trackY) < width*.065f) {
+                    scrubbing = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    session.dispatchEvent(ThemePlaybackEvent.ScrubStarted(simElapsedSec/240f))
+                    updateProgress()
+                } else if (showMockChrome) {
+                    val slot = buttonLayer.tap(event.x,event.y,width.toFloat(),height.toFloat(),compactMode)
+                    if (slot == ThemeIds.SLOT_PLAY) setPreviewPlaying(!playing)
+                    if (slot != null) session.dispatchEvent(ThemePlaybackEvent.ButtonTap(slot,event.x,event.y))
+                    else triggerRippleAt(event.x,event.y)
+                } else triggerRippleAt(event.x,event.y)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> if (scrubbing) { updateProgress(); return true }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (scrubbing) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        updateProgress()
+                        session.dispatchEvent(ThemePlaybackEvent.ScrubEnded(simElapsedSec/240f,(simElapsedSec*1000).toLong()))
+                    } else session.dispatchEvent(ThemePlaybackEvent.ScrubCancelled)
+                    scrubbing = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    session.syncState(buildPreviewState(0f))
+                    invalidate()
+                }
+                return true
+            }
         }
         return super.onTouchEvent(event)
     }
@@ -279,7 +316,7 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         val progressY = if (compactMode) h * 0.80f else h * 0.68f
         val progPadX = (if (compactMode) 18f else 28f) * scale
         val progH = (if (compactMode) 28f else 40f) * scale
-        val progressFraction = ((simElapsedSec % 240f) / 240f).coerceIn(0.18f, 0.88f)
+        val progressFraction = (simElapsedSec / 240f).coerceIn(0f, 1f)
         val geometry = SeekBarTrackGeometry.compute(
             width = width,
             height = progH.roundToInt().coerceAtLeast(16),
@@ -305,15 +342,8 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         }
         canvas.restore()
 
-        // D. 底部 5 控制键底壳缩微还原
-        val ctrlY = if (compactMode) h * 0.90f else h * 0.76f
-        val shell = currentConfig.buttons.shellStyle
-        val xs = floatArrayOf(0.18f, 0.34f, 0.50f, 0.66f, 0.82f)
-        for (i in xs.indices) {
-            val cx = w * xs[i]
-            val r = (if (i == 2) 16f else 11f) * scale
-            drawMockButtonShell(canvas, cx, ctrlY, r, shell, isPlay = i == 2, scale = scale)
-        }
+        // D. 复用真实按钮底壳、语义图标与覆盖策略。
+        buttonLayer.draw(canvas, w, h, compactMode)
     }
 
     private fun drawMockVinyl(canvas: Canvas, cx: Float, cy: Float, r: Float) {
@@ -364,57 +394,10 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         canvas.drawRoundRect(rectF, 12f * density, 12f * density, strokePaint)
     }
 
-    private fun drawMockButtonShell(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        r: Float,
-        shell: ButtonShellStyle,
-        isPlay: Boolean,
-        scale: Float,
-    ) {
-        when (shell) {
-            ButtonShellStyle.NONE -> {
-                if (isPlay) {
-                    fillPaint.color = Color.argb(46, 255, 255, 255)
-                    canvas.drawCircle(cx, cy, r, fillPaint)
-                }
-            }
-            ButtonShellStyle.LIQUID -> {
-                fillPaint.color = Color.argb(62, 125, 211, 252)
-                canvas.drawCircle(cx, cy, r, fillPaint)
-                strokePaint.strokeWidth = 1f * scale
-                strokePaint.color = Color.argb(150, 255, 255, 255)
-                canvas.drawCircle(cx, cy, r, strokePaint)
-            }
-            ButtonShellStyle.FROSTED -> {
-                fillPaint.color = Color.argb(54, 224, 242, 254)
-                canvas.drawCircle(cx, cy, r, fillPaint)
-                strokePaint.strokeWidth = 0.9f * scale
-                strokePaint.color = Color.argb(95, 255, 255, 255)
-                canvas.drawCircle(cx, cy, r, strokePaint)
-            }
-            ButtonShellStyle.FROZEN -> {
-                fillPaint.color = Color.argb(140, 18, 34, 58)
-                canvas.drawCircle(cx, cy, r, fillPaint)
-                strokePaint.strokeWidth = 1.2f * scale
-                strokePaint.color = Color.argb(185, 224, 246, 255)
-                canvas.drawCircle(cx, cy, r, strokePaint)
-                // 顶弧积雪帽
-                fillPaint.color = Color.argb(235, 240, 249, 255)
-                rectF.set(cx - r * 0.56f, cy - r - 2.2f * scale, cx + r * 0.56f, cy - r + 1.8f * scale)
-                canvas.drawRoundRect(rectF, 3f * scale, 3f * scale, fillPaint)
-            }
-        }
-        // 中心图标小点示意
-        fillPaint.color = if (shell == ButtonShellStyle.FROZEN) 0xFFD8F3FF.toInt() else Color.WHITE
-        canvas.drawCircle(cx, cy, (if (isPlay) 3.8f else 2.4f) * scale, fillPaint)
-    }
-
     private fun onFrameTick(decision: FramePaceController.TickDecision) {
         if (!active) return
         val dt = maxOf(decision.backgroundDeltaSeconds, decision.progressDeltaSeconds)
-        if (playing && !reduceMotion) {
+        if (playing && !reduceMotion && !scrubbing) {
             simElapsedSec = (simElapsedSec + dt) % 240f
             discAngleDeg = (discAngleDeg + 18f * dt) % 360f
         }
@@ -429,13 +412,15 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
     }
 
     private fun buildPreviewState(dt: Float): ThemeRenderState {
-        val progress = ((simElapsedSec % 240f) / 240f).coerceIn(0.18f, 0.88f)
+        val progress = (simElapsedSec / 240f).coerceIn(0f, 1f)
         return ThemeRenderState(
             positionMs = (progress * 240_000L).toLong(),
             durationMs = 240_000L,
             progressFraction = progress,
             isPlaying = playing,
             isSeekable = true,
+            isScrubbing = scrubbing,
+            scrubFraction = progress,
             deltaSeconds = dt,
             reduceMotion = reduceMotion,
             songKey = "preview-song",

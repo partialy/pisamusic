@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PlayerThemeEditorTabsTest {
     @Test
-    fun allSixLabelsFitAndPagerContainsSixPages() {
+    fun allSevenLabelsFitWithoutEditorPager() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             for (fontScale in listOf(1f, 1.3f, 2f)) {
@@ -38,11 +38,10 @@ class PlayerThemeEditorTabsTest {
                         )
                         editor.layout(0, 0, width, height)
                         val views = editor.descendants().toList()
-                        val pager = views.filterIsInstance<ViewPager2>().single()
-                        assertEquals(6, pager.adapter?.itemCount)
+                        assertTrue(views.none { it is ViewPager2 })
                         val labels = listOf(
                             R.string.player_theme_editor_cat_bg, R.string.player_theme_editor_cat_cover,
-                            R.string.player_theme_editor_cat_particles, R.string.player_theme_editor_cat_buttons,
+                            R.string.player_theme_editor_cat_particles, R.string.player_theme_editor_cat_icons, R.string.player_theme_editor_cat_buttons,
                             R.string.player_theme_editor_cat_progress, R.string.player_theme_editor_cat_params,
                         )
                         labels.forEach { res ->

@@ -429,5 +429,5 @@
 
 ### 播放器主题中心与工坊 V1.2
 
-- ThemeCenterTabController / CustomThemeEditorView：复用 PmAnimatedTextTabs 跟手缩放、变色和滑动指示条，固定少量页面复用 PmRetainedViewPagerAdapter。工坊保留即时模拟预览、108dp 横向卡片及固定 44dp 主按钮；分类文本一屏显示，横向选项边缘与参数 SeekBar 做 Pager 手势协调。
+- ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口位于 9:16 预览两侧，底部仅保留 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
 - ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。

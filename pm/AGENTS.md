@@ -666,5 +666,5 @@
 
 ## 播放器主题中心 V1.2
 
-- 焕新/经典/自定义一级面板与工坊六分类复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter，点击和滑动共用位置；工坊固定等宽单行显示背景、封面、粒子、按钮、进度条、参数，保留原 9:16 实时预览、横向选项条、草稿与立即使用单按钮。选项横滑优先消费自身滚动，边缘交还 Pager；参数滑块拖动不触发切页。
+- 焕新/经典/自定义一级面板继续复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter；自定义工坊 V2 改为预览两侧七入口（左背景/封面/粒子/图标，右按钮/进度条/性能），底部仅立即使用。分类设置统一 ThemeEditorOptionsSheet（PmBottomSheet + PmSheetLayout），关闭保留草稿，立即使用一次性保存主题及全局性能。星球 12 形态复用真实渲染，图标/底壳着色独立；旧主题光晕默认 1.0，星空配色未声明则兼容旧值。
 - 进入创建/编辑工坊时底部当前使用条只按实际高度 translationY 下滑，退回上滑，无 alpha 动画；隐藏态阻断点击与无障碍焦点，配置流更新不得恢复显隐。焕新主题馆与自定义海报点击统一 ThemePreviewSheet，复用 PmBottomSheet、PmSheetLayout、ThemeLivePreviewCanvasView，模拟预览与真实播放隔离，按钮固定底部，退出及宿主后台暂停/释放对应渲染。自定义更多仍提供直接编辑、使用、重命名、复制、删除。主题存储、渲染器、快捷面板和远程包契约不变。
