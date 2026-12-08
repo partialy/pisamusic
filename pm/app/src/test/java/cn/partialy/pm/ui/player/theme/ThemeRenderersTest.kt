@@ -22,6 +22,7 @@ import cn.partialy.pm.ui.player.theme.render.particle.SnowButtonTarget
 import cn.partialy.pm.ui.player.theme.render.progress.ParticleTrailProgressRenderer
 import cn.partialy.pm.ui.player.theme.render.progress.TrackGeometry
 import cn.partialy.pm.ui.player.theme.themes.planet.CosmicBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.planet.PlanetThumbRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.WaterRipplePhysics
 import cn.partialy.pm.ui.player.theme.themes.winter.WinterBackgroundRenderer
@@ -248,5 +249,19 @@ class ThemeRenderersTest {
             renderer.draw(Canvas(), ThemeRenderState(isPlaying = true, deltaSeconds = 0.016f, flowFactor = 1f))
             renderer.release()
         }
+    }
+
+    @Test
+    fun planetThumbRendererDrawsAllTwelveShapesAcrossPreviewAndCustomModes() {
+        val renderer = PlanetThumbRenderer()
+        val canvas = Canvas()
+        assertEquals(12, ThemeIds.PLANET_SHAPES.size)
+        for (shapeId in ThemeIds.PLANET_SHAPES) {
+            renderer.draw(canvas, 64f, 64f, 32f, 1f, 0f, shapeId, "realistic", 0xFFFFD98A.toInt(), 0f, 0f, false, 3f)
+            renderer.draw(canvas, 64f, 64f, 34.5f, 1.08f, 1.35f, shapeId, "realistic", 0xFFFFD98A.toInt(), 1.15f, 1f, true, 3f)
+            renderer.draw(canvas, 64f, 64f, 30f, 1f, 2.4f, shapeId, "custom", 0xFF38BDF8.toInt(), 0.9f, 1.1f, false, 3f)
+        }
+        renderer.drawFourPointStar(canvas, 32f, 32f, 8f, 0xFFFFFFFF.toInt(), 0.9f)
+        renderer.release()
     }
 }

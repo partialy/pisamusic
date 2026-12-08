@@ -41,22 +41,24 @@ class PlanetThumbRenderer(
         canvas.save()
         canvas.translate(cx, cy)
 
-        // 1. 呼吸星光外光晕
-        val pulse = 1f + 0.08f * sin(phase * 2.8).toFloat()
-        val haloR = (r * 2.55f * pulse * haloScale).coerceAtLeast(1f)
-        haloPaint.shader = RadialGradient(
-            0f,
-            0f,
-            haloR,
-            intArrayOf(
-                CosmicBackgroundRenderer.withAlpha(orbColor, min(0.85f, 0.48f * glowPower)),
-                CosmicBackgroundRenderer.withAlpha(orbColor, min(0.45f, 0.20f * glowPower)),
-                CosmicBackgroundRenderer.withAlpha(orbColor, 0f),
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(0f, 0f, haloR, haloPaint)
+        // 1. 呼吸星光外光晕（预览态 glow=0 时跳过，保持星体边缘利落）
+        if (glowPower > 0.005f && haloScale > 0.01f) {
+            val pulse = 1f + 0.08f * sin(phase * 2.8).toFloat()
+            val haloR = (r * 2.55f * pulse * haloScale).coerceAtLeast(1f)
+            haloPaint.shader = RadialGradient(
+                0f,
+                0f,
+                haloR,
+                intArrayOf(
+                    CosmicBackgroundRenderer.withAlpha(orbColor, min(0.85f, 0.48f * glowPower)),
+                    CosmicBackgroundRenderer.withAlpha(orbColor, min(0.45f, 0.20f * glowPower)),
+                    CosmicBackgroundRenderer.withAlpha(orbColor, 0f),
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(0f, 0f, haloR, haloPaint)
+        }
 
         // 2. 后半星环 -> 3. 星体本体 -> 4. 前半星环
         shapes.drawBackRing(canvas, normalizedShape, r, orbColor, customTint, density)
