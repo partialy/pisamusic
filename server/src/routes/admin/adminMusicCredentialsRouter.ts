@@ -1,3 +1,4 @@
+import { previewRewardBatch, grantHistoricalRewards } from "../../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../../db/appDb";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHistory";
@@ -51,6 +52,8 @@ adminMusicCredentialsRouter.put("/pool-settings", route(req => saveContributionP
 adminMusicCredentialsRouter.get("/submissions", route(req => pageContributionAdmin("submissions", req.query)));
 adminMusicCredentialsRouter.get("/validation-logs", route(req => pageContributionAdmin("validation", req.query)));
 adminMusicCredentialsRouter.get("/validation-logs/:id", route(req => getValidationLogDetail(String(req.params.id))));
+adminMusicCredentialsRouter.post("/reward-logs/preview", route(req => previewRewardBatch(req.body)));
+adminMusicCredentialsRouter.post("/reward-logs/backfill", route(req => grantHistoricalRewards(req.body)));
 adminMusicCredentialsRouter.get("/reward-logs", route(req => pageContributionAdmin("rewards", req.query)));
 adminMusicCredentialsRouter.get("/contributors", route(req => pageContributionAdmin("people", req.query)));
 adminMusicCredentialsRouter.get("/pool-tasks", route(() => getPoolTasks()));

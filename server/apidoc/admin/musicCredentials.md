@@ -75,3 +75,10 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 刷新状态按 taskRevision 或 runId 关联本次执行，返回 waiting/running/success/failure/interrupted。历史按账号分页，包括开始和结束时间、结果、原因以及是否有原始响应。历史沿用任务执行记录，保留 30 天，无需升级 Schema。旧记录仍可查看结果，但不能补录未保存的原始响应。
 
 原始响应保存 HTTP 状态、响应头（包括 Set-Cookie）和响应正文，正文最多 2 MiB，超限或读取中断标记 truncated；网络请求未取得响应时没有原始响应。原始响应使用现有 MUSIC_CREDENTIALS_KEY 加密，绑定账号和执行记录。普通任务列表不返回原始响应或密文。查看 Cookie 与原始响应仅开放给现有 Admin JWT 鉴权后的主动查看接口，响应禁止缓存，不记录到普通日志。页面关闭弹窗即清理敏感内容。
+
+
+### 奖励测试与历史补发
+
+- POST /api/admin/music-credentials/reward-logs/preview，body: mode = today | yesterday | history。北京时间；结算、额度账本写入在同一事务实际执行后整体回滚。返回 list（含 alreadySettled）、date、totalAmount、hasMore、token、rewardsEnabled。每批最多 100 条。
+- POST /api/admin/music-credentials/reward-logs/backfill，body: mode = history，token 为刚获得的历史预览标识。只处理今日之前有历史调用统计或失败记录的未结算项；按现有结算逻辑与历史策略快照发放，历史保底没有快照时采用当前策略。奖励关闭时拒绝。确认时重新核算，标识变化整体回滚。正式额度流水与奖励记录原子提交，已结算不重复发放。
+- 无历史统计或失败记录的零调用日期不推断补发资格；今天仅支持测试，绝不真实提前结算。

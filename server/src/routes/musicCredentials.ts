@@ -1,3 +1,4 @@
+import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
@@ -51,6 +52,7 @@ musicCredentialsRouter.post("/contribute", route(async (req, res) => {
 }));
 musicCredentialsRouter.post("/precheck", route(async (req, res) =>
   res.json(ok(await precheckUserCredential(getUserAuth(req).user.id, req.body)))));
+musicCredentialsRouter.get("/rewards/history", route(async (req,res) => res.json(ok(await getUserRewardHistory(getUserAuth(req).userId, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/mine", route(async (req, res) =>
   res.json(ok(await getUserContributions(getUserAuth(req).user.id, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>

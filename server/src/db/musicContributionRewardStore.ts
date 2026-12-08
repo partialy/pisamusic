@@ -9,6 +9,7 @@ export type ContributionUsage = { credentialId: string; revision: number; occurr
 export type DailyContribution = { credential_id: string; day_key: string; user_id: string; source: string; rewardable_count: number };
 export type SettleContributionOptions = {
   skipCutoffCheck?: boolean;
+  previewToday?: boolean;
   policyOverride?: Pick<ContributionPolicy, "ratioBps" | "dailyMin" | "dailyCap">;
 };
 
@@ -58,7 +59,7 @@ export async function settleContributionInTx(
   const policy = await readContributionPolicy(tx);
   const today = beijingDay(now);
   if (options?.skipCutoffCheck) {
-    if (key.day_key >= today) throw new Error("该日期尚未进入结算窗口");
+    if (key.day_key > today || (key.day_key === today && !options.previewToday)) throw new Error("该日期尚未进入结算窗口");
   } else {
     const cutoff = now < dayAt(today, policy.recheckHour) ? beijingDay(dayAt(today, 0) - 1) : today;
     if (key.day_key >= cutoff) throw new Error("该日期尚未进入结算窗口");
@@ -69,9 +70,10 @@ export async function settleContributionInTx(
   if (row && row.user_id !== key.user_id) return null;
   if (!row && !key.source) return null;
   const source = row?.source ?? key.source!;
-  const existing = await tx.queryOne<{ status: string; ratio_bps: number; amount: number; eligible_count: number }>(
-    "SELECT status,ratio_bps,amount,eligible_count FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?" + forUpdate(tx), params,
+  const existing = await tx.queryOne<{ status: string; ratio_bps: number; amount: number; eligible_count: number; user_id: string }>(
+    "SELECT status,ratio_bps,amount,eligible_count,user_id FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?" + forUpdate(tx), params,
   );
+  if (existing && existing.user_id !== key.user_id) return null;
   if (existing && existing.status !== "failed") return { status: existing.status, amount: Number(existing.amount) };
   const activePolicy = options?.policyOverride ?? policy;
   const ratio = existing ?? (options?.policyOverride
@@ -98,10 +100,13 @@ export async function settleContributionInTx(
         refId: createHash("sha256").update(key.credential_id + ":" + key.day_key).digest("hex"),
         remark: key.day_key + " 投稿贡献奖励", nowMs: now,
       });
-    } catch {
+    } catch (failure) {
+      const code = failure && typeof failure === "object" && "code" in failure ? String(failure.code) : "";
+      const safeCode = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR)$/.test(code) ? code : "QUOTA_ADJUST_FAILED";
+      console.warn("[credential-reward] 发放失败", { credentialId: key.credential_id, day: key.day_key, code: safeCode });
       await tx.execute("ROLLBACK TO SAVEPOINT credential_reward");
       status = "failed";
-      error = "QUOTA_ADJUST_FAILED";
+      error = safeCode;
     }
     await tx.execute("RELEASE SAVEPOINT credential_reward");
   }

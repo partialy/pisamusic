@@ -55,3 +55,9 @@
 - **503 Service Unavailable**：`MUSIC_CREDENTIALS_KEY` 未配置或数据库结构未就绪。
 
 新版 PM 使用独立 [授权投稿接口](./login.md)，不再上传本机三方 Cookie；本页原 precheck/contribute 仅保留发布版本和桌面客户端兼容。
+
+
+### 用户奖励发放历史
+
+GET /api/music-credentials/rewards/history?offset=0&limit=20
+需登录用户 JWT，仅查询当前用户已发放的投稿奖励，不返回其他用户或凭据明文。统一分页响应 data: { list, total, offset, limit, hasMore }。记录字段：credential_id、day_key（北京时间结算日期）、source、eligible_count、ratio_bps、amount、status（granted）、created_at、updated_at（最终实际发放时间，毫秒）。按结算日倒序。测试发放不进入历史。
