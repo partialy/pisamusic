@@ -131,3 +131,9 @@ export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPat
 export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
+
+export type RewardBatchMode = "today" | "yesterday" | "history";
+export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };
+export type RewardBatch = { list: RewardBatchRow[]; hasMore: boolean; token: string; date: string | null; totalAmount: number; rewardsEnabled: boolean };
+export const previewPoolRewards = (mode: RewardBatchMode) => request<RewardBatch>("/reward-logs/preview", {method:"POST",body:JSON.stringify({mode})});
+export const grantHistoricalPoolRewards = (token: string) => request<RewardBatch>("/reward-logs/backfill", {method:"POST",body:JSON.stringify({mode:"history",token})});
