@@ -115,7 +115,7 @@ internal class ClassicModePaneController(
                 background = ThemeSettingsUiKit.roundedDrawable(Color.BLACK, 12f, density, Color.argb(30, 255, 255, 255), 1f)
                 clipToOutline = true
                 scaleType = ImageView.ScaleType.FIT_XY
-                setImageDrawable(ClassicThumbDrawable(opt.style))
+                ThemeThumbnailBinder.bind(this, ThemeThumbnailResolver.classic(context, opt.style), ClassicThumbDrawable(opt.style))
             }
             row.addView(thumb)
 

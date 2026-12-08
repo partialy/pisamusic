@@ -194,6 +194,9 @@ object ThemePackageValidator {
             return ValidationResult.Invalid("不受信任的进度条渲染器: $rawProgressRenderer")
         }
 
+        if (rawDef.thumbnailAsset != null && !cn.partialy.pm.ui.player.theme.settings.ThemeThumbnailResolver.isSafeRelativePath(rawDef.thumbnailAsset.trim())) {
+            return ValidationResult.Invalid("非法主题缩略图路径")
+        }
         val normalizedDef = rawDef.normalized()
         // 校验全部显式声明的本地相对资产是否存在且不越界
         val referencedAssets = buildList {

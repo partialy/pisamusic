@@ -89,6 +89,8 @@ class ThemeConfigStoreAndResolverTest {
         for (theme in themes) {
             val root = File(assetsDir, theme.assetRootPath!!)
             assertTrue("theme root missing: $root", root.isDirectory)
+            assertEquals("assets/preview.webp", theme.thumbnailAsset)
+            assertTrue(File(root, theme.thumbnailAsset!!).isFile)
             theme.config.coverStage.frameAsset?.let { rel ->
                 assertTrue("frameAsset missing: ${theme.id}/$rel", File(root, rel).isFile)
             }

@@ -75,7 +75,7 @@ internal class ThemeCenterTabController(
                 ClassicBackgroundStyle.COVER_BLUR -> context.getString(R.string.player_theme_classic_blur_title)
                 ClassicBackgroundStyle.BLACK -> context.getString(R.string.player_theme_classic_black_title)
             }
-            binding.activeMiniThumb.setImageDrawable(ClassicThumbDrawable(style))
+            ThemeThumbnailBinder.bind(binding.activeMiniThumb, ThemeThumbnailResolver.classic(context, style), ClassicThumbDrawable(style))
             binding.activeBarTitle.text = context.getString(
                 R.string.player_theme_active_prefix,
                 "经典 · $name",
@@ -90,7 +90,7 @@ internal class ThemeCenterTabController(
                 ?: registry.findDefinition(plan.activeThemeId)?.config
                 ?: registry.defaultDefinition()?.config
             if (posterConfig != null) {
-                binding.activeMiniThumb.setImageDrawable(ThemePosterDrawable(posterConfig))
+                ThemeThumbnailBinder.bind(binding.activeMiniThumb, ThemeThumbnailResolver.candidates(context, registry.findDefinition(plan.activeThemeId)), ThemePosterDrawable(posterConfig))
             }
             val shellLabel = ThemeSettingsUiKit.shellDisplayName(context, plan.buttons.shellStyle)
             binding.activeBarTitle.text = context.getString(R.string.player_theme_active_prefix, plan.displayName)
