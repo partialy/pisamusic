@@ -609,18 +609,6 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    suspend fun getServiceAgreementInfo(): AgreementInfo {
-        val response = systemCall("服务协议获取失败") { systemApiService.getServiceAgreement() }
-        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "服务协议获取失败" })
-        return response.data
-    }
-
-    suspend fun getPrivacyPolicyInfo(): AgreementInfo {
-        val response = systemCall("隐私政策获取失败") { systemApiService.getPrivacyPolicy() }
-        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "隐私政策获取失败" })
-        return response.data
-    }
-
     suspend fun getAboutInfo(): AboutInfo {
         val response = systemCall("关于信息获取失败") { systemApiService.getAbout() }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "关于信息获取失败" })

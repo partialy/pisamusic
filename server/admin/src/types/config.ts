@@ -201,6 +201,7 @@ export type AppConfigJson = {
     team: string;
     copyright: string;
   };
+  contact: AnnouncementContent;
   discover: {
     url: string;
     updatedAt: number;
@@ -211,7 +212,7 @@ export type AppConfigJson = {
 };
 
 export type AppConfigSectionsPayload = Partial<
-  Pick<AppConfigJson, "availability" | "email" | "releases" | "agreement" | "privacy" | "about" | "discover">
+  Pick<AppConfigJson, "availability" | "email" | "releases" | "agreement" | "privacy" | "about" | "contact" | "discover">
 > & { bootstrap?: Partial<AppConfigJson["bootstrap"]> };
 
 export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [

@@ -92,6 +92,10 @@ export const defaultAppConfig: AppConfigJson = {
     team: "Pisa Team",
     copyright: "Copyright © 2026 PisaMusic. All Rights Reserved.",
   },
+  contact: {
+    schemaVersion: 2,
+    blocks: [{ type: "text", text: "暂无联系方式" }],
+  },
   discover: {
     url: "USE_LOCAL_FILE",
     updatedAt: 0,

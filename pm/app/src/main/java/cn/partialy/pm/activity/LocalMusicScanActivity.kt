@@ -504,9 +504,6 @@ class LocalMusicScanActivity : BaseActivity() {
         val dialog = PmBottomSheet.createDialog(this)
         sheetBinding.filterShortSwitch.isChecked = filterShort
         sheetBinding.scanFilterRow.setOnClickListener { sheetBinding.filterShortSwitch.toggle() }
-        sheetBinding.scanFilterSheetRoot.updatePadding(
-            bottom = sheetBinding.scanFilterSheetRoot.paddingBottom + navigationBarInsetBottom,
-        )
         sheetBinding.scanFilterCancelButton.setOnClickListener { dialog.dismiss() }
         sheetBinding.scanFilterConfirmButton.setOnClickListener {
             val next = sheetBinding.filterShortSwitch.isChecked
@@ -527,6 +524,7 @@ class LocalMusicScanActivity : BaseActivity() {
         }
         dialog.setContentView(sheetBinding.root)
         PmBottomSheet.applyNavigationBarInsetPadding(sheetBinding.root)
+        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.show()
         PmMessage.register(dialog)
     }

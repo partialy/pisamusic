@@ -331,6 +331,9 @@ type AboutInfo = {
   description: string;
   team: string;
   copyright: string;
+  contact?: import("./announcement").AnnouncementContent;
+  agreement?: TextContentConfig;
+  privacy?: TextContentConfig;
 };
 
 type TextContentConfig = {
@@ -897,8 +900,6 @@ type ElectronIpcApi = {
   markAnnouncementRead: (id: string) => Promise<AnnouncementReadResult>;
   getAboutInfo: () => Promise<AboutInfo>;
   getAppShare: () => Promise<AppShareResult>;
-  getServiceAgreement: () => Promise<TextContentConfig>;
-  getPrivacyPolicy: () => Promise<TextContentConfig>;
   submitFeedback: (payload: FeedbackPayload) => Promise<{ id: string; createdAt: string }>;
   listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
   getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;

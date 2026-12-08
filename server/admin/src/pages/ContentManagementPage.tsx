@@ -1,10 +1,15 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { fetchAppConfig, saveAppConfigSections } from "../api/client";
 import { useAdminConfigWorkspace } from "../state/AdminConfigWorkspaceContext";
 import { useSystemSettingsEditor } from "../hooks/useSystemSettingsEditor";
 import SystemSettingsPage from "../components/system/SystemSettingsPage";
 import ContentTab, { type ContentDraft } from "../components/tabs/ContentTab";
-import type { AppConfigJson } from "../types/config";
+import type { AnnouncementContent, AppConfigJson } from "../types/config";
+
+const DEFAULT_CONTACT_CONTENT: AnnouncementContent = {
+  schemaVersion: 2,
+  blocks: [{ type: "text", text: "暂无联系方式" }],
+};
 
 function pickContent(config: AppConfigJson): ContentDraft {
   if (!config.agreement || !config.privacy || !config.about) {
@@ -14,11 +19,13 @@ function pickContent(config: AppConfigJson): ContentDraft {
     agreement: config.agreement,
     privacy: config.privacy,
     about: config.about,
+    contact: config.contact?.blocks?.length ? config.contact : DEFAULT_CONTACT_CONTENT,
   };
 }
 
 export default function ContentManagementPage() {
   const { setAppConfig, setAppConfigServer } = useAdminConfigWorkspace();
+  const [uploadingContactBlock, setUploadingContactBlock] = useState<number | undefined>(undefined);
 
   const load = useCallback(async () => pickContent(await fetchAppConfig()), []);
 
@@ -27,6 +34,7 @@ export default function ContentManagementPage() {
       agreement: draft.agreement,
       privacy: draft.privacy,
       about: draft.about,
+      contact: draft.contact,
     });
     const saved = pickContent(response);
     const merge = (current: AppConfigJson): AppConfigJson => ({
@@ -34,6 +42,7 @@ export default function ContentManagementPage() {
       agreement: saved.agreement,
       privacy: saved.privacy,
       about: saved.about,
+      contact: saved.contact,
     });
     setAppConfig(merge);
     setAppConfigServer(merge);
@@ -43,7 +52,7 @@ export default function ContentManagementPage() {
   const editor = useSystemSettingsEditor("content", "内容与协议", load, persist);
 
   const updateSection = useCallback(
-    <K extends keyof ContentDraft, F extends keyof ContentDraft[K]>(
+    <K extends "agreement" | "privacy" | "about", F extends keyof ContentDraft[K]>(
       section: K,
       field: F,
       value: ContentDraft[K][F],
@@ -59,13 +68,31 @@ export default function ContentManagementPage() {
     [editor],
   );
 
+  const updateContact = useCallback(
+    (transform: (content: AnnouncementContent) => AnnouncementContent) => {
+      editor.change((previous) => ({
+        ...previous,
+        contact: transform(previous.contact),
+      }));
+    },
+    [editor],
+  );
+
   return (
     <SystemSettingsPage
       title="内容与协议"
-      description="维护客户端展示的服务协议、隐私政策与关于我们信息。"
+      description="维护客户端展示的服务协议、隐私政策、关于我们与联系方式信息。"
       editor={editor}
     >
-      {(draft) => <ContentTab draft={draft} updateSection={updateSection} />}
+      {(draft) => (
+        <ContentTab
+          draft={draft}
+          updateSection={updateSection}
+          updateContact={updateContact}
+          uploadingContactBlock={uploadingContactBlock}
+          onContactUploadStateChange={setUploadingContactBlock}
+        />
+      )}
     </SystemSettingsPage>
   );
 }

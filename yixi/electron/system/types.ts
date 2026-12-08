@@ -1,4 +1,4 @@
-import type { Announcement } from "../../src/types/announcement";
+import type { Announcement, AnnouncementContent } from "../../src/types/announcement";
 import type { AccountAuthResult } from "../../src/types/account";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
 import type { PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
@@ -129,6 +129,9 @@ export type AboutInfo = {
   description: string;
   team: string;
   copyright: string;
+  contact?: AnnouncementContent;
+  agreement?: TextContentConfig;
+  privacy?: TextContentConfig;
 };
 
 export type TextContentConfig = {

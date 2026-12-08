@@ -10,27 +10,40 @@ import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.AppActivityTransitions
+import cn.partialy.pm.action.PmActionProtocol
 import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.announcement.AnnouncementBlock
+import cn.partialy.pm.announcement.AnnouncementContent
+import cn.partialy.pm.announcement.AnnouncementContentRenderer
 import cn.partialy.pm.databinding.ActivitySettingAboutNativeBinding
 import cn.partialy.pm.model.AboutInfo
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.settings.SettingsHeaderController
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 关于我们（纯原生重构，移除 WebView）：
+ * 关于我们（纯原生重构）：
  * 首屏即刻渲染本地图标、品牌字标、版本号与 4 项官方/协议入口；
- * 后台异步拉取 [ConfigManager.getAboutInfo] 无感更新简介、官网标签与版权文案。
+ * 后台异步拉取 [ConfigManager.getAboutInfo]（合并下发联系我们、服务协议与隐私政策），
+ * 点击对应入口直接复用既有 PmBottomSheet（PmSheetLayout 固定底栏、仅内容滚动）弹出展示。
  */
 @AndroidEntryPoint
 class SettingAboutActivity : BaseActivity() {
@@ -41,6 +54,7 @@ class SettingAboutActivity : BaseActivity() {
     private lateinit var binding: ActivitySettingAboutNativeBinding
     private var header: SettingsHeaderController? = null
     private var aboutInfo: AboutInfo? = null
+    private var aboutLoadDeferred: Deferred<AboutInfo?>? = null
     private var localVersionDisplay: String = ""
     private var logoTapCount: Int = 0
 
@@ -115,33 +129,148 @@ class SettingAboutActivity : BaseActivity() {
             }
         }
 
-        binding.rowContactUs.setOnClickListener {
-            startActivity(Intent(this, SettingContactUsActivity::class.java))
-            AppActivityTransitions.applyForward(this)
-        }
+        binding.rowContactUs.setOnClickListener { openContactSheet() }
+        binding.rowServiceAgreement.setOnClickListener { openPlainTextDocumentSheet(isPrivacy = false) }
+        binding.rowPrivacyPolicy.setOnClickListener { openPlainTextDocumentSheet(isPrivacy = true) }
+    }
 
-        binding.rowServiceAgreement.setOnClickListener {
-            startActivity(Intent(this, SettingServiceAgreementActivity::class.java))
-            AppActivityTransitions.applyForward(this)
+    private fun loadAboutInfoAsync(): Deferred<AboutInfo?> {
+        val active = aboutLoadDeferred
+        if (active != null && active.isActive) return active
+        val task = lifecycleScope.async {
+            val about = runCatching { configManager.getAboutInfo() }.getOrElse {
+                if (it is CancellationException) throw it
+                return@async null
+            }
+            if (isFinishing || isDestroyed) return@async null
+            aboutInfo = about
+            applyRemoteAboutInfo(about)
+            about
         }
+        aboutLoadDeferred = task
+        return task
+    }
 
-        binding.rowPrivacyPolicy.setOnClickListener {
-            startActivity(Intent(this, SettingPrivacyPolicyActivity::class.java))
-            AppActivityTransitions.applyForward(this)
+    private suspend fun ensureAboutInfo(): AboutInfo? {
+        aboutInfo?.let { return it }
+        val loading = PmMessage.loading(this)
+        return try {
+            loadAboutInfoAsync().await()
+        } finally {
+            loading.dismiss()
         }
     }
 
-    private fun loadAboutInfoAsync() {
+    private fun openContactSheet() {
         lifecycleScope.launch {
-            val about = runCatching { configManager.getAboutInfo() }.getOrElse {
-                if (it is CancellationException) throw it
-                // 失败时不阻塞本地基础信息与协议入口展示
+            val info = ensureAboutInfo()
+            if (isFinishing || isDestroyed) return@launch
+            if (info == null) {
+                PmMessage.error(this@SettingAboutActivity, R.string.page_contact_load_failed)
                 return@launch
             }
-            if (isFinishing || isDestroyed) return@launch
-            aboutInfo = about
-            applyRemoteAboutInfo(about)
+            val content = info.contact?.takeIf { it.blocks.isNotEmpty() }
+                ?: AnnouncementContent(
+                    schemaVersion = 2,
+                    blocks = listOf(AnnouncementBlock.Text(text = "暂无联系方式")),
+                )
+            showAboutSheet(
+                title = getString(R.string.page_contact_title),
+            ) { container, dialog ->
+                AnnouncementContentRenderer.render(
+                    container = container,
+                    content = content,
+                    onAction = { bindingAction ->
+                        val uri = bindingAction.select("android") ?: return@render
+                        val parsed = runCatching { PmActionProtocol.parse(uri) }.getOrNull() ?: return@render
+                        if (parsed.operation == "copy_text") {
+                            val copyValue = parsed.params["text"].orEmpty()
+                            if (copyValue.isNotBlank()) {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                if (cm != null) {
+                                    cm.setPrimaryClip(ClipData.newPlainText("contact", copyValue))
+                                    PmMessage.success(this@SettingAboutActivity, R.string.log_center_copied, dialog = dialog)
+                                } else {
+                                    PmMessage.error(this@SettingAboutActivity, R.string.common_copy_failed, dialog = dialog)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
         }
+    }
+
+    private fun openPlainTextDocumentSheet(isPrivacy: Boolean) {
+        lifecycleScope.launch {
+            val info = ensureAboutInfo()
+            if (isFinishing || isDestroyed) return@launch
+            val doc = if (isPrivacy) info?.privacy else info?.agreement
+            if (doc == null) {
+                PmMessage.error(
+                    this@SettingAboutActivity,
+                    if (isPrivacy) R.string.page_privacy_load_failed else R.string.page_service_agreement_load_failed,
+                )
+                return@launch
+            }
+            val fallbackTitle = getString(
+                if (isPrivacy) R.string.page_privacy_title else R.string.page_service_agreement_title,
+            )
+            val title = doc.title.ifBlank { fallbackTitle }
+            val bodyText = doc.content.replace("\r\n", "\n").ifBlank { "暂无内容" }
+
+            showAboutSheet(title = title) { container, _ ->
+                container.removeAllViews()
+                val textColor = MaterialColors.getColor(
+                    this@SettingAboutActivity,
+                    com.google.android.material.R.attr.colorOnSurface,
+                    ContextCompat.getColor(this@SettingAboutActivity, R.color.pm_dialog_message),
+                )
+                val density = resources.displayMetrics.density
+                val textView = TextView(this@SettingAboutActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                    text = bodyText
+                    setTextColor(textColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setLineSpacing(4f * density, 1.2f)
+                    setTextIsSelectable(true)
+                }
+                container.addView(textView)
+            }
+        }
+    }
+
+    private fun showAboutSheet(
+        title: String,
+        bindContent: (container: ViewGroup, dialog: BottomSheetDialog) -> Unit,
+    ) {
+        val sheet = PmBottomSheet.createDialog(this, cancelable = true, draggable = true)
+        val root = layoutInflater.inflate(R.layout.layout_announcement_bottom_sheet, null)
+        sheet.setContentView(root)
+        PmBottomSheet.applyNavigationBarInsetPadding(root)
+
+        root.findViewById<TextView>(R.id.announcementTitle)?.text = title
+        root.findViewById<View>(R.id.announcementMeta)?.visibility = View.GONE
+        root.findViewById<View>(R.id.gotoButton)?.visibility = View.GONE
+        root.findViewById<View>(R.id.buttonSpacer)?.visibility = View.GONE
+
+        root.findViewById<TextView>(R.id.confirmButton)?.apply {
+            setText(R.string.announcement_confirm_default)
+            setOnClickListener { sheet.dismiss() }
+        }
+
+        root.findViewById<ViewGroup>(R.id.announcementContentContainer)?.let { container ->
+            bindContent(container, sheet)
+        }
+
+        sheet.setOnShowListener {
+            PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f)
+        }
+        sheet.show()
+        PmMessage.register(sheet)
     }
 
     private fun applyRemoteAboutInfo(about: AboutInfo) {

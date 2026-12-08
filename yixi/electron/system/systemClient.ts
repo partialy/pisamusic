@@ -38,7 +38,6 @@ import type {
   GatewaySignConfig,
   RuntimeEndpoints,
   StartupServiceState,
-  TextContentConfig,
   UnreadFeedbackReplies,
   UserPermissionsRefreshData,
 } from "./types";
@@ -565,16 +564,6 @@ export async function getAboutInfo(options: { forceRefresh?: boolean } = {}) {
       aboutInfoInFlight = null;
     }
   }
-}
-
-export async function getServiceAgreement() {
-  const response = await requestSystem<TextContentConfig>("/api/config/service-agreement");
-  return unwrapResponse(response);
-}
-
-export async function getPrivacyPolicy() {
-  const response = await requestSystem<TextContentConfig>("/api/config/privacy-policy");
-  return unwrapResponse(response);
 }
 
 /** 返回裸账号 token；requestSystem 会统一补 "Bearer " 前缀，这里不能重复拼接 */

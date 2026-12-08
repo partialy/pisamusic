@@ -33,6 +33,8 @@ type Props = {
   onChange: (update: (value: AnnouncementContent) => AnnouncementContent) => void;
   uploadingBlock?: number;
   onUploadStateChange: (block?: number) => void;
+  title?: string;
+  description?: string;
 };
 
 function createTextBlock(): AnnouncementTextBlock {
@@ -47,7 +49,15 @@ function cloneBlocks(value: AnnouncementContent): AnnouncementBlock[] {
   return value.blocks.map((block) => ({ ...block }));
 }
 
-export function AnnouncementEditor({ announcementId, value, onChange, uploadingBlock, onUploadStateChange }: Props) {
+export function AnnouncementEditor({
+  announcementId,
+  value,
+  onChange,
+  uploadingBlock,
+  onUploadStateChange,
+  title = "公告内容",
+  description = "仅支持文字、换行、图片和可操作高亮块，不支持 HTML。",
+}: Props) {
   const uploading = uploadingBlock !== undefined;
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -114,8 +124,8 @@ export function AnnouncementEditor({ announcementId, value, onChange, uploadingB
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <Text strong className="text-xs">公告内容</Text>
-          <div className="text-[11px] pisa-text-secondary">仅支持文字、换行、图片和可操作高亮块，不支持 HTML。</div>
+          <Text strong className="text-xs">{title}</Text>
+          <div className="text-[11px] pisa-text-secondary">{description}</div>
         </div>
         <Space size={6} wrap>
           <Button size="small" icon={<PlusOutlined />} disabled={uploading} onClick={() => addBlock(createTextBlock())}>文字</Button>

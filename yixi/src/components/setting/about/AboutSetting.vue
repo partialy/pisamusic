@@ -106,7 +106,23 @@
       </div>
     </SettingSection>
 
-    <SettingSection title="协议与条款" description="查看服务条款、隐私保护说明与版权信息。">
+    <SettingSection title="协议与条款" description="查看联系方式、服务条款、隐私保护说明与版权信息。">
+      <button type="button" class="setting-item action-row" @click="openContentDialog('contact')">
+        <div class="item-leading">
+          <span class="item-icon">
+            <n-icon :component="Mail" :size="18" />
+          </span>
+          <div class="setting-info">
+            <div class="setting-title">联系我们</div>
+            <div class="setting-desc">查看交流群、合作咨询与官方联系方式</div>
+          </div>
+        </div>
+        <span class="row-trailing">
+          <span>查看</span>
+          <n-icon :component="ChevronRight" :size="16" />
+        </span>
+      </button>
+
       <button type="button" class="setting-item action-row" @click="openContentDialog('agreement')">
         <div class="item-leading">
           <span class="item-icon">
@@ -157,6 +173,7 @@
       v-model:show="contentDialog.show"
       :title="contentDialog.title"
       :content="contentDialog.content"
+      :blocks-content="contentDialog.blocks"
       :loading="contentDialog.loading"
     />
     <n-modal
@@ -215,11 +232,13 @@ import {
   FileText,
   Globe,
   Info,
+  Mail,
   MessageSquareText,
   RefreshCw,
   ShieldCheck,
   Share2,
 } from "lucide-vue-next";
+import type { AnnouncementContent } from "@/types/announcement";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
 import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
 import electronAPI from "@/utils/electron";
@@ -260,10 +279,17 @@ const aboutLoading = ref(false);
 const developmentRuntime = ref(false);
 const updateDialogVisible = ref(false);
 const updateDialogState = ref<LocalUpdaterState | null>(null);
-const contentDialog = ref({
+const contentDialog = ref<{
+  show: boolean;
+  title: string;
+  content: string;
+  blocks: AnnouncementContent | null;
+  loading: boolean;
+}>({
   show: false,
   title: "",
   content: "",
+  blocks: null,
   loading: false,
 });
 
@@ -373,6 +399,9 @@ async function loadAboutInfo() {
       description: info.description || "",
       team: info.team || "",
       copyright: info.copyright || "",
+      contact: info.contact,
+      agreement: info.agreement,
+      privacy: info.privacy,
     };
   } catch (error) {
     window.$message?.warning("关于信息加载失败");
@@ -490,32 +519,54 @@ watch(
   },
 );
 
-async function openContentDialog(type: "agreement" | "privacy") {
+async function openContentDialog(type: "contact" | "agreement" | "privacy") {
+  const fallbackTitle = type === "contact" ? "联系我们" : type === "agreement" ? "用户协议" : "隐私政策";
+  const ensureAboutLoaded = async () => {
+    const hasTarget =
+      (type === "contact" && Boolean(about.value.contact)) ||
+      (type === "agreement" && Boolean(about.value.agreement)) ||
+      (type === "privacy" && Boolean(about.value.privacy));
+    if (!hasTarget) {
+      await loadAboutInfo();
+    }
+  };
+
+  const alreadyLoaded =
+    (type === "contact" && Boolean(about.value.contact)) ||
+    (type === "agreement" && Boolean(about.value.agreement)) ||
+    (type === "privacy" && Boolean(about.value.privacy));
+
   contentDialog.value = {
     show: true,
-    title: type === "agreement" ? "用户协议" : "隐私政策",
+    title: fallbackTitle,
     content: "",
-    loading: true,
+    blocks: null,
+    loading: !alreadyLoaded,
   };
-  try {
-    const data = type === "agreement"
-      ? await electronAPI.getServiceAgreement()
-      : await electronAPI.getPrivacyPolicy();
+
+  if (!alreadyLoaded) {
+    await ensureAboutLoaded();
+  }
+
+  if (type === "contact") {
     contentDialog.value = {
       show: true,
-      title: data.title || (type === "agreement" ? "用户协议" : "隐私政策"),
-      content: data.content || "暂无内容",
+      title: "联系我们",
+      content: "暂无联系方式",
+      blocks: about.value.contact ?? null,
       loading: false,
     };
-  } catch (error) {
-    contentDialog.value.loading = false;
-    contentDialog.value.content = "内容加载失败，请稍后重试。";
-    window.$message?.warning("内容加载失败");
-    void electronAPI.reportError(error, {
-      scope: "about",
-      action: type === "agreement" ? "loadServiceAgreement" : "loadPrivacyPolicy",
-    });
+    return;
   }
+
+  const data = type === "agreement" ? about.value.agreement : about.value.privacy;
+  contentDialog.value = {
+    show: true,
+    title: data?.title || fallbackTitle,
+    content: data?.content || "暂无内容",
+    blocks: null,
+    loading: false,
+  };
 }
 
 onMounted(async () => {

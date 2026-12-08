@@ -188,12 +188,6 @@ interface SystemApiService {
     @GET("api/config/agreement")
     suspend fun getAgreement(): AgreementResponse
 
-    @GET("api/config/service-agreement")
-    suspend fun getServiceAgreement(): AgreementResponse
-
-    @GET("api/config/privacy-policy")
-    suspend fun getPrivacyPolicy(): AgreementResponse
-
     @GET("api/config/about")
     suspend fun getAbout(): AboutResponse
 
