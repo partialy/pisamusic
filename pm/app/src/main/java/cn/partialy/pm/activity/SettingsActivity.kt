@@ -154,6 +154,7 @@ class SettingsActivity : BaseActivity() {
                 R.id.dataManagement -> DataManagementActivity.start(this)
                 R.id.storageSettings -> CacheManagementActivity.start(this)
                 R.id.diagnosticsSettings -> DiagnosticsSettingsActivity.start(this)
+                R.id.moreSettings -> openPage(cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java)
                 R.id.feedbackEntry -> FeedbackActivity.start(this)
                 R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
                 R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)

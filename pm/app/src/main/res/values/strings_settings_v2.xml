@@ -4,6 +4,7 @@
     <string name="settings_full_player">全屏播放器</string>
     <string name="settings_storage_title">存储与缓存</string>
     <string name="settings_diagnostics_title">日志与诊断</string>
+    <string name="settings_labs_title">实验室</string>
     <string name="settings_basic_tuning">基础调音</string>
     <string name="settings_advanced_tuning">高级调音</string>
     <string name="settings_group_music">音乐体验</string>

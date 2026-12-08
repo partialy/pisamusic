@@ -172,6 +172,7 @@
     <string name="cache_action_set_limit">设置上限</string>
     <string name="cache_category_song">歌曲缓存</string>
     <string name="cache_category_lyric">歌词缓存</string>
+    <string name="cache_category_local_media">本地词图</string>
     <string name="cache_category_downloaded">已下载歌曲</string>
     <string name="cache_desc_song">在线播放等产生的临时数据，清理后不影响已下载歌曲。</string>
     <string name="cache_desc_lyric">在线匹配或缓存的歌词文本，清理后再次播放会重新加载。</string>

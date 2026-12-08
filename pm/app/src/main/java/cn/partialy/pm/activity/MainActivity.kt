@@ -156,6 +156,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
     private var feedbackUnreadJob: Job? = null
 
+    @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
+
     private var localModeReason: String? = null
     private var reconnectInProgress = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -206,11 +208,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             feedbackReplyCoordinator = feedbackReplyCoordinator,
             isLocalMode = ::isLocalMode,
             showUnreadAnnouncements = { preloaded -> showUnreadAnnouncementsIfAny(preloaded) },
+            onStartupReady = {
+                nfcCoordinator.markInitialized()
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) nfcCoordinator.consume(this)
+            },
         ).also { coordinator ->
             coordinator.startIfNeeded(
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
-                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false),
+                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending(),
+                needsStartupReady = nfcCoordinator.hasPending(),
             )
         }
 
@@ -631,6 +638,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     override fun onResume() {
         super.onResume()
         musicController.ensurePlaybackService()
+        if (nfcCoordinator.initialized) nfcCoordinator.consume(this)
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
         updateDrawerReconnectButton()

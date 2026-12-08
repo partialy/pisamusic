@@ -45,4 +45,15 @@
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
     </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/moreButton"
+        android:layout_width="40dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/more"
+        android:padding="8dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_more_vert_24"
+        app:tint="?attr/colorOnSurface" />
 </LinearLayout>

@@ -9,6 +9,7 @@
     <item type="id" name="dataManagement" />
     <item type="id" name="storageSettings" />
     <item type="id" name="diagnosticsSettings" />
+    <item type="id" name="moreSettings" />
     <item type="id" name="feedbackEntry" />
     <item type="id" name="announcementEntry" />
     <item type="id" name="checkUpdateEntry" />

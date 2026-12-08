@@ -373,8 +373,24 @@
 
 ## PM 设置中心 V2（2026-12-08）
 
-- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
 - 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
 - 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
 - 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
+
+## NFC 音乐贴纸
+- NFC 中心：nfc/ui/NfcCenterActivity.kt，复用 SubSettingsActivity 的经典/焕新布局和设置磨砂顶栏。
+- 单曲/歌单选择与读写：现有 SearchActivity、activity_nfc_write.xml、ic_nfc_24.xml；复用 PmLoadingDialog、PmMinimalDialog、PmMessage 及 SheetButton 样式。MVP 原生简易界面，后续可统一精调。
+
+## 本地音乐批量词图
+
+| 组件 | 文件 | 复用与交互 |
+| --- | --- | --- |
+| 批量词图配置/候选/历史 Sheet | `ui/localmedia/LocalMediaMatchOptionsSheet.kt`、`LocalMediaMatchConfirmSheet.kt`、`layout_local_media_match_sheet.xml` | 共用 `PmSheetLayout`、`PmBottomSheet` 44dp 按钮、`PmMessage`、`PmMinimalDialog`；固定底栏、滚动正文、安全区；全库/当前范围/多选快照，词图独立选择、逐字词升级及自动资源重配。候选行复用 `item_pm_batch_song.xml`、`PmBatchSelectionController.bindCheckboxVisual`、`SongSourceTagBinder`，按需预览词图，人工重搜 KG 不自动提交。 |
+| 词图任务中心 | `activity/LocalMediaMatchActivity.kt`、`ui/localmedia/LocalMediaMatchTaskAdapter.kt`、`activity_local_media_match.xml`、`item_local_media_match_task.xml` | 复用本地音乐页面背景、`PmTopAmbientBackdropView`、`PmAnchoredSelect`、`PmStateMessageView`、`PmLoadingAnimationView`、`LocalCoverLoader` 与统一歌曲行样式；真实 SQLite 进度，列表增量分页、筛选、历史、暂停/取消/继续/重试、待确认；取消保留已完成资源。 |
+| 批量词图入口 | `LocalMusicActivity`、`LocalMusicEditActivity` | 复用 `PmAnchoredMenu` 及多选控制器；本地页/分组详情/已选歌曲可发起，搜索结果基于完整 DB 范围，云盘不显示。已有活动任务直接打开任务中心。 |
+
+- 本地封面：`LocalMediaCoverRepository` 为统一只读入口，`LocalCoverLoader` 供本地列表/分组/批量页，`LocalCoverViewBinding` 供通用 `SongListItemBinder` 的 LOCAL 歌曲行，绑定以对应引用版本为准，复用取消与生命周期；默认图及现有尺寸规则保持，禁止使用远程图代替本地匹配结果。播放器沿既有 `SongCoverRequestBinder` / 背景控制器更新展示副本，同曲刷新不播切歌动画。
+
+- 存储与缓存新增“本地词图”分类，经典布局复用 `include_cache_category_card`，新版复用 `include_cache_category_band`，范围选择复用 `showSettingsOptionPicker`，二次确认使用 `PmMinimalDialog`，结果使用 `PmMessage`。独立显示自动/手动词图、孤儿文件与任务记录，任务按钮直达 `LocalMediaMatchActivity`。

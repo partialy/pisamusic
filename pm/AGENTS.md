@@ -622,8 +622,32 @@
 
 ## PM 设置中心 V2（2026-12-08）
 
-- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
 - 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
 - 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
 - 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
+
+## NFC 音乐贴纸 V1（2026-12-08）
+- 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，仅 KG/WY/QQ/KW 在线音源及本机收藏；KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID，不切 WN、不按名称替代。标签不写入凭据、播放地址或本地文件引用。
+- NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。
+- NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
+
+### 本地词图（V1）
+- `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
+- `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表由任务调度及任务中心共同使用。
+
+- 精确歌曲详情统一通过 `network/metadata/ExactSongMetadataRepository.kt`（KG/WY/QQ/KW；KW 复用前20条 RID 过滤）；NFC 保留原 PLAY 能力与快照校验，词图使用 SEARCH 能力，不取链。`localmedia/LocalMediaSourceResolver.kt` 优先标签精确元数据、失败兜底 KG，网络/429 交由任务层退避；`LocalMediaMatcher.kt` 复用 `PlaybackSourceNormalizer`、`PlaybackSourceMatcher` 相似度，词图独立权重、版本与时长约束、同 mix ID 去重及低置信度待确认。
+
+- 词图资源层：`localmedia/LocalMediaLyricFetcher.kt` 复用 `LyricRepository.fetchMatchCandidate`、`validMatch` 和现有歌词版本通知；`LocalMediaResourcePolicy.kt` 区分缺词、逐字词升级和无需处理，自动更新不能降级有效逐字词。`LocalMediaCoverFetcher.kt` 复用 `DownloadCoverFetcher` 的封面候选、Referer、大小及图片校验；严格模式传播网络错误/429，使用无认证 CDN client。`LocalMediaCoverStore.kt` 将图压缩为长边最多500px、WebP最高200KiB的内容寻址私有文件，原子移动后写入 `cover_index`。`LocalMediaCoverRepository.kt` 提供手动/内嵌/自动顺序读取及版本流；旧播放封面索引写入不能覆盖匹配图。提交前校验文件签名及任务代次条件，原始音频只读。
+
+- 批量词图任务层：`LocalMediaMatchTaskStore` 复用 `pm_media_index.db` v4 已建表；创建时以稳定本地 recordId 及播放 key 固化完整任务范围，单曲词/图状态独立，资源索引与成功检查点同事务写入。`LocalMediaMatchCoordinator` 默认3首并发，标签直接取词、缺图精确查询，资源缺失按 KG 匹配兜底，临时网络/429/5xx 统一退避（每项最多2次重试、尊重可取得的 Retry-After），低置信度保存最多5个候选并释放 Worker。`LocalMediaMatchScheduler` 复用标准 CoroutineWorker + Hilt EntryPoint、联网约束、唯一 WorkManager 任务，每段最多6分钟后追加续跑；App 启动恢复可运行任务，暂停/取消通过 generation 阻断旧提交且保留成功资源；人工确认及失败重试在当前活动任务结束后重新入队。文件签名不可确认时保守跳过，不误关联；不新增常驻服务或通知权限。新增 JVM 策略测试和独立 SQLite androidTest（已编译，尚未安装执行）。
+
+- 本地词图 UI：本地页/分组详情三点菜单新增“批量词图/词图任务”，多选操作菜单接入已选记录；范围以 DB 完整快照为准，云盘不显示。配置/人工确认/历史共用 `layout_local_media_match_sheet.xml`（PmSheetLayout + PmBottomSheet）；候选复用多选歌曲行、音源标签和现有歌词解析，预览按需加载，允许 KG 人工重搜、独立确认缺失资源，未选资源跳过。任务中心 `LocalMediaMatchActivity` 使用真实进度、分页/筛选/历史与暂停继续取消重试；确认任务在当前活动任务结束后重新入队。真机 UI 验收待执行。
+
+- 本地词图展示：`LocalMediaCoverRepository` 统一手动图/内嵌图/自动图读取，按本地引用、文件签名、封面版本共享 6MiB LRU（含空图），匹配成功后逐曲失效；`LocalCoverLoader` 订阅对应引用，`LocalCoverViewBinding` 负责普通歌曲行 attach/detach 与生命周期，收藏/歌单歌曲行复用 `SongListItemBinder`，分组及多选复用原加载器。`LocalSongStore` 复用同一 Repository，不修改原文件和 LOCAL 身份。歌词版本沿用 `LocalLyricMatchRepository.versions`，本地页/编辑页“词”标识按有效签名判断，全屏与状态栏沿既有版本重载。迷你播放器按当前曲版本更新，刷新代次屏蔽迟到图；全屏以 displaySong 副本及封面版本刷新 CD/动态色板，同曲不触发切歌动效。`PlayerEngine` 通过 `LocalNotificationArtwork` 仅更新当前匹配 MediaItem 的 MediaMetadata（<=200KiB artworkData），不主动 prepare、seek、重建队列、取链；真实设备的 Media3 无中断及通知显示仍待验证。现有纯文本队列和歌单封面规则不变，避免擅自改布局和覆盖用户自定义歌单封面。资源清理须主动发对应版本通知，不能仅删数据库。
+
+- 本地词图维护：`localmedia/LocalMediaMaintenance.kt` 单独统计匹配歌词 UTF-8 负载字节、引用封面去重文件大小、孤儿/临时文件和任务记录；存储与缓存经典/新版复用既有分类卡片及选择/确认组件。普通歌词缓存不删除匹配资源。自动清理仅删除 TAG/SEARCH，保留 MANUAL、原始音频和外挂词；活动任务（含暂停）必须结束或取消后才能执行，事务内再次检查。图片发布至映射提交和孤儿回收共用 `LocalMediaCoverStore` publication lock，先锁后 SQLite，禁止反向锁序；仅遍历模块拥有的合法哈希文件与临时文件，不跟随符号链接，保留所有仍被引用的共享文件。启动时回收超过24小时的孤儿，手动回收无宽限期。清理发对应歌词/封面版本通知；历史保留当时状态，重试时重新检查被清除的资源。历史清理保留活动及待确认任务，不删已存词图。日志复用 SOURCE_MATCH，记录任务状态/耗时/错误码，不记录原始路径、歌词、Cookie、上游链接或异常正文。统计是资源逻辑字节，不含 SQLite 页/WAL 开销，不保证等量物理空间即时释放。Android 清理专项测试已编译，待设备执行。
+
+- V1 收尾：任务创建时读取实际文件签名作为范围快照，资源索引、成功检查点及匹配摘要在同一媒体库事务提交；设置搜索接入本地词图入口，普通歌词缓存统计按 UTF-8 字节计算并计入逐字索引。新增主库 v25→v26、媒体库 v3→v4 独立迁移 fixture 测试。详细功能与限制见 pm/docs/local-media-match-v1.md。

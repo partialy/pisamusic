@@ -97,10 +97,12 @@ class PlayerEngine(
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
     private val onPlaybackRequested: () -> Unit = {},
+    private val onManualControl: (PlaybackControlSource) -> Unit = {},
     private val onSongEnded: () -> Boolean,
     private val isSongFavorite: (SongInfo) -> Boolean,
     private val toggleSongFavorite: (SongInfo) -> Boolean,
     private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
+    private val localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     var exoPlayer: ExoPlayer? = null
         private set
@@ -110,6 +112,11 @@ class PlayerEngine(
         private set
 
     private var lastMediaButtonState: MediaButtonState? = null
+    private var localArtworkJob: Job? = null
+    private var artworkPlayer: ExoPlayer? = null
+    private var artworkItem: MediaItem? = null
+    private var artworkRevision = -1L
+    private var replacingLocalArtwork = false
     private var lyricPrefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private val _isPlaying = MutableStateFlow(false)
@@ -266,6 +273,45 @@ class PlayerEngine(
         playlistManager.performPreparedSeek = ::performPreparedSeek
         initPlayer()
         observeMediaButtonState()
+        engineScope.launch {
+            localMediaCovers.versions.collect { refreshLocalNotificationArtwork() }
+        }
+        engineScope.launch {
+            playlistManager.currentSong.collect { refreshLocalNotificationArtwork() }
+        }
+    }
+
+    /** Only replace MediaMetadata of the existing item; preserve URI/config, position and playWhenReady. */
+    private fun refreshLocalNotificationArtwork() {
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val item = player.currentMediaItem
+        val song = playlistManager.playList.value.getOrNull(index)
+        if (song == null || song.type != SongType.LOCAL || item == null ||
+            item.mediaId != factory.keyOf(song) || factory.isPlaceholderMediaItem(item)) {
+            localArtworkJob?.cancel()
+            artworkPlayer = null; artworkItem = null; artworkRevision = -1
+            return
+        }
+        val revision = localMediaCovers.version(song.id)
+        if (artworkPlayer === player && artworkItem == item && artworkRevision == revision) return
+        artworkPlayer = player; artworkItem = item; artworkRevision = revision
+        localArtworkJob?.cancel()
+        localArtworkJob = engineScope.launch {
+            try {
+                val bytes = localMediaCovers.notificationArt(song)
+                if (exoPlayer !== player || player.currentMediaItemIndex != index ||
+                    player.currentMediaItem != item || localMediaCovers.version(song.id) != revision) return@launch
+                val updated = LocalNotificationArtwork.replace(item,bytes) ?: return@launch
+                artworkItem = updated
+                replacingLocalArtwork = true
+                try { player.replaceMediaItem(index,updated) } finally { replacingLocalArtwork = false }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                artworkItem = null
+                Log.w(TAG,"本地媒体封面更新失败",e)
+            }
+        }
     }
 
     /** 通知按钮图标跟随当前歌曲、收藏态、播放态和状态栏歌词开关变化。 */
@@ -430,6 +476,7 @@ class PlayerEngine(
          */
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
+            if (replacingLocalArtwork && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             if (commentVoiceTakeover.active) cancelCommentVoice()
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
@@ -585,7 +632,10 @@ class PlayerEngine(
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== exoPlayer || released) return
-            val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED,Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                refreshLocalNotificationArtwork()
+            }
+            val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && !replacingLocalArtwork
             val discontinuity = events.contains(Player.EVENT_POSITION_DISCONTINUITY)
             val playingChanged = events.contains(Player.EVENT_IS_PLAYING_CHANGED)
             if (newMedia || discontinuity || playingChanged || events.containsAny(
@@ -1419,6 +1469,7 @@ class PlayerEngine(
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
+            onManualControl(source)
             audioCoexistenceController.onManualPlayRequested()
         }
     }
@@ -1444,6 +1495,7 @@ class PlayerEngine(
 
     private fun PlaybackControlSource.isManualPlayRequest(): Boolean = when (this) {
         PlaybackControlSource.APP_UI,
+        PlaybackControlSource.NFC,
         PlaybackControlSource.MEDIA_BUTTON,
         PlaybackControlSource.MEDIA_SESSION,
         PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,

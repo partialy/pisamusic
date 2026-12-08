@@ -19,6 +19,7 @@ enum class PlaybackDiagnosticEventType {
 
 enum class PlaybackControlSource {
     APP_UI,
+    NFC,
     MEDIA_BUTTON,
     MEDIA_SESSION,
     EXTERNAL_DIRECT_PLAYER,

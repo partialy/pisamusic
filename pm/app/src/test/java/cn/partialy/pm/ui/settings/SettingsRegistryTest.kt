@@ -12,7 +12,7 @@ class SettingsRegistryTest {
         val expected = listOf(
             R.id.playbackSettings, R.id.audioEffectsSettings, R.id.lyricSettings,
             R.id.downloadSettings, R.id.appearanceSettings, R.id.playerSettings,
-            R.id.dataManagement, R.id.storageSettings, R.id.diagnosticsSettings,
+            R.id.dataManagement, R.id.storageSettings, R.id.diagnosticsSettings, R.id.moreSettings,
             R.id.feedbackEntry, R.id.announcementEntry, R.id.checkUpdateEntry,
             R.id.appShareEntry, R.id.aboutEntry
         )

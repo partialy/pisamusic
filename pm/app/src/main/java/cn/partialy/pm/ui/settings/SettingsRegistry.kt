@@ -23,6 +23,7 @@ internal object SettingsRegistry {
         HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.settings_ic_data, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
         HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.settings_ic_cache, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
         HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.settings_ic_fault_report, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
+        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.settings_ic_more_settings, R.drawable.ic_nfc_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
         HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.settings_ic_feedback, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
@@ -42,6 +43,7 @@ internal object SettingsRegistry {
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
         SettingsRegistry.visibleHome().forEach { home(it.row, it.title) }
+        items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
@@ -82,6 +84,7 @@ internal object SettingsRegistry {
         }
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardSongCache, R.string.cache_category_song, "音频缓存 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLyricCache, R.string.cache_category_lyric, "清理")
+        deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLocalMedia, R.string.cache_category_local_media, "批量词图 歌词 封面 清理 任务")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardRequestCache, R.string.cache_category_request, "请求缓存 搜索 歌单 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardDownloaded, R.string.cache_category_downloaded, "下载文件 管理")
         deep(DataManagementActivity::class.java, R.string.settings_data_management, R.id.syncEntry, R.string.settings_sync_title, "收藏 云端同步")
