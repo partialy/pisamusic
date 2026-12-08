@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingBottom="16dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="4dp"
+        android:paddingBottom="12dp">
+
+        <TextView
+            android:id="@+id/sheetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="批量词图"
+            android:textColor="@color/search_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/sheetSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="智能补全本地歌词与封面，不修改原始音频文件"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none"
+        android:tag="pm_sheet_body">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="4dp">
+
+            <!-- 匹配范围 -->
+            <TextView
+                android:id="@+id/scopeSectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="4dp"
+                android:paddingBottom="6dp"
+                android:text="匹配范围"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <!-- 单范围摘要卡片 -->
+            <LinearLayout
+                android:id="@+id/scopeSummaryCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="12dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/scopeSummaryLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold"
+                    tools:text="全部本地歌曲" />
+
+                <TextView
+                    android:id="@+id/scopeSummaryCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:includeFontPadding="false"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:textColor="@color/search_brand"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    tools:text="128 首" />
+            </LinearLayout>
+
+            <!-- 多范围单选卡片（复用 OptionPickerRows） -->
+            <LinearLayout
+                android:id="@+id/scopePickerCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:padding="4dp"
+                android:visibility="gone" />
+
+            <!-- 补全内容 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:paddingHorizontal="4dp"
+                android:paddingBottom="6dp"
+                android:text="补全内容"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="2dp"
+                android:paddingVertical="4dp">
+
+                <include
+                    android:id="@+id/checkLyric"
+                    layout="@layout/include_pm_checkbox_row" />
+
+                <include
+                    android:id="@+id/checkWord"
+                    layout="@layout/include_pm_checkbox_row" />
+
+                <include
+                    android:id="@+id/checkCover"
+                    layout="@layout/include_pm_checkbox_row" />
+            </LinearLayout>
+
+            <!-- 匹配方式 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:paddingHorizontal="4dp"
+                android:paddingBottom="6dp"
+                android:text="匹配方式"
+                android:textColor="@color/listen_together_field_label"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/modeOptionsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_listen_together_create_card"
+                android:orientation="vertical"
+                android:padding="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:paddingHorizontal="4dp"
+                android:text="已有手动匹配不会被覆盖，低置信度结果将进入待确认队列。"
+                android:textColor="@color/search_text_tertiary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:id="@+id/sheetActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp"
+        android:paddingTop="14dp">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/cancelButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="@string/cancel" />
+
+        <Space
+            android:layout_width="10dp"
+            android:layout_height="1dp" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/startButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="开始匹配" />
+    </LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>
