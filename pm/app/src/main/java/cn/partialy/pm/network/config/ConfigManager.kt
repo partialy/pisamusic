@@ -307,7 +307,7 @@ class ConfigManager @Inject constructor(
             }
         }
         if (!value.startsWith('/')) return null
-        return runCatching { serviceDiscoveryManager.resolveApiUrl(value) }.getOrNull()
+        return runCatching { serviceDiscoveryManager.resolveAssetUrl(value) }.getOrNull()
     }
 
     suspend fun refreshBootstrapConfig() = bootstrapMutex.withLock {
