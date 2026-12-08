@@ -95,3 +95,6 @@
 | `/api/admin/song-downloads/quotas/:subjectType/:subjectKey` | `GET / PUT` | 读取/设置单个主体独立覆盖、覆盖 `extraBalance` 及计数重置 |
 
 > 分页说明：`/top-songs`、`/records`、`/quotas` 三个分页接口均接收 `offset`（默认 `0`）、`limit` 参数，统一返回 `PaginatedListData<T>` 结构 `{ list, total, offset, limit, hasMore }`。
+
+## 永久次数流水（v35）
+独立业务账本与 Admin/本人查询详见 [永久下载次数流水](./extraLedger.md)。

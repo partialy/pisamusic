@@ -176,3 +176,5 @@
 
 ## 2026-12-08 号池奖励发放历史（待接入）
 - [ ] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
+
+- [ ] PM / Yixi：新增 GET /api/song-downloads/extra-logs（用户登录与设备身份必需，offset/limit，仅本人永久次数获得/支出明细），预留个人永久次数流水入口；现有配额接口不变，客户端本期不改。详见 server/apidoc/songDownloads/extraLedger.md。
