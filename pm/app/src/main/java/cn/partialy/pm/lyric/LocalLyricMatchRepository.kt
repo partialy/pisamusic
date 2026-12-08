@@ -1,6 +1,7 @@
 package cn.partialy.pm.lyric
 
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.localmedia.LocalMediaMatchMethod
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import kotlinx.coroutines.*
@@ -11,7 +12,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class LocalLyricMatchRecord(val sourceType: String, val sourceSongId: String, val sourceName: String,
-    val sourceArtist: String, val durationMs: Long?, val raw: RawLyric)
+    val sourceArtist: String, val durationMs: Long?, val raw: RawLyric,
+    val method: LocalMediaMatchMethod = LocalMediaMatchMethod.MANUAL,
+    val score: Double? = null, val fileSignature: String? = null)
 
 internal fun validMatch(raw: RawLyric): LyricContent? {
     if (raw.format == LyricFormat.NONE || raw.text.isBlank()) return null
@@ -34,6 +37,22 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
         require(source.type != SongType.LOCAL && validMatch(raw) != null)
         db.upsertLocalLyricMatch(target, LocalLyricMatchRecord(source.type.name, source.id, source.name, source.artist, source.durationMs, raw))
     }
+    suspend fun saveAutomatic(target: SongInfo, source: SongInfo, raw: RawLyric,
+        method: LocalMediaMatchMethod, score: Double?, fileSignature: String): Boolean {
+        require(target.type == SongType.LOCAL && source.type != SongType.LOCAL &&
+            method != LocalMediaMatchMethod.MANUAL && fileSignature.isNotBlank() && validMatch(raw) != null)
+        return withContext(Dispatchers.IO) { mutex.withLock {
+            ensureActive()
+            withContext(NonCancellable) {
+                val saved = db.upsertLocalLyricMatch(target, LocalLyricMatchRecord(
+                    source.type.name, source.id, source.name, source.artist, source.durationMs, raw,
+                    method, score, fileSignature))
+                if (saved) _versions.update { it + (key(target) to ((it[key(target)] ?: 0L) + 1)) }
+                saved
+            }
+        } }
+    }
+
     suspend fun remove(target: SongInfo) = mutate(target) { db.removeLocalLyricMatch(target) }
     private suspend fun mutate(target: SongInfo, action: () -> Unit) {
         require(target.type == SongType.LOCAL)

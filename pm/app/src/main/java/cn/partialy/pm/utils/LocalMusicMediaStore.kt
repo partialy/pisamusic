@@ -1,6 +1,7 @@
 package cn.partialy.pm.utils
 
 import android.content.ContentUris
+import cn.partialy.pm.localmedia.LocalSourceTag
 import android.provider.MediaStore
 
 data class LocalMusicMediaRow(
@@ -18,6 +19,7 @@ data class LocalMusicMediaRow(
     val mimeType: String = "",
     val audioGrade: String = "",
     val hasLyrics: Int = -1,
+    val sourceTag: LocalSourceTag = LocalSourceTag(),
 )
 
 object LocalMusicMediaStore {

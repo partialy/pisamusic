@@ -75,6 +75,13 @@ internal class LocalMusicDbOpenHelper(context: Context) :
         if (oldVersion < 23) createPlaybackSourceMatchCacheTable(db)
         if (oldVersion < 24) createPlaybackSourceTracesTable(db)
         if (oldVersion < 25) addColumnIfMissing(db, "cached_playback_records", "expected_total_bytes", "INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 26) {
+            addColumnIfMissing(db, "local_songs", "pm_source", "TEXT")
+            addColumnIfMissing(db, "local_songs", "pm_source_id", "TEXT")
+            addColumnIfMissing(db, "local_songs", "source_tag_state", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "local_songs", "source_tag_checked_at", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "local_songs", "source_tag_signature", "TEXT")
+        }
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -464,6 +471,11 @@ internal class LocalMusicDbOpenHelper(context: Context) :
                 display_name TEXT NOT NULL DEFAULT '',
                 audio_grade TEXT NOT NULL DEFAULT '',
                 has_lyrics INTEGER NOT NULL DEFAULT -1,
+                pm_source TEXT,
+                pm_source_id TEXT,
+                source_tag_state INTEGER NOT NULL DEFAULT 0,
+                source_tag_checked_at INTEGER NOT NULL DEFAULT 0,
+                source_tag_signature TEXT,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
@@ -548,7 +560,7 @@ internal class LocalMusicDbOpenHelper(context: Context) :
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 25
+        private const val DB_VERSION = 26
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

@@ -1,6 +1,8 @@
 package cn.partialy.pm.lyric
 
 import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.localmedia.LocalFileSignature
+import cn.partialy.pm.localmedia.LocalMediaMatchMethod
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import cn.partialy.pm.model.SongInfo
@@ -42,15 +44,26 @@ class LyricRepository @Inject constructor(
     }
 
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
-        mediaIndexDb.getLocalLyricMatch(song)?.let { validMatch(it.raw) }?.let { return it }
+        val record = mediaIndexDb.getLocalLyricMatch(song)
+        val matched = record?.takeIf {
+            it.method == LocalMediaMatchMethod.MANUAL ||
+                (it.fileSignature != null && it.fileSignature == LocalFileSignature.reference(context, song.id))
+        }?.let { validMatch(it.raw) }
+        if (record?.method == LocalMediaMatchMethod.MANUAL && matched != null) return matched
+        val automatic = matched.takeIf { record?.method != LocalMediaMatchMethod.MANUAL }
         val knownParent = LocalLyricFileAccess.hasKnownParent(context, song.id)
         if (!knownParent) readIndexedWordLyrics(song)?.let { return it }
         readSiblingWordLyrics(song)?.let { return it }
-        readEmbeddedLyrics(song)?.let { return it }
-        readSiblingLyrics(song)?.let { return it }
+        val embedded = readEmbeddedLyrics(song)
+        if (embedded?.hasWordTiming == true) return embedded
+        val sibling = readSiblingLyrics(song)
+        if (sibling?.hasWordTiming == true) return sibling
+        if (automatic?.hasWordTiming == true) return automatic
+        embedded?.let { return it }
+        sibling?.let { return it }
         readIndexedLyrics(song, allowSiblingCache = !knownParent)?.let { return it }
         readLegacyLocalCache(song)?.let { return it }
-        return LyricContent.noLyrics()
+        return automatic ?: LyricContent.noLyrics()
     }
 
     private fun readIndexedWordLyrics(song: SongInfo): LyricContent? {

@@ -616,3 +616,8 @@
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
 - nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
+
+### 本地词图（V1 基础层，功能开发中）
+- `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
+- `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表仅完成基础 schema，后续接入实际调度及 UI。
+- 待实现：来源精确查询/KG 兜底、封面持久化、任务调度、人工确认、统一展示与清理；不得将基础表迁移当作批量功能已上线。

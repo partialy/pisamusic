@@ -8,6 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.lyric.*
+import cn.partialy.pm.localmedia.LocalMediaMatchSchema
+import cn.partialy.pm.localmedia.LocalMediaMatchMethod
 
 class LocalMediaIndexDbStore(context: Context) {
     private val helper = Helper(context.applicationContext)
@@ -158,19 +160,35 @@ class LocalMediaIndexDbStore(context: Context) {
             fun value(name: String) = c.getString(c.getColumnIndexOrThrow(name))
             val format = runCatching { LyricFormat.valueOf(value("format")) }.getOrNull() ?: return null
             val duration = c.getColumnIndexOrThrow("source_duration_ms")
+            val method = runCatching { LocalMediaMatchMethod.valueOf(value("match_method")) }.getOrNull() ?: return null
+            val score = c.getColumnIndexOrThrow("match_score")
             return LocalLyricMatchRecord(value("source_type"), value("source_song_id"), value("source_song_name"), value("source_artist"),
-                if (c.isNull(duration)) null else c.getLong(duration), RawLyric(value("lyric"), format, "local_manual", value("translated_text"), value("roman_text")))
+                if (c.isNull(duration)) null else c.getLong(duration), RawLyric(value("lyric"), format, if (method == LocalMediaMatchMethod.MANUAL) "local_manual" else "local_auto", value("translated_text"), value("roman_text")),
+                method, if (c.isNull(score)) null else c.getDouble(score), value("file_signature"))
         }
     }
-    fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord) {
+    fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord): Boolean {
         require(song.type == SongType.LOCAL && validMatch(record.raw) != null)
         val values = ContentValues().apply {
             put("song_key", song.mediaKey()); put("source_type", record.sourceType); put("source_song_id", record.sourceSongId)
             put("source_song_name", record.sourceName); put("source_artist", record.sourceArtist); put("source_duration_ms", record.durationMs)
             put("format", record.raw.format.name); put("lyric", record.raw.text); put("translated_text", record.raw.translatedText)
             put("roman_text", record.raw.romanText); put("updated_at", System.currentTimeMillis())
+            put("match_method", record.method.name); put("match_score", record.score); put("file_signature", record.fileSignature)
         }
-        check(helper.writableDatabase.insertWithOnConflict("local_lyric_match", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            if (record.method != LocalMediaMatchMethod.MANUAL) {
+                val manual = db.query("local_lyric_match", arrayOf("song_key"),
+                    "song_key = ? AND match_method = ?", arrayOf(song.mediaKey(), LocalMediaMatchMethod.MANUAL.name),
+                    null, null, null).use { it.moveToFirst() }
+                if (manual) return false
+            }
+            check(db.insertWithOnConflict("local_lyric_match", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            db.setTransactionSuccessful()
+            return true
+        } finally { db.endTransaction() }
     }
     fun removeLocalLyricMatch(song: SongInfo) {
         require(song.type == SongType.LOCAL)
@@ -257,6 +275,7 @@ class LocalMediaIndexDbStore(context: Context) {
             """.trimIndent())
             db.execSQL("CREATE INDEX idx_lyric_index_type_id ON lyric_index(song_type, song_id)")
             db.execSQL("CREATE INDEX idx_cover_index_type_id ON cover_index(song_type, song_id)")
+            LocalMediaMatchSchema.upgrade(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -271,12 +290,13 @@ class LocalMediaIndexDbStore(context: Context) {
                     )
                 """.trimIndent())
             }
+            if (oldVersion < 4) LocalMediaMatchSchema.upgrade(db)
         }
     }
 
     companion object {
         private const val DB_NAME = "pm_media_index.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
 
         fun mediaKey(type: SongType, id: String): String = "${type.name}:$id"
     }

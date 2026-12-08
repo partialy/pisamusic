@@ -31,17 +31,18 @@ object AudioSourceTag {
     }
 
     @JvmStatic
-    fun read(tag: Tag?): String? = runCatching {
+    fun read(tag: Tag?): String? = runCatching { readStrict(tag)?.takeIf(String::isNotEmpty) }.getOrNull()
+
+    internal fun readStrict(tag: Tag?): String? =
         when (tag) {
             is AbstractID3v2Tag -> readId3(tag)
             is Id3SupportingTag -> tag.getID3Tag()?.let(::readId3)
-            is Mp4Tag -> tag.getFirst(MP4_KEY)
+            is Mp4Tag -> tag.getFirst(MP4_KEY).takeIf(String::isNotEmpty)
             else -> tag?.fields?.asSequence()
                 ?.filter { it.id.equals(KEY, ignoreCase = true) }
                 ?.mapNotNull { (it as? TagTextField)?.content }
                 ?.firstOrNull()
-        }?.trim()?.takeIf(String::isNotEmpty)
-    }.getOrNull()
+        }?.trim()
 
     @JvmStatic
     fun write(tag: Tag, value: String) {
