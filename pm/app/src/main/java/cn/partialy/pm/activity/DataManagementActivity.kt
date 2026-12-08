@@ -52,17 +52,12 @@ import javax.inject.Inject
 class DataManagementActivity : BaseActivity() {
 
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
-    @Inject lateinit var playbackDiagnosticStore: PlaybackDiagnosticStore
     @Inject lateinit var syncManager: cn.partialy.pm.sync.SyncManager
-    @Inject lateinit var faultReportRepository: FaultReportRepository
-    @Inject lateinit var logQueryRepository: LogQueryRepository
 
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
     private lateinit var binding: ActivityDataManagementBinding
     private val gson = Gson()
-    private var pendingDiagnosticsLimit: Int? = null
-    private var submittingFaultReport = false
 
     /** 导出备份：让用户选择保存位置 */
     private val exportLauncher = registerForActivityResult(
@@ -73,11 +68,6 @@ class DataManagementActivity : BaseActivity() {
     private val importLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) confirmAndImport(uri) }
-
-    /** 导出播放诊断日志：让用户选择保存位置 */
-    private val exportDiagnosticsLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> if (uri != null) performExportDiagnostics(uri, pendingDiagnosticsLimit) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         layoutMode = SettingsPrefs.getLayoutMode(this)
@@ -97,6 +87,12 @@ class DataManagementActivity : BaseActivity() {
         if (layoutMode == SettingsPrefs.LayoutMode.Classic) setupSystemBars()
         setupToolbar()
         setupButtons()
+        binding.cardFaultReport.visibility = android.view.View.GONE
+        binding.cardDataDiagnostics.visibility = android.view.View.GONE
+        binding.toolbar.setTitle(R.string.settings_data_management)
+        val parent = binding.cardDataBackupRestore.parent as android.view.ViewGroup
+        parent.removeView(binding.cardDataBackupRestore)
+        parent.addView(binding.cardDataBackupRestore, 1)
         loadDataOverview()
     }
 
@@ -117,7 +113,7 @@ class DataManagementActivity : BaseActivity() {
             intent.removeExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)
             band?.locate(viewId)
         }
-        if (::binding.isInitialized && !submittingFaultReport) loadFaultReportStats()
+        if (::binding.isInitialized) loadDataOverview()
     }
 
     // ==================== UI 初始化 ====================
@@ -146,9 +142,7 @@ class DataManagementActivity : BaseActivity() {
         binding.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
         binding.btnExportBackup.setOnClickListener { startExport() }
         binding.btnImportBackup.setOnClickListener { startImport() }
-        binding.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
-        binding.reportNowButton.setOnClickListener { confirmFaultReport() }
-        binding.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
+        binding.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
     }
 
     // ==================== 数据概览 ====================
@@ -195,108 +189,6 @@ class DataManagementActivity : BaseActivity() {
             playlistSize = playlistSize,
             totalSize = lovedSize + playlistSize,
         )
-    }
-
-    // ==================== 故障上报 ====================
-
-    private fun loadFaultReportStats() {
-        lifecycleScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val faultStats = faultReportRepository.loadStats()
-                    val logSummary = runCatching { logQueryRepository.loadSummary() }.getOrNull()
-                    faultStats to logSummary
-                }
-            }
-                .onSuccess { (stats, logSummary) ->
-                    renderFaultReportStats(stats)
-                    if (logSummary != null) {
-                        binding.logCenterSummaryText.text = getString(
-                            R.string.log_center_data_card_summary,
-                            formatSize(logSummary.totalStorageBytes),
-                            logSummary.totalCount,
-                        )
-                    }
-                }
-                .onFailure {
-                    PmMessage.error(
-                        this@DataManagementActivity,
-                        R.string.fault_report_load_failed)
-                }
-        }
-    }
-
-    private fun renderFaultReportStats(stats: PlaybackFaultStats) {
-        binding.faultTotalCountText.text = stats.totalCount.toString()
-        binding.faultRecentCountText.text = stats.recentSevenDaysCount.toString()
-        binding.faultPendingCountText.text = stats.pendingCount.toString()
-        binding.faultLatestErrorText.text = getString(
-            R.string.fault_report_latest_error,
-            formatFaultReportTime(stats.latestOccurredAt),
-        )
-        val formattedLast = formatFaultReportTime(stats.lastReportedAt)
-        binding.faultLastReportText.text = if (stats.pendingTraceCount > 0) {
-            getString(R.string.fault_report_last_time_with_traces, formattedLast, stats.pendingTraceCount)
-        } else {
-            getString(R.string.fault_report_last_time, formattedLast)
-        }
-        binding.reportNowButton.isEnabled = (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
-    }
-
-    private fun confirmFaultReport() {
-        if (!binding.reportNowButton.isEnabled || submittingFaultReport) return
-        if (!AccountSessionStore.read(this).loggedIn) {
-            PmMessage.warning(this, R.string.log_center_guest_upload_disabled)
-            return
-        }
-        PmMinimalDialog.show(
-            context = this,
-            title = getString(R.string.fault_report_confirm_title),
-            message = getString(R.string.fault_report_confirm_message),
-            cancelText = getString(R.string.cancel),
-            confirmText = getString(R.string.dialog_ok),
-            onConfirm = { submitFaultReport() },
-        )
-    }
-
-    private fun submitFaultReport() {
-        if (submittingFaultReport) return
-        submittingFaultReport = true
-        binding.reportNowButton.isEnabled = false
-        binding.reportNowButton.text = getString(R.string.fault_report_uploading)
-        lifecycleScope.launch {
-            runCatching { faultReportRepository.submitPending() }
-                .onSuccess { data ->
-                    if (data.uploadedTraceCount > 0) {
-                        PmMessage.success(
-                            this@DataManagementActivity,
-                            getString(
-                                R.string.fault_report_success_with_traces,
-                                data.acceptedCount,
-                                data.uploadedTraceCount,
-                            ),
-                        )
-                    } else {
-                        PmMessage.success(
-                            this@DataManagementActivity,
-                            R.string.fault_report_success,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    PmMessage.error(
-                        this@DataManagementActivity,
-                        error.message ?: getString(R.string.fault_report_failed))
-                }
-            submittingFaultReport = false
-            binding.reportNowButton.text = getString(R.string.fault_report_now)
-            loadFaultReportStats()
-        }
-    }
-
-    private fun formatFaultReportTime(value: Long?): String {
-        if (value == null || value <= 0L) return getString(R.string.fault_report_never)
-        return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(value))
     }
 
     private fun formatSize(bytes: Long): String = when {
@@ -512,81 +404,6 @@ class DataManagementActivity : BaseActivity() {
     }
 
     // ==================== 导出播放诊断日志 (JSON) ====================
-
-    private fun startExportDiagnostics() {
-        lifecycleScope.launch {
-            val totalEvents = withContext(Dispatchers.IO) { playbackDiagnosticStore.getEventsCount() }
-            if (totalEvents <= 0) {
-                PmMessage.info(this@DataManagementActivity, R.string.data_diagnostics_empty)
-                return@launch
-            }
-
-            val options = listOf(
-                SettingsOption(
-                    id = "10",
-                    label = getString(R.string.data_diagnostics_limit_10_label),
-                ),
-                SettingsOption(
-                    id = "50",
-                    label = getString(R.string.data_diagnostics_limit_50_label),
-                ),
-                SettingsOption(
-                    id = "100",
-                    label = getString(R.string.data_diagnostics_limit_100_label),
-                ),
-                SettingsOption(
-                    id = "all",
-                    label = getString(R.string.data_diagnostics_limit_all_label),
-                ),
-            )
-
-            val picked = showSettingsOptionPicker(
-                context = this@DataManagementActivity,
-                title = getString(R.string.data_diagnostics_picker_title),
-                options = options,
-                selectedIndex = 1,
-            ) ?: return@launch
-
-            val limit = if (picked.id == "all") null else picked.id.toIntOrNull()
-            pendingDiagnosticsLimit = limit
-
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val filename = "pm_playback_diagnostics_${ts}_recent${picked.id}.json"
-            exportDiagnosticsLauncher.launch(filename)
-        }
-    }
-
-    private fun performExportDiagnostics(uri: Uri, limit: Int?) {
-        binding.btnExportDiagnostics.isEnabled = false
-
-        lifecycleScope.launch {
-            try {
-                val rows = withContext(Dispatchers.IO) {
-                    playbackDiagnosticStore.queryRecentEvents(limit)
-                }
-                if (rows.isEmpty()) {
-                    PmMessage.info(this@DataManagementActivity, R.string.data_diagnostics_empty)
-                    return@launch
-                }
-                val jsonString = withContext(Dispatchers.IO) {
-                    playbackDiagnosticStore.exportToJsonString(rows, limit)
-                }
-                withContext(Dispatchers.IO) {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(jsonString.toByteArray(Charsets.UTF_8))
-                    }
-                }
-                val filename = uri.lastPathSegment ?: "playback_diagnostics.json"
-                val successText = getString(R.string.data_diagnostics_export_success, filename, rows.size)
-                PmMessage.success(this@DataManagementActivity, successText)
-            } catch (e: Exception) {
-                e.printStackTrace()
-                PmMessage.error(this@DataManagementActivity, R.string.data_diagnostics_export_fail)
-            } finally {
-                binding.btnExportDiagnostics.isEnabled = true
-            }
-        }
-    }
 
     // ==================== 导航 ====================
 

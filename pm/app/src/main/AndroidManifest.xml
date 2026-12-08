@@ -459,6 +459,11 @@
                 <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
+        <activity android:name=".activity.PlayerSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.DiagnosticsSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.AudioEffectAdvancedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.LyricStyleSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

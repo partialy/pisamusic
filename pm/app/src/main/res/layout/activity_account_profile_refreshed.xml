@@ -179,21 +179,6 @@
                 </LinearLayout>
                 <View style="@style/Widget.Pm.AccountProfile.Divider" />
 
-                <LinearLayout
-                    android:id="@+id/accountProfileLoginNameRow"
-                    style="@style/Widget.Pm.AccountProfile.ActionRow">
-                    <TextView
-                        android:id="@+id/profileLoginNameLabel"
-                        style="@style/Widget.Pm.AccountProfile.RowLabel"
-                        android:text="@string/account_profile_label_login_username" />
-                    <TextView
-                        android:id="@+id/accountProfileLoginNameValue"
-                        style="@style/Widget.Pm.AccountProfile.RowValue" />
-                    <ImageView
-                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
-                        android:src="@drawable/ic_chevron_right_24" />
-                </LinearLayout>
-                <View style="@style/Widget.Pm.AccountProfile.Divider" />
 
                 <LinearLayout
                     android:id="@+id/accountProfileGenderRow"
@@ -270,6 +255,35 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/accountProfileIdRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_id" />
+                    <TextView
+                        android:id="@+id/accountProfileIdValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_copy_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+                <LinearLayout
+                    android:id="@+id/accountProfileLoginNameRow"
+                    style="@style/Widget.Pm.AccountProfile.ActionRow">
+                    <TextView
+                        android:id="@+id/profileLoginNameLabel"
+                        style="@style/Widget.Pm.AccountProfile.RowLabel"
+                        android:text="@string/account_profile_label_login_username" />
+                    <TextView
+                        android:id="@+id/accountProfileLoginNameValue"
+                        style="@style/Widget.Pm.AccountProfile.RowValue" />
+                    <ImageView
+                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
+                        android:src="@drawable/ic_chevron_right_24" />
+                </LinearLayout>
+                <View style="@style/Widget.Pm.AccountProfile.Divider" />
+                <LinearLayout
                     android:id="@+id/accountProfileEmailRow"
                     style="@style/Widget.Pm.AccountProfile.ActionRow">
                     <TextView
@@ -324,20 +338,6 @@
                         android:text="@string/account_profile_section_account" />
                 </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/accountProfileIdRow"
-                    style="@style/Widget.Pm.AccountProfile.ActionRow">
-                    <TextView
-                        style="@style/Widget.Pm.AccountProfile.RowLabel"
-                        android:text="@string/account_profile_label_id" />
-                    <TextView
-                        android:id="@+id/accountProfileIdValue"
-                        style="@style/Widget.Pm.AccountProfile.RowValue" />
-                    <ImageView
-                        style="@style/Widget.Pm.AccountProfile.TrailingIcon"
-                        android:src="@drawable/ic_copy_24" />
-                </LinearLayout>
-                <View style="@style/Widget.Pm.AccountProfile.Divider" />
 
                 <LinearLayout
                     style="@style/Widget.Pm.AccountProfile.Row">

@@ -65,6 +65,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         activity: ComponentActivity,
         currentSong: SongInfo?,
         onSaved: () -> Unit,
+        targetId: Int = 0,
     ) {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetMiniPlayerWaterSettingsBinding.inflate(dialog.layoutInflater)
@@ -495,6 +496,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
                 preview.miniPlayerCard.onTouchDownListener = null
             },
         ).show()
+        cn.partialy.pm.ui.settings.SettingsDeepTarget.locate(binding.waterSettingsScroll, targetId)
     }
 
     private class WindowController(

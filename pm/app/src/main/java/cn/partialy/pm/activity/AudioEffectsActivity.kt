@@ -47,7 +47,20 @@ class AudioEffectsActivity : BaseActivity() {
 
         setupEqRows()
         setupListeners()
-        advancedControls = DspAdvancedControls(this, audioEffectsManager, binding.savePresetButton.parent as LinearLayout)
+        // 首页保留开关、预设及保存，调音控件迁入独立页面。
+        val content = binding.effectsContent
+        for (index in 2 until content.childCount) content.getChildAt(index).visibility = View.GONE
+        val parent = binding.savePresetButton.parent as LinearLayout
+        fun addPage(title: Int, open: () -> Unit) {
+            val row = layoutInflater.inflate(R.layout.item_settings_row, parent, false)
+            row.findViewById<TextView>(R.id.titleTextView).setText(title)
+            row.findViewById<android.widget.ImageView>(R.id.iconImageView).setImageResource(R.drawable.ic_equalizer_24)
+            row.setOnClickListener { open() }
+            parent.addView(row, parent.indexOfChild(binding.savePresetButton))
+        }
+        addPage(R.string.settings_basic_tuning) { AudioEffectModuleActivity.start(this, DspControlPage.BASIC) }
+        addPage(R.string.settings_advanced_tuning) { AudioEffectAdvancedActivity.start(this) }
+        advancedControls = DspAdvancedControls(this, audioEffectsManager, parent)
         observeState()
     }
 

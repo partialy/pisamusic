@@ -86,6 +86,7 @@ class CacheManagementActivity : BaseActivity() {
             setSupportActionBar(binding.toolbar)
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
         }
+        binding.toolbar.setTitle(R.string.settings_storage_title)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         songCard = binding.cardSongCache

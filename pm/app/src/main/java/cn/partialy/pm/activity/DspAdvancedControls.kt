@@ -16,11 +16,19 @@ import com.google.android.material.button.MaterialButton
 import kotlin.math.roundToInt
 import java.util.Locale
 
-/** 基础调参界面，复用现有音效页面的卡片、滑轨与开关；不重做页面导航。 */
+enum class DspControlPage(val label: String) {
+    HOME("音效设置"), BASIC("基础调音"), PEQ("参数均衡器 PEQ"), TONE("音色增强"),
+    SPATIAL("空间音效"), REVERB("环境混响"), OUTPUT("输出与保护");
+    companion object {
+        val advanced = listOf(PEQ, TONE, SPATIAL, REVERB, OUTPUT)
+    }
+}
+
+/** 每个页面只构建对应调音控件；所有参数仍由同一 AudioEffectsManager 管理。 */
 class DspAdvancedControls(private val context: Context, private val manager: AudioEffectsManager,
-    parent: LinearLayout) {
+    parent: LinearLayout, private val page: DspControlPage = DspControlPage.HOME) {
     private val root = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
-    private val body = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; visibility=View.GONE }
+    private val body = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
     private val status = label("等待音频输入",12f)
     private val renders = mutableListOf<(AudioEffectsStateV2)->Unit>()
     private var rendering = false
@@ -32,12 +40,24 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
     }
     init {
         parent.addView(root,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
-        root.addView(status)
-        root.addView(compare)
-        val toggle=button(root,"高级调音 ▾") {
-            body.visibility=if(body.visibility==View.VISIBLE) View.GONE else View.VISIBLE
+        if (page == DspControlPage.HOME) {
+            root.addView(status)
+            root.addView(compare)
         }
         root.addView(body)
+        if (page == DspControlPage.BASIC) {
+            val eq = section("10 段均衡器")
+            PeqConfig.defaultBands().forEachIndexed { index, band ->
+                slider(eq, band.frequencyHz.toInt().toString() + " Hz", -12, 12,
+                    { it.peq.bands[index].gainDb.roundToInt() }, { manager.updateEqGain(index, it) },
+                    { "%.1f dB".format(Locale.ROOT, it.peq.bands[index].gainDb) })
+            }
+            val basic = section("基础调音")
+            slider(basic, "低音", 0, 100, { it.tone.bassBoost / 10 }, manager::updateBass)
+            slider(basic, "人声", 0, 100, { it.tone.vocalClarity / 10 }, manager::updateVocal)
+            slider(basic, "声场宽度", 100, 180, { (100 + it.spatial.width / 12.5).roundToInt() }, manager::updateStereoWidth)
+        }
+        if (page == DspControlPage.PEQ) {
         val peq = section("参数均衡器 PEQ")
         val band = label("",15f)
         val nav=row(peq)
@@ -76,6 +96,8 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
             renders += { load.isEnabled=slot in it.peqSlots }
         }
 
+        }
+        if (page == DspControlPage.TONE) {
         val tone=section("音色增强")
         val bassFreq=button(tone,"低音频率") {
             val options=listOf(40,55,60,75,95,110)
@@ -88,11 +110,20 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         slider(tone,"空气感",0,1000,{it.tone.trebleAir},{v->manager.updateTone{it.copy(trebleAir=v)}})
         slider(tone,"暖度",0,1000,{it.tone.analogWarmth},{v->manager.updateTone{it.copy(analogWarmth=v)}})
 
+        }
+        if (page == DspControlPage.SPATIAL) {
         val spatial=section("空间音效")
+        slider(spatial, "中心保留", 70, 100, { it.spatial.centerRetention }, manager::updateCenterRetention)
+        slider(spatial, "空间延迟（μs）", 0, 1200, { it.spatial.spatialDelayUs }, manager::updateSpatialDelayUs)
+        val protect = listOf(0, 120, 180, 250)
+        slider(spatial, "低频保护", 0, 3, { protect.indexOf(it.spatial.bassProtectHz).coerceAtLeast(0) },
+            { manager.updateBassMonoProtectHz(protect[it]) }, { if (it.spatial.bassProtectHz == 0) "关闭" else it.spatial.bassProtectHz.toString() + " Hz" })
         slider(spatial,"耳机交叉馈送",0,1000,{it.spatial.crossfeed},{v->manager.updateSpatial{it.copy(crossfeed=v)}})
         slider(spatial,"纵深",0,1000,{it.spatial.depth},{v->manager.updateSpatial{it.copy(depth=v)}})
         slider(spatial,"声像旋转",0,100,{it.spatial.rotation},{v->manager.updateSpatial{it.copy(rotation=v)}})
 
+        }
+        if (page == DspControlPage.OUTPUT) {
         val output=section("输出与保护")
         slider(output,"前级 (dB)",-120,120,{(it.output.preampDb*10).roundToInt()},
             {v->manager.updateOutput{it.copy(preampDb=v/10.0)}},{c->"%.1f dB".format(Locale.ROOT,c.output.preampDb)})
@@ -102,6 +133,8 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         switch(output,"静态等响度补偿",{it.output.equalLoudnessEnabled}){v->manager.updateOutput{it.copy(equalLoudnessEnabled=v)}}
         switch(output,"包络归一化",{it.output.normalizationEnabled}){v->manager.updateOutput{it.copy(normalizationEnabled=v)}}
         switch(output,"输出防削波",{it.output.antiClippingEnabled}){v->manager.updateOutput{it.copy(antiClippingEnabled=v)}}
+        }
+        if (page == DspControlPage.REVERB) {
         val reverb=section("环境混响")
         val roomNames=listOf("关闭","小型房间","中型房间","大型房间","音乐大厅","礼堂","板式混响")
         val room=button(reverb,"选择房型") {}
@@ -123,6 +156,7 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
             {c->"${c.reverb.preDelayMs} ms"})
         slider(reverb,"高频阻尼",50,900,{it.reverb.damping},{v->manager.updateReverb{it.copy(damping=v)}},
             {c->"${c.reverb.damping/10}%"} )
+        }
         render(manager.stateV2.value)
     }
     fun render(s: AudioEffectsStateV2) {
