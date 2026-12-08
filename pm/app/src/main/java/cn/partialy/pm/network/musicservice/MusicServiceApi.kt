@@ -15,6 +15,14 @@ import retrofit2.http.Tag
 import retrofit2.http.Url
 
 interface MusicServiceApi {
+    @GET("api/v1/kg/privilege/lite")
+    suspend fun nfcKgDetail(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Query("hash") hash: String,
+        @Header("x-apicache-bypass") bypassCache: String = "1"): JsonObject
+
+    @GET("api/v1/wy/song/detail")
+    suspend fun nfcWyDetail(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Query("ids") id: String,
+        @Header("x-apicache-bypass") bypassCache: String = "1"): JsonObject
+
     @GET("qq/login/check_expired")
     suspend fun checkQqSession(@Tag runtime: ConfigManager.RuntimeBootstrapState, @Header("X-Music-Credential") cookie: String): JsonObject
 

@@ -97,6 +97,7 @@ class PlayerEngine(
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
     private val onPlaybackRequested: () -> Unit = {},
+    private val onManualControl: (PlaybackControlSource) -> Unit = {},
     private val onSongEnded: () -> Boolean,
     private val isSongFavorite: (SongInfo) -> Boolean,
     private val toggleSongFavorite: (SongInfo) -> Boolean,
@@ -1455,6 +1456,7 @@ class PlayerEngine(
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
+            onManualControl(source)
             audioCoexistenceController.onManualPlayRequested()
         }
     }
@@ -1480,6 +1482,7 @@ class PlayerEngine(
 
     private fun PlaybackControlSource.isManualPlayRequest(): Boolean = when (this) {
         PlaybackControlSource.APP_UI,
+        PlaybackControlSource.NFC,
         PlaybackControlSource.MEDIA_BUTTON,
         PlaybackControlSource.MEDIA_SESSION,
         PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,

@@ -225,6 +225,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         origin: QueueOriginMetadata = QueueOriginMetadata(sourceId = newSourceId),
         restore: QueueRestoreOptions? = null,
         canApply: () -> Boolean = { true },
+        forceReplace: Boolean = false,
         onResult: (PlaylistSetResult) -> Unit = {},
     ) {
         restoreGate.invalidate()
@@ -234,7 +235,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
             onResult(PlaylistSetResult.Failed)
             return
         }
-        if (restore == null && newSourceId != null && newSourceId == _sourceId && playableSongs.size <= _playList.value.size) {
+        if (!forceReplace && restore == null && newSourceId != null && newSourceId == _sourceId && playableSongs.size <= _playList.value.size) {
             onResult(PlaylistSetResult.SameSource)
             return
         }

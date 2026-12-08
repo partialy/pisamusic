@@ -138,8 +138,8 @@ class SettingsActivity : BaseActivity() {
         }
 
         binding.moreSettings.apply {
-            bindNavRow(root, R.drawable.settings_ic_more_settings, getString(R.string.settings_more), null)
-            root.setOnClickListener { PmMessage.info(this@SettingsActivity, R.string.common_not_available_yet) }
+            bindNavRow(root, R.drawable.settings_ic_more_settings, "实验室", null)
+            root.setOnClickListener { startActivity(Intent(this@SettingsActivity, cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java)) }
         }
 
         binding.themeMode.apply {
