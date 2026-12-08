@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.LockSupport
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** One process-wide SPSC consumer. The playback thread only copies PCM and signals. */
 @Singleton
-class AudioAnalysisManager @Inject constructor() {
+class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisPrefs?) {
+    @Inject constructor(@ApplicationContext context: Context) : this(AudioAnalysisPrefs(context))
+    internal constructor() : this(null)
     private data class Request(
         val count: Int = 0,
         val capabilities: Set<AudioAnalysisCapability> = emptySet(),
@@ -31,7 +35,7 @@ class AudioAnalysisManager @Inject constructor() {
         val events: List<AudioBeatEvent> = emptyList(),
     )
     private val active = AtomicReference<PcmAudioTap?>()
-    private val requests = AtomicReference(Request())
+    private val requests = AtomicReference(Request(quality = prefs?.quality() ?: AudioAnalysisQuality.BALANCED, offsetMs = prefs?.offsetMs() ?: 0))
     private val published = AtomicReference(Published())
     private val subscriptions = mutableMapOf<Long, Set<AudioAnalysisCapability>>()
     private val lock = Any()
@@ -40,7 +44,7 @@ class AudioAnalysisManager @Inject constructor() {
     private val pauseRevision = AtomicLong()
     private data class CaptureFailure(val tap: PcmAudioTap, val epoch: Long)
     private val failedCapture = AtomicReference<CaptureFailure?>()
-    private val _status = MutableStateFlow(AudioAnalysisStatus())
+    private val _status = MutableStateFlow(AudioAnalysisStatus(selectedQuality = requests.get().quality, syncOffsetMs = requests.get().offsetMs))
     val status = _status.asStateFlow()
     @Volatile internal var playing = false
         private set
@@ -77,11 +81,16 @@ class AudioAnalysisManager @Inject constructor() {
         }
     }
 
+    val selectedQuality: AudioAnalysisQuality get() = requests.get().quality
+    val syncOffsetMs: Int get() = requests.get().offsetMs
+
     fun setQuality(value: AudioAnalysisQuality) {
         synchronized(lock) {
             val old = requests.get()
             if (old.quality == value) return
             requests.set(old.copy(quality = value, revision = old.revision + 1))
+            prefs?.saveQuality(value)
+            _status.value = _status.value.copy(selectedQuality = value)
             invalidate()
         }
         wake()
@@ -93,6 +102,8 @@ class AudioAnalysisManager @Inject constructor() {
             val offset = value.coerceIn(-500, 500)
             if (offset == old.offsetMs) return
             requests.set(old.copy(offsetMs = offset, revision = old.revision + 1))
+            prefs?.saveOffset(offset)
+            _status.value = _status.value.copy(syncOffsetMs = offset)
             invalidate()
         }
         wake()

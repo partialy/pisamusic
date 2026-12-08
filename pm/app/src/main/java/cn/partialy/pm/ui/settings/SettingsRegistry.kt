@@ -45,6 +45,8 @@ internal object SettingsRegistry {
         SettingsRegistry.visibleHome().forEach {
             home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
         }
+        items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
+            destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
