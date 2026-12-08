@@ -27,6 +27,7 @@ export type AdminRouteKey =
   | "content"
   | "appShare"
   | "sidebarMenus"
+  | "playerThemes"
   | "businessPages"
   | "redemptionCodes"
   | "checkin"
@@ -346,6 +347,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_display,
     hideGlobalActions: true,
   },
+  { key: "playerThemes", path: "/player-themes", title: "播放器主题", groupKey: "operation_group", subGroupKey: "operation_display", groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_display, hideGlobalActions: true },
   {
     key: "businessPages",
     path: "/business-pages",

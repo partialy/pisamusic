@@ -7,7 +7,7 @@ const initials: Record<AdminRouteKey, string> = {
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
   musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
   listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
-  content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", businessPages: "ywym H5配置 H5配置管理 业务页面",
+  content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", playerThemes: "bfqzt 播放器皮肤 主题包 上传 可视化搭配 星球星轨", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
   appShareRecords: "fxjl", songDownloads: "gqxz", feedback: "fkgl",
   faultReports: "gzgl", clientLogOverview: "rzgl 客户端日志 概览", clientDiagnosticLogs: "zdrz 诊断日志 播放 下载 搜索 网络 系统 webview",

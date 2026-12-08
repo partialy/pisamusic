@@ -14,12 +14,15 @@ export function fileUsageText(file: FileRecordInfo): string {
   if (file.usageType === "desktop-update") return "PC 自动更新文件";
   if (file.usageType === "cloud-music") return "网盘音乐";
   if (file.usageType === "announcement-image") return "公告图片";
+  if (file.usageType === "player-theme") return "播放器主题";
   if (file.usageType === "faq-image") return "常见问题图片";
   if (file.usageType === "feedback-reply-image") return "反馈回复图片";
   return "发布安装包";
 }
 
 export function fileAssetTypeText(file: FileRecordInfo): string {
+  if (file.assetType === "theme-package") return "主题包";
+  if (file.assetType === "theme-thumbnail") return "主题缩略图";
   if (file.assetType === "image") return "图片";
   if (file.assetType === "installer") return "安装包";
   if (file.assetType === "latest-yml") return "latest.yml";
