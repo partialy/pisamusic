@@ -394,3 +394,7 @@
 - 本地封面：`LocalMediaCoverRepository` 为统一只读入口，`LocalCoverLoader` 供本地列表/分组/批量页，`LocalCoverViewBinding` 供通用 `SongListItemBinder` 的 LOCAL 歌曲行，绑定以对应引用版本为准，复用取消与生命周期；默认图及现有尺寸规则保持，禁止使用远程图代替本地匹配结果。播放器沿既有 `SongCoverRequestBinder` / 背景控制器更新展示副本，同曲刷新不播切歌动画。
 
 - 存储与缓存新增“本地词图”分类，经典布局复用 `include_cache_category_card`，新版复用 `include_cache_category_band`，范围选择复用 `showSettingsOptionPicker`，二次确认使用 `PmMinimalDialog`，结果使用 `PmMessage`。独立显示自动/手动词图、孤儿文件与任务记录，任务按钮直达 `LocalMediaMatchActivity`。
+
+### 播放器变速变调 Sheet
+- `PlaybackTuningSheet` / `bottom_sheet_playback_tuning.xml`：复用 PmBottomSheet、通用手柄、PmSwitch；首行 `PmSpeedScaleView` 自绘 11 档刻度，支持触摸、键盘、无障碍；第二行原生 SeekBar 使用全宽主题色轨道及端点和圆形滑块。两行拖动仅预览、松手提交，正常档独立重置；一起听显示正常值并禁用，房间离开恢复原配置。页面生命周期释放 Sheet 和状态订阅。
+- 全屏播放器播放键下方 `playbackTuningLabel` 使用 10sp 次要文字，按实际生效档位显示倍率/升降调，非默认双参数以 ` | ` 分隔；正常、关闭、房间旁路时隐藏，复用底部留白并适配导航栏 Insets。

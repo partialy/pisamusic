@@ -651,3 +651,7 @@
 - 本地词图维护：`localmedia/LocalMediaMaintenance.kt` 单独统计匹配歌词 UTF-8 负载字节、引用封面去重文件大小、孤儿/临时文件和任务记录；存储与缓存经典/新版复用既有分类卡片及选择/确认组件。普通歌词缓存不删除匹配资源。自动清理仅删除 TAG/SEARCH，保留 MANUAL、原始音频和外挂词；活动任务（含暂停）必须结束或取消后才能执行，事务内再次检查。图片发布至映射提交和孤儿回收共用 `LocalMediaCoverStore` publication lock，先锁后 SQLite，禁止反向锁序；仅遍历模块拥有的合法哈希文件与临时文件，不跟随符号链接，保留所有仍被引用的共享文件。启动时回收超过24小时的孤儿，手动回收无宽限期。清理发对应歌词/封面版本通知；历史保留当时状态，重试时重新检查被清除的资源。历史清理保留活动及待确认任务，不删已存词图。日志复用 SOURCE_MATCH，记录任务状态/耗时/错误码，不记录原始路径、歌词、Cookie、上游链接或异常正文。统计是资源逻辑字节，不含 SQLite 页/WAL 开销，不保证等量物理空间即时释放。Android 清理专项测试已编译，待设备执行。
 
 - V1 收尾：任务创建时读取实际文件签名作为范围快照，资源索引、成功检查点及匹配摘要在同一媒体库事务提交；设置搜索接入本地词图入口，普通歌词缓存统计按 UTF-8 字节计算并计入逐字索引。新增主库 v25→v26、媒体库 v3→v4 独立迁移 fixture 测试。详细功能与限制见 pm/docs/local-media-match-v1.md。
+
+## 播放器变速变调 V1（2026-12-08）
+- 全屏播放/暂停长按和九宫格「变速变调」统一打开 PlaybackTuningSheet（PmBottomSheet、PmSwitch、PmSpeedScaleView、SeekBar），拖动仅预览，松手提交，取消手势不保存；中间刻度独立复位。速度 0.5–1.5x/0.1，音高 -5–+5 半音/1。
+- player/tuning/PlaybackTuningController 由 PlayerEngine 持有，SettingsPrefs 全局原子保存 enabled、speedStep、pitchSemitones；关开关、一起听均用正常参数旁路，保留原始配置；房间退出恢复，外部 MediaSession 不授予变速命令。Media3 PlaybackParameters 原生软件 Sonic 在 DSP 后工作，不新增处理器/依赖、主动 seek/prepare 或重建；播放器重建时重应用。PlaybackClock 使用实际速度校准，歌词与进度保持媒体时间。设备音质、房间与 DSP 组合及 UI 需真机验收。
