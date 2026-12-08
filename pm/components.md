@@ -429,6 +429,6 @@
 
 ### 播放器主题中心与工坊 V1.2
 
-- ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口位于 9:16 预览两侧，底部仅保留 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
+- ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口随实测可用宽高切换；紧凑窗口位于 9:16 预览两侧，宽高充足时预览顶对齐、同一批入口移至底部按 5+2 两行排列，底部固定 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch、DspSliderRowView 和歌词设置分段选择组件，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
 - ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
 - 黑胶封面盘心：VinylRecordStageView / VinylCenterHoleRenderer，共用 CompactDiscRenderer 的孔径与透明黑色内圈参数；ThemeLivePreviewCanvasView 和 ThemePosterDrawable 同步使用，不影响经典方封与迷你播放器。

@@ -179,8 +179,69 @@ class CustomThemeEditorView @JvmOverloads constructor(
         topBar.addView(playToggleBtn)
         addView(topBar)
 
-        // 2. 中间悬浮舞台（联动状态胶囊 + 9:16 实时预览卡）
-        val stage = LinearLayout(context).apply {
+        // 2. 实时预览：可用高度充足时入口移至底部两行，紧凑窗口沿用两侧。
+        lateinit var workbench: LinearLayout
+        lateinit var leftColumn: ScrollView
+        lateinit var rightColumn: ScrollView
+        lateinit var bottomGrid: LinearLayout
+        lateinit var firstRow: LinearLayout
+        lateinit var secondRow: LinearLayout
+        lateinit var spacer: View
+        lateinit var categoryButtons: List<View>
+        var expandedLayout = false
+        fun dp(value: Int) = (value * density).roundToInt()
+
+        val stage = object : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val availableWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+                val availableHeight = (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
+                if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && availableHeight > 0) {
+                    // 保持与紧凑布局相近的预览宽度，不因底部按钮挤占而缩小预览。
+                    val previewWidth = (availableWidth - dp(104)).coerceIn(1, dp(280))
+                    val previewHeight = (previewWidth * 16f / 9f).roundToInt()
+                    linkagePill.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    val linkageHeight = linkagePill.measuredHeight + dp(8)
+                    val canExpand = availableWidth >= dp(280) &&
+                        availableHeight >= maxOf(dp(560), previewHeight + linkageHeight + dp(136))
+                    if (expandedLayout != canExpand) {
+                        expandedLayout = canExpand
+                        val left = leftColumn.getChildAt(0) as LinearLayout
+                        val right = rightColumn.getChildAt(0) as LinearLayout
+                        categoryButtons.forEachIndexed { index, button ->
+                            (button.parent as? LinearLayout)?.removeView(button)
+                            if (canExpand) {
+                                val row = if (index < 5) firstRow else secondRow
+                                row.addView(button, LayoutParams(dp(52), LayoutParams.WRAP_CONTENT).apply {
+                                    marginStart = dp(2)
+                                    marginEnd = dp(2)
+                                })
+                            } else {
+                                val column = if (index < 4) left else right
+                                column.addView(button, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                                    topMargin = dp(4)
+                                })
+                            }
+                        }
+                        leftColumn.isVisible = !canExpand
+                        rightColumn.isVisible = !canExpand
+                        bottomGrid.isVisible = canExpand
+                        spacer.isVisible = canExpand
+                        gravity = if (canExpand) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+                        workbench.gravity = if (canExpand) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.BOTTOM
+                    }
+                    (workbench.layoutParams as LayoutParams).apply {
+                        height = if (canExpand) previewHeight else 0
+                        weight = if (canExpand) 0f else 1f
+                    }
+                    (previewCardFrame.layoutParams as LayoutParams).apply {
+                        width = if (canExpand) previewWidth else 0
+                        weight = if (canExpand) 0f else 1f
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
             setPadding(
@@ -239,15 +300,41 @@ class CustomThemeEditorView @JvmOverloads constructor(
             previewCanvas,
             FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
-        val workbench = LinearLayout(context).apply {
+        workbench = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.BOTTOM
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        workbench.addView(buildSideColumn(listOf(EditorCategory.BACKGROUND, EditorCategory.COVER, EditorCategory.PARTICLES, EditorCategory.ICONS)))
+        leftColumn = buildSideColumn(listOf(EditorCategory.BACKGROUND, EditorCategory.COVER, EditorCategory.PARTICLES, EditorCategory.ICONS))
+        rightColumn = buildSideColumn(listOf(EditorCategory.BUTTONS, EditorCategory.PROGRESS, EditorCategory.PERFORMANCE))
+        categoryButtons = listOf(leftColumn, rightColumn).flatMap { scroll ->
+            val column = scroll.getChildAt(0) as LinearLayout
+            (0 until column.childCount).map(column::getChildAt)
+        }
+        workbench.addView(leftColumn)
         workbench.addView(previewCardFrame)
-        workbench.addView(buildSideColumn(listOf(EditorCategory.BUTTONS, EditorCategory.PROGRESS, EditorCategory.PERFORMANCE)))
+        workbench.addView(rightColumn)
         stage.addView(workbench)
+        spacer = View(context).apply { visibility = View.GONE }
+        stage.addView(spacer, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        fun bottomRow() = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        firstRow = bottomRow()
+        secondRow = bottomRow()
+        bottomGrid = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            addView(firstRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(secondRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+            })
+        }
+        stage.addView(bottomGrid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
         addView(stage)
 
         dockContainer = LinearLayout(context).apply {
@@ -423,7 +510,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         }
     }
 
-    private fun buildSideColumn(categories: List<EditorCategory>): View {
+    private fun buildSideColumn(categories: List<EditorCategory>): ScrollView {
         val column = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
