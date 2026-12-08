@@ -66,6 +66,14 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     iconRes = R.drawable.ic_shuffle_24,
                     iconTone = SettingsTone.VIOLET,
                 ),
+                SubSettingsItem.Switch(
+                    id = ITEM_AUTO_NEXT_NO_SOURCE,
+                    title = getString(R.string.settings_auto_next_no_source),
+                    summary = getString(R.string.settings_auto_next_no_source_summary),
+                    checked = SettingsPrefs.isAutoNextNoSourceEnabled(this),
+                    iconRes = R.drawable.ic_next_24,
+                    iconTone = SettingsTone.SKY,
+                ),
                 SubSettingsItem.Option(
                     id = ITEM_AUDIO_COEXISTENCE,
                     title = getString(R.string.settings_audio_coexistence),
@@ -101,6 +109,13 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 sleepTimerManager = sleepTimerManager,
                 onSaved = ::refreshSettings,
             )
+        }
+    }
+
+    override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
+        if (item.id == ITEM_AUTO_NEXT_NO_SOURCE) {
+            SettingsPrefs.setAutoNextNoSourceEnabled(this, checked)
+            refreshSettings()
         }
     }
 
@@ -232,6 +247,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_PLAYBACK_QUALITY_KG = "playback_quality_kg"
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
         private const val ITEM_AUTO_SWITCH_LIST = "auto_switch_list"
+        private const val ITEM_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
         private const val ITEM_AUDIO_COEXISTENCE = "audio_coexistence"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 

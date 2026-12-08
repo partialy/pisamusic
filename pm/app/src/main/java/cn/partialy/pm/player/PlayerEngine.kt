@@ -191,6 +191,7 @@ class PlayerEngine(
     private var commentVoiceBlocked = false
     private var qualitySwitchPending = false
     private var lastQualityRebind: Pair<String, Long>? = null
+    private val noSourceSkipGuard = NoSourceSkipGuard()
     private var fallbackAttemptSongKey: String? = null
     private val failedFallbackCandidates = LinkedHashSet<String>()
     private var fallbackContinuationCount = 0
@@ -643,6 +644,7 @@ class PlayerEngine(
             )
             _isPlaying.value = isPlaying
             if (isPlaying) {
+                noSourceSkipGuard.reset()
                 onPlaybackRequested()
                 audioCoexistenceController.onPlaybackStarted()
                 startProgressUpdate()
@@ -706,7 +708,9 @@ class PlayerEngine(
             cancelCommentVoice()
             super.onPlayerError(error)
             NoAvailableSourceException.find(error)?.let { noSource ->
-                handleNoAvailableSource(noSource)
+                val active = exoPlayer
+                val failed = active?.let { playlistManager.playList.value.getOrNull(it.currentMediaItemIndex) }
+                handleNoAvailableSource(noSource, failed, autoPlay = active?.playWhenReady == true)
                 return
             }
             if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
@@ -1523,6 +1527,7 @@ class PlayerEngine(
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
+            noSourceSkipGuard.reset()
             onManualControl(source)
             audioCoexistenceController.onManualPlayRequested()
         }
@@ -1704,13 +1709,16 @@ class PlayerEngine(
     // ==================== 已登记媒体项播放 ====================
 
     /** 新的列表或直接播放请求可使尚未返回的 Cloud 签发结果失去提交资格。 */
-    fun invalidatePendingMediaRefresh() {
+    fun invalidatePendingMediaRefresh(): Long {
         resumptionGate.invalidate()
         cancelCommentVoice()
-        mediaRefreshGate.invalidate()
+        val token = mediaRefreshGate.next()
         mediaRefreshJob?.cancel()
         mediaRefreshJob = null
+        return token
     }
+
+    internal fun isMediaRefreshCurrent(token: Long): Boolean = mediaRefreshGate.isLatest(token)
 
     /**
      * 队列媒体项激活入口。占位项或线路变化时重新准备媒体项，并在 Main 线程确认
@@ -1823,7 +1831,8 @@ class PlayerEngine(
             } catch (error: Throwable) {
                 if (!mediaRefreshGate.isLatest(token)) return@launch
                 NoAvailableSourceException.find(error)?.let { noSource ->
-                    handleNoAvailableSource(noSource)
+                    if (exoPlayer !== expectedPlayer || requestedPauseRevision != hardPauseRevision) return@launch
+                    handleNoAvailableSource(noSource, expectedSong, autoPlay)
                     return@launch
                 }
                 if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error)) {
@@ -2476,10 +2485,8 @@ class PlayerEngine(
         }
     }
 
-    fun handleNoAvailableSource(error: NoAvailableSourceException) {
+    fun handleNoAvailableSource(error: NoAvailableSourceException, failedSong: SongInfo?, autoPlay: Boolean) {
         playbackSourceStateStore.clear()
-        exoPlayer?.pause()
-        persistState(force = true)
         recordDiagnostic(
             eventType = PlaybackDiagnosticEventType.SOURCE_FALLBACK,
             action = "exhausted",
@@ -2490,6 +2497,47 @@ class PlayerEngine(
         val message = error.message?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.playback_no_available_source)
         onPlaybackEvent(PlaybackUiEvent.NoAvailableSource(message))
+        if (autoPlay && failedSong != null &&
+            SettingsPrefs.isAutoNextNoSourceEnabled(context) &&
+            !playbackSourceStateStore.isListenTogetherActive &&
+            NoSourceSkipGuard.isOriginExhausted(error, failedSong) &&
+            tryNextAfterNoSource(failedSong)
+        ) return
+
+        exoPlayer?.pause()
+        persistState(force = true)
+    }
+
+    private fun tryNextAfterNoSource(failedSong: SongInfo): Boolean {
+        val player = exoPlayer ?: return false
+        val failedKey = factory.keyOf(failedSong)
+        noSourceSkipGuard.markFailed(playlistManager.queueSessionId, failedKey)
+        val anchor = playlistManager.playList.value.indexOfFirst { factory.keyOf(it) == failedKey }
+            .takeIf { it in 0 until player.mediaItemCount } ?: player.currentMediaItemIndex
+        if (anchor !in 0 until player.mediaItemCount) return false
+
+        // 和手动下一曲一样优先插播；已失败的插播曲目不重复尝试。
+        while (playlistManager.hasPlayNext()) {
+            val queued = playlistManager.dequeuePlayNext() ?: break
+            if (!noSourceSkipGuard.canTry(factory.keyOf(queued))) continue
+            val index = playlistManager.placePlayNextAt(anchor + 1, queued)
+            if (playlistManager.playList.value.getOrNull(index)?.let(factory::keyOf) != factory.keyOf(queued)) continue
+            pauseForInternalTransition(player)
+            ensurePlayableAtIndex(index, autoPlay = true)
+            return true
+        }
+
+        // 按现有顺序/随机队列走下一曲，单曲循环也不反复尝试同一个无源项。
+        val timeline = player.currentTimeline
+        val targetIndex = noSourceSkipGuard.nextIndex(
+            start = anchor,
+            size = player.mediaItemCount,
+            next = { timeline.getNextWindowIndex(it, Player.REPEAT_MODE_ALL, player.shuffleModeEnabled) },
+            keyAt = { playlistManager.playList.value.getOrNull(it)?.let(factory::keyOf) },
+        ) ?: return false
+        pauseForInternalTransition(player)
+        ensurePlayableAtIndex(targetIndex, autoPlay = true)
+        return true
     }
 
     private fun recoverWithSourceFallbackContinuation(error: PlaybackException): Boolean {
@@ -2563,7 +2611,11 @@ class PlayerEngine(
             } catch (failure: Throwable) {
                 if (!mediaRefreshGate.isLatest(token) || player !== exoPlayer) return@launch
                 NoAvailableSourceException.find(failure)?.let { noSource ->
-                    handleNoAvailableSource(noSource)
+                    if (pauseRevision != hardPauseRevision ||
+                        playlistManager.playList.value.getOrNull(player.currentMediaItemIndex)?.let(factory::keyOf) != songKey ||
+                        accountGen != cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+                    ) return@launch
+                    handleNoAvailableSource(noSource, song, autoPlay = true)
                     return@launch
                 }
                 if (cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(failure)) {

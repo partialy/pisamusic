@@ -393,7 +393,7 @@ class MusicController @Inject constructor(
     ): Boolean {
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
-        engine.invalidatePendingMediaRefresh()
+        val mediaToken = engine.invalidatePendingMediaRefresh()
         val currentJob = currentCoroutineContext()[Job]
             ?: error("playLatest requires a coroutine Job")
         val token = synchronized(playJobLock) {
@@ -408,7 +408,7 @@ class MusicController @Inject constructor(
                 song = songInfo,
                 autoPlay = autoPlay,
                 isLatest = {
-                    playRequestGate.isLatest(token) && currentJob.isActive && canApply()
+                    playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()
                 },
             )
             if (applied) {
@@ -421,7 +421,9 @@ class MusicController @Inject constructor(
         } catch (error: Throwable) {
             error.printStackTrace()
             NoAvailableSourceException.find(error)?.let { noSource ->
-                engine.handleNoAvailableSource(noSource)
+                if (playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()) {
+                    engine.handleNoAvailableSource(noSource, songInfo, autoPlay)
+                }
                 return false
             }
             if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
