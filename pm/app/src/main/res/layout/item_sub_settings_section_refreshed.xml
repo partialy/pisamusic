@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="16dp"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/sectionHeaderRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <View
+            android:id="@+id/sectionBar"
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_search_section_bar_sky" />
+
+        <TextView
+            android:id="@+id/sectionTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="音质设置" />
+
+        <TextView
+            android:id="@+id/sectionExtra"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="11.5sp"
+            android:visibility="gone"
+            tools:text="按音源独立偏好"
+            tools:visibility="visible" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/sectionItems"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <TextView
+        android:id="@+id/sectionFootnote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.3"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="8dp"
+        android:textColor="@color/search_text_tertiary"
+        android:textSize="12sp"
+        android:visibility="gone"
+        tools:text="辅助说明文案"
+        tools:visibility="visible" />
+</LinearLayout>

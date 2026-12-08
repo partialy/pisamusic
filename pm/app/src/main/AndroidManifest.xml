@@ -148,12 +148,6 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
-            android:name=".activity.LyricSettingsActivity"
-            android:exported="false"
-            android:label="歌词设置"
-            android:theme="@style/Theme.Pm" />
-
-        <activity
             android:name=".activity.AppearanceSettingsActivity"
             android:exported="false"
             android:label="@string/settings_appearance_title"
@@ -484,7 +478,6 @@
         <activity android:name=".activity.DiagnosticsSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectAdvancedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.LyricStyleSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="top"
+    android:orientation="horizontal"
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="15dp">
+
+    <FrameLayout
+        android:id="@+id/categoryIconContainer"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_settings_icon_pill_sky">
+
+        <ImageView
+            android:id="@+id/categoryIconView"
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            tools:src="@drawable/ic_settings_storage_v2" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/categoryTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="歌曲缓存" />
+
+            <TextView
+                android:id="@+id/categorySizeText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="1.88 GB" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/categoryExtraText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFeatureSettings="tnum"
+            android:lineSpacingMultiplier="1.2"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="11.5sp"
+            android:visibility="gone"
+            tools:text="上限 4096 MB"
+            tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/categoryDescText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:lineSpacingMultiplier="1.28"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12sp"
+            tools:text="在线播放时即时满速缓存的音频文件，切歌与重播零等待。" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnClean"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_settings_pill_btn_danger_soft"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="68dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/cache_action_clean"
+                android:textColor="@color/settings_tone_rose_fg"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnManage"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_settings_pill_btn_muted"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="68dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/cache_action_manage"
+                android:textColor="@color/search_text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

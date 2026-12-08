@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/statusBarLyricSettingsRoot" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/pm_glass_fallback_surface" android:fitsSystemWindows="false" android:orientation="vertical">
-    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
-        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/settingsBackdrop" android:background="@color/pm_glass_fallback_surface">
-            <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView android:layout_width="match_parent" android:layout_height="284dp" />
-            <WebView android:id="@+id/statusBarLyricWebView" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/transparent" />
-        </FrameLayout>
-        <cn.partialy.pm.ui.widget.PmFeatheredGlassView android:id="@+id/settingsGlass" android:layout_width="match_parent" android:layout_height="0dp" />
-        <LinearLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@android:color/transparent">
-            <View android:id="@+id/statusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" android:background="@android:color/transparent" />
-            <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/home_header_bar_height" android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_back_24" app:title="@string/settings_status_bar_lyric_title" />
-        </LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/statusBarLyricSettingsRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface" android:fitsSystemWindows="false">
+    <FrameLayout android:id="@+id/settingsBackdrop" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/pm_glass_fallback_surface">
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView android:layout_width="match_parent" android:layout_height="284dp" />
+        <androidx.core.widget.NestedScrollView android:id="@+id/statusLyricScroll" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:overScrollMode="never">
+            <include layout="@layout/layout_status_bar_lyric_controls" />
+        </androidx.core.widget.NestedScrollView>
     </FrameLayout>
-</LinearLayout>
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView android:id="@+id/settingsGlass" android:layout_width="match_parent" android:layout_height="0dp" />
+    <LinearLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@android:color/transparent">
+        <View android:id="@+id/statusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" android:background="@android:color/transparent" />
+        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/home_header_bar_height" android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_back_24" app:title="@string/settings_status_bar_lyric_title" />
+    </LinearLayout>
+</FrameLayout>
