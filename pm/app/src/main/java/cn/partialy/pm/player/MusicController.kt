@@ -81,6 +81,7 @@ class MusicController @Inject constructor(
     private val serviceCoordinator: PlaybackServiceCoordinator,
     playbackSourceResolver: PlaybackSourceResolver,
     private val playbackSourceStateStore: PlaybackSourceStateStore,
+    localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     private val factory = MediaItemFactory(
         context = context,
@@ -93,6 +94,10 @@ class MusicController @Inject constructor(
     private val engine: PlayerEngine
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val playRequestGate = LatestRequestGate()
+    private val nfcResolutionGate = LatestRequestGate()
+
+    internal fun beginNfcResolution(): Long = nfcResolutionGate.next()
+    internal fun isNfcResolutionCurrent(token: Long): Boolean = !roomActive && nfcResolutionGate.isLatest(token)
     private val playJobLock = Any()
     private val _playbackEvents = MutableSharedFlow<PlaybackUiEvent>(extraBufferCapacity = 1)
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
@@ -130,10 +135,12 @@ class MusicController @Inject constructor(
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
             onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
+            onManualControl = { source -> if (source != PlaybackControlSource.NFC) nfcResolutionGate.invalidate() },
             onSongEnded = { songEndedInterceptor?.invoke() == true },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
             playbackSourceStateStore = playbackSourceStateStore,
+            localMediaCovers = localMediaCovers,
         )
         engine.init()
         playlistManager.onQueueChanged = {
@@ -181,8 +188,18 @@ class MusicController @Inject constructor(
     val playbackSourceLoading get() = playbackSourceStateStore.loading
     val activePlaybackSource: StateFlow<ActivePlaybackSourceState?> get() = playbackSourceStateStore.activeSource
 
+    val playbackTuningState get() = engine.playbackTuning.state
+
+    fun setPlaybackTuningEnabled(enabled: Boolean) = engine.playbackTuning.setEnabled(enabled)
+    fun setPlaybackSpeedStep(step: Int) = engine.playbackTuning.setSpeedStep(step)
+    fun setPlaybackPitchSemitones(semitones: Int) = engine.playbackTuning.setPitchSemitones(semitones)
+
     fun setListenTogetherActive(active: Boolean) {
-        if (roomActive != active) historyRestoreGate.invalidate()
+        engine.playbackTuning.setRoomActive(active)
+        if (roomActive != active) {
+            historyRestoreGate.invalidate()
+            nfcResolutionGate.invalidate()
+        }
         playlistManager.roomActive = active
         roomActive = active
         playbackSourceStateStore.setListenTogetherActive(active)
@@ -284,6 +301,33 @@ class MusicController @Inject constructor(
         }
     }
 
+    /** NFC 必须应用本次完整歌单，不复用旧同源快照；最终提交前再次检查房间及代次。 */
+    internal suspend fun applyNfcPlaylist(
+        songs: List<SongInfo>,
+        origin: QueueOriginMetadata,
+        canApply: () -> Boolean,
+    ): Boolean = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        if (!canApply() || songs.isEmpty()) {
+            continuation.resumeWith(Result.success(false))
+            return@suspendCancellableCoroutine
+        }
+        historyRestoreGate.invalidate()
+        engine.onManualPlayRequested(PlaybackControlSource.NFC)
+        engine.invalidatePendingMediaRefresh()
+        val generation = ++replacementGeneration
+        replacementPending = true
+        playlistManager.setPlayListLazy(songs, 0, origin.sourceId, origin = origin,
+            canApply = { continuation.isActive && canApply() }, forceReplace = true) { result ->
+            if (generation == replacementGeneration) replacementPending = false
+            val applied = result is PlaylistSetResult.Applied
+            if (result is PlaylistSetResult.Applied) {
+                engine.persistState(force = true)
+                engine.ensurePlayableAtIndex(result.startIndex, autoPlay = true)
+            }
+            if (continuation.isActive) continuation.resumeWith(Result.success(applied))
+        }
+    }
+
     /** 追加歌曲到列表尾部 */
     fun appendSongsLazy(songs: List<SongInfo>) {
         playlistManager.appendSongsLazy(songs.filter(SongInfo::availableForPlayback), onApplied = { applied ->
@@ -332,8 +376,9 @@ class MusicController @Inject constructor(
         songInfo: SongInfo,
         autoPlay: Boolean = true,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
-    ): Boolean = if (songInfo.availableForPlayback) {
-        performLatestPlay(songInfo, autoPlay, source)
+        canApply: () -> Boolean = { true },
+    ): Boolean = if (songInfo.availableForPlayback && canApply()) {
+        performLatestPlay(songInfo, autoPlay, source, canApply)
     } else {
         false
     }
@@ -342,6 +387,7 @@ class MusicController @Inject constructor(
         songInfo: SongInfo,
         autoPlay: Boolean,
         source: PlaybackControlSource,
+        canApply: () -> Boolean = { true },
     ): Boolean {
         historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
@@ -360,7 +406,7 @@ class MusicController @Inject constructor(
                 song = songInfo,
                 autoPlay = autoPlay,
                 isLatest = {
-                    playRequestGate.isLatest(token) && currentJob.isActive
+                    playRequestGate.isLatest(token) && currentJob.isActive && canApply()
                 },
             )
             if (applied) {
@@ -521,6 +567,7 @@ class MusicController @Inject constructor(
     }
 
     fun clearPlayList() {
+        nfcResolutionGate.invalidate()
         historyRestoreGate.invalidate()
         engine.invalidatePendingMediaRefresh()
         engine.cancelActiveFullCache()
@@ -564,6 +611,7 @@ class MusicController @Inject constructor(
     }
 
     private fun cancelPendingDirectPlay() {
+        nfcResolutionGate.invalidate()
         historyRestoreGate.invalidate()
         synchronized(playJobLock) {
             playRequestGate.invalidate()

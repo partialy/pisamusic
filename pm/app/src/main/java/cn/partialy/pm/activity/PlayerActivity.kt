@@ -42,7 +42,6 @@ import cn.partialy.pm.ui.player.controller.PlayerLyricsController
 import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
 import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
-import cn.partialy.pm.utils.AudioEmbeddedArtReader
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -51,6 +50,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -63,6 +63,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var lyricRepository: LyricRepository
     @Inject lateinit var localLyricMatches: LocalLyricMatchRepository
+    @Inject lateinit var localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository
     @Inject lateinit var songSearch: SongSearchRepository
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
@@ -230,6 +231,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::themeController.isInitialized) {
             themeController.onResume()
         }
+        if (::lyricsController.isInitialized) lyricsController.onLyricSettingsChanged()
         if (::listenTogetherController.isInitialized) {
             listenTogetherController.onResume()
         }
@@ -278,8 +280,10 @@ class PlayerActivity : BaseDownloadActivity() {
         }
 
         lifecycleScope.launch {
-            combine(musicController.currentSong, configManager.runtimeChanges) { song, runtime -> song to runtime }
-                .collectLatest { (song, runtime) ->
+            combine(musicController.currentSong, configManager.runtimeChanges, localMediaCovers.versions) { song, runtime, versions ->
+                Triple(song, runtime, song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
+            }.distinctUntilChanged()
+                .collectLatest { (song, runtime, coverVersion) ->
                     lyricsController.refreshIfNeeded(song, runtime)
                     controlsController.onSongChanged(song)
 
@@ -292,13 +296,20 @@ class PlayerActivity : BaseDownloadActivity() {
 
                     val songKey = songIdentityKey(song)
                     queueController.setCurrentPlayingSong(song)
-                    applyLocalMediaFallbacks(song)
-                    if (musicController.currentSong.value?.let(::songIdentityKey) != songKey) return@collectLatest
-                    pages.bindSong(song)
+                    val displaySong = if (song.type == SongType.LOCAL) {
+                        song.copy(embeddedCoverArt = localMediaCovers.read(song))
+                    } else {
+                        applyLocalMediaFallbacks(song)
+                        song
+                    }
+                    if (musicController.currentSong.value?.let(::songIdentityKey) != songKey ||
+                        (song.type == SongType.LOCAL && localMediaCovers.version(song.id) != coverVersion)
+                    ) return@collectLatest
+                    pages.bindSong(displaySong)
                     themeController.bindSong(
-                        songKey = songKey,
-                        coverModel = SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_XLARGE),
-                        durationMs = (song.duration ?: 0).coerceAtLeast(0).toLong() * 1000L,
+                        songKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey,
+                        coverModel = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        durationMs = (displaySong.duration ?: 0).coerceAtLeast(0).toLong() * 1000L,
                     )
                 }
         }
@@ -382,30 +393,20 @@ class PlayerActivity : BaseDownloadActivity() {
                 mediaIndexDb.upsertCover(song, source = "remote_url", value = song.coverUrl)
             }
         }
-        if (song.type != SongType.LOCAL) return
-        if (song.embeddedCoverArt == null) {
-            val bytes = withContext(Dispatchers.IO) {
-                AudioEmbeddedArtReader.readEmbeddedCoverBytes(this@PlayerActivity, song.id)
-            }
-            if (bytes != null && bytes.isNotEmpty()) {
-                song.embeddedCoverArt = bytes
-                withContext(Dispatchers.IO) {
-                    mediaIndexDb.upsertCover(song, source = "embedded", value = song.id)
-                }
-            }
-        } else {
-            withContext(Dispatchers.IO) {
-                mediaIndexDb.upsertCover(song, source = "embedded", value = song.id)
-            }
-        }
+
     }
 
     private fun applyInsets() {
         binding.playerRoot.applySystemBarsInsets { insets ->
             binding.headerBar.updatePadding(top = insets.top)
-            binding.controlsLayout.updatePadding(
-                bottom = insets.bottom + (resources.displayMetrics.density * 16).toInt(),
-            )
+            val density = resources.displayMetrics.density
+            val bottomGap = (density * 16).toInt()
+            // 复用播放控制栏下方的留白，放大字体时仍不与播放键重叠。
+            val labelSpace = maxOf(bottomGap, binding.playbackTuningLabel.lineHeight + (density * 3).toInt())
+            binding.controlsLayout.updatePadding(bottom = insets.bottom + labelSpace)
+            binding.playbackTuningLabel.layoutParams = (binding.playbackTuningLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).apply {
+                bottomMargin = insets.bottom + bottomGap
+            }
             binding.standardBottomSheet.updatePadding(bottom = insets.bottom)
         }
     }

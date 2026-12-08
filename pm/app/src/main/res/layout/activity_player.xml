@@ -436,6 +436,22 @@
                 app:tint="@android:color/white" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/playbackTuningLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:includeFontPadding="false"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#B0B0B0"
+            android:textSize="10sp"
+            android:visibility="invisible"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="1.1x | 升1调" />
+
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <cn.partialy.pm.ui.player.theme.widget.ThemeForegroundEffectView

@@ -86,15 +86,14 @@ class ThemeSettingsHelpersTest {
     }
 
     @Test
-    fun playbackSettingsGroupingGroupsPlayerAppearanceWithCoverLinkage() {
+    fun playbackSettingsGroupingPreservesSleepTimerAndExcludesPlayerTheme() {
         val items = listOf(
-            SubSettingsItem.Navigation("player_appearance", "播放器外观", value = "经典 · 动态流光"),
-            SubSettingsItem.Switch("player_cover_linkage", "封面联动", checked = true),
+            SubSettingsItem.Option("auto_switch_list", "切歌策略", value = "关闭"),
             SubSettingsItem.Navigation("sleep_timer_config", "定时配置"),
         )
         val grouped = SettingsSectionGrouping.group(listOf(SubSettingsSection("playback", items = items))) { "g:$it" }
         assertEquals(2, grouped.size)
-        assertEquals(setOf("player_appearance", "player_cover_linkage"), grouped[0].items.map { it.id }.toSet())
+        assertEquals(listOf("auto_switch_list"), grouped[0].items.map { it.id })
         assertEquals(listOf("sleep_timer_config"), grouped[1].items.map { it.id })
     }
 

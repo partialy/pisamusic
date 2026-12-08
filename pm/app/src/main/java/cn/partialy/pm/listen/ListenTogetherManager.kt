@@ -191,7 +191,7 @@ class ListenTogetherManager @Inject constructor(
                 )
                 return
             }
-            clearState()
+            clearState(keepRoomForSwitch = true)
         }
 
         connectAndEnter(session, targetRoom.roomId, targetRoom)
@@ -1445,7 +1445,9 @@ class ListenTogetherManager @Inject constructor(
         }
     }
 
-    private fun clearState() {
+    private fun clearState(keepRoomForSwitch: Boolean = false) {
+        // 切房时旧房间清理与新房间进入之间不释放本地播放限制。
+        val switchingRoom = if (keepRoomForSwitch) _state.value.room else null
         socketClient.disconnect()
         heartbeatJob?.cancel()
         heartbeatJob = null
@@ -1465,8 +1467,12 @@ class ListenTogetherManager @Inject constructor(
         expectedLocalSongKeys.clear()
         lastSongKey = null
         lastEndedSongKey = null
-        musicController.setListenTogetherActive(false)
-        _state.value = ListenTogetherState(currentUserId = AccountSessionStore.read(context).user.id)
+        musicController.setListenTogetherActive(switchingRoom != null)
+        _state.value = ListenTogetherState(
+            room = switchingRoom,
+            joining = switchingRoom != null,
+            currentUserId = AccountSessionStore.read(context).user.id,
+        )
     }
 
     private fun requireSession(): AccountSessionStore.Session? {

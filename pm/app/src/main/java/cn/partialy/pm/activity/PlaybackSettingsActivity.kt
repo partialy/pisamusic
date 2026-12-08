@@ -9,6 +9,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.SleepTimerPresetSettingsBottomSheet
@@ -21,7 +22,6 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.player.SleepTimerManager
-import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.SettingsPrefs
@@ -36,72 +36,51 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
 
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_playback_title) }
 
-    override fun createSettingsSections(): List<SubSettingsSection> {
-        val resolvedTheme = ThemeConfigRepository.resolvePlan(this)
-        val linkageSummary = if (resolvedTheme.supportsCoverLinkage) {
-            getString(R.string.settings_player_cover_linkage_summary)
-        } else {
-            getString(R.string.settings_player_cover_linkage_vinyl_paused)
-        }
-        return listOf(
-            SubSettingsSection(
-                id = "playback",
-                items = listOf(
-                    SubSettingsItem.Option(
-                        id = ITEM_PLAYBACK_QUALITY_KG,
-                        title = getString(R.string.settings_default_playback_quality),
-                        value = playbackQualitySummary(SongType.KG),
-                        sourceTag = SongType.KG,
+    override fun createSettingsSections(): List<SubSettingsSection> = listOf(
+        SubSettingsSection(
+            id = "playback",
+            items = listOf(
+                SubSettingsItem.Option(
+                    id = ITEM_PLAYBACK_QUALITY_KG,
+                    title = getString(R.string.settings_default_playback_quality),
+                    value = playbackQualitySummary(SongType.KG),
+                    sourceTag = SongType.KG,
+                ),
+                SubSettingsItem.Option(
+                    id = ITEM_PLAYBACK_QUALITY_WY,
+                    title = getString(R.string.settings_default_playback_quality),
+                    value = playbackQualitySummary(SongType.WY),
+                    sourceTag = SongType.WY,
+                ),
+                SubSettingsItem.Option(
+                    id = ITEM_AUTO_SWITCH_LIST,
+                    title = getString(R.string.settings_playback_switch),
+                    value = autoSwitchListModeSummary(SettingsPrefs.getAutoSwitchListMode(this)),
+                ),
+                SubSettingsItem.Option(
+                    id = ITEM_AUDIO_COEXISTENCE,
+                    title = getString(R.string.settings_audio_coexistence),
+                    value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
+                ),
+                SubSettingsItem.Navigation(
+                    id = ITEM_SLEEP_TIMER_CONFIG,
+                    title = getString(R.string.settings_sleep_timer_config),
+                    value = getString(
+                        R.string.settings_sleep_timer_presets_value,
+                        sleepTimerManager.presets.value.joinToString(" / "),
                     ),
-                    SubSettingsItem.Option(
-                        id = ITEM_PLAYBACK_QUALITY_WY,
-                        title = getString(R.string.settings_default_playback_quality),
-                        value = playbackQualitySummary(SongType.WY),
-                        sourceTag = SongType.WY,
-                    ),
-                    SubSettingsItem.Option(
-                        id = ITEM_AUTO_SWITCH_LIST,
-                        title = getString(R.string.settings_playback_switch),
-                        value = autoSwitchListModeSummary(SettingsPrefs.getAutoSwitchListMode(this)),
-                    ),
-                    SubSettingsItem.Option(
-                        id = ITEM_AUDIO_COEXISTENCE,
-                        title = getString(R.string.settings_audio_coexistence),
-                        value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
-                    ),
-                    SubSettingsItem.Navigation(
-                        id = ITEM_PLAYER_APPEARANCE,
-                        title = getString(R.string.settings_player_appearance_title),
-                        value = resolvedTheme.displayName,
-                        summary = getString(R.string.settings_player_appearance_summary),
-                    ),
-                    SubSettingsItem.Switch(
-                        id = ITEM_PLAYER_COVER_LINKAGE,
-                        title = getString(R.string.settings_player_cover_linkage),
-                        checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
-                        summary = linkageSummary,
-                    ),
-                    SubSettingsItem.Navigation(
-                        id = ITEM_SLEEP_TIMER_CONFIG,
-                        title = getString(R.string.settings_sleep_timer_config),
-                        value = getString(
-                            R.string.settings_sleep_timer_presets_value,
-                            sleepTimerManager.presets.value.joinToString(" / "),
-                        ),
-                    ),
-                ).filter { item ->
-                    val type = (item as? SubSettingsItem.Option)?.sourceTag
-                    type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
-                },
-            ),
-        )
-    }
+                ),
+            ).filter { item ->
+                val type = (item as? SubSettingsItem.Option)?.sourceTag
+                type == null || MusicSourceRuntime.can(type, MusicCapability.QUALITY)
+            },
+        ),
+    )
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
             ITEM_PLAYBACK_QUALITY_KG -> showDefaultPlaybackQualityPicker(SongType.KG)
             ITEM_PLAYBACK_QUALITY_WY -> showDefaultPlaybackQualityPicker(SongType.WY)
-            ITEM_PLAYER_APPEARANCE -> PlayerThemeActivity.start(this)
             ITEM_AUTO_SWITCH_LIST -> showAutoSwitchListPicker()
             ITEM_AUDIO_COEXISTENCE -> showAudioCoexistencePicker()
             ITEM_SLEEP_TIMER_CONFIG -> SleepTimerPresetSettingsBottomSheet.show(
@@ -139,15 +118,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 selected.choice.toPlaybackQualityKey(),
             )
             refreshSettings()
-        }
-    }
-
-    override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
-        when (item.id) {
-            ITEM_PLAYER_COVER_LINKAGE -> {
-                SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
-                refreshSettings()
-            }
         }
     }
 
@@ -250,8 +220,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
         private const val ITEM_AUTO_SWITCH_LIST = "auto_switch_list"
         private const val ITEM_AUDIO_COEXISTENCE = "audio_coexistence"
-        private const val ITEM_PLAYER_APPEARANCE = "player_appearance"
-        private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context) {

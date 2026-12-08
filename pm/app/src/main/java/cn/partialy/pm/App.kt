@@ -43,6 +43,8 @@ class App : Application() {
     @Inject lateinit var logRetentionManager: LogRetentionManager
     @Inject lateinit var logUploadRepository: LogUploadRepository
     @Inject lateinit var kgRepository: KgRepository
+    @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
+    @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
 
     override fun onCreate() {
         super.onCreate()
@@ -77,6 +79,17 @@ class App : Application() {
         logRetentionManager.scheduleMaintenance()
         DownloadManager.getInstance(applicationContext)
         appScope.launch { kgRepository.fetchDfidOnStartup() }
+        appScope.launch {
+            try { localMediaMaintenance.collectOrphans(24L * 60 * 60 * 1000) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { android.util.Log.w("LocalMediaMatch","孤儿词图回收未完成") }
+        }
+        appScope.launch {
+            runCatching { localMediaMatchScheduler.restore() }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败: ${it.javaClass.simpleName}")
+            }
+        }
     }
 
     private fun bindLoggingPolicyRuntime() {

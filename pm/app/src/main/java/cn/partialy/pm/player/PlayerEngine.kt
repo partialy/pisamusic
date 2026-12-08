@@ -12,6 +12,11 @@ import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import cn.partialy.pm.player.tuning.PlaybackTuningController
+import cn.partialy.pm.player.tuning.TuningApplyResult
+import cn.partialy.pm.player.tuning.TuningBlockReason
+import cn.partialy.pm.player.tuning.TuningParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -97,10 +102,12 @@ class PlayerEngine(
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
     private val onPlaybackRequested: () -> Unit = {},
+    private val onManualControl: (PlaybackControlSource) -> Unit = {},
     private val onSongEnded: () -> Boolean,
     private val isSongFavorite: (SongInfo) -> Boolean,
     private val toggleSongFavorite: (SongInfo) -> Boolean,
     private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
+    private val localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     var exoPlayer: ExoPlayer? = null
         private set
@@ -110,6 +117,11 @@ class PlayerEngine(
         private set
 
     private var lastMediaButtonState: MediaButtonState? = null
+    private var localArtworkJob: Job? = null
+    private var artworkPlayer: ExoPlayer? = null
+    private var artworkItem: MediaItem? = null
+    private var artworkRevision = -1L
+    private var replacingLocalArtwork = false
     private var lyricPrefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private val _isPlaying = MutableStateFlow(false)
@@ -136,8 +148,31 @@ class PlayerEngine(
     private var lastManualPreviousAtMs = 0L
     private var lastSeekDiscontinuityAtMs = 0L
     private var progressUpdateJob: Job? = null
-    private var audioRendererStateJob: Job? = null
     private var released = false
+    internal val playbackTuning = PlaybackTuningController(
+        SettingsPrefs.getPlaybackTuningConfig(context),
+        { SettingsPrefs.setPlaybackTuningConfig(context, it) },
+        ::applyPlaybackTuning,
+    )
+
+    private fun applyPlaybackTuning(target: TuningParameters): TuningApplyResult {
+        val player = exoPlayer ?: return TuningApplyResult(null, TuningBlockReason.PLAYER_UNAVAILABLE)
+        fun actual() = player.playbackParameters.let { TuningParameters(it.speed, it.pitch) }
+        if (!player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            return TuningApplyResult(actual(), TuningBlockReason.UNSUPPORTED)
+        }
+        return try {
+            val params = PlaybackParameters(target.speed, target.pitch)
+            if (player.playbackParameters != params) player.playbackParameters = params
+            val applied = actual()
+            TuningApplyResult(applied, if (applied == target) TuningBlockReason.NONE else TuningBlockReason.UNSUPPORTED)
+        } catch (error: RuntimeException) {
+            Log.w("PlayerEngine", "Playback tuning failed", error)
+            runCatching { player.playbackParameters = PlaybackParameters.DEFAULT }
+            TuningApplyResult(actual(), TuningBlockReason.APPLY_FAILED)
+        }
+    }
+
     private val playbackClock = PlaybackClock()
     val playbackClockSnapshot = playbackClock.snapshot
     private var usingAudioEffectsRenderer = false
@@ -266,8 +301,46 @@ class PlayerEngine(
     fun init() {
         playlistManager.performPreparedSeek = ::performPreparedSeek
         initPlayer()
-        observeAudioRendererPolicy()
         observeMediaButtonState()
+        engineScope.launch {
+            localMediaCovers.versions.collect { refreshLocalNotificationArtwork() }
+        }
+        engineScope.launch {
+            playlistManager.currentSong.collect { refreshLocalNotificationArtwork() }
+        }
+    }
+
+    /** Only replace MediaMetadata of the existing item; preserve URI/config, position and playWhenReady. */
+    private fun refreshLocalNotificationArtwork() {
+        val player = exoPlayer ?: return
+        val index = player.currentMediaItemIndex
+        val item = player.currentMediaItem
+        val song = playlistManager.playList.value.getOrNull(index)
+        if (song == null || song.type != SongType.LOCAL || item == null ||
+            item.mediaId != factory.keyOf(song) || factory.isPlaceholderMediaItem(item)) {
+            localArtworkJob?.cancel()
+            artworkPlayer = null; artworkItem = null; artworkRevision = -1
+            return
+        }
+        val revision = localMediaCovers.version(song.id)
+        if (artworkPlayer === player && artworkItem == item && artworkRevision == revision) return
+        artworkPlayer = player; artworkItem = item; artworkRevision = revision
+        localArtworkJob?.cancel()
+        localArtworkJob = engineScope.launch {
+            try {
+                val bytes = localMediaCovers.notificationArt(song)
+                if (exoPlayer !== player || player.currentMediaItemIndex != index ||
+                    player.currentMediaItem != item || localMediaCovers.version(song.id) != revision) return@launch
+                val updated = LocalNotificationArtwork.replace(item,bytes) ?: return@launch
+                artworkItem = updated
+                replacingLocalArtwork = true
+                try { player.replaceMediaItem(index,updated) } finally { replacingLocalArtwork = false }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                artworkItem = null
+                Log.w(TAG,"本地媒体封面更新失败",e)
+            }
+        }
     }
 
     /** 通知按钮图标跟随当前歌曲、收藏态、播放态和状态栏歌词开关变化。 */
@@ -301,11 +374,21 @@ class PlayerEngine(
             // 规避 Media3 1.11.1 默认开启动态调度导致的 currentPosition 休眠冻结回归（androidx/media#3286），升级至 1.12.0+ 后可移除。
             .experimentalSetDynamicSchedulingEnabled(false)
         if (useAudioEffectsRenderer) {
+            builder.setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context).apply {
+                setParameters(buildUponParameters().setTunnelingEnabled(false)
+                    .setAudioOffloadPreferences(androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.DEFAULT))
+            })
             builder.setRenderersFactory(
                 AudioEffectsRenderersFactory(
                     context,
-                    audioEffectsManager.stereoWidenerAudioProcessor,
+                    audioEffectsManager,
                 ),
+            )
+        }
+        if (!useAudioEffectsRenderer) {
+            builder.setRenderersFactory(
+                androidx.media3.exoplayer.DefaultRenderersFactory(context)
+                    .setEnableAudioOutputPlaybackParameters(false),
             )
         }
         return builder
@@ -320,7 +403,6 @@ class PlayerEngine(
             .apply {
                 applyPlayModeToPlayer(this, SettingsPrefs.getPlayMode(context))
                 addListener(playerListener)
-                audioEffectsManager.bindAudioSession(audioSessionId)
             }
     }
 
@@ -337,6 +419,7 @@ class PlayerEngine(
         oldPlayer?.pause()
         audioEffectsManager.release()
 
+        if (!useAudioEffectsRenderer) audioEffectsManager.beginSink(nativeFallback = true)
         val player = buildPlayer(useAudioEffectsRenderer)
         usingAudioEffectsRenderer = useAudioEffectsRenderer
         if (mediaItems.isNotEmpty()) {
@@ -347,6 +430,7 @@ class PlayerEngine(
             )
         }
         exoPlayer = player
+        playbackTuning.reapply()
         _playWhenReadyFlow.value = player.playWhenReady
         playlistManager.exoPlayer = player
         transitionGuard.reset()
@@ -379,7 +463,6 @@ class PlayerEngine(
         } else {
             oldSession.setPlayer(sessionPlayer)
             oldPlayer?.release()
-            audioEffectsManager.bindAudioSession(player.audioSessionId)
             recordDiagnostic(PlaybackDiagnosticEventType.SESSION_PLAYER_REPLACED)
         }
         lastMediaButtonState = null
@@ -392,40 +475,6 @@ class PlayerEngine(
     private fun shouldUseAudioEffectsRenderer(): Boolean =
         !audioEffectsRendererDisabledForSession &&
             AudioRendererPolicy.shouldUseAudioEffectsRenderer(audioEffectsManager.state.value)
-
-    private fun observeAudioRendererPolicy() {
-        if (audioRendererStateJob?.isActive == true) return
-        audioRendererStateJob = CoroutineScope(Dispatchers.Main).launch {
-            audioEffectsManager.state.collect { state ->
-                val stateRequiresRenderer = AudioRendererPolicy.shouldUseAudioEffectsRenderer(state)
-                if (!stateRequiresRenderer) {
-                    audioEffectsRendererDisabledForSession = false
-                }
-                val target = !audioEffectsRendererDisabledForSession && stateRequiresRenderer
-                if (exoPlayer != null && target != usingAudioEffectsRenderer) {
-                    rebuildPlayerForRendererPolicy(target)
-                }
-            }
-        }
-    }
-
-    private fun rebuildPlayerForRendererPolicy(useAudioEffectsRenderer: Boolean) {
-        val player = exoPlayer ?: return
-        val mediaItems = (0 until player.mediaItemCount).map { index -> player.getMediaItemAt(index) }
-        val startIndex = if (mediaItems.isEmpty()) 0 else player.currentMediaItemIndex.coerceIn(0, mediaItems.lastIndex)
-        val startPositionMs = player.currentPosition.coerceAtLeast(0L)
-        val shouldPlay = player.playWhenReady
-        val replacement = replacePlayer(
-            useAudioEffectsRenderer = useAudioEffectsRenderer,
-            mediaItems = mediaItems,
-            startIndex = startIndex,
-            startPositionMs = startPositionMs,
-        )
-        if (mediaItems.isNotEmpty()) {
-            replacement.prepare()
-            if (shouldPlay) replacement.play() else replacement.pause()
-        }
-    }
 
     private fun retryWithNativeRendererIfNeeded(error: PlaybackException): Boolean {
         if (!usingAudioEffectsRenderer || !AudioRendererPolicy.isAudioRendererError(error)) return false
@@ -463,6 +512,7 @@ class PlayerEngine(
          */
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             super.onMediaItemTransition(mediaItem, reason)
+            if (replacingLocalArtwork && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             if (commentVoiceTakeover.active) cancelCommentVoice()
             val player = exoPlayer ?: return
             val previousIndex = playlistManager.currentIndex.value
@@ -595,9 +645,6 @@ class PlayerEngine(
             }
         }
 
-        override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            audioEffectsManager.bindAudioSession(audioSessionId)
-        }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) cancelCommentVoice()
@@ -621,7 +668,17 @@ class PlayerEngine(
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== exoPlayer || released) return
-            val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
+            if (events.contains(Player.EVENT_AVAILABLE_COMMANDS_CHANGED) &&
+                playbackTuning.state.value.reason == TuningBlockReason.UNSUPPORTED &&
+                player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+            ) playbackTuning.reapply()
+            if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+                player.playbackParameters.let { playbackTuning.observeActual(TuningParameters(it.speed, it.pitch)) }
+            }
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED,Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                refreshLocalNotificationArtwork()
+            }
+            val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && !replacingLocalArtwork
             val discontinuity = events.contains(Player.EVENT_POSITION_DISCONTINUITY)
             val playingChanged = events.contains(Player.EVENT_IS_PLAYING_CHANGED)
             if (newMedia || discontinuity || playingChanged || events.containsAny(
@@ -1021,6 +1078,7 @@ class PlayerEngine(
                     Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
+                Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
                 Player.COMMAND_SEEK_TO_NEXT -> {
                     next(manual = true)
                     recordDiagnostic(
@@ -1070,6 +1128,7 @@ class PlayerEngine(
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_PLAY_PAUSE)
                 .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .remove(Player.COMMAND_SET_SPEED_AND_PITCH)
                 .build()
             // SET_MEDIA_ITEM 仍用于 Media3 最近播放恢复，onSetMediaItems 拒绝任意外部 URI。
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -1455,6 +1514,7 @@ class PlayerEngine(
         onPlaybackRequested()
         if (source != PlaybackControlSource.VOICE_COMMENT) cancelCommentVoice()
         if (source.isManualPlayRequest()) {
+            onManualControl(source)
             audioCoexistenceController.onManualPlayRequested()
         }
     }
@@ -1480,6 +1540,7 @@ class PlayerEngine(
 
     private fun PlaybackControlSource.isManualPlayRequest(): Boolean = when (this) {
         PlaybackControlSource.APP_UI,
+        PlaybackControlSource.NFC,
         PlaybackControlSource.MEDIA_BUTTON,
         PlaybackControlSource.MEDIA_SESSION,
         PlaybackControlSource.EXTERNAL_DIRECT_PLAYER,
@@ -2652,8 +2713,6 @@ class PlayerEngine(
         }
         lyricPrefListener = null
         lastMediaButtonState = null
-        audioRendererStateJob?.cancel()
-        audioRendererStateJob = null
         cacheSyncJob.cancel()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()
@@ -2663,6 +2722,7 @@ class PlayerEngine(
         playbackClock.clear()
         val player = exoPlayer
         exoPlayer = null
+        playbackTuning.detach()
         _playWhenReadyFlow.value = false
         externalControlPlayer = null
         playlistManager.exoPlayer = null

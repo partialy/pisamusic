@@ -13,4 +13,8 @@
     <color name="settings_home_icon_update">#75D990</color>
     <color name="settings_home_icon_about">#92B9DE</color>
     <color name="settings_home_icon_share">#79B7FF</color>
+    <color name="settings_home_icon_audio">#B59AF0</color>
+    <color name="settings_home_icon_player">#A0ACF2</color>
+    <color name="settings_home_icon_storage">#E7BD66</color>
+    <color name="settings_home_icon_diagnostics">#F3A091</color>
 </resources>

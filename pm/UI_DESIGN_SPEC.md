@@ -313,4 +313,13 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 
 参考 design-html/设置页面/settings-redesign.html 的布局，不照搬模拟设置项目。焕新 L1 使用透明全宽平铺列表、8dp 分组间距、48dp 用户头像、共享 38dp 页内搜索框，画布与「我的资料」一致；顶栏复用「我的」4–38dp 滚动磨砂策略；普通 L2 使用 12dp 页面横边距、16dp 分组圆角、15sp 主标题、12sp 次要说明。复杂数据管理页采用通栏控件与灰底说明交替；所有焕新二级和深层设置页统一复用首页固定磨砂顶栏及「我的」滚动策略。经典布局不变，业务与配置共用；搜索跳转以稳定设置 ID 定位并用 1.6s 淡色高亮提示，不执行实际设置操作。
 
-焕新 L1 的 13 个功能入口保留 22dp 原图标，不增加底板；按功能分别着色，浅深主题使用同名 colors_settings.xml 资源自动切换。仅首页 bindRefreshed() 施加着色，经典布局、二级页、搜索结果和箭头保持原样。
+焕新 L1 的 14 个常规功能入口保留 22dp 原图标，不增加底板；按功能分别着色，浅深主题使用同名 colors_settings.xml 资源自动切换。仅首页 bindRefreshed() 施加着色，经典布局、二级页、搜索结果和箭头保持原样。
+
+
+## PM 设置中心 V2（2026-12-08）
+
+- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
+- 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
+- 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。

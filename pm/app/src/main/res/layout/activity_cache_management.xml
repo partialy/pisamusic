@@ -173,6 +173,10 @@
                 layout="@layout/include_cache_category_card" />
 
             <include
+                android:id="@+id/cardLocalMedia"
+                layout="@layout/include_cache_category_card" />
+
+            <include
                 android:id="@+id/cardRequestCache"
                 layout="@layout/include_cache_category_card" />
 

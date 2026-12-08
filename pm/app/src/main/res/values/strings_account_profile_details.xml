@@ -27,8 +27,8 @@
     <string name="account_profile_gender_other">其他</string>
     <string name="account_profile_gender_private">不愿透露</string>
     <string name="account_profile_clear_birthday">清除生日</string>
-    <string name="account_profile_section_details">基本资料</string>
-    <string name="account_profile_section_security">账号与安全</string>
+    <string name="account_profile_section_details">个人资料</string>
+    <string name="account_profile_section_security">账号安全</string>
     <string name="account_profile_section_account">账号信息</string>
     <string name="account_profile_stat_love_count">收藏歌曲</string>
     <string name="account_profile_stat_collected_playlists">收藏歌单</string>

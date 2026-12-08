@@ -28,13 +28,14 @@ object AppStorageInspector {
         val stagingBytes: Long = 0,
         val repairBytes: Long = 0,
         val inaccessibleCount: Int = 0,
+        val localMediaBytes: Long = 0,
     ) {
         val appUsageBytes: Long
-            get() = songCacheBytes + lyricCacheBytes + downloadedBytes + stagingBytes + repairBytes
+            get() = songCacheBytes + lyricCacheBytes + downloadedBytes + stagingBytes + repairBytes + localMediaBytes
     }
 
     /** 歌曲缓存大小由 [PlaybackMediaCache] 的 facade 提供，避免扫描无关缓存目录。 */
-    fun compute(context: Context, songCacheBytes: Long, tasks: List<DownloadTask>): AppCacheBreakdown {
+    fun compute(context: Context, songCacheBytes: Long, tasks: List<DownloadTask>, localMediaBytes: Long = 0): AppCacheBreakdown {
         val phone = queryPhoneStorage()
         var downloadedBytes = 0L
         var downloadedCount = 0
@@ -68,6 +69,7 @@ object AppStorageInspector {
             stagingBytes = stagingBytes,
             repairBytes = repairBytes,
             inaccessibleCount = inaccessibleCount,
+            localMediaBytes = localMediaBytes.coerceAtLeast(0),
         )
     }
 

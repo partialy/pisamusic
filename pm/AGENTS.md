@@ -4,7 +4,7 @@
 
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../AGENTS.md)。
 - 修改跨端接口、账号、同步、分享、一起听、发布等公共行为时，按需阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节；后端修改另读 [Server 入口](../server/AGENTS.md)。
-- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【布局模式】（`SettingsPrefs.LayoutMode`：经典 `Classic` / 焕新 `Refreshed`，默认焕新）、【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`，仅焕新布局模式生效，经典模式置灰禁用）、「顶栏磨砂」开关、「底栏磨砂」开关（默认开，仅焕新主界面原生底栏生效）、【迷你播放器】独立分组（「迷你播放器底盘」4 模式：经典实底 / 纯毛玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。后续所有既有页面的焕新改造均须**保留原有经典布局实现**、**新建独立焕新实现**并按 `SettingsPrefs.getLayoutMode(context)` 路由且支持 `onResume()` 免重启热切换（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
+- 手机端新页面与界面重构的视觉、配色、淡蓝白顶底渐变、双范式顶栏磨砂/边缘羽化及外观设置联动规范，以 [UI 设计规范](UI_DESIGN_SPEC.md)（`pm/UI_DESIGN_SPEC.md`）为准；「设置 → 外观设置」统一维护【布局模式】（`SettingsPrefs.LayoutMode`：经典 `Classic` / 焕新 `Refreshed`，默认焕新）、【启动页配色】（`SettingsPrefs.SplashColorScheme`：晴空蓝 `Sky`[默认] / 丁香紫 `Violet` / 翡翠绿 `Emerald` / 珊瑚红 `Rose`，仅焕新布局模式生效，经典模式置灰禁用）、「顶栏磨砂」开关、「底栏磨砂」开关（默认开，仅焕新主界面原生底栏生效）；「设置 → 播放器设置」维护【迷你播放器】独立分组（「迷你播放器底盘」4 模式：经典实底 / 纯毛玻璃 / 气泡水 + 毛玻璃[全新默认] / 气泡水纯底，兼容旧开关迁移；「气泡水色调」冰川气泡蓝 / 薄荷苏打 / 蜜桃汽水 / 跟随封面主色 / 自定义；「气泡水高级设置」含头部 52dp 模拟预览、色调与双色选取、6 项物理参数、30/60/90/120/不限渲染帧率（默认 30fps）及定时波纹频率（较快 3s / 推荐 5s / 较慢 8s / 关闭，仅实际播放时从封面位置定时扩散，暂停或缓冲时重置计时，手动点击水波不受影响））、「边缘羽化」开关与 `10–40dp`「羽化程度」设置。后续所有既有页面的焕新改造均须**保留原有经典布局实现**、**新建独立焕新实现**并按 `SettingsPrefs.getLayoutMode(context)` 路由且支持 `onResume()` 免重启热切换（复用 `PmFeatheredGlassView` / `PmTopAmbientBackdropView` 与 `SettingsPrefs`）。
 - 新构建 `pm` UI 界面、弹窗、表单、列表行、按钮、开关、卡片等视觉或交互单元前，先查看 [组件索引](components.md)；有同款或近似 UI 时优先复用对应 layout、drawable、style、Kotlin 封装或交互模式，只有没有合适参考时才新建，新建可复用 UI 后同步补充该索引。
 - 全页和内容区的状态统一复用 `PmStateIllustrationView`（纯插画）、`PmStateMessageView`（插画＋空态文案）、`PmPageErrorView`（页面错误＋操作）。列表成功无数据用 `LIST_EMPTY`，有效查询或主动筛选无匹配用 `SEARCH_EMPTY`，未筛选的收藏为空用 `FAVORITE_EMPTY`。明确网络断开、DNS、连接或超时失败用 `NETWORK`，业务、HTTP、配置和其余失败用 `ERROR`。首屏加载完成后才判断空态；有内容时保留内容，刷新失败或分页失败沿用轻提示或页脚。
 - 五类插画使用同名 `res/raw` 与 `res/raw-night` Lottie JSON。画布透明，仅保留图形，文案和操作由原生控件渲染；列表内推荐 112dp，独立内容区 152dp，全页错误 184dp。可见才加载/循环，离屏暂停，关闭系统动画显示静帧。具体入口和保留的交互见[状态接入清单](components.md#pm-状态接入清单)。
@@ -123,7 +123,7 @@
 
 - 播放器中央采用 `ViewPager2` 固定双页：封面/CD/三行歌词与完整歌词；`PlayerPagesController` 管理视图，`PlayerActivity` 统一分发歌曲、歌词和媒体位置，两页不重复订阅或请求。顶部中央只显示分页指示器，现有功能栏、进度条和控制区保持独立。进入播放页默认显示封面页，不再持久化记忆歌词页，仅配置重建时优先恢复短期 Bundle，切歌不跳页；关闭播放页时在 `finish()` 与 `isFinishing` 的 `onPause()` 提前停帧，避免高刷歌词与动态背景在退场动画期间抢占 RenderThread。
 - `PlayerActivity` 保留为生命周期与依赖注入宿主壳，业务职责已拆分至 `ui/player/controller/`：`PlayerListenTogetherController`（一起听胶囊、Sheet 与扫码切房）、`PlayerLyricsController`（歌词加载、三套渲染器、中线 Seek 与本地匹配入口）、`PlayerQueueSheetController` + `PlayerQueueAdapter`（底部队列 Sheet 与搜索）及 `PlayerControlsController`（控制栏、音质选择器与四列宫格）。
-- 从迷你播放器（`HomeMiniPlayerBinder` → `PlayerActivity.startFromMiniCover`）进入播放页时，受「设置 → 播放设置 → 封面联动」（`SettingsPrefs.isPlayerCoverLinkageEnabled`，默认开启）控制：开启时 `PlayerActivity` 使用透明窗体主题 `Theme.Pm.Player` 与 `PlayerCoverTransitionController`，启动时单封面隐身交棒并伴随迷你条整体轻沉微动、播放页封面从 1:1 正圆尺寸及实时旋转角按柔和线性曲线（进场 520ms / 退场 460ms）放大归位为 12dp 圆角方形，进场完成后静默复位迷你条；在封面页退出时迷你条整体保持静止，仅单封面纯透明淡入交叉接棒（无缩放裁切与闪动），关闭开关、非迷你入口进入或在完整歌词页退出时自动降级为原 `slide_up`/`slide_down` 转场。播放页左上角返回键移除点击涟漪。
+- 从迷你播放器（`HomeMiniPlayerBinder` → `PlayerActivity.startFromMiniCover`）进入播放页时，受「设置 → 播放器设置 → 封面联动」（`SettingsPrefs.isPlayerCoverLinkageEnabled`，默认开启）控制：开启时 `PlayerActivity` 使用透明窗体主题 `Theme.Pm.Player` 与 `PlayerCoverTransitionController`，启动时单封面隐身交棒并伴随迷你条整体轻沉微动、播放页封面从 1:1 正圆尺寸及实时旋转角按柔和线性曲线（进场 520ms / 退场 460ms）放大归位为 12dp 圆角方形，进场完成后静默复位迷你条；在封面页退出时迷你条整体保持静止，仅单封面纯透明淡入交叉接棒（无缩放裁切与闪动），关闭开关、非迷你入口进入或在完整歌词页退出时自动降级为原 `slide_up`/`slide_down` 转场。播放页左上角返回键移除点击涟漪。
 - 封面页复用 `PlayerCoverStageLayout`：左侧方形封面在前，右侧 CD 直径为封面边长的 90%，CD 中心对齐封面右边缘，露出约半张盘；整体按实际组合宽度居中，并受剩余高度约束。`CompactDiscView` 管理旋转生命周期，`CompactDiscRenderer` 绘制亮色金属外圈、较宽间距的约 20 道同心纹、68% 半径的圆形封面、半透明黑色内圈和黑色中心孔。CD 与背景共用 `CoverFlowPaletteExtractor.extractColors()` 异步获取原始主色，外圈保留色相、降低饱和度并提高亮度，黑白封面接近白色；CD 取色不套用背景的深色/偏蓝规则。共用封面请求位图和切歌代次守卫，不重复请求；取色、Shader 和裁剪矩阵仅在封面/尺寸变化时计算，材质、高光与内层封面整盘同步旋转；暂停保留角度，隐藏或系统禁动画时停帧，detach 取消取色，释放时清除封面引用。
 - 封面右侧中央通过 `PlayerCoverNotchEdge` 接入现有 ShapeableImageView 遮罩，内凹透明半圆直径为 CD 中心黑点的 1.125 倍，露出完整黑点及少量外侧遮罩。实际切换歌曲时封面向右、CD 向左，用 1 秒同时居中合拢，停留 1 秒，再用 1 秒展开，共 3 秒；缺口随合拢同步闭合以完全遮住 CD。首次绑定、同歌曲元信息刷新及隐藏页面不触发；动画内或相邻切歌间隔小于 2 秒的连切仅更新最新歌曲，不重启、排队或延长本轮动画，跨动画结束边界的连点也合并。切页、离开/销毁及视图隐藏时取消并恢复初始位置，系统禁动画时保持静态。
 - 一起听胶囊仍位于原 `lyricsContainer` 顶部中央，坐标、大小和回调不变；两页歌名/歌手均位于顶部，入房统一设为 `INVISIBLE`（保留槽高度），退出恢复。封面页按顶部标题、封面、底部居中三行歌词的顺序布局；禁止移动胶囊解决重叠。
@@ -604,9 +604,54 @@
 
 ## 设置中心焕新（2026-12-07）
 
-- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词页面按 SettingsPrefs.LayoutMode 双轨加载原经典 XML 和独立 *_refreshed.xml；布局切换后原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 只对焕新展示分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
+- SettingsActivity、SubSettingsActivity 与缓存/同步/导入导出/歌词颜色/状态栏歌词页面按 SettingsPrefs.LayoutMode 双轨加载原经典 XML 和独立 *_refreshed.xml；布局切换后原业务配置、入口、权限检查、数据与播放行为保持不变。设置首页焕新为共享页内搜索、账号信息、无独立底色的全宽分组，顶栏按「我的」三层磨砂叠加与滚动策略；二级页共享 SubSettingsItem 与 SubSettingsAdapter，SettingsSectionGrouping 对经典与焕新统一展示功能分组，未知设置项原样保留。复杂页使用现有通栏控件、灰底说明及与首页统一的三层磨砂顶栏。
 - 设置搜索仅本地，SettingsSearchIndex 维护真实标题、稳定 item ID、路径及深层 View ID；新增或删除设置项时同步索引和可见性条件。音源质量/下载能力及 Debug 专属入口分别过滤。搜索只导航和高亮，不触发开关、清理或其他副作用。
 - SettingsHeaderController 复用 PmTopAmbientBackdropView、PmFeatheredGlassView 和现有 Insets 扩展，支持实时外观设置；SettingsBandController 复用同一 SettingsHeaderController；SettingsTargetPulse 采用 overlay 高亮避免覆盖控件背景。状态栏歌词继续使用原内置 H5 与 JSBridge，仅焕新外观采用 CSS flag。
 - 焕新设置所有层使用 pm_glass_fallback_surface，与氛围渐变终点一致；首次布局前预留顶栏空间，RecyclerView 短列表保持透明顶栏，实际滚动以首条装饰边界为准。
 
-- 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+- 手动检查更新统一使用 ManualUpdateChecker（设置、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+
+## DSP V2 音效核心（2026-12-07，MVP 代码已接入，待真机验收）
+
+- 音效以 AudioEffectsManager 的不可变 DspSnapshot 为唯一运行配置；V1 与自定义预设迁移至 V2，旧数据保留，未知版本不覆盖；变更合并延时写入，A/B 旁路不持久化。
+- PlayerEngine 常驻 AudioEffectsRenderersFactory / DspAudioSink，每个 Sink 独立 PisaDspAudioProcessor；PCM16 Mono/Stereo 处理，其他声道旁路，禁用浮点输出、offload、压缩 passthrough 和 tunneling；OFF/A/B 稳态逐字节透传，不因音效参数重建播放器。真实渲染异常沿既有原生 Renderer 降级，不重新启用系统 EQ/BassBoost。
+- DspEngine 两条预分配路径，增益/平衡 20ms 平滑、滤波器等拓扑 30ms 交叉淡化；PEQ、音色、空间、增益、限幅统一软件处理，不增加 PCM 帧数。ReverbStage 独立实现阻尼反馈延迟与全通扩散，六种环境、干湿比、预延迟、阻尼可调；混响在限幅前运行，seek/flush 清尾音，切换配置沿用双路径淡化（不保留完整旧混响尾音）。
+- Media3 1.11.1 源码核查：onProcessedStreamChange → handleDiscontinuity → drainToEndOfStream → AudioProcessingPipeline.flush，Processor.onFlush 清历史；已测试 Processor drain/flush，不等于实际 gapless 设备验收。
+- 音效页保留原 UI，使用 DspAdvancedControls 分页面板（A/B、PEQ A/B/C 存档、音色、空间、输出、环境混响及实际运行状态）；新增清透 HiFi、耳机自然声场、音乐大厅、温暖模拟四套独立调校，保留旧预设 ID。MVP 不含频响图、更多目标曲线、高精度输出、车载及节奏遥测。真机格式、听感、切歌/seek、蓝牙/后台、降级恢复和性能 P95 门槛尚未验收；频响/系数重算目前发生在配置切换缓冲边界，后续按实测优化。仅统计 Processor 格式和近期 buffer P50/P95/max 等基础指标，完整降级原因/次数诊断尚待补齐。
+
+
+## PM 设置中心 V2（2026-12-08）
+
+- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
+- 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
+- 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
+
+## NFC 音乐贴纸 V1（2026-12-08）
+- 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，仅 KG/WY/QQ/KW 在线音源及本机收藏；KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID，不切 WN、不按名称替代。标签不写入凭据、播放地址或本地文件引用。
+- NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。
+- NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
+
+### 本地词图（V1）
+- `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
+- `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表由任务调度及任务中心共同使用。
+
+- 精确歌曲详情统一通过 `network/metadata/ExactSongMetadataRepository.kt`（KG/WY/QQ/KW；KW 复用前20条 RID 过滤）；NFC 保留原 PLAY 能力与快照校验，词图使用 SEARCH 能力，不取链。`localmedia/LocalMediaSourceResolver.kt` 优先标签精确元数据、失败兜底 KG，网络/429 交由任务层退避；`LocalMediaMatcher.kt` 复用 `PlaybackSourceNormalizer`、`PlaybackSourceMatcher` 相似度，词图独立权重、版本与时长约束、同 mix ID 去重及低置信度待确认。
+
+- 词图资源层：`localmedia/LocalMediaLyricFetcher.kt` 复用 `LyricRepository.fetchMatchCandidate`、`validMatch` 和现有歌词版本通知；`LocalMediaResourcePolicy.kt` 区分缺词、逐字词升级和无需处理，自动更新不能降级有效逐字词。`LocalMediaCoverFetcher.kt` 复用 `DownloadCoverFetcher` 的封面候选、Referer、大小及图片校验；严格模式传播网络错误/429，使用无认证 CDN client。`LocalMediaCoverStore.kt` 将图压缩为长边最多500px、WebP最高200KiB的内容寻址私有文件，原子移动后写入 `cover_index`。`LocalMediaCoverRepository.kt` 提供手动/内嵌/自动顺序读取及版本流；旧播放封面索引写入不能覆盖匹配图。提交前校验文件签名及任务代次条件，原始音频只读。
+
+- 批量词图任务层：`LocalMediaMatchTaskStore` 复用 `pm_media_index.db` v4 已建表；创建时以稳定本地 recordId 及播放 key 固化完整任务范围，单曲词/图状态独立，资源索引与成功检查点同事务写入。`LocalMediaMatchCoordinator` 默认3首并发，标签直接取词、缺图精确查询，资源缺失按 KG 匹配兜底，临时网络/429/5xx 统一退避（每项最多2次重试、尊重可取得的 Retry-After），低置信度保存最多5个候选并释放 Worker。`LocalMediaMatchScheduler` 复用标准 CoroutineWorker + Hilt EntryPoint、联网约束、唯一 WorkManager 任务，每段最多6分钟后追加续跑；App 启动恢复可运行任务，暂停/取消通过 generation 阻断旧提交且保留成功资源；人工确认及失败重试在当前活动任务结束后重新入队。文件签名不可确认时保守跳过，不误关联；不新增常驻服务或通知权限。新增 JVM 策略测试和独立 SQLite androidTest（已编译，尚未安装执行）。
+
+- 本地词图 UI：本地页/分组详情三点菜单新增“批量词图/词图任务”，多选操作菜单接入已选记录；范围以 DB 完整快照为准，云盘不显示。配置/人工确认/历史共用 `layout_local_media_match_sheet.xml`（PmSheetLayout + PmBottomSheet）；候选复用多选歌曲行、音源标签和现有歌词解析，预览按需加载，允许 KG 人工重搜、独立确认缺失资源，未选资源跳过。任务中心 `LocalMediaMatchActivity` 使用真实进度、分页/筛选/历史与暂停继续取消重试；确认任务在当前活动任务结束后重新入队。真机 UI 验收待执行。
+
+- 本地词图展示：`LocalMediaCoverRepository` 统一手动图/内嵌图/自动图读取，按本地引用、文件签名、封面版本共享 6MiB LRU（含空图），匹配成功后逐曲失效；`LocalCoverLoader` 订阅对应引用，`LocalCoverViewBinding` 负责普通歌曲行 attach/detach 与生命周期，收藏/歌单歌曲行复用 `SongListItemBinder`，分组及多选复用原加载器。`LocalSongStore` 复用同一 Repository，不修改原文件和 LOCAL 身份。歌词版本沿用 `LocalLyricMatchRepository.versions`，本地页/编辑页“词”标识按有效签名判断，全屏与状态栏沿既有版本重载。迷你播放器按当前曲版本更新，刷新代次屏蔽迟到图；全屏以 displaySong 副本及封面版本刷新 CD/动态色板，同曲不触发切歌动效。`PlayerEngine` 通过 `LocalNotificationArtwork` 仅更新当前匹配 MediaItem 的 MediaMetadata（<=200KiB artworkData），不主动 prepare、seek、重建队列、取链；真实设备的 Media3 无中断及通知显示仍待验证。现有纯文本队列和歌单封面规则不变，避免擅自改布局和覆盖用户自定义歌单封面。资源清理须主动发对应版本通知，不能仅删数据库。
+
+- 本地词图维护：`localmedia/LocalMediaMaintenance.kt` 单独统计匹配歌词 UTF-8 负载字节、引用封面去重文件大小、孤儿/临时文件和任务记录；存储与缓存经典/新版复用既有分类卡片及选择/确认组件。普通歌词缓存不删除匹配资源。自动清理仅删除 TAG/SEARCH，保留 MANUAL、原始音频和外挂词；活动任务（含暂停）必须结束或取消后才能执行，事务内再次检查。图片发布至映射提交和孤儿回收共用 `LocalMediaCoverStore` publication lock，先锁后 SQLite，禁止反向锁序；仅遍历模块拥有的合法哈希文件与临时文件，不跟随符号链接，保留所有仍被引用的共享文件。启动时回收超过24小时的孤儿，手动回收无宽限期。清理发对应歌词/封面版本通知；历史保留当时状态，重试时重新检查被清除的资源。历史清理保留活动及待确认任务，不删已存词图。日志复用 SOURCE_MATCH，记录任务状态/耗时/错误码，不记录原始路径、歌词、Cookie、上游链接或异常正文。统计是资源逻辑字节，不含 SQLite 页/WAL 开销，不保证等量物理空间即时释放。Android 清理专项测试已编译，待设备执行。
+
+- V1 收尾：任务创建时读取实际文件签名作为范围快照，资源索引、成功检查点及匹配摘要在同一媒体库事务提交；设置搜索接入本地词图入口，普通歌词缓存统计按 UTF-8 字节计算并计入逐字索引。新增主库 v25→v26、媒体库 v3→v4 独立迁移 fixture 测试。详细功能与限制见 pm/docs/local-media-match-v1.md。
+
+## 播放器变速变调 V1（2026-12-08）
+- 全屏播放/暂停长按和九宫格「变速变调」统一打开 PlaybackTuningSheet（PmBottomSheet、PmSwitch、PmSpeedScaleView、SeekBar），拖动仅预览，松手提交，取消手势不保存；中间刻度独立复位。速度 0.5–1.5x/0.1，音高 -5–+5 半音/1。
+- player/tuning/PlaybackTuningController 由 PlayerEngine 持有，SettingsPrefs 全局原子保存 enabled、speedStep、pitchSemitones；关开关、一起听均用正常参数旁路，保留原始配置；房间退出恢复，外部 MediaSession 不授予变速命令。Media3 PlaybackParameters 原生软件 Sonic 在 DSP 后工作，不新增处理器/依赖、主动 seek/prepare 或重建；播放器重建时重应用。PlaybackClock 使用实际速度校准，歌词与进度保持媒体时间。设备音质、房间与 DSP 组合及 UI 需真机验收。

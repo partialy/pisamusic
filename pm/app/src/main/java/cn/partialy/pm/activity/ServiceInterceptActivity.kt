@@ -33,7 +33,9 @@ import java.util.Locale
  * - 拦截系统返回键并通知 HTML（`window.onAndroidBackPressed` / `androidBackPressed` 事件），不默认关闭；
  * - 暴露 `window.AndroidIntercept` JSBridge。
  */
+@dagger.hilt.android.AndroidEntryPoint
 class ServiceInterceptActivity : BaseActivity() {
+    @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
 
     private lateinit var binding: ActivityServiceInterceptBinding
     private var statusBarCssPx: Float = 0f
@@ -44,6 +46,7 @@ class ServiceInterceptActivity : BaseActivity() {
         binding = ActivityServiceInterceptBinding.inflate(layoutInflater)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
+        nfcCoordinator.resetForStartupBlock()
 
         val isNight =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

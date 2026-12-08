@@ -43,6 +43,9 @@ class CacheManagementActivity : BaseActivity() {
     @Inject lateinit var requestCache: cn.partialy.pm.network.cache.RequestCacheManager
     @Inject lateinit var downloadTasks: DownloadTaskRepository
     @Inject lateinit var downloadDeletion: DeleteDownloadTasksUseCase
+    @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
+    private var localMediaCleaning = false
+    private var statsJob: kotlinx.coroutines.Job? = null
 
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var band: SettingsBandController? = null
@@ -86,11 +89,20 @@ class CacheManagementActivity : BaseActivity() {
             setSupportActionBar(binding.toolbar)
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
         }
+        binding.toolbar.setTitle(R.string.settings_storage_title)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         songCard = binding.cardSongCache
         lyricCard = binding.cardLyricCache
         downloadedCard = binding.cardDownloaded
+        binding.cardLocalMedia.apply {
+            categoryTitle.text = getString(R.string.cache_category_local_media)
+            categoryDescText.text = "持久化的匹配歌词与封面，不属于普通缓存；清理仅删除所选自动资源，保留手动匹配及原音乐文件。"
+            btnManage.visibility = View.VISIBLE
+            btnManage.text = "任务"
+            btnManage.setOnClickListener { LocalMediaMatchActivity.open(this@CacheManagementActivity) }
+            btnClean.setOnClickListener { chooseLocalMediaCleanup() }
+        }
         val request = binding.cardRequestCache
         request.categoryTitle.text = getString(R.string.cache_category_request)
         request.categoryDescText.text = getString(R.string.cache_desc_request)
@@ -181,12 +193,27 @@ class CacheManagementActivity : BaseActivity() {
     }
 
     private fun loadStats() {
-        lifecycleScope.launch {
+        statsJob?.cancel()
+        statsJob = lifecycleScope.launch {
+            val local = try { localMediaMaintenance.stats() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
             val data = withContext(Dispatchers.IO) {
                 val songCacheBytes = playbackMediaCache.snapshot().usedBytes
-                AppStorageInspector.compute(this@CacheManagementActivity, songCacheBytes, downloadTasks.tasks.value)
+                AppStorageInspector.compute(this@CacheManagementActivity, songCacheBytes, downloadTasks.tasks.value,local?.totalBytes ?: 0L)
             }
             applyBreakdown(data)
+            binding.cardLocalMedia.apply {
+                categorySizeText.text = local?.let { AppStorageInspector.formatSize(it.totalBytes) } ?: "读取失败"
+                categoryExtraText.visibility = View.VISIBLE
+                categoryExtraText.text = local?.let {
+                    "歌词 ${it.lyricCount} 首 · ${AppStorageInspector.formatSize(it.lyricBytes)}（自动 ${it.automaticLyrics} / 手动 ${it.manualLyrics}）\n" +
+                        "封面 ${it.coverCount} 首 · ${AppStorageInspector.formatSize(it.coverBytes)}（自动 ${it.automaticCovers} / 手动 ${it.manualCovers}）\n" +
+                        "孤儿文件 ${it.orphanCount} 个 · ${AppStorageInspector.formatSize(it.orphanBytes)} · 任务记录 ${it.historyCount} 条" +
+                        if (it.hasActiveJob) "\n存在活动任务，结束后才能清理自动词图" else ""
+                } ?: "请稍后重试"
+                btnClean.isEnabled = !localMediaCleaning
+            }
             val status = requestCache.status()
             binding.cardRequestCache.apply {
                 categorySizeText.text = AppStorageInspector.formatSize(status.bytes)
@@ -259,6 +286,58 @@ class CacheManagementActivity : BaseActivity() {
         val lp = view.layoutParams as LinearLayout.LayoutParams
         lp.weight = weight
         view.layoutParams = lp
+    }
+
+    private fun chooseLocalMediaCleanup() {
+        if (localMediaCleaning) return
+        lifecycleScope.launch {
+            val options = listOf(
+                SettingsOption("both","自动歌词和封面"),
+                SettingsOption("lyrics","仅自动歌词"),
+                SettingsOption("covers","仅自动封面"),
+                SettingsOption("orphans","仅孤儿图片与临时文件"),
+                SettingsOption("history","已结束的任务历史"),
+            )
+            val selected = showSettingsOptionPicker(this@CacheManagementActivity,"清理本地词图",options,0) ?: return@launch
+            val message = when(selected.id) {
+                "history" -> "删除已结束且没有待确认候选的任务记录及重试入口，保留活动任务、待确认任务和已保存词图。"
+                "orphans" -> "仅删除未被任何封面映射引用的私有图片及临时文件，不删除有效词图或原始音频。"
+                else -> "删除所选自动匹配资源，保留手动匹配、内嵌图、原歌词文件及原始音频。请先结束当前词图任务；以后可重新匹配。"
+            }
+            PmMinimalDialog.show(context=this@CacheManagementActivity,title="清理本地词图",message=message,
+                confirmText="清理",onConfirm={ executeLocalMediaCleanup(selected.id) })
+        }
+    }
+
+    private fun executeLocalMediaCleanup(id: String) {
+        if(localMediaCleaning) return
+        localMediaCleaning = true
+        binding.cardLocalMedia.btnClean.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val result = when(id) {
+                    "history" -> localMediaMaintenance.clearHistory()
+                    "orphans" -> localMediaMaintenance.collectOrphans()
+                    else -> localMediaMaintenance.clearAutomatic(id != "covers",id != "lyrics")
+                }
+                val message = when(id) {
+                    "history" -> "已清理 ${result.histories} 条任务历史"
+                    "orphans" -> "已回收 ${result.files} 个文件"
+                    else -> "已清理 ${result.lyrics} 份歌词、${result.covers} 张封面映射"
+                }
+                if(result.failedFiles>0) PmMessage.warning(this@CacheManagementActivity,"$message，${result.failedFiles} 个文件未删除")
+                else PmMessage.success(this@CacheManagementActivity,message)
+            } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(_:cn.partialy.pm.localmedia.LocalMediaTaskActiveException) {
+                PmMessage.warning(this@CacheManagementActivity,"请先结束或取消当前词图任务")
+            } catch(_:Exception) {
+                PmMessage.warning(this@CacheManagementActivity,"清理未完成，请刷新后重试")
+            } finally {
+                localMediaCleaning=false
+                binding.cardLocalMedia.btnClean.isEnabled=true
+                loadStats()
+            }
+        }
     }
 
     private fun confirmCleanSongCache() {

@@ -172,6 +172,7 @@
     <string name="cache_action_set_limit">设置上限</string>
     <string name="cache_category_song">歌曲缓存</string>
     <string name="cache_category_lyric">歌词缓存</string>
+    <string name="cache_category_local_media">本地词图</string>
     <string name="cache_category_downloaded">已下载歌曲</string>
     <string name="cache_desc_song">在线播放等产生的临时数据，清理后不影响已下载歌曲。</string>
     <string name="cache_desc_lyric">在线匹配或缓存的歌词文本，清理后再次播放会重新加载。</string>
@@ -1133,7 +1134,7 @@
     <string name="settings_playback_quality_picker_title">默认播放音质（%1$s）</string>
     <string name="settings_quality_restricted_value">%1$s（%2$s）</string>
     <string name="download_default_quality_restricted_fallback">默认下载音质当前账号不可用，请重新选择</string>
-    <string name="settings_playback_switch">播放切换</string>
+    <string name="settings_playback_switch">播放失败处理</string>
     <string name="settings_audio_coexistence">与其他应用同时播放</string>
     <string name="settings_dynamic_lyric_background">动态歌词背景</string>
     <string name="settings_dynamic_lyric_background_summary">根据歌曲封面生成缓慢流动的色彩背景</string>

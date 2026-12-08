@@ -12,6 +12,7 @@ import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 
 class SearchPlaylistAdapter(
+    private val onMoreClick: (SearchPlaylistInfo) -> Unit,
     private val onItemClick: (SearchPlaylistInfo) -> Unit,
 ) : ListAdapter<SearchPlaylistInfo, SearchPlaylistAdapter.Vh>(Diff) {
 
@@ -43,6 +44,7 @@ class SearchPlaylistAdapter(
                 binding.coverImageView.setImageResource(R.drawable.default_music_cover)
             }
             binding.root.setOnClickListener { onItemClick(item) }
+            binding.moreButton.setOnClickListener { onMoreClick(item) }
         }
 
         private fun buildSubtitle(item: SearchPlaylistInfo): String {

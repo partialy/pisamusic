@@ -1,6 +1,8 @@
 package cn.partialy.pm.utils
 
 import android.content.ContentValues
+import cn.partialy.pm.localmedia.LocalSourceTag
+import cn.partialy.pm.localmedia.LocalSourceTagState
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -52,6 +54,7 @@ data class LocalSongScanCandidate(
     val filteredOut: Boolean = false,
     val audioGrade: String = "",
     val hasLyrics: Int = -1,
+    val sourceTag: LocalSourceTag = LocalSourceTag(),
 )
 
 data class LocalLibraryTrack(
@@ -64,11 +67,13 @@ data class LocalLibraryTrack(
     val recordId: String = "",
     val audioGrade: String = "",
     val hasLyrics: Int = -1,
+    val sourceTag: LocalSourceTag = LocalSourceTag(),
 )
 
 @Singleton
 class LocalSongStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     private val helper = LocalMusicDbOpenHelper.shared(context)
     private val folders = LocalFolderStore(context)
@@ -109,6 +114,7 @@ class LocalSongStore @Inject constructor(
                     displayName = row.displayName,
                     audioGrade = row.audioGrade,
                     hasLyrics = row.hasLyrics,
+                    sourceTag = row.sourceTag,
                     createdAt = createdAt,
                     updatedAt = now,
                 )
@@ -156,6 +162,7 @@ class LocalSongStore @Inject constructor(
                     displayName = meta.displayName,
                     audioGrade = meta.audioGrade,
                     hasLyrics = meta.hasLyrics,
+                    sourceTag = meta.sourceTag,
                     createdAt = if (duplicate == null) now else null,
                     updatedAt = now,
                 )
@@ -298,6 +305,21 @@ class LocalSongStore @Inject constructor(
         return queryRows(refreshTags = false).map { it.toLibraryTrack(parents[it.recordId].orEmpty()) }
     }
 
+    internal fun queryTrackById(recordId: String): LocalLibraryTrack? =
+        helper.readableDatabase.query(TABLE, LOCAL_SONG_COLUMNS, "id = ? AND is_deleted = 0",
+            arrayOf(recordId), null, null, null, "1").use { cursor ->
+            if (cursor.moveToFirst()) cursor.toLocalRow().toLibraryTrack() else null
+        }
+
+    internal fun queryTracksByIds(recordIds: Set<String>): Map<String, LocalLibraryTrack> =
+        recordIds.chunked(400).flatMap { ids ->
+            helper.readableDatabase.query(TABLE, LOCAL_SONG_COLUMNS,
+                "is_deleted = 0 AND id IN (" + ids.joinToString(",") { "?" } + ")",
+                ids.toTypedArray(), null, null, null).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toLocalRow().toLibraryTrack()) }
+            }
+        }.associateBy { it.recordId }
+
     internal fun queryTrackList(): List<LocalLibraryTrack> =
         queryRows(refreshTags = false).map { it.toLibraryTrack() }
 
@@ -346,6 +368,7 @@ class LocalSongStore @Inject constructor(
             recordId = recordId,
             audioGrade = audioGrade,
             hasLyrics = hasLyrics,
+            sourceTag = sourceTag,
         )
 
     internal fun withFolders(tracks: List<LocalLibraryTrack>): List<LocalLibraryTrack> =
@@ -409,6 +432,7 @@ class LocalSongStore @Inject constructor(
             displayName = candidate.displayName,
             audioGrade = candidate.audioGrade.ifBlank { previous?.audioGrade.orEmpty() },
             hasLyrics = if (candidate.hasLyrics >= 0) candidate.hasLyrics else (previous?.hasLyrics ?: -1),
+            sourceTag = candidate.sourceTag,
             createdAt = if (previous == null) now else null,
             updatedAt = now,
         )
@@ -509,6 +533,9 @@ class LocalSongStore @Inject constructor(
                 artist = metadata.artist ?: row.artist,
                 album = metadata.album ?: row.album,
                 duration = row.duration ?: metadata.durationMs,
+                sourceTag = metadata.sourceTag.let { fresh ->
+                    if (fresh.signature != null && fresh.copy(checkedAt = row.sourceTag.checkedAt) == row.sourceTag) row.sourceTag else fresh
+                },
             )
         }
         val changed = rows.zip(refreshed).filter { (before, after) -> before != after }
@@ -521,6 +548,7 @@ class LocalSongStore @Inject constructor(
                         put("title", row.title)
                         put("artist", row.artist)
                         put("album", row.album.orEmpty())
+                        putSourceTag(row.sourceTag)
                         row.duration?.let { put("duration", it) }
                         put("updated_at", System.currentTimeMillis())
                     }
@@ -544,9 +572,22 @@ class LocalSongStore @Inject constructor(
         val file = filePath.takeIf(String::isNotBlank)?.let(::File)
         val direct = if (file?.canRead() == true) LocalAudioMetadataReader.read(context, file)
             else LocalAudioMetadata()
-        if (direct.isComplete || contentUri.isBlank()) return direct
+        if ((direct.isComplete && direct.sourceTag.state != LocalSourceTagState.UNREADABLE) || contentUri.isBlank()) return direct
         return direct.supplementedBy(LocalAudioMetadataReader.read(context, Uri.parse(contentUri), displayName))
     }
+
+    private fun ContentValues.putSourceTag(tag: LocalSourceTag) {
+        put("pm_source", tag.source?.name)
+        put("pm_source_id", tag.songId)
+        put("source_tag_state", tag.state.code)
+        put("source_tag_checked_at", tag.checkedAt)
+        put("source_tag_signature", tag.signature)
+    }
+
+    internal fun saveSourceTag(recordId: String, reference: String, tag: LocalSourceTag): Boolean =
+        helper.writableDatabase.update(TABLE, ContentValues().apply { putSourceTag(tag) },
+            "id = ? AND is_deleted = 0 AND (content_uri = ? OR (content_uri = '' AND file_path = ?))",
+            arrayOf(recordId, reference, reference)) == 1
 
     fun queryRowsByIds(ids: Set<String>): List<LocalMusicMediaRow> {
         if (ids.isEmpty()) return emptyList()
@@ -643,6 +684,7 @@ class LocalSongStore @Inject constructor(
                         displayName = displayName,
                         audioGrade = audioGrade,
                         hasLyrics = if (filtered) -1 else if (foundLyric) 1 else 0,
+                        sourceTag = metadata.sourceTag,
                         filteredOut = filtered,
                     ),
                 )
@@ -716,6 +758,7 @@ class LocalSongStore @Inject constructor(
             displayName = displayName,
             audioGrade = audioGrade,
             hasLyrics = if (foundLyric) 1 else 0,
+            sourceTag = mediaMeta.sourceTag,
         )
     }
 
@@ -734,6 +777,7 @@ class LocalSongStore @Inject constructor(
         displayName: String,
         audioGrade: String? = null,
         hasLyrics: Int? = null,
+        sourceTag: LocalSourceTag = LocalSourceTag(),
         createdAt: Long?,
         updatedAt: Long,
     ) {
@@ -760,6 +804,7 @@ class LocalSongStore @Inject constructor(
             put("display_name", displayName)
             put("audio_grade", resolvedGrade)
             put("has_lyrics", resolvedHasLyrics)
+            putSourceTag(sourceTag)
             put("is_deleted", 0)
             put("created_at", createdAt ?: existingMeta?.createdAt ?: updatedAt)
             put("updated_at", updatedAt)
@@ -846,7 +891,7 @@ class LocalSongStore @Inject constructor(
 
     private fun LocalMusicMediaRow.toSongInfo(loadCover: Boolean = true): SongInfo {
         val playId = resolvePlaybackId(contentUri, filePath, recordId)
-        val coverBytes = if (loadCover) readCoverBytes(this) else null
+        val coverBytes = if (loadCover) localMediaCovers.readCachedBlocking(SongInfo(playId,SongType.LOCAL,title,artist,"")) else null
         return SongInfo(
             id = playId,
             type = SongType.LOCAL,
@@ -858,16 +903,6 @@ class LocalSongStore @Inject constructor(
             duration = duration?.div(1000)?.toInt(),
             durationMs = duration,
         )
-    }
-
-    private fun readCoverBytes(row: LocalMusicMediaRow): ByteArray? {
-        if (row.contentUri.isNotBlank()) {
-            AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, Uri.parse(row.contentUri))?.let { return it }
-        }
-        if (row.filePath.isNotBlank()) {
-            AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, File(row.filePath))?.let { return it }
-        }
-        return null
     }
 
     private fun Cursor.toLocalRow(): LocalMusicMediaRow {
@@ -887,6 +922,13 @@ class LocalSongStore @Inject constructor(
             mimeType = getString(getColumnIndexOrThrow("mime_type")).orEmpty(),
             audioGrade = getString(getColumnIndexOrThrow("audio_grade")).orEmpty(),
             hasLyrics = getInt(getColumnIndexOrThrow("has_lyrics")),
+            sourceTag = LocalSourceTag(
+                LocalSourceTagState.fromCode(getInt(getColumnIndexOrThrow("source_tag_state"))),
+                getString(getColumnIndexOrThrow("pm_source"))?.let { name -> SongType.entries.firstOrNull { it.name == name } },
+                getString(getColumnIndexOrThrow("pm_source_id")),
+                getLong(getColumnIndexOrThrow("source_tag_checked_at")),
+                getString(getColumnIndexOrThrow("source_tag_signature")),
+            ),
         )
     }
 
@@ -916,6 +958,7 @@ class LocalSongStore @Inject constructor(
             filteredOut = filteredOut,
             audioGrade = audioGrade,
             hasLyrics = hasLyrics,
+            sourceTag = sourceTag,
         )
     }
 
@@ -950,6 +993,7 @@ class LocalSongStore @Inject constructor(
         val displayName: String,
         val audioGrade: String = "",
         val hasLyrics: Int = -1,
+        val sourceTag: LocalSourceTag = LocalSourceTag(),
         val filteredOut: Boolean = false,
     )
 
@@ -964,6 +1008,7 @@ class LocalSongStore @Inject constructor(
         val displayName: String,
         val audioGrade: String = "",
         val hasLyrics: Int = -1,
+        val sourceTag: LocalSourceTag = LocalSourceTag(),
     )
 
     private data class DuplicateRow(
@@ -1004,6 +1049,7 @@ class LocalSongStore @Inject constructor(
             "display_name",
             "audio_grade",
             "has_lyrics",
+            "pm_source", "pm_source_id", "source_tag_state", "source_tag_checked_at", "source_tag_signature",
             "is_deleted",
             "created_at",
             "updated_at",
