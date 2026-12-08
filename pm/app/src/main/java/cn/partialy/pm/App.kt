@@ -52,6 +52,7 @@ class App : Application() {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
         cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)
         AccountSessionStore.onLibraryAccountChanged {

@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPlayerThemeBinding
+import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
@@ -32,6 +33,9 @@ import cn.partialy.pm.ui.player.theme.model.PlayerThemeConfigSpec
 import cn.partialy.pm.ui.player.theme.model.PlayerThemeMode
 import cn.partialy.pm.ui.player.theme.model.PlayerThemeProfile
 import cn.partialy.pm.ui.player.theme.model.ThemeIds
+import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogMerger
+import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogState
+import cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository
 import cn.partialy.pm.ui.player.theme.settings.ClassicModePaneController
 import cn.partialy.pm.ui.player.theme.settings.CustomGalleryPaneController
 import cn.partialy.pm.ui.player.theme.settings.RefreshedStorePaneController
@@ -43,6 +47,7 @@ import cn.partialy.pm.ui.player.theme.settings.ThemeSettingsUiKit
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -57,6 +62,13 @@ import kotlin.math.roundToInt
 @AndroidEntryPoint
 class PlayerThemeActivity : BaseActivity() {
 
+    @Inject
+    lateinit var serviceDiscoveryManager: ServiceDiscoveryManager
+
+    private val packageRepository: ThemePackageRepository by lazy {
+        ThemePackageRepository.shared(applicationContext)
+    }
+
     private lateinit var binding: ActivityPlayerThemeBinding
     private lateinit var tabController: ThemeCenterTabController
     private lateinit var storePane: RefreshedStorePaneController
@@ -64,6 +76,7 @@ class PlayerThemeActivity : BaseActivity() {
     private lateinit var customPane: CustomGalleryPaneController
 
     private var currentProfile: PlayerThemeProfile = PlayerThemeProfile.DEFAULT
+    private var currentCatalogState: ThemeCatalogState = ThemeCatalogState()
     private var currentStoreItems: List<StoreThemeItem> = emptyList()
 
     private val pickBackgroundImageLauncher = registerForActivityResult(
@@ -90,6 +103,8 @@ class PlayerThemeActivity : BaseActivity() {
         setupControllers()
         setupBackNavigation()
         observeProfile()
+        observeCatalogState()
+        refreshRemoteCatalogAsync()
     }
 
     override fun onResume() {
@@ -129,7 +144,7 @@ class PlayerThemeActivity : BaseActivity() {
         binding.backButton.setOnClickListener { finish() }
         binding.pkgManagerButton.setOnClickListener { openPackageManagerSheet() }
         binding.offlineRetryButton.setOnClickListener {
-            refreshUi(ThemeConfigRepository.read(this))
+            refreshRemoteCatalogAsync()
         }
 
         tabController = ThemeCenterTabController(
@@ -258,19 +273,52 @@ class PlayerThemeActivity : BaseActivity() {
         }
     }
 
+    private fun observeCatalogState() {
+        lifecycleScope.launch {
+            packageRepository.state.collectLatest { catalogState ->
+                currentCatalogState = catalogState
+                refreshUi(currentProfile)
+            }
+        }
+    }
+
+    private fun refreshRemoteCatalogAsync() {
+        if (runtimeConfigManager.isLocalMode()) {
+            tabController.setOfflineVisible(false)
+            return
+        }
+        val endpointUrl = runCatching {
+            serviceDiscoveryManager.resolveApiUrl(ThemePackageRepository.CATALOG_API_PATH)
+        }.getOrNull().orEmpty()
+        if (endpointUrl.isBlank()) return
+        lifecycleScope.launch {
+            packageRepository.refreshCatalog(endpointUrl)
+        }
+    }
+
     private fun refreshUi(profile: PlayerThemeProfile) {
         currentProfile = profile
         val registry = ThemeConfigRepository.registry(this)
-        val storeItems = RefreshedStorePaneController.fromDefinitions(registry.allThemeDefinitions())
+        val storeItems = packageRepository.buildMergedStoreItems(registry.builtinThemes())
+        val categories = ThemeCatalogMerger.resolveCategories(
+            defaultCategories = RefreshedStorePaneController.defaultCategories(this),
+            remoteCategories = currentCatalogState.categories,
+        )
         currentStoreItems = storeItems
 
-        storePane.submitData(profile, storeItems)
+        storePane.submitData(profile, storeItems, categories)
         classicPane.render(profile)
         customPane.render(profile)
         tabController.renderBottomActiveBar(profile, registry)
+        tabController.setOfflineVisible(currentCatalogState.isOffline)
         tabController.setHasPackageUpdate(
             storeItems.any { it.status == StoreThemeInstallStatus.UPDATE_AVAILABLE },
         )
+        if (binding.fullPreviewOverlay.isOverlayOpen) {
+            storeItems.forEach { item ->
+                binding.fullPreviewOverlay.refreshItemState(item, profile)
+            }
+        }
     }
 
     private fun handleSelectClassicBackground(style: ClassicBackgroundStyle) {
@@ -322,6 +370,35 @@ class PlayerThemeActivity : BaseActivity() {
             PmMessage.warning(this, R.string.player_theme_preview_need_upgrade)
             return
         }
+        if (item.status == StoreThemeInstallStatus.AVAILABLE ||
+            item.status == StoreThemeInstallStatus.UPDATE_AVAILABLE
+        ) {
+            val remoteItem = packageRepository.findRemoteCatalogItem(item.id)
+            if (remoteItem == null) {
+                PmMessage.warning(this, getString(R.string.player_theme_offline_tip))
+                refreshRemoteCatalogAsync()
+                return
+            }
+            lifecycleScope.launch {
+                val result = packageRepository.downloadAndInstall(remoteItem)
+                if (isFinishing || isDestroyed) return@launch
+                result.onSuccess { installedDef ->
+                    ThemeConfigRepository.selectRefreshedTheme(this@PlayerThemeActivity, installedDef.id)
+                    refreshUi(ThemeConfigRepository.read(this@PlayerThemeActivity))
+                    binding.fullPreviewOverlay.close()
+                    PmMessage.success(
+                        this@PlayerThemeActivity,
+                        getString(R.string.player_theme_applied_msg, installedDef.name),
+                    )
+                }.onFailure { err ->
+                    PmMessage.error(
+                        this@PlayerThemeActivity,
+                        err.message ?: getString(R.string.player_theme_offline_tip),
+                    )
+                }
+            }
+            return
+        }
         ThemeConfigRepository.selectRefreshedTheme(this, item.id)
         binding.fullPreviewOverlay.refreshItemState(item, ThemeConfigRepository.read(this))
         binding.fullPreviewOverlay.close()
@@ -354,7 +431,15 @@ class PlayerThemeActivity : BaseActivity() {
             activity = this,
             items = currentStoreItems,
             onDeletePackage = { item ->
-                PmMessage.info(this, getString(R.string.player_theme_pkg_deleted, item.name))
+                lifecycleScope.launch {
+                    packageRepository.uninstallPackage(item.id)
+                    if (isFinishing || isDestroyed) return@launch
+                    refreshUi(ThemeConfigRepository.read(this@PlayerThemeActivity))
+                    PmMessage.success(
+                        this@PlayerThemeActivity,
+                        getString(R.string.player_theme_pkg_deleted, item.name),
+                    )
+                }
             },
         )
         dialog.setOnDismissListener {
