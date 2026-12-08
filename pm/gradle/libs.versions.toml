@@ -1,4 +1,5 @@
 [versions]
+jtransforms = "3.2"
 agp = "8.13.2"
 coil = "2.5.0"
 documentfileVersion = "1.0.1"
@@ -47,6 +48,7 @@ lifecycle = "2.7.0"
 fragment-ktx = "1.6.2"
 
 [libraries]
+jtransforms = { module = "com.github.wendykierp:JTransforms", version.ref = "jtransforms" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfileVersion" }

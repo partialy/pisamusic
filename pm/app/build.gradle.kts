@@ -139,6 +139,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.ui)
     implementation(libs.media3.common)
+    implementation(libs.jtransforms)
 
     // 添加 MediaCompat 支持
     implementation(libs.androidx.media)
