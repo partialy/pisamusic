@@ -58,6 +58,7 @@ const configTargets = [
   { route: "content", section: "agreement", title: "服务协议", aliases: "fwxy 用户协议 条款 agreement" },
   { route: "content", section: "privacy", title: "隐私政策", aliases: "yszc 隐私条款 推广隐私 privacy" },
   { route: "content", section: "about", title: "关于我们", aliases: "gywm 版权 官网 应用简介 about" },
+  { route: "content", section: "contact", title: "联系我们", aliases: "lxwm 联系方式 交流群 邮箱 contact" },
   { route: "sidebarMenus", section: "list", title: "侧栏横栏区块", aliases: "clhl 横栏入口 横栏排序 侧栏红点" },
   { route: "sidebarMenus", section: "grid", title: "侧栏宫格入口", aliases: "clgg 三宫格 四宫格 宫格布局" },
   { route: "sidebarMenus", section: "builtin", title: "侧栏内置入口", aliases: "clnz 导入歌单 链接导入 定时关闭 主题外观" },

@@ -21,6 +21,15 @@ import {
   upsertAdminUser,
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
+import {
+  AnnouncementContentValidationError,
+  parseAnnouncementContent,
+} from "../../services/announcementContent";
+import {
+  cleanupUnreferencedAnnouncementImages,
+  reconcileAnnouncementImages,
+  validateAnnouncementImages,
+} from "../../services/announcementService";
 import { MUSIC_SERVICE_SOURCES, MusicServiceConfigError, parseMusicServiceEnabledSources } from "../../config/musicServiceConfig";
 import { MusicSourcesValidationError } from "../../config/musicSources";
 import { getPlaintextPaths, setPlaintextPaths } from "../../middleware/encryption";
@@ -364,6 +373,16 @@ function normalizeAppConfigSections(
     if (!about.ok) return about;
     sections.about = about.value;
   }
+  if ("contact" in input) {
+    try {
+      sections.contact = parseAnnouncementContent(input.contact);
+    } catch (error) {
+      return {
+        ok: false,
+        msg: error instanceof AnnouncementContentValidationError ? error.message : "联系我们内容格式无效",
+      };
+    }
+  }
   if ("discover" in input) {
     const discover = normalizeDiscover(input.discover);
     if (!discover.ok) return discover;
@@ -432,9 +451,23 @@ adminSystemRouter.post("/app-config-sections", async (req, res) => {
   try {
     const result = normalizeAppConfigSections(req.body);
     if (!result.ok) return res.status(400).json(fail(result.msg, 400));
-    return res.json(ok(await saveAppConfigSections(result.value), "配置已保存"));
+    if (result.value.contact) {
+      await validateAnnouncementImages(result.value.contact);
+    }
+    const saved = await saveAppConfigSections(result.value);
+    if (result.value.contact) {
+      const removed = await reconcileAnnouncementImages("about_contact", result.value.contact);
+      await cleanupUnreferencedAnnouncementImages(removed);
+    }
+    return res.json(ok(saved, "配置已保存"));
   } catch (e) {
-    if (e instanceof MusicServiceConfigError || e instanceof MusicSourcesValidationError) return res.status(400).json(fail(e.message, 400));
+    if (
+      e instanceof MusicServiceConfigError ||
+      e instanceof MusicSourcesValidationError ||
+      (e instanceof Error && e.message.startsWith("公告图片文件无效"))
+    ) {
+      return res.status(400).json(fail(e.message, 400));
+    }
     const message = e instanceof Error ? e.message : "保存配置失败";
     return res.status(500).json(fail(message, 500));
   }
