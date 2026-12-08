@@ -46,7 +46,7 @@ class LyricRepository @Inject constructor(
     private suspend fun loadLocalLyrics(song: SongInfo): LyricContent {
         val record = mediaIndexDb.getLocalLyricMatch(song)
         val matched = record?.takeIf {
-            it.method == LocalMediaMatchMethod.MANUAL ||
+            (it.method == LocalMediaMatchMethod.MANUAL && it.fileSignature == null) ||
                 (it.fileSignature != null && it.fileSignature == LocalFileSignature.reference(context, song.id))
         }?.let { validMatch(it.raw) }
         if (record?.method == LocalMediaMatchMethod.MANUAL && matched != null) return matched

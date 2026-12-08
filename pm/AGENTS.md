@@ -623,3 +623,5 @@
 - 待实现：来源精确查询/KG 兜底、封面持久化、任务调度、人工确认、统一展示与清理；不得将基础表迁移当作批量功能已上线。
 
 - 精确歌曲详情统一通过 `network/metadata/ExactSongMetadataRepository.kt`（KG/WY/QQ/KW；KW 复用前20条 RID 过滤）；NFC 保留原 PLAY 能力与快照校验，词图使用 SEARCH 能力，不取链。`localmedia/LocalMediaSourceResolver.kt` 优先标签精确元数据、失败兜底 KG，网络/429 交由任务层退避；`LocalMediaMatcher.kt` 复用 `PlaybackSourceNormalizer`、`PlaybackSourceMatcher` 相似度，词图独立权重、版本与时长约束、同 mix ID 去重及低置信度待确认。当前匹配引擎已实现，资源获取/任务 UI 尚未接通。
+
+- 词图资源层：`localmedia/LocalMediaLyricFetcher.kt` 复用 `LyricRepository.fetchMatchCandidate`、`validMatch` 和现有歌词版本通知；`LocalMediaResourcePolicy.kt` 区分缺词、逐字词升级和无需处理，自动更新不能降级有效逐字词。`LocalMediaCoverFetcher.kt` 复用 `DownloadCoverFetcher` 的封面候选、Referer、大小及图片校验；严格模式传播网络错误/429，使用无认证 CDN client。`LocalMediaCoverStore.kt` 将图压缩为长边最多500px、WebP最高200KiB的内容寻址私有文件，原子移动后写入 `cover_index`。`LocalMediaCoverRepository.kt` 提供手动/内嵌/自动顺序读取及版本流；旧播放封面索引写入不能覆盖匹配图。提交前校验文件签名并预留任务代次条件，原始音频只读。资源层已实现，调度/界面/展示消费者/孤儿资源清理仍待接入。

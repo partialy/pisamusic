@@ -38,7 +38,7 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
         db.upsertLocalLyricMatch(target, LocalLyricMatchRecord(source.type.name, source.id, source.name, source.artist, source.durationMs, raw))
     }
     suspend fun saveAutomatic(target: SongInfo, source: SongInfo, raw: RawLyric,
-        method: LocalMediaMatchMethod, score: Double?, fileSignature: String): Boolean {
+        method: LocalMediaMatchMethod, score: Double?, fileSignature: String, canCommit: () -> Boolean = { true }): Boolean {
         require(target.type == SongType.LOCAL && source.type != SongType.LOCAL &&
             method != LocalMediaMatchMethod.MANUAL && fileSignature.isNotBlank() && validMatch(raw) != null)
         return withContext(Dispatchers.IO) { mutex.withLock {
@@ -46,7 +46,22 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
             withContext(NonCancellable) {
                 val saved = db.upsertLocalLyricMatch(target, LocalLyricMatchRecord(
                     source.type.name, source.id, source.name, source.artist, source.durationMs, raw,
-                    method, score, fileSignature))
+                    method, score, fileSignature), canCommit)
+                if (saved) _versions.update { it + (key(target) to ((it[key(target)] ?: 0L) + 1)) }
+                saved
+            }
+        } }
+    }
+
+    suspend fun saveConfirmed(target: SongInfo, source: SongInfo, raw: RawLyric,
+        fileSignature: String, canCommit: () -> Boolean): Boolean {
+        require(target.type == SongType.LOCAL && source.type != SongType.LOCAL && validMatch(raw) != null)
+        return withContext(Dispatchers.IO) { mutex.withLock {
+            ensureActive()
+            withContext(NonCancellable) {
+                val saved = db.upsertLocalLyricMatch(target, LocalLyricMatchRecord(source.type.name,
+                    source.id, source.name, source.artist, source.durationMs, raw,
+                    LocalMediaMatchMethod.MANUAL, fileSignature = fileSignature), canCommit)
                 if (saved) _versions.update { it + (key(target) to ((it[key(target)] ?: 0L) + 1)) }
                 saved
             }

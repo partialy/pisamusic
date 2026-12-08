@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URI
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 
 /** 下载与缺图修复共用高清候选；失败不影响音频，拒绝 HTML 错误页和过大响应。 */
 object DownloadCoverFetcher {
@@ -19,14 +20,23 @@ object DownloadCoverFetcher {
         requestablePlaylistCoverCandidates(song.type, song.coverUrl)
 
     @JvmStatic
-    fun fetch(client: OkHttpClient, candidates: List<String>): ByteArray? {
+    fun fetch(client: OkHttpClient, candidates: List<String>): ByteArray? =
+        fetch(client, candidates, strict = false)
+
+    /** 严格模式将限流及网络失败交给批量任务，旧下载行为不变。 */
+    internal fun fetch(client: OkHttpClient, candidates: List<String>, strict: Boolean,
+        checkpoint: () -> Unit = {}): ByteArray? {
+        var lastIo: IOException? = null
         for (url in candidates) {
-            val bytes = runCatching {
+            checkpoint()
+            val bytes = try {
                 val reqBuilder = Request.Builder()
                     .url(url)
                     .header("User-Agent", USER_AGENT)
                 coverRefererFor(url)?.let { reqBuilder.header("Referer", it) }
                 client.newCall(reqBuilder.build()).execute().use response@{ response ->
+                    if (strict && response.code == 429) throw CoverRateLimitException(response.header("Retry-After"))
+                    if (strict && response.code in 500..599) throw IOException("封面服务暂不可用")
                     if (!response.isSuccessful) return@response null
                     val body = response.body ?: return@response null
                     if (body.contentLength() > MAX_BYTES) return@response null
@@ -34,6 +44,7 @@ object DownloadCoverFetcher {
                         val output = ByteArrayOutputStream()
                         val buffer = ByteArray(8192)
                         while (true) {
+                            checkpoint()
                             val count = stream.read(buffer)
                             if (count < 0) break
                             if (output.size() + count > MAX_BYTES) return@stream null
@@ -42,13 +53,28 @@ object DownloadCoverFetcher {
                         output.toByteArray()
                     }
                 }
-            }.getOrNull() ?: continue
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth > 0 && bounds.outHeight > 0 &&
-                bounds.outWidth.toLong() * bounds.outHeight <= 20_000_000L) return bytes
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: CoverRateLimitException) {
+                if (strict) throw e else null
+            } catch (e: IOException) {
+                lastIo = e
+                null
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (isValidImage(bytes)) return bytes
         }
+        if (strict) lastIo?.let { throw it }
         return null
+    }
+
+    internal fun isValidImage(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0 &&
+            bounds.outWidth.toLong() * bounds.outHeight <= 20_000_000L
     }
 
     internal fun coverRefererFor(url: String): String? {
@@ -72,3 +98,5 @@ object DownloadCoverFetcher {
         }
     }
 }
+
+internal class CoverRateLimitException(val retryAfter: String?) : IOException("封面请求限流")
