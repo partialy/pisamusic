@@ -44,6 +44,7 @@ internal fun mediaError(code:String?):String?=when(code){
     null->null
     "FILE_CHANGED"->"文件已变更，请重新创建任务"
     "FILE_UNREADABLE"->"文件无法读取，请检查授权"
+    "SOURCE_UNAVAILABLE"->"酷狗搜索已停用，请检查音源配置"
     "NO_CANDIDATE"->"未找到匹配歌曲"
     "LOW_CONFIDENCE"->"匹配置信度不足"
     "LYRIC_NOT_FOUND"->"未找到有效歌词"

@@ -41,6 +41,14 @@ class LocalMediaCoverRepository @Inject constructor(
         (versions[reference] ?: 0L) to epoch
     }.distinctUntilChanged()
     suspend fun readReference(reference: String): ByteArray? = read(SongInfo(reference,SongType.LOCAL,"","",""))
+    internal fun invalidateReferences(references: Set<String>) {
+        if (references.isEmpty()) return
+        cache.snapshot().keys.filter { it.reference in references }.forEach(cache::remove)
+        _versions.update { old -> old.toMutableMap().apply {
+            references.forEach { ref -> put(ref,(get(ref) ?: 0L)+1L) }
+        } }
+    }
+
     internal fun clearReadCache() { cache.evictAll(); readEpoch.update { it + 1 } }
     /** MediaSession artworkData must remain bounded for Binder transactions. */
     suspend fun notificationArt(song: SongInfo): ByteArray? = withContext(io) {

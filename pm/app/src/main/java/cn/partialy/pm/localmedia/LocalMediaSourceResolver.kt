@@ -72,7 +72,7 @@ class LocalMediaSourceResolver @Inject constructor(
     }
 
     suspend fun searchKg(track: LocalLibraryTrack): LocalMediaMatchResult {
-        check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) { "酷狗搜索已停用" }
+        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) throw LocalMediaSourceUnavailable()
         val local = track.song
         val title = local.name.trim().ifBlank { track.displayName.substringBeforeLast('.').trim() }
         if (title.isBlank()) return LocalMediaMatchResult.NotFound
@@ -88,6 +88,8 @@ class LocalMediaSourceResolver @Inject constructor(
         return LocalMediaMatchResult.NotFound
     }
 }
+
+internal class LocalMediaSourceUnavailable : IllegalStateException("酷狗搜索已停用")
 
 /** 统一识别需要由任务层处理的临时网络异常，不能当作没有候选。 */
 internal fun isLocalMediaRetryable(error: Throwable): Boolean {

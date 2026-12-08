@@ -21,6 +21,7 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
     private val _revision = MutableStateFlow(0L)
     val revision = _revision.asStateFlow()
     private val db get() = index.matchDatabase
+    internal fun notifyMaintenanceChanged() = changed()
     private fun changed() { _revision.update { it + 1 } }
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
         val database = db
@@ -298,6 +299,15 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
         val count=d.update(ITEMS,values("state" to "PENDING","attempt_count" to 0,"next_retry_at" to null,
             "last_error_code" to null,"lease_until" to null),where,args.toTypedArray())
         if(count==0) return@tx null
+        // 清理后历史成功仍是历史快照；重试时必须重新检查已删除的匹配资源。
+        if (selected == null) {
+            for ((field, table) in listOf("lyric_status" to "local_lyric_match", "cover_status" to "cover_index")) {
+                val matched = if (table == "cover_index") " AND match_method IS NOT NULL" else ""
+                d.execSQL("UPDATE $ITEMS SET $field='PENDING' WHERE job_id=? AND state='PENDING' AND $field='SUCCESS' " +
+                    "AND NOT EXISTS (SELECT 1 FROM $table WHERE $table.song_key=$ITEMS.song_key$matched)",
+                    arrayOf(id))
+            }
+        }
         updateJob(d,id,values("state" to "QUEUED","generation" to job.generation+1,"finished_at" to null,"last_error_code" to null))
         getJob(id)
     }.also { if(it!=null) changed() }

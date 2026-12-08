@@ -71,6 +71,13 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
         } }
     }
 
+    internal fun invalidateKeys(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        _versions.update { old -> old.toMutableMap().apply {
+            keys.forEach { key -> put(key,(get(key) ?: 0L)+1L) }
+        } }
+    }
+
     suspend fun remove(target: SongInfo) = mutate(target) { db.removeLocalLyricMatch(target) }
     private suspend fun mutate(target: SongInfo, action: () -> Unit) {
         require(target.type == SongType.LOCAL)

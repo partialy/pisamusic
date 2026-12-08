@@ -23,6 +23,27 @@ class LocalMediaCoverStore @Inject constructor(@ApplicationContext context: Cont
     private val root = File(context.filesDir, "local_media")
     private val lock = Any()
 
+    /** 文件发布到 SQLite 提交期间与垃圾回收共用同一锁。禁止持有 DB 事务后再进入此锁。 */
+    internal fun <T> withPublicationLock(block: () -> T): T = synchronized(lock) { block() }
+
+    internal fun ownedFiles(): List<Pair<String,File>> {
+        if (Files.isSymbolicLink(root.toPath())) return emptyList()
+        val result = mutableListOf<Pair<String,File>>()
+        val covers = File(root,"covers")
+        if (!Files.isSymbolicLink(covers.toPath())) covers.listFiles()?.forEach { dir ->
+            if (dir.isDirectory && !Files.isSymbolicLink(dir.toPath())) dir.listFiles()?.forEach { file ->
+                val path = "covers/${dir.name}/${file.name}"
+                if (isStoredRelativePath(path) && file.isFile && !Files.isSymbolicLink(file.toPath())) result += path to file
+            }
+        }
+        val temp = File(root,"temp")
+        if (!Files.isSymbolicLink(temp.toPath())) temp.listFiles()?.forEach { file ->
+            if (file.name.startsWith("cover-") && file.name.endsWith(".tmp") && file.isFile &&
+                !Files.isSymbolicLink(file.toPath())) result += "temp/${file.name}" to file
+        }
+        return result
+    }
+
     /** 不接受 SQLite 中任意绝对路径，只读取本模块的内容寻址文件。 */
     fun resolve(path: String): File? {
         if (!isStoredRelativePath(path)) return null

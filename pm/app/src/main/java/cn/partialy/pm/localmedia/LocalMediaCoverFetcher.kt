@@ -31,10 +31,14 @@ class LocalMediaCoverFetcher @Inject constructor(
         val encoded = store.encode(bytes) ?: return@withContext false
         job.ensureActive()
         if (!canCommit()) return@withContext false
-        val path = store.write(source.type, encoded)
-        repository.save(target, source, path, method, signature, canCommit = {
+        store.withPublicationLock {
             job.ensureActive()
-            canCommit()
-        }, onSaved = onSaved)
+            if (!canCommit()) return@withPublicationLock false
+            val path = store.write(source.type, encoded)
+            repository.save(target, source, path, method, signature, canCommit = {
+                job.ensureActive()
+                canCommit()
+            }, onSaved = onSaved)
+        }
     }
 }

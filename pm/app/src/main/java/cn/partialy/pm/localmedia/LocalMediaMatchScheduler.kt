@@ -112,6 +112,9 @@ class LocalMediaMatchWorker(context: Context, params: WorkerParameters): Corouti
                 }
             }
         } catch(e: CancellationException) { throw e }
-        catch(e: Exception) { android.util.Log.w("LocalMediaMatch","词图任务暂未完成",e); Result.retry() }
+        catch(e: Exception) {
+            android.util.Log.w("LocalMediaMatch","词图任务暂未完成: ${e.javaClass.simpleName}")
+            Result.retry()
+        }
     }
 }

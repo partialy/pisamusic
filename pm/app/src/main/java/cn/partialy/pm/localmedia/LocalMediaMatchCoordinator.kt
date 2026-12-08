@@ -62,6 +62,7 @@ class LocalMediaMatchCoordinator @Inject constructor(
     }
 
     private suspend fun process(job: LocalMediaMatchJob, claimed: LocalMediaMatchItem) {
+        val started = android.os.SystemClock.elapsedRealtime()
         var item = claimed
         var lyric = item.lyric
         var cover = item.cover
@@ -202,7 +203,27 @@ class LocalMediaMatchCoordinator @Inject constructor(
                 tasks.update(item, lyric = lyric, cover = cover, state = LocalMediaItemState.PENDING,
                     error = "NETWORK_RETRY", attempt = item.attempt + 1,
                     retryAt = LocalMediaTaskPolicy.retryAt(now, item.attempt, retryAfter))
-            } else fail(if (isLocalMediaRetryable(e)) "NETWORK_FAILED" else "MATCH_FAILED")
+            } else fail(when {
+                e is LocalMediaSourceUnavailable -> "SOURCE_UNAVAILABLE"
+                isLocalMediaRetryable(e) -> "NETWORK_FAILED"
+                else -> "MATCH_FAILED"
+            })
+        } finally {
+            // Only stable status/error, never song title, raw local path, lyrics, upstream URL or throwable.
+            runCatching {
+                val result = tasks.getItem(item.jobId,item.recordId)
+                if (result != null && result.generation == item.generation) {
+                    cn.partialy.pm.logging.PmLoggerRuntime.getOrNull()?.log(
+                        category = cn.partialy.pm.logging.LogCategory.SOURCE_MATCH,
+                        level = cn.partialy.pm.logging.LogLevel.INFO,
+                        eventName = "local_media_match_item",
+                        fields = mapOf("job_id" to item.jobId,"lyric_state" to result.lyric.name,
+                            "cover_state" to result.cover.name,"attempt" to result.attempt),
+                        outcome = result.state.name,
+                        durationMs = android.os.SystemClock.elapsedRealtime() - started,
+                        errorCode = result.error)
+                }
+            }
         }
     }
 
