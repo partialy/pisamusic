@@ -17,7 +17,7 @@ interface CredentialRow {
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
 const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
-import { credentialCipherContext as context, readContribution, withdrawContribution } from "./musicContributionStore";
+import { credentialCipherContext as context, readContribution, forUpdate } from "./musicContributionStore";
 import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
 const diagnosticContext = (id: string, revision: number, checkedAt: number) => `music-diagnostic:${id}:${revision}:${checkedAt}`;
@@ -161,14 +161,19 @@ export class MusicCredentialStore {
 
   /** 删除账号及关联日志和定时刷新任务。 */
   async deleteAccount(id: string): Promise<boolean> {
+    const existing = await this.read(id);
+    if (!existing) return false;
     return this.db.transaction(async tx => {
-      const existing = await tx.queryOne<{ id: string; submitted_by_user_id: string | null }>("SELECT id,submitted_by_user_id FROM music_source_credentials WHERE id=?", [id]);
-      if (!existing) return false;
-      if (existing.submitted_by_user_id) {
-        if (!await withdrawContribution(tx, existing.submitted_by_user_id, id, Date.now())) return false;
-        await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
-        await tx.execute("UPDATE scheduled_tasks SET enabled=0,revision=revision+1 WHERE resource_key=?", ["credential:" + id]);
-        return true;
+      const userId = existing.submitted_by_user_id;
+      if (userId) await lockContributionUser(tx, userId);
+      const current = await tx.queryOne<{ id: string }>("SELECT id FROM music_source_credentials WHERE id=?" + forUpdate(tx), [id]);
+      if (!current) return false;
+      const now = Date.now();
+      if (userId) {
+        // Admin deletion releases the identity; user withdrawal keeps it reserved.
+        await tx.execute("UPDATE music_credential_submissions SET decision='withdrawn',candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", [now, id]);
+        await tx.execute("DELETE FROM music_credential_identities WHERE credential_id=?", [id]);
+        await tx.execute("DELETE FROM music_credential_contributions WHERE credential_id=?", [id]);
       }
       const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE resource_key=?", ["credential:" + id]);
       for (const task of tasks) {
@@ -177,7 +182,10 @@ export class MusicCredentialStore {
       }
       await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
       const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
-      if (result.affectedRows === 1) await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
+      if (result.affectedRows === 1) {
+        await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
+        if (userId) await syncContributorCounts(tx, userId, now, false);
+      }
       return result.affectedRows === 1;
     });
   }

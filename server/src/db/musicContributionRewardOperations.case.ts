@@ -9,6 +9,7 @@ import { readContributorIdentity, syncContributorCounts } from "./musicContribut
 import { recordContributionUsage, settleContributionInTx, calculateContributionReward } from "./musicContributionRewardStore";
 import { contributionDefaults, writeContributionPolicy, beijingDay, DAY_MS } from "./system/credentialContributionPolicyStore";
 import { MusicCredentialStore } from "./musicCredentialStore";
+import { activateContribution, insertContributionSubmission, resolveContributionTarget, withdrawContribution, type SubmissionRow } from "./musicContributionStore";
 
 test("contribution identity, withdrawal, and reward ledger are independent of VIP", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),"pisa-contribution-test-"));
@@ -38,8 +39,40 @@ test("contribution identity, withdrawal, and reward ledger are independent of VI
   assert.equal(await store.updateAccount("credential-a",1,{name:"A",enabled:false,priority:0}),true);
   assert.equal(await store.updateAccount("credential-a",2,{name:"A",enabled:true,priority:0}),false);
   assert.equal(await readContributorIdentity(db,userId),true);
+  // Existing contributed identities must be released, even after a user withdrawal.
+  for (const id of ["credential-a","credential-b"]) {
+    await db.execute("INSERT INTO music_credential_identities (source,fingerprint,credential_id,user_id) VALUES(?,?,?,?)", ["kg",id,id,userId]);
+  }
+  await insertContributionSubmission(db, {
+    id:"approved-b",user_id:userId,credential_id:"credential-b",source:"kg",idempotency_key:"approved-b",
+    fingerprint:"credential-b",base_revision:null,decision:"approved",reason:null,candidate_encrypted:null,created_at:yesterday,updated_at:yesterday,
+  });
+  assert.equal(await db.transaction(tx=>withdrawContribution(tx,userId,"credential-b",now)),true);
+  assert.ok(await store.read("credential-b"));
+  assert.ok(await db.queryOne("SELECT * FROM music_credential_identities WHERE credential_id=?",["credential-b"]));
+  await insertContributionSubmission(db, {
+    id:"pending-b",user_id:userId,credential_id:"credential-b",source:"kg",idempotency_key:"pending-b",
+    fingerprint:"credential-b",base_revision:2,decision:"pending",reason:null,candidate_encrypted:"pending-secret",created_at:now,updated_at:now,
+  });
+  await db.execute("INSERT INTO scheduled_tasks (id,type,name,config_json,resource_key,schedule_type,enabled,status,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    ["task-b","credential_refresh","task","{}","credential:credential-b","interval",1,"idle",1,now,now]);
+  await db.execute("INSERT INTO scheduled_task_runs (id,task_id,started_at,outcome) VALUES(?,?,?,?)",["run-b","task-b",now,"success"]);
   assert.equal(await store.deleteAccount("credential-b"),true);
   assert.equal(await store.readSecret("credential-b"),null);
+  assert.equal(await store.read("credential-b"),null);
+  assert.equal(await db.queryOne("SELECT * FROM music_credential_identities WHERE credential_id=?",["credential-b"]),null);
+  assert.equal(await db.queryOne("SELECT * FROM music_credential_contributions WHERE credential_id=?",["credential-b"]),null);
+  assert.equal(await db.queryOne("SELECT * FROM scheduled_tasks WHERE id=?",["task-b"]),null);
+  assert.equal(await db.queryOne("SELECT * FROM scheduled_task_runs WHERE id=?",["run-b"]),null);
+  assert.equal((await db.queryOne<{decision:string}>("SELECT decision FROM music_credential_submissions WHERE id=?",["approved-b"]))?.decision,"approved");
+  const pending = await db.queryOne<{decision:string;candidate_encrypted:string|null}>("SELECT decision,candidate_encrypted FROM music_credential_submissions WHERE id=?",["pending-b"]);
+  assert.equal(pending?.decision,"withdrawn");
+  assert.equal(pending?.candidate_encrypted,null);
+  assert.equal(await store.deleteAccount("credential-a"),true);
+  assert.equal((await store.list("kg")).length,0);
+  assert.equal(await store.deleteAccount("credential-a"),false);
+  assert.equal((await resolveContributionTarget(db,"kg",["credential-a","credential-b"])).length,0);
+  assert.equal(Number((await db.queryOne<{account_count:number}>("SELECT account_count FROM music_contributors WHERE user_id=?",[userId]))?.account_count),0);
   assert.equal(await readContributorIdentity(db,userId),false);
   const key={credential_id:"credential-a",day_key:day,user_id:userId};
   const settlementNow=now+DAY_MS;
@@ -76,4 +109,21 @@ test("contribution identity, withdrawal, and reward ledger are independent of VI
   assert.equal(Number(history.list[0].amount),3);
   assert.equal((await readUserRewardHistory(db,"different-user",0,20)).total,0);
   assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) total FROM song_download_extra_logs WHERE subject_key=? AND source_type='credential_contribution'",[userId]))?.total),2);
+  const previousKey = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "b".repeat(64);
+  try {
+    const input = {source:"kg" as const,name:"admin",cookie:"userid=12; token=test",accountFingerprint:"credential-b",rejectDuplicate:true,enabled:false};
+    const adminId = await store.create(input);
+    await assert.rejects(store.create(input),/LOGIN_DUPLICATE/);
+    assert.equal(await store.deleteAccount(adminId),true);
+    const row: SubmissionRow = {id:"new-submission",user_id:userId,credential_id:"new-credential",source:"kg",idempotency_key:"new-key",
+      fingerprint:"credential-b",base_revision:null,decision:"approved",reason:null,candidate_encrypted:null,created_at:now,updated_at:now};
+    assert.equal(await db.transaction(tx=>activateContribution(tx,row,{cookie:input.cookie,fingerprint:row.fingerprint,name:"contributor",mode:"auto",
+      check:"passed",validUntil,nextCheckAt:validUntil,now},row.credential_id!)),true);
+    assert.equal((await resolveContributionTarget(db,"kg",["credential-b"]))[0]?.id,"new-credential");
+    await assert.rejects(store.create(input),/LOGIN_DUPLICATE/);
+  } finally {
+    if (previousKey === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = previousKey;
+  }
 });
