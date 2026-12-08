@@ -20,13 +20,13 @@ class KwRepository @Inject constructor(
     private val requestCache: RequestCacheManager,
 ) {
 
-    suspend fun search(keywords: String, page: Int = 1, limit: Int = 20): Result<KwSearchPage> {
+    suspend fun search(keywords: String, page: Int = 1, limit: Int = 20, forceRefresh: Boolean = false): Result<KwSearchPage> {
         return try {
             require(page in 1..5000 && limit in 1..100)
             val data = requestCache.load<KwSearchPage>(
                 PublicCacheOperation.SONG_SEARCH,
                 configManager.isLocalMode().toString() + "|kw|legacy|" + configManager.resolveSystemUrl("/api/music/v2/kw/song/search").orEmpty(),
-                listOf(keywords, page, limit), { it.list.isNotEmpty() }
+                listOf(keywords, page, limit), { it.list.isNotEmpty() }, forceRefresh = forceRefresh
             ) {
                 val response = systemApi.searchKuwoLegacy(keywords, (page - 1) * limit, limit)
                 check(response.code == 0 && response.success == true)
