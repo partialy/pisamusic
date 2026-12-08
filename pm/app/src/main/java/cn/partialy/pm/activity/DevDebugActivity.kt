@@ -5,7 +5,12 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.databinding.ActivityDevDebugBinding
+import android.view.ViewGroup
+import android.widget.TextView
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.network.CookieHttpResult
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import cn.partialy.pm.network.cookie.MusicCookieManager
@@ -35,14 +40,32 @@ class DevDebugActivity : BaseActivity() {
     @Inject
     lateinit var musicCookieManager: MusicCookieManager
 
-    private lateinit var binding: ActivityDevDebugBinding
+    private lateinit var binding: DebugViews
+    private lateinit var mode: SettingsPrefs.LayoutMode
+    private var header: SettingsHeaderController? = null
+
+    private class DebugViews(val root: ViewGroup) {
+        val toolbar: MaterialToolbar = root.findViewById(R.id.toolbar)
+        val btnPreviewLightLoading: MaterialButton = root.findViewById(R.id.btnPreviewLightLoading)
+        val btnPreviewFullscreenLoading: MaterialButton = root.findViewById(R.id.btnPreviewFullscreenLoading)
+        val btnShowKgStoreCookie: MaterialButton = root.findViewById(R.id.btnShowKgStoreCookie)
+        val btnShowWyStoreCookie: MaterialButton = root.findViewById(R.id.btnShowWyStoreCookie)
+        val btnTestKgUserDetail: MaterialButton = root.findViewById(R.id.btnTestKgUserDetail)
+        val btnTestWyAccount: MaterialButton = root.findViewById(R.id.btnTestWyAccount)
+        val apiResultOutput: TextView = root.findViewById(R.id.apiResultOutput)
+    }
     private var loadingPreviewJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityDevDebugBinding.inflate(layoutInflater)
+        mode = SettingsPrefs.getLayoutMode(this)
+        val layout = if (mode == SettingsPrefs.LayoutMode.Refreshed) R.layout.activity_dev_debug_refreshed else R.layout.activity_dev_debug
+        binding = DebugViews(layoutInflater.inflate(layout, null) as ViewGroup)
         setContentView(binding.root)
         super.onCreate(savedInstanceState)
 
+        if (mode == SettingsPrefs.LayoutMode.Refreshed) {
+            header = SettingsHeaderController(this, binding.root, binding.root.findViewById(R.id.scrollView), protectIme = true)
+        }
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.setNavigationOnClickListener { finish() }
@@ -69,6 +92,17 @@ class DevDebugActivity : BaseActivity() {
         binding.btnTestWyAccount.setOnClickListener {
             runCookieApiTest { wyCookieRepository.getAccountRaw() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (mode != SettingsPrefs.getLayoutMode(this)) { recreate(); return }
+        header?.refresh()
+    }
+
+    override fun onDestroy() {
+        header?.release()
+        super.onDestroy()
     }
 
     override fun onStop() {

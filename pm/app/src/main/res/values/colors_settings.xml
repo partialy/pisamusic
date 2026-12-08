@@ -49,4 +49,39 @@
     <color name="settings_splash_swatch_violet">#7C3AED</color>
     <color name="settings_splash_swatch_emerald">#059669</color>
     <color name="settings_splash_swatch_rose">#F43F5E</color>
+
+    <!-- 存储与缓存环形容量图四/五色与轻量胶囊按钮 Token（浅色） -->
+    <color name="settings_storage_ring_track">#140F172A</color>
+    <color name="settings_storage_seg_song">#0077FF</color>
+    <color name="settings_storage_seg_download">#10B981</color>
+    <color name="settings_storage_seg_request">#F59E0B</color>
+    <color name="settings_storage_seg_lyric">#8B5CF6</color>
+    <color name="settings_storage_seg_local_media">#F43F5E</color>
+    <color name="settings_pill_brand_text">#FFFFFF</color>
+
+    <!-- DSP V2 频响曲线 / 10 段推子 / 空间舞台 Token（浅色） -->
+    <color name="settings_dsp_grid">#110F172A</color>
+    <color name="settings_dsp_zero_line">#290F172A</color>
+    <color name="settings_dsp_label">#D1646C7A</color>
+    <color name="settings_dsp_curve_main">#0077FF</color>
+    <color name="settings_dsp_curve_bypass">#80646C7A</color>
+    <color name="settings_dsp_curve_area_top">#3D0077FF</color>
+    <color name="settings_dsp_curve_area_mid">#0A0077FF</color>
+    <color name="settings_dsp_curve_area_bottom">#298B5CF6</color>
+    <color name="settings_dsp_curve_single">#B87C3AED</color>
+    <color name="settings_dsp_node_fill">#FFFFFF</color>
+    <color name="settings_dsp_node_disabled_fill">#D5DCE8</color>
+    <color name="settings_dsp_node_disabled_stroke">#380F172A</color>
+    <color name="settings_dsp_node_halo">#290077FF</color>
+    <color name="settings_dsp_node_text_selected">#FFFFFF</color>
+    <color name="settings_dsp_fader_rail">#E4E8F0</color>
+    <color name="settings_dsp_fader_grad_start">#38BDF8</color>
+    <color name="settings_dsp_fader_grad_end">#0077FF</color>
+    <color name="settings_dsp_fader_thumb_fill">#FFFFFF</color>
+    <color name="settings_dsp_spatial_fill_inner">#380077FF</color>
+    <color name="settings_dsp_spatial_fill_outer">#088B5CF6</color>
+    <color name="settings_dsp_spatial_stroke">#6B0077FF</color>
+    <color name="settings_dsp_spatial_crossfeed">#7C3AED</color>
+    <color name="settings_dsp_spatial_anchor">#7C3AED</color>
+    <color name="settings_dsp_spatial_listener">#14171F</color>
 </resources>
