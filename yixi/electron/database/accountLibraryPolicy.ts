@@ -28,6 +28,7 @@ export function publicPlaylist(playlist: PlaylistSnapshot) {
 }
 /** 此处只产生安全源字段；最终协议组装仍交由 sync 层白名单模块。 */
 export function publicTrack(track: TrackSnapshot, syncId?: string): Record<string, unknown> {
+  if (/^pc:(kg|wy):/.test(track.id)) throw new Error('私人云盘歌曲不支持同步');
   const id = syncId ?? track.id;
   const result: Record<string, unknown> = { id, source: track.source, urlParam: track.source === "local" ? id : track.urlParam ?? id };
   for (const key of ["name", "singer", "album"] as const) {

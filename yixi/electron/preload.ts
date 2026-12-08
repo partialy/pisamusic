@@ -216,6 +216,11 @@ const libraryIpc = {
     ipcRenderer.invoke("library:play-history:add", cloneIpcPayload(track)),
   listPlayHistory: (limit?: number) =>
     ipcRenderer.invoke("library:play-history:list", limit),
+  listPersonalCloud:(source:"kg"|"wy",page:number)=>ipcRenderer.invoke("personal-cloud:list",source,page),
+  personalCloudUploadEnabled:()=>ipcRenderer.invoke("personal-cloud:upload-enabled"),
+  uploadPersonalCloud:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload",source),
+  listQueueHistory:()=>ipcRenderer.invoke("library:queue-history:list"),
+  clearQueueHistory:()=>ipcRenderer.invoke("library:queue-history:clear"),
   getQueueSnapshot: () => ipcRenderer.invoke("library:queue-snapshot:get"),
   saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) =>
     ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot)),
@@ -258,6 +263,8 @@ const libraryIpc = {
     ipcRenderer.invoke("library:cloud:songs:list", cloneIpcPayload(payload ?? {})),
   replaceUserCloudSongs: (payload: { cloudSource: string; songs: any[] }) =>
     ipcRenderer.invoke("library:cloud:songs:replace", cloneIpcPayload(payload)),
+  localMediaMatchEnabled:()=>ipcRenderer.invoke("library:local:match-enabled"),
+  batchMatchLocalMedia:(ids:string[])=>ipcRenderer.invoke("library:local:batch-match",cloneIpcPayload(ids)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),

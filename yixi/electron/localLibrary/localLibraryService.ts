@@ -7,6 +7,7 @@ import { parseFile } from "music-metadata";
 import { getAppDatabase } from "../database";
 import type { LocalLibraryScanMeta, LocalSongItem, TrackSnapshot } from "../database/appDatabase";
 import { logger } from "../utils/logger";
+import {readMatchedMedia} from "./matchedMediaStore";
 
 type LocalSettingRecord = {
   scanDirectory?: string;
@@ -62,7 +63,7 @@ export async function getLocalSongCover(filePath: string) {
   try {
     const info = await stat(normalizedPath);
     const cacheKey = `${normalizedPath}|${info.size}|${Math.round(info.mtimeMs)}`;
-    if (coverCache.has(cacheKey)) return coverCache.get(cacheKey) ?? "";
+    if (coverCache.has(cacheKey)) return coverCache.get(cacheKey) || readMatchedMedia(normalizedPath).cover || "";
 
     const metadata = await parseFile(normalizedPath, { duration: false });
     const picture = metadata.common.picture?.[0];
@@ -71,7 +72,7 @@ export async function getLocalSongCover(filePath: string) {
       : "";
     coverCache.set(cacheKey, cover);
     trimCoverCache();
-    return cover;
+    return cover || readMatchedMedia(normalizedPath).cover || '';
   } catch {
     return "";
   }

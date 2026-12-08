@@ -83,6 +83,7 @@ export const useCollectStore = defineStore("collect", () => {
   async function collectSong(song?: Song) {
     const revision = await captureLibraryRevision();
     if (!song) return;
+    if (/^pc:(kg|wy):/.test(song.id)){window.$message.warning('个人云盘歌曲不支持公共收藏');return;}
     if (!hasSongIdentity(toRaw(song))) {
       window.$message.error("歌曲收藏失败：缺少来源或 ID");
       return;

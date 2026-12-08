@@ -11,11 +11,9 @@ import {
   addSongToMinePlaylist,
   createMinePlaylist,
   importMinePlaylists,
-  listMineCloudSongs,
   listMinePlaylistSongs,
   listMinePlaylists,
   removeMinePlaylist,
-  replaceMineCloudSongs,
   retryMinePlaylistCover,
   saveMinePlaylistEdit,
   type CreatePlaylistPayload,
@@ -24,19 +22,15 @@ import {
 import {
   getCookieUserPlaylists,
   getUserCookie,
-  getWyCloudSongs,
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 import { hasLoginCookie } from "@/composables/useCookieAccountStatus";
 import { parseCookieUserPlaylistPage } from "@/utils/cookiePlaylist";
-import { convertWyCloudSongs } from "@/utils/cookieCloudSong";
 import { normalizePlaylist } from "@/utils/playlist";
 import { showLimitedWarning } from "@/utils/limitedMessage";
 
 const PLAYLIST_PAGE_SIZE = 30;
-const CLOUD_PAGE_SIZE = 200;
 const MAX_PLAYLIST_PAGES = 500;
-const MAX_CLOUD_PAGES = 50;
 const CANDIDATE_CACHE_SETTING_KEY = "mine-third-party-playlist-candidates";
 
 export type ThirdPartyPlaylistCandidateCache = {
@@ -97,19 +91,19 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
         void loadCache();
       });
     }
-    void refreshCloudSongs(true);
+
   }
 
   async function loadCache() {
     const generation = ++cacheGeneration;
     const revision = await captureLibraryRevision();
-    const [playlistCache, cloudCache] = await Promise.all([
+    const [playlistCache] = await Promise.all([
       listMinePlaylists("all"),
-      listMineCloudSongs("all"),
+
     ]);
     if (!isCurrentLibraryRevision(revision) || generation !== cacheGeneration) return;
     playlists.value = playlistCache;
-    cloudSongs.value = cloudCache;
+    cloudSongs.value = [];
   }
 
   async function loadCandidateCache(force = false) {
@@ -256,24 +250,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     return pullCandidatePlaylists();
   }
 
-  async function refreshCloudSongs(force = false) {
-    if (cloudRefreshing.value) return;
-    if (!force && cloudSongs.value.length) return;
-    const wyCookie = await getUserCookie("wy");
-    if (!hasLoginCookie("wy", wyCookie)) return;
-    cloudRefreshing.value = true;
-    cloudError.value = "";
-    try {
-      const wySongs = await fetchWyCloudSongs();
-      await replaceMineCloudSongs("wy", wySongs);
-      cloudSongs.value = await listMineCloudSongs("all");
-    } catch (error) {
-      cloudError.value = getUserErrorMessage(error);
-      showLimitedWarning("云盘刷新失败，已显示本地缓存");
-    } finally {
-      cloudRefreshing.value = false;
-    }
-  }
+  async function refreshCloudSongs(_force = false) { cloudSongs.value = []; }
 
   async function createPlaylist(payload: CreatePlaylistPayload) {
     const revision = await captureLibraryRevision();
@@ -401,19 +378,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
     return result;
   }
 
-  async function fetchWyCloudSongs() {
-    const result: Song[] = [];
-    for (let page = 1; page <= MAX_CLOUD_PAGES; page += 1) {
-      const response = await getWyCloudSongs({
-        page,
-        pageSize: CLOUD_PAGE_SIZE,
-      });
-      const pageResult = convertWyCloudSongs(response);
-      result.push(...pageResult.songs);
-      if (!pageResult.hasMore || pageResult.songs.length < CLOUD_PAGE_SIZE) break;
-    }
-    return result;
-  }
+
 
   function normalizeCandidateList(source: CookieSource, list: unknown): CommonPlaylist[] {
     if (!Array.isArray(list)) return [];

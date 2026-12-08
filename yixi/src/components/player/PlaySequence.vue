@@ -14,12 +14,19 @@
                 <n-spin size="mini" spinning v-if="isLoading"></n-spin>
             </div>
             <div class="toolbar-right">
+                <n-button text :disabled="listenTogether.enabled" @click="openHistory">历史队列</n-button>
                 <n-button text circle title="搜索歌曲" @click="search">
                     <n-icon class="search-icon" :component="SearchIcon"></n-icon>
                 </n-button>
             </div>
         </div>
 
+        <n-modal v-model:show="historyVisible" preset="card" title="历史播放队列" style="width:min(560px,90vw)">
+          <n-button size="small" @click="clearHistory">清空历史</n-button>
+          <div v-for="item in history" :key="item.id" style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;gap:10px">
+            <span>{{item.queue[0]?.name || '播放队列'}} · {{item.queue.length}} 首<br><small>{{new Date(item.updatedAt).toLocaleString()}}</small></span><n-button :disabled="listenTogether.enabled" @click="restoreHistory(item)">恢复播放</n-button>
+          </div><n-empty v-if="!history.length" description="暂无历史队列"/>
+        </n-modal>
         <Transition name="queue-search">
           <div v-show="showSearch" class="sequence-search-panel" :inert="!showSearch" :aria-hidden="!showSearch">
             <div class="sequence-search">
@@ -40,8 +47,10 @@
             <VirtList ref="virtListRef" :buffer="2" :start="startIndex" :min-size="64" :list="currentList"
                 :style="{ height: height + 'px' }" item-key="key">
                 <template #default="{ itemData, index }">
+                    <div :draggable="!listenTogether.enabled && !searchValue" @dragstart="startDrag($event,index)" @dragover.prevent @drop.prevent="dropQueue(index)" @dragend="dragIndex=-1">
                     <SequenceItem :item="itemData.song" :queue-item-id="itemData.queueItemId"
                         :index="index" :active="itemData.key === activeItemKey" />
+                    </div>
                 </template>
                 <template #empty>
                     <div class="sequence-empty">
@@ -62,7 +71,7 @@
 <script setup lang="ts">
 import { SearchIcon, DeleteIcon, LocateIcon } from '@/icons';
 import { ref, computed, nextTick, onMounted, h, useTemplateRef, onUnmounted } from 'vue';
-import { NInput, NFloatButton, NButton, NIcon } from 'naive-ui';
+import { NInput, NFloatButton, NButton, NIcon, NModal, NEmpty } from 'naive-ui';
 import { SequenceItem } from '.';
 import { VirtList } from 'vue-virt-list'
 import { useAudioStore, useListenTogetherStore } from '@/store';
@@ -70,6 +79,7 @@ import { storeToRefs } from 'pinia';
 import type { Song } from '@/types/song';
 import { fromListenTogetherSong } from '@/listenTogether/listenTogetherSong';
 import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
+import {captureLibraryRevision,isCurrentLibraryRevision,onLibraryIdentityChanged} from '@/utils/libraryIdentity';
 
 const props = withDefaults(defineProps<{
     variant?: 'default' | 'player'
@@ -100,6 +110,16 @@ const player = useAudioStore()
 const listenTogether = useListenTogetherStore()
 const playbackCommands = usePlaybackCommands()
 const { playlist, currentSong } = storeToRefs(player)
+const historyVisible=ref(false),history=ref<Awaited<ReturnType<typeof window.electronAPI.listQueueHistory>>>([]),dragIndex=ref(-1);
+let dragQueue:Song[]=[];
+function startDrag(e:DragEvent,index:number){if(listenTogether.enabled||searchValue.value){e.preventDefault();return;}dragIndex.value=index;dragQueue=playlist.value.slice();e.dataTransfer?.setData('text/plain','pisa-queue');}
+function dropQueue(index:number){if(dragIndex.value>=0&&dragQueue.length===playlist.value.length&&dragQueue.every((song,i)=>song===playlist.value[i]))playbackCommands.reorderQueue(dragIndex.value,index);dragIndex.value=-1;}
+let historyRevision=-1;
+const stopHistoryIdentity=onLibraryIdentityChanged(()=>{history.value=[];historyVisible.value=false;historyRevision=-1;});
+onUnmounted(stopHistoryIdentity);
+async function openHistory(){const rev=await captureLibraryRevision();const list=await window.electronAPI.listQueueHistory();if(!isCurrentLibraryRevision(rev))return;historyRevision=rev;history.value=list;historyVisible.value=true;}
+async function clearHistory(){if(!isCurrentLibraryRevision(historyRevision))return;await window.electronAPI.clearQueueHistory();history.value=[];}
+async function restoreHistory(item:(typeof history.value)[number]){if(listenTogether.enabled||!isCurrentLibraryRevision(historyRevision))return;const songs=item.queue as Song[];if(!songs.length)return;historyVisible.value=false;await playbackCommands.playSongFromList(songs,songs[item.currentIndex]||songs[0]);}
 
 type SequenceDisplayItem = {
     key: string;

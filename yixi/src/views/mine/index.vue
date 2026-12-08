@@ -39,7 +39,7 @@
           @expand-header="expandHeader"
         />
         <MineCloudPanel
-          v-else-if="activeTab === 'cloud' && accounts.wy.loggedIn"
+          v-else-if="activeTab === 'cloud' && (accounts.kg.loggedIn || accounts.wy.loggedIn)"
           @scroll="handleScrollableContentScroll"
           @scroll-to-top="handleScrollableContentTop"
           @expand-header="expandHeader"
@@ -100,7 +100,7 @@ const {
 function resolveMineTab(raw: unknown): MineTab {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (typeof value === "string" && VALID_TABS.has(value as MineTab)) {
-    if (value === "cloud" && !accounts.wy.loggedIn) return "local";
+    if (value === "cloud" && !(accounts.kg.loggedIn || accounts.wy.loggedIn)) return "local";
     return value as MineTab;
   }
   return "local";
@@ -118,11 +118,11 @@ const tabs = computed(() => {
     },
     { key: "download", label: "下载", meta: downloadedSongs.value.length },
   ];
-  if (accounts.wy.loggedIn) {
+  if ((accounts.kg.loggedIn || accounts.wy.loggedIn)) {
     list.push({
       key: "cloud",
       label: "云盘",
-      meta: store.wyCloudSongs.length || "待加载",
+      meta: "KG / WY",
     });
   }
   list.push({ key: "account", label: "账号", meta: "2" });
@@ -130,7 +130,7 @@ const tabs = computed(() => {
 });
 
 function switchMineTab(tab: MineTab) {
-  if (tab === "cloud" && !accounts.wy.loggedIn) {
+  if (tab === "cloud" && !(accounts.kg.loggedIn || accounts.wy.loggedIn)) {
     tab = "local";
   }
   activeTab.value = tab;
@@ -156,7 +156,7 @@ watch(
 );
 
 watch(
-  () => accounts.wy.loggedIn,
+  () => (accounts.kg.loggedIn || accounts.wy.loggedIn),
   (loggedIn) => {
     if (!loggedIn && activeTab.value === "cloud") {
       switchMineTab("local");

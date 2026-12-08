@@ -30,6 +30,7 @@
     "test:desktop-lyric": "vitest run --config vitest.desktop-lyric.config.ts",
     "test:power": "vitest run --config vitest.power.config.ts",
     "test:qq-native": "vitest run --config vitest.qq-native.config.ts",
+    "test:music-library": "vitest run --config vitest.music-library.config.ts",
     "test:client-logs": "vitest run --config vitest.client-logs.config.ts",
     "test:source-fallback": "vitest run --config vitest.source-fallback.config.ts",
     "test:download-metadata": "vitest run --config vitest.download-metadata.config.ts"

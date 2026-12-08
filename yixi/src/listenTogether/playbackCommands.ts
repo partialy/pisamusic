@@ -227,6 +227,7 @@ export function usePlaybackCommands() {
     prev,
     seekSeconds,
     clearPlaylist,
+    reorderQueue:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderQueue(from,to),
   };
 }
 

@@ -202,6 +202,7 @@ export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, 
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {
+  if (/^pc:(kg|wy):/.test(song.id)) return {lrc:'',tlyric:'',romalrc:'',krc:''};
   const payload = {
     source: song.source,
     id: song.id,

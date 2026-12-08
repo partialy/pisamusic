@@ -10,6 +10,7 @@
           :actions="defaultActions"
           @action="handleDefaultAction"
         />
+        <n-button v-if="matchEnabled&&!isBatchMode" :loading="matching" :disabled="!currentSongs.length||busy" @click="matchCurrent">匹配词图（测试）</n-button>
         <span v-show="!isBatchMode" class="local-count-status">{{ localStatusText }}</span>
         <div ref="batchToolbarTarget" v-show="isBatchMode" class="batch-toolbar-target" />
       </div>
@@ -79,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch,onMounted } from "vue";
 import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
 import { Play, RefreshCw, SquarePen } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
@@ -122,6 +123,9 @@ const {
 } = useLocalDownloadLibrary({ poll: true });
 
 const searchKey = ref("");
+const matchEnabled=ref(false),matching=ref(false);
+onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
+async function matchCurrent(){if(matching.value)return;matching.value=true;try{const ids=currentSongs.value.filter(s=>s.source==="local").slice(0,100).map(s=>s.id);const r=await window.electronAPI.batchMatchLocalMedia(ids);if(!r.cancelled){window.$message?.info?.(`已匹配 ${r.matched} 首，跳过 ${r.skipped} 首，失败 ${r.failed} 首`);await refreshData(true);}}catch(e){window.$message?.error?.(e instanceof Error?e.message:"匹配失败");}finally{matching.value=false;}}
 const isBatchMode = ref(false);
 const batchPreparing = ref(false);
 const songListRef = ref<InstanceType<typeof SongList> | null>(null);

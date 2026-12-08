@@ -531,6 +531,7 @@ export async function getWyCloudSongs(payload: {
     {
       store: getStore("wy"),
       bypassCache: true,
+      privateRequest:true,
     }
   ).then((response) => response.data);
 }
@@ -756,12 +757,12 @@ async function saveWyCookiesFromSession(loginSession: Session) {
   }
 }
 
-function hasValidWyMusicU(cookie: string): boolean {
+export function hasValidWyMusicU(cookie: string): boolean {
   const musicU = parseCookieHeader(cookie).get("MUSIC_U")?.trim() ?? "";
   return Boolean(musicU) && !/^null$/i.test(musicU) && !/^undefined$/i.test(musicU);
 }
 
-function hasValidKgCredentials(cookie: string): boolean {
+export function hasValidKgCredentials(cookie: string): boolean {
   const pairs = parseCookieHeader(cookie);
   const token = pairs.get("token")?.trim() ?? "";
   const userid = pairs.get("userid")?.trim() ?? "";

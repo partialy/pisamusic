@@ -1075,6 +1075,11 @@ type ElectronIpcApi = {
   deleteSearchHistory: (id: number) => Promise<boolean>;
   addPlayHistory: (track: any) => Promise<PlayHistoryItem | null>;
   listPlayHistory: (limit?: number) => Promise<PlayHistoryItem[]>;
+  listPersonalCloud:(source:import('./personalCloud').PersonalCloudSource,page:number)=>Promise<import('./personalCloud').PersonalCloudPage>;
+  personalCloudUploadEnabled:()=>Promise<boolean>;
+  uploadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadResult>;
+  listQueueHistory:()=>Promise<(QueueSnapshot & {id:string})[]>;
+  clearQueueHistory:()=>Promise<boolean>;
   getQueueSnapshot: () => Promise<QueueSnapshot>;
   saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) => Promise<QueueSnapshot>;
   listFavoriteSongs: () => Promise<FavoriteSongItem[]>;
@@ -1125,6 +1130,8 @@ type ElectronIpcApi = {
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
+  localMediaMatchEnabled:()=>Promise<boolean>;
+  batchMatchLocalMedia:(ids:string[])=>Promise<{matched:number;skipped:number;failed:number;cancelled:boolean}>;
   getLocalSongCover: (filePath: string) => Promise<string>;
   removeLocalSongFromList: (payload: {
     filePath?: string;
