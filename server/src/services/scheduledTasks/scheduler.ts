@@ -1,6 +1,11 @@
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import type { TaskHandler, TaskRow, TaskType } from "./types";
 
+function safeTaskErrorCode(error: unknown) {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  return /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
+}
+
 export class ScheduledTaskScheduler {
   private timer?: ReturnType<typeof setInterval>;
   private scanning = false;
@@ -48,7 +53,7 @@ export class ScheduledTaskScheduler {
       const handler = this.handlers[task.type];
       let result;
       try { result = handler ? await handler(task, controller.signal) : { success: false, terminal: "failed" as const, detail: { reason: "未知任务类型" } }; }
-      catch { result = { success: false, detail: { reason: "任务执行失败" } }; }
+      catch (error) { const code = safeTaskErrorCode(error); console.warn("[scheduled-task] 任务执行失败", { taskId: task.id, code }); result = { success: false, detail: { reason: "任务执行失败", errorCode: code } }; }
       if (controller.signal.aborted) await this.store.release(task);
       else if (!await this.store.finish(task, result)) await this.store.release(task);
     } catch { await this.store.release(task).catch(() => {}); }

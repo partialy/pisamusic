@@ -327,8 +327,8 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
     const nextDelayMs = Math.max(1000, (useRetry ? earliestRetry : nextDaily) - finishNow);
 
     return {
-      success: true,
-      detail,
+      success: detail.rewardFailures === 0,
+      detail: { ...detail, ...(detail.rewardFailures ? { reason: "部分奖励发放失败，请查看发放记录" } : {}) },
       nextDelayMs,
       commit: async tx => {
         await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
