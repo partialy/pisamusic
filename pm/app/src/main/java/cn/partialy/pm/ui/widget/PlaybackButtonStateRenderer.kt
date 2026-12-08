@@ -25,6 +25,11 @@ class PlaybackButtonStateRenderer(
 
     private var loadingAnimator: ObjectAnimator? = null
     private var currentState: State? = null
+    private var customPlayDrawable: android.graphics.drawable.Drawable? = null
+    private var customPauseDrawable: android.graphics.drawable.Drawable? = null
+    private var lastPlaybackState: Int = Player.STATE_IDLE
+    private var lastIsPlaying: Boolean = false
+    private var lastPlayWhenReady: Boolean = false
 
     fun render(
         playbackState: Int,
@@ -32,6 +37,9 @@ class PlaybackButtonStateRenderer(
         playWhenReady: Boolean = isPlaying,
         animateAllowed: Boolean = true,
     ) {
+        lastPlaybackState = playbackState
+        lastIsPlaying = isPlaying
+        lastPlayWhenReady = playWhenReady
         val state = when {
             bufferingStyle == BufferingStyle.ROTATING_ICON && playbackState == Player.STATE_BUFFERING -> State.BUFFERING
             bufferingStyle == BufferingStyle.EXTERNAL_RING && playbackState == Player.STATE_BUFFERING ->
@@ -50,6 +58,29 @@ class PlaybackButtonStateRenderer(
         }
     }
 
+    /**
+     * 供播放器主题引擎注入或清除自定义播放/暂停双态图标；
+     * 传 null 恢复经典 500ms AVD 形变动画，非空时切换静态双态并附带轻盈按压弹性缩放。
+     */
+    fun setCustomIcons(
+        playDrawable: android.graphics.drawable.Drawable?,
+        pauseDrawable: android.graphics.drawable.Drawable?,
+    ) {
+        if (customPlayDrawable === playDrawable && customPauseDrawable === pauseDrawable) return
+        customPlayDrawable = playDrawable
+        customPauseDrawable = pauseDrawable
+        val prevState = currentState
+        currentState = null
+        if (prevState != null) {
+            render(
+                playbackState = lastPlaybackState,
+                isPlaying = lastIsPlaying,
+                playWhenReady = lastPlayWhenReady,
+                animateAllowed = false,
+            )
+        }
+    }
+
     /** 仅停止运行中动画并清除状态缓存，便于宿主恢复可见时重新对齐最新状态。 */
     fun stopAnimationsAndResetCache() {
         stopLoading()
@@ -59,10 +90,19 @@ class PlaybackButtonStateRenderer(
 
     fun release() {
         stopAnimationsAndResetCache()
+        customPlayDrawable = null
+        customPauseDrawable = null
     }
 
     private fun setPlayState(animate: Boolean) {
         stopLoading()
+        val customPause = customPauseDrawable
+        if (customPause != null) {
+            stopPlayPauseAnimation()
+            imageView.setImageDrawable(customPause)
+            if (animate) playSpringPulse()
+            return
+        }
         if (animated) {
             setPlayPauseDrawable(
                 avdRes = R.drawable.avd_play_to_pause,
@@ -76,6 +116,13 @@ class PlaybackButtonStateRenderer(
 
     private fun setPauseState(animate: Boolean) {
         stopLoading()
+        val customPlay = customPlayDrawable
+        if (customPlay != null) {
+            stopPlayPauseAnimation()
+            imageView.setImageDrawable(customPlay)
+            if (animate) playSpringPulse()
+            return
+        }
         if (animated) {
             setPlayPauseDrawable(
                 avdRes = R.drawable.avd_pause_to_play,
@@ -85,6 +132,17 @@ class PlaybackButtonStateRenderer(
         } else {
             setStaticIcon(R.drawable.ic_play_anim_24)
         }
+    }
+
+    private fun playSpringPulse() {
+        imageView.animate().cancel()
+        imageView.scaleX = 0.88f
+        imageView.scaleY = 0.88f
+        imageView.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180L)
+            .start()
     }
 
     private fun setStaticIcon(iconRes: Int) {

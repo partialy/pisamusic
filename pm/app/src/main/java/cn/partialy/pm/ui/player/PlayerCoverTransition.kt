@@ -507,6 +507,9 @@ internal class PlayerCoverTransitionController(
     private fun setBackgroundAlpha(alpha: Float) {
         binding.flowingCoverBackgroundView.alpha = alpha
         binding.blurredBgImageView.alpha = alpha
+        binding.themeBackgroundView.alpha = alpha
+        binding.themeEffectView.alpha = alpha
+        binding.themeForegroundEffectView.alpha = alpha
         binding.bgScrim.alpha = alpha
     }
 

@@ -153,6 +153,11 @@ class PlayerActivity : BaseDownloadActivity() {
                 hasLocalManualMatch = { song -> lyricsController.hasManualLocalMatch(song) },
                 onOpenLocalLyricMatch = { song -> lyricsController.openLocalLyricMatch(song) },
                 onRemoveLocalLyricMatch = { song -> lyricsController.removeLocalLyricMatch(song) },
+                onButtonTap = { slot, centerX, centerY ->
+                    if (::themeController.isInitialized) {
+                        themeController.dispatchButtonTap(slot, centerX, centerY)
+                    }
+                },
             ).apply { setup() }
 
             themeController = PlayerThemeController(
@@ -163,6 +168,10 @@ class PlayerActivity : BaseDownloadActivity() {
                 readProgressVisualState = { controlsController.currentProgressVisualState() },
                 setProgressExternalDriving = { enabled ->
                     controlsController.setProgressExternalFrameDriving(enabled)
+                },
+                onPlanApplied = { plan ->
+                    pages.applyThemePlan(plan)
+                    controlsController.applyThemePlan(plan)
                 },
             ).apply {
                 controlsController.setProgressVisualObserver(this)
