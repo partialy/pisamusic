@@ -540,13 +540,13 @@ export async function batchAssignUserVip(params: {
   return { updatedCount, skippedIds };
 }
 
-export async function deleteAdminUser(id: string): Promise<boolean> {
+export async function deleteAdminUser(id: string, actor = ""): Promise<boolean> {
   return getAppDb().transaction(async tx => {
     const user = await tx.queryOne(`SELECT id FROM users WHERE id=?${tx.dialect === "mysql" ? " FOR UPDATE" : ""}`, [id]);
     if (!user) return false;
     await lockSyncUser(tx,id);
     await detachDeletedUserCovers(tx,id);
-    await deleteSubjectQuotaState(tx, "user", id);
+    await deleteSubjectQuotaState(tx, "user", id, actor);
     await deleteUserPermissionInTx(tx, id);
     await tx.execute("DELETE FROM user_device_relations WHERE user_id=?", [id]);
     const result = await tx.execute("DELETE FROM users WHERE id=?", [id]);

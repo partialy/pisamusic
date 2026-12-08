@@ -35,7 +35,7 @@ import { upgradeMysqlWebsiteAnalytics, upgradeSqliteWebsiteAnalytics } from "./w
 import { ensureInstallationSchema, markTransferIncomplete } from "../installationStore";
 import { createHash } from "node:crypto";
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33 } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34 } from "./mysql/tables";
 import { upgradeMysqlUserAccount, upgradeSqliteUserAccount } from "./userAccountMigration";
 import { upgradeMysqlUserProfileV29, upgradeSqliteUserProfileV29, userProfileV29SchemaVersion } from "./userAccountV29Migration";
 import { DISCOVER_NATIVE_SCHEMA_VERSION, upgradeMysqlDiscoverNative, upgradeMysqlTables } from "./discoverNativeMigration";
@@ -47,7 +47,9 @@ import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 export { MYSQL_TABLES } from "./mysql/tables";
 export { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
 import { playerThemeTables } from "./playerThemeSchema";
-export const SCHEMA_VERSION = 34;
+import { extraQuotaLedgerMetaTable } from "./extraQuotaLedgerSchema";
+export const SCHEMA_VERSION = 35;
+const schemaFingerprintV34 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V34, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 export const schemaFingerprint = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV33 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V33, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV32 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V32, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
@@ -122,7 +124,7 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   for (const table of [...MYSQL_TABLES.filter(table => fileMigrationTableNames.includes(table.name)), ...contributionTables, playbackSourceTracesTable]) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
-  for (const table of MYSQL_TABLES.filter(table => playerThemeTables.some(t => t.name === table.name) || clientLogTables.some(t => t.name === table.name) || table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || (discoverNativeTableNames as readonly string[]).includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
+  for (const table of MYSQL_TABLES.filter(table => table.name === extraQuotaLedgerMetaTable.name || playerThemeTables.some(t => t.name === table.name) || clientLogTables.some(t => t.name === table.name) || table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || (discoverNativeTableNames as readonly string[]).includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
   await validatePlaylistCoverSchema(client);
@@ -308,7 +310,7 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       return;
     }
     if (transferTaskId) {
-      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27,28,29,30,31,32,33,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
+      if (!row || (row.status !== "applied" && ![3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27,28,29,30,31,32,33,34,SCHEMA_VERSION].includes(Number(row.version))) || (Number(row.version) < 1 || Number(row.version) > SCHEMA_VERSION)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标 Schema 版本不可认领");
       if (tables.some(table=>table.name === "app_installation")) {
         const marker = await client.queryOne<{transfer_status:string;transfer_task_id:string|null}>("SELECT transfer_status,transfer_task_id FROM app_installation WHERE id=1");
         if (!marker || !["ready","incomplete"].includes(marker.transfer_status)) throw new DatabaseError("DB_SCHEMA_RECOVERY", "目标安装标记无效");
@@ -473,11 +475,16 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
       await upgradeMysqlTables(client, schemaFingerprintV33, validateRecoveryTable, 33, "upgrade-v33-client-logs", clientLogTables);
     }
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
-    if (row && ((Number(row.version) === 33 && row.status === "applied") || (Number(row.version) === SCHEMA_VERSION && row.status !== "applied"))) {
+    if (row && ((Number(row.version) === 33 && row.status === "applied") || (Number(row.version) === 34 && row.status !== "applied"))) {
       if (Number(row.version) === 33 && row.fingerprint !== schemaFingerprintV33) {
         throw new DatabaseError("DB_SCHEMA_NOT_READY", "v33 Schema 指纹不匹配，禁止升级在线主题表");
       }
-      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, SCHEMA_VERSION, "upgrade-v34-player-themes", playerThemeTables);
+      await upgradeMysqlTables(client, schemaFingerprintV34, validateRecoveryTable, 34, "upgrade-v34-player-themes", playerThemeTables);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 34 && row.status === "applied") || (Number(row.version) === 35 && row.status !== "applied"))) {
+      if (Number(row.version) === 34 && row.fingerprint !== schemaFingerprintV34) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v34 Schema 指纹不匹配，禁止升级永久次数流水");
+      await upgradeMysqlTables(client, schemaFingerprint, validateRecoveryTable, SCHEMA_VERSION, "upgrade-v35-extra-quota-ledger", [extraQuotaLedgerMetaTable]);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

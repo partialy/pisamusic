@@ -1,3 +1,4 @@
+import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { listDeviceUsers } from '../../db/adminUserDeviceStore';
 import { Router } from "express";
 import { getDeviceDb } from "../../db/deviceInfoDb";
@@ -208,7 +209,7 @@ adminDevicesRouter.delete("/device/:id", async (req, res) => {
     const existing = (await db.queryOne("SELECT id FROM device_info WHERE id = ?", [id])) as { id: string } | undefined;
     if (!existing) return res.status(404).json(fail("Device not found", 404));
     await db.transaction(async (tx) => {
-      await deleteSubjectQuotaState(tx, "device", `android:${id}`);
+      await deleteSubjectQuotaState(tx, "device", `android:${id}`, getAdminAuth(req).username);
       await tx.execute("DELETE FROM device_info WHERE id = ?", [id]);
     });
     return res.json(ok(null, "设备已删除"));
@@ -313,7 +314,7 @@ adminDevicesRouter.delete("/desktop-device/:id", async (req, res) => {
       | undefined;
     if (!existing) return res.status(404).json(fail("Device not found", 404));
     await db.transaction(async (tx) => {
-      await deleteSubjectQuotaState(tx, "device", `desktop:${id}`);
+      await deleteSubjectQuotaState(tx, "device", `desktop:${id}`, getAdminAuth(req).username);
       await tx.execute("DELETE FROM desktop_device_info WHERE id = ?", [id]);
     });
     return res.json(ok(null, "桌面设备已删除"));

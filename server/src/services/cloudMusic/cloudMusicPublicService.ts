@@ -4,7 +4,8 @@ import {
   searchVisibleCloudMusic,
   type CloudMusicSearchInput,
 } from "../../db/cloudMusicStore";
-import { readFileRecordById } from "../../db/configStore";
+import { readFileRecordById, readFileRecordByIdWithDb } from "../../db/configStore";
+import type { DbTransaction } from "../../db/core/types";
 import {
   CLOUD_MUSIC_DEFAULT_COVER_PATH,
   assertPrivateCloudAudio,
@@ -64,8 +65,8 @@ export async function getPublicTrackDetail(uuid: string): Promise<CloudMusicPubl
   });
 }
 
-export async function getPublicAudioFile(uuid: string) {
-  const track = await readCloudMusicTrack(uuid);
+export async function getPublicAudioFile(uuid: string, tx?: DbTransaction) {
+  const track = await readCloudMusicTrack(uuid, false, tx);
   if (!track || track.deletedAt !== null) {
     const err = new Error("曲目不存在");
     (err as unknown as { statusCode: number }).statusCode = 404;
@@ -90,7 +91,7 @@ export async function getPublicAudioFile(uuid: string) {
     throw err;
   }
 
-  const audioFile = await readFileRecordById(audioAsset.fileRecordId);
+  const audioFile = tx ? await readFileRecordByIdWithDb(tx, audioAsset.fileRecordId) : await readFileRecordById(audioAsset.fileRecordId);
   if (!audioFile || audioFile.status !== "uploaded") {
     const err = new Error("音频文件不存在");
     (err as unknown as { statusCode: number }).statusCode = 404;

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type DbClient as DatabaseSync } from "./core/types";
+import { type DbClient as DatabaseSync, type DbTransaction } from "./core/types";
 import { getAppDb } from "./appDb";
 import { bumpCloudMusicCacheRevision } from "./cloudMusicCacheRevision";
 import type { PaginatedListData } from "../types/response";
@@ -226,13 +226,13 @@ function mapAsset(row: CloudMusicAssetRow): CloudMusicAsset {
   };
 }
 
-async function readAssets(db: DatabaseSync, trackUuid: string, includeDeleted: boolean): Promise<CloudMusicAsset[]> {
+async function readAssets(db: DbTransaction, trackUuid: string, includeDeleted: boolean): Promise<CloudMusicAsset[]> {
   const where = includeDeleted ? "track_uuid = ?" : "track_uuid = ? AND deleted_at IS NULL";
   const rows = (await db.query(`SELECT * FROM cloud_music_assets WHERE ${where} ORDER BY created_at ASC, id ASC`, [trackUuid])) as CloudMusicAssetRow[];
   return rows.map(mapAsset);
 }
 
-async function mapTrack(db: DatabaseSync, row: CloudMusicTrackRow, includeDeleted = false): Promise<CloudMusicTrack> {
+async function mapTrack(db: DbTransaction, row: CloudMusicTrackRow, includeDeleted = false): Promise<CloudMusicTrack> {
   const deleting = row.status === "offline" && await db.queryOne("SELECT uuid FROM cloud_music_deletions WHERE uuid=?", [row.uuid]);
   return {
     uuid: row.uuid,
@@ -261,7 +261,7 @@ async function mapTrack(db: DatabaseSync, row: CloudMusicTrackRow, includeDelete
   };
 }
 
-async function readTrackWithDb(db: DatabaseSync, uuid: string, includeDeleted = false): Promise<CloudMusicTrack | null> {
+async function readTrackWithDb(db: DbTransaction, uuid: string, includeDeleted = false): Promise<CloudMusicTrack | null> {
   const deletedClause = includeDeleted ? "" : "AND deleted_at IS NULL";
   const row = (await db.queryOne(`SELECT * FROM cloud_music_tracks WHERE uuid = ? ${deletedClause}`, [uuid])) as CloudMusicTrackRow | undefined;
   return row ? (await mapTrack(db, row, includeDeleted)) : null;
@@ -469,8 +469,8 @@ export async function confirmCloudMusicAsset(input: CloudMusicAssetConfirmInput)
   }));
 }
 
-export async function readCloudMusicTrack(uuid: string, includeDeleted = false): Promise<CloudMusicTrack | null> {
-  return (await readTrackWithDb(getAppDb(), uuid, includeDeleted));
+export async function readCloudMusicTrack(uuid: string, includeDeleted = false, db: DbTransaction = getAppDb()): Promise<CloudMusicTrack | null> {
+  return (await readTrackWithDb(db, uuid, includeDeleted));
 }
 
 export async function readCloudMusicReservedAsset(fileRecordId: string): Promise<CloudMusicReservedAsset | null> {

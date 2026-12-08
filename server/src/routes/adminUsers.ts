@@ -344,7 +344,7 @@ adminUsersRouter.delete("/:id", async (req, res) => {
   try {
     const id = normalizeUserId(req.params.id);
     if (!id.ok) return res.status(400).json(fail(id.msg, 400));
-    const deleted = (await deleteAdminUser(id.value));
+    const deleted = (await deleteAdminUser(id.value, getAdminAuth(req).username));
     if (!deleted) return res.status(404).json(fail("用户不存在", 404));
     return res.json(ok(null, "用户已删除"));
   } catch (e) {
