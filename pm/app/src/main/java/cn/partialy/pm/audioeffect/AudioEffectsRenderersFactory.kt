@@ -7,9 +7,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import cn.partialy.pm.audioeffect.dsp.PisaDspAudioProcessor
+import cn.partialy.pm.audioanalysis.AudioAnalysisManager
 
 @UnstableApi
-class AudioEffectsRenderersFactory(context: Context, private val manager: AudioEffectsManager) :
+class AudioEffectsRenderersFactory(context: Context, private val manager: AudioEffectsManager,
+    private val analysis: AudioAnalysisManager) :
     DefaultRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean): AudioSink {
@@ -18,6 +20,6 @@ class AudioEffectsRenderersFactory(context: Context, private val manager: AudioE
             .setAudioProcessors(arrayOf<AudioProcessor>(processor))
             .setEnableFloatOutput(false)
             .setEnableAudioOutputPlaybackParameters(false)
-            .build())
+            .build(), analysis)
     }
 }

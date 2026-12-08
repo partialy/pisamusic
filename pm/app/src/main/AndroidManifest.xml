@@ -65,6 +65,8 @@
         </activity>
         <activity android:name=".nfc.ui.NfcWriteActivity" android:exported="false" />
         <activity android:name=".nfc.ui.NfcCenterActivity" android:exported="false" />
+        <activity android:name=".activity.LabsSettingsActivity" android:exported="false" />
+        <activity android:name=".activity.AudioAnalysisActivity" android:exported="false" />
         <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />
 
         <!-- 配置 SplashActivity 作为启动页面 -->

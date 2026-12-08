@@ -96,6 +96,7 @@ class PlayerEngine(
     private val playbackFaultRecorder: PlaybackFaultRecorder,
     private val playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     private val audioEffectsManager: AudioEffectsManager,
+    private val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     private val onNext: () -> Unit,
     private val onPrevious: () -> Unit,
     private val onHardPauseObserved: () -> Unit,
@@ -382,10 +383,12 @@ class PlayerEngine(
                 AudioEffectsRenderersFactory(
                     context,
                     audioEffectsManager,
+                    audioAnalysisManager,
                 ),
             )
         }
         if (!useAudioEffectsRenderer) {
+            audioAnalysisManager.nativeFallback()
             builder.setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(context)
                     .setEnableAudioOutputPlaybackParameters(false),
@@ -421,6 +424,8 @@ class PlayerEngine(
 
         if (!useAudioEffectsRenderer) audioEffectsManager.beginSink(nativeFallback = true)
         val player = buildPlayer(useAudioEffectsRenderer)
+        audioAnalysisManager.setPlaying(false)
+        audioAnalysisManager.setSpeed(player.playbackParameters.speed)
         usingAudioEffectsRenderer = useAudioEffectsRenderer
         if (mediaItems.isNotEmpty()) {
             player.setMediaItems(
@@ -629,6 +634,7 @@ class PlayerEngine(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            audioAnalysisManager.setPlaying(isPlaying)
             if (isPlaying && commentVoiceTakeover.active) cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.IS_PLAYING_CHANGED,
@@ -680,6 +686,9 @@ class PlayerEngine(
             }
             val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && !replacingLocalArtwork
             val discontinuity = events.contains(Player.EVENT_POSITION_DISCONTINUITY)
+            if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+                audioAnalysisManager.setSpeed(player.playbackParameters.speed)
+            }
             val playingChanged = events.contains(Player.EVENT_IS_PLAYING_CHANGED)
             if (newMedia || discontinuity || playingChanged || events.containsAny(
                     Player.EVENT_PLAYBACK_PARAMETERS_CHANGED,
@@ -1673,6 +1682,8 @@ class PlayerEngine(
         resetPosition: Boolean = false,
         newMedia: Boolean = false,
     ) {
+        audioAnalysisManager.updateMediaIdentity(player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() },
+            newMedia || resetPosition)
         val positionMs = player.currentPosition
         val nowMs = SystemClock.elapsedRealtime()
         val durationMs = player.duration
@@ -2708,6 +2719,7 @@ class PlayerEngine(
         cancelCommentVoice()
         if (released) return
         released = true
+        audioAnalysisManager.nativeFallback()
         lyricPrefListener?.let {
             StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(it)
         }
