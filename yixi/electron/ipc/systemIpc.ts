@@ -12,10 +12,8 @@ import {
   getAppVersion,
   clearAccountSession,
   getBootstrap,
-  getPrivacyPolicy,
   getRuntimeEndpointsCached,
   getRuntimeEndpointsFresh,
-  getServiceAgreement,
   waitForStartupServiceState,
   refreshDesktopStartupFromUi,
   refreshUserPermissions,
@@ -103,14 +101,6 @@ export function setupSystemIpc() {
   });
 
   ipcMain.handle("system:get-app-share", () => getAppShare());
-
-  ipcMain.handle("system:get-service-agreement", () => {
-    return getServiceAgreement();
-  });
-
-  ipcMain.handle("system:get-privacy-policy", () => {
-    return getPrivacyPolicy();
-  });
 
   ipcMain.handle("system:submit-feedback", (_event, payload: FeedbackPayload) => {
     return submitFeedback(payload);
