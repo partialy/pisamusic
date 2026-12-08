@@ -2,6 +2,8 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
@@ -10,9 +12,12 @@ import cn.partialy.pm.ui.dialog.ColorPickerBottomSheet
 import cn.partialy.pm.ui.dialog.MiniPlayerWaterSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.settings.MiniPlayerSettingsPreviewController
+import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.ui.widget.MiniPlayerBackdropMode
+import cn.partialy.pm.ui.widget.MiniPlayerWaterPalette
 import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
@@ -21,6 +26,34 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class PlayerSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_player_title) }
+    private var miniPreviewController: MiniPlayerSettingsPreviewController? = null
+
+    override fun createRefreshedHeaderView(parent: ViewGroup): View =
+        MiniPlayerSettingsPreviewController(this, parent).also { miniPreviewController = it }.root
+
+    override fun bindRefreshedHeaderView(view: View) {
+        val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
+        miniPreviewController?.bind(
+            config = miniConfig,
+            currentSong = musicController.currentSong.value,
+            modeLabel = backdropModeLabel(miniConfig.backdropMode),
+        )
+    }
+
+    override fun onRefreshedHeaderDetached(view: View) {
+        miniPreviewController?.release()
+        miniPreviewController = null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        miniPreviewController?.setActive(true)
+    }
+
+    override fun onStop() {
+        miniPreviewController?.setActive(false)
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -52,35 +85,48 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         } else {
             getString(R.string.mini_player_water_fps_value, miniConfig.targetFps)
         }
+        val waterTintSwatch = MiniPlayerWaterPalette.resolveStatic(miniConfig).primary
 
         return listOf(
             SubSettingsSection(
                 id = "full_player",
                 title = getString(R.string.settings_full_player),
+                tone = SettingsTone.VIOLET,
                 items = listOf(
                     SubSettingsItem.Navigation(
                         id = ITEM_PLAYER_APPEARANCE,
                         title = getString(R.string.settings_player_appearance_title),
                         value = resolvedTheme.displayName,
                         summary = getString(R.string.settings_player_appearance_summary),
+                        iconRes = R.drawable.ic_sider_theme_24,
+                        iconTone = SettingsTone.VIOLET,
+                        accentValue = true,
                     ),
                     SubSettingsItem.Switch(
                         id = ITEM_PLAYER_COVER_LINKAGE,
                         title = getString(R.string.settings_player_cover_linkage),
                         checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
                         summary = linkageSummary,
+                        iconRes = R.drawable.ic_settings_player_v2,
+                        iconTone = SettingsTone.ROSE,
                     ),
                 ),
             ),
             SubSettingsSection(
                 id = "mini_player",
                 title = getString(R.string.settings_appearance_section_mini_player),
+                tone = SettingsTone.SKY,
+                extraLabel = getString(R.string.settings_extra_mini_capsule),
+                footnote = getString(R.string.settings_player_mini_footnote),
                 items = listOf(
                     SubSettingsItem.Option(
                         id = ITEM_MINI_PLAYER_BACKDROP,
                         title = getString(R.string.settings_appearance_mini_player_backdrop_title),
                         value = backdropModeLabel(miniConfig.backdropMode),
                         summary = backdropModeSummary(miniConfig.backdropMode),
+                        iconRes = R.drawable.ic_settings_player_v2,
+                        iconTone = SettingsTone.SKY,
+                        accentValue = true,
                     ),
                     SubSettingsItem.Option(
                         id = ITEM_MINI_PLAYER_WATER_TINT,
@@ -92,6 +138,9 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                             getString(R.string.settings_appearance_mini_player_tint_disabled_summary)
                         },
                         enabled = isWaterMode,
+                        iconRes = R.drawable.ic_sider_theme_auto_24,
+                        iconTone = SettingsTone.EMERALD,
+                        valueSwatchColor = if (isWaterMode) waterTintSwatch else null,
                     ),
                     SubSettingsItem.Navigation(
                         id = ITEM_MINI_PLAYER_WATER_ADVANCED,
@@ -107,6 +156,8 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                             getString(R.string.settings_appearance_mini_player_tint_disabled_summary)
                         },
                         enabled = isWaterMode,
+                        iconRes = R.drawable.ic_equalizer_24,
+                        iconTone = SettingsTone.AMBER,
                     ),
                 ).filter { isWaterMode || it.id == ITEM_MINI_PLAYER_BACKDROP },
             ),

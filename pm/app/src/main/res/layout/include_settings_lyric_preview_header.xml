@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="2dp"
+    android:paddingBottom="16dp">
+
+    <LinearLayout
+        android:id="@+id/lyricPreviewStage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_settings_lyric_preview_stage"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_settings_live_dot" />
+
+            <TextView
+                android:id="@+id/lyricPreviewMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#B3FFFFFF"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                tools:text="逐字歌词 · 默认 · 居中对齐" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/lyricPreviewPrevLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/settings_lyrics_preview_prev"
+            android:textColor="#70FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/lyricPreviewActiveLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="@string/settings_lyrics_preview_active"
+            android:textColor="#FF7DD3FC"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/lyricPreviewTransLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/settings_lyrics_preview_trans"
+            android:textColor="#9EFFFFFF"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/lyricPreviewNextLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/settings_lyrics_preview_next"
+            android:textColor="#70FFFFFF"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

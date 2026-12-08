@@ -398,3 +398,12 @@
 ### 播放器变速变调 Sheet
 - `PlaybackTuningSheet` / `bottom_sheet_playback_tuning.xml`：复用 PmBottomSheet、通用手柄、PmSwitch；首行 `PmSpeedScaleView` 自绘 11 档刻度，支持触摸、键盘、无障碍；第二行原生 SeekBar 使用全宽主题色轨道及端点和圆形滑块。两行拖动仅预览、松手提交，正常档独立重置；一起听显示正常值并禁用，房间离开恢复原配置。页面生命周期释放 Sheet 和状态订阅。
 - 全屏播放器播放键下方 `playbackTuningLabel` 使用 10sp 次要文字，按实际生效档位显示倍率/升降调，非默认双参数以 ` | ` 分隔；正常、关闭、房间旁路时隐藏，复用底部留白并适配导航栏 Insets。
+
+
+## 设置中心二级页方案 A 复用组件（2026-12-08）
+
+| 组件 | 职责 | Kotlin 入口 | 布局 / 资源 | 使用约束 |
+| --- | --- | --- | --- | --- |
+| 设置语义色枚举 | 统一五大秩序语义色的分组竖标、32dp 柔雾图标底块与前景色 | `ui/settings/SettingsTone.kt` | `colors_settings.xml`（含 night）、`bg_settings_icon_pill_{sky,rose,violet,emerald,amber,neutral}.xml`、复用 `bg_search_section_bar_*` / `bg_section_bar_emerald` / `bg_playlist_cat_bar_amber` | 经典模式不使用柔雾图标；焕新二级页直接复用本枚举，不散落硬编码色值。 |
+| 方案 A 无框直铺二级页骨架 | 极净画布无外框直铺分组、可选顶部预览插槽（`ConcatAdapter`）、柔雾语义图标、缩进细分隔线、胶囊步进器、等宽路径徽标与色点预览 | `activity/SubSettingsActivity.kt`、`ui/settings/SubSettingsModels.kt`、`SubSettingsAdapter.kt`、`SettingsSectionGrouping.kt` | `activity_sub_settings_refreshed.xml`、`item_sub_settings_{section,option,switch,stepper}_refreshed.xml`、`bg_settings_stepper_*.xml`、`bg_settings_path_chip.xml`、`bg_settings_badge_pill.xml` | 经典布局（`refreshed = false`）与焕新布局（`refreshed = true`）严格隔离；子页通过 `createRefreshedHeaderView` / `bindRefreshedHeaderView` 挂载单层预览 Header，深链搜索自动计入 `headerOffset`。 |
+| 常规二级页单层预览 Header | 外观视觉引擎实时状态卡、深空微光歌词实时预览窗、52dp 悬浮迷你播放器材质实时预览 | `AppearanceSettingsActivity`、`LyricSettingsActivity`、`PlayerSettingsActivity`、`ui/settings/MiniPlayerSettingsPreviewController.kt` | `include_settings_appearance_preview_header.xml`、`include_settings_lyric_preview_header.xml`、`include_settings_player_mini_preview_header.xml`、`bg_settings_lyric_preview_stage.xml` | 严格单层无套娃；`MiniPlayerSettingsPreviewController` 复用 `home_mini_player.xml` 与 `MiniPlayerSparklingWaterView`，须在宿主 `onStart` / `onStop` / `onRefreshedHeaderDetached` 正确启停与释放。 |
