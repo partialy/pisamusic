@@ -155,7 +155,17 @@ internal class PlayerControlsController(
 
     fun setProgressActive(active: Boolean) = progressController.setActive(active)
 
-    fun renderProgress() = progressController.render()
+    fun setProgressExternalFrameDriving(enabled: Boolean) =
+        progressController.setExternalFrameDriving(enabled)
+
+    fun setProgressVisualObserver(observer: ProgressVisualObserver?) {
+        progressController.visualObserver = observer
+    }
+
+    fun currentProgressVisualState(): ProgressVisualState = progressController.latestVisualState
+
+    fun renderProgress(allowInternalSchedule: Boolean = true) =
+        progressController.render(allowInternalSchedule = allowInternalSchedule)
 
     fun onSongChanged(song: SongInfo?) {
         binding.loveButton.visibility =
