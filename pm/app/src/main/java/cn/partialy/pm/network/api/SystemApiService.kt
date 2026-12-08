@@ -489,6 +489,13 @@ interface SystemApiService {
         @Query("limit") limit: Int,
     ): MusicContributionListResponse
 
+    @GET("api/music-credentials/rewards/history")
+    suspend fun getMyContributionRewards(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): ContributionLoginResponse<MusicContributionRewardPage>
+
     @POST("api/music-credentials/{id}/withdraw")
     suspend fun withdrawMusicContribution(
         @Header("Authorization") authorization: String,
@@ -559,6 +566,13 @@ data class MusicContributionSubmission(
     val decision: String,
     val reason: String? = null,
 )
+data class MusicContributionRewardPage(
+    val list: List<MusicContributionReward> = emptyList(),
+    val total: Long = 0,
+    val offset: Int = 0,
+    val limit: Int = 20,
+    val hasMore: Boolean = false,
+)
 data class MusicContributionReward(
     @com.google.gson.annotations.SerializedName("credential_id") val credentialId: String = "",
     val source: String = "",
@@ -567,4 +581,6 @@ data class MusicContributionReward(
     @com.google.gson.annotations.SerializedName("ratio_bps") val ratioBps: Int = 0,
     val amount: Long = 0,
     val status: String = "",
+    @com.google.gson.annotations.SerializedName("created_at") val createdAt: Long = 0,
+    @com.google.gson.annotations.SerializedName("updated_at") val updatedAt: Long = 0,
 )

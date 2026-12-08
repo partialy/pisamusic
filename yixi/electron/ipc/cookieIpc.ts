@@ -2,7 +2,6 @@ import { ipcMain } from "electron";
 import { openQqWebLogin, getQqWebLoginStatus, clearQqWebLogin } from "../cookie/qqWebLogin";
 import {
   clearUserCookie,
-  contributeCookieAccount,
   listMyCookieContributions,
   withdrawCookieContribution,
   exportCookieJsonFiles,
@@ -32,7 +31,6 @@ export function setupCookieIpc() {
   ipcMain.handle("cookie:qq-web-login", () => openQqWebLogin());
   ipcMain.handle("cookie:qq-web-status", () => getQqWebLoginStatus());
   ipcMain.handle("cookie:qq-web-clear", () => clearQqWebLogin());
-  ipcMain.handle("cookie:contribute", (_event, source: CookieSource) => contributeCookieAccount(source));
   ipcMain.handle("cookie:contributions", (_event, offset:number) => listMyCookieContributions(offset));
   ipcMain.handle("cookie:withdraw-contribution", (_event, id:string,userId:string) => withdrawCookieContribution(id,userId));
   ipcMain.handle("cookie:get-cookie", (_event, source: CookieSource) => getUserCookie(source));

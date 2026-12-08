@@ -71,7 +71,7 @@
           </template>
           刷新
         </n-button>
-        <n-button v-if="item.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">
+        <n-button secondary round @click="confirmContribution(item.source)">
           获取下载次数
         </n-button>
         <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
@@ -123,7 +123,6 @@ import {
 
 const runtimeConfig = useRuntimeConfigStore();
 const {
-  contributionLoading,
   confirmContribution,
 } = useCookieContribution();
 const qqLoginEnabled = computed(() => runtimeConfig.can("qq", "accountLogin"));

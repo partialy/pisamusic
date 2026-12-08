@@ -35,6 +35,7 @@ import { setupDialogIpc } from "./ipc/dialogIpc";
 import { setupDebugIpc } from "./ipc/debugIpc";
 import { setupLocalLibraryIpc } from "./ipc/localLibraryIpc";
 import { setupCookieIpc } from "./ipc/cookieIpc";
+import { setupCredentialContributionIpc } from "./ipc/credentialContributionIpc";
 import { setupDownloadIpc } from "./ipc/downloadIpc";
 import { setupShortcutIpc } from "./ipc/shortcutIpc";
 import { setupShareIpc } from "./ipc/shareIpc";
@@ -249,6 +250,7 @@ function setupAppIpc() {
   setupDebugIpc();
   setupLocalLibraryIpc();
   setupCookieIpc();
+  setupCredentialContributionIpc();
   setupDownloadIpc();
   setupShortcutIpc(() => mainWindow);
   setupShareIpc();

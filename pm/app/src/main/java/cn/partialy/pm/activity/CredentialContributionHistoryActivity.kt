@@ -35,6 +35,8 @@ class CredentialContributionHistoryActivity : BaseActivity() {
     private var job: Job?=null
     private var currentUser=""
     private var offset=0
+    private var rewardMode=false
+    private var loadGeneration=0L
     private val rendered=mutableSetOf<String>()
     override fun onCreate(savedInstanceState:Bundle?) {
         binding=ActivityCredentialContributionHistoryBinding.inflate(layoutInflater)
@@ -44,20 +46,43 @@ class CredentialContributionHistoryActivity : BaseActivity() {
         binding.root.applySystemBarsInsets(protectIme=true){bars->binding.statusBarSpacer.updateLayoutParams{height=bars.top};binding.contentScroll.updatePadding(bottom=bars.bottom)}
         binding.backButton.setOnClickListener{finish()}
         binding.refreshButton.setOnClickListener{load(true)}
+        binding.rewardModeButton.setOnClickListener{
+            rewardMode=!rewardMode
+            binding.rewardModeButton.text=if(rewardMode)"返回投稿记录" else "查看已发放奖励"
+            load(true)
+        }
         binding.loadMoreButton.setOnClickListener{load(false)}
     }
     override fun onResume(){super.onResume();load(true)}
     private fun load(reset:Boolean){
         val user=AccountSessionStore.read(this).user.id
-        if(reset){job?.cancel();binding.historyRows.removeAllViews();rendered.clear();offset=0;currentUser=user}
+        if(reset){loadGeneration++;job?.cancel();binding.historyRows.removeAllViews();rendered.clear();offset=0;currentUser=user}
+        val generation=loadGeneration
+        val accountGeneration=AccountSessionStore.libraryGeneration
+        val rewardsOnly=rewardMode
+        fun current()=generation==loadGeneration && AccountSessionStore.libraryGeneration==accountGeneration && currentUser==user && AccountSessionStore.read(this).user.id==user
         if(user.isBlank()){binding.summaryText.text="请先登录 Pisa Music";binding.loadMoreButton.isVisible=false;return}
         if(job?.isActive==true&&!reset)return
         binding.loadingView.isVisible=true
         binding.loadMoreButton.isEnabled=false
         job=lifecycleScope.launch{
             try{
+                if(rewardsOnly){
+                    val data=repository.rewards(offset)
+                    if(!current())return@launch
+                    binding.summaryText.text=if(data.total==0L)"暂无已发放奖励" else "已发放奖励 · 共 ${data.total} 条"
+                    data.list.forEach { r ->
+                        if(rendered.add("reward:"+r.credentialId+":"+r.dayKey)){
+                            val time=if(r.updatedAt>0) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.CHINA).format(java.util.Date(r.updatedAt)) else ""
+                            addRow(sourceName(r.source)+" · +${r.amount} 次","结算 ${r.dayKey} · 有效请求 ${r.eligibleCount} 次"+(if(time.isNotEmpty())"\n发放时间：$time" else ""),null)
+                        }
+                    }
+                    offset=data.offset+data.limit
+                    binding.loadMoreButton.isVisible=data.hasMore
+                    return@launch
+                }
                 val data=repository.mine(offset)
-                if(currentUser!=user||AccountSessionStore.read(this@CredentialContributionHistoryActivity).user.id!=user)return@launch
+                if(!current())return@launch
                 binding.summaryText.text="有效投稿 ${data.summary?.activeAccountCount?:0} 个 · 累计获得 ${data.summary?.totalDownloadsEarned?:0} 次"
                 data.list.forEach { a ->
                     if(rendered.add("account:"+a.id)) addRow(sourceName(a.source),if(a.withdrawnAt!=null)"已撤回" else if(a.enabled==1)"生效中 · 今日 ${a.todayCount} 次" else "已停用",
@@ -66,13 +91,12 @@ class CredentialContributionHistoryActivity : BaseActivity() {
                 data.submissions.forEach{s->
                     if(rendered.add("submission:"+s.submissionId)) addRow(sourceName(s.source),decision(s.decision)+(s.reason?.let{"\n"+it}?:""),if(s.decision=="pending")s.submissionId else null)
                 }
-                data.rewards.forEach{r->if(rendered.add("reward:"+r.credentialId+":"+r.dayKey))addRow("下载次数奖励 · "+sourceName(r.source),"${r.dayKey} · ${r.amount} 次 · ${decision(r.status)}",null)}
                 if(rendered.isEmpty())binding.summaryText.text="暂无投稿记录"
                 offset+=100
-                binding.loadMoreButton.isVisible=data.hasMore||data.submissions.size>=100||data.rewards.size>=100
+                binding.loadMoreButton.isVisible=data.hasMore||data.submissions.size>=100
             }catch(c:CancellationException){throw c}
-            catch(e:Exception){PmMessage.error(this@CredentialContributionHistoryActivity,e.message?:"查询投稿失败")}
-            finally{binding.loadingView.isVisible=false;binding.loadMoreButton.isEnabled=true}
+            catch(e:Exception){if(current())PmMessage.error(this@CredentialContributionHistoryActivity,e.message?:"查询记录失败")}
+            finally{if(generation==loadGeneration){binding.loadingView.isVisible=false;binding.loadMoreButton.isEnabled=true}}
         }
     }
     private fun addRow(title:String,subtitle:String,withdrawId:String?){

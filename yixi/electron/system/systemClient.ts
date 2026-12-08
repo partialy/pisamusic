@@ -1437,7 +1437,7 @@ async function requestSystemResponse<T>(
   const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
-    logDebugRequest({
+    if (!url.pathname.startsWith("/api/music-credentials/")) logDebugRequest({
       scope: "system",
       method,
       url: url.toString(),

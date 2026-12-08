@@ -81,7 +81,7 @@
             </template>
             刷新
           </n-button>
-          <n-button v-if="item.profile.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">获取下载次数</n-button>
+          <n-button secondary round @click="confirmContribution(item.source)">获取下载次数</n-button>
           <n-button
             type="error"
             secondary
@@ -121,7 +121,6 @@ import {
 
 const mineLibrary = useMineLibraryStore();
 const {
-  contributionLoading,
   confirmContribution,
 } = useCookieContribution();
 const {

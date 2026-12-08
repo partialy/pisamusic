@@ -10,6 +10,9 @@ for(const c of cases)test(c.uri,()=>{
  assert.deepEqual({...action.params},c.params);
  assert.deepEqual(parseAction(buildAction(c.operation,c.params)),action);
 });
+test('credential contribution is available on both clients',()=>{
+ for(const platform of ['android','desktop']) assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=credential_contribution'),platform),true);
+});
 test('platform override',()=>{
  const binding=parseBinding({default:'pm://action/scan',overrides:{desktop:'pm://action/open_page?page=settings'}});
  assert.equal(selectAction(binding,'android'),'pm://action/scan');
