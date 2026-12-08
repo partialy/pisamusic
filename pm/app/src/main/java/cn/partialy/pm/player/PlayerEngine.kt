@@ -96,6 +96,7 @@ class PlayerEngine(
     private val playbackFaultRecorder: PlaybackFaultRecorder,
     private val playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     private val audioEffectsManager: AudioEffectsManager,
+    private val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     private val onNext: () -> Unit,
     private val onPrevious: () -> Unit,
     private val onHardPauseObserved: () -> Unit,
@@ -382,10 +383,12 @@ class PlayerEngine(
                 AudioEffectsRenderersFactory(
                     context,
                     audioEffectsManager,
+                    audioAnalysisManager,
                 ),
             )
         }
         if (!useAudioEffectsRenderer) {
+            audioAnalysisManager.nativeFallback()
             builder.setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(context)
                     .setEnableAudioOutputPlaybackParameters(false),
@@ -629,6 +632,7 @@ class PlayerEngine(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            audioAnalysisManager.setPlaying(isPlaying)
             if (isPlaying && commentVoiceTakeover.active) cancelCommentVoice()
             recordDiagnostic(
                 eventType = PlaybackDiagnosticEventType.IS_PLAYING_CHANGED,
@@ -2708,6 +2712,7 @@ class PlayerEngine(
         cancelCommentVoice()
         if (released) return
         released = true
+        audioAnalysisManager.nativeFallback()
         lyricPrefListener?.let {
             StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(it)
         }
