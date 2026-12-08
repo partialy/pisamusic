@@ -35,6 +35,7 @@ data class RemoteThemeCatalogItem(
     val sha256: String = "",
     val sizeBytes: Long = 0L,
     val previewConfig: PlayerThemeConfigSpec = PlayerThemeConfigSpec(),
+    val thumbnailUrl: String? = null,
 ) {
     val isEngineCompatible: Boolean
         get() = minEngineVersion <= ThemeIds.ENGINE_VERSION

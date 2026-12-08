@@ -103,9 +103,10 @@ class CosmicBackgroundRenderer(
     override fun onAttach(context: RendererAttachContext) {
         density = context.density.coerceAtLeast(1f)
         val pg = context.plan.progress
-        particleColor = PlayerButtonStylePolicy.parseColorOrDefault(pg.particleColor, 0xFFF6D38B.toInt())
-        particleSubColor = PlayerButtonStylePolicy.parseColorOrDefault(pg.particleSubColor, 0xFF7C9CF5.toInt())
-        orbColor = PlayerButtonStylePolicy.parseColorOrDefault(pg.orbColor, 0xFFFFD98A.toInt())
+        val colors = context.plan.background.cosmicColors
+        particleColor = PlayerButtonStylePolicy.parseColorOrDefault(colors.getOrNull(0) ?: pg.particleColor, 0xFFF6D38B.toInt())
+        particleSubColor = PlayerButtonStylePolicy.parseColorOrDefault(colors.getOrNull(1) ?: pg.particleSubColor, 0xFF7C9CF5.toInt())
+        orbColor = PlayerButtonStylePolicy.parseColorOrDefault(colors.getOrNull(2) ?: pg.orbColor, 0xFFFFD98A.toInt())
         speedMul = context.plan.particles.speed.coerceIn(0.4f, 2.0f)
         rebuildBaseGradient()
     }

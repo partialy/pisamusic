@@ -527,7 +527,7 @@ class ParticleTrailProgressRenderer(
         }
 
         // 4. 右向 U 形冲击波 + 12 种星体滑块
-        val baseRadiusPx = spec.sizeDp.coerceIn(8.0f, 13.0f) * density
+        val baseRadiusPx = spec.sizeDp.coerceIn(8.0f, 15.5f) * density
         shockwaveEffect.draw(
             canvas = canvas,
             cx = span.thumbX,
@@ -552,6 +552,7 @@ class ParticleTrailProgressRenderer(
             bodyTintMode = spec.bodyTint,
             orbColor = orbColor,
             glow = spec.glow,
+            haloScale = spec.haloScale,
             isScrubbing = state.isScrubbing,
             density = density,
         )

@@ -30,6 +30,7 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDefaultDownloadQualityPicker
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.DownloadPathManager
@@ -77,86 +78,123 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         if (DownloadStorageRollout.enabled) validateTree(uri, data.flags) else saveDownloadPath(uri)
     }
 
-    override fun createSettingsSections(): List<SubSettingsSection> = listOf(
-        SubSettingsSection(
-            id = "download",
-            items = listOfNotNull(
-                SubSettingsItem.Switch(
-                    id = ITEM_FOLDER_ACCESS,
-                    title = getString(R.string.settings_folder_access_title),
-                    checked = hasFolderAccessPermission(),
-                    summary = getString(if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary),
-                    systemManaged = true,
-                ),
-                if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
-                    id = ITEM_STORAGE_MODE,
-                    title = getString(R.string.download_storage_mode),
-                    value = destination?.let(DownloadDestinationPreferences::label) ?: getString(R.string.download_storage_invalid),
-                    summary = getString(R.string.download_storage_mode_summary),
-                    enabled = !directoryBusy,
-                ) else null,
-                SubSettingsItem.Option(
-                    id = ITEM_DOWNLOAD_LOCATION,
-                    title = getString(R.string.download_location),
-                    value = if (DownloadStorageRollout.enabled) destination?.displayName ?: getString(R.string.download_storage_invalid) else DownloadPathManager.getDisplayPath(this),
-                    enabled = !directoryBusy,
-                    summary = getString(R.string.settings_download_directory_summary),
-                ),
-                if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
-                    id = ITEM_PROBE_DIRECTORY,
-                    title = getString(R.string.download_storage_probe),
-                    value = directoryCheckSummary,
-                    summary = getString(R.string.download_storage_probe_summary),
-                    enabled = !directoryBusy && destination != null,
-                ) else null,
-                SubSettingsItem.Option(
-                    id = ITEM_FILE_NAMING_RULE,
-                    title = getString(R.string.settings_file_naming_title),
-                    value = fileNamingRuleSummary(SettingsPrefs.getFileNamingRule(this)),
-                    summary = getString(R.string.settings_file_naming_summary),
-                ),
-                SubSettingsItem.Option(
-                    id = ITEM_DOWNLOAD_QUALITY_KG,
-                    title = getString(R.string.settings_default_download_quality),
-                    value = downloadQualitySummary(SongType.KG),
-                    sourceTag = SongType.KG,
-                ),
-                SubSettingsItem.Option(
-                    id = ITEM_DOWNLOAD_QUALITY_WY,
-                    title = getString(R.string.settings_default_download_quality),
-                    value = downloadQualitySummary(SongType.WY),
-                    sourceTag = SongType.WY,
-                ),
-                SubSettingsItem.Option(
-                    id = ITEM_DOWNLOAD_LYRICS,
-                    title = getString(R.string.settings_download_lyrics),
-                    value = downloadLyricModeSummary(SettingsPrefs.getDownloadLyricMode(this)),
-                    summary = getString(R.string.settings_download_lyrics_summary),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_WRITE_COVER,
-                    title = getString(R.string.settings_write_cover),
-                    checked = SettingsPrefs.isWriteCoverEnabled(this),
-                    summary = getString(R.string.settings_write_cover_summary),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_WRITE_TAGS,
-                    title = getString(R.string.settings_write_tag),
-                    checked = SettingsPrefs.isWriteTagsEnabled(this),
-                    summary = getString(R.string.settings_write_tags_summary),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_WRITE_LYRICS,
-                    title = getString(R.string.settings_write_lyric),
-                    checked = SettingsPrefs.isWriteLyricsEnabled(this),
-                    summary = getString(R.string.settings_write_lyrics_summary),
-                ),
-            ).filter { item ->
-                val type = (item as? SubSettingsItem.Option)?.sourceTag
-                type == null || MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD)
-            },
-        ),
-    )
+    override fun createSettingsSections(): List<SubSettingsSection> {
+        val askLabel = getString(R.string.settings_download_quality_ask)
+        val kgQuality = downloadQualitySummary(SongType.KG)
+        val wyQuality = downloadQualitySummary(SongType.WY)
+        val locationPath = if (DownloadStorageRollout.enabled) {
+            destination?.displayName ?: getString(R.string.download_storage_invalid)
+        } else {
+            DownloadPathManager.getDisplayPath(this)
+        }
+        val probePassed = directoryCheckSummary == getString(R.string.download_storage_probe_pass)
+        return listOf(
+            SubSettingsSection(
+                id = "download",
+                items = listOfNotNull(
+                    SubSettingsItem.Switch(
+                        id = ITEM_FOLDER_ACCESS,
+                        title = getString(R.string.settings_folder_access_title),
+                        checked = hasFolderAccessPermission(),
+                        summary = getString(if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary),
+                        systemManaged = true,
+                        iconRes = R.drawable.ic_permission_24,
+                        iconTone = SettingsTone.EMERALD,
+                    ),
+                    if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
+                        id = ITEM_STORAGE_MODE,
+                        title = getString(R.string.download_storage_mode),
+                        value = destination?.let(DownloadDestinationPreferences::label) ?: getString(R.string.download_storage_invalid),
+                        summary = getString(R.string.download_storage_mode_summary),
+                        enabled = !directoryBusy,
+                        iconRes = R.drawable.ic_settings_storage_v2,
+                        iconTone = SettingsTone.SKY,
+                    ) else null,
+                    SubSettingsItem.Option(
+                        id = ITEM_DOWNLOAD_LOCATION,
+                        title = getString(R.string.download_location),
+                        value = null,
+                        pathCode = locationPath,
+                        enabled = !directoryBusy,
+                        summary = getString(R.string.settings_download_directory_summary),
+                        iconRes = R.drawable.ic_local_music_folder,
+                        iconTone = SettingsTone.AMBER,
+                    ),
+                    if (DownloadStorageRollout.enabled) SubSettingsItem.Option(
+                        id = ITEM_PROBE_DIRECTORY,
+                        title = getString(R.string.download_storage_probe),
+                        value = directoryCheckSummary,
+                        summary = getString(R.string.download_storage_probe_summary),
+                        enabled = !directoryBusy && destination != null,
+                        iconRes = R.drawable.ic_check_24,
+                        iconTone = SettingsTone.VIOLET,
+                        valueTextColorRes = if (probePassed) R.color.settings_tone_emerald_fg else 0,
+                    ) else null,
+                    SubSettingsItem.Option(
+                        id = ITEM_FILE_NAMING_RULE,
+                        title = getString(R.string.settings_file_naming_title),
+                        value = fileNamingRuleSummary(SettingsPrefs.getFileNamingRule(this)),
+                        summary = getString(R.string.settings_file_naming_summary),
+                        iconRes = R.drawable.ic_edit_24,
+                        iconTone = SettingsTone.VIOLET,
+                    ),
+                    SubSettingsItem.Option(
+                        id = ITEM_DOWNLOAD_QUALITY_KG,
+                        title = getString(R.string.settings_default_download_quality),
+                        value = kgQuality,
+                        sourceTag = SongType.KG,
+                        iconRes = R.drawable.ic_download_24,
+                        iconTone = SettingsTone.SKY,
+                        accentValue = kgQuality != askLabel,
+                    ),
+                    SubSettingsItem.Option(
+                        id = ITEM_DOWNLOAD_QUALITY_WY,
+                        title = getString(R.string.settings_default_download_quality),
+                        value = wyQuality,
+                        sourceTag = SongType.WY,
+                        iconRes = R.drawable.ic_download_24,
+                        iconTone = SettingsTone.ROSE,
+                        accentValue = wyQuality != askLabel,
+                    ),
+                    SubSettingsItem.Option(
+                        id = ITEM_DOWNLOAD_LYRICS,
+                        title = getString(R.string.settings_download_lyrics),
+                        value = downloadLyricModeSummary(SettingsPrefs.getDownloadLyricMode(this)),
+                        summary = getString(R.string.settings_download_lyrics_summary),
+                        iconRes = R.drawable.ic_settings_row_lyrics_24,
+                        iconTone = SettingsTone.SKY,
+                    ),
+                    SubSettingsItem.Switch(
+                        id = ITEM_WRITE_COVER,
+                        title = getString(R.string.settings_write_cover),
+                        checked = SettingsPrefs.isWriteCoverEnabled(this),
+                        summary = getString(R.string.settings_write_cover_summary),
+                        iconRes = R.drawable.ic_image_24,
+                        iconTone = SettingsTone.ROSE,
+                    ),
+                    SubSettingsItem.Switch(
+                        id = ITEM_WRITE_TAGS,
+                        title = getString(R.string.settings_write_tag),
+                        checked = SettingsPrefs.isWriteTagsEnabled(this),
+                        summary = getString(R.string.settings_write_tags_summary),
+                        iconRes = R.drawable.ic_list_check_24,
+                        iconTone = SettingsTone.AMBER,
+                    ),
+                    SubSettingsItem.Switch(
+                        id = ITEM_WRITE_LYRICS,
+                        title = getString(R.string.settings_write_lyric),
+                        checked = SettingsPrefs.isWriteLyricsEnabled(this),
+                        summary = getString(R.string.settings_write_lyrics_summary),
+                        iconRes = R.drawable.ic_lyric_eabled_24,
+                        iconTone = SettingsTone.EMERALD,
+                    ),
+                ).filter { item ->
+                    val type = (item as? SubSettingsItem.Option)?.sourceTag
+                    type == null || MusicSourceRuntime.can(type, MusicCapability.DOWNLOAD)
+                },
+            ),
+        )
+    }
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {

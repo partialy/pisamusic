@@ -16,7 +16,7 @@ internal object SettingsRegistry {
     val regularHome = listOf(
         HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music),
         HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.settings_ic_developer, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
-        HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_title, R.drawable.settings_ic_lyric_settings, R.drawable.ic_settings_row_lyrics_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
+        HomeEntry(R.id.lyricSettings, R.string.settings_status_bar_lyric_title, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
         HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.settings_ic_download_settings, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
         HomeEntry(R.id.appearanceSettings, R.string.settings_appearance_title, R.drawable.settings_ic_theme, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance, R.string.settings_group_personal),
         HomeEntry(R.id.playerSettings, R.string.settings_player_title, R.drawable.settings_ic_playback, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player, R.string.settings_group_personal),
@@ -35,14 +35,16 @@ internal object SettingsRegistry {
     fun visibleHome() = regularHome + if (BuildConfig.DEBUG) listOf(debug) else emptyList()
     fun searchableEntries(context: Context): List<Entry> {
         val items = mutableListOf<Entry>()
-        fun home(row: Int, title: Int) { items += Entry(context.getString(title), context.getString(R.string.settings), homeRow = row) }
+        fun home(row: Int, title: Int, aliases: String = "") { items += Entry(context.getString(title), context.getString(R.string.settings), homeRow = row, keywords = aliases) }
         fun item(page: Class<*>, category: Int, id: String, title: Int, source: String = "", summary: Int = 0, aliases: String = "") {
             val name = context.getString(title) + if (source.isNotEmpty()) " · $source" else ""
             items += Entry(name, context.getString(category), destination = page, itemId = id,
                 keywords = aliases + (if (source == "KG") " 酷狗" else if (source == "WY") " 网易云" else "") +
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
-        SettingsRegistry.visibleHome().forEach { home(it.row, it.title) }
+        SettingsRegistry.visibleHome().forEach {
+            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
+        }
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
@@ -73,9 +75,6 @@ internal object SettingsRegistry {
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")
-        item(LyricSettingsActivity::class.java, R.string.settings_lyrics_title, "lyric_style", R.string.lyric_settings_title)
-        item(LyricSettingsActivity::class.java, R.string.settings_lyrics_title, "status_bar_lyric", R.string.settings_status_bar_lyric_title, summary = R.string.settings_status_bar_lyric_summary, aliases = "悬浮歌词 桌面歌词")
-        item(LyricSettingsActivity::class.java, R.string.settings_lyrics_title, "lyric_color_presets", R.string.settings_lyric_color_presets_title, summary = R.string.settings_lyrics_color_summary)
         fun deep(page: Class<*>, category: Int, view: Int, title: Int, aliases: String = "") {
             items += Entry(context.getString(title),
                 context.getString(category),
@@ -93,23 +92,6 @@ internal object SettingsRegistry {
         deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.btnExportDiagnostics, R.string.data_diagnostics_export_button, "播放日志")
         deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.reportNowButton, R.string.fault_report_now, "故障 上报")
         deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.openLogCenterButton, R.string.log_center_open, "日志中心")
-        val lyricPath = "歌词设置 / 歌词样式"
-        items += Entry("使用逐字歌词", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsUseWordLyricSwitch)
-        items += Entry("副歌词显示", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsSecondaryRow)
-        items += Entry("歌词样式选择", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsStyleRow)
-        if (cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository.read(context).styleId.hasParameters) items += Entry("样式参数", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsStyleParamsRow)
-        if (cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfigRepository.read(context).styleId != cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId.ACCOMPANIST) items += Entry("渲染帧率", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsFpsRow)
-        items += Entry("字号", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsFontSizeInput)
-        items += Entry("对齐方式", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsAlignGroup)
-        items += Entry("常规行颜色", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsNormalColorPresetsButton)
-        items += Entry("当前行颜色", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsCurrentColorPresetsButton)
-        items += Entry("当前行加粗", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsBoldSwitch)
-        items += Entry("当前行放大", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsCurrentEnlargedSwitch)
-        items += Entry("播放时逐字放大", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsWordScaleSwitch)
-        items += Entry("封面歌词粒子", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsCoverParticleSwitch)
-        items += Entry("歌词收尾特效", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsOutroEffectSwitch)
-        items += Entry("放大字号差值", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsCurrentEnlargedDxInput)
-        items += Entry("非当前行不透明度", lyricPath, destination = LyricStyleSettingsActivity::class.java, targetView = R.id.lyricSettingsOpacitySlider)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) {
             items += Entry("气泡数量", "播放器设置 / 迷你播放器 / 气泡水高级设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_water_advanced", sheetTarget = R.id.bubbleCountSlider)
             items += Entry("上浮速度倍率", "播放器设置 / 迷你播放器 / 气泡水高级设置", destination = PlayerSettingsActivity::class.java, itemId = "mini_player_water_advanced", sheetTarget = R.id.riseSpeedSlider)

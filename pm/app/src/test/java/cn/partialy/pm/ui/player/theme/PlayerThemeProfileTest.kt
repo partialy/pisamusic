@@ -60,7 +60,7 @@ class PlayerThemeProfileTest {
                     createdAt = 1765120000000L,
                     updatedAt = 1765120005000L,
                     config = PlayerThemeConfigSpec(
-                        background = ThemeBackgroundSpec(rendererId = ThemeIds.BG_WINTER, scrimAlpha = 0.25f),
+                        background = ThemeBackgroundSpec(rendererId = ThemeIds.BG_WINTER, scrimAlpha = 0.25f, cosmicColors = listOf("#111111", "#222222", "#333333")),
                         particles = ThemeParticleSpec(preset = ParticlePresetId.SNOW.id, density = 58, speed = 0.92f),
                         coverStage = ThemeCoverStageSpec(
                             type = CoverStageType.VINYL_PLAYER.id,
@@ -69,6 +69,8 @@ class PlayerThemeProfileTest {
                         progress = ThemeProgressSpec(
                             rendererId = ThemeIds.PROGRESS_WINTER,
                             planetShape = ThemeIds.SHAPE_SATURN,
+                            haloScale = 1.4f,
+                            sizeDp = 15.5f,
                         ),
                         buttons = ThemeButtonsSpec(
                             shell = ButtonShellStyle.FROZEN.id,
@@ -103,6 +105,11 @@ class PlayerThemeProfileTest {
         assertEquals(CoverStageType.VINYL_PLAYER, custom.config.coverStage.stageType)
         assertEquals(VinylFrameId.ICE_CRYSTAL, custom.config.coverStage.vinylFrameId)
         assertEquals(ButtonShellStyle.FROZEN, custom.config.buttons.shellStyle)
+        assertEquals(1.4f, custom.config.progress.haloScale, .001f)
+        assertEquals(15.5f, custom.config.progress.sizeDp, .001f)
+        assertEquals(listOf("#111111", "#222222", "#333333"), custom.config.background.cosmicColors)
+        assertEquals(1f, ThemeProgressSpec().haloScale, .001f)
+        assertEquals(1.5f, ThemeProgressSpec(haloScale = 9f).normalized().haloScale, .001f)
         assertEquals(FpsTier.SMOOTH, decoded.performance.tier)
         assertEquals(60, decoded.performance.backgroundFps)
         assertEquals(120, decoded.performance.progressFps)
@@ -177,11 +184,11 @@ class PlayerThemeProfileTest {
     @Test
     fun legacyDynamicBackgroundMapsToClassicCoverFlowOrCoverBlur() {
         val enabled = PlayerThemeProfile.fromLegacyDynamicBackground(true)
-        assertEquals(PlayerThemeMode.CLASSIC, enabled.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, enabled.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, enabled.classic.backgroundStyle)
 
         val disabled = PlayerThemeProfile.fromLegacyDynamicBackground(false)
-        assertEquals(PlayerThemeMode.CLASSIC, disabled.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, disabled.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, disabled.classic.backgroundStyle)
     }
 

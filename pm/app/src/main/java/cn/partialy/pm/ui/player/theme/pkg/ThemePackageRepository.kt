@@ -109,6 +109,7 @@ object ThemeCatalogMerger {
                 sizeBytes = installedRec?.sizeBytes ?: remote.sizeBytes.coerceAtLeast(0L),
                 config = installedDef?.config ?: remote.previewConfig.normalized(),
                 definition = installedDef ?: existingBuiltin?.definition,
+                thumbnailUrl = remote.thumbnailUrl,
                 downloadProgressPercent = catalogState.downloadProgress[remote.id],
             )
         }

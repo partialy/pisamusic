@@ -205,7 +205,7 @@
                 android:layout_height="match_parent"
                 android:orientation="vertical">
 
-                <HorizontalScrollView
+                <cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:clipToPadding="false"
@@ -220,7 +220,7 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal" />
-                </HorizontalScrollView>
+                </cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView>
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/storeRecyclerView"
@@ -449,10 +449,4 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <!-- 沉浸式全屏实时预览层 -->
-    <cn.partialy.pm.ui.player.theme.settings.ThemeFullPreviewOverlay
-        android:id="@+id/fullPreviewOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
 </FrameLayout>

@@ -22,6 +22,7 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.SettingsPrefs
@@ -45,22 +46,32 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     title = getString(R.string.settings_default_playback_quality),
                     value = playbackQualitySummary(SongType.KG),
                     sourceTag = SongType.KG,
+                    iconRes = R.drawable.ic_audio_quality_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_PLAYBACK_QUALITY_WY,
                     title = getString(R.string.settings_default_playback_quality),
                     value = playbackQualitySummary(SongType.WY),
                     sourceTag = SongType.WY,
+                    iconRes = R.drawable.ic_audio_quality_24,
+                    iconTone = SettingsTone.ROSE,
+                    accentValue = true,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_AUTO_SWITCH_LIST,
                     title = getString(R.string.settings_playback_switch),
                     value = autoSwitchListModeSummary(SettingsPrefs.getAutoSwitchListMode(this)),
+                    iconRes = R.drawable.ic_shuffle_24,
+                    iconTone = SettingsTone.VIOLET,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_AUDIO_COEXISTENCE,
                     title = getString(R.string.settings_audio_coexistence),
                     value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
+                    iconRes = R.drawable.ic_listen_together_equalizer,
+                    iconTone = SettingsTone.EMERALD,
                 ),
                 SubSettingsItem.Navigation(
                     id = ITEM_SLEEP_TIMER_CONFIG,
@@ -69,6 +80,8 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                         R.string.settings_sleep_timer_presets_value,
                         sleepTimerManager.presets.value.joinToString(" / "),
                     ),
+                    iconRes = R.drawable.ic_alarm_24,
+                    iconTone = SettingsTone.AMBER,
                 ),
             ).filter { item ->
                 val type = (item as? SubSettingsItem.Option)?.sourceTag

@@ -70,6 +70,14 @@ class ThemeConfigStoreAndResolverTest {
             themes.map { it.id },
         )
 
+        val water = themes.first { it.id == ThemeIds.THEME_SPARKLING_WATER }
+        val waterFallback = BuiltinThemeCatalog.fallbackBuiltins().first { it.id == ThemeIds.THEME_SPARKLING_WATER }
+        for (theme in listOf(water, waterFallback)) {
+            assertEquals(CoverStageType.CLASSIC_DISC, theme.config.coverStage.stageType)
+            assertEquals(VinylFrameId.NONE, theme.config.coverStage.vinylFrameId)
+            assertNull(theme.config.coverStage.frameAsset)
+        }
+
         val planet = themes.first { it.id == ThemeIds.THEME_PLANET }
         assertEquals(6, planet.presets.size)
         assertEquals(
@@ -81,6 +89,8 @@ class ThemeConfigStoreAndResolverTest {
         for (theme in themes) {
             val root = File(assetsDir, theme.assetRootPath!!)
             assertTrue("theme root missing: $root", root.isDirectory)
+            assertEquals("assets/preview.webp", theme.thumbnailAsset)
+            assertTrue(File(root, theme.thumbnailAsset!!).isFile)
             theme.config.coverStage.frameAsset?.let { rel ->
                 assertTrue("frameAsset missing: ${theme.id}/$rel", File(root, rel).isFile)
             }
@@ -101,7 +111,7 @@ class ThemeConfigStoreAndResolverTest {
         )
 
         val first = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, first.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, first.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, first.classic.backgroundStyle)
         val savedRecord = storage.get(ThemeConfigStore.CONFIG_KEY)
         assertNotNull(savedRecord)
@@ -116,15 +126,29 @@ class ThemeConfigStoreAndResolverTest {
         ).read()
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, reopened.classic.backgroundStyle)
 
-        // 新装默认 legacy=true -> classic cover-flow
+        // 新装默认冬日初雪，经典背景保留 cover-flow
         val freshStorage = FakeStorage()
         val fresh = ThemeConfigStore(
             configStore = AppConfigStore(freshStorage),
             legacyDynamicBackgroundProvider = { true },
             registry = createRegistry(),
         ).read()
-        assertEquals(PlayerThemeMode.CLASSIC, fresh.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, fresh.themeMode)
+        assertEquals(ThemeIds.THEME_WINTER_SNOW, fresh.refreshed.selectedThemeId)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, fresh.classic.backgroundStyle)
+    }
+
+    @Test
+    fun existingClassicProfileIsNeverOverwrittenByNewDefault() {
+        val storage = FakeStorage()
+        val configStore = AppConfigStore(storage)
+        val store = ThemeConfigStore(configStore, { true }, createRegistry())
+        store.setClassicBackground(ClassicBackgroundStyle.BLACK)
+        val previous = store.read()
+        val cold = ThemeConfigStore(AppConfigStore(storage), { false }, createRegistry()).read()
+        assertEquals(previous, cold)
+        assertEquals(PlayerThemeMode.CLASSIC, cold.themeMode)
+        assertEquals(ClassicBackgroundStyle.BLACK, cold.classic.backgroundStyle)
     }
 
     @Test
@@ -247,6 +271,7 @@ class ThemeConfigStoreAndResolverTest {
         )
 
         // 1. 经典模式：跟随用户开关
+        store.setMode(PlayerThemeMode.CLASSIC)
         assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
@@ -255,9 +280,9 @@ class ThemeConfigStoreAndResolverTest {
         assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
-        // 3. 焕新气泡水（默认 vinyl-player）：即使用户开启封面联动，也必须强禁
+        // 3. 焕新气泡水（原版 classic-disc）：跟随用户开关
         store.selectRefreshedTheme(ThemeIds.THEME_SPARKLING_WATER)
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
+        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
         // 4. 自定义方封：跟随用户开关；自定义黑胶：强制关闭

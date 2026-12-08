@@ -196,9 +196,7 @@ class BuiltinThemeCatalog(
                     background = ThemeBackgroundSpec(rendererId = ThemeIds.BG_UNDERWATER, scrimAlpha = 0.20f),
                     particles = ThemeParticleSpec(preset = ParticlePresetId.BUBBLES.id, density = 36, speed = 1.0f),
                     coverStage = ThemeCoverStageSpec(
-                        type = CoverStageType.VINYL_PLAYER.id,
-                        vinylFrame = VinylFrameId.WATER_RING.id,
-                        frameAsset = "assets/frames/water-ring.svg",
+                        type = CoverStageType.CLASSIC_DISC.id,
                     ),
                     progress = ThemeProgressSpec(rendererId = ThemeIds.PROGRESS_WATER),
                     buttons = ThemeButtonsSpec(

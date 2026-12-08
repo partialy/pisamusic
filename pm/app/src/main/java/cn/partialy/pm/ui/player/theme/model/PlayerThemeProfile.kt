@@ -134,7 +134,7 @@ data class ThemePerformanceConfig(
 @Serializable
 data class PlayerThemeProfile(
     val schemaVersion: Int = ThemeIds.PROFILE_SCHEMA_VERSION,
-    val mode: String = PlayerThemeMode.CLASSIC.id,
+    val mode: String = PlayerThemeMode.REFRESHED.id,
     val classic: ClassicThemeConfig = ClassicThemeConfig(),
     val refreshed: RefreshedThemeConfig = RefreshedThemeConfig(),
     val customThemes: List<CustomThemeEntry> = emptyList(),
@@ -175,7 +175,7 @@ data class PlayerThemeProfile(
         fun fromLegacyDynamicBackground(dynamicEnabled: Boolean): PlayerThemeProfile =
             PlayerThemeProfile(
                 schemaVersion = ThemeIds.PROFILE_SCHEMA_VERSION,
-                mode = PlayerThemeMode.CLASSIC.id,
+                mode = PlayerThemeMode.REFRESHED.id,
                 classic = ClassicThemeConfig(
                     background = if (dynamicEnabled) {
                         ClassicBackgroundStyle.COVER_FLOW.id
@@ -189,10 +189,11 @@ data class PlayerThemeProfile(
          * 逐字段容错反序列化：任意单项损坏仅回退该字段，整段损坏安全回退经典 cover-flow。
          */
         fun fromJson(raw: String?): PlayerThemeProfile {
-            if (raw.isNullOrBlank()) return DEFAULT
+            if (raw == null) return DEFAULT
+            if (raw.isBlank()) return PlayerThemeProfile(mode = PlayerThemeMode.CLASSIC.id)
             val root = runCatching {
                 serializerJson.parseToJsonElement(raw) as? JsonObject
-            }.getOrNull() ?: return DEFAULT
+            }.getOrNull() ?: return PlayerThemeProfile(mode = PlayerThemeMode.CLASSIC.id)
 
             val mode = root.optString("mode") ?: PlayerThemeMode.CLASSIC.id
             val classicObj = root["classic"] as? JsonObject
@@ -284,6 +285,7 @@ data class PlayerThemeProfile(
             val bg = ThemeBackgroundSpec(
                 rendererId = bgObj?.optString("rendererId") ?: ThemeIds.BG_WINTER,
                 colors = bgColors,
+                cosmicColors = (bgObj?.get("cosmicColors") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
                 imageAsset = bgObj?.optString("imageAsset"),
                 imageUri = bgObj?.optString("imageUri"),
                 scrimAlpha = bgObj?.optFloat("scrimAlpha") ?: 0.24f,
@@ -313,6 +315,7 @@ data class PlayerThemeProfile(
                 thumbAsset = pgObj?.optString("thumbAsset"),
                 sizeDp = pgObj?.optFloat("sizeDp") ?: 11.5f,
                 glow = pgObj?.optFloat("glow") ?: 1.05f,
+                haloScale = pgObj?.optFloat("haloScale") ?: 1f,
                 shockwave = pgObj?.optFloat("shockwave") ?: 0.70f,
             )
 

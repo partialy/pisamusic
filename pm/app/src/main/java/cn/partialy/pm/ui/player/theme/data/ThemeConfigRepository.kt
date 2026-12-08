@@ -22,7 +22,7 @@ import java.util.UUID
 /**
  * 播放器主题配置核心存储（可纯 JVM 单测）：
  * - 落库 AppConfigStore（namespace="player.theme", key="player.theme.profile"）
- * - 首次读取幂等迁移旧 isDynamicLyricBackgroundEnabled 开关（不删旧 key，不改原有流光参数）
+ * - 首次读取默认冬日初雪，幂等保留旧 isDynamicLyricBackgroundEnabled 对应的经典背景（不删旧 key）
  * - 通过内存 StateFlow 提供热更新，避免 onDraw / 生命周期热路径触碰 SQLite
  */
 class ThemeConfigStore(
@@ -146,6 +146,7 @@ class ThemeConfigStore(
         name: String,
         config: PlayerThemeConfigSpec,
         selectImmediately: Boolean = true,
+        performance: ThemePerformanceConfig? = null,
     ): CustomThemeEntry {
         lateinit var created: CustomThemeEntry
         update { current ->
@@ -165,9 +166,10 @@ class ThemeConfigStore(
                     mode = PlayerThemeMode.REFRESHED.id,
                     refreshed = current.refreshed.copy(selectedThemeId = created.id),
                     customThemes = nextList,
+                    performance = performance?.normalized() ?: current.performance,
                 )
             } else {
-                current.copy(customThemes = nextList)
+                current.copy(customThemes = nextList, performance = performance?.normalized() ?: current.performance)
             }
         }
         return created
@@ -178,6 +180,7 @@ class ThemeConfigStore(
         name: String? = null,
         config: PlayerThemeConfigSpec? = null,
         selectImmediately: Boolean = false,
+        performance: ThemePerformanceConfig? = null,
     ): CustomThemeEntry? {
         var updatedEntry: CustomThemeEntry? = null
         update { current ->
@@ -196,9 +199,10 @@ class ThemeConfigStore(
                     mode = PlayerThemeMode.REFRESHED.id,
                     refreshed = current.refreshed.copy(selectedThemeId = next.id),
                     customThemes = nextList,
+                    performance = performance?.normalized() ?: current.performance,
                 )
             } else {
-                current.copy(customThemes = nextList)
+                current.copy(customThemes = nextList, performance = performance?.normalized() ?: current.performance)
             }
         }
         return updatedEntry
@@ -340,7 +344,8 @@ object ThemeConfigRepository {
         name: String,
         config: PlayerThemeConfigSpec,
         selectImmediately: Boolean = true,
-    ): CustomThemeEntry = store(context).createCustomTheme(name, config, selectImmediately)
+        performance: ThemePerformanceConfig? = null,
+    ): CustomThemeEntry = store(context).createCustomTheme(name, config, selectImmediately, performance)
 
     fun updateCustomTheme(
         context: Context,
@@ -348,7 +353,8 @@ object ThemeConfigRepository {
         name: String? = null,
         config: PlayerThemeConfigSpec? = null,
         selectImmediately: Boolean = false,
-    ): CustomThemeEntry? = store(context).updateCustomTheme(id, name, config, selectImmediately)
+        performance: ThemePerformanceConfig? = null,
+    ): CustomThemeEntry? = store(context).updateCustomTheme(id, name, config, selectImmediately, performance)
 
     fun renameCustomTheme(context: Context, id: String, newName: String): CustomThemeEntry? =
         store(context).renameCustomTheme(id, newName)

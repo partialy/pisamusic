@@ -1,40 +1,472 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/cacheManagementRoot" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/pm_glass_fallback_surface" android:fitsSystemWindows="false" android:orientation="vertical">
-    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
-        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/settingsBackdrop" android:background="@color/pm_glass_fallback_surface">
-            <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView android:layout_width="match_parent" android:layout_height="284dp" />
-            <androidx.core.widget.NestedScrollView android:id="@+id/cacheScrollView" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:overScrollMode="never">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="32dp" android:paddingHorizontal="0dp">
-                    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="0dp" android:layout_marginTop="8dp" app:cardBackgroundColor="@color/home_mini_player_bg" app:cardCornerRadius="0dp" app:cardElevation="0dp" app:strokeColor="@color/settings_card_inset_divider" app:strokeWidth="0dp">
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-                            <TextView android:id="@+id/usageLabelText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cache_usage_app_label" android:textAppearance="@style/TextAppearance.Material3.BodyMedium" android:textColor="?android:attr/textColorSecondary" />
-                            <TextView android:id="@+id/usageTotalText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textAppearance="@style/TextAppearance.Material3.DisplaySmall" android:textColor="?android:attr/textColorPrimary" android:textStyle="bold" tools:text="1.25 GB" />
-                            <TextView android:id="@+id/phoneTotalStorageText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textAppearance="@style/TextAppearance.Material3.BodyMedium" android:textColor="?android:attr/textColorSecondary" tools:text="手机总容量 256.00 GB" />
-                            <TextView android:id="@+id/usagePercentText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textAppearance="@style/TextAppearance.Material3.BodyLarge" android:textColor="?android:attr/textColorSecondary" tools:text="占手机存储 2%" />
-                            <LinearLayout android:id="@+id/usageBar" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp" android:orientation="horizontal">
-                                <View android:id="@+id/usageBarApp" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@color/cache_usage_bar_app" />
-                                <View android:id="@+id/usageBarPhoneUsed" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@color/cache_usage_bar_phone_used" />
-                                <View android:id="@+id/usageBarFree" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@color/cache_usage_bar_free" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cacheManagementRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface"
+    android:fitsSystemWindows="false">
+
+    <FrameLayout
+        android:id="@+id/settingsBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_glass_fallback_surface">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="284dp" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/cacheScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="34dp">
+
+                <!-- 顶部无框直铺环形容量区（对齐「本地音乐 · 云盘」） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="18dp">
+
+                    <cn.partialy.pm.ui.settings.StorageRingChartView
+                        android:id="@+id/storageRingChart"
+                        android:layout_width="98dp"
+                        android:layout_height="98dp"
+                        android:layout_marginEnd="16dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_storage_ring_app_title"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/reclaimBadgeText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="7dp"
+                                android:background="@drawable/bg_settings_pill_btn_brand_soft"
+                                android:fontFeatureSettings="tnum"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="2.5dp"
+                                android:textColor="@color/search_brand"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                tools:text="可释放 2.09 GB" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/phoneMetaText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:fontFeatureSettings="tnum"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp"
+                            tools:text="手机 256 GB · 可用 84.2 GB" />
+
+                        <!-- 交互图例（2列排布，点击平滑定位对应分类） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/legendSongRow"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_song" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_song"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendSongSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="1.88 GB" />
                             </LinearLayout>
-                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
-                                <TextView android:id="@+id/legendAppText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textAppearance="@style/TextAppearance.Material3.LabelSmall" android:textColor="?android:attr/textColorSecondary" tools:text="● Pisa Music 2%" />
-                                <TextView android:id="@+id/legendPhoneUsedText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:textAppearance="@style/TextAppearance.Material3.LabelSmall" android:textColor="?android:attr/textColorSecondary" tools:text="● 手机已用" />
-                                <TextView android:id="@+id/legendFreeText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:textAppearance="@style/TextAppearance.Material3.LabelSmall" android:textColor="?android:attr/textColorSecondary" tools:text="● 手机可用" />
+
+                            <LinearLayout
+                                android:id="@+id/legendDownloadedRow"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_download" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_download"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendDownloadedSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="1.52 GB" />
                             </LinearLayout>
                         </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                    <include android:id="@+id/cardSongCache" layout="@layout/include_cache_category_band" />
-                    <include android:id="@+id/cardLyricCache" layout="@layout/include_cache_category_band" />
-                    <include android:id="@+id/cardLocalMedia" layout="@layout/include_cache_category_band" />
-                    <include android:id="@+id/cardRequestCache" layout="@layout/include_cache_category_band" />
-                    <include android:id="@+id/cardDownloaded" layout="@layout/include_cache_category_band" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/legendRequestRow"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_request" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_request"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendRequestSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="18 MB" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/legendLyricRow"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="2dp">
+
+                                <View
+                                    android:layout_width="7dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:background="@drawable/bg_settings_live_dot"
+                                    android:backgroundTint="@color/settings_storage_seg_lyric" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/settings_storage_leg_lyric"
+                                    android:textColor="@color/search_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/legendLyricSize"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:ellipsize="end"
+                                    android:fontFeatureSettings="tnum"
+                                    android:gravity="end"
+                                    android:maxLines="1"
+                                    android:textColor="@color/search_text_primary"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    tools:text="34 MB" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/legendLocalMediaRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingVertical="2dp">
+
+                            <View
+                                android:layout_width="7dp"
+                                android:layout_height="7dp"
+                                android:layout_marginEnd="5dp"
+                                android:background="@drawable/bg_settings_live_dot"
+                                android:backgroundTint="@color/settings_storage_seg_local_media" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_storage_leg_local_media"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/legendLocalMediaSize"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:fontFeatureSettings="tnum"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                tools:text="12 MB" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
-        </FrameLayout>
-        <cn.partialy.pm.ui.widget.PmFeatheredGlassView android:id="@+id/settingsGlass" android:layout_width="match_parent" android:layout_height="0dp" />
-        <LinearLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@android:color/transparent">
-            <View android:id="@+id/cacheStatusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" android:background="@android:color/transparent" />
-            <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/home_header_bar_height" android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_back_24" app:title="@string/settings_cache_management" />
-        </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginHorizontal="18dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <!-- 分组 1：运行缓存 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="4dp">
+
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="13dp"
+                        android:layout_marginEnd="7dp"
+                        android:background="@drawable/bg_search_section_bar_sky" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/settings_storage_group_runtime"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_storage_group_runtime_extra"
+                        android:textColor="@color/search_text_tertiary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/cardSongCache"
+                    layout="@layout/include_cache_category_flat" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="62dp"
+                    android:layout_marginEnd="18dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <include
+                    android:id="@+id/cardLyricCache"
+                    layout="@layout/include_cache_category_flat" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="62dp"
+                    android:layout_marginEnd="18dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <include
+                    android:id="@+id/cardRequestCache"
+                    layout="@layout/include_cache_category_flat" />
+
+                <!-- 分组 2：本地持久化资源 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="4dp">
+
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="13dp"
+                        android:layout_marginEnd="7dp"
+                        android:background="@drawable/bg_section_bar_emerald" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/settings_storage_group_persistent"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/cardLocalMedia"
+                    layout="@layout/include_cache_category_flat" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="62dp"
+                    android:layout_marginEnd="18dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <include
+                    android:id="@+id/cardDownloaded"
+                    layout="@layout/include_cache_category_flat" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
     </FrameLayout>
-</LinearLayout>
+
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/settingsGlass"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/cacheStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:background="@android:color/transparent" />
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height"
+            android:background="@android:color/transparent"
+            app:navigationIcon="@drawable/ic_back_24"
+            app:title="@string/settings_storage_title">
+
+            <TextView
+                android:id="@+id/btnCleanAll"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="12dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="@string/settings_storage_clean_all"
+                android:textColor="@color/search_brand"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </com.google.android.material.appbar.MaterialToolbar>
+    </LinearLayout>
+</FrameLayout>
