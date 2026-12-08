@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LocalMediaMatchActivity
 import cn.partialy.pm.databinding.BottomSheetLocalMediaMatchOptionsBinding
@@ -99,6 +100,7 @@ internal object LocalMediaMatchOptionsSheet {
         tracks: List<LocalLibraryTrack>,
         all: List<LocalLibraryTrack>? = null,
     ) {
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) return
         activity.lifecycleScope.launch {
             val active = try {
                 withContext(Dispatchers.IO) { store.activeJob() }

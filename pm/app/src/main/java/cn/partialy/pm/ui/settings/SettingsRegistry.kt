@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.settings
 
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.BuildConfig
 import android.content.Context
@@ -85,7 +86,7 @@ internal object SettingsRegistry {
         }
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardSongCache, R.string.cache_category_song, "音频缓存 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLyricCache, R.string.cache_category_lyric, "清理")
-        deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLocalMedia, R.string.cache_category_local_media, "批量词图 歌词 封面 清理 任务")
+        deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardLocalMedia, R.string.cache_category_local_media, if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) "批量词图 歌词 封面 清理 任务" else "歌词 封面 清理")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardRequestCache, R.string.cache_category_request, "请求缓存 搜索 歌单 清理 容量")
         deep(CacheManagementActivity::class.java, R.string.settings_storage_title, R.id.cardDownloaded, R.string.cache_category_downloaded, "下载文件 管理")
         deep(DataManagementActivity::class.java, R.string.settings_data_management, R.id.syncEntry, R.string.settings_sync_title, "收藏 云端同步")

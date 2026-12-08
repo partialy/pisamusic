@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLocalMediaMatchBinding
@@ -89,6 +90,10 @@ class LocalMediaMatchActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) {
+            finish()
+            return
+        }
         b = ActivityLocalMediaMatchBinding.inflate(layoutInflater)
         setContentView(b.root)
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -141,7 +146,7 @@ class LocalMediaMatchActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        b.taskList.applyAppearanceFromPrefs()
+        if (::b.isInitialized) b.taskList.applyAppearanceFromPrefs()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -519,6 +524,7 @@ class LocalMediaMatchActivity : BaseActivity() {
 
     companion object {
         fun open(context: Context, id: String? = null) {
+            if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) return
             context.startActivity(Intent(context, LocalMediaMatchActivity::class.java).apply {
                 putExtra("job", id)
             })

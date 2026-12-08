@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalSongStore
 import dagger.hilt.EntryPoint
@@ -52,6 +53,7 @@ class LocalMediaMatchScheduler @Inject constructor(
 
     suspend fun start(scopeType: String, scopeLabel: String, options: LocalMediaMatchOptions,
         recordIds: Set<String>? = null): LocalMediaMatchJob = withContext(Dispatchers.IO) {
+        check(ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) { "批量词图暂未开放" }
         val tracks = if (recordIds == null) songs.queryTrackList()
             else songs.queryTracksByIds(recordIds).values.toList()
         // Snapshot actual file identity before persisting the scope, not at first network request.
@@ -67,7 +69,9 @@ class LocalMediaMatchScheduler @Inject constructor(
         start(scopeType,scopeLabel,options,tracks.mapTo(hashSetOf()) { it.recordId })
 
     suspend fun restore() = withContext(Dispatchers.IO) {
-        store.activeJob()?.takeIf { it.state.runnable }?.let(::enqueue)
+        if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) {
+            store.activeJob()?.takeIf { it.state.runnable }?.let(::enqueue)
+        }
     }
 
     suspend fun pause(id: String): Boolean = withContext(Dispatchers.IO) {
@@ -101,6 +105,8 @@ class LocalMediaMatchScheduler @Inject constructor(
 /** Reuse the project's standard CoroutineWorker + Hilt EntryPoint pattern. */
 class LocalMediaMatchWorker(context: Context, params: WorkerParameters): CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
+        // 旧版本已经排队的任务也不执行，任务记录保留待后续恢复。
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) return Result.success()
         val id=inputData.getString("jobId") ?: return Result.failure()
         val generation=inputData.getLong("generation",-1)
         if(generation<0) return Result.failure()

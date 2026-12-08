@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
@@ -178,29 +179,29 @@ class LocalMusicEditActivity : BaseActivity() {
     private fun showOperationsMenu() {
         if (busy || selectedIds.isEmpty()) return
         batchController.showOperationsMenu(
-            listOf(
-                PmAnchoredMenuItem(
+            buildList {
+                add(PmAnchoredMenuItem(
                     title = getString(R.string.pm_batch_action_add_playlist),
                     iconRes = R.drawable.ic_add_to_playlist_24,
                     onClick = { addSelectedToPlaylist() },
-                ),
-                PmAnchoredMenuItem(
+                ))
+                if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) add(PmAnchoredMenuItem(
                     title = "批量词图",
                     iconRes = R.drawable.ic_lyric_setting,
                     onClick = { openSelectedMediaMatch() },
-                ),
-                PmAnchoredMenuItem(
+                ))
+                add(PmAnchoredMenuItem(
                     title = getString(R.string.delete),
                     iconRes = R.drawable.ic_delete_24,
                     danger = true,
                     onClick = { confirmDelete() },
-                ),
-            ),
+                ))
+            },
         )
     }
 
     private fun openSelectedMediaMatch() {
-        if (busy || selectedIds.isEmpty()) return
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH || busy || selectedIds.isEmpty()) return
         val ids = selectedIds.toSet()
         lifecycleScope.launch {
             try {

@@ -38,6 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityLocalMusicBinding
@@ -198,7 +199,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
         if (model.cloud) cloudModel.ensureLoaded(platform)
     }
     private val cloudFilePickerLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD || uris.isNullOrEmpty()) return@registerForActivityResult
         val platform = pendingUploadPlatform
         lifecycleScope.launch {
             val count = cloudUploadManager.enqueueDocumentUris(platform, uris)
@@ -451,6 +452,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         // 主层事件
         localBackButton.setOnClickListener { goBack() }
+        uploadQueueEntry.isVisible = ReleaseFeatures.PERSONAL_CLOUD_UPLOAD
         uploadQueueButton.setOnClickListener { openUploadQueueOverlay(preferActiveTab = null) }
         localMoreButton.setOnClickListener { showPageMenu() }
         playAllArea.setOnClickListener { playSong(null) }
@@ -479,6 +481,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         // 详情子页事件
         detailBackButton.setOnClickListener { goBack() }
+        detailMoreButton.isVisible = ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH
         detailMoreButton.setOnClickListener { showMediaMatchMenu(it) }
         detailPlayAllArea.setOnClickListener { playSong(null) }
         detailSort.setOnClickListener { showSort(it) }
@@ -1028,14 +1031,15 @@ class LocalMusicActivity : BaseDownloadActivity() {
             PmAnchoredMenuItem(getString(R.string.local_music_folder_import), iconRes = R.drawable.ic_local_music_folder) { chooseFolder() },
             PmAnchoredMenuItem(getString(R.string.local_music_scan_songs), iconRes = R.drawable.ic_scan_qrcode_24) { launchScan() },
             edit,
+        ) + if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) listOf(
             PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
             PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(this) },
-        )
+        ) else emptyList()
         popup = PmAnchoredMenu.show(binding.localMoreButton, items)
     }
 
     private fun showMediaMatchMenu(anchor: View) {
-        if (model.cloud) return
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH || model.cloud) return
         popup = PmAnchoredMenu.show(anchor, listOf(
             PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
             PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(this) },
@@ -1043,7 +1047,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun openMediaMatch() {
-        if (model.cloud || isFinishing || isDestroyed) return
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH || model.cloud || isFinishing || isDestroyed) return
         val group = currentGroup()
         val query = model.search.trim()
         val isSearch = query.isNotEmpty() && (group != null || model.localTab == LocalMusicTab.ALL)
@@ -1254,6 +1258,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun openUploadLocalPicker(platform: PersonalCloudPlatform) {
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         lifecycleScope.launch {
             val localTracks = withContext(Dispatchers.IO) { songStore.queryLibrary() }
             if (localTracks.isEmpty()) {
@@ -1266,6 +1271,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun openUploadFilePicker(platform: PersonalCloudPlatform) {
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         pendingUploadPlatform = platform
         try {
             cloudFilePickerLauncher.launch(arrayOf("audio/*"))
@@ -1275,6 +1281,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun openUploadQueueOverlay(preferActiveTab: Boolean?) {
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         when (preferActiveTab) {
             true -> uploadQueueController.selectTab(0)
             false -> uploadQueueController.selectTab(1)
