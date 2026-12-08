@@ -101,7 +101,7 @@ class ThemeConfigStoreAndResolverTest {
         )
 
         val first = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, first.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, first.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, first.classic.backgroundStyle)
         val savedRecord = storage.get(ThemeConfigStore.CONFIG_KEY)
         assertNotNull(savedRecord)
@@ -116,15 +116,29 @@ class ThemeConfigStoreAndResolverTest {
         ).read()
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, reopened.classic.backgroundStyle)
 
-        // 新装默认 legacy=true -> classic cover-flow
+        // 新装默认冬日初雪，经典背景保留 cover-flow
         val freshStorage = FakeStorage()
         val fresh = ThemeConfigStore(
             configStore = AppConfigStore(freshStorage),
             legacyDynamicBackgroundProvider = { true },
             registry = createRegistry(),
         ).read()
-        assertEquals(PlayerThemeMode.CLASSIC, fresh.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, fresh.themeMode)
+        assertEquals(ThemeIds.THEME_WINTER_SNOW, fresh.refreshed.selectedThemeId)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, fresh.classic.backgroundStyle)
+    }
+
+    @Test
+    fun existingClassicProfileIsNeverOverwrittenByNewDefault() {
+        val storage = FakeStorage()
+        val configStore = AppConfigStore(storage)
+        val store = ThemeConfigStore(configStore, { true }, createRegistry())
+        store.setClassicBackground(ClassicBackgroundStyle.BLACK)
+        val previous = store.read()
+        val cold = ThemeConfigStore(AppConfigStore(storage), { false }, createRegistry()).read()
+        assertEquals(previous, cold)
+        assertEquals(PlayerThemeMode.CLASSIC, cold.themeMode)
+        assertEquals(ClassicBackgroundStyle.BLACK, cold.classic.backgroundStyle)
     }
 
     @Test
@@ -247,6 +261,7 @@ class ThemeConfigStoreAndResolverTest {
         )
 
         // 1. 经典模式：跟随用户开关
+        store.setMode(PlayerThemeMode.CLASSIC)
         assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 

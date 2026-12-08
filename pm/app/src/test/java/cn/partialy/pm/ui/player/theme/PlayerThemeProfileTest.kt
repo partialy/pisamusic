@@ -177,11 +177,11 @@ class PlayerThemeProfileTest {
     @Test
     fun legacyDynamicBackgroundMapsToClassicCoverFlowOrCoverBlur() {
         val enabled = PlayerThemeProfile.fromLegacyDynamicBackground(true)
-        assertEquals(PlayerThemeMode.CLASSIC, enabled.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, enabled.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, enabled.classic.backgroundStyle)
 
         val disabled = PlayerThemeProfile.fromLegacyDynamicBackground(false)
-        assertEquals(PlayerThemeMode.CLASSIC, disabled.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, disabled.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, disabled.classic.backgroundStyle)
     }
 

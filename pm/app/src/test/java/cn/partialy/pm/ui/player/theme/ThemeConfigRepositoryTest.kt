@@ -68,7 +68,7 @@ class ThemeConfigRepositoryTest {
         )
 
         val first = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, first.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, first.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_BLUR, first.classic.backgroundStyle)
         assertEquals(1, legacyReadCount)
 
@@ -94,7 +94,7 @@ class ThemeConfigRepositoryTest {
             registry = createRegistry(),
         )
         val profile = store.read()
-        assertEquals(PlayerThemeMode.CLASSIC, profile.themeMode)
+        assertEquals(PlayerThemeMode.REFRESHED, profile.themeMode)
         assertEquals(ClassicBackgroundStyle.COVER_FLOW, profile.classic.backgroundStyle)
     }
 
