@@ -1,0 +1,16 @@
+<resources>
+    <string name="playback_tuning_speed">播放速度</string>
+    <string name="playback_tuning_label_speed">%1$d.%2$dx</string>
+    <string name="playback_tuning_label_raise">升%1$d调</string>
+    <string name="playback_tuning_label_lower">降%1$d调</string>
+    <string name="playback_tuning_label_combined">%1$s | %2$s</string>
+    <string name="playback_tuning_pitch">音高调整</string>
+    <string name="playback_tuning_normal">正常</string>
+    <string name="playback_tuning_lower">降调</string>
+    <string name="playback_tuning_raise">升调</string>
+    <string name="playback_tuning_pitch_value">%1$+d 半音</string>
+    <string name="playback_tuning_room_blocked">一起听期间暂不可调整，退出后自动恢复</string>
+    <string name="playback_tuning_unavailable">播放器尚未就绪，配置将在可用后应用</string>
+    <string name="playback_tuning_unsupported">当前播放链暂不支持变速变调</string>
+    <string name="playback_tuning_failed">变速变调应用失败，已尝试恢复正常播放</string>
+</resources>
