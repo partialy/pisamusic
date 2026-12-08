@@ -43,6 +43,7 @@ class App : Application() {
     @Inject lateinit var logRetentionManager: LogRetentionManager
     @Inject lateinit var logUploadRepository: LogUploadRepository
     @Inject lateinit var kgRepository: KgRepository
+    @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
 
     override fun onCreate() {
         super.onCreate()
@@ -76,6 +77,12 @@ class App : Application() {
         logRetentionManager.scheduleMaintenance()
         DownloadManager.getInstance(applicationContext)
         appScope.launch { kgRepository.fetchDfidOnStartup() }
+        appScope.launch {
+            runCatching { localMediaMatchScheduler.restore() }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败", it)
+            }
+        }
     }
 
     private fun bindLoggingPolicyRuntime() {

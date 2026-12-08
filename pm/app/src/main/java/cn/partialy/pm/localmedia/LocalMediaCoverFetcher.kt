@@ -22,7 +22,7 @@ class LocalMediaCoverFetcher @Inject constructor(
         .retryOnConnectionFailure(false).build()
 
     suspend fun fetchAndSave(target: SongInfo, source: SongInfo, method: LocalMediaMatchMethod,
-        signature: String, canCommit: () -> Boolean = { true }): Boolean = withContext(Dispatchers.IO) {
+        signature: String, canCommit: () -> Boolean = { true }, onSaved: () -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val bytes = runInterruptible {
             DownloadCoverFetcher.fetch(client, DownloadCoverFetcher.candidates(source), strict = true) { job.ensureActive() }
@@ -32,9 +32,9 @@ class LocalMediaCoverFetcher @Inject constructor(
         job.ensureActive()
         if (!canCommit()) return@withContext false
         val path = store.write(source.type, encoded)
-        repository.save(target, source, path, method, signature) {
+        repository.save(target, source, path, method, signature, canCommit = {
             job.ensureActive()
             canCommit()
-        }
+        }, onSaved = onSaved)
     }
 }

@@ -304,6 +304,12 @@ class LocalSongStore @Inject constructor(
         return queryRows(refreshTags = false).map { it.toLibraryTrack(parents[it.recordId].orEmpty()) }
     }
 
+    internal fun queryTrackById(recordId: String): LocalLibraryTrack? =
+        helper.readableDatabase.query(TABLE, LOCAL_SONG_COLUMNS, "id = ? AND is_deleted = 0",
+            arrayOf(recordId), null, null, null, "1").use { cursor ->
+            if (cursor.moveToFirst()) cursor.toLocalRow().toLibraryTrack() else null
+        }
+
     internal fun queryTrackList(): List<LocalLibraryTrack> =
         queryRows(refreshTags = false).map { it.toLibraryTrack() }
 

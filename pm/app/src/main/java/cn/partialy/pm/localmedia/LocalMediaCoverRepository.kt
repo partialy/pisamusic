@@ -35,7 +35,7 @@ class LocalMediaCoverRepository @Inject constructor(
 
     suspend fun needsCover(target: SongInfo, refreshAuto: Boolean): Boolean = withContext(Dispatchers.IO) {
         val index = matched(target)
-        if (index?.method == LocalMediaMatchMethod.MANUAL) return@withContext false
+        if (db.getCover(target)?.method == LocalMediaMatchMethod.MANUAL) return@withContext false
         if (embedded(target) != null) return@withContext false
         index == null || store.read(index.value) == null || refreshAuto
     }
@@ -56,11 +56,11 @@ class LocalMediaCoverRepository @Inject constructor(
         AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, target.id)?.takeIf(DownloadCoverFetcher::isValidImage)
 
     internal fun save(target: SongInfo, source: SongInfo, path: String, method: LocalMediaMatchMethod,
-        signature: String, canCommit: () -> Boolean): Boolean {
+        signature: String, canCommit: () -> Boolean, onSaved: () -> Unit = {}): Boolean {
         check(store.resolve(path) != null)
-        val saved = db.upsertLocalCoverMatch(target, source, path, method, signature) {
+        val saved = db.upsertLocalCoverMatch(target, source, path, method, signature, canCommit = {
             canCommit() && LocalFileSignature.reference(context, target.id) == signature
-        }
+        }, onSaved = onSaved)
         if (saved) _versions.update { it + (target.id to ((it[target.id] ?: 0) + 1)) }
         return saved
     }

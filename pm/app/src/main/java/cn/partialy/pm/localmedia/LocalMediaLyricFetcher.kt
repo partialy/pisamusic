@@ -34,7 +34,7 @@ class LocalMediaLyricFetcher @Inject constructor(
     /** 复用统一音源歌词入口；仅成功校验且身份未变化时才持久化。 */
     suspend fun fetchAndSave(target: SongInfo, source: SongInfo, need: LocalMediaLyricNeed,
         method: LocalMediaMatchMethod, score: Double?, signature: String,
-        canCommit: () -> Boolean = { true }): Boolean = withContext(Dispatchers.IO) {
+        canCommit: () -> Boolean = { true }, onSaved: () -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         require(target.type == SongType.LOCAL && signature.isNotBlank())
         if (need == LocalMediaLyricNeed.NONE) return@withContext false
         val raw = lyrics.fetchMatchCandidate(source) ?: return@withContext false
@@ -45,7 +45,7 @@ class LocalMediaLyricFetcher @Inject constructor(
             job.ensureActive()
             canCommit() && LocalFileSignature.reference(context, target.id) == signature
         }
-        if (method == LocalMediaMatchMethod.MANUAL) matches.saveConfirmed(target, source, raw, signature, guard)
-        else matches.saveAutomatic(target, source, raw, method, score, signature, guard)
+        if (method == LocalMediaMatchMethod.MANUAL) matches.saveConfirmed(target, source, raw, signature, guard, onSaved)
+        else matches.saveAutomatic(target, source, raw, method, score, signature, guard, onSaved)
     }
 }

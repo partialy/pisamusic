@@ -92,7 +92,7 @@ class LocalMediaSourceResolver @Inject constructor(
 /** 统一识别需要由任务层处理的临时网络异常，不能当作没有候选。 */
 internal fun isLocalMediaRetryable(error: Throwable): Boolean {
     return generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }.take(8).any {
-        it is IOException || (it is HttpException && it.code() == 429) ||
-            (it is CacheHttpStatusException && it.status == 429)
+        it is IOException || (it is HttpException && (it.code() == 429 || it.code() in 500..599)) ||
+            (it is CacheHttpStatusException && (it.status == 429 || it.status in 500..599))
     }
 }

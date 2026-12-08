@@ -11,8 +11,10 @@ import cn.partialy.pm.lyric.*
 import cn.partialy.pm.localmedia.LocalMediaMatchSchema
 import cn.partialy.pm.localmedia.LocalMediaMatchMethod
 
-class LocalMediaIndexDbStore(context: Context) {
-    private val helper = Helper(context.applicationContext)
+class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
+    private val helper = Helper(context.applicationContext, databaseName)
+    internal val matchDatabase: SQLiteDatabase get() = helper.writableDatabase
+    internal fun close() = helper.close()
 
     data class CoverIndex(
         val source: String,
@@ -100,14 +102,15 @@ class LocalMediaIndexDbStore(context: Context) {
     }
 
     internal fun upsertLocalCoverMatch(song: SongInfo, source: SongInfo, path: String,
-        method: LocalMediaMatchMethod, signature: String, canCommit: () -> Boolean = { true }): Boolean {
+        method: LocalMediaMatchMethod, signature: String, canCommit: () -> Boolean = { true },
+        onSaved: () -> Unit = {}): Boolean {
         require(song.type == SongType.LOCAL && source.type != SongType.LOCAL && signature.isNotBlank())
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
             if (!canCommit()) return false
             val previous = getCover(song)
-            if (method != LocalMediaMatchMethod.MANUAL && previous?.method == LocalMediaMatchMethod.MANUAL) return false
+            if (previous?.method == LocalMediaMatchMethod.MANUAL) return false
             val values = ContentValues().apply {
                 put("song_key", song.mediaKey()); put("song_type", song.type.name); put("song_id", song.id)
                 put("song_name", song.name); put("artist", song.artist)
@@ -118,6 +121,7 @@ class LocalMediaIndexDbStore(context: Context) {
                 put("updated_at", System.currentTimeMillis())
             }
             check(db.insertWithOnConflict("cover_index", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            onSaved()
             db.setTransactionSuccessful()
             return true
         } finally { db.endTransaction() }
@@ -200,7 +204,8 @@ class LocalMediaIndexDbStore(context: Context) {
                 method, if (c.isNull(score)) null else c.getDouble(score), value("file_signature"))
         }
     }
-    fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord, canCommit: () -> Boolean = { true }): Boolean {
+    fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord, canCommit: () -> Boolean = { true },
+        onSaved: () -> Unit = {}, preserveManual: Boolean = false): Boolean {
         require(song.type == SongType.LOCAL && validMatch(record.raw) != null)
         val values = ContentValues().apply {
             put("song_key", song.mediaKey()); put("source_type", record.sourceType); put("source_song_id", record.sourceSongId)
@@ -213,7 +218,7 @@ class LocalMediaIndexDbStore(context: Context) {
         db.beginTransaction()
         try {
             if (!canCommit()) return false
-            if (record.method != LocalMediaMatchMethod.MANUAL) {
+            if (record.method != LocalMediaMatchMethod.MANUAL || preserveManual) {
                 val manual = db.query("local_lyric_match", arrayOf("song_key"),
                     "song_key = ? AND match_method = ?", arrayOf(song.mediaKey(), LocalMediaMatchMethod.MANUAL.name),
                     null, null, null).use { it.moveToFirst() }
@@ -223,6 +228,7 @@ class LocalMediaIndexDbStore(context: Context) {
                     validMatch(previous.raw)?.hasWordTiming == true && validMatch(record.raw)?.hasWordTiming != true) return false
             }
             check(db.insertWithOnConflict("local_lyric_match", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            onSaved()
             db.setTransactionSuccessful()
             return true
         } finally { db.endTransaction() }
@@ -268,7 +274,7 @@ class LocalMediaIndexDbStore(context: Context) {
 
     private fun SongInfo.mediaKey(): String = mediaKey(type, id)
 
-    private class Helper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+    private class Helper(context: Context, databaseName: String) : SQLiteOpenHelper(context, databaseName, null, DB_VERSION) {
         private fun createMatchTable(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE IF NOT EXISTS local_lyric_match (song_key TEXT PRIMARY KEY NOT NULL, source_type TEXT NOT NULL, source_song_id TEXT NOT NULL, source_song_name TEXT NOT NULL, source_artist TEXT NOT NULL, format TEXT NOT NULL, lyric TEXT NOT NULL, translated_text TEXT, roman_text TEXT, source_duration_ms INTEGER, updated_at INTEGER NOT NULL)")
         }
