@@ -285,6 +285,7 @@ data class PlayerThemeProfile(
             val bg = ThemeBackgroundSpec(
                 rendererId = bgObj?.optString("rendererId") ?: ThemeIds.BG_WINTER,
                 colors = bgColors,
+                cosmicColors = (bgObj?.get("cosmicColors") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
                 imageAsset = bgObj?.optString("imageAsset"),
                 imageUri = bgObj?.optString("imageUri"),
                 scrimAlpha = bgObj?.optFloat("scrimAlpha") ?: 0.24f,
@@ -314,6 +315,7 @@ data class PlayerThemeProfile(
                 thumbAsset = pgObj?.optString("thumbAsset"),
                 sizeDp = pgObj?.optFloat("sizeDp") ?: 11.5f,
                 glow = pgObj?.optFloat("glow") ?: 1.05f,
+                haloScale = pgObj?.optFloat("haloScale") ?: 1f,
                 shockwave = pgObj?.optFloat("shockwave") ?: 0.70f,
             )
 

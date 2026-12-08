@@ -169,6 +169,9 @@ object ThemeResolver {
         normalizedParams["glow"]?.asFloatOrNull()?.let { glow ->
             progress = progress.copy(glow = glow).normalized()
         }
+        normalizedParams["haloScale"]?.asFloatOrNull()?.let { halo ->
+            progress = progress.copy(haloScale = halo).normalized()
+        }
         normalizedParams["shockwave"]?.asFloatOrNull()?.let { shockwave ->
             progress = progress.copy(shockwave = shockwave).normalized()
         }

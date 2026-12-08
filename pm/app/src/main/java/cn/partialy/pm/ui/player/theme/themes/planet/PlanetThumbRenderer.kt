@@ -29,6 +29,7 @@ class PlanetThumbRenderer(
         bodyTintMode: String,
         orbColor: Int,
         glow: Float,
+        haloScale: Float = 1f,
         isScrubbing: Boolean,
         density: Float,
     ) {
@@ -42,7 +43,7 @@ class PlanetThumbRenderer(
 
         // 1. 呼吸星光外光晕
         val pulse = 1f + 0.08f * sin(phase * 2.8).toFloat()
-        val haloR = (r * 2.55f * pulse).coerceAtLeast(1f)
+        val haloR = (r * 2.55f * pulse * haloScale).coerceAtLeast(1f)
         haloPaint.shader = RadialGradient(
             0f,
             0f,
