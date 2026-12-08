@@ -64,9 +64,9 @@ function yrc(lines: LyricLine[]): string {
 }
 function track(raw: string): LyricLine[] { const parsed=qrc(raw);return parsed.length?parsed:LyricParser.parseLrc(raw); }
 export function parseQQStructured(data: QQStructuredLyrics) {
-  if(!data || !["qrc","lrc"].includes(data.format) || [data.original,data.romanization,data.translation].some(v=>typeof v!=="string") || data.original.length+data.romanization.length+data.translation.length>maxSize) throw new Error("QQ ????????");
+  if(!data || !["qrc","lrc"].includes(data.format) || [data.original,data.romanization,data.translation].some(v=>typeof v!=="string") || data.original.length+data.romanization.length+data.translation.length>maxSize) throw new Error("QQ 歌词响应格式无效");
   const lines=data.format==="qrc"?track(data.original):LyricParser.parseLrc(data.original);
-  if(!lines.length)throw new Error("QQ ??????");
+  if(!lines.length)throw new Error("QQ 暂无有效歌词");
   const timed=data.format==="qrc"&&lines.some(l=>l.words.length>1||l.words.some(w=>w.startTime!==l.startTime||w.endTime!==l.endTime));
   return {krc:timed?yrc(lines):"",lrc:qqToLrc(lines),tlyric:qqToLrc(track(data.translation)),romalrc:qqToLrc(track(data.romanization))};
 }
